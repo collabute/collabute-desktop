@@ -1,0 +1,225 @@
+import { spawn, ChildProcess } from 'node:child_process'
+import path from 'node:path'
+import { app } from 'electron'
+import { EventEmitter } from 'node:events'
+import type {
+  AudioChunkWithData,
+  CaptureConfig,
+  ChunkHeader,
+  AudioDevice,
+  LogMessage,
+  StatusResponse,
+  DeviceListResponse,
+} from './types'
+import { DEFAULT_CAPTURE_CONFIG } from './types'
+
+type AudioBridgeEvents = {
+  chunk: [AudioChunkWithData]
+  status: [StatusResponse]
+  devices: [AudioDevice[]]
+  error: [Error]
+  log: [LogMessage]
+  ready: []
+  stopped: []
+}
+
+export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
+  private process: ChildProcess | null = null
+  private pendingHeader: ChunkHeader | null = null
+  private isRunning = false
+
+  private getBinaryPath(): string {
+    const isDev = process.env.NODE_ENV === 'development'
+    if (isDev) {
+      return path.join(app.getAppPath(), 'native', 'CollabuteAudio', '.build', 'release', 'collabute-audio')
+    }
+    return path.join(process.resourcesPath, 'bin', 'collabute-audio')
+  }
+
+  async start(config: CaptureConfig = DEFAULT_CAPTURE_CONFIG): Promise<void> {
+    if (this.isRunning) {
+      throw new Error('Audio capture already running')
+    }
+
+    const binaryPath = this.getBinaryPath()
+
+    this.process = spawn(binaryPath, [], {
+      stdio: ['pipe', 'pipe', 'pipe'],
+    })
+
+    this.setupProcessHandlers()
+    this.isRunning = true
+
+    await this.waitForReady()
+    this.sendCommand({ action: 'start', config })
+  }
+
+  async stop(): Promise<void> {
+    if (!this.process || !this.isRunning) return
+
+    this.sendCommand({ action: 'stop', config: null })
+    
+    await new Promise<void>((resolve) => {
+      const timeout = setTimeout(() => {
+        this.forceKill()
+        resolve()
+      }, 5000)
+
+      this.once('stopped', () => {
+        clearTimeout(timeout)
+        resolve()
+      })
+    })
+  }
+
+  async listDevices(): Promise<AudioDevice[]> {
+    return new Promise((resolve, reject) => {
+      if (!this.process) {
+        const binaryPath = this.getBinaryPath()
+        this.process = spawn(binaryPath, [], { stdio: ['pipe', 'pipe', 'pipe'] })
+        this.setupProcessHandlers()
+      }
+
+      const timeout = setTimeout(() => {
+        reject(new Error('Device list timeout'))
+      }, 5000)
+
+      this.once('devices', (devices) => {
+        clearTimeout(timeout)
+        resolve(devices)
+      })
+
+      this.sendCommand({ action: 'list-devices', config: null })
+    })
+  }
+
+  private setupProcessHandlers(): void {
+    if (!this.process) return
+
+    this.process.stdout?.on('data', (data: Buffer) => {
+      this.handleStdout(data.toString())
+    })
+
+    this.process.stderr?.on('data', (data: Buffer) => {
+      this.handleStderr(data.toString())
+    })
+
+    this.process.on('error', (error) => {
+      this.emit('error', error)
+      this.cleanup()
+    })
+
+    this.process.on('exit', (code) => {
+      if (code !== 0 && code !== null) {
+        this.emit('error', new Error(`Process exited with code ${code}`))
+      }
+      this.cleanup()
+    })
+  }
+
+  private handleStdout(data: string): void {
+    const lines = data.split('\n').filter(Boolean)
+
+    for (const line of lines) {
+      if (line.startsWith('HEADER:')) {
+        const headerJson = line.slice(7)
+        try {
+          this.pendingHeader = JSON.parse(headerJson) as ChunkHeader
+        } catch {
+          this.emit('error', new Error('Invalid header JSON'))
+        }
+      } else if (line.startsWith('DATA:')) {
+        if (this.pendingHeader) {
+          const base64Data = line.slice(5)
+          const buffer = Buffer.from(base64Data, 'base64')
+          this.emit('chunk', {
+            chunk: this.pendingHeader.chunk,
+            data: buffer,
+          })
+          this.pendingHeader = null
+        }
+      } else if (line.startsWith('JSON:')) {
+        const json = line.slice(5)
+        try {
+          const parsed = JSON.parse(json)
+          this.handleJsonMessage(parsed)
+        } catch {
+          this.emit('error', new Error('Invalid JSON message'))
+        }
+      }
+    }
+  }
+
+  private handleStderr(data: string): void {
+    const lines = data.split('\n').filter(Boolean)
+
+    for (const line of lines) {
+      try {
+        const logMessage = JSON.parse(line) as LogMessage
+        this.emit('log', logMessage)
+
+        if (logMessage.level === 'error') {
+          console.error('[CollabuteAudio]', logMessage.message)
+        }
+      } catch {
+        console.error('[CollabuteAudio]', line)
+      }
+    }
+  }
+
+  private handleJsonMessage(message: Record<string, unknown>): void {
+    if ('status' in message && 'isCapturing' in message) {
+      const status = message as unknown as StatusResponse
+      this.emit('status', status)
+
+      if (status.status === 'stopped') {
+        this.emit('stopped')
+      }
+    } else if ('devices' in message) {
+      const deviceList = message as unknown as DeviceListResponse
+      this.emit('devices', deviceList.devices)
+    } else if ('type' in message && message.type === 'pong') {
+      this.emit('ready')
+    }
+  }
+
+  private sendCommand(command: { action: string; config: CaptureConfig | null }): void {
+    if (!this.process?.stdin?.writable) return
+
+    const json = JSON.stringify(command)
+    this.process.stdin.write(json + '\n')
+  }
+
+  private async waitForReady(): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        reject(new Error('Process startup timeout'))
+      }, 5000)
+
+      this.once('ready', () => {
+        clearTimeout(timeout)
+        resolve()
+      })
+
+      this.sendCommand({ action: 'ping', config: null })
+    })
+  }
+
+  private forceKill(): void {
+    if (this.process) {
+      this.process.kill('SIGKILL')
+    }
+    this.cleanup()
+  }
+
+  private cleanup(): void {
+    this.process = null
+    this.isRunning = false
+    this.pendingHeader = null
+  }
+
+  destroy(): void {
+    this.forceKill()
+    this.removeAllListeners()
+  }
+}

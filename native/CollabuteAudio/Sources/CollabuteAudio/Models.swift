@@ -1,0 +1,58 @@
+import Foundation
+
+enum AudioSource: String, Codable {
+    case system
+    case microphone
+}
+
+struct AudioChunk: Codable {
+    let source: AudioSource
+    let timestamp: Double
+    let duration: Double
+    let sampleRate: Int
+    let channels: Int
+    let samples: Int
+}
+
+struct Command: Codable {
+    let action: String
+    let config: CaptureConfig?
+}
+
+struct CaptureConfig: Codable {
+    let sampleRate: Int
+    let chunkDurationMs: Int
+    let captureSystemAudio: Bool
+    let captureMicrophone: Bool
+    let microphoneDeviceId: String?
+    
+    static let `default` = CaptureConfig(
+        sampleRate: 16000,
+        chunkDurationMs: 500,
+        captureSystemAudio: true,
+        captureMicrophone: true,
+        microphoneDeviceId: nil
+    )
+}
+
+struct AudioDevice: Codable {
+    let id: String
+    let name: String
+    let isInput: Bool
+}
+
+struct DeviceListResponse: Codable {
+    let devices: [AudioDevice]
+}
+
+struct StatusResponse: Codable {
+    let status: String
+    let isCapturing: Bool
+    let error: String?
+}
+
+struct ChunkHeader: Codable {
+    let type: String
+    let chunk: AudioChunk
+    let dataLength: Int
+}
