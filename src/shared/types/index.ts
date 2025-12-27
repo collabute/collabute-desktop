@@ -38,38 +38,58 @@ export interface RecordingConfig {
 }
 
 export interface RecordingStartOptions {
+  title?: string
   serverUrl?: string
   token?: string
   enableStreaming?: boolean
 }
 
-export enum MeetingSource {
-  MANUAL = 'MANUAL',
-  GOOGLE_MEET = 'GOOGLE_MEET',
-  ZOOM = 'ZOOM',
-}
+// API Types aligned with backend (uppercase enums to match Prisma schema)
+export type MeetingSource = 'MANUAL' | 'GOOGLE_MEET' | 'ZOOM'
 
-export enum MeetingStatus {
-  SCHEDULED = 'SCHEDULED',
-  IN_PROGRESS = 'IN_PROGRESS',
-  PROCESSING = 'PROCESSING',
-  COMPLETED = 'COMPLETED',
-  FAILED = 'FAILED',
+export type MeetingStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'PROCESSING' | 'COMPLETED' | 'FAILED'
+
+export interface CreateMeetingRequest {
+  title: string
+  source: MeetingSource
+  scheduledStartAt?: string
+  externalMeetingId?: string
 }
 
 export interface Meeting {
   id: string
-  title: string | null
-  source: MeetingSource
-  externalId: string | null
-  meetingUrl: string | null
+  title: string
   status: MeetingStatus
-  scheduledStart: string | null
-  scheduledEnd: string | null
-  actualStart: string | null
-  actualEnd: string | null
+  source: MeetingSource
+  organizationId: string
+  externalMeetingId?: string
+  startedAt?: string
+  endedAt?: string
   createdAt: string
-  updatedAt: string
+}
+
+export interface StartMeetingResponse {
+  id: string
+  status: 'IN_PROGRESS'
+  startedAt: string
+}
+
+export interface EndMeetingResponse {
+  id: string
+  status: 'PROCESSING'
+  endedAt: string
+}
+
+export interface AddParticipantRequest {
+  displayName: string
+  email?: string
+}
+
+export interface Participant {
+  id: string
+  displayName: string
+  email?: string
+  meetingId: string
 }
 
 export interface UpcomingMeeting extends Meeting {
@@ -79,14 +99,30 @@ export interface UpcomingMeeting extends Meeting {
 
 export type SpeakerLabel = 'me' | 'them' | 'unknown'
 
+// Aligned with backend transcript:realtime event
 export interface TranscriptSegment {
   id: string
+  meetingId: string
   text: string
   speaker: SpeakerLabel
   startTime: number
   endTime: number
   confidence: number
   isFinal: boolean
+  source: 'microphone' | 'system'
+}
+
+// Audio chunk payload aligned with backend AudioChunkSchema
+export interface AudioChunkPayload {
+  meetingId: string
+  sequenceNumber: number      // 0, 1, 2, ...
+  source: 'microphone' | 'system'
+  timestamp: number           // Date.now()
+  duration: number            // chunk duration in seconds
+  sampleRate: number          // 16000
+  channels: number            // 1
+  samples: number             // number of samples
+  data: string                // base64 encoded Float32Array
 }
 
 export interface AuthTokens {
@@ -106,71 +142,108 @@ export interface AuthResponse {
   tokens: AuthTokens
 }
 
-export interface AudioChunkMetadata {
-  sequenceNumber: number
-  startTime: number
-  endTime: number
-  duration: number
+// Q&A Types
+export interface QARequest {
+  question: string
+  contextMinutes?: number
+}
+
+export interface QAStatusResponse {
+  available: boolean
+  rateLimitRemaining: number
+  transcriptAvailable: boolean
+}
+
+export type QAStreamEventType = 'chunk' | 'done' | 'error'
+
+export interface QAStreamEvent {
+  type: QAStreamEventType
+  content?: string
+  error?: string
 }
 
 export const IPC_CHANNELS = {
+  // Meeting lifecycle
+  MEETING_CREATE: 'meeting:create',
+  MEETING_START: 'meeting:start',
+  MEETING_END: 'meeting:end',
+  MEETING_ADD_PARTICIPANT: 'meeting:add-participant',
+  MEETING_GET: 'meeting:get',
+
+  // Recording (audio capture control)
   RECORDING_START: 'recording:start',
   RECORDING_STOP: 'recording:stop',
   RECORDING_PAUSE: 'recording:pause',
   RECORDING_RESUME: 'recording:resume',
   RECORDING_STATE_CHANGED: 'recording:state-changed',
-  
+
+  // Audio
   AUDIO_LEVEL: 'audio:level',
   AUDIO_CHUNK: 'audio:chunk',
-  
+
+  // Permissions
   PERMISSIONS_CHECK: 'permissions:check',
   PERMISSIONS_REQUEST: 'permissions:request',
   PERMISSIONS_CHANGED: 'permissions:changed',
-  
+
+  // Tray
   TRAY_STATE_CHANGED: 'tray:state-changed',
   TRAY_CLICKED: 'tray:clicked',
   TRAY_START_RECORDING: 'tray:start-recording',
   TRAY_STOP_RECORDING: 'tray:stop-recording',
-  
+
+  // Calendar
   CALENDAR_SYNC: 'calendar:sync',
   CALENDAR_UPCOMING: 'calendar:upcoming',
   MEETING_NOTIFICATION: 'meeting:notification',
   MEETING_STARTING_SOON: 'meeting:starting-soon',
-  
+
+  // Transcription
   TRANSCRIPTION_UPDATE: 'transcription:update',
   TRANSCRIPTION_COMPLETE: 'transcription:complete',
-  
+
+  // Q&A
+  QA_ASK: 'qa:ask',
+  QA_STREAM: 'qa:stream',
+  QA_STATUS: 'qa:status',
+
+  // Auth
   AUTH_LOGIN: 'auth:login',
+  AUTH_LOGIN_START: 'auth:login-start',
   AUTH_LOGOUT: 'auth:logout',
   AUTH_GET_TOKEN: 'auth:get-token',
   AUTH_SET_TOKEN: 'auth:set-token',
   AUTH_CLEAR_TOKEN: 'auth:clear-token',
   AUTH_GET_USER: 'auth:get-user',
-  
+  AUTH_IS_AUTHENTICATED: 'auth:is-authenticated',
+  AUTH_VALIDATE_SESSION: 'auth:validate-session',
+  AUTH_REFRESH_SESSION: 'auth:refresh-session',
+  AUTH_ERROR: 'auth:error',
+
+  // Window
   WINDOW_SHOW: 'window:show',
   WINDOW_HIDE: 'window:hide',
   WINDOW_TOGGLE: 'window:toggle',
-  
+
+  // App
   APP_VERSION: 'app:version',
   APP_QUIT: 'app:quit',
 } as const
 
-export type IpcChannel = typeof IPC_CHANNELS[keyof typeof IPC_CHANNELS]
+export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]
 
+// WebSocket events aligned with backend
 export const WS_EVENTS = {
   CLIENT: {
     AUTHENTICATE: 'authenticate',
     MEETING_JOIN: 'meeting:join',
     MEETING_LEAVE: 'meeting:leave',
+    AUDIO_CHUNK: 'audio:chunk',
+    AUDIO_END: 'audio:end',
   },
   SERVER: {
-    MEETING_STARTED: 'meeting:started',
-    MEETING_ENDED: 'meeting:ended',
-    AUDIO_CHUNK_RECEIVED: 'audio:chunk_received',
-    TRANSCRIPTION_PROGRESS: 'transcription:progress',
-    TRANSCRIPTION_COMPLETE: 'transcription:complete',
-    REALTIME_TRANSCRIPT: 'realtime:transcript',
-    TASK_EXTRACTED: 'task:extracted',
+    MEETING_JOINED: 'meeting:joined',
+    TRANSCRIPT_REALTIME: 'transcript:realtime',
     ERROR: 'error',
   },
 } as const
@@ -178,10 +251,4 @@ export const WS_EVENTS = {
 export interface ApiConfig {
   baseUrl: string
   wsUrl: string
-}
-
-export interface StorageKeys {
-  accessToken: string
-  refreshToken: string
-  user: string
 }

@@ -9,6 +9,10 @@ import type {
   TranscriptSegment,
   TrayStateInfo,
   UpcomingMeeting,
+  Meeting,
+  QARequest,
+  QAStatusResponse,
+  QAStreamEvent,
 } from './index'
 
 type UnsubscribeFn = () => void
@@ -21,26 +25,40 @@ export interface CollabuteAPI {
   }
 
   auth: {
-    getToken: () => Promise<AuthTokens | null>
-    setToken: (tokens: AuthTokens) => Promise<{ success: boolean }>
-    clearToken: () => Promise<{ success: boolean }>
-    getUser: () => Promise<AuthUser | null>
-    login: (user: AuthUser, tokens: AuthTokens) => Promise<{ success: boolean }>
+    login: () => Promise<{ success: boolean }>
     logout: () => Promise<{ success: boolean }>
+    getToken: () => Promise<AuthTokens | null>
+    getUser: () => Promise<AuthUser | null>
+    isAuthenticated: () => Promise<boolean>
+    validateSession: () => Promise<boolean>
+    refreshSession: () => Promise<boolean>
+    onLogin: (callback: (data: { user: AuthUser; tokens: AuthTokens }) => void) => UnsubscribeFn
+    onLogout: (callback: () => void) => UnsubscribeFn
+    onError: (callback: (error: { error: string; message: string }) => void) => UnsubscribeFn
   }
 
   recording: {
-    start: (meetingId: string, options?: RecordingStartOptions) => Promise<{ success: boolean }>
-    stop: () => Promise<{ success: boolean }>
+    start: (options?: RecordingStartOptions) => Promise<{ success: boolean; meetingId?: string; error?: string }>
+    stop: () => Promise<{ success: boolean; error?: string }>
     pause: () => Promise<{ success: boolean }>
     resume: () => Promise<{ success: boolean }>
     onStateChanged: (callback: (state: RecordingState) => void) => UnsubscribeFn
     onAudioLevel: (callback: (level: number) => void) => UnsubscribeFn
   }
 
+  meeting: {
+    getCurrent: () => Promise<Meeting | null>
+  }
+
   transcription: {
     onUpdate: (callback: (segment: TranscriptSegment) => void) => UnsubscribeFn
     onComplete: (callback: (meetingId: string) => void) => UnsubscribeFn
+  }
+
+  qa: {
+    getStatus: (meetingId: string) => Promise<QAStatusResponse>
+    askQuestion: (meetingId: string, request: QARequest) => Promise<{ success: boolean; error?: string }>
+    onStream: (callback: (event: QAStreamEvent) => void) => UnsubscribeFn
   }
 
   tray: {
