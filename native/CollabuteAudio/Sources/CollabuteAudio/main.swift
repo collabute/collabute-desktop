@@ -18,7 +18,10 @@ final class AudioCaptureManager {
         self.config = config
         isCapturing = true
         
+        Logger.info("Starting capture - system: \(config.captureSystemAudio), mic: \(config.captureMicrophone)")
+        
         if config.captureSystemAudio {
+            Logger.info("Initializing system audio capture...")
             systemCapture = SystemAudioCapture(
                 sampleRate: config.sampleRate,
                 chunkDurationMs: config.chunkDurationMs,
@@ -26,10 +29,16 @@ final class AudioCaptureManager {
                     self?.outputChunk(data: data, chunk: chunk)
                 }
             )
-            try await systemCapture?.start()
+            do {
+                try await systemCapture?.start()
+                Logger.info("System audio capture started successfully")
+            } catch {
+                Logger.error("System audio capture failed: \(error.localizedDescription)")
+            }
         }
         
         if config.captureMicrophone {
+            Logger.info("Initializing microphone capture...")
             micCapture = MicrophoneCapture(
                 sampleRate: config.sampleRate,
                 chunkDurationMs: config.chunkDurationMs,
@@ -37,7 +46,12 @@ final class AudioCaptureManager {
                     self?.outputChunk(data: data, chunk: chunk)
                 }
             )
-            try micCapture?.start(deviceId: config.microphoneDeviceId)
+            do {
+                try micCapture?.start(deviceId: config.microphoneDeviceId)
+                Logger.info("Microphone capture started successfully")
+            } catch {
+                Logger.error("Microphone capture failed: \(error.localizedDescription)")
+            }
         }
         
         sendStatus(status: "capturing", isCapturing: true)
@@ -54,8 +68,18 @@ final class AudioCaptureManager {
         sendStatus(status: "stopped", isCapturing: false)
     }
     
+    private var chunkCount: [String: Int] = ["system": 0, "microphone": 0]
+    
     private func outputChunk(data: Data, chunk: AudioChunk) {
-        outputQueue.async {
+        outputQueue.async { [self] in
+            let sourceKey = chunk.source == .system ? "system" : "microphone"
+            chunkCount[sourceKey, default: 0] += 1
+            
+            // Log first chunk from each source
+            if chunkCount[sourceKey] == 1 {
+                Logger.info("First \(sourceKey) chunk: \(data.count) bytes, \(chunk.samples) samples")
+            }
+            
             let header = ChunkHeader(type: "chunk", chunk: chunk, dataLength: data.count)
             
             guard let headerData = try? JSONEncoder().encode(header),

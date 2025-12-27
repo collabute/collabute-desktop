@@ -22,8 +22,13 @@ final class MicrophoneCapture {
     func start(deviceId: String? = nil) throws {
         guard !isCapturing else { throw CaptureError.captureAlreadyRunning }
         
+        Logger.info("MicrophoneCapture.start() called, deviceId: \(deviceId ?? "default")")
+        
         audioEngine = AVAudioEngine()
-        guard let audioEngine = audioEngine else { return }
+        guard let audioEngine = audioEngine else {
+            Logger.error("Failed to create AVAudioEngine")
+            return
+        }
         
         if let deviceId = deviceId {
             try setInputDevice(deviceId: deviceId)
@@ -31,6 +36,14 @@ final class MicrophoneCapture {
         
         let inputNode = audioEngine.inputNode
         let inputFormat = inputNode.outputFormat(forBus: 0)
+        
+        Logger.info("Microphone input format: \(inputFormat.sampleRate)Hz, \(inputFormat.channelCount) channels")
+        
+        // Check if format is valid
+        if inputFormat.sampleRate == 0 || inputFormat.channelCount == 0 {
+            Logger.error("Invalid microphone format - possibly no microphone permission")
+            throw CaptureError.noMicrophoneAccess
+        }
         
         let outputFormat = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
@@ -86,14 +99,26 @@ final class MicrophoneCapture {
         )
     }
     
+    private var processBufferCallCount = 0
+    
     private func processBuffer(_ buffer: AVAudioPCMBuffer, converter: AVAudioConverter?, outputFormat: AVAudioFormat) {
+        processBufferCallCount += 1
+        
+        // Log first few calls
+        if processBufferCallCount <= 3 {
+            Logger.info("processBuffer called #\(processBufferCallCount), input frames: \(buffer.frameLength)")
+        }
+        
         guard let converter = converter else {
             appendBufferToChunk(buffer)
             return
         }
         
         let frameCapacity = AVAudioFrameCount(Double(buffer.frameLength) * outputFormat.sampleRate / buffer.format.sampleRate)
-        guard let convertedBuffer = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: frameCapacity) else { return }
+        guard let convertedBuffer = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: frameCapacity) else {
+            Logger.error("Failed to create converted buffer")
+            return
+        }
         
         var error: NSError?
         let inputBlock: AVAudioConverterInputBlock = { _, outStatus in
@@ -103,7 +128,16 @@ final class MicrophoneCapture {
         
         converter.convert(to: convertedBuffer, error: &error, withInputFrom: inputBlock)
         
-        if error == nil {
+        if let error = error {
+            Logger.error("Audio conversion error: \(error.localizedDescription)")
+            return
+        }
+        
+        if processBufferCallCount <= 3 {
+            Logger.info("Converted buffer frames: \(convertedBuffer.frameLength)")
+        }
+        
+        if convertedBuffer.frameLength > 0 {
             appendBufferToChunk(convertedBuffer)
         }
     }

@@ -27,6 +27,7 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
   private process: ChildProcess | null = null
   private pendingHeader: ChunkHeader | null = null
   private isRunning = false
+  private stdoutBuffer = ''  // Buffer for incomplete lines
 
   private getBinaryPath(): string {
     const isDev = process.env.NODE_ENV === 'development'
@@ -42,6 +43,8 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
     }
 
     const binaryPath = this.getBinaryPath()
+    console.log('[AudioBridge] Starting with binary:', binaryPath)
+    console.log('[AudioBridge] Config:', JSON.stringify(config, null, 2))
 
     this.process = spawn(binaryPath, [], {
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -51,6 +54,7 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
     this.isRunning = true
 
     await this.waitForReady()
+    console.log('[AudioBridge] Process ready, sending start command')
     this.sendCommand({ action: 'start', config })
   }
 
@@ -118,9 +122,18 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
   }
 
   private handleStdout(data: string): void {
-    const lines = data.split('\n').filter(Boolean)
+    // Buffer incomplete lines - stdout chunks may split across data events
+    this.stdoutBuffer += data
+    
+    // Process complete lines (ending with \n)
+    const lines = this.stdoutBuffer.split('\n')
+    
+    // Keep the last incomplete line in the buffer
+    this.stdoutBuffer = lines.pop() ?? ''
 
     for (const line of lines) {
+      if (!line) continue
+      
       if (line.startsWith('HEADER:')) {
         const headerJson = line.slice(7)
         try {
@@ -132,6 +145,13 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
         if (this.pendingHeader) {
           const base64Data = line.slice(5)
           const buffer = Buffer.from(base64Data, 'base64')
+          
+          // Verify we got the expected data length
+          const expectedBytes = this.pendingHeader.dataLength
+          if (buffer.length !== expectedBytes) {
+            console.warn('[AudioBridge] Data length mismatch: expected', expectedBytes, 'got', buffer.length)
+          }
+          
           this.emit('chunk', {
             chunk: this.pendingHeader.chunk,
             data: buffer,
@@ -158,9 +178,8 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
         const logMessage = JSON.parse(line) as LogMessage
         this.emit('log', logMessage)
 
-        if (logMessage.level === 'error') {
-          console.error('[CollabuteAudio]', logMessage.message)
-        }
+        // Log all levels for debugging
+        console.log('[CollabuteAudio]', `[${logMessage.level}]`, logMessage.message)
       } catch {
         console.error('[CollabuteAudio]', line)
       }
@@ -216,6 +235,7 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
     this.process = null
     this.isRunning = false
     this.pendingHeader = null
+    this.stdoutBuffer = ''
   }
 
   destroy(): void {
