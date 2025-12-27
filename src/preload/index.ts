@@ -11,6 +11,10 @@ import type {
   TranscriptSegment,
   TrayStateInfo,
   UpcomingMeeting,
+  Meeting,
+  QARequest,
+  QAStatusResponse,
+  QAStreamEvent,
 } from '../shared/types'
 
 type UnsubscribeFn = () => void
@@ -19,56 +23,91 @@ const collabuteAPI = {
   permissions: {
     check: (): Promise<PermissionState> =>
       ipcRenderer.invoke(IPC_CHANNELS.PERMISSIONS_CHECK),
-    
+
     request: (type: PermissionType): Promise<PermissionStatus> =>
       ipcRenderer.invoke(IPC_CHANNELS.PERMISSIONS_REQUEST, type),
-    
+
     onChanged: (callback: (state: PermissionState) => void): UnsubscribeFn => {
-      const handler = (_: Electron.IpcRendererEvent, state: PermissionState) => callback(state)
+      const handler = (_: Electron.IpcRendererEvent, state: PermissionState) =>
+        callback(state)
       ipcRenderer.on(IPC_CHANNELS.PERMISSIONS_CHANGED, handler)
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.PERMISSIONS_CHANGED, handler)
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.PERMISSIONS_CHANGED, handler)
     },
   },
 
   auth: {
-    getToken: (): Promise<AuthTokens | null> =>
-      ipcRenderer.invoke(IPC_CHANNELS.AUTH_GET_TOKEN),
-    
-    setToken: (tokens: AuthTokens): Promise<{ success: boolean }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.AUTH_SET_TOKEN, tokens),
-    
-    clearToken: (): Promise<{ success: boolean }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.AUTH_CLEAR_TOKEN),
-    
-    getUser: (): Promise<AuthUser | null> =>
-      ipcRenderer.invoke(IPC_CHANNELS.AUTH_GET_USER),
-    
-    login: (user: AuthUser, tokens: AuthTokens): Promise<{ success: boolean }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.AUTH_LOGIN, user, tokens),
-    
+    login: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AUTH_LOGIN_START),
+
     logout: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.AUTH_LOGOUT),
+
+    getToken: (): Promise<AuthTokens | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AUTH_GET_TOKEN),
+
+    getUser: (): Promise<AuthUser | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AUTH_GET_USER),
+
+    isAuthenticated: (): Promise<boolean> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AUTH_IS_AUTHENTICATED),
+
+    validateSession: (): Promise<boolean> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AUTH_VALIDATE_SESSION),
+
+    refreshSession: (): Promise<boolean> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AUTH_REFRESH_SESSION),
+
+    onLogin: (
+      callback: (data: { user: AuthUser; tokens: AuthTokens }) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        data: { user: AuthUser; tokens: AuthTokens }
+      ) => callback(data)
+      ipcRenderer.on(IPC_CHANNELS.AUTH_LOGIN, handler)
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.AUTH_LOGIN, handler)
+    },
+
+    onLogout: (callback: () => void): UnsubscribeFn => {
+      const handler = () => callback()
+      ipcRenderer.on(IPC_CHANNELS.AUTH_LOGOUT, handler)
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.AUTH_LOGOUT, handler)
+    },
+
+    onError: (callback: (error: { error: string; message: string }) => void): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        error: { error: string; message: string }
+      ) => callback(error)
+      ipcRenderer.on(IPC_CHANNELS.AUTH_ERROR, handler)
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.AUTH_ERROR, handler)
+    },
   },
 
   recording: {
-    start: (meetingId: string, options?: RecordingStartOptions): Promise<{ success: boolean }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.RECORDING_START, meetingId, options),
-    
-    stop: (): Promise<{ success: boolean }> =>
+    start: (
+      options?: RecordingStartOptions
+    ): Promise<{ success: boolean; meetingId?: string; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.RECORDING_START, options),
+
+    stop: (): Promise<{ success: boolean; error?: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.RECORDING_STOP),
-    
+
     pause: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.RECORDING_PAUSE),
-    
+
     resume: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.RECORDING_RESUME),
-    
+
     onStateChanged: (callback: (state: RecordingState) => void): UnsubscribeFn => {
-      const handler = (_: Electron.IpcRendererEvent, state: RecordingState) => callback(state)
+      const handler = (_: Electron.IpcRendererEvent, state: RecordingState) =>
+        callback(state)
       ipcRenderer.on(IPC_CHANNELS.RECORDING_STATE_CHANGED, handler)
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.RECORDING_STATE_CHANGED, handler)
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.RECORDING_STATE_CHANGED, handler)
     },
-    
+
     onAudioLevel: (callback: (level: number) => void): UnsubscribeFn => {
       const handler = (_: Electron.IpcRendererEvent, level: number) => callback(level)
       ipcRenderer.on(IPC_CHANNELS.AUDIO_LEVEL, handler)
@@ -76,57 +115,92 @@ const collabuteAPI = {
     },
   },
 
+  meeting: {
+    getCurrent: (): Promise<Meeting | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_GET),
+  },
+
   transcription: {
     onUpdate: (callback: (segment: TranscriptSegment) => void): UnsubscribeFn => {
-      const handler = (_: Electron.IpcRendererEvent, segment: TranscriptSegment) => callback(segment)
+      const handler = (_: Electron.IpcRendererEvent, segment: TranscriptSegment) =>
+        callback(segment)
       ipcRenderer.on(IPC_CHANNELS.TRANSCRIPTION_UPDATE, handler)
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.TRANSCRIPTION_UPDATE, handler)
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.TRANSCRIPTION_UPDATE, handler)
     },
-    
+
     onComplete: (callback: (meetingId: string) => void): UnsubscribeFn => {
-      const handler = (_: Electron.IpcRendererEvent, meetingId: string) => callback(meetingId)
+      const handler = (_: Electron.IpcRendererEvent, meetingId: string) =>
+        callback(meetingId)
       ipcRenderer.on(IPC_CHANNELS.TRANSCRIPTION_COMPLETE, handler)
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.TRANSCRIPTION_COMPLETE, handler)
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.TRANSCRIPTION_COMPLETE, handler)
+    },
+  },
+
+  qa: {
+    getStatus: (meetingId: string): Promise<QAStatusResponse> =>
+      ipcRenderer.invoke(IPC_CHANNELS.QA_STATUS, meetingId),
+
+    askQuestion: (
+      meetingId: string,
+      request: QARequest
+    ): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.QA_ASK, meetingId, request),
+
+    onStream: (callback: (event: QAStreamEvent) => void): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, event: QAStreamEvent) =>
+        callback(event)
+      ipcRenderer.on(IPC_CHANNELS.QA_STREAM, handler)
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.QA_STREAM, handler)
     },
   },
 
   tray: {
     onStateChanged: (callback: (state: TrayStateInfo) => void): UnsubscribeFn => {
-      const handler = (_: Electron.IpcRendererEvent, state: TrayStateInfo) => callback(state)
+      const handler = (_: Electron.IpcRendererEvent, state: TrayStateInfo) =>
+        callback(state)
       ipcRenderer.on(IPC_CHANNELS.TRAY_STATE_CHANGED, handler)
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.TRAY_STATE_CHANGED, handler)
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.TRAY_STATE_CHANGED, handler)
     },
-    
+
     onStartRecording: (callback: () => void): UnsubscribeFn => {
       const handler = () => callback()
       ipcRenderer.on(IPC_CHANNELS.TRAY_START_RECORDING, handler)
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.TRAY_START_RECORDING, handler)
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.TRAY_START_RECORDING, handler)
     },
-    
+
     onStopRecording: (callback: () => void): UnsubscribeFn => {
       const handler = () => callback()
       ipcRenderer.on(IPC_CHANNELS.TRAY_STOP_RECORDING, handler)
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.TRAY_STOP_RECORDING, handler)
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.TRAY_STOP_RECORDING, handler)
     },
   },
 
   meetings: {
     getUpcoming: (): Promise<UpcomingMeeting[]> =>
       ipcRenderer.invoke(IPC_CHANNELS.CALENDAR_UPCOMING),
-    
+
     sync: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.CALENDAR_SYNC),
-    
+
     onNotification: (callback: (meeting: UpcomingMeeting) => void): UnsubscribeFn => {
-      const handler = (_: Electron.IpcRendererEvent, meeting: UpcomingMeeting) => callback(meeting)
+      const handler = (_: Electron.IpcRendererEvent, meeting: UpcomingMeeting) =>
+        callback(meeting)
       ipcRenderer.on(IPC_CHANNELS.MEETING_NOTIFICATION, handler)
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.MEETING_NOTIFICATION, handler)
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.MEETING_NOTIFICATION, handler)
     },
-    
+
     onStartingSoon: (callback: (meeting: UpcomingMeeting) => void): UnsubscribeFn => {
-      const handler = (_: Electron.IpcRendererEvent, meeting: UpcomingMeeting) => callback(meeting)
+      const handler = (_: Electron.IpcRendererEvent, meeting: UpcomingMeeting) =>
+        callback(meeting)
       ipcRenderer.on(IPC_CHANNELS.MEETING_STARTING_SOON, handler)
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.MEETING_STARTING_SOON, handler)
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.MEETING_STARTING_SOON, handler)
     },
   },
 
@@ -137,9 +211,8 @@ const collabuteAPI = {
   },
 
   app: {
-    getVersion: (): Promise<string> =>
-      ipcRenderer.invoke(IPC_CHANNELS.APP_VERSION),
-    
+    getVersion: (): Promise<string> => ipcRenderer.invoke(IPC_CHANNELS.APP_VERSION),
+
     quit: (): void => ipcRenderer.send(IPC_CHANNELS.APP_QUIT),
   },
 }

@@ -1,15 +1,24 @@
 import { ipcMain, app } from 'electron'
 import { IPC_CHANNELS } from '../../shared/types'
-import type { PermissionType, AuthTokens, AuthUser, RecordingStartOptions } from '../../shared/types'
+import type {
+  PermissionType,
+  RecordingStartOptions,
+  QARequest,
+  QAStreamEvent,
+} from '../../shared/types'
 import type { PermissionsService } from '../services/permissions'
 import type { StorageService } from '../services/storage'
 import type { RecordingService } from '../services/recording'
+import type { AuthService } from '../services/auth'
+import { QAClient } from '../services/api/qa-client'
 
 export function registerIpcHandlers(
   permissionsService: PermissionsService,
-  storageService: StorageService,
-  recordingService: RecordingService
+  _storageService: StorageService,
+  recordingService: RecordingService,
+  authService: AuthService
 ): void {
+  // Permission handlers
   ipcMain.handle(IPC_CHANNELS.PERMISSIONS_CHECK, async () => {
     return permissionsService.checkAll()
   })
@@ -21,35 +30,38 @@ export function registerIpcHandlers(
     }
   )
 
+  // Auth handlers
   ipcMain.handle(IPC_CHANNELS.AUTH_GET_TOKEN, () => {
-    return storageService.getTokens()
-  })
-
-  ipcMain.handle(IPC_CHANNELS.AUTH_SET_TOKEN, (_, tokens: AuthTokens) => {
-    storageService.setTokens(tokens)
-    return { success: true }
-  })
-
-  ipcMain.handle(IPC_CHANNELS.AUTH_CLEAR_TOKEN, () => {
-    storageService.clearTokens()
-    return { success: true }
+    return authService.getTokens()
   })
 
   ipcMain.handle(IPC_CHANNELS.AUTH_GET_USER, () => {
-    return storageService.getUser()
+    return authService.getCurrentUser()
   })
 
-  ipcMain.handle(IPC_CHANNELS.AUTH_LOGIN, (_, user: AuthUser, tokens: AuthTokens) => {
-    storageService.setUser(user)
-    storageService.setTokens(tokens)
+  ipcMain.handle(IPC_CHANNELS.AUTH_LOGIN_START, async () => {
+    await authService.login()
     return { success: true }
   })
 
-  ipcMain.handle(IPC_CHANNELS.AUTH_LOGOUT, () => {
-    storageService.clearAll()
+  ipcMain.handle(IPC_CHANNELS.AUTH_VALIDATE_SESSION, async () => {
+    return authService.validateSession()
+  })
+
+  ipcMain.handle(IPC_CHANNELS.AUTH_REFRESH_SESSION, async () => {
+    return authService.refreshSession()
+  })
+
+  ipcMain.handle(IPC_CHANNELS.AUTH_LOGOUT, async () => {
+    await authService.logout()
     return { success: true }
   })
 
+  ipcMain.handle(IPC_CHANNELS.AUTH_IS_AUTHENTICATED, () => {
+    return authService.isAuthenticated()
+  })
+
+  // App handlers
   ipcMain.handle(IPC_CHANNELS.APP_VERSION, () => {
     return app.getVersion()
   })
@@ -58,14 +70,18 @@ export function registerIpcHandlers(
     app.quit()
   })
 
+  // Recording handlers - updated to use new flow
   ipcMain.handle(
     IPC_CHANNELS.RECORDING_START,
-    async (_, meetingId: string, options?: RecordingStartOptions) => {
-      const serverUrl = options?.serverUrl || process.env.COLLABUTE_SERVER_URL || 'http://localhost:3000'
-      const token = options?.token || process.env.COLLABUTE_AUTH_TOKEN
+    async (_, options?: RecordingStartOptions) => {
+      const serverUrl =
+        options?.serverUrl ?? process.env.COLLABUTE_API_URL ?? 'http://localhost:3000'
+      const tokens = authService.getTokens()
+      const token = options?.token ?? tokens?.accessToken
       const enableStreaming = options?.enableStreaming ?? !!token
 
-      return recordingService.start(meetingId, {
+      return recordingService.start({
+        title: options?.title,
         serverUrl,
         token,
         enableStreaming,
@@ -84,4 +100,51 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC_CHANNELS.RECORDING_RESUME, async () => {
     return recordingService.resume()
   })
+
+  // Meeting handlers
+  ipcMain.handle(IPC_CHANNELS.MEETING_GET, async () => {
+    return recordingService.getCurrentMeeting()
+  })
+
+  // Q&A handlers
+  ipcMain.handle(IPC_CHANNELS.QA_STATUS, async (_, meetingId: string) => {
+    const serverUrl = process.env.COLLABUTE_API_URL ?? 'http://localhost:3000'
+    const tokens = authService.getTokens()
+
+    if (!tokens?.accessToken) {
+      return { available: false, rateLimitRemaining: 0, transcriptAvailable: false }
+    }
+
+    const qaClient = new QAClient({ baseUrl: serverUrl, token: tokens.accessToken })
+    return qaClient.getStatus(meetingId)
+  })
+
+  ipcMain.handle(
+    IPC_CHANNELS.QA_ASK,
+    async (event, meetingId: string, request: QARequest) => {
+      const serverUrl = process.env.COLLABUTE_API_URL ?? 'http://localhost:3000'
+      const tokens = authService.getTokens()
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: 'Not authenticated' }
+      }
+
+      const qaClient = new QAClient({ baseUrl: serverUrl, token: tokens.accessToken })
+      const sender = event.sender
+
+      try {
+        await qaClient.askQuestion(meetingId, request, (streamEvent: QAStreamEvent) => {
+          // Stream events back to renderer
+          sender.send(IPC_CHANNELS.QA_STREAM, streamEvent)
+        })
+
+        return { success: true }
+      } catch (error) {
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        }
+      }
+    }
+  )
 }
