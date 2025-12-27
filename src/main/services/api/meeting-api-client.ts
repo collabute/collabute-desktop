@@ -1,0 +1,165 @@
+import type {
+  Meeting,
+  CreateMeetingRequest,
+  StartMeetingResponse,
+  EndMeetingResponse,
+  AddParticipantRequest,
+  Participant,
+} from '../../../shared/types'
+
+interface ApiClientConfig {
+  baseUrl: string
+  token: string
+}
+
+interface ApiError {
+  error: string
+  message: string
+  retryAfter?: number
+}
+
+// Backend wraps responses in { success: boolean, data: T }
+interface ApiResponse<T> {
+  success: boolean
+  data: T
+}
+
+export class MeetingApiClient {
+  private config: ApiClientConfig
+
+  constructor(config: ApiClientConfig) {
+    this.config = config
+  }
+
+  private get headers(): HeadersInit {
+    return {
+      'Authorization': `Bearer ${this.config.token}`,
+      'Content-Type': 'application/json',
+    }
+  }
+
+  private async request<T>(
+    endpoint: string,
+    options: RequestInit = {}
+  ): Promise<T> {
+    const url = `${this.config.baseUrl}${endpoint}`
+
+    console.log(`[MeetingApiClient] ${options.method ?? 'GET'} ${url}`)
+
+    const response = await fetch(url, {
+      ...options,
+      headers: {
+        ...this.headers,
+        ...options.headers,
+      },
+    })
+
+    if (!response.ok) {
+      const errorData = (await response.json().catch(() => ({
+        error: 'Unknown error',
+        message: response.statusText,
+      }))) as ApiError
+
+      console.error(`[MeetingApiClient] Error ${response.status}:`, errorData)
+
+      throw new MeetingApiError(
+        response.status,
+        errorData.error,
+        errorData.message,
+        errorData.retryAfter
+      )
+    }
+
+    const json = await response.json()
+    console.log(`[MeetingApiClient] Response:`, JSON.stringify(json, null, 2))
+    
+    // Backend wraps responses in { success: boolean, data: T }
+    if (json && typeof json === 'object' && 'success' in json && 'data' in json) {
+      return json.data as T
+    }
+    
+    // Fallback for unwrapped responses
+    return json as T
+  }
+
+  async createMeeting(request: CreateMeetingRequest): Promise<Meeting> {
+    return this.request<Meeting>('/api/meetings', {
+      method: 'POST',
+      body: JSON.stringify(request),
+    })
+  }
+
+  async getMeeting(meetingId: string): Promise<Meeting> {
+    return this.request<Meeting>(`/api/meetings/${meetingId}`)
+  }
+
+  async startMeeting(meetingId: string): Promise<StartMeetingResponse> {
+    return this.request<StartMeetingResponse>(`/api/meetings/${meetingId}/start`, {
+      method: 'POST',
+    })
+  }
+
+  async endMeeting(meetingId: string): Promise<EndMeetingResponse> {
+    return this.request<EndMeetingResponse>(`/api/meetings/${meetingId}/end`, {
+      method: 'POST',
+    })
+  }
+
+  async addParticipant(
+    meetingId: string,
+    participant: AddParticipantRequest
+  ): Promise<Participant> {
+    return this.request<Participant>(`/api/meetings/${meetingId}/participants`, {
+      method: 'POST',
+      body: JSON.stringify(participant),
+    })
+  }
+
+  updateToken(token: string): void {
+    this.config.token = token
+  }
+
+  updateBaseUrl(baseUrl: string): void {
+    this.config.baseUrl = baseUrl
+  }
+}
+
+export class MeetingApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly error: string,
+    message: string,
+    public readonly retryAfter?: number
+  ) {
+    super(message)
+    this.name = 'MeetingApiError'
+  }
+
+  isUnauthorized(): boolean {
+    return this.status === 401
+  }
+
+  isForbidden(): boolean {
+    return this.status === 403
+  }
+
+  isNotFound(): boolean {
+    return this.status === 404
+  }
+
+  isRateLimited(): boolean {
+    return this.status === 429
+  }
+
+  isServiceUnavailable(): boolean {
+    return this.status === 503
+  }
+}
+
+// Factory function to create client with default config
+export function createMeetingApiClient(
+  baseUrl: string,
+  token: string
+): MeetingApiClient {
+  return new MeetingApiClient({ baseUrl, token })
+}
