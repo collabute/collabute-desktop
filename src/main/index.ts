@@ -5,6 +5,7 @@ import { registerIpcHandlers } from './ipc/handlers'
 import { PermissionsService } from './services/permissions'
 import { StorageService } from './services/storage'
 import { RecordingService } from './services/recording'
+import { AuthService } from './services/auth'
 import { TrayManager } from './tray/tray-manager'
 
 // Fix GPU crashes on macOS - must be before app ready
@@ -25,22 +26,100 @@ class CollabuteApp {
   private permissionsService: PermissionsService
   private storageService: StorageService
   private recordingService: RecordingService
+  private authService: AuthService
 
   constructor() {
     this.permissionsService = new PermissionsService()
     this.storageService = new StorageService()
     this.recordingService = new RecordingService()
+    this.authService = new AuthService(this.storageService)
   }
 
   async initialize(): Promise<void> {
+    // Register as default protocol handler for collabute://
+    if (process.defaultApp) {
+      if (process.argv.length >= 2) {
+        app.setAsDefaultProtocolClient('collabute', process.execPath, [
+          path.resolve(process.argv[1]),
+        ])
+      }
+    } else {
+      app.setAsDefaultProtocolClient('collabute')
+    }
+
+    // Handle deep link on macOS (when app is already running)
+    app.on('open-url', (event, url) => {
+      event.preventDefault()
+      this.handleDeepLink(url)
+    })
+
+    // Handle deep link from argv (when app is launched via URL)
+    const gotTheLock = app.requestSingleInstanceLock()
+    if (!gotTheLock) {
+      app.quit()
+      return
+    }
+
+    app.on('second-instance', (_, argv) => {
+      // Handle Windows/Linux deep link
+      const url = argv.find((arg) => arg.startsWith('collabute://'))
+      if (url) {
+        this.handleDeepLink(url)
+      }
+
+      // Focus window if it exists
+      if (this.mainWindow) {
+        if (this.mainWindow.isMinimized()) this.mainWindow.restore()
+        this.mainWindow.focus()
+      }
+    })
+
     app.on('ready', () => this.onReady())
     app.on('window-all-closed', () => this.onWindowAllClosed())
     app.on('activate', () => this.onActivate())
     app.on('before-quit', () => this.onBeforeQuit())
+
+    // Check if launched with deep link
+    const launchUrl = process.argv.find((arg) => arg.startsWith('collabute://'))
+    if (launchUrl) {
+      app.whenReady().then(() => this.handleDeepLink(launchUrl))
+    }
+  }
+
+  private handleDeepLink(url: string): void {
+    console.log('[CollabuteApp] Handling deep link:', url)
+
+    try {
+      const parsed = new URL(url)
+
+      // Handle auth callback
+      if (parsed.host === 'auth' && parsed.pathname === '/callback') {
+        this.authService.handleAuthCallback(url)
+
+        // Show and focus main window after auth
+        if (this.mainWindow) {
+          this.mainWindow.show()
+          this.mainWindow.focus()
+        }
+      }
+    } catch (error) {
+      console.error('[CollabuteApp] Failed to handle deep link:', error)
+    }
   }
 
   private async onReady(): Promise<void> {
-    registerIpcHandlers(this.permissionsService, this.storageService, this.recordingService)
+    // IMPORTANT: Register IPC handlers BEFORE creating window
+    // to ensure handlers are available when renderer loads
+    registerIpcHandlers(
+      this.permissionsService,
+      this.storageService,
+      this.recordingService,
+      this.authService
+    )
+
+    // Initialize auth state before showing window
+    await this.authService.initialize()
+
     this.trayManager = new TrayManager(() => this.toggleMainWindow())
     this.createMainWindow()
   }
@@ -121,6 +200,7 @@ class CollabuteApp {
 
   private onBeforeQuit(): void {
     this.recordingService.destroy()
+    this.authService.destroy()
     this.trayManager?.destroy()
   }
 
@@ -130,6 +210,10 @@ class CollabuteApp {
 
   getTrayManager(): TrayManager | null {
     return this.trayManager
+  }
+
+  getAuthService(): AuthService {
+    return this.authService
   }
 }
 
