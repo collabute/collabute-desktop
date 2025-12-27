@@ -1,24 +1,17 @@
 import { io, Socket } from 'socket.io-client'
 import { EventEmitter } from 'node:events'
 import type { AudioChunkWithData } from '../audio/types'
+import type { TranscriptSegment, AudioChunkPayload } from '../../../shared/types'
 import { WS_EVENTS } from '../../../shared/types'
-
-interface TranscriptionSegment {
-  id: string
-  text: string
-  speaker: 'me' | 'them' | 'unknown'
-  startTime: number
-  endTime: number
-  confidence: number
-  isFinal: boolean
-}
 
 type AudioStreamEvents = {
   connected: []
-  disconnected: []
+  disconnected: [reason: string]
+  reconnecting: [attemptNumber: number]
+  reconnected: []
   error: [Error]
-  transcription: [TranscriptionSegment]
-  chunkAcknowledged: [{ sequenceNumber: number }]
+  transcription: [TranscriptSegment]
+  meetingJoined: [{ meetingId: string }]
 }
 
 interface AudioStreamConfig {
@@ -34,7 +27,6 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
   private isConnected = false
   private reconnectAttempts = 0
   private maxReconnectAttempts = 5
-  private pendingChunks: Map<number, AudioChunkWithData> = new Map()
 
   async connect(config: AudioStreamConfig): Promise<void> {
     if (this.socket?.connected) {
@@ -43,16 +35,22 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
 
     this.config = config
     this.sequenceNumber = 0
-    this.pendingChunks.clear()
 
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         reject(new Error('Connection timeout'))
       }, 10000)
 
-      this.socket = io(config.serverUrl, {
-        path: '/ws',
-        transports: ['websocket'],
+      // Connect to WebSocket server with /ws namespace
+      // Backend expects: http://localhost:3000/ws
+      const wsUrl = config.serverUrl.endsWith('/ws') 
+        ? config.serverUrl 
+        : `${config.serverUrl}/ws`
+      
+      console.log('[AudioStreamClient] Connecting to:', wsUrl)
+      
+      this.socket = io(wsUrl, {
+        transports: ['websocket', 'polling'],
         auth: { token: config.token },
         reconnection: true,
         reconnectionAttempts: this.maxReconnectAttempts,
@@ -71,18 +69,38 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
 
       this.socket.on('disconnect', (reason) => {
         this.isConnected = false
-        this.emit('disconnected')
+        this.emit('disconnected', reason)
         console.log('[AudioStreamClient] Disconnected:', reason)
+
+        // Handle server-initiated disconnect
+        if (reason === 'io server disconnect') {
+          // Server disconnected, need to reconnect manually
+          this.socket?.connect()
+        }
       })
 
       this.socket.on('connect_error', (error) => {
         clearTimeout(timeout)
         this.reconnectAttempts++
-        
+
         if (this.reconnectAttempts >= this.maxReconnectAttempts) {
           this.emit('error', new Error(`Connection failed: ${error.message}`))
           reject(error)
         }
+      })
+
+      // Handle reconnection events
+      this.socket.io.on('reconnect_attempt', (attemptNumber) => {
+        this.emit('reconnecting', attemptNumber)
+        console.log('[AudioStreamClient] Reconnecting, attempt:', attemptNumber)
+      })
+
+      this.socket.io.on('reconnect', (attemptNumber) => {
+        this.isConnected = true
+        this.emit('reconnected')
+        console.log('[AudioStreamClient] Reconnected after', attemptNumber, 'attempts')
+        // Rejoin meeting room after reconnect
+        this.joinMeeting()
       })
 
       this.setupEventHandlers()
@@ -92,26 +110,18 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
   private setupEventHandlers(): void {
     if (!this.socket) return
 
-    this.socket.on(WS_EVENTS.SERVER.AUDIO_CHUNK_RECEIVED, (data: { sequenceNumber: number }) => {
-      this.pendingChunks.delete(data.sequenceNumber)
-      this.emit('chunkAcknowledged', data)
+    // Handle meeting joined confirmation
+    this.socket.on(WS_EVENTS.SERVER.MEETING_JOINED, (data: { meetingId: string }) => {
+      this.emit('meetingJoined', data)
+      console.log('[AudioStreamClient] Joined meeting:', data.meetingId)
     })
 
-    this.socket.on(WS_EVENTS.SERVER.REALTIME_TRANSCRIPT, (segment: TranscriptionSegment) => {
+    // Handle realtime transcript - single unified event from backend
+    this.socket.on(WS_EVENTS.SERVER.TRANSCRIPT_REALTIME, (segment: TranscriptSegment) => {
       this.emit('transcription', segment)
     })
 
-    this.socket.on(WS_EVENTS.SERVER.TRANSCRIPTION_PROGRESS, (data: { segment?: TranscriptionSegment }) => {
-      if (data.segment) {
-        this.emit('transcription', data.segment)
-      }
-    })
-
-    this.socket.on(WS_EVENTS.SERVER.TRANSCRIPTION_COMPLETE, (data: { segment?: TranscriptionSegment } | TranscriptionSegment) => {
-      const segment = 'segment' in data && data.segment ? data.segment : data as TranscriptionSegment
-      this.emit('transcription', { ...segment, isFinal: true })
-    })
-
+    // Handle errors
     this.socket.on(WS_EVENTS.SERVER.ERROR, (error: { message: string }) => {
       this.emit('error', new Error(error.message))
     })
@@ -134,11 +144,12 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
     const sequenceNumber = this.sequenceNumber++
     const { chunk, data } = chunkWithData
 
-    const payload = {
+    // Payload aligned with backend AudioChunkSchema
+    const payload: AudioChunkPayload = {
       meetingId: this.config.meetingId,
       sequenceNumber,
       source: chunk.source,
-      timestamp: chunk.timestamp,
+      timestamp: Date.now(),
       duration: chunk.duration,
       sampleRate: chunk.sampleRate,
       channels: chunk.channels,
@@ -146,22 +157,32 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
       data: data.toString('base64'),
     }
 
-    this.pendingChunks.set(sequenceNumber, chunkWithData)
-
-    this.socket.emit('audio:chunk', payload)
-
-    if (this.pendingChunks.size > 50) {
-      const oldestKey = this.pendingChunks.keys().next().value
-      if (oldestKey !== undefined) {
-        this.pendingChunks.delete(oldestKey)
-      }
+    // Log every 20th chunk to avoid spam
+    if (sequenceNumber % 20 === 0) {
+      console.log('[AudioStreamClient] Sending chunk:', {
+        meetingId: payload.meetingId,
+        source: payload.source,
+        sequenceNumber,
+        duration: payload.duration,
+        sampleRate: payload.sampleRate,
+        samples: payload.samples,
+        dataLength: data.length,
+      })
     }
+
+    this.socket.emit(WS_EVENTS.CLIENT.AUDIO_CHUNK, payload)
   }
 
   async disconnect(): Promise<void> {
     if (!this.socket) return
 
     if (this.config) {
+      // Signal end of audio stream
+      this.socket.emit(WS_EVENTS.CLIENT.AUDIO_END, {
+        meetingId: this.config.meetingId,
+      })
+      
+      // Leave the meeting room
       this.socket.emit(WS_EVENTS.CLIENT.MEETING_LEAVE, {
         meetingId: this.config.meetingId,
       })
@@ -194,15 +215,14 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
     this.config = null
     this.isConnected = false
     this.sequenceNumber = 0
-    this.pendingChunks.clear()
   }
 
   getIsConnected(): boolean {
     return this.isConnected
   }
 
-  getPendingChunksCount(): number {
-    return this.pendingChunks.size
+  getSequenceNumber(): number {
+    return this.sequenceNumber
   }
 
   destroy(): void {
