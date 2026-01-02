@@ -21,15 +21,23 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
   const unsubscribeRef = useRef<(() => void) | null>(null)
   const currentAssistantIdRef = useRef<string | null>(null)
 
+  console.log('[useChat] Hook initialized with meetingId:', meetingId, 'type:', typeof meetingId)
+
   // Subscribe to Q&A stream events
   useEffect(() => {
+    console.log('[useChat] Setting up QA stream subscription')
     const unsubscribe = window.collabute.qa.onStream((event) => {
+      console.log('[useChat] Received stream event:', event.type, event)
       const assistantId = currentAssistantIdRef.current
-      if (!assistantId) return
+      if (!assistantId) {
+        console.warn('[useChat] No assistantId set, ignoring stream event')
+        return
+      }
 
       switch (event.type) {
         case 'chunk':
           if (event.content) {
+            console.log('[useChat] Processing chunk:', event.content.substring(0, 50))
             setMessages((prev) =>
               prev.map((msg) =>
                 msg.id === assistantId
@@ -41,6 +49,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
           break
 
         case 'done':
+          console.log('[useChat] Stream completed')
           setMessages((prev) =>
             prev.map((msg) =>
               msg.id === assistantId ? { ...msg, isStreaming: false } : msg
@@ -51,6 +60,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
           break
 
         case 'error':
+          console.error('[useChat] Stream error:', event.error)
           setMessages((prev) =>
             prev.map((msg) =>
               msg.id === assistantId
@@ -68,16 +78,34 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
     unsubscribeRef.current = unsubscribe
 
     return () => {
+      console.log('[useChat] Cleaning up QA stream subscription')
       unsubscribe()
     }
   }, [])
 
   const sendMessage = useCallback(
     async (question: string) => {
-      if (!meetingId || isLoading) return
+      console.log('[useChat] sendMessage called', { 
+        question: question.substring(0, 50), 
+        meetingId, 
+        isLoading 
+      })
+      
+      if (!meetingId) {
+        console.error('[useChat] Cannot send message: meetingId is null/undefined')
+        return
+      }
+      
+      if (isLoading) {
+        console.warn('[useChat] Cannot send message: already loading')
+        return
+      }
 
       const trimmedQuestion = question.trim()
-      if (!trimmedQuestion) return
+      if (!trimmedQuestion) {
+        console.warn('[useChat] Cannot send message: question is empty')
+        return
+      }
 
       setError(null)
 
@@ -102,12 +130,21 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
       setMessages((prev) => [...prev, userMessage, assistantMessage])
       setIsLoading(true)
 
+      console.log('[useChat] Sending question to QA API', { 
+        meetingId, 
+        question: trimmedQuestion,
+        assistantMessageId: assistantMessage.id 
+      })
+
       try {
         const result = await window.collabute.qa.askQuestion(meetingId, {
           question: trimmedQuestion,
         })
 
+        console.log('[useChat] QA API response:', result)
+
         if (!result.success) {
+          console.error('[useChat] QA API returned failure:', result.error)
           setMessages((prev) =>
             prev.map((msg) =>
               msg.id === assistantMessage.id
@@ -118,9 +155,12 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
           setError(result.error ?? 'Failed to get response')
           setIsLoading(false)
           currentAssistantIdRef.current = null
+        } else {
+          console.log('[useChat] QA API call successful, waiting for stream events')
         }
         // Success case is handled by the stream subscription
       } catch (err) {
+        console.error('[useChat] QA API threw exception:', err)
         const errorMessage = err instanceof Error ? err.message : 'Unknown error'
         setMessages((prev) =>
           prev.map((msg) =>

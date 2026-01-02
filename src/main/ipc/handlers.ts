@@ -118,10 +118,12 @@ export function registerIpcHandlers(
 
   // Q&A handlers - All API calls go through the gateway
   ipcMain.handle(IPC_CHANNELS.QA_STATUS, async (_, meetingId: string) => {
+    console.log("[IPC:QA_STATUS] Getting QA status for meeting:", meetingId);
     const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
+      console.warn("[IPC:QA_STATUS] No access token available");
       return {
         available: false,
         rateLimitRemaining: 0,
@@ -133,17 +135,35 @@ export function registerIpcHandlers(
       baseUrl: serverUrl,
       token: tokens.accessToken,
     });
-    return qaClient.getStatus(meetingId);
+    
+    try {
+      const status = await qaClient.getStatus(meetingId);
+      console.log("[IPC:QA_STATUS] Status result:", status);
+      return status;
+    } catch (error) {
+      console.error("[IPC:QA_STATUS] Error getting status:", error);
+      throw error;
+    }
   });
 
   ipcMain.handle(
     IPC_CHANNELS.QA_ASK,
     async (event, meetingId: string, request: QARequest) => {
+      console.log("[IPC:QA_ASK] Received question request:", {
+        meetingId,
+        meetingIdType: typeof meetingId,
+        question: request.question?.substring(0, 50),
+      });
+      
       const serverUrl =
         process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
       const tokens = authService.getTokens();
 
+      console.log("[IPC:QA_ASK] Server URL:", serverUrl);
+      console.log("[IPC:QA_ASK] Has access token:", !!tokens?.accessToken);
+
       if (!tokens?.accessToken) {
+        console.error("[IPC:QA_ASK] No access token - returning auth error");
         return { success: false, error: "Not authenticated" };
       }
 
@@ -154,17 +174,21 @@ export function registerIpcHandlers(
       const sender = event.sender;
 
       try {
+        console.log("[IPC:QA_ASK] Calling qaClient.askQuestion...");
         await qaClient.askQuestion(
           meetingId,
           request,
           (streamEvent: QAStreamEvent) => {
+            console.log("[IPC:QA_ASK] Stream event received:", streamEvent.type);
             // Stream events back to renderer
             sender.send(IPC_CHANNELS.QA_STREAM, streamEvent);
           },
         );
 
+        console.log("[IPC:QA_ASK] Question request completed successfully");
         return { success: true };
       } catch (error) {
+        console.error("[IPC:QA_ASK] Error during question request:", error);
         return {
           success: false,
           error: error instanceof Error ? error.message : "Unknown error",

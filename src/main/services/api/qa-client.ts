@@ -16,6 +16,7 @@ export class QAClient {
 
   constructor(config: QAClientConfig) {
     this.config = config;
+    console.log("[QAClient] Initialized with baseUrl:", config.baseUrl);
   }
 
   private get headers(): HeadersInit {
@@ -26,16 +27,21 @@ export class QAClient {
   }
 
   async getStatus(meetingId: string): Promise<QAStatusResponse> {
-    const response = await fetch(
-      `${this.config.baseUrl}/api/meetings/${meetingId}/qa/status`,
-      { headers: this.headers },
-    );
+    const url = `${this.config.baseUrl}/api/meetings/${meetingId}/qa/status`;
+    console.log("[QAClient] Getting status:", url);
+    
+    const response = await fetch(url, { headers: this.headers });
+    console.log("[QAClient] Status response:", response.status, response.statusText);
 
     if (!response.ok) {
+      const errorText = await response.text().catch(() => "");
+      console.error("[QAClient] Status request failed:", response.status, errorText);
       throw new Error(`Failed to get Q&A status: ${response.statusText}`);
     }
 
-    return response.json();
+    const result = await response.json();
+    console.log("[QAClient] Status result:", result);
+    return result;
   }
 
   /**
@@ -48,30 +54,43 @@ export class QAClient {
     onEvent: QAStreamCallback,
   ): Promise<() => void> {
     const controller = new AbortController();
+    const url = `${this.config.baseUrl}/api/meetings/${meetingId}/qa/stream`;
+    
+    console.log("[QAClient] Asking question:", {
+      url,
+      meetingId,
+      question: request.question?.substring(0, 50),
+    });
 
-    const response = await fetch(
-      `${this.config.baseUrl}/api/meetings/${meetingId}/qa/stream`,
-      {
-        method: "POST",
-        headers: this.headers,
-        body: JSON.stringify(request),
-        signal: controller.signal,
-      },
-    );
+    const response = await fetch(url, {
+      method: "POST",
+      headers: this.headers,
+      body: JSON.stringify(request),
+      signal: controller.signal,
+    });
+
+    console.log("[QAClient] Question response:", response.status, response.statusText);
 
     if (!response.ok) {
       if (response.status === 429) {
         const data = await response.json();
+        console.warn("[QAClient] Rate limited:", data);
         throw new QARateLimitError(data.message, data.retryAfter);
       }
+      const errorText = await response.text().catch(() => "");
+      console.error("[QAClient] Question request failed:", response.status, errorText);
       throw new Error(`Q&A request failed: ${response.statusText}`);
     }
 
+    console.log("[QAClient] Starting to process SSE stream...");
     // Process SSE stream
     this.processStream(response, onEvent);
 
     // Return cleanup function
-    return () => controller.abort();
+    return () => {
+      console.log("[QAClient] Aborting stream");
+      controller.abort();
+    };
   }
 
   private async processStream(
@@ -80,19 +99,30 @@ export class QAClient {
   ): Promise<void> {
     const reader = response.body?.getReader();
     if (!reader) {
+      console.error("[QAClient] No response body available for streaming");
       onEvent({ type: "error", error: "No response body" });
       return;
     }
 
     const decoder = new TextDecoder();
     let buffer = "";
+    let chunkCount = 0;
+
+    console.log("[QAClient] Starting stream processing...");
 
     try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
+      let done = false;
+      while (!done) {
+        const result = await reader.read();
+        done = result.done;
+        if (done) {
+          console.log("[QAClient] Stream done, total chunks:", chunkCount);
+          break;
+        }
+        const value = result.value;
 
-        buffer += decoder.decode(value, { stream: true });
+        const decoded = decoder.decode(value, { stream: true });
+        buffer += decoded;
         const lines = buffer.split("\n");
 
         // Keep the last incomplete line in buffer
@@ -102,12 +132,16 @@ export class QAClient {
           if (line.startsWith("data: ")) {
             try {
               const event = JSON.parse(line.slice(6)) as QAStreamEvent;
+              chunkCount++;
+              console.log("[QAClient] Stream event #" + chunkCount + ":", event.type);
               onEvent(event);
 
               if (event.type === "done" || event.type === "error") {
+                console.log("[QAClient] Stream terminated with:", event.type);
                 return;
               }
-            } catch {
+            } catch (parseError) {
+              console.warn("[QAClient] Failed to parse SSE line:", line, parseError);
               // Skip invalid JSON lines
             }
           }
@@ -115,17 +149,22 @@ export class QAClient {
       }
     } catch (error) {
       if ((error as Error).name !== "AbortError") {
+        console.error("[QAClient] Stream error:", error);
         onEvent({
           type: "error",
           error: error instanceof Error ? error.message : "Stream error",
         });
+      } else {
+        console.log("[QAClient] Stream aborted");
       }
     } finally {
+      console.log("[QAClient] Releasing reader lock");
       reader.releaseLock();
     }
   }
 
   updateToken(token: string): void {
+    console.log("[QAClient] Token updated");
     this.config.token = token;
   }
 }

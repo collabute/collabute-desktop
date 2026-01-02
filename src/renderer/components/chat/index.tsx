@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
-import type { RecordingState } from "../../../shared/types";
-import { useChat } from "../../hooks/use-chat";
-import { ChatMessageList } from "./chat-message-list";
-import { ChatInput } from "./chat-input";
+import { useCallback, useEffect, useState } from "react"
+import type { RecordingState } from "../../../shared/types"
+import { useChat } from "../../hooks/use-chat"
+import { Conversation, ConversationEmptyState } from "./conversation"
+import { ChatMessage } from "./message"
+import { PromptInput } from "./prompt-input"
+import { Suggestions, Suggestion, DEFAULT_MEETING_SUGGESTIONS } from "./suggestions"
 
 interface ChatInterfaceProps {
-  recording: RecordingState | null;
-  onStartRecording: (microphoneDeviceId?: string) => Promise<void>;
-  onStopRecording: () => Promise<void>;
+  recording: RecordingState | null
+  onStartRecording: (microphoneDeviceId?: string) => Promise<void>
+  onStopRecording: () => Promise<void>
 }
 
 export function ChatInterface({
@@ -15,58 +17,120 @@ export function ChatInterface({
   onStartRecording,
   onStopRecording,
 }: ChatInterfaceProps) {
-  const meetingId = recording?.meetingId ?? null;
-  const hasActiveRecording = recording?.status === "recording" && !!meetingId;
-  const [audioLevel, setAudioLevel] = useState(0);
+  const meetingId = recording?.meetingId ?? null
+  const hasActiveRecording = recording?.status === "recording" && !!meetingId
+  const [audioLevel, setAudioLevel] = useState(0)
+
+  console.log("[ChatInterface] Render state:", {
+    recordingStatus: recording?.status,
+    meetingId,
+    hasActiveRecording,
+    recordingFull: recording,
+  })
 
   const { messages, isLoading, sendMessage, clearMessages } = useChat({
     meetingId,
-  });
+  })
 
   // Subscribe to audio level updates for real-time indicator
   useEffect(() => {
     const unsubscribe = window.collabute.recording.onAudioLevel((level) => {
-      setAudioLevel(level);
-    });
-    return () => unsubscribe();
-  }, []);
+      setAudioLevel(level)
+    })
+    return () => unsubscribe()
+  }, [])
 
   // Clear messages when meeting changes
   useEffect(() => {
-    clearMessages();
-  }, [meetingId, clearMessages]);
+    clearMessages()
+  }, [meetingId, clearMessages])
 
   const handleSuggestionClick = useCallback(
     (question: string) => {
+      console.log("[ChatInterface] Suggestion clicked:", {
+        question,
+        hasActiveRecording,
+        meetingId,
+      })
       if (hasActiveRecording) {
-        sendMessage(question);
+        sendMessage(question)
+      } else {
+        console.warn("[ChatInterface] Cannot send suggestion: no active recording")
       }
     },
-    [hasActiveRecording, sendMessage],
-  );
+    [hasActiveRecording, sendMessage, meetingId]
+  )
 
   const handleSend = useCallback(
     (message: string) => {
+      console.log("[ChatInterface] handleSend called:", {
+        message,
+        hasActiveRecording,
+        meetingId,
+        recordingStatus: recording?.status,
+      })
       if (hasActiveRecording) {
-        sendMessage(message);
+        sendMessage(message)
+      } else {
+        console.warn("[ChatInterface] Cannot send message: no active recording", {
+          hasActiveRecording,
+          recordingStatus: recording?.status,
+          meetingId,
+        })
       }
     },
-    [hasActiveRecording, sendMessage],
-  );
+    [hasActiveRecording, sendMessage, meetingId, recording?.status]
+  )
+
+  const handleCopy = useCallback((content: string) => {
+    navigator.clipboard.writeText(content)
+  }, [])
 
   // Create a recording state with live audio level
   const recordingWithLiveLevel: RecordingState | null = recording
     ? { ...recording, audioLevel }
-    : null;
+    : null
+
+  const showEmptyState = messages.length === 0
 
   return (
     <div className="flex h-full flex-col">
-      <ChatMessageList
-        messages={messages}
-        hasActiveRecording={hasActiveRecording}
-        onSuggestionClick={handleSuggestionClick}
-      />
-      <ChatInput
+      <Conversation>
+        {showEmptyState ? (
+          <ConversationEmptyState
+            title={hasActiveRecording ? "Ask a question" : "Start recording"}
+            description={
+              hasActiveRecording
+                ? "Ask questions about your meeting in real-time"
+                : "Start a recording to enable AI chat"
+            }
+          >
+            {hasActiveRecording && (
+              <div className="mt-6 w-full max-w-2xl">
+                <Suggestions>
+                  {DEFAULT_MEETING_SUGGESTIONS.map((suggestion) => (
+                    <Suggestion
+                      key={suggestion}
+                      suggestion={suggestion}
+                      onClick={handleSuggestionClick}
+                    />
+                  ))}
+                </Suggestions>
+              </div>
+            )}
+          </ConversationEmptyState>
+        ) : (
+          messages.map((message) => (
+            <ChatMessage
+              key={message.id}
+              message={message}
+              onCopy={handleCopy}
+            />
+          ))
+        )}
+      </Conversation>
+
+      <PromptInput
         recording={recordingWithLiveLevel}
         isLoading={isLoading}
         onSend={handleSend}
@@ -74,10 +138,12 @@ export function ChatInterface({
         onStopRecording={onStopRecording}
       />
     </div>
-  );
+  )
 }
 
-export { ChatMessage } from "./chat-message";
-export { ChatMessageList } from "./chat-message-list";
-export { ChatInput } from "./chat-input";
-export type { ChatMessage as ChatMessageType } from "./types";
+// Re-export components for external use
+export { ChatMessage } from "./message"
+export { Conversation, ConversationEmptyState } from "./conversation"
+export { PromptInput } from "./prompt-input"
+export { Suggestions, Suggestion, DEFAULT_MEETING_SUGGESTIONS } from "./suggestions"
+export type { ChatMessage as ChatMessageType } from "./types"
