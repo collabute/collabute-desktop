@@ -1,12 +1,13 @@
-import { useState, useCallback, useRef, useEffect } from 'react'
-import type { RecordingState } from '../../../shared/types'
+import { useState, useCallback, useRef, useEffect } from "react";
+import type { RecordingState, AudioDevice } from "../../../shared/types";
+import { MicrophoneSelector } from "./microphone-selector";
 
 interface ChatInputProps {
-  recording: RecordingState | null
-  isLoading: boolean
-  onSend: (message: string) => void
-  onStartRecording: () => void
-  onStopRecording: () => void
+  recording: RecordingState | null;
+  isLoading: boolean;
+  onSend: (message: string) => void;
+  onStartRecording: (microphoneDeviceId?: string) => void;
+  onStopRecording: () => void;
 }
 
 export function ChatInput({
@@ -16,50 +17,68 @@ export function ChatInput({
   onStartRecording,
   onStopRecording,
 }: ChatInputProps) {
-  const [input, setInput] = useState('')
-  const inputRef = useRef<HTMLInputElement>(null)
+  const [input, setInput] = useState("");
+  const [selectedMic, setSelectedMic] = useState<AudioDevice | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
-  const isRecording = recording?.status === 'recording'
+  const isRecording = recording?.status === "recording";
   const isProcessing =
-    recording?.status === 'starting' || recording?.status === 'stopping'
-  const audioLevel = recording?.audioLevel ?? 0
+    recording?.status === "starting" || recording?.status === "stopping";
+  const audioLevel = recording?.audioLevel ?? 0;
 
   const handleSubmit = useCallback(() => {
-    const trimmed = input.trim()
-    if (!trimmed || isLoading) return
+    const trimmed = input.trim();
+    if (!trimmed || isLoading) return;
 
-    onSend(trimmed)
-    setInput('')
-  }, [input, isLoading, onSend])
+    onSend(trimmed);
+    setInput("");
+  }, [input, isLoading, onSend]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
-      if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault()
-        handleSubmit()
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        handleSubmit();
       }
     },
-    [handleSubmit]
-  )
+    [handleSubmit],
+  );
 
   const handleRecordingClick = useCallback(() => {
-    if (isProcessing) return
+    if (isProcessing) return;
 
     if (isRecording) {
-      onStopRecording()
+      onStopRecording();
     } else {
-      onStartRecording()
+      onStartRecording(selectedMic?.id);
     }
-  }, [isRecording, isProcessing, onStartRecording, onStopRecording])
+  }, [
+    isRecording,
+    isProcessing,
+    onStartRecording,
+    onStopRecording,
+    selectedMic,
+  ]);
 
   // Focus input on mount
   useEffect(() => {
-    inputRef.current?.focus()
-  }, [])
+    inputRef.current?.focus();
+  }, []);
+
+  const handleMicSelect = useCallback((device: AudioDevice | null) => {
+    setSelectedMic(device);
+    console.log("[ChatInput] Selected microphone:", device?.name ?? "none");
+  }, []);
 
   return (
     <div className="sticky bottom-0 border-t border-neutral-800 bg-neutral-950 px-4 py-4">
       <div className="mx-auto flex max-w-3xl items-center gap-3">
+        {/* Microphone Selector */}
+        <MicrophoneSelector
+          disabled={isRecording || isProcessing}
+          onDeviceSelect={handleMicSelect}
+        />
+
         {/* Recording Indicator */}
         <RecordingIndicator
           isRecording={isRecording}
@@ -93,14 +112,14 @@ export function ChatInput({
         </button>
       </div>
     </div>
-  )
+  );
 }
 
 interface RecordingIndicatorProps {
-  isRecording: boolean
-  isProcessing: boolean
-  audioLevel: number
-  onClick: () => void
+  isRecording: boolean;
+  isProcessing: boolean;
+  audioLevel: number;
+  onClick: () => void;
 }
 
 function RecordingIndicator({
@@ -114,7 +133,7 @@ function RecordingIndicator({
       onClick={onClick}
       disabled={isProcessing}
       className="flex h-10 items-center gap-2 rounded-full bg-neutral-800 px-3 transition-colors hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-50"
-      aria-label={isRecording ? 'Stop recording' : 'Start recording'}
+      aria-label={isRecording ? "Stop recording" : "Start recording"}
     >
       {isProcessing ? (
         <LoadingSpinner />
@@ -127,26 +146,28 @@ function RecordingIndicator({
         <PlayIcon />
       )}
     </button>
-  )
+  );
 }
 
 interface AudioLevelBarsProps {
-  level: number
+  level: number;
 }
 
 function AudioLevelBars({ level }: AudioLevelBarsProps) {
   // Clamp level between 0 and 1
-  const clampedLevel = Math.min(1, Math.max(0, level))
+  const clampedLevel = Math.min(1, Math.max(0, level));
 
   // Generate heights for 3 bars with slight variation
   const getBarHeight = (index: number): number => {
-    const baseHeight = 0.3
-    const maxAddition = 0.7
+    const baseHeight = 0.3;
+    const maxAddition = 0.7;
     // Create wave effect with offset per bar
-    const offset = index * 0.2
-    const jitter = Math.sin(Date.now() / 100 + offset * 10) * 0.1
-    return baseHeight + clampedLevel * maxAddition * (0.7 + jitter + index * 0.1)
-  }
+    const offset = index * 0.2;
+    const jitter = Math.sin(Date.now() / 100 + offset * 10) * 0.1;
+    return (
+      baseHeight + clampedLevel * maxAddition * (0.7 + jitter + index * 0.1)
+    );
+  };
 
   return (
     <div className="flex h-4 items-end gap-0.5">
@@ -156,28 +177,36 @@ function AudioLevelBars({ level }: AudioLevelBarsProps) {
           className="w-1 rounded-full bg-green-500 transition-all duration-100"
           style={{
             height: `${getBarHeight(i) * 100}%`,
-            minHeight: '4px',
+            minHeight: "4px",
           }}
         />
       ))}
     </div>
-  )
+  );
 }
 
 function PlayIcon() {
   return (
-    <svg className="h-5 w-5 text-neutral-300" viewBox="0 0 24 24" fill="currentColor">
+    <svg
+      className="h-5 w-5 text-neutral-300"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+    >
       <path d="M8 5v14l11-7z" />
     </svg>
-  )
+  );
 }
 
 function StopIcon() {
   return (
-    <svg className="h-4 w-4 text-red-500" viewBox="0 0 24 24" fill="currentColor">
+    <svg
+      className="h-4 w-4 text-red-500"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+    >
       <rect x="6" y="6" width="12" height="12" rx="2" />
     </svg>
-  )
+  );
 }
 
 function SendIcon() {
@@ -185,11 +214,11 @@ function SendIcon() {
     <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
       <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
     </svg>
-  )
+  );
 }
 
 function LoadingSpinner() {
   return (
     <div className="h-5 w-5 animate-spin rounded-full border-2 border-neutral-500 border-t-white" />
-  )
+  );
 }

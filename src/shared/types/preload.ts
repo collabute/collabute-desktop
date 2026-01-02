@@ -13,6 +13,7 @@ import type {
   QARequest,
   QAStatusResponse,
   QAStreamEvent,
+  AudioDevice,
 } from './index'
 
 type UnsubscribeFn = () => void
@@ -44,6 +45,10 @@ export interface CollabuteAPI {
     resume: () => Promise<{ success: boolean }>
     onStateChanged: (callback: (state: RecordingState) => void) => UnsubscribeFn
     onAudioLevel: (callback: (level: number) => void) => UnsubscribeFn
+  }
+
+  audio: {
+    listDevices: () => Promise<AudioDevice[]>
   }
 
   meeting: {

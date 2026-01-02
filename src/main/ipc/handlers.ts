@@ -86,6 +86,7 @@ export function registerIpcHandlers(
 
       return recordingService.start({
         title: options?.title,
+        captureConfig: options?.captureConfig,
         serverUrl,
         token,
         enableStreaming,
@@ -108,6 +109,11 @@ export function registerIpcHandlers(
   // Meeting handlers
   ipcMain.handle(IPC_CHANNELS.MEETING_GET, async () => {
     return recordingService.getCurrentMeeting();
+  });
+
+  // Audio device handlers
+  ipcMain.handle(IPC_CHANNELS.AUDIO_LIST_DEVICES, async () => {
+    return recordingService.listAudioDevices();
   });
 
   // Q&A handlers - All API calls go through the gateway

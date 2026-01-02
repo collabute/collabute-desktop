@@ -15,6 +15,7 @@ import type {
   QARequest,
   QAStatusResponse,
   QAStreamEvent,
+  AudioDevice,
 } from '../shared/types'
 
 type UnsubscribeFn = () => void
@@ -113,6 +114,11 @@ const collabuteAPI = {
       ipcRenderer.on(IPC_CHANNELS.AUDIO_LEVEL, handler)
       return () => ipcRenderer.removeListener(IPC_CHANNELS.AUDIO_LEVEL, handler)
     },
+  },
+
+  audio: {
+    listDevices: (): Promise<AudioDevice[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AUDIO_LIST_DEVICES),
   },
 
   meeting: {

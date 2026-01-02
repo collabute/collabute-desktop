@@ -1,18 +1,18 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback } from "react";
 import type {
   PermissionState,
   RecordingState,
   AuthUser,
-} from '../shared/types'
-import { ChatInterface } from './components/chat'
+} from "../shared/types";
+import { ChatInterface } from "./components/chat";
 
 export function App() {
-  const [permissions, setPermissions] = useState<PermissionState | null>(null)
-  const [recording, setRecording] = useState<RecordingState | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [user, setUser] = useState<AuthUser | null>(null)
-  const [isAuthenticated, setIsAuthenticated] = useState(false)
-  const [authError, setAuthError] = useState<string | null>(null)
+  const [permissions, setPermissions] = useState<PermissionState | null>(null);
+  const [recording, setRecording] = useState<RecordingState | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
     async function initialize() {
@@ -21,75 +21,82 @@ export function App() {
           window.collabute.permissions.check(),
           window.collabute.auth.getUser(),
           window.collabute.auth.isAuthenticated(),
-        ])
-        setPermissions(permState)
-        setUser(authUser)
-        setIsAuthenticated(authenticated)
+        ]);
+        setPermissions(permState);
+        setUser(authUser);
+        setIsAuthenticated(authenticated);
       } catch (error) {
-        console.error('Failed to initialize:', error)
+        console.error("Failed to initialize:", error);
       } finally {
-        setLoading(false)
+        setLoading(false);
       }
     }
 
-    initialize()
+    initialize();
 
-    const unsubRecording = window.collabute.recording.onStateChanged((state) => {
-      setRecording(state)
-    })
+    const unsubRecording = window.collabute.recording.onStateChanged(
+      (state) => {
+        setRecording(state);
+      },
+    );
 
     const unsubLogin = window.collabute.auth.onLogin(({ user: authUser }) => {
-      setUser(authUser)
-      setIsAuthenticated(true)
-      setAuthError(null)
-    })
+      setUser(authUser);
+      setIsAuthenticated(true);
+      setAuthError(null);
+    });
 
     const unsubLogout = window.collabute.auth.onLogout(() => {
-      setUser(null)
-      setIsAuthenticated(false)
-    })
+      setUser(null);
+      setIsAuthenticated(false);
+    });
 
     const unsubAuthError = window.collabute.auth.onError((error) => {
-      setAuthError(error.message)
-    })
+      setAuthError(error.message);
+    });
 
     return () => {
-      unsubRecording()
-      unsubLogin()
-      unsubLogout()
-      unsubAuthError()
-    }
-  }, [])
+      unsubRecording();
+      unsubLogin();
+      unsubLogout();
+      unsubAuthError();
+    };
+  }, []);
 
-  const handleStartRecording = useCallback(async () => {
-    // Check and request microphone permission before starting
-    const currentPermissions = await window.collabute.permissions.check()
+  const handleStartRecording = useCallback(
+    async (microphoneDeviceId?: string) => {
+      // Check and request microphone permission before starting
+      const currentPermissions = await window.collabute.permissions.check();
 
-    if (currentPermissions.microphone !== 'granted') {
-      const micStatus = await window.collabute.permissions.request('microphone')
-      if (micStatus !== 'granted') {
-        console.error('Microphone permission denied')
-        return
+      if (currentPermissions.microphone !== "granted") {
+        const micStatus =
+          await window.collabute.permissions.request("microphone");
+        if (micStatus !== "granted") {
+          console.error("Microphone permission denied");
+          return;
+        }
       }
-    }
 
-    // Optionally check screen recording permission for system audio
-    if (currentPermissions.screen !== 'granted') {
-      await window.collabute.permissions.request('screen')
-    }
+      // Optionally check screen recording permission for system audio
+      if (currentPermissions.screen !== "granted") {
+        await window.collabute.permissions.request("screen");
+      }
 
-    const result = await window.collabute.recording.start({
-      enableStreaming: true,
-    })
+      const result = await window.collabute.recording.start({
+        enableStreaming: true,
+        captureConfig: microphoneDeviceId ? { microphoneDeviceId } : undefined,
+      });
 
-    if (!result.success) {
-      console.error('Failed to start recording:', result.error)
-    }
-  }, [])
+      if (!result.success) {
+        console.error("Failed to start recording:", result.error);
+      }
+    },
+    [],
+  );
 
   const handleStopRecording = useCallback(async () => {
-    await window.collabute.recording.stop()
-  }, [])
+    await window.collabute.recording.stop();
+  }, []);
 
   if (loading) {
     return (
@@ -99,7 +106,7 @@ export function App() {
           <p className="text-sm text-neutral-400">Loading...</p>
         </div>
       </div>
-    )
+    );
   }
 
   return (
@@ -123,24 +130,29 @@ export function App() {
         )}
       </main>
     </div>
-  )
+  );
 }
 
 interface HeaderProps {
-  recording: RecordingState | null
-  isAuthenticated: boolean
-  user: AuthUser | null
-  permissions: PermissionState | null
+  recording: RecordingState | null;
+  isAuthenticated: boolean;
+  user: AuthUser | null;
+  permissions: PermissionState | null;
 }
 
-function Header({ recording, isAuthenticated, user, permissions }: HeaderProps) {
-  const isRecording = recording?.status === 'recording'
+function Header({
+  recording,
+  isAuthenticated,
+  user,
+  permissions,
+}: HeaderProps) {
+  const isRecording = recording?.status === "recording";
 
   const formatTime = (seconds: number) => {
-    const mins = Math.floor(seconds / 60)
-    const secs = seconds % 60
-    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
-  }
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
+  };
 
   return (
     <header className="drag-region flex h-12 flex-shrink-0 items-center justify-end border-b border-neutral-800 px-4">
@@ -167,11 +179,11 @@ function Header({ recording, isAuthenticated, user, permissions }: HeaderProps) 
           <div className="flex items-center gap-2">
             <PermissionDot
               label="Mic"
-              granted={permissions.microphone === 'granted'}
+              granted={permissions.microphone === "granted"}
             />
             <PermissionDot
               label="Screen"
-              granted={permissions.screen === 'granted'}
+              granted={permissions.screen === "granted"}
             />
           </div>
         )}
@@ -190,33 +202,42 @@ function Header({ recording, isAuthenticated, user, permissions }: HeaderProps) 
         )}
       </div>
     </header>
-  )
+  );
 }
 
-function PermissionDot({ label, granted }: { label: string; granted: boolean }) {
+function PermissionDot({
+  label,
+  granted,
+}: {
+  label: string;
+  granted: boolean;
+}) {
   return (
-    <div className="flex items-center gap-1" title={`${label}: ${granted ? 'Granted' : 'Not granted'}`}>
+    <div
+      className="flex items-center gap-1"
+      title={`${label}: ${granted ? "Granted" : "Not granted"}`}
+    >
       <div
-        className={`h-1.5 w-1.5 rounded-full ${granted ? 'bg-green-500' : 'bg-amber-500'}`}
+        className={`h-1.5 w-1.5 rounded-full ${granted ? "bg-green-500" : "bg-amber-500"}`}
       />
       <span className="text-xs text-neutral-500">{label}</span>
     </div>
-  )
+  );
 }
 
 function LoginScreen({ authError }: { authError: string | null }) {
-  const [isLoggingIn, setIsLoggingIn] = useState(false)
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
 
   const handleLogin = async () => {
-    setIsLoggingIn(true)
+    setIsLoggingIn(true);
     try {
-      await window.collabute.auth.login()
+      await window.collabute.auth.login();
     } catch (error) {
-      console.error('Login failed:', error)
+      console.error("Login failed:", error);
     } finally {
-      setIsLoggingIn(false)
+      setIsLoggingIn(false);
     }
-  }
+  };
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-6">
@@ -243,7 +264,7 @@ function LoginScreen({ authError }: { authError: string | null }) {
             Opening browser...
           </>
         ) : (
-          'Sign in with WorkOS'
+          "Sign in with WorkOS"
         )}
       </button>
 
@@ -251,5 +272,5 @@ function LoginScreen({ authError }: { authError: string | null }) {
         Your browser will open to complete authentication
       </p>
     </div>
-  )
+  );
 }

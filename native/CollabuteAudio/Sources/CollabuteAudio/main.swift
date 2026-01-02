@@ -18,6 +18,10 @@ final class AudioCaptureManager {
         self.config = config
         isCapturing = true
         
+        var errors: [String] = []
+        var systemStarted = false
+        var micStarted = false
+        
         Logger.info("Starting capture - system: \(config.captureSystemAudio), mic: \(config.captureMicrophone)")
         
         if config.captureSystemAudio {
@@ -32,13 +36,16 @@ final class AudioCaptureManager {
             do {
                 try await systemCapture?.start()
                 Logger.info("System audio capture started successfully")
+                systemStarted = true
             } catch {
+                let errorMsg = "System audio: \(error.localizedDescription)"
                 Logger.error("System audio capture failed: \(error.localizedDescription)")
+                errors.append(errorMsg)
             }
         }
         
         if config.captureMicrophone {
-            Logger.info("Initializing microphone capture...")
+            Logger.info("Initializing microphone capture with deviceId: \(config.microphoneDeviceId ?? "default")")
             micCapture = MicrophoneCapture(
                 sampleRate: config.sampleRate,
                 chunkDurationMs: config.chunkDurationMs,
@@ -49,12 +56,21 @@ final class AudioCaptureManager {
             do {
                 try micCapture?.start(deviceId: config.microphoneDeviceId)
                 Logger.info("Microphone capture started successfully")
+                micStarted = true
             } catch {
+                let errorMsg = "Microphone: \(error.localizedDescription)"
                 Logger.error("Microphone capture failed: \(error.localizedDescription)")
+                errors.append(errorMsg)
             }
         }
         
-        sendStatus(status: "capturing", isCapturing: true)
+        // Report status with any errors
+        let captureActive = systemStarted || micStarted
+        if errors.isEmpty {
+            sendStatus(status: "capturing", isCapturing: captureActive)
+        } else {
+            sendStatus(status: "capturing", isCapturing: captureActive, error: errors.joined(separator: "; "))
+        }
     }
     
     func stop() async {
