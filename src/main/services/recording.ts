@@ -417,7 +417,18 @@ export class RecordingService {
   }
 
   private broadcastTranscription(segment: TranscriptSegment): void {
+    console.log("[RecordingService] Broadcasting transcription:", {
+      id: segment.id,
+      text: segment.text.substring(0, 50),
+      speaker: segment.speaker,
+      isFinal: segment.isFinal,
+    });
     const windows = BrowserWindow.getAllWindows();
+    console.log(
+      "[RecordingService] Broadcasting to",
+      windows.length,
+      "windows",
+    );
     windows.forEach((win) => {
       win.webContents.send(IPC_CHANNELS.TRANSCRIPTION_UPDATE, segment);
     });

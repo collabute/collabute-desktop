@@ -1,144 +1,221 @@
-import { dialog, shell, systemPreferences } from 'electron'
-import type { PermissionState, PermissionStatus, PermissionType } from '../../shared/types'
+import { dialog, shell, systemPreferences, Notification } from "electron";
+import type {
+  PermissionState,
+  PermissionStatus,
+  PermissionType,
+} from "../../shared/types";
 
-type MediaAccessType = 'microphone' | 'camera' | 'screen'
+type MediaAccessType = "microphone" | "camera" | "screen";
 
 export class PermissionsService {
   async checkAll(): Promise<PermissionState> {
-    const [microphone, screen, camera] = await Promise.all([
-      this.checkPermission('microphone'),
-      this.checkPermission('screen'),
-      this.checkPermission('camera'),
-    ])
+    const [microphone, screen, camera, notifications] = await Promise.all([
+      this.checkPermission("microphone"),
+      this.checkPermission("screen"),
+      this.checkPermission("camera"),
+      this.checkPermission("notifications"),
+    ]);
 
     return {
       microphone,
       screen,
       camera,
       accessibility: this.checkAccessibility(),
-    }
+      notifications,
+    };
   }
 
   async checkPermission(type: PermissionType): Promise<PermissionStatus> {
-    if (process.platform !== 'darwin') {
-      return 'granted'
+    if (type === "notifications") {
+      return this.checkNotifications();
     }
 
-    if (type === 'accessibility') {
-      return this.checkAccessibility()
+    if (process.platform !== "darwin") {
+      return "granted";
     }
 
-    const status = systemPreferences.getMediaAccessStatus(type as MediaAccessType)
-    return this.mapMediaAccessStatus(status)
+    if (type === "accessibility") {
+      return this.checkAccessibility();
+    }
+
+    const status = systemPreferences.getMediaAccessStatus(
+      type as MediaAccessType,
+    );
+    return this.mapMediaAccessStatus(status);
   }
 
   async requestPermission(type: PermissionType): Promise<PermissionStatus> {
-    if (process.platform !== 'darwin') {
-      return 'granted'
+    if (type === "notifications") {
+      return this.requestNotifications();
     }
 
-    if (type === 'accessibility') {
-      return this.requestAccessibility()
+    if (process.platform !== "darwin") {
+      return "granted";
     }
 
-    if (type === 'screen') {
-      return this.requestScreenRecording()
+    if (type === "accessibility") {
+      return this.requestAccessibility();
+    }
+
+    if (type === "screen") {
+      return this.requestScreenRecording();
     }
 
     try {
-      const granted = await systemPreferences.askForMediaAccess(type as 'microphone' | 'camera')
-      return granted ? 'granted' : 'denied'
+      const granted = await systemPreferences.askForMediaAccess(
+        type as "microphone" | "camera",
+      );
+      return granted ? "granted" : "denied";
     } catch {
-      return 'denied'
+      return "denied";
     }
+  }
+
+  private checkNotifications(): PermissionStatus {
+    // Check if notifications are supported on this platform
+    if (!Notification.isSupported()) {
+      return "denied";
+    }
+
+    // On macOS, we can check the permission status
+    if (process.platform === "darwin") {
+      // Notification.isSupported() returns true if the app can show notifications
+      // The actual permission is managed by macOS and will prompt on first notification
+      return "granted";
+    }
+
+    return "granted";
+  }
+
+  private async requestNotifications(): Promise<PermissionStatus> {
+    if (!Notification.isSupported()) {
+      return "denied";
+    }
+
+    // On macOS, showing a notification will trigger the permission prompt if needed
+    // We'll show a test notification to trigger the permission
+    if (process.platform === "darwin") {
+      const { response } = await dialog.showMessageBox({
+        type: "info",
+        title: "Enable Notifications",
+        message: "Collabute would like to send you notifications",
+        detail:
+          "You'll receive reminders before your meetings start. You can change this in System Preferences.",
+        buttons: ["Enable", "Not Now"],
+      });
+
+      if (response === 0) {
+        // Show a test notification to trigger macOS permission prompt
+        const notification = new Notification({
+          title: "Notifications Enabled",
+          body: "You'll receive meeting reminders from Collabute",
+          silent: true,
+        });
+        notification.show();
+        return "granted";
+      }
+
+      return "denied";
+    }
+
+    return "granted";
   }
 
   private checkAccessibility(): PermissionStatus {
-    if (process.platform !== 'darwin') {
-      return 'granted'
+    if (process.platform !== "darwin") {
+      return "granted";
     }
 
-    const isTrusted = systemPreferences.isTrustedAccessibilityClient(false)
-    return isTrusted ? 'granted' : 'not-determined'
+    const isTrusted = systemPreferences.isTrustedAccessibilityClient(false);
+    return isTrusted ? "granted" : "not-determined";
   }
 
   private async requestAccessibility(): Promise<PermissionStatus> {
-    if (process.platform !== 'darwin') {
-      return 'granted'
+    if (process.platform !== "darwin") {
+      return "granted";
     }
 
-    const isTrusted = systemPreferences.isTrustedAccessibilityClient(true)
+    const isTrusted = systemPreferences.isTrustedAccessibilityClient(true);
 
     if (!isTrusted) {
       await dialog.showMessageBox({
-        type: 'info',
-        title: 'Accessibility Permission Required',
-        message: 'Collabute needs Accessibility permission to detect active meetings.',
-        detail: 'Please enable Collabute in System Preferences → Security & Privacy → Privacy → Accessibility.',
-        buttons: ['Open System Preferences', 'Later'],
-      })
+        type: "info",
+        title: "Accessibility Permission Required",
+        message:
+          "Collabute needs Accessibility permission to detect active meetings.",
+        detail:
+          "Please enable Collabute in System Preferences → Security & Privacy → Privacy → Accessibility.",
+        buttons: ["Open System Preferences", "Later"],
+      });
     }
 
-    return isTrusted ? 'granted' : 'denied'
+    return isTrusted ? "granted" : "denied";
   }
 
   private async requestScreenRecording(): Promise<PermissionStatus> {
-    if (process.platform !== 'darwin') {
-      return 'granted'
+    if (process.platform !== "darwin") {
+      return "granted";
     }
 
-    const currentStatus = systemPreferences.getMediaAccessStatus('screen')
+    const currentStatus = systemPreferences.getMediaAccessStatus("screen");
 
-    if (currentStatus === 'granted') {
-      return 'granted'
+    if (currentStatus === "granted") {
+      return "granted";
     }
 
     const { response } = await dialog.showMessageBox({
-      type: 'info',
-      title: 'Screen Recording Permission Required',
-      message: 'Collabute needs Screen Recording permission to capture meeting audio.',
-      detail: 'This allows us to record system audio from your meetings without joining as a bot.\n\nPlease enable Collabute in System Preferences → Security & Privacy → Privacy → Screen Recording.',
-      buttons: ['Open System Preferences', 'Later'],
-    })
+      type: "info",
+      title: "Screen Recording Permission Required",
+      message:
+        "Collabute needs Screen Recording permission to capture meeting audio.",
+      detail:
+        "This allows us to record system audio from your meetings without joining as a bot.\n\nPlease enable Collabute in System Preferences → Security & Privacy → Privacy → Screen Recording.",
+      buttons: ["Open System Preferences", "Later"],
+    });
 
     if (response === 0) {
-      shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture')
+      shell.openExternal(
+        "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+      );
     }
 
-    return 'not-determined'
+    return "not-determined";
   }
 
   private mapMediaAccessStatus(
-    status: 'not-determined' | 'granted' | 'denied' | 'restricted' | 'unknown'
+    status: "not-determined" | "granted" | "denied" | "restricted" | "unknown",
   ): PermissionStatus {
     switch (status) {
-      case 'granted':
-        return 'granted'
-      case 'denied':
-        return 'denied'
-      case 'restricted':
-        return 'restricted'
-      case 'not-determined':
-        return 'not-determined'
+      case "granted":
+        return "granted";
+      case "denied":
+        return "denied";
+      case "restricted":
+        return "restricted";
+      case "not-determined":
+        return "not-determined";
       default:
-        return 'unknown'
+        return "unknown";
     }
   }
 
-  async ensureRequiredPermissions(): Promise<{ allGranted: boolean; missing: PermissionType[] }> {
-    const state = await this.checkAll()
-    const missing: PermissionType[] = []
+  async ensureRequiredPermissions(): Promise<{
+    allGranted: boolean;
+    missing: PermissionType[];
+  }> {
+    const state = await this.checkAll();
+    const missing: PermissionType[] = [];
 
-    if (state.microphone !== 'granted') {
-      missing.push('microphone')
+    if (state.microphone !== "granted") {
+      missing.push("microphone");
     }
-    if (state.screen !== 'granted') {
-      missing.push('screen')
+    if (state.screen !== "granted") {
+      missing.push("screen");
     }
 
     return {
       allGranted: missing.length === 0,
       missing,
-    }
+    };
   }
 }

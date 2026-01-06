@@ -1,0 +1,187 @@
+import { io, Socket } from "socket.io-client";
+import { EventEmitter } from "node:events";
+import type { CalendarEventReminder } from "../../../shared/types";
+import { WS_EVENTS } from "../../../shared/types";
+
+type UserNotificationEvents = {
+  connected: [];
+  disconnected: [reason: string];
+  reconnecting: [attemptNumber: number];
+  reconnected: [];
+  error: [Error];
+  calendarReminder: [CalendarEventReminder];
+};
+
+interface UserNotificationConfig {
+  serverUrl: string;
+  token: string;
+  userId: string;
+}
+
+/**
+ * WebSocket client for user-specific notifications
+ * Connects to the meeting service and subscribes to calendar reminders
+ */
+export class UserNotificationClient extends EventEmitter<UserNotificationEvents> {
+  private socket: Socket | null = null;
+  private config: UserNotificationConfig | null = null;
+  private isConnected = false;
+  private reconnectAttempts = 0;
+  private maxReconnectAttempts = 10;
+
+  async connect(config: UserNotificationConfig): Promise<void> {
+    if (this.socket?.connected) {
+      return;
+    }
+
+    this.config = config;
+
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        reject(new Error("Connection timeout"));
+      }, 10000);
+
+      // Connect to WebSocket server with /ws namespace
+      const wsBaseUrl = process.env.COLLABUTE_WS_URL ?? "http://localhost:3001";
+      const wsUrl = `${wsBaseUrl}/ws`;
+
+      console.log("[UserNotificationClient] Connecting to:", wsUrl);
+
+      this.socket = io(wsUrl, {
+        transports: ["websocket", "polling"],
+        auth: { token: config.token },
+        reconnection: true,
+        reconnectionAttempts: this.maxReconnectAttempts,
+        reconnectionDelay: 1000,
+        reconnectionDelayMax: 10000,
+      });
+
+      this.socket.on("connect", () => {
+        clearTimeout(timeout);
+        this.isConnected = true;
+        this.reconnectAttempts = 0;
+        this.subscribeToUser();
+        this.emit("connected");
+        console.log("[UserNotificationClient] Connected");
+        resolve();
+      });
+
+      this.socket.on("disconnect", (reason) => {
+        this.isConnected = false;
+        this.emit("disconnected", reason);
+        console.log("[UserNotificationClient] Disconnected:", reason);
+
+        if (reason === "io server disconnect") {
+          this.socket?.connect();
+        }
+      });
+
+      this.socket.on("connect_error", (error) => {
+        clearTimeout(timeout);
+        this.reconnectAttempts++;
+
+        if (this.reconnectAttempts >= this.maxReconnectAttempts) {
+          this.emit("error", new Error(`Connection failed: ${error.message}`));
+          reject(error);
+        }
+      });
+
+      this.socket.io.on("reconnect_attempt", (attemptNumber) => {
+        this.emit("reconnecting", attemptNumber);
+        console.log(
+          "[UserNotificationClient] Reconnecting, attempt:",
+          attemptNumber,
+        );
+      });
+
+      this.socket.io.on("reconnect", (attemptNumber) => {
+        this.isConnected = true;
+        this.emit("reconnected");
+        console.log(
+          "[UserNotificationClient] Reconnected after",
+          attemptNumber,
+          "attempts",
+        );
+        this.subscribeToUser();
+      });
+
+      this.setupEventHandlers();
+    });
+  }
+
+  private setupEventHandlers(): void {
+    if (!this.socket) return;
+
+    // Handle calendar event reminders
+    this.socket.on(
+      WS_EVENTS.SERVER.CALENDAR_EVENT_REMINDER,
+      (reminder: CalendarEventReminder) => {
+        console.log("[UserNotificationClient] Received calendar reminder:", {
+          eventId: reminder.eventId,
+          title: reminder.title,
+          minutesUntil: reminder.minutesUntil,
+          reminderType: reminder.reminderType,
+        });
+        this.emit("calendarReminder", reminder);
+      },
+    );
+
+    // Handle errors
+    this.socket.on(WS_EVENTS.SERVER.ERROR, (error: { message: string }) => {
+      this.emit("error", new Error(error.message));
+    });
+  }
+
+  private subscribeToUser(): void {
+    if (!this.socket || !this.config) return;
+
+    // Subscribe to user-specific notifications
+    this.socket.emit(WS_EVENTS.CLIENT.USER_SUBSCRIBE, {
+      userId: this.config.userId,
+    });
+    console.log(
+      "[UserNotificationClient] Subscribed to user:",
+      this.config.userId,
+    );
+  }
+
+  async disconnect(): Promise<void> {
+    if (!this.socket) return;
+
+    return new Promise((resolve) => {
+      const timeout = setTimeout(() => {
+        this.forceDisconnect();
+        resolve();
+      }, 2000);
+
+      this.socket?.once("disconnect", () => {
+        clearTimeout(timeout);
+        this.cleanup();
+        resolve();
+      });
+
+      this.socket?.disconnect();
+    });
+  }
+
+  private forceDisconnect(): void {
+    this.socket?.disconnect();
+    this.cleanup();
+  }
+
+  private cleanup(): void {
+    this.socket?.removeAllListeners();
+    this.socket = null;
+    this.config = null;
+    this.isConnected = false;
+  }
+
+  getIsConnected(): boolean {
+    return this.isConnected;
+  }
+
+  destroy(): void {
+    this.forceDisconnect();
+    this.removeAllListeners();
+  }
+}

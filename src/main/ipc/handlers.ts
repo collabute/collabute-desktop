@@ -5,11 +5,15 @@ import type {
   RecordingStartOptions,
   QARequest,
   QAStreamEvent,
+  IntegrationProvider,
+  NotificationSettings,
 } from "../../shared/types";
 import type { PermissionsService } from "../services/permissions";
 import type { StorageService } from "../services/storage";
 import type { RecordingService } from "../services/recording";
 import type { AuthService } from "../services/auth";
+import type { GoogleCalendarService } from "../services/integrations/google-calendar.service";
+import type { NotificationService } from "../services/notification.service";
 import { QAClient } from "../services/api/qa-client";
 
 export function registerIpcHandlers(
@@ -17,6 +21,8 @@ export function registerIpcHandlers(
   _storageService: StorageService,
   recordingService: RecordingService,
   authService: AuthService,
+  googleCalendarService: GoogleCalendarService,
+  notificationService: NotificationService,
 ): void {
   // Permission handlers
   ipcMain.handle(IPC_CHANNELS.PERMISSIONS_CHECK, async () => {
@@ -135,7 +141,7 @@ export function registerIpcHandlers(
       baseUrl: serverUrl,
       token: tokens.accessToken,
     });
-    
+
     try {
       const status = await qaClient.getStatus(meetingId);
       console.log("[IPC:QA_STATUS] Status result:", status);
@@ -154,7 +160,7 @@ export function registerIpcHandlers(
         meetingIdType: typeof meetingId,
         question: request.question?.substring(0, 50),
       });
-      
+
       const serverUrl =
         process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
       const tokens = authService.getTokens();
@@ -179,7 +185,10 @@ export function registerIpcHandlers(
           meetingId,
           request,
           (streamEvent: QAStreamEvent) => {
-            console.log("[IPC:QA_ASK] Stream event received:", streamEvent.type);
+            console.log(
+              "[IPC:QA_ASK] Stream event received:",
+              streamEvent.type,
+            );
             // Stream events back to renderer
             sender.send(IPC_CHANNELS.QA_STREAM, streamEvent);
           },
@@ -194,6 +203,137 @@ export function registerIpcHandlers(
           error: error instanceof Error ? error.message : "Unknown error",
         };
       }
+    },
+  );
+
+  // Integration handlers
+  ipcMain.handle(
+    IPC_CHANNELS.INTEGRATION_CONNECT,
+    async (_, provider: IntegrationProvider) => {
+      console.log("[IPC:INTEGRATION_CONNECT] Connecting to:", provider);
+      try {
+        if (provider === "google-calendar") {
+          await googleCalendarService.connect();
+          return { success: true };
+        }
+        return { success: false, error: `Unknown provider: ${provider}` };
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Unknown error";
+        console.error("[IPC:INTEGRATION_CONNECT] Error:", message);
+        return { success: false, error: message };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.INTEGRATION_DISCONNECT,
+    async (_, provider: IntegrationProvider) => {
+      console.log("[IPC:INTEGRATION_DISCONNECT] Disconnecting from:", provider);
+      try {
+        if (provider === "google-calendar") {
+          const success = await googleCalendarService.disconnect();
+          return { success };
+        }
+        return { success: false, error: `Unknown provider: ${provider}` };
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Unknown error";
+        console.error("[IPC:INTEGRATION_DISCONNECT] Error:", message);
+        return { success: false, error: message };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.INTEGRATION_STATUS,
+    async (_, provider: IntegrationProvider) => {
+      console.log("[IPC:INTEGRATION_STATUS] Getting status for:", provider);
+      try {
+        if (provider === "google-calendar") {
+          return await googleCalendarService.getStatus();
+        }
+        return {
+          connected: false,
+          email: null,
+          scopes: [],
+          lastSyncedAt: null,
+          error: `Unknown provider: ${provider}`,
+        };
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Unknown error";
+        console.error("[IPC:INTEGRATION_STATUS] Error:", message);
+        return {
+          connected: false,
+          email: null,
+          scopes: [],
+          lastSyncedAt: null,
+          error: message,
+        };
+      }
+    },
+  );
+
+  // Calendar event handlers
+  ipcMain.handle(
+    IPC_CHANNELS.CALENDAR_EVENTS,
+    async (_, hoursAhead?: number) => {
+      console.log(
+        "[IPC:CALENDAR_EVENTS] Getting events for next",
+        hoursAhead ?? 24,
+        "hours",
+      );
+      try {
+        return await googleCalendarService.getUpcomingEvents(hoursAhead);
+      } catch (error) {
+        console.error("[IPC:CALENDAR_EVENTS] Error:", error);
+        return [];
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.CALENDAR_DISMISS_EVENT,
+    async (_, eventId: string) => {
+      console.log("[IPC:CALENDAR_DISMISS_EVENT] Dismissing event:", eventId);
+      try {
+        const success = await googleCalendarService.dismissEvent(eventId);
+        return { success };
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Unknown error";
+        console.error("[IPC:CALENDAR_DISMISS_EVENT] Error:", message);
+        return { success: false, error: message };
+      }
+    },
+  );
+
+  // Notification handlers
+  ipcMain.handle(IPC_CHANNELS.NOTIFICATION_SETTINGS_GET, async () => {
+    console.log(
+      "[IPC:NOTIFICATION_SETTINGS_GET] Getting notification settings",
+    );
+    return await notificationService.getSettings();
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.NOTIFICATION_SETTINGS_SET,
+    async (_, settings: Partial<NotificationSettings>) => {
+      console.log(
+        "[IPC:NOTIFICATION_SETTINGS_SET] Updating settings:",
+        settings,
+      );
+      return await notificationService.setSettings(settings);
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.NOTIFICATION_SHOW,
+    async (_, title: string, body: string, options?: { silent?: boolean }) => {
+      console.log("[IPC:NOTIFICATION_SHOW] Showing notification:", title);
+      notificationService.showNotification(title, body, options);
+      return { success: true };
     },
   );
 }

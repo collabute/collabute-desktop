@@ -2,7 +2,8 @@ export type PermissionType =
   | "microphone"
   | "screen"
   | "camera"
-  | "accessibility";
+  | "accessibility"
+  | "notifications";
 
 export type PermissionStatus =
   | "granted"
@@ -16,6 +17,7 @@ export interface PermissionState {
   screen: PermissionStatus;
   camera: PermissionStatus;
   accessibility: PermissionStatus;
+  notifications: PermissionStatus;
 }
 
 export type TrayState =
@@ -131,7 +133,7 @@ export interface UpcomingMeeting extends Meeting {
   isStartingSoon: boolean;
 }
 
-export type SpeakerLabel = "me" | "them" | "unknown";
+export type SpeakerLabel = "me" | "unknown" | `them-${number}`;
 
 // Aligned with backend transcript:realtime event
 export interface TranscriptSegment {
@@ -269,6 +271,23 @@ export const IPC_CHANNELS = {
   // App
   APP_VERSION: "app:version",
   APP_QUIT: "app:quit",
+
+  // Integrations
+  INTEGRATION_CONNECT: "integration:connect",
+  INTEGRATION_DISCONNECT: "integration:disconnect",
+  INTEGRATION_STATUS: "integration:status",
+  INTEGRATION_CALLBACK: "integration:callback",
+
+  // Calendar Events
+  CALENDAR_EVENTS: "calendar:events",
+  CALENDAR_EVENT_REMINDER: "calendar:event-reminder",
+  CALENDAR_DISMISS_EVENT: "calendar:dismiss-event",
+
+  // Notifications
+  NOTIFICATION_SHOW: "notification:show",
+  NOTIFICATION_CLICKED: "notification:clicked",
+  NOTIFICATION_SETTINGS_GET: "notification:settings:get",
+  NOTIFICATION_SETTINGS_SET: "notification:settings:set",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
@@ -281,10 +300,12 @@ export const WS_EVENTS = {
     MEETING_LEAVE: "meeting:leave",
     AUDIO_CHUNK: "audio:chunk",
     AUDIO_END: "audio:end",
+    USER_SUBSCRIBE: "user:subscribe",
   },
   SERVER: {
     MEETING_JOINED: "meeting:joined",
     TRANSCRIPT_REALTIME: "transcript:realtime",
+    CALENDAR_EVENT_REMINDER: "calendar:event-reminder",
     ERROR: "error",
   },
 } as const;
@@ -292,4 +313,57 @@ export const WS_EVENTS = {
 export interface ApiConfig {
   baseUrl: string;
   wsUrl: string;
+}
+
+// Integration Types
+export type IntegrationProvider =
+  | "google-calendar"
+  | "slack"
+  | "linear"
+  | "zoom"
+  | "outlook"
+  | "notion";
+
+export interface IntegrationCodeResponse {
+  code: string;
+  expiresIn: number;
+  connectUrl: string;
+}
+
+export type TokenSource = "workos" | "direct";
+
+export interface IntegrationStatus {
+  connected: boolean;
+  email: string | null;
+  scopes: string[];
+  lastSyncedAt: string | null;
+  error: string | null;
+  tokenSource?: TokenSource | null;
+}
+
+export interface CalendarEventReminder {
+  eventId: string;
+  title: string;
+  startTime: string;
+  endTime: string;
+  meetingUrl: string | null;
+  minutesUntil: number;
+  reminderType: "10min" | "1min";
+}
+
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  startTime: string;
+  endTime: string;
+  meetingUrl: string | null;
+  attendees: string[];
+}
+
+// Notification settings
+export interface NotificationSettings {
+  enabled: boolean;
+  sound: boolean;
+  meetingReminders: boolean;
+  reminderMinutesBefore: number[];
 }

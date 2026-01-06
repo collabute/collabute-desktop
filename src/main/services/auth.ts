@@ -5,7 +5,9 @@ import { IPC_CHANNELS } from "../../shared/types";
 import type { StorageService } from "./storage";
 
 type AuthEvents = {
-  authenticated: [{ user: AuthUser; tokens: AuthTokens }];
+  authenticated: [
+    { user: AuthUser; tokens: AuthTokens; googleConnected?: boolean },
+  ];
   logout: [];
   authError: [{ error: string; message: string }];
   sessionRefreshed: [{ tokens: AuthTokens }];
@@ -89,6 +91,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
 
       const token = params.get("token");
       const userInfo = params.get("user");
+      const googleConnected = params.get("google_connected") === "true";
 
       console.log("[AuthService] Token received:", token ? "yes" : "no");
       console.log("[AuthService] User info received:", userInfo ? "yes" : "no");
@@ -128,10 +131,15 @@ export class AuthService extends EventEmitter<AuthEvents> {
 
       if (user) {
         this.storageService.setUser(user);
-        this.emit("authenticated", { user, tokens });
-        this.broadcastAuthSuccess(user, tokens);
+        this.emit("authenticated", { user, tokens, googleConnected });
+        this.broadcastAuthSuccess(user, tokens, googleConnected);
         this.startRefreshTimer();
-        console.log("[AuthService] Auth complete with user:", user.email);
+        console.log(
+          "[AuthService] Auth complete with user:",
+          user.email,
+          "Google:",
+          googleConnected,
+        );
       } else {
         // Fetch user from API
         console.log("[AuthService] Fetching user from API...");
@@ -359,10 +367,18 @@ export class AuthService extends EventEmitter<AuthEvents> {
     }
   }
 
-  private broadcastAuthSuccess(user: AuthUser, tokens: AuthTokens): void {
+  private broadcastAuthSuccess(
+    user: AuthUser,
+    tokens: AuthTokens,
+    googleConnected?: boolean,
+  ): void {
     const windows = BrowserWindow.getAllWindows();
     windows.forEach((win) => {
-      win.webContents.send(IPC_CHANNELS.AUTH_LOGIN, { user, tokens });
+      win.webContents.send(IPC_CHANNELS.AUTH_LOGIN, {
+        user,
+        tokens,
+        googleConnected,
+      });
     });
   }
 
