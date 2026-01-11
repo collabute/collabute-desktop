@@ -4,6 +4,24 @@ import type { AuthUser, AuthTokens } from "../../shared/types";
 import { IPC_CHANNELS } from "../../shared/types";
 import type { StorageService } from "./storage";
 
+/** Parse JWT payload to extract expiry time */
+function parseJwtExpiry(token: string): number | null {
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3) return null;
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString());
+    return payload.exp ? payload.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Check if token is expired (with 30s buffer) */
+function isTokenExpired(expiresAt: number | undefined): boolean {
+  if (!expiresAt) return false;
+  return Date.now() >= expiresAt - 30000;
+}
+
 type AuthEvents = {
   authenticated: [
     { user: AuthUser; tokens: AuthTokens; googleConnected?: boolean },
@@ -40,42 +58,20 @@ export class AuthService extends EventEmitter<AuthEvents> {
     };
   }
 
-  /**
-   * Start login flow - opens browser to WorkOS AuthKit
-   */
   async login(): Promise<void> {
     const loginUrl = `${this.config.apiUrl}/api/auth/desktop/login`;
-    console.log("[AuthService] Opening login URL:", loginUrl);
     await shell.openExternal(loginUrl);
   }
 
-  /**
-   * Handle the deep link callback from authentication
-   * URL format: collabute://auth/callback?token=...&user=...
-   * or: collabute://auth/callback?error=...&message=...
-   */
   handleAuthCallback(url: string): void {
-    console.log("[AuthService] Handling auth callback URL:", url);
-
     try {
       const parsed = new URL(url);
-      console.log("[AuthService] Parsed URL:", {
-        protocol: parsed.protocol,
-        host: parsed.host,
-        pathname: parsed.pathname,
-        search: parsed.search,
-      });
 
-      if (parsed.protocol !== "collabute:") {
-        console.log("[AuthService] Invalid protocol, ignoring");
-        return;
-      }
-      if (parsed.host !== "auth") {
-        console.log("[AuthService] Invalid host, ignoring");
-        return;
-      }
-      if (parsed.pathname !== "/callback") {
-        console.log("[AuthService] Invalid pathname, ignoring");
+      if (
+        parsed.protocol !== "collabute:" ||
+        parsed.host !== "auth" ||
+        parsed.pathname !== "/callback"
+      ) {
         return;
       }
 
@@ -84,17 +80,14 @@ export class AuthService extends EventEmitter<AuthEvents> {
       const errorMessage = params.get("message");
 
       if (error) {
-        console.log("[AuthService] Auth error received:", error, errorMessage);
         this.handleAuthError(error, errorMessage ?? "Authentication failed");
         return;
       }
 
       const token = params.get("token");
+      const refreshToken = params.get("refresh_token");
       const userInfo = params.get("user");
       const googleConnected = params.get("google_connected") === "true";
-
-      console.log("[AuthService] Token received:", token ? "yes" : "no");
-      console.log("[AuthService] User info received:", userInfo ? "yes" : "no");
 
       if (!token) {
         this.handleAuthError(
@@ -104,53 +97,38 @@ export class AuthService extends EventEmitter<AuthEvents> {
         return;
       }
 
-      // Decode user info if provided
       let user: AuthUser | null = null;
       if (userInfo) {
         try {
-          // Handle both base64 and base64url encoding
           const decoded = Buffer.from(userInfo, "base64url").toString("utf-8");
-          console.log("[AuthService] Decoded user info:", decoded);
           user = JSON.parse(decoded) as AuthUser;
-        } catch (decodeError) {
-          console.error(
-            "[AuthService] Failed to decode user info:",
-            decodeError,
-          );
+        } catch {
           // Will fetch user from API instead
         }
       }
 
-      // Store token
+      const expiresAt = parseJwtExpiry(token);
       const tokens: AuthTokens = {
         accessToken: token,
-        expiresIn: 7 * 24 * 60 * 60, // 7 days default
+        refreshToken: refreshToken ?? undefined,
+        expiresIn: expiresAt
+          ? Math.floor((expiresAt - Date.now()) / 1000)
+          : 7 * 24 * 60 * 60,
+        expiresAt: expiresAt ?? undefined,
       };
       this.storageService.setTokens(tokens);
-      console.log("[AuthService] Token stored successfully");
 
       if (user) {
         this.storageService.setUser(user);
         this.emit("authenticated", { user, tokens, googleConnected });
         this.broadcastAuthSuccess(user, tokens, googleConnected);
         this.startRefreshTimer();
-        console.log(
-          "[AuthService] Auth complete with user:",
-          user.email,
-          "Google:",
-          googleConnected,
-        );
+        console.log("[Auth] Logged in:", user.email);
       } else {
-        // Fetch user from API
-        console.log("[AuthService] Fetching user from API...");
         this.validateSession().catch(console.error);
       }
     } catch (parseError) {
-      console.error(
-        "[AuthService] Failed to parse auth callback URL:",
-        parseError,
-      );
-      console.error("[AuthService] Original URL:", url);
+      console.error("[Auth] Failed to parse callback:", parseError);
       this.handleAuthError(
         "parse_error",
         "Failed to parse authentication callback",
@@ -158,79 +136,57 @@ export class AuthService extends EventEmitter<AuthEvents> {
     }
   }
 
-  /**
-   * Handle auth errors safely (doesn't throw if no listeners)
-   */
   private handleAuthError(error: string, message: string): void {
-    console.error("[AuthService] Auth error:", error, message);
+    console.error("[Auth] Error:", error, message);
     this.broadcastAuthError(error, message);
-    // Use 'authError' instead of 'error' to avoid Node.js special handling
     this.emit("authError", { error, message });
   }
 
-  /**
-   * Validate current session with backend
-   */
   async validateSession(): Promise<boolean> {
     const tokens = this.storageService.getTokens();
     if (!tokens?.accessToken) {
-      console.log("[AuthService] validateSession: No token available");
       return false;
     }
 
     try {
-      console.log(
-        "[AuthService] validateSession: Calling",
-        `${this.config.apiUrl}/api/auth/session`,
-      );
       const response = await fetch(`${this.config.apiUrl}/api/auth/session`, {
         headers: {
           Authorization: `Bearer ${tokens.accessToken}`,
         },
       });
 
-      console.log(
-        "[AuthService] validateSession: Response status",
-        response.status,
-      );
-
       if (!response.ok) {
-        const errorText = await response.text();
-        console.log("[AuthService] validateSession: Error response", errorText);
         if (response.status === 401) {
-          console.log(
-            "[AuthService] validateSession: Session expired, clearing tokens",
-          );
           this.handleSessionExpired();
         }
         return false;
       }
 
       const data = (await response.json()) as SessionResponse;
-      console.log(
-        "[AuthService] validateSession: Response data",
-        JSON.stringify(data),
-      );
       this.storageService.setUser(data.user);
       this.emit("authenticated", { user: data.user, tokens });
       this.broadcastAuthSuccess(data.user, tokens);
       this.startRefreshTimer();
-      console.log("[AuthService] Session validated for:", data.user.email);
       return true;
     } catch (error) {
-      console.error("[AuthService] Session validation failed:", error);
+      console.error("[Auth] Session validation failed:", error);
       return false;
     }
   }
 
-  /**
-   * Refresh the session token before it expires
-   */
   async refreshSession(): Promise<boolean> {
     if (this.isRefreshing) return false;
 
     const tokens = this.storageService.getTokens();
     if (!tokens?.accessToken) {
+      return false;
+    }
+
+    if (isTokenExpired(tokens.expiresAt)) {
+      if (tokens.refreshToken) {
+        return this.refreshWithToken(tokens.refreshToken);
+      }
+      this.handleSessionExpired();
       return false;
     }
 
@@ -248,6 +204,10 @@ export class AuthService extends EventEmitter<AuthEvents> {
 
       if (!response.ok) {
         if (response.status === 401) {
+          if (tokens.refreshToken) {
+            this.isRefreshing = false;
+            return this.refreshWithToken(tokens.refreshToken);
+          }
           this.handleSessionExpired();
         }
         return false;
@@ -256,9 +216,14 @@ export class AuthService extends EventEmitter<AuthEvents> {
       const data = (await response.json()) as RefreshResponse;
 
       if (data.token) {
+        const expiresAt = parseJwtExpiry(data.token);
         const newTokens: AuthTokens = {
           accessToken: data.token,
-          expiresIn: tokens.expiresIn,
+          refreshToken: tokens.refreshToken,
+          expiresIn: expiresAt
+            ? Math.floor((expiresAt - Date.now()) / 1000)
+            : tokens.expiresIn,
+          expiresAt: expiresAt ?? undefined,
         };
         this.storageService.setTokens(newTokens);
         this.emit("sessionRefreshed", { tokens: newTokens });
@@ -267,75 +232,100 @@ export class AuthService extends EventEmitter<AuthEvents> {
       this.storageService.setUser(data.user);
       return true;
     } catch (error) {
-      console.error("[AuthService] Session refresh failed:", error);
+      console.error("[Auth] Session refresh failed:", error);
       return false;
     } finally {
       this.isRefreshing = false;
     }
   }
 
-  /**
-   * Logout the current user
-   */
+  private async refreshWithToken(refreshToken: string): Promise<boolean> {
+    this.isRefreshing = true;
+
+    try {
+      const response = await fetch(
+        `${this.config.apiUrl}/api/auth/token/refresh`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ refreshToken }),
+        },
+      );
+
+      if (!response.ok) {
+        this.handleSessionExpired();
+        return false;
+      }
+
+      const data = (await response.json()) as {
+        token: string;
+        refreshToken?: string;
+        user?: AuthUser;
+      };
+
+      const expiresAt = parseJwtExpiry(data.token);
+      const newTokens: AuthTokens = {
+        accessToken: data.token,
+        refreshToken: data.refreshToken ?? refreshToken,
+        expiresIn: expiresAt
+          ? Math.floor((expiresAt - Date.now()) / 1000)
+          : 7 * 24 * 60 * 60,
+        expiresAt: expiresAt ?? undefined,
+      };
+      this.storageService.setTokens(newTokens);
+
+      if (data.user) {
+        this.storageService.setUser(data.user);
+      }
+
+      this.emit("sessionRefreshed", { tokens: newTokens });
+      console.log("[Auth] Token refreshed successfully");
+      return true;
+    } catch (error) {
+      console.error("[Auth] Token refresh failed:", error);
+      this.handleSessionExpired();
+      return false;
+    } finally {
+      this.isRefreshing = false;
+    }
+  }
+
   async logout(): Promise<void> {
     const tokens = this.storageService.getTokens();
 
     this.stopRefreshTimer();
 
-    // Notify backend (optional, fire and forget)
     if (tokens?.accessToken) {
       fetch(`${this.config.apiUrl}/api/auth/logout`, {
         headers: {
           Authorization: `Bearer ${tokens.accessToken}`,
         },
-      }).catch(() => {
-        // Ignore logout API errors
-      });
+      }).catch(() => {});
     }
 
     this.storageService.clearAll();
     this.emit("logout");
     this.broadcastLogout();
+    console.log("[Auth] Logged out");
   }
 
-  /**
-   * Check if user is authenticated
-   */
   isAuthenticated(): boolean {
     return this.storageService.isAuthenticated();
   }
 
-  /**
-   * Get current user
-   */
   getCurrentUser(): AuthUser | null {
     return this.storageService.getUser();
   }
 
-  /**
-   * Get current tokens
-   */
   getTokens(): AuthTokens | null {
     return this.storageService.getTokens();
   }
 
-  /**
-   * Initialize auth state on app start
-   */
   async initialize(): Promise<void> {
-    console.log("[AuthService] Initializing...");
-    const tokens = this.storageService.getTokens();
-    const user = this.storageService.getUser();
-
-    console.log("[AuthService] Stored tokens:", tokens ? "yes" : "no");
-    console.log("[AuthService] Stored user:", user?.email ?? "none");
-
     if (this.isAuthenticated()) {
-      console.log("[AuthService] Token found, validating session...");
-      const valid = await this.validateSession();
-      console.log("[AuthService] Session valid:", valid);
-    } else {
-      console.log("[AuthService] No valid token found");
+      await this.validateSession();
     }
   }
 
@@ -352,17 +342,36 @@ export class AuthService extends EventEmitter<AuthEvents> {
   private startRefreshTimer(): void {
     this.stopRefreshTimer();
 
-    // Refresh token 1 hour before expiry (or every 6 hours if long-lived)
-    const refreshInterval = 6 * 60 * 60 * 1000; // 6 hours
+    const tokens = this.storageService.getTokens();
+    if (!tokens?.expiresAt) {
+      const refreshInterval = 6 * 60 * 60 * 1000;
+      this.refreshTimer = setInterval(() => {
+        this.refreshSession().catch(console.error);
+      }, refreshInterval);
+      return;
+    }
 
-    this.refreshTimer = setInterval(() => {
+    const timeUntilExpiry = tokens.expiresAt - Date.now() - 60000;
+
+    if (timeUntilExpiry <= 0) {
       this.refreshSession().catch(console.error);
-    }, refreshInterval);
+      return;
+    }
+
+    this.refreshTimer = setTimeout(() => {
+      this.refreshSession()
+        .then((success) => {
+          if (success) {
+            this.startRefreshTimer();
+          }
+        })
+        .catch(console.error);
+    }, timeUntilExpiry);
   }
 
   private stopRefreshTimer(): void {
     if (this.refreshTimer) {
-      clearInterval(this.refreshTimer);
+      clearTimeout(this.refreshTimer);
       this.refreshTimer = null;
     }
   }

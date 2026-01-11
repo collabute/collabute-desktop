@@ -3,8 +3,15 @@ import type {
   PermissionState,
   RecordingState,
   AuthUser,
+  Folder,
 } from "../shared/types";
-import { ChatInterface } from "./components/chat";
+import { SettingsPanel } from "./components/settings";
+import { Sidebar, HomeView } from "./components/layout";
+import { MeetingsView, MeetingDetailView } from "./components/meetings";
+import { CreateFolderModal } from "./components/folders";
+import { useChat } from "./hooks/use-chat";
+
+type ActiveView = "home" | "inbox" | "meetings";
 
 export function App() {
   const [permissions, setPermissions] = useState<PermissionState | null>(null);
@@ -13,6 +20,14 @@ export function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [activeView, setActiveView] = useState<ActiveView>("home");
+  const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(null);
+  const [isCreateFolderOpen, setIsCreateFolderOpen] = useState(false);
+  const [selectedFolder, setSelectedFolder] = useState<Folder | null>(null);
+
+  const meetingId = recording?.meetingId ?? null;
+  const { sendMessage } = useChat({ meetingId });
 
   useEffect(() => {
     async function initialize() {
@@ -34,11 +49,9 @@ export function App() {
 
     initialize();
 
-    const unsubRecording = window.collabute.recording.onStateChanged(
-      (state) => {
-        setRecording(state);
-      },
-    );
+    const unsubRecording = window.collabute.recording.onStateChanged((state) => {
+      setRecording(state);
+    });
 
     const unsubLogin = window.collabute.auth.onLogin(({ user: authUser }) => {
       setUser(authUser);
@@ -65,7 +78,6 @@ export function App() {
 
   const handleStartRecording = useCallback(
     async (microphoneDeviceId?: string) => {
-      // Check and request microphone permission before starting
       const currentPermissions = await window.collabute.permissions.check();
 
       if (currentPermissions.microphone !== "granted") {
@@ -77,150 +89,133 @@ export function App() {
         }
       }
 
-      // Optionally check screen recording permission for system audio
       if (currentPermissions.screen !== "granted") {
         await window.collabute.permissions.request("screen");
       }
 
       const result = await window.collabute.recording.start({
         enableStreaming: true,
-        captureConfig: microphoneDeviceId ? { microphoneDeviceId } : undefined,
+        captureConfig: {
+          captureSystemAudio: true,
+          captureMicrophone: true,
+          ...(microphoneDeviceId && { microphoneDeviceId }),
+        },
       });
 
       if (!result.success) {
         console.error("Failed to start recording:", result.error);
       }
     },
-    [],
+    []
   );
 
   const handleStopRecording = useCallback(async () => {
     await window.collabute.recording.stop();
   }, []);
 
+  const handleNewChat = useCallback(() => {
+    setActiveView("home");
+  }, []);
+
+  const handleSelectMeeting = useCallback((id: string) => {
+    setSelectedMeetingId(id);
+  }, []);
+
+  const handleBackToMeetingsList = useCallback(() => {
+    setSelectedMeetingId(null);
+  }, []);
+
+  const handleViewChange = useCallback((view: ActiveView) => {
+    setActiveView(view);
+    if (view !== "meetings") {
+      setSelectedMeetingId(null);
+    }
+  }, []);
+
+  const handleSendMessage = useCallback(
+    (message: string) => {
+      sendMessage(message);
+    },
+    [sendMessage]
+  );
+
+  const handleSelectFolder = useCallback((folder: Folder) => {
+    setSelectedFolder(folder);
+    console.log("Selected folder:", folder.name);
+  }, []);
+
   if (loading) {
     return (
-      <div className="flex h-screen items-center justify-center bg-neutral-950">
+      <div className="flex h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-neutral-700 border-t-white" />
-          <p className="text-sm text-neutral-400">Loading...</p>
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-muted border-t-primary" />
+          <p className="text-sm text-muted-foreground">Loading...</p>
         </div>
       </div>
     );
   }
 
+  if (!isAuthenticated) {
+    return <LoginScreen authError={authError} />;
+  }
+
   return (
-    <div className="flex h-screen flex-col bg-neutral-950 text-white">
-      <Header
-        recording={recording}
-        isAuthenticated={isAuthenticated}
+    <div className="flex h-screen bg-background text-foreground">
+      <Sidebar
         user={user}
-        permissions={permissions}
+        activeView={activeView}
+        onViewChange={handleViewChange}
+        onSettingsClick={() => setIsSettingsOpen(true)}
+        onNewChat={handleNewChat}
+        onCreateFolder={() => setIsCreateFolderOpen(true)}
+        onSelectFolder={handleSelectFolder}
       />
 
-      <main className="flex flex-1 flex-col overflow-hidden">
-        {!isAuthenticated ? (
-          <LoginScreen authError={authError} />
-        ) : (
-          <ChatInterface
+      <main className="flex-1 flex flex-col overflow-hidden">
+        {activeView === "home" && (
+          <HomeView
+            user={user}
             recording={recording}
+            onSendMessage={handleSendMessage}
             onStartRecording={handleStartRecording}
             onStopRecording={handleStopRecording}
           />
         )}
+        {activeView === "inbox" && <InboxView />}
+        {activeView === "meetings" &&
+          (selectedMeetingId ? (
+            <MeetingDetailView
+              meetingId={selectedMeetingId}
+              onBack={handleBackToMeetingsList}
+            />
+          ) : (
+            <MeetingsView onSelectMeeting={handleSelectMeeting} />
+          ))}
       </main>
+
+      <SettingsPanel
+        user={user}
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+      />
+
+      <CreateFolderModal
+        isOpen={isCreateFolderOpen}
+        onClose={() => setIsCreateFolderOpen(false)}
+      />
     </div>
   );
 }
 
-interface HeaderProps {
-  recording: RecordingState | null;
-  isAuthenticated: boolean;
-  user: AuthUser | null;
-  permissions: PermissionState | null;
-}
-
-function Header({
-  recording,
-  isAuthenticated,
-  user,
-  permissions,
-}: HeaderProps) {
-  const isRecording = recording?.status === "recording";
-
-  const formatTime = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
-  };
-
+function InboxView() {
   return (
-    <header className="drag-region flex h-12 flex-shrink-0 items-center justify-end border-b border-neutral-800 px-4">
-      {/* Left side intentionally empty - macOS traffic lights occupy this space */}
-
-      <div className="no-drag flex items-center gap-4">
-        {/* Recording status */}
-        {isRecording && recording && (
-          <div className="flex items-center gap-2 rounded-full bg-red-500/10 px-3 py-1">
-            <div className="h-2 w-2 animate-pulse rounded-full bg-red-500" />
-            <span className="font-mono text-xs text-red-400">
-              {formatTime(recording.elapsedSeconds)}
-            </span>
-            {recording.meetingName && (
-              <span className="max-w-32 truncate text-xs text-neutral-400">
-                {recording.meetingName}
-              </span>
-            )}
-          </div>
-        )}
-
-        {/* Permission indicators */}
-        {isAuthenticated && permissions && (
-          <div className="flex items-center gap-2">
-            <PermissionDot
-              label="Mic"
-              granted={permissions.microphone === "granted"}
-            />
-            <PermissionDot
-              label="Screen"
-              granted={permissions.screen === "granted"}
-            />
-          </div>
-        )}
-
-        {/* User info */}
-        {isAuthenticated && user && (
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-neutral-400">{user.email}</span>
-            <button
-              onClick={() => window.collabute.auth.logout()}
-              className="text-xs text-neutral-500 hover:text-neutral-300"
-            >
-              Logout
-            </button>
-          </div>
-        )}
+    <div className="flex-1 flex items-center justify-center">
+      <div className="text-center">
+        <h2 className="text-xl font-semibold text-foreground">Inbox</h2>
+        <p className="text-muted-foreground mt-2">
+          Your notifications and messages will appear here.
+        </p>
       </div>
-    </header>
-  );
-}
-
-function PermissionDot({
-  label,
-  granted,
-}: {
-  label: string;
-  granted: boolean;
-}) {
-  return (
-    <div
-      className="flex items-center gap-1"
-      title={`${label}: ${granted ? "Granted" : "Not granted"}`}
-    >
-      <div
-        className={`h-1.5 w-1.5 rounded-full ${granted ? "bg-green-500" : "bg-amber-500"}`}
-      />
-      <span className="text-xs text-neutral-500">{label}</span>
     </div>
   );
 }
@@ -240,15 +235,19 @@ function LoginScreen({ authError }: { authError: string | null }) {
   };
 
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-6">
+    <div className="flex h-screen flex-col items-center justify-center gap-6 bg-background">
       <div className="flex flex-col items-center gap-2">
-        <div className="h-16 w-16 rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500" />
-        <h1 className="text-2xl font-semibold">Welcome to Collabute</h1>
-        <p className="text-neutral-400">Sign in to start recording meetings</p>
+        <div className="h-16 w-16 rounded-full bg-gradient-to-br from-primary to-accent" />
+        <h1 className="text-2xl font-semibold text-foreground">
+          Welcome to Collabute
+        </h1>
+        <p className="text-muted-foreground">
+          Sign in to start recording meetings
+        </p>
       </div>
 
       {authError && (
-        <div className="rounded-lg bg-red-900/30 px-4 py-2 text-sm text-red-400">
+        <div className="rounded-lg bg-destructive/10 px-4 py-2 text-sm text-destructive">
           {authError}
         </div>
       )}
@@ -256,11 +255,11 @@ function LoginScreen({ authError }: { authError: string | null }) {
       <button
         onClick={handleLogin}
         disabled={isLoggingIn}
-        className="flex items-center gap-2 rounded-lg bg-violet-600 px-6 py-3 text-sm font-medium transition-colors hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
+        className="flex items-center gap-2 rounded-lg bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {isLoggingIn ? (
           <>
-            <div className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+            <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />
             Opening browser...
           </>
         ) : (
@@ -268,7 +267,7 @@ function LoginScreen({ authError }: { authError: string | null }) {
         )}
       </button>
 
-      <p className="text-xs text-neutral-500">
+      <p className="text-xs text-muted-foreground">
         Your browser will open to complete authentication
       </p>
     </div>

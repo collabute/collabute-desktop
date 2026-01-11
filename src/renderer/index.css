@@ -3,13 +3,56 @@
 @tailwind utilities;
 
 @layer base {
-  * {
+  :root {
+    /* Dark mode as default with vibrant cyan primary color */
+    --background: #141414;
+    --foreground: oklch(0.98 0 0);
+    --card: oklch(0.16 0.01 264);
+    --card-foreground: oklch(0.98 0 0);
+    --popover: oklch(0.16 0.01 264);
+    --popover-foreground: oklch(0.98 0 0);
+    --primary: #009DF7;
+    --primary-foreground: #ffffff;
+    --secondary: oklch(0.22 0.02 264);
+    --secondary-foreground: oklch(0.98 0 0);
+    --muted: oklch(0.22 0.02 264);
+    --muted-foreground: oklch(0.6 0.01 264);
+    --accent: #009DF7;
+    --accent-foreground: #ffffff;
+    --destructive: oklch(0.6 0.22 27);
+    --destructive-foreground: oklch(0.98 0 0);
+    --border: oklch(0.25 0.02 264);
+    --input: oklch(0.25 0.02 264);
+    --ring: oklch(0.65 0.25 255);
+    --radius: 0rem;
+
+    /* Sidebar specific */
+    --sidebar: #141414;
+    --sidebar-foreground: oklch(0.98 0 0);
+    --sidebar-primary: oklch(0.65 0.25 255);
+    --sidebar-primary-foreground: oklch(0.98 0 0);
+    --sidebar-accent: oklch(0.22 0.02 264);
+    --sidebar-accent-foreground: oklch(0.98 0 0);
+    --sidebar-border: oklch(0.22 0.02 264);
+    --sidebar-ring: oklch(0.65 0.25 255);
+  }
+
+  *,
+  *::before,
+  *::after {
     @apply box-border;
   }
 
+  /* Only apply border color to elements that explicitly have borders */
+  [class*="border"] {
+    border-color: var(--border);
+  }
+
   body {
-    @apply m-0 p-0 font-sans antialiased;
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    @apply m-0 p-0 antialiased bg-background text-foreground;
+    font-family:
+      -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial,
+      sans-serif;
   }
 
   ::-webkit-scrollbar {
@@ -22,11 +65,11 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    @apply bg-neutral-700 rounded-full;
+    @apply bg-muted rounded-full;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    @apply bg-neutral-600;
+    background-color: oklch(0.6 0.01 264 / 0.5);
   }
 }
 
@@ -45,10 +88,25 @@
     animation: fadeIn 0.2s ease-out;
   }
 
+  .animate-popover-in {
+    animation: popoverIn 0.15s ease-out;
+  }
+
   @keyframes fadeIn {
     from {
       opacity: 0;
       transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes popoverIn {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
     }
     to {
       opacity: 1;

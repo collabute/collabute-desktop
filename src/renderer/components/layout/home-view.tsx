@@ -1,0 +1,243 @@
+import {
+  Clock,
+  Ticket,
+  CheckCircle,
+  Calendar,
+  Sparkles,
+} from "lucide-react";
+import { Button } from "../ui/button";
+import { Card, CardContent } from "../ui/card";
+import { CommandInput } from "../home/command-input";
+import { RecordingIndicator } from "../home/recording-indicator";
+import type { AuthUser, RecordingState } from "../../../shared/types";
+
+interface InsightCard {
+  id: string;
+  icon: "clock" | "ticket" | "check";
+  title: string;
+  description: string;
+  variant?: "default" | "highlight";
+}
+
+interface QuickAction {
+  id: string;
+  label: string;
+  variant: "primary" | "secondary";
+}
+
+interface InfoCard {
+  id: string;
+  type: "meeting" | "approvals" | "decisions";
+  title: string;
+  subtitle: string;
+  detail: string;
+  action: string;
+}
+
+interface HomeViewProps {
+  user: AuthUser | null;
+  recording: RecordingState | null;
+  onSendMessage: (message: string) => void;
+  onStartRecording: (microphoneDeviceId?: string) => void;
+  onStopRecording: () => void;
+  onQuickAction?: (actionId: string) => void;
+}
+
+const DEFAULT_INSIGHTS: InsightCard[] = [
+  {
+    id: "1",
+    icon: "clock",
+    title: "Sprint Planning in 30 minutes",
+    description: "4 action items from last sprint need review",
+  },
+  {
+    id: "2",
+    icon: "ticket",
+    title: "3 high-priority tickets need approval",
+    description: "Recommended by AI from yesterday's standup",
+  },
+  {
+    id: "3",
+    icon: "check",
+    title: "2 decisions made by CTO require context",
+    description: "Related to API architecture changes",
+  },
+];
+
+const DEFAULT_QUICK_ACTIONS: QuickAction[] = [
+  { id: "prep", label: "Prep me for meeting", variant: "primary" },
+  { id: "tickets", label: "Show tickets", variant: "secondary" },
+  { id: "decisions", label: "View decisions", variant: "secondary" },
+];
+
+const DEFAULT_INFO_CARDS: InfoCard[] = [
+  {
+    id: "meeting",
+    type: "meeting",
+    title: "NEXT MEETING",
+    subtitle: "Backend APIs",
+    detail: "Starting in 30 minutes",
+    action: "Prep ready",
+  },
+  {
+    id: "approvals",
+    type: "approvals",
+    title: "PENDING APPROVALS",
+    subtitle: "2 tickets",
+    detail: "AI-recommended from meetings",
+    action: "Review now",
+  },
+  {
+    id: "decisions",
+    type: "decisions",
+    title: "TEAM DECISIONS",
+    subtitle: "3 new decisions",
+    detail: "By CTO, requires context",
+    action: "View context",
+  },
+];
+
+function getInsightIcon(type: InsightCard["icon"]) {
+  switch (type) {
+    case "clock":
+      return <Clock className="w-5 h-5" />;
+    case "ticket":
+      return <Ticket className="w-5 h-5" />;
+    case "check":
+      return <CheckCircle className="w-5 h-5" />;
+  }
+}
+
+function getInfoCardIcon(type: InfoCard["type"]) {
+  switch (type) {
+    case "meeting":
+      return <Calendar className="w-4 h-4 text-muted-foreground" />;
+    case "approvals":
+      return <Ticket className="w-4 h-4 text-muted-foreground" />;
+    case "decisions":
+      return <CheckCircle className="w-4 h-4 text-muted-foreground" />;
+  }
+}
+
+export function HomeView({
+  user,
+  recording,
+  onSendMessage,
+  onStartRecording,
+  onStopRecording,
+  onQuickAction,
+}: HomeViewProps) {
+  const firstName = user?.name?.split(" ")[0] || "there";
+  const greeting = getTimeBasedGreeting();
+
+  const handleQuickAction = (action: QuickAction) => {
+    if (onQuickAction) {
+      onQuickAction(action.id);
+    }
+  };
+
+  return (
+    <div className="flex flex-col h-full relative">
+      {/* Main Content */}
+      <div className="flex-1 overflow-auto p-6">
+        <div className="max-w-3xl mx-auto space-y-8">
+          {/* Greeting */}
+          <div className="text-center py-8">
+            <h1 className="text-3xl font-semibold text-foreground">
+              {greeting}, {firstName}
+            </h1>
+            <p className="text-muted-foreground mt-2">
+              I've analyzed your schedule and context. Here's what needs your
+              attention:
+            </p>
+          </div>
+
+          {/* Insight Cards */}
+          <div className="space-y-3">
+            {DEFAULT_INSIGHTS.map((insight) => (
+              <Card
+                key={insight.id}
+                className="border-border bg-card hover:bg-card/80 transition-colors cursor-pointer"
+              >
+                <CardContent className="p-4 flex items-start gap-4">
+                  <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
+                    {getInsightIcon(insight.icon)}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <h3 className="font-medium text-foreground">
+                      {insight.title}
+                    </h3>
+                    <p className="text-sm text-muted-foreground mt-0.5">
+                      {insight.description}
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
+          {/* Quick Actions */}
+          <div className="flex flex-wrap gap-2 justify-center">
+            {DEFAULT_QUICK_ACTIONS.map((action) => (
+              <Button
+                key={action.id}
+                variant={action.variant === "primary" ? "default" : "outline"}
+                onClick={() => handleQuickAction(action)}
+                className="gap-2"
+              >
+                {action.variant === "primary" && (
+                  <Sparkles className="w-4 h-4" />
+                )}
+                {action.label}
+              </Button>
+            ))}
+          </div>
+
+          {/* Info Cards */}
+          <div className="grid grid-cols-3 gap-4">
+            {DEFAULT_INFO_CARDS.map((card) => (
+              <Card key={card.id} className="border-border bg-card">
+                <CardContent className="p-4 space-y-2">
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground uppercase tracking-wide">
+                    {getInfoCardIcon(card.type)}
+                    {card.title}
+                  </div>
+                  <div className="text-lg font-semibold text-foreground">
+                    {card.subtitle}
+                  </div>
+                  <p className="text-xs text-muted-foreground">{card.detail}</p>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="w-full text-primary hover:text-primary hover:bg-primary/10"
+                  >
+                    {card.action}
+                  </Button>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Command Input with recording controls */}
+      <CommandInput
+        recording={recording}
+        onSend={onSendMessage}
+        onStartRecording={onStartRecording}
+        onStopRecording={onStopRecording}
+      />
+
+      {/* Floating Recording Indicator with transcript overlay */}
+      <RecordingIndicator recording={recording} onStop={onStopRecording} />
+    </div>
+  );
+}
+
+
+function getTimeBasedGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
+}

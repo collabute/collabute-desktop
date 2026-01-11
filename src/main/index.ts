@@ -6,13 +6,11 @@ import { PermissionsService } from "./services/permissions";
 import { StorageService } from "./services/storage";
 import { RecordingService } from "./services/recording";
 import { AuthService } from "./services/auth";
-import { GoogleCalendarService } from "./services/integrations/google-calendar.service";
 import { NotificationService } from "./services/notification.service";
 import { UserNotificationClient } from "./services/websocket/user-notification-client";
 import { TrayManager } from "./tray/tray-manager";
 import { IPC_CHANNELS } from "../shared/types";
 
-// Fix GPU crashes on macOS - must be before app ready
 app.commandLine.appendSwitch("disable-gpu-sandbox");
 app.commandLine.appendSwitch("ignore-gpu-blocklist");
 app.commandLine.appendSwitch("disable-software-rasterizer");
@@ -31,7 +29,6 @@ class CollabuteApp {
   private storageService: StorageService;
   private recordingService: RecordingService;
   private authService: AuthService;
-  private googleCalendarService: GoogleCalendarService;
   private notificationService: NotificationService;
   private userNotificationClient: UserNotificationClient;
 
@@ -40,32 +37,17 @@ class CollabuteApp {
     this.storageService = new StorageService();
     this.recordingService = new RecordingService();
     this.authService = new AuthService(this.storageService);
-
-    // Initialize integration services
-    const gatewayUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
-    this.googleCalendarService = new GoogleCalendarService(
-      this.storageService,
-      {
-        gatewayUrl,
-      },
-    );
     this.notificationService = new NotificationService(this.storageService);
     this.userNotificationClient = new UserNotificationClient();
 
-    // Wire up notification click handler
     this.notificationService.on("notification-clicked", (data) => {
       if (data.type === "meeting-reminder" && data.meetingUrl) {
-        // Open meeting URL in browser
         shell.openExternal(data.meetingUrl);
       }
     });
 
-    // Wire up calendar reminder from WebSocket to notification service
     this.userNotificationClient.on("calendarReminder", (reminder) => {
-      console.log("[CollabuteApp] Received calendar reminder:", reminder.title);
       void this.notificationService.showMeetingReminder(reminder);
-
-      // Also send to renderer for UI updates
       if (this.mainWindow) {
         this.mainWindow.webContents.send(
           IPC_CHANNELS.CALENDAR_EVENT_REMINDER,
@@ -74,26 +56,14 @@ class CollabuteApp {
       }
     });
 
-    // Connect to user notifications when auth state changes
     this.authService.on("authenticated", (data) => {
-      console.log(
-        "[CollabuteApp] User authenticated, connecting to notifications",
-      );
       void this.connectUserNotifications(data.user.id, data.tokens.accessToken);
-
-      // Trigger initial calendar sync if Google is connected
       if (data.googleConnected) {
-        console.log(
-          "[CollabuteApp] Google connected, triggering initial calendar sync",
-        );
         void this.triggerInitialCalendarSync();
       }
     });
 
     this.authService.on("logout", () => {
-      console.log(
-        "[CollabuteApp] User logged out, disconnecting notifications",
-      );
       void this.userNotificationClient.disconnect();
     });
   }
@@ -109,12 +79,8 @@ class CollabuteApp {
         token,
         userId,
       });
-      console.log("[CollabuteApp] Connected to user notifications");
     } catch (error) {
-      console.error(
-        "[CollabuteApp] Failed to connect to user notifications:",
-        error,
-      );
+      console.error("[App] Failed to connect to notifications:", error);
     }
   }
 
@@ -124,29 +90,18 @@ class CollabuteApp {
 
     const gatewayUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
     try {
-      const response = await fetch(`${gatewayUrl}/api/calendar/sync`, {
+      await fetch(`${gatewayUrl}/api/calendar/sync`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${tokens.accessToken}`,
         },
       });
-
-      if (response.ok) {
-        const result = await response.json();
-        console.log("[CollabuteApp] Initial calendar sync completed:", result);
-      } else {
-        console.warn(
-          "[CollabuteApp] Initial calendar sync failed:",
-          response.status,
-        );
-      }
     } catch (error) {
-      console.error("[CollabuteApp] Failed to trigger calendar sync:", error);
+      console.error("[App] Calendar sync failed:", error);
     }
   }
 
   async initialize(): Promise<void> {
-    // Register as default protocol handler for collabute://
     if (process.defaultApp) {
       if (process.argv.length >= 2) {
         app.setAsDefaultProtocolClient("collabute", process.execPath, [
@@ -157,13 +112,11 @@ class CollabuteApp {
       app.setAsDefaultProtocolClient("collabute");
     }
 
-    // Handle deep link on macOS (when app is already running)
     app.on("open-url", (event, url) => {
       event.preventDefault();
       this.handleDeepLink(url);
     });
 
-    // Handle deep link from argv (when app is launched via URL)
     const gotTheLock = app.requestSingleInstanceLock();
     if (!gotTheLock) {
       app.quit();
@@ -171,13 +124,10 @@ class CollabuteApp {
     }
 
     app.on("second-instance", (_, argv) => {
-      // Handle Windows/Linux deep link
       const url = argv.find((arg) => arg.startsWith("collabute://"));
       if (url) {
         this.handleDeepLink(url);
       }
-
-      // Focus window if it exists
       if (this.mainWindow) {
         if (this.mainWindow.isMinimized()) this.mainWindow.restore();
         this.mainWindow.focus();
@@ -189,7 +139,6 @@ class CollabuteApp {
     app.on("activate", () => this.onActivate());
     app.on("before-quit", () => this.onBeforeQuit());
 
-    // Check if launched with deep link
     const launchUrl = process.argv.find((arg) =>
       arg.startsWith("collabute://"),
     );
@@ -199,67 +148,32 @@ class CollabuteApp {
   }
 
   private handleDeepLink(url: string): void {
-    console.log("[CollabuteApp] Handling deep link:", url);
-
     try {
       const parsed = new URL(url);
 
-      // Handle auth callback
       if (parsed.host === "auth" && parsed.pathname === "/callback") {
         this.authService.handleAuthCallback(url);
-
-        // Show and focus main window after auth
         if (this.mainWindow) {
           this.mainWindow.show();
           this.mainWindow.focus();
         }
-        return;
-      }
-
-      // Handle Google Calendar integration callbacks
-      if (parsed.host === "integrations") {
-        if (parsed.pathname.startsWith("/google-calendar/")) {
-          const result = this.googleCalendarService.handleCallback(url);
-          console.log(
-            "[CollabuteApp] Google Calendar callback result:",
-            result,
-          );
-
-          // Notify renderer about the integration status change
-          if (this.mainWindow) {
-            this.mainWindow.webContents.send(
-              IPC_CHANNELS.INTEGRATION_CALLBACK,
-              {
-                provider: "google-calendar",
-                ...result,
-              },
-            );
-            this.mainWindow.show();
-            this.mainWindow.focus();
-          }
-        }
       }
     } catch (error) {
-      console.error("[CollabuteApp] Failed to handle deep link:", error);
+      console.error("[App] Failed to handle deep link:", error);
     }
   }
 
   private async onReady(): Promise<void> {
-    // IMPORTANT: Register IPC handlers BEFORE creating window
-    // to ensure handlers are available when renderer loads
     registerIpcHandlers(
       this.permissionsService,
       this.storageService,
       this.recordingService,
       this.authService,
-      this.googleCalendarService,
       this.notificationService,
     );
 
-    // Initialize auth state before showing window
     await this.authService.initialize();
 
-    // If already authenticated, connect to notifications
     if (this.authService.isAuthenticated()) {
       const user = this.authService.getCurrentUser();
       const tokens = this.authService.getTokens();
@@ -271,7 +185,6 @@ class CollabuteApp {
     this.trayManager = new TrayManager(() => this.toggleMainWindow());
     this.createMainWindow();
 
-    // Set main window reference for notification service
     if (this.mainWindow) {
       this.notificationService.setMainWindow(this.mainWindow);
     }

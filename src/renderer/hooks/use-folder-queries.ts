@@ -1,0 +1,213 @@
+import {
+  useQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
+import type {
+  Folder,
+  CreateFolderRequest,
+  UpdateFolderRequest,
+  FolderItemType,
+} from "../../shared/types";
+
+// Query keys
+export const folderKeys = {
+  all: ["folders"] as const,
+  list: () => [...folderKeys.all, "list"] as const,
+  itemFolders: (itemType: FolderItemType, itemId: string) =>
+    [...folderKeys.all, "item", itemType, itemId] as const,
+};
+
+/** Fetch all folders */
+export function useFolders() {
+  return useQuery({
+    queryKey: folderKeys.list(),
+    queryFn: () => window.collabute.folders.list(),
+  });
+}
+
+/** Fetch folder IDs for a specific item */
+export function useItemFolderIds(itemType: FolderItemType, itemId: string) {
+  return useQuery({
+    queryKey: folderKeys.itemFolders(itemType, itemId),
+    queryFn: () => window.collabute.folders.getItemFolders(itemType, itemId),
+    enabled: Boolean(itemId),
+  });
+}
+
+/** Create a new folder */
+export function useCreateFolder() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (data: CreateFolderRequest) =>
+      window.collabute.folders.create(data),
+    onSuccess: (newFolder) => {
+      // Optimistically add to cache
+      queryClient.setQueryData<Folder[]>(folderKeys.list(), (old) =>
+        old ? [...old, newFolder] : [newFolder]
+      );
+    },
+  });
+}
+
+/** Update a folder */
+export function useUpdateFolder() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      folderId,
+      data,
+    }: {
+      folderId: string;
+      data: UpdateFolderRequest;
+    }) => window.collabute.folders.update(folderId, data),
+    onSuccess: (updatedFolder) => {
+      queryClient.setQueryData<Folder[]>(folderKeys.list(), (old) =>
+        old?.map((f) => (f.id === updatedFolder.id ? updatedFolder : f))
+      );
+    },
+  });
+}
+
+/** Delete a folder */
+export function useDeleteFolder() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (folderId: string) => window.collabute.folders.delete(folderId),
+    onSuccess: (_, folderId) => {
+      queryClient.setQueryData<Folder[]>(folderKeys.list(), (old) =>
+        old?.filter((f) => f.id !== folderId)
+      );
+    },
+  });
+}
+
+/** Add item to folder */
+export function useAddToFolder() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      folderId,
+      itemType,
+      itemId,
+    }: {
+      folderId: string;
+      itemType: FolderItemType;
+      itemId: string;
+    }) =>
+      window.collabute.folders.addItems(folderId, [{ type: itemType, id: itemId }]),
+    onMutate: async ({ folderId, itemType, itemId }) => {
+      // Cancel outgoing refetches
+      await queryClient.cancelQueries({
+        queryKey: folderKeys.itemFolders(itemType, itemId),
+      });
+
+      // Snapshot previous value
+      const previousFolderIds = queryClient.getQueryData<string[]>(
+        folderKeys.itemFolders(itemType, itemId)
+      );
+
+      // Optimistic update - add folderId to item's folders
+      queryClient.setQueryData<string[]>(
+        folderKeys.itemFolders(itemType, itemId),
+        (old) => (old ? [...old, folderId] : [folderId])
+      );
+
+      return { previousFolderIds };
+    },
+    onError: (_, { itemType, itemId }, context) => {
+      // Rollback on error
+      if (context?.previousFolderIds) {
+        queryClient.setQueryData(
+          folderKeys.itemFolders(itemType, itemId),
+          context.previousFolderIds
+        );
+      }
+    },
+    onSettled: (_, __, { itemType, itemId }) => {
+      // Refetch to ensure consistency
+      queryClient.invalidateQueries({
+        queryKey: folderKeys.itemFolders(itemType, itemId),
+      });
+      // Also refresh folder list to update counts
+      queryClient.invalidateQueries({ queryKey: folderKeys.list() });
+    },
+  });
+}
+
+/** Remove item from folder */
+export function useRemoveFromFolder() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      folderId,
+      itemType,
+      itemId,
+    }: {
+      folderId: string;
+      itemType: FolderItemType;
+      itemId: string;
+    }) => window.collabute.folders.removeItem(folderId, itemType, itemId),
+    onMutate: async ({ folderId, itemType, itemId }) => {
+      await queryClient.cancelQueries({
+        queryKey: folderKeys.itemFolders(itemType, itemId),
+      });
+
+      const previousFolderIds = queryClient.getQueryData<string[]>(
+        folderKeys.itemFolders(itemType, itemId)
+      );
+
+      // Optimistic update - remove folderId from item's folders
+      queryClient.setQueryData<string[]>(
+        folderKeys.itemFolders(itemType, itemId),
+        (old) => old?.filter((id) => id !== folderId)
+      );
+
+      return { previousFolderIds };
+    },
+    onError: (_, { itemType, itemId }, context) => {
+      if (context?.previousFolderIds) {
+        queryClient.setQueryData(
+          folderKeys.itemFolders(itemType, itemId),
+          context.previousFolderIds
+        );
+      }
+    },
+    onSettled: (_, __, { itemType, itemId }) => {
+      queryClient.invalidateQueries({
+        queryKey: folderKeys.itemFolders(itemType, itemId),
+      });
+      queryClient.invalidateQueries({ queryKey: folderKeys.list() });
+    },
+  });
+}
+
+/** Toggle item in folder (add or remove) */
+export function useToggleItemFolder() {
+  const addToFolder = useAddToFolder();
+  const removeFromFolder = useRemoveFromFolder();
+
+  return {
+    mutate: (
+      params: {
+        folderId: string;
+        itemType: FolderItemType;
+        itemId: string;
+        isSelected: boolean;
+      }
+    ) => {
+      const { folderId, itemType, itemId, isSelected } = params;
+      if (isSelected) {
+        addToFolder.mutate({ folderId, itemType, itemId });
+      } else {
+        removeFromFolder.mutate({ folderId, itemType, itemId });
+      }
+    },
+    isPending: addToFolder.isPending || removeFromFolder.isPending,
+  };
+}

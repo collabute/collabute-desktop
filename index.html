@@ -1,9 +1,12 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.workos.com https://*.workos.com ws://localhost:* wss://localhost:* http://localhost:*; img-src 'self' data: blob: https://*.workos.com https://*.googleusercontent.com https://cdn.workos.com https://lh3.googleusercontent.com; font-src 'self' data:;"
+    />
     <title>Collabute</title>
   </head>
   <body>

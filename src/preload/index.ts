@@ -21,6 +21,15 @@ import type {
   CalendarEvent,
   CalendarEventReminder,
   NotificationSettings,
+  MeetingListQuery,
+  MeetingListResponse,
+  MeetingDetail,
+  MeetingTranscriptResponse,
+  Folder,
+  CreateFolderRequest,
+  UpdateFolderRequest,
+  FolderItem,
+  FolderItemType,
 } from "../shared/types";
 
 type UnsubscribeFn = () => void;
@@ -217,6 +226,15 @@ const collabuteAPI = {
     sync: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.CALENDAR_SYNC),
 
+    list: (query?: MeetingListQuery): Promise<MeetingListResponse> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_LIST, query),
+
+    getDetail: (meetingId: string): Promise<MeetingDetail> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_GET_DETAIL, meetingId),
+
+    getTranscript: (meetingId: string): Promise<MeetingTranscriptResponse> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_GET_TRANSCRIPT, meetingId),
+
     onNotification: (
       callback: (meeting: UpcomingMeeting) => void,
     ): UnsubscribeFn => {
@@ -348,6 +366,56 @@ const collabuteAPI = {
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.NOTIFICATION_CLICKED, handler);
     },
+  },
+
+  widgets: {
+    getToken: (): Promise<{
+      success: boolean;
+      token?: string;
+      error?: string;
+    }> => ipcRenderer.invoke(IPC_CHANNELS.WIDGET_TOKEN),
+  },
+
+  folders: {
+    list: (): Promise<Folder[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FOLDERS_LIST),
+
+    create: (data: CreateFolderRequest): Promise<Folder> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FOLDERS_CREATE, data),
+
+    update: (folderId: string, data: UpdateFolderRequest): Promise<Folder> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FOLDERS_UPDATE, folderId, data),
+
+    delete: (folderId: string): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FOLDERS_DELETE, folderId),
+
+    addItems: (
+      folderId: string,
+      items: FolderItem[],
+    ): Promise<{ added: number }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FOLDERS_ADD_ITEMS, folderId, items),
+
+    removeItem: (
+      folderId: string,
+      itemType: FolderItemType,
+      itemId: string,
+    ): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.FOLDERS_REMOVE_ITEM,
+        folderId,
+        itemType,
+        itemId,
+      ),
+
+    getItemFolders: (
+      itemType: FolderItemType,
+      itemId: string,
+    ): Promise<string[]> =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.FOLDERS_GET_ITEM_FOLDERS,
+        itemType,
+        itemId,
+      ),
   },
 };
 

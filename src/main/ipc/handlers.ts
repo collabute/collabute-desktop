@@ -7,12 +7,20 @@ import type {
   QAStreamEvent,
   IntegrationProvider,
   NotificationSettings,
+  MeetingListQuery,
+  MeetingListResponse,
+  MeetingDetail,
+  MeetingTranscriptResponse,
+  Folder,
+  CreateFolderRequest,
+  UpdateFolderRequest,
+  FolderItem,
+  FolderItemType,
 } from "../../shared/types";
 import type { PermissionsService } from "../services/permissions";
 import type { StorageService } from "../services/storage";
 import type { RecordingService } from "../services/recording";
 import type { AuthService } from "../services/auth";
-import type { GoogleCalendarService } from "../services/integrations/google-calendar.service";
 import type { NotificationService } from "../services/notification.service";
 import { QAClient } from "../services/api/qa-client";
 
@@ -21,7 +29,6 @@ export function registerIpcHandlers(
   _storageService: StorageService,
   recordingService: RecordingService,
   authService: AuthService,
-  googleCalendarService: GoogleCalendarService,
   notificationService: NotificationService,
 ): void {
   // Permission handlers
@@ -76,19 +83,17 @@ export function registerIpcHandlers(
     app.quit();
   });
 
-  // Recording handlers - updated to use new flow
+  // Recording handlers
   ipcMain.handle(
     IPC_CHANNELS.RECORDING_START,
     async (_, options?: RecordingStartOptions) => {
-      // All API calls go through the gateway on port 8080
       const serverUrl =
         options?.serverUrl ??
         process.env.COLLABUTE_API_URL ??
         "http://localhost:8080";
       const tokens = authService.getTokens();
-      // TODO: Re-enable auth check after testing - using test token for now
       const token = options?.token ?? tokens?.accessToken ?? "test-token";
-      const enableStreaming = options?.enableStreaming ?? true; // Always enable for testing
+      const enableStreaming = options?.enableStreaming ?? true;
 
       return recordingService.start({
         title: options?.title,
@@ -112,24 +117,131 @@ export function registerIpcHandlers(
     return recordingService.resume();
   });
 
-  // Meeting handlers
   ipcMain.handle(IPC_CHANNELS.MEETING_GET, async () => {
     return recordingService.getCurrentMeeting();
   });
 
-  // Audio device handlers
   ipcMain.handle(IPC_CHANNELS.AUDIO_LIST_DEVICES, async () => {
     return recordingService.listAudioDevices();
   });
 
-  // Q&A handlers - All API calls go through the gateway
+  // Meeting list & detail handlers
+  ipcMain.handle(
+    IPC_CHANNELS.MEETINGS_LIST,
+    async (_, query?: MeetingListQuery): Promise<MeetingListResponse> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { meetings: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+      }
+
+      try {
+        const params = new URLSearchParams();
+        if (query?.page) params.set("page", query.page.toString());
+        if (query?.limit) params.set("limit", query.limit.toString());
+        if (query?.status) params.set("status", query.status);
+
+        const response = await fetch(
+          `${serverUrl}/api/meetings?${params.toString()}`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          console.error("[Meetings] Error fetching list:", response.status);
+          return { meetings: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+        }
+
+        return (await response.json()) as MeetingListResponse;
+      } catch (error) {
+        console.error("[Meetings] Error fetching list:", error);
+        return { meetings: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.MEETINGS_GET_DETAIL,
+    async (_, meetingId: string): Promise<MeetingDetail | null> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return null;
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/meetings/${meetingId}`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          console.error("[Meetings] Error fetching detail:", response.status);
+          return null;
+        }
+
+        return (await response.json()) as MeetingDetail;
+      } catch (error) {
+        console.error("[Meetings] Error fetching detail:", error);
+        return null;
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.MEETINGS_GET_TRANSCRIPT,
+    async (_, meetingId: string): Promise<MeetingTranscriptResponse | null> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return null;
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/meetings/${meetingId}/transcript`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          console.error(
+            "[Meetings] Error fetching transcript:",
+            response.status,
+          );
+          return null;
+        }
+
+        return (await response.json()) as MeetingTranscriptResponse;
+      } catch (error) {
+        console.error("[Meetings] Error fetching transcript:", error);
+        return null;
+      }
+    },
+  );
+
+  // Q&A handlers
   ipcMain.handle(IPC_CHANNELS.QA_STATUS, async (_, meetingId: string) => {
-    console.log("[IPC:QA_STATUS] Getting QA status for meeting:", meetingId);
     const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
-      console.warn("[IPC:QA_STATUS] No access token available");
       return {
         available: false,
         rateLimitRemaining: 0,
@@ -143,11 +255,9 @@ export function registerIpcHandlers(
     });
 
     try {
-      const status = await qaClient.getStatus(meetingId);
-      console.log("[IPC:QA_STATUS] Status result:", status);
-      return status;
+      return await qaClient.getStatus(meetingId);
     } catch (error) {
-      console.error("[IPC:QA_STATUS] Error getting status:", error);
+      console.error("[QA] Error getting status:", error);
       throw error;
     }
   });
@@ -155,21 +265,11 @@ export function registerIpcHandlers(
   ipcMain.handle(
     IPC_CHANNELS.QA_ASK,
     async (event, meetingId: string, request: QARequest) => {
-      console.log("[IPC:QA_ASK] Received question request:", {
-        meetingId,
-        meetingIdType: typeof meetingId,
-        question: request.question?.substring(0, 50),
-      });
-
       const serverUrl =
         process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
       const tokens = authService.getTokens();
 
-      console.log("[IPC:QA_ASK] Server URL:", serverUrl);
-      console.log("[IPC:QA_ASK] Has access token:", !!tokens?.accessToken);
-
       if (!tokens?.accessToken) {
-        console.error("[IPC:QA_ASK] No access token - returning auth error");
         return { success: false, error: "Not authenticated" };
       }
 
@@ -180,24 +280,16 @@ export function registerIpcHandlers(
       const sender = event.sender;
 
       try {
-        console.log("[IPC:QA_ASK] Calling qaClient.askQuestion...");
         await qaClient.askQuestion(
           meetingId,
           request,
           (streamEvent: QAStreamEvent) => {
-            console.log(
-              "[IPC:QA_ASK] Stream event received:",
-              streamEvent.type,
-            );
-            // Stream events back to renderer
             sender.send(IPC_CHANNELS.QA_STREAM, streamEvent);
           },
         );
-
-        console.log("[IPC:QA_ASK] Question request completed successfully");
         return { success: true };
       } catch (error) {
-        console.error("[IPC:QA_ASK] Error during question request:", error);
+        console.error("[QA] Error:", error);
         return {
           success: false,
           error: error instanceof Error ? error.message : "Unknown error",
@@ -206,72 +298,54 @@ export function registerIpcHandlers(
     },
   );
 
-  // Integration handlers
+  // Integration handlers (deprecated - use Pipes widget)
   ipcMain.handle(
     IPC_CHANNELS.INTEGRATION_CONNECT,
     async (_, provider: IntegrationProvider) => {
-      console.log("[IPC:INTEGRATION_CONNECT] Connecting to:", provider);
-      try {
-        if (provider === "google-calendar") {
-          await googleCalendarService.connect();
-          return { success: true };
-        }
-        return { success: false, error: `Unknown provider: ${provider}` };
-      } catch (error) {
-        const message =
-          error instanceof Error ? error.message : "Unknown error";
-        console.error("[IPC:INTEGRATION_CONNECT] Error:", message);
-        return { success: false, error: message };
+      if (provider === "google-calendar") {
+        return {
+          success: false,
+          error:
+            "Google Calendar integration is now managed via Settings > Integrations",
+        };
       }
+      return { success: false, error: `Unknown provider: ${provider}` };
     },
   );
 
   ipcMain.handle(
     IPC_CHANNELS.INTEGRATION_DISCONNECT,
     async (_, provider: IntegrationProvider) => {
-      console.log("[IPC:INTEGRATION_DISCONNECT] Disconnecting from:", provider);
-      try {
-        if (provider === "google-calendar") {
-          const success = await googleCalendarService.disconnect();
-          return { success };
-        }
-        return { success: false, error: `Unknown provider: ${provider}` };
-      } catch (error) {
-        const message =
-          error instanceof Error ? error.message : "Unknown error";
-        console.error("[IPC:INTEGRATION_DISCONNECT] Error:", message);
-        return { success: false, error: message };
+      if (provider === "google-calendar") {
+        return {
+          success: false,
+          error:
+            "Google Calendar integration is now managed via Settings > Integrations",
+        };
       }
+      return { success: false, error: `Unknown provider: ${provider}` };
     },
   );
 
   ipcMain.handle(
     IPC_CHANNELS.INTEGRATION_STATUS,
     async (_, provider: IntegrationProvider) => {
-      console.log("[IPC:INTEGRATION_STATUS] Getting status for:", provider);
-      try {
-        if (provider === "google-calendar") {
-          return await googleCalendarService.getStatus();
-        }
+      if (provider === "google-calendar") {
         return {
           connected: false,
           email: null,
           scopes: [],
           lastSyncedAt: null,
-          error: `Unknown provider: ${provider}`,
-        };
-      } catch (error) {
-        const message =
-          error instanceof Error ? error.message : "Unknown error";
-        console.error("[IPC:INTEGRATION_STATUS] Error:", message);
-        return {
-          connected: false,
-          email: null,
-          scopes: [],
-          lastSyncedAt: null,
-          error: message,
+          error: null,
         };
       }
+      return {
+        connected: false,
+        email: null,
+        scopes: [],
+        lastSyncedAt: null,
+        error: `Unknown provider: ${provider}`,
+      };
     },
   );
 
@@ -279,15 +353,32 @@ export function registerIpcHandlers(
   ipcMain.handle(
     IPC_CHANNELS.CALENDAR_EVENTS,
     async (_, hoursAhead?: number) => {
-      console.log(
-        "[IPC:CALENDAR_EVENTS] Getting events for next",
-        hoursAhead ?? 24,
-        "hours",
-      );
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return [];
+      }
+
       try {
-        return await googleCalendarService.getUpcomingEvents(hoursAhead);
+        const response = await fetch(
+          `${serverUrl}/api/calendar/events?hoursAhead=${hoursAhead ?? 24}`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          return [];
+        }
+
+        const data = (await response.json()) as { events: unknown[] };
+        return data.events ?? [];
       } catch (error) {
-        console.error("[IPC:CALENDAR_EVENTS] Error:", error);
+        console.error("[Calendar] Error fetching events:", error);
         return [];
       }
     },
@@ -296,14 +387,29 @@ export function registerIpcHandlers(
   ipcMain.handle(
     IPC_CHANNELS.CALENDAR_DISMISS_EVENT,
     async (_, eventId: string) => {
-      console.log("[IPC:CALENDAR_DISMISS_EVENT] Dismissing event:", eventId);
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
       try {
-        const success = await googleCalendarService.dismissEvent(eventId);
-        return { success };
+        const response = await fetch(
+          `${serverUrl}/api/calendar/events/${eventId}/dismiss`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+        return { success: response.ok };
       } catch (error) {
         const message =
           error instanceof Error ? error.message : "Unknown error";
-        console.error("[IPC:CALENDAR_DISMISS_EVENT] Error:", message);
+        console.error("[Calendar] Error dismissing event:", message);
         return { success: false, error: message };
       }
     },
@@ -311,19 +417,12 @@ export function registerIpcHandlers(
 
   // Notification handlers
   ipcMain.handle(IPC_CHANNELS.NOTIFICATION_SETTINGS_GET, async () => {
-    console.log(
-      "[IPC:NOTIFICATION_SETTINGS_GET] Getting notification settings",
-    );
     return await notificationService.getSettings();
   });
 
   ipcMain.handle(
     IPC_CHANNELS.NOTIFICATION_SETTINGS_SET,
     async (_, settings: Partial<NotificationSettings>) => {
-      console.log(
-        "[IPC:NOTIFICATION_SETTINGS_SET] Updating settings:",
-        settings,
-      );
       return await notificationService.setSettings(settings);
     },
   );
@@ -331,9 +430,314 @@ export function registerIpcHandlers(
   ipcMain.handle(
     IPC_CHANNELS.NOTIFICATION_SHOW,
     async (_, title: string, body: string, options?: { silent?: boolean }) => {
-      console.log("[IPC:NOTIFICATION_SHOW] Showing notification:", title);
       notificationService.showNotification(title, body, options);
       return { success: true };
+    },
+  );
+
+  // Widget token handler
+  ipcMain.handle(IPC_CHANNELS.WIDGET_TOKEN, async () => {
+    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return {
+        success: false,
+        error: "Not authenticated",
+        code: "NOT_AUTHENTICATED",
+      };
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}/api/widgets/token`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+        body: JSON.stringify({}),
+      });
+
+      if (!response.ok) {
+        return {
+          success: false,
+          error: `Gateway error: ${response.status}`,
+          code: "GATEWAY_ERROR",
+        };
+      }
+
+      const data = (await response.json()) as {
+        token?: string;
+        organizationId?: string;
+        error?: string;
+        code?: string;
+        message?: string;
+      };
+
+      if (data.error || data.code) {
+        return {
+          success: false,
+          error: data.message ?? data.error ?? "Unknown error",
+          code: data.code ?? "UNKNOWN",
+        };
+      }
+
+      if (!data.token) {
+        return { success: false, error: "No token received", code: "NO_TOKEN" };
+      }
+
+      return {
+        success: true,
+        token: data.token,
+        organizationId: data.organizationId,
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unknown error";
+      console.error("[Widget] Error fetching token:", message);
+      return { success: false, error: message, code: "NETWORK_ERROR" };
+    }
+  });
+
+  // Folders handlers
+  ipcMain.handle(IPC_CHANNELS.FOLDERS_LIST, async (): Promise<Folder[]> => {
+    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return [];
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}/api/folders`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (!response.ok) {
+        console.error("[Folders] Error fetching list:", response.status);
+        return [];
+      }
+
+      const data = (await response.json()) as { folders: Folder[] };
+      return data.folders ?? [];
+    } catch (error) {
+      console.error("[Folders] Error fetching list:", error);
+      return [];
+    }
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.FOLDERS_CREATE,
+    async (_, data: CreateFolderRequest): Promise<Folder | null> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/folders`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+          body: JSON.stringify(data),
+        });
+
+        if (!response.ok) {
+          const errorData = (await response.json()) as { message?: string };
+          throw new Error(errorData.message ?? `Error: ${response.status}`);
+        }
+
+        return (await response.json()) as Folder;
+      } catch (error) {
+        console.error("[Folders] Error creating folder:", error);
+        throw error;
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.FOLDERS_UPDATE,
+    async (
+      _,
+      folderId: string,
+      data: UpdateFolderRequest,
+    ): Promise<Folder | null> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/folders/${folderId}`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+          body: JSON.stringify(data),
+        });
+
+        if (!response.ok) {
+          const errorData = (await response.json()) as { message?: string };
+          throw new Error(errorData.message ?? `Error: ${response.status}`);
+        }
+
+        return (await response.json()) as Folder;
+      } catch (error) {
+        console.error("[Folders] Error updating folder:", error);
+        throw error;
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.FOLDERS_DELETE,
+    async (_, folderId: string): Promise<{ success: boolean }> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/folders/${folderId}`, {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        return { success: response.ok || response.status === 204 };
+      } catch (error) {
+        console.error("[Folders] Error deleting folder:", error);
+        return { success: false };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.FOLDERS_ADD_ITEMS,
+    async (
+      _,
+      folderId: string,
+      items: FolderItem[],
+    ): Promise<{ added: number }> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/folders/${folderId}/items`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            body: JSON.stringify({ items }),
+          },
+        );
+
+        if (!response.ok) {
+          const errorData = (await response.json()) as { message?: string };
+          throw new Error(errorData.message ?? `Error: ${response.status}`);
+        }
+
+        return (await response.json()) as { added: number };
+      } catch (error) {
+        console.error("[Folders] Error adding items:", error);
+        throw error;
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.FOLDERS_REMOVE_ITEM,
+    async (
+      _,
+      folderId: string,
+      itemType: FolderItemType,
+      itemId: string,
+    ): Promise<{ success: boolean }> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/folders/${folderId}/items/${itemId}?type=${itemType}`,
+          {
+            method: "DELETE",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        return { success: response.ok || response.status === 204 };
+      } catch (error) {
+        console.error("[Folders] Error removing item:", error);
+        return { success: false };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.FOLDERS_GET_ITEM_FOLDERS,
+    async (
+      _,
+      itemType: FolderItemType,
+      itemId: string,
+    ): Promise<string[]> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return [];
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/folders/items/${itemType}/${itemId}`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          console.error("[Folders] Error fetching item folders:", response.status);
+          return [];
+        }
+
+        const data = (await response.json()) as { folderIds: string[] };
+        return data.folderIds ?? [];
+      } catch (error) {
+        console.error("[Folders] Error fetching item folders:", error);
+        return [];
+      }
     },
   );
 }

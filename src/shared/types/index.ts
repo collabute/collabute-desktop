@@ -128,6 +128,66 @@ export interface Participant {
   meetingId: string;
 }
 
+export interface MeetingParticipant {
+  id: string;
+  displayName: string;
+  email: string | null;
+  matchedUserId: string | null;
+  matchConfidence: number | null;
+  joinedAt: string | null;
+  leftAt: string | null;
+}
+
+export interface MeetingListItem {
+  id: string;
+  title: string | null;
+  source: MeetingSource;
+  status: MeetingStatus;
+  scheduledStart: string | null;
+  actualStart: string | null;
+  actualEnd: string | null;
+  createdAt: string;
+  participantCount: number;
+  taskCount: number;
+  hasTranscription: boolean;
+}
+
+export interface MeetingListResponse {
+  meetings: MeetingListItem[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface MeetingListQuery {
+  page?: number;
+  limit?: number;
+  status?: MeetingStatus;
+}
+
+export interface MeetingDetail extends MeetingListItem {
+  brief: string | null;
+  participants: MeetingParticipant[];
+}
+
+export interface TranscriptSegmentResponse {
+  id: string;
+  text: string;
+  startTime: number;
+  endTime: number;
+  speakerLabel: string | null;
+  speakerId: string | null;
+}
+
+export interface MeetingTranscriptResponse {
+  meetingId: string;
+  fullText: string;
+  segments: TranscriptSegmentResponse[];
+  durationSeconds: number | null;
+  wordCount: number | null;
+}
+
 export interface UpcomingMeeting extends Meeting {
   minutesUntilStart: number;
   isStartingSoon: boolean;
@@ -169,7 +229,9 @@ export interface AudioDevice {
 
 export interface AuthTokens {
   accessToken: string;
+  refreshToken?: string;
   expiresIn: number;
+  expiresAt?: number; // Unix timestamp when token expires
 }
 
 export interface AuthUser {
@@ -211,6 +273,11 @@ export const IPC_CHANNELS = {
   MEETING_END: "meeting:end",
   MEETING_ADD_PARTICIPANT: "meeting:add-participant",
   MEETING_GET: "meeting:get",
+
+  // Meeting list & detail
+  MEETINGS_LIST: "meetings:list",
+  MEETINGS_GET_DETAIL: "meetings:get-detail",
+  MEETINGS_GET_TRANSCRIPT: "meetings:get-transcript",
 
   // Recording (audio capture control)
   RECORDING_START: "recording:start",
@@ -288,6 +355,18 @@ export const IPC_CHANNELS = {
   NOTIFICATION_CLICKED: "notification:clicked",
   NOTIFICATION_SETTINGS_GET: "notification:settings:get",
   NOTIFICATION_SETTINGS_SET: "notification:settings:set",
+
+  // Widgets (WorkOS Pipes)
+  WIDGET_TOKEN: "widget:token",
+
+  // Folders/Collections
+  FOLDERS_LIST: "folders:list",
+  FOLDERS_CREATE: "folders:create",
+  FOLDERS_UPDATE: "folders:update",
+  FOLDERS_DELETE: "folders:delete",
+  FOLDERS_ADD_ITEMS: "folders:add-items",
+  FOLDERS_REMOVE_ITEM: "folders:remove-item",
+  FOLDERS_GET_ITEM_FOLDERS: "folders:get-item-folders",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
@@ -366,4 +445,46 @@ export interface NotificationSettings {
   sound: boolean;
   meetingReminders: boolean;
   reminderMinutesBefore: number[];
+}
+
+// Folder/Collection Types
+export interface FolderCounts {
+  meetings: number;
+  tasks: number;
+  events: number;
+}
+
+export interface Folder {
+  id: string;
+  name: string;
+  color: string;
+  icon: string | null;
+  sortOrder: number;
+  counts: FolderCounts;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateFolderRequest {
+  name: string;
+  color?: string;
+  icon?: string;
+}
+
+export interface UpdateFolderRequest {
+  name?: string;
+  color?: string;
+  icon?: string | null;
+  sortOrder?: number;
+}
+
+export type FolderItemType = "meeting" | "task" | "event";
+
+export interface FolderItem {
+  type: FolderItemType;
+  id: string;
+}
+
+export interface AddItemsToFolderRequest {
+  items: FolderItem[];
 }

@@ -19,6 +19,15 @@ import type {
   CalendarEvent,
   CalendarEventReminder,
   NotificationSettings,
+  MeetingListQuery,
+  MeetingListResponse,
+  MeetingDetail,
+  MeetingTranscriptResponse,
+  Folder,
+  CreateFolderRequest,
+  UpdateFolderRequest,
+  FolderItem,
+  FolderItemType,
 } from "./index";
 
 type UnsubscribeFn = () => void;
@@ -91,6 +100,9 @@ export interface CollabuteAPI {
   meetings: {
     getUpcoming: () => Promise<UpcomingMeeting[]>;
     sync: () => Promise<{ success: boolean }>;
+    list: (query?: MeetingListQuery) => Promise<MeetingListResponse>;
+    getDetail: (meetingId: string) => Promise<MeetingDetail>;
+    getTranscript: (meetingId: string) => Promise<MeetingTranscriptResponse>;
     onNotification: (
       callback: (meeting: UpcomingMeeting) => void,
     ) => UnsubscribeFn;
@@ -156,7 +168,47 @@ export interface CollabuteAPI {
       }) => void,
     ) => UnsubscribeFn;
   };
+
+  widgets: {
+    getToken: () => Promise<{
+      success: boolean;
+      token?: string;
+      organizationId?: string;
+      error?: string;
+      code?: WidgetTokenErrorCode;
+    }>;
+  };
+
+  folders: {
+    list: () => Promise<Folder[]>;
+    create: (data: CreateFolderRequest) => Promise<Folder>;
+    update: (folderId: string, data: UpdateFolderRequest) => Promise<Folder>;
+    delete: (folderId: string) => Promise<{ success: boolean }>;
+    addItems: (
+      folderId: string,
+      items: FolderItem[],
+    ) => Promise<{ added: number }>;
+    removeItem: (
+      folderId: string,
+      itemType: FolderItemType,
+      itemId: string,
+    ) => Promise<{ success: boolean }>;
+    getItemFolders: (
+      itemType: FolderItemType,
+      itemId: string,
+    ) => Promise<string[]>;
+  };
 }
+
+export type WidgetTokenErrorCode =
+  | "NO_ORGANIZATION"
+  | "INVALID_TOKEN"
+  | "NOT_AUTHENTICATED"
+  | "REAUTH_REQUIRED"
+  | "GATEWAY_ERROR"
+  | "NETWORK_ERROR"
+  | "NO_TOKEN"
+  | "UNKNOWN";
 
 declare global {
   interface Window {
