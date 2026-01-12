@@ -68,15 +68,39 @@ function formatTimestamp(seconds: number): string {
 
 function formatSpeaker(speakerLabel: string | null): string {
   if (!speakerLabel) return "Speaker";
+  
+  // Handle "me" from real-time
+  if (speakerLabel === "me") return "You";
+  
+  // Handle numeric formats
   if (speakerLabel === "0" || speakerLabel === "speaker_0") return "You";
+  
+  // Handle "them-X" format from real-time diarization
+  if (speakerLabel.startsWith("them-")) {
+    const num = parseInt(speakerLabel.replace("them-", ""), 10);
+    return `Speaker ${num + 1}`;
+  }
+  
+  // Handle "speaker_X" format from batch transcription
   if (speakerLabel.startsWith("speaker_")) {
     const num = parseInt(speakerLabel.replace("speaker_", ""), 10);
     return num === 0 ? "You" : `Speaker ${num}`;
   }
+  
+  // Handle "Speaker X" format from batch transcription
+  if (speakerLabel.startsWith("Speaker ")) {
+    return speakerLabel;
+  }
+  
+  // Handle pure numeric format
   const num = parseInt(speakerLabel, 10);
   if (!isNaN(num)) {
     return num === 0 ? "You" : `Speaker ${num}`;
   }
+  
+  // Handle "unknown"
+  if (speakerLabel === "unknown") return "Speaker";
+  
   return speakerLabel;
 }
 
