@@ -317,91 +317,14 @@ function SummaryTab({
     );
   }
 
+  // Full-height chat interface like homepage
   return (
-    <div className="space-y-6">
-      {/* Brief/Summary */}
-      <section>
-        <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wider mb-3">
-          Summary
-        </h2>
-        {meeting.brief ? (
-          <div className="prose prose-invert prose-sm max-w-none">
-            <p className="text-foreground leading-relaxed whitespace-pre-wrap">
-              {meeting.brief}
-            </p>
-          </div>
-        ) : hasTranscript ? (
-          <p className="text-muted-foreground italic">
-            Summary will be generated after meeting processing completes.
-          </p>
-        ) : (
-          <p className="text-muted-foreground italic">
-            No summary available for this meeting.
-          </p>
-        )}
-      </section>
-
-      {/* Stats */}
-      {transcript && (transcript.wordCount || transcript.durationSeconds) && (
-        <section>
-          <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wider mb-3">
-            Stats
-          </h2>
-          <div className="grid grid-cols-2 gap-4">
-            {transcript.wordCount && (
-              <div className="bg-card border border-border rounded-lg p-4">
-                <p className="text-2xl font-semibold text-foreground">
-                  {transcript.wordCount.toLocaleString()}
-                </p>
-                <p className="text-sm text-muted-foreground">Words</p>
-              </div>
-            )}
-            {transcript.durationSeconds && (
-              <div className="bg-card border border-border rounded-lg p-4">
-                <p className="text-2xl font-semibold text-foreground">
-                  {Math.ceil(transcript.durationSeconds / 60)}
-                </p>
-                <p className="text-sm text-muted-foreground">Minutes</p>
-              </div>
-            )}
-          </div>
-        </section>
-      )}
-
-      {/* AI Chat */}
-      {hasTranscript && (
-        <section>
-          <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wider mb-3">
-            Ask AI
-          </h2>
-          <div className="bg-card border border-border rounded-lg p-4">
-            <MeetingChat
-              meetingId={meeting.id}
-              context={meeting.brief || undefined}
-            />
-          </div>
-        </section>
-      )}
-
-      {/* Participants */}
-      {meeting.participants.length > 0 && (
-        <section>
-          <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wider mb-3">
-            Participants
-          </h2>
-          <div className="flex flex-wrap gap-2">
-            {meeting.participants.map((p) => (
-              <span
-                key={p.id}
-                className="px-3 py-1.5 bg-muted rounded-full text-sm text-foreground"
-              >
-                {p.displayName}
-              </span>
-            ))}
-          </div>
-        </section>
-      )}
-    </div>
+    <MeetingChat
+      meetingId={meeting.id}
+      transcript={transcript}
+      context={meeting.brief || undefined}
+      className="h-full -m-6"
+    />
   );
 }
 
