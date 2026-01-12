@@ -270,15 +270,17 @@ export function MeetingDetailView({ meetingId, onBack }: MeetingDetailViewProps)
       </div>
 
       {/* Content */}
-      <div className="flex-1 overflow-y-auto p-6">
-        <div className="max-w-3xl mx-auto">
-          {activeTab === "summary" ? (
-            <SummaryTab meeting={meeting} transcript={transcript} />
-          ) : (
-            <TranscriptTab transcript={transcript} />
-          )}
+      {activeTab === "summary" ? (
+        <div className="flex-1 flex flex-col overflow-hidden">
+          <SummaryTab meeting={meeting} transcript={transcript} />
         </div>
-      </div>
+      ) : (
+        <div className="flex-1 overflow-y-auto p-6">
+          <div className="max-w-3xl mx-auto">
+            <TranscriptTab transcript={transcript} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -323,7 +325,7 @@ function SummaryTab({
       meetingId={meeting.id}
       transcript={transcript}
       context={meeting.brief || undefined}
-      className="h-full -m-6"
+      className="flex-1"
     />
   );
 }

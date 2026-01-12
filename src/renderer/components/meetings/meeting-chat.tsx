@@ -163,8 +163,8 @@ export function MeetingChat({
   const showEmptyState = messages.length === 0;
 
   return (
-    <div className={cn("flex h-full flex-col", className)}>
-      <Conversation>
+    <div className={cn("flex flex-col h-full", className)}>
+      <Conversation className="flex-1">
         {showEmptyState ? (
           <ConversationEmptyState
             title="Ask about this meeting"
@@ -205,8 +205,8 @@ export function MeetingChat({
         )}
       </Conversation>
 
-      {/* Simple input without recording controls */}
-      <div className="relative border-t border-neutral-800 bg-neutral-950 p-4">
+      {/* Simple input without recording controls - sticky at bottom */}
+      <div className="sticky bottom-0 border-t border-neutral-800 bg-neutral-950 p-4">
         <div className="mx-auto max-w-3xl">
           <div className="relative flex flex-col rounded-xl border border-neutral-700 bg-neutral-900 shadow-lg transition-colors focus-within:border-violet-500/50">
             <textarea
