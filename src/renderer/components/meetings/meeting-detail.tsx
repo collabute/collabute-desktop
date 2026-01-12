@@ -15,6 +15,7 @@ import {
   useItemFolderIds,
   useToggleItemFolder,
 } from "../../hooks/use-folder-queries";
+import { MeetingChat } from "./meeting-chat";
 import type {
   MeetingDetail,
   MeetingTranscriptResponse,
@@ -340,32 +341,13 @@ function SummaryTab({
         )}
       </section>
 
-      {/* Participants */}
-      {meeting.participants.length > 0 && (
-        <section>
-          <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wider mb-3">
-            Participants
-          </h2>
-          <div className="flex flex-wrap gap-2">
-            {meeting.participants.map((p) => (
-              <span
-                key={p.id}
-                className="px-3 py-1.5 bg-muted rounded-full text-sm text-foreground"
-              >
-                {p.displayName}
-              </span>
-            ))}
-          </div>
-        </section>
-      )}
-
       {/* Stats */}
-      {transcript && (
+      {transcript && (transcript.wordCount || transcript.durationSeconds) && (
         <section>
           <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wider mb-3">
             Stats
           </h2>
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-2 gap-4">
             {transcript.wordCount && (
               <div className="bg-card border border-border rounded-lg p-4">
                 <p className="text-2xl font-semibold text-foreground">
@@ -382,14 +364,40 @@ function SummaryTab({
                 <p className="text-sm text-muted-foreground">Minutes</p>
               </div>
             )}
-            {transcript.segments.length > 0 && (
-              <div className="bg-card border border-border rounded-lg p-4">
-                <p className="text-2xl font-semibold text-foreground">
-                  {transcript.segments.length}
-                </p>
-                <p className="text-sm text-muted-foreground">Segments</p>
-              </div>
-            )}
+          </div>
+        </section>
+      )}
+
+      {/* AI Chat */}
+      {hasTranscript && (
+        <section>
+          <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wider mb-3">
+            Ask AI
+          </h2>
+          <div className="bg-card border border-border rounded-lg p-4">
+            <MeetingChat
+              meetingId={meeting.id}
+              context={meeting.brief || undefined}
+            />
+          </div>
+        </section>
+      )}
+
+      {/* Participants */}
+      {meeting.participants.length > 0 && (
+        <section>
+          <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wider mb-3">
+            Participants
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            {meeting.participants.map((p) => (
+              <span
+                key={p.id}
+                className="px-3 py-1.5 bg-muted rounded-full text-sm text-foreground"
+              >
+                {p.displayName}
+              </span>
+            ))}
           </div>
         </section>
       )}

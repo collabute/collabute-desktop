@@ -250,6 +250,7 @@ export interface AuthResponse {
 export interface QARequest {
   question: string;
   contextMinutes?: number;
+  context?: string; // Additional context like meeting brief/summary
 }
 
 export interface QAStatusResponse {
@@ -367,6 +368,7 @@ export const IPC_CHANNELS = {
   FOLDERS_ADD_ITEMS: "folders:add-items",
   FOLDERS_REMOVE_ITEM: "folders:remove-item",
   FOLDERS_GET_ITEM_FOLDERS: "folders:get-item-folders",
+  FOLDERS_GET_ITEMS: "folders:get-items",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
@@ -487,4 +489,47 @@ export interface FolderItem {
 
 export interface AddItemsToFolderRequest {
   items: FolderItem[];
+}
+
+export interface FolderMeetingContent {
+  type: 'meeting';
+  id: string;
+  title: string | null;
+  source: string;
+  status: string;
+  scheduledStart: string | null;
+  actualStart: string | null;
+  actualEnd: string | null;
+  createdAt: string;
+  participantCount: number;
+  taskCount: number;
+  hasTranscription: boolean;
+}
+
+export interface FolderTaskContent {
+  type: 'task';
+  id: string;
+  title: string;
+  status: string;
+  priority: string;
+  createdAt: string;
+  meetingId: string | null;
+}
+
+export interface FolderEventContent {
+  type: 'event';
+  id: string;
+  title: string;
+  startTime: string;
+  endTime: string;
+  meetingUrl: string | null;
+  attendees: string[];
+}
+
+export type FolderContentItem = FolderMeetingContent | FolderTaskContent | FolderEventContent;
+
+export interface GetFolderItemsResponse {
+  items: FolderContentItem[];
+  total: number;
+  folder: Folder;
 }
