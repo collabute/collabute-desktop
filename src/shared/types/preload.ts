@@ -28,6 +28,7 @@ import type {
   UpdateFolderRequest,
   FolderItem,
   FolderItemType,
+  GetFolderItemsResponse,
 } from "./index";
 
 type UnsubscribeFn = () => void;
@@ -197,6 +198,7 @@ export interface CollabuteAPI {
       itemType: FolderItemType,
       itemId: string,
     ) => Promise<string[]>;
+    getItems: (folderId: string) => Promise<GetFolderItemsResponse | null>;
   };
 }
 

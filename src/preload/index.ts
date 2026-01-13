@@ -30,6 +30,7 @@ import type {
   UpdateFolderRequest,
   FolderItem,
   FolderItemType,
+  GetFolderItemsResponse,
 } from "../shared/types";
 
 type UnsubscribeFn = () => void;
@@ -416,6 +417,9 @@ const collabuteAPI = {
         itemType,
         itemId,
       ),
+
+    getItems: (folderId: string): Promise<GetFolderItemsResponse | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FOLDERS_GET_ITEMS, folderId),
   },
 };
 

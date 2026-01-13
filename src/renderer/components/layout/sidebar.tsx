@@ -9,7 +9,6 @@ import {
   Folder as FolderIcon,
   ChevronRight,
 } from "lucide-react";
-import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Avatar, AvatarFallback } from "../ui/avatar";
 import { cn } from "../../lib/utils";
@@ -33,7 +32,6 @@ export function Sidebar({
   activeView,
   onViewChange,
   onSettingsClick,
-  onNewChat,
   onCreateFolder,
   onSelectFolder,
   inboxCount = 3,
@@ -55,21 +53,12 @@ export function Sidebar({
 
       {/* Logo */}
       <div className="px-4 pb-4 flex items-center gap-2">
-        <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center text-primary-foreground font-semibold text-sm">
-          C
-        </div>
+        <img
+          src="/logo.png"
+          alt="Collabute"
+          className="w-8 h-8 rounded-lg object-contain"
+        />
         <span className="font-semibold text-sidebar-foreground">Collabute</span>
-      </div>
-
-      {/* New Chat Button */}
-      <div className="px-3 mb-2">
-        <Button
-          onClick={onNewChat}
-          className="w-full bg-primary hover:bg-primary/90 text-primary-foreground gap-2"
-        >
-          <Plus className="w-4 h-4" />
-          New Chat
-        </Button>
       </div>
 
       {/* Main Navigation */}

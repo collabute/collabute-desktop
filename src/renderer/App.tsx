@@ -9,6 +9,7 @@ import { SettingsPanel } from "./components/settings";
 import { Sidebar, HomeView } from "./components/layout";
 import { MeetingsView, MeetingDetailView } from "./components/meetings";
 import { CreateFolderModal } from "./components/folders";
+import { FolderDetailView } from "./components/folder-items/folder-detail-view";
 import { useChat } from "./hooks/use-chat";
 
 type ActiveView = "home" | "inbox" | "meetings";
@@ -127,9 +128,8 @@ export function App() {
 
   const handleViewChange = useCallback((view: ActiveView) => {
     setActiveView(view);
-    if (view !== "meetings") {
-      setSelectedMeetingId(null);
-    }
+    setSelectedFolder(null);
+    setSelectedMeetingId(null);
   }, []);
 
   const handleSendMessage = useCallback(
@@ -141,7 +141,15 @@ export function App() {
 
   const handleSelectFolder = useCallback((folder: Folder) => {
     setSelectedFolder(folder);
-    console.log("Selected folder:", folder.name);
+    setSelectedMeetingId(null);
+  }, []);
+
+  const handleBackFromFolder = useCallback(() => {
+    setSelectedFolder(null);
+  }, []);
+
+  const handleSelectMeetingFromFolder = useCallback((meetingId: string) => {
+    setSelectedMeetingId(meetingId);
   }, []);
 
   if (loading) {
@@ -172,25 +180,42 @@ export function App() {
       />
 
       <main className="flex-1 flex flex-col overflow-hidden">
-        {activeView === "home" && (
-          <HomeView
-            user={user}
-            recording={recording}
-            onSendMessage={handleSendMessage}
-            onStartRecording={handleStartRecording}
-            onStopRecording={handleStopRecording}
-          />
-        )}
-        {activeView === "inbox" && <InboxView />}
-        {activeView === "meetings" &&
-          (selectedMeetingId ? (
+        {selectedFolder ? (
+          selectedMeetingId ? (
             <MeetingDetailView
               meetingId={selectedMeetingId}
-              onBack={handleBackToMeetingsList}
+              onBack={() => setSelectedMeetingId(null)}
             />
           ) : (
-            <MeetingsView onSelectMeeting={handleSelectMeeting} />
-          ))}
+            <FolderDetailView
+              folder={selectedFolder}
+              onBack={handleBackFromFolder}
+              onSelectMeeting={handleSelectMeetingFromFolder}
+            />
+          )
+        ) : (
+          <>
+            {activeView === "home" && (
+              <HomeView
+                user={user}
+                recording={recording}
+                onSendMessage={handleSendMessage}
+                onStartRecording={handleStartRecording}
+                onStopRecording={handleStopRecording}
+              />
+            )}
+            {activeView === "inbox" && <InboxView />}
+            {activeView === "meetings" &&
+              (selectedMeetingId ? (
+                <MeetingDetailView
+                  meetingId={selectedMeetingId}
+                  onBack={handleBackToMeetingsList}
+                />
+              ) : (
+                <MeetingsView onSelectMeeting={handleSelectMeeting} />
+              ))}
+          </>
+        )}
       </main>
 
       <SettingsPanel

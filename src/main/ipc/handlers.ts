@@ -16,6 +16,7 @@ import type {
   UpdateFolderRequest,
   FolderItem,
   FolderItemType,
+  GetFolderItemsResponse,
 } from "../../shared/types";
 import type { PermissionsService } from "../services/permissions";
 import type { StorageService } from "../services/storage";
@@ -737,6 +738,40 @@ export function registerIpcHandlers(
       } catch (error) {
         console.error("[Folders] Error fetching item folders:", error);
         return [];
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.FOLDERS_GET_ITEMS,
+    async (_, folderId: string): Promise<GetFolderItemsResponse | null> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return null;
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/folders/${folderId}/items`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          console.error("[Folders] Error fetching folder items:", response.status);
+          return null;
+        }
+
+        return (await response.json()) as GetFolderItemsResponse;
+      } catch (error) {
+        console.error("[Folders] Error fetching folder items:", error);
+        return null;
       }
     },
   );

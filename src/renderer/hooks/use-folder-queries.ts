@@ -211,3 +211,16 @@ export function useToggleItemFolder() {
     isPending: addToFolder.isPending || removeFromFolder.isPending,
   };
 }
+
+/** Query key for folder items */
+const folderItemsKey = (folderId: string) =>
+  [...folderKeys.all, "items", folderId] as const;
+
+/** Fetch items in a folder */
+export function useFolderItems(folderId: string) {
+  return useQuery({
+    queryKey: folderItemsKey(folderId),
+    queryFn: () => window.collabute.folders.getItems(folderId),
+    enabled: Boolean(folderId),
+  });
+}

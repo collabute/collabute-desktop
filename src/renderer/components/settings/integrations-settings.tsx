@@ -2,9 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { Loader2, AlertCircle, Building2 } from "lucide-react";
 // @ts-expect-error - WorkOS widgets types require bundler module resolution
 import { WorkOsWidgets, Pipes } from "@workos-inc/widgets";
-// Import Radix UI themes CSS (required by WorkOS widgets)
 import "@radix-ui/themes/styles.css";
-// Import WorkOS widgets styles (for icons and dropdowns)
 import { Card, CardContent } from "../ui/card";
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
 import type { WidgetTokenErrorCode } from "../../../shared/types/preload";
