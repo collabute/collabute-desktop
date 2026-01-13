@@ -1,0 +1,147 @@
+import type { ChatStreamEvent } from "../../../shared/types";
+
+interface ChatClientConfig {
+  baseUrl: string;
+  token: string;
+}
+
+export interface ChatRequest {
+  message: string;
+  conversationId?: string;
+}
+
+export type ChatStreamCallback = (event: ChatStreamEvent) => void;
+
+export class ChatClient {
+  private config: ChatClientConfig;
+
+  constructor(config: ChatClientConfig) {
+    this.config = config;
+    console.log("[ChatClient] Initialized with baseUrl:", config.baseUrl);
+  }
+
+  private get headers(): HeadersInit {
+    return {
+      Authorization: `Bearer ${this.config.token}`,
+      "Content-Type": "application/json",
+    };
+  }
+
+  /**
+   * Send a chat message with SSE streaming response
+   * Returns a cleanup function to abort the stream
+   */
+  async sendMessage(
+    request: ChatRequest,
+    onEvent: ChatStreamCallback,
+  ): Promise<() => void> {
+    const controller = new AbortController();
+    const url = `${this.config.baseUrl}/api/chat/stream`;
+
+    console.log("[ChatClient] Sending message:", {
+      url,
+      message: request.message?.substring(0, 50),
+      conversationId: request.conversationId,
+    });
+
+    const response = await fetch(url, {
+      method: "POST",
+      headers: this.headers,
+      body: JSON.stringify(request),
+      signal: controller.signal,
+    });
+
+    console.log("[ChatClient] Response:", response.status, response.statusText);
+
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => "");
+      console.error("[ChatClient] Request failed:", response.status, errorText);
+      throw new Error(`Chat request failed: ${response.statusText}`);
+    }
+
+    console.log("[ChatClient] Starting to process SSE stream...");
+    this.processStream(response, onEvent);
+
+    return () => {
+      console.log("[ChatClient] Aborting stream");
+      controller.abort();
+    };
+  }
+
+  private async processStream(
+    response: Response,
+    onEvent: ChatStreamCallback,
+  ): Promise<void> {
+    const reader = response.body?.getReader();
+    if (!reader) {
+      console.error("[ChatClient] No response body available for streaming");
+      onEvent({ type: "error", error: "No response body" });
+      return;
+    }
+
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let chunkCount = 0;
+
+    console.log("[ChatClient] Starting stream processing...");
+
+    try {
+      let done = false;
+      while (!done) {
+        const result = await reader.read();
+        done = result.done;
+        if (done) {
+          console.log("[ChatClient] Stream done, total chunks:", chunkCount);
+          break;
+        }
+        const value = result.value;
+
+        const decoded = decoder.decode(value, { stream: true });
+        buffer += decoded;
+        const lines = buffer.split("\n");
+
+        buffer = lines.pop() ?? "";
+
+        for (const line of lines) {
+          if (line.startsWith("data: ")) {
+            try {
+              const event = JSON.parse(line.slice(6)) as ChatStreamEvent;
+              chunkCount++;
+              console.log("[ChatClient] Stream event #" + chunkCount + ":", event.type);
+              onEvent(event);
+
+              if (event.type === "done" || event.type === "error") {
+                console.log("[ChatClient] Stream terminated with:", event.type);
+                return;
+              }
+            } catch (parseError) {
+              console.warn("[ChatClient] Failed to parse SSE line:", line, parseError);
+            }
+          }
+        }
+      }
+    } catch (error) {
+      if ((error as Error).name !== "AbortError") {
+        console.error("[ChatClient] Stream error:", error);
+        onEvent({
+          type: "error",
+          error: error instanceof Error ? error.message : "Stream error",
+        });
+      } else {
+        console.log("[ChatClient] Stream aborted");
+      }
+    } finally {
+      console.log("[ChatClient] Releasing reader lock");
+      reader.releaseLock();
+    }
+  }
+
+  updateToken(token: string): void {
+    console.log("[ChatClient] Token updated");
+    this.config.token = token;
+  }
+}
+
+export function createChatClient(baseUrl: string, token: string): ChatClient {
+  return new ChatClient({ baseUrl, token });
+}

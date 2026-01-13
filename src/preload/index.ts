@@ -15,6 +15,8 @@ import type {
   QARequest,
   QAStatusResponse,
   QAStreamEvent,
+  ChatRequest,
+  ChatStreamEvent,
   AudioDevice,
   IntegrationProvider,
   IntegrationStatus,
@@ -191,6 +193,20 @@ const collabuteAPI = {
         callback(event);
       ipcRenderer.on(IPC_CHANNELS.QA_STREAM, handler);
       return () => ipcRenderer.removeListener(IPC_CHANNELS.QA_STREAM, handler);
+    },
+  },
+
+  chat: {
+    sendMessage: (
+      request: ChatRequest,
+    ): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CHAT_SEND, request),
+
+    onStream: (callback: (event: ChatStreamEvent) => void): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, event: ChatStreamEvent) =>
+        callback(event);
+      ipcRenderer.on(IPC_CHANNELS.CHAT_STREAM, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.CHAT_STREAM, handler);
     },
   },
 

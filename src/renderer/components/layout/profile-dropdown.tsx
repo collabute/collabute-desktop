@@ -1,0 +1,183 @@
+import { useRef, useEffect } from "react";
+import {
+  Settings,
+  HelpCircle,
+  LogOut,
+  Check,
+  Users,
+} from "lucide-react";
+import type { AuthUser } from "../../../shared/types";
+
+interface ProfileDropdownProps {
+  user: AuthUser | null;
+  isOpen: boolean;
+  onClose: () => void;
+  onSettingsClick: () => void;
+  onLogout: () => void;
+}
+
+export function ProfileDropdown({
+  user,
+  isOpen,
+  onClose,
+  onSettingsClick,
+  onLogout,
+}: ProfileDropdownProps) {
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        onClose();
+      }
+    };
+
+    if (isOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [isOpen, onClose]);
+
+  useEffect(() => {
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+
+    if (isOpen) {
+      document.addEventListener("keydown", handleEscape);
+    }
+
+    return () => {
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  const userName = user?.name || "User";
+  const userInitial = userName[0]?.toUpperCase() || "U";
+  
+  // Organization info - if user has organizationId, they're in an org
+  const hasOrganization = !!user?.organizationId;
+  const orgName = user?.organizationName || "Personal workspace";
+  const orgInitial = orgName[0]?.toUpperCase() || "P";
+
+  return (
+    <div
+      ref={dropdownRef}
+      className="absolute bottom-full left-0 right-0 mb-2 bg-neutral-900 border border-neutral-800 rounded-lg shadow-xl overflow-hidden text-[13px]"
+    >
+      {/* User header */}
+      <div className="p-3 flex items-center gap-2.5">
+        <div className="w-9 h-9 rounded-lg bg-neutral-800 flex items-center justify-center">
+          <span className="text-white font-semibold text-sm">{userInitial}</span>
+        </div>
+        <div>
+          <p className="font-medium text-white leading-tight">{userName}</p>
+          <p className="text-[11px] text-neutral-500">
+            {hasOrganization ? orgName : "Personal workspace"}
+          </p>
+        </div>
+      </div>
+
+      {/* Invite button */}
+      <div className="px-2.5 pb-2.5">
+        <button
+          type="button"
+          className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-white text-[12px] font-medium rounded-md transition-colors"
+        >
+          <Users className="w-3.5 h-3.5" />
+          Invite teammates
+        </button>
+      </div>
+
+      <div className="h-px bg-neutral-800" />
+
+      {/* User email */}
+      <div className="px-3 py-2">
+        <p className="text-[11px] text-neutral-500">{user?.email}</p>
+      </div>
+
+      {/* Organization/Workspace - shown below email */}
+      <div className="px-1.5 pb-1.5">
+        <button
+          type="button"
+          className="w-full flex items-center gap-2 px-2 py-1.5 hover:bg-neutral-800 rounded-md transition-colors"
+        >
+          <div className="w-5 h-5 rounded bg-neutral-700 flex items-center justify-center">
+            <span className="text-white text-[10px] font-semibold">{orgInitial}</span>
+          </div>
+          <span className="flex-1 text-white text-left">{orgName}</span>
+          <Check className="w-3.5 h-3.5 text-emerald-400" />
+        </button>
+      </div>
+
+      <div className="h-px bg-neutral-800" />
+
+      {/* Menu items */}
+      <div className="p-1.5">
+        <MenuItem icon={<HelpCircle />} label="Help Center" />
+        <MenuItem
+          icon={<Settings />}
+          label="Settings"
+          shortcut="⌘ ,"
+          onClick={() => {
+            onSettingsClick();
+            onClose();
+          }}
+        />
+      </div>
+
+      <div className="h-px bg-neutral-800" />
+
+      {/* Logout */}
+      <div className="p-1.5">
+        <MenuItem
+          icon={<LogOut />}
+          label="Log out"
+          onClick={onLogout}
+          variant="danger"
+        />
+      </div>
+    </div>
+  );
+}
+
+function MenuItem({
+  icon,
+  label,
+  shortcut,
+  onClick,
+  variant = "default",
+}: {
+  icon: React.ReactNode;
+  label: string;
+  shortcut?: string;
+  onClick?: () => void;
+  variant?: "default" | "danger";
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md transition-colors text-[13px] ${
+        variant === "danger"
+          ? "text-red-400 hover:bg-red-500/10"
+          : "text-neutral-300 hover:bg-neutral-800"
+      }`}
+    >
+      <span className="w-4 h-4 text-neutral-500 flex items-center justify-center [&>svg]:w-3.5 [&>svg]:h-3.5">
+        {icon}
+      </span>
+      <span className="flex-1 text-left">{label}</span>
+      {shortcut && (
+        <span className="text-[11px] text-neutral-600">{shortcut}</span>
+      )}
+    </button>
+  );
+}

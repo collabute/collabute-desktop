@@ -239,6 +239,7 @@ export interface AuthUser {
   email: string;
   name: string | null;
   organizationId: string | null;
+  organizationName: string | null;
 }
 
 export interface AuthResponse {
@@ -265,6 +266,37 @@ export interface QAStreamEvent {
   type: QAStreamEventType;
   content?: string;
   error?: string;
+}
+
+// General chat types (context-aware AI chat without meeting)
+export type ChatStreamEventType = "chunk" | "done" | "error" | "tool_call" | "tool_result";
+
+export interface ToolCallInfo {
+  id: string;
+  name: string;
+  arguments: Record<string, unknown>;
+}
+
+export interface ToolResultInfo {
+  id: string;
+  result: {
+    type: string;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    [key: string]: any;
+  };
+}
+
+export interface ChatStreamEvent {
+  type: ChatStreamEventType;
+  content?: string;
+  error?: string;
+  toolCall?: ToolCallInfo;
+  toolResult?: ToolResultInfo;
+}
+
+export interface ChatRequest {
+  message: string;
+  conversationId?: string;
 }
 
 export const IPC_CHANNELS = {
@@ -317,6 +349,10 @@ export const IPC_CHANNELS = {
   QA_ASK: "qa:ask",
   QA_STREAM: "qa:stream",
   QA_STATUS: "qa:status",
+
+  // General Chat
+  CHAT_SEND: "chat:send",
+  CHAT_STREAM: "chat:stream",
 
   // Auth
   AUTH_LOGIN: "auth:login",

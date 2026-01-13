@@ -1,16 +1,30 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import type {
   PermissionState,
   RecordingState,
   AuthUser,
   Folder,
 } from "../shared/types";
+import type { RecentMeetingData } from "./components/chat/recent-meeting-card";
 import { SettingsPanel } from "./components/settings";
-import { Sidebar, HomeView } from "./components/layout";
-import { MeetingsView, MeetingDetailView } from "./components/meetings";
+import {
+  Sidebar,
+  SidebarMinimal,
+  HomeView,
+  HomeViewMinimal,
+} from "./components/layout";
+import {
+  MeetingsView,
+  MeetingsViewMinimal,
+  MeetingDetailView,
+  MeetingDetailMinimal,
+} from "./components/meetings";
 import { CreateFolderModal } from "./components/folders";
 import { FolderDetailView } from "./components/folder-items/folder-detail-view";
 import { useChat } from "./hooks/use-chat";
+
+// Feature flag for new minimal UI
+const USE_MINIMAL_UI = true;
 
 type ActiveView = "home" | "inbox" | "meetings";
 
@@ -26,9 +40,13 @@ export function App() {
   const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(null);
   const [isCreateFolderOpen, setIsCreateFolderOpen] = useState(false);
   const [selectedFolder, setSelectedFolder] = useState<Folder | null>(null);
+  const [lastCompletedMeeting, setLastCompletedMeeting] = useState<RecentMeetingData | null>(null);
+  const [chatMeetingId, setChatMeetingId] = useState<string | null>(null);
+  const prevRecordingStatus = useRef<string | null>(null);
 
-  const meetingId = recording?.meetingId ?? null;
-  const { sendMessage } = useChat({ meetingId });
+  // Use chatMeetingId if set (for "Ask AI" on recent meeting), otherwise use active recording
+  const meetingId = chatMeetingId ?? recording?.meetingId ?? null;
+  const { messages, isLoading: isChatLoading, sendMessage, clearMessages } = useChat({ meetingId });
 
   useEffect(() => {
     async function initialize() {
@@ -50,8 +68,45 @@ export function App() {
 
     initialize();
 
-    const unsubRecording = window.collabute.recording.onStateChanged((state) => {
+    // Store the last meeting ID when recording to track it after stop
+    let lastRecordingMeetingId: string | null = null;
+
+    const unsubRecording = window.collabute.recording.onStateChanged(async (state) => {
+      const previousStatus = prevRecordingStatus.current;
+      prevRecordingStatus.current = state.status;
+      
+      // Track the meeting ID while recording
+      if (state.status === 'recording' && state.meetingId) {
+        lastRecordingMeetingId = state.meetingId;
+      }
+      
       setRecording(state);
+
+      // When recording stops (transitions from 'recording' or 'stopping' to 'idle'), fetch meeting details
+      if ((previousStatus === 'recording' || previousStatus === 'stopping') && state.status === 'idle' && lastRecordingMeetingId) {
+        const meetingIdToFetch = lastRecordingMeetingId;
+        lastRecordingMeetingId = null; // Clear it
+        
+        try {
+          console.log('[App] Recording stopped, fetching meeting details:', meetingIdToFetch);
+          const meetingDetail = await window.collabute.meetings.getDetail(meetingIdToFetch);
+          
+          const recentMeeting: RecentMeetingData = {
+            id: meetingDetail.id,
+            title: meetingDetail.title,
+            status: meetingDetail.status as 'PROCESSING' | 'COMPLETED' | 'FAILED',
+            actualStart: meetingDetail.actualStart,
+            actualEnd: meetingDetail.actualEnd,
+            participantCount: meetingDetail.participantCount,
+            hasTranscription: meetingDetail.hasTranscription,
+          };
+          
+          setLastCompletedMeeting(recentMeeting);
+          console.log('[App] Set last completed meeting:', recentMeeting);
+        } catch (error) {
+          console.error('[App] Failed to fetch meeting details:', error);
+        }
+      }
     });
 
     const unsubLogin = window.collabute.auth.onLogin(({ user: authUser }) => {
@@ -152,6 +207,25 @@ export function App() {
     setSelectedMeetingId(meetingId);
   }, []);
 
+  // Handler for viewing a meeting from chat artifacts or recent meeting card
+  const handleViewMeeting = useCallback((id: string) => {
+    setSelectedMeetingId(id);
+    setActiveView("meetings");
+  }, []);
+
+  // Handler for "Ask AI about this meeting" from recent meeting card
+  const handleAskAboutMeeting = useCallback((id: string) => {
+    setChatMeetingId(id);
+    clearMessages(); // Clear previous messages when switching to a new meeting
+    sendMessage("Summarize this meeting"); // Pre-fill with a helpful prompt
+  }, [clearMessages, sendMessage]);
+
+  // Handler for dismissing the recent meeting card
+  const handleDismissLastMeeting = useCallback(() => {
+    setLastCompletedMeeting(null);
+    setChatMeetingId(null); // Also clear the chat meeting context
+  }, []);
+
   if (loading) {
     return (
       <div className="flex h-screen items-center justify-center bg-background">
@@ -167,9 +241,15 @@ export function App() {
     return <LoginScreen authError={authError} />;
   }
 
+  // Choose components based on feature flag
+  const SidebarComponent = USE_MINIMAL_UI ? SidebarMinimal : Sidebar;
+  const HomeComponent = USE_MINIMAL_UI ? HomeViewMinimal : HomeView;
+  const MeetingsComponent = USE_MINIMAL_UI ? MeetingsViewMinimal : MeetingsView;
+  const MeetingDetailComponent = USE_MINIMAL_UI ? MeetingDetailMinimal : MeetingDetailView;
+
   return (
-    <div className="flex h-screen bg-background text-foreground">
-      <Sidebar
+    <div className="flex h-screen bg-neutral-950 text-neutral-100">
+      <SidebarComponent
         user={user}
         activeView={activeView}
         onViewChange={handleViewChange}
@@ -177,12 +257,13 @@ export function App() {
         onNewChat={handleNewChat}
         onCreateFolder={() => setIsCreateFolderOpen(true)}
         onSelectFolder={handleSelectFolder}
+        selectedFolderId={selectedFolder?.id}
       />
 
-      <main className="flex-1 flex flex-col overflow-hidden">
+      <main className="flex-1 flex flex-col overflow-hidden relative">
         {selectedFolder ? (
           selectedMeetingId ? (
-            <MeetingDetailView
+            <MeetingDetailComponent
               meetingId={selectedMeetingId}
               onBack={() => setSelectedMeetingId(null)}
             />
@@ -196,23 +277,29 @@ export function App() {
         ) : (
           <>
             {activeView === "home" && (
-              <HomeView
+              <HomeComponent
                 user={user}
                 recording={recording}
+                messages={messages}
+                isLoading={isChatLoading}
                 onSendMessage={handleSendMessage}
                 onStartRecording={handleStartRecording}
                 onStopRecording={handleStopRecording}
+                lastCompletedMeeting={lastCompletedMeeting}
+                onViewMeeting={handleViewMeeting}
+                onAskAboutMeeting={handleAskAboutMeeting}
+                onDismissLastMeeting={handleDismissLastMeeting}
               />
             )}
             {activeView === "inbox" && <InboxView />}
             {activeView === "meetings" &&
               (selectedMeetingId ? (
-                <MeetingDetailView
+                <MeetingDetailComponent
                   meetingId={selectedMeetingId}
                   onBack={handleBackToMeetingsList}
                 />
               ) : (
-                <MeetingsView onSelectMeeting={handleSelectMeeting} />
+                <MeetingsComponent onSelectMeeting={handleSelectMeeting} />
               ))}
           </>
         )}
@@ -234,12 +321,17 @@ export function App() {
 
 function InboxView() {
   return (
-    <div className="flex-1 flex items-center justify-center">
-      <div className="text-center">
-        <h2 className="text-xl font-semibold text-foreground">Inbox</h2>
-        <p className="text-muted-foreground mt-2">
-          Your notifications and messages will appear here.
-        </p>
+    <div className="flex flex-col h-full bg-neutral-950">
+      {/* Drag region */}
+      <div className="h-8 drag-region shrink-0" />
+      
+      <div className="flex-1 flex items-center justify-center">
+        <div className="text-center">
+          <h2 className="text-xl font-semibold text-white">Inbox</h2>
+          <p className="text-neutral-500 mt-2">
+            Your notifications and messages will appear here.
+          </p>
+        </div>
       </div>
     </div>
   );

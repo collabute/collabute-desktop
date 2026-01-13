@@ -13,6 +13,8 @@ import type {
   QARequest,
   QAStatusResponse,
   QAStreamEvent,
+  ChatRequest,
+  ChatStreamEvent,
   AudioDevice,
   IntegrationProvider,
   IntegrationStatus,
@@ -90,6 +92,13 @@ export interface CollabuteAPI {
       request: QARequest,
     ) => Promise<{ success: boolean; error?: string }>;
     onStream: (callback: (event: QAStreamEvent) => void) => UnsubscribeFn;
+  };
+
+  chat: {
+    sendMessage: (
+      request: ChatRequest,
+    ) => Promise<{ success: boolean; error?: string }>;
+    onStream: (callback: (event: ChatStreamEvent) => void) => UnsubscribeFn;
   };
 
   tray: {

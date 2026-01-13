@@ -1,5 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import type { ChatMessage } from '../components/chat/types'
+import type { ChatMessage, Artifact } from '../components/chat/types'
+import type { ChatStreamEvent } from '../../shared/types'
+import { getArtifactType } from '../components/chat/artifacts'
 
 interface UseChatOptions {
   meetingId: string | null
@@ -18,70 +20,128 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const unsubscribeRef = useRef<(() => void) | null>(null)
   const currentAssistantIdRef = useRef<string | null>(null)
 
   console.log('[useChat] Hook initialized with meetingId:', meetingId, 'type:', typeof meetingId)
 
-  // Subscribe to Q&A stream events
-  useEffect(() => {
-    console.log('[useChat] Setting up QA stream subscription')
-    const unsubscribe = window.collabute.qa.onStream((event) => {
-      console.log('[useChat] Received stream event:', event.type, event)
-      const assistantId = currentAssistantIdRef.current
-      if (!assistantId) {
-        console.warn('[useChat] No assistantId set, ignoring stream event')
-        return
-      }
+  // Helper to handle stream events (shared between QA and Chat)
+  const handleStreamEvent = useCallback((event: ChatStreamEvent) => {
+    const assistantId = currentAssistantIdRef.current
+    if (!assistantId) {
+      console.warn('[useChat] No assistantId set, ignoring stream event')
+      return
+    }
 
-      switch (event.type) {
-        case 'chunk':
-          if (event.content) {
-            console.log('[useChat] Processing chunk:', event.content.substring(0, 50))
-            setMessages((prev) =>
-              prev.map((msg) =>
-                msg.id === assistantId
-                  ? { ...msg, content: msg.content + event.content }
-                  : msg
-              )
-            )
+    switch (event.type) {
+      case 'tool_call':
+        // Add loading artifact to current assistant message
+        if (event.toolCall) {
+          console.log('[useChat] Tool call:', event.toolCall.name)
+          const newArtifact: Artifact = {
+            id: event.toolCall.id,
+            type: getArtifactType(event.toolCall.name),
+            status: 'loading',
+            toolName: event.toolCall.name,
           }
-          break
 
-        case 'done':
-          console.log('[useChat] Stream completed')
-          setMessages((prev) =>
-            prev.map((msg) =>
-              msg.id === assistantId ? { ...msg, isStreaming: false } : msg
-            )
-          )
-          setIsLoading(false)
-          currentAssistantIdRef.current = null
-          break
-
-        case 'error':
-          console.error('[useChat] Stream error:', event.error)
           setMessages((prev) =>
             prev.map((msg) =>
               msg.id === assistantId
-                ? { ...msg, isStreaming: false, error: event.error }
+                ? {
+                    ...msg,
+                    artifacts: [...(msg.artifacts || []), newArtifact],
+                  }
                 : msg
             )
           )
-          setError(event.error ?? 'An error occurred')
-          setIsLoading(false)
-          currentAssistantIdRef.current = null
-          break
-      }
-    })
+        }
+        break
 
-    unsubscribeRef.current = unsubscribe
+      case 'tool_result':
+        // Update artifact with result data
+        if (event.toolResult) {
+          console.log('[useChat] Tool result:', event.toolResult.id)
+          setMessages((prev) =>
+            prev.map((msg) =>
+              msg.id === assistantId
+                ? {
+                    ...msg,
+                    artifacts: msg.artifacts?.map((a) =>
+                      a.id === event.toolResult!.id
+                        ? {
+                            ...a,
+                            status: 'complete' as const,
+                            data: event.toolResult!.result,
+                            type: (event.toolResult!.result?.type as Artifact['type']) || a.type,
+                          }
+                        : a
+                    ),
+                  }
+                : msg
+            )
+          )
+        }
+        break
 
+      case 'chunk':
+        if (event.content) {
+          setMessages((prev) =>
+            prev.map((msg) =>
+              msg.id === assistantId
+                ? { ...msg, content: msg.content + event.content }
+                : msg
+            )
+          )
+        }
+        break
+
+      case 'done':
+        console.log('[useChat] Stream completed')
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg.id === assistantId ? { ...msg, isStreaming: false } : msg
+          )
+        )
+        setIsLoading(false)
+        currentAssistantIdRef.current = null
+        break
+
+      case 'error':
+        console.error('[useChat] Stream error:', event.error)
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg.id === assistantId
+              ? { ...msg, isStreaming: false, error: event.error }
+              : msg
+          )
+        )
+        setError(event.error ?? 'An error occurred')
+        setIsLoading(false)
+        currentAssistantIdRef.current = null
+        break
+    }
+  }, [])
+
+  // Subscribe to Q&A stream events (for meeting-specific Q&A)
+  useEffect(() => {
+    console.log('[useChat] Setting up QA stream subscription')
+    // QAStreamEvent is compatible with ChatStreamEvent for chunk/done/error
+    const unsubscribe = window.collabute.qa.onStream(handleStreamEvent as (event: { type: string; content?: string; error?: string }) => void)
     return () => {
       console.log('[useChat] Cleaning up QA stream subscription')
       unsubscribe()
     }
-  }, [])
+  }, [handleStreamEvent])
+
+  // Subscribe to general chat stream events (includes tool_call/tool_result)
+  useEffect(() => {
+    console.log('[useChat] Setting up Chat stream subscription')
+    const unsubscribe = window.collabute.chat.onStream(handleStreamEvent)
+    return () => {
+      console.log('[useChat] Cleaning up Chat stream subscription')
+      unsubscribe()
+    }
+  }, [handleStreamEvent])
 
   const sendMessage = useCallback(
     async (question: string) => {
@@ -90,11 +150,6 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
         meetingId, 
         isLoading 
       })
-      
-      if (!meetingId) {
-        console.error('[useChat] Cannot send message: meetingId is null/undefined')
-        return
-      }
       
       if (isLoading) {
         console.warn('[useChat] Cannot send message: already loading')
@@ -117,34 +172,46 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
         timestamp: Date.now(),
       }
 
-      // Add placeholder assistant message
+      // Add placeholder assistant message with empty artifacts array
       const assistantMessage: ChatMessage = {
         id: `assistant-${Date.now()}`,
         role: 'assistant',
         content: '',
         timestamp: Date.now(),
         isStreaming: true,
+        artifacts: [],
       }
 
       currentAssistantIdRef.current = assistantMessage.id
       setMessages((prev) => [...prev, userMessage, assistantMessage])
       setIsLoading(true)
 
-      console.log('[useChat] Sending question to QA API', { 
-        meetingId, 
-        question: trimmedQuestion,
-        assistantMessageId: assistantMessage.id 
-      })
-
       try {
-        const result = await window.collabute.qa.askQuestion(meetingId, {
-          question: trimmedQuestion,
-        })
+        let result: { success: boolean; error?: string }
 
-        console.log('[useChat] QA API response:', result)
+        if (meetingId) {
+          // Use meeting-specific Q&A API
+          console.log('[useChat] Sending question to QA API', { 
+            meetingId, 
+            question: trimmedQuestion,
+          })
+          result = await window.collabute.qa.askQuestion(meetingId, {
+            question: trimmedQuestion,
+          })
+        } else {
+          // Use general chat API
+          console.log('[useChat] Sending message to Chat API', { 
+            message: trimmedQuestion,
+          })
+          result = await window.collabute.chat.sendMessage({
+            message: trimmedQuestion,
+          })
+        }
+
+        console.log('[useChat] API response:', result)
 
         if (!result.success) {
-          console.error('[useChat] QA API returned failure:', result.error)
+          console.error('[useChat] API returned failure:', result.error)
           setMessages((prev) =>
             prev.map((msg) =>
               msg.id === assistantMessage.id
@@ -156,11 +223,11 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
           setIsLoading(false)
           currentAssistantIdRef.current = null
         } else {
-          console.log('[useChat] QA API call successful, waiting for stream events')
+          console.log('[useChat] API call successful, waiting for stream events')
         }
         // Success case is handled by the stream subscription
       } catch (err) {
-        console.error('[useChat] QA API threw exception:', err)
+        console.error('[useChat] API threw exception:', err)
         const errorMessage = err instanceof Error ? err.message : 'Unknown error'
         setMessages((prev) =>
           prev.map((msg) =>

@@ -1,16 +1,62 @@
+// Artifact types for tool call results
+export type ArtifactType = 'calendar_events' | 'meetings' | 'meeting_summary';
+export type ArtifactStatus = 'loading' | 'complete' | 'error';
+
+export interface CalendarEventArtifactData {
+  id: string;
+  title: string;
+  startTime: string;
+  endTime: string;
+  meetingUrl: string | null;
+  attendees: string[];
+}
+
+export interface MeetingArtifactData {
+  id: string;
+  title: string | null;
+  status: string;
+  actualStart: string | null;
+  scheduledStart: string | null;
+  createdAt: string;
+  participantCount: number;
+  hasTranscription: boolean;
+}
+
+export interface MeetingSummaryArtifactData {
+  id: string;
+  title: string | null;
+  status: string;
+  actualStart: string | null;
+  scheduledStart: string | null;
+  createdAt: string;
+  participantCount: number;
+  hasTranscription: boolean;
+  brief: string | null;
+}
+
+export interface Artifact {
+  id: string;
+  type: ArtifactType;
+  status: ArtifactStatus;
+  toolName: string;
+  data?: CalendarEventArtifactData[] | MeetingArtifactData[] | MeetingSummaryArtifactData | unknown;
+  error?: string;
+}
+
 export interface ChatMessage {
-  id: string
-  role: 'user' | 'assistant'
-  content: string
-  timestamp: number
-  isStreaming?: boolean
-  error?: string
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  timestamp: number;
+  isStreaming?: boolean;
+  error?: string;
+  artifacts?: Artifact[];
 }
 
 export interface ChatState {
-  messages: ChatMessage[]
-  isLoading: boolean
-  error: string | null
+  messages: ChatMessage[];
+  isLoading: boolean;
+  error: string | null;
 }
 
 export const SUGGESTED_QUESTIONS = [
@@ -18,4 +64,4 @@ export const SUGGESTED_QUESTIONS = [
   'What were the action items?',
   'What were the key decisions made?',
   'Who participated in the discussion?',
-] as const
+] as const;

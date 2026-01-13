@@ -1,0 +1,111 @@
+import { motion } from 'framer-motion';
+import { Calendar, ExternalLink, Users } from 'lucide-react';
+import type { CalendarEventArtifactData } from '../types';
+
+interface CalendarEventsCardProps {
+  events: CalendarEventArtifactData[];
+}
+
+export function CalendarEventsCard({ events }: CalendarEventsCardProps) {
+  const handleJoinMeeting = (url: string) => {
+    // Open meeting URL in external browser
+    window.open(url, '_blank');
+  };
+
+  const formatEventTime = (startTime: string, endTime: string): string => {
+    const start = new Date(startTime);
+    const end = new Date(endTime);
+    const now = new Date();
+
+    const isToday = start.toDateString() === now.toDateString();
+    const tomorrow = new Date(now);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const isTomorrow = start.toDateString() === tomorrow.toDateString();
+
+    const timeStr = start.toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    });
+
+    const endTimeStr = end.toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    });
+
+    const dayPrefix = isToday ? 'Today' : isTomorrow ? 'Tomorrow' : start.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+
+    return `${dayPrefix} at ${timeStr} - ${endTimeStr}`;
+  };
+
+  if (events.length === 0) {
+    return (
+      <motion.div
+        initial={{ opacity: 0, y: 10, scale: 0.95 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.3, ease: 'easeOut' }}
+        className="bg-neutral-900/80 rounded-xl p-4 border border-neutral-800"
+      >
+        <div className="flex items-center gap-2 text-xs text-neutral-500 mb-2">
+          <Calendar className="w-3.5 h-3.5" />
+          <span>Upcoming Events</span>
+        </div>
+        <p className="text-sm text-neutral-400">No upcoming events found.</p>
+      </motion.div>
+    );
+  }
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10, scale: 0.95 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ duration: 0.3, ease: 'easeOut' }}
+      className="bg-neutral-900/80 rounded-xl p-4 border border-neutral-800"
+    >
+      <div className="flex items-center gap-2 text-xs text-neutral-500 mb-3">
+        <Calendar className="w-3.5 h-3.5" />
+        <span>Upcoming Events</span>
+        <span className="ml-auto bg-neutral-800 px-1.5 py-0.5 rounded text-neutral-400">
+          {events.length}
+        </span>
+      </div>
+
+      <div className="space-y-3">
+        {events.map((event, index) => (
+          <motion.div
+            key={event.id}
+            initial={{ opacity: 0, x: -10 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.2, delay: index * 0.05 }}
+            className="flex items-start justify-between gap-3 p-2 rounded-lg hover:bg-neutral-800/50 transition-colors"
+          >
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-white truncate">{event.title}</p>
+              <p className="text-xs text-neutral-400 mt-0.5">
+                {formatEventTime(event.startTime, event.endTime)}
+              </p>
+              {event.attendees.length > 0 && (
+                <div className="flex items-center gap-1 mt-1 text-xs text-neutral-500">
+                  <Users className="w-3 h-3" />
+                  <span>{event.attendees.length} attendee{event.attendees.length !== 1 ? 's' : ''}</span>
+                </div>
+              )}
+            </div>
+
+            {event.meetingUrl && (
+              <button
+                type="button"
+                onClick={() => handleJoinMeeting(event.meetingUrl!)}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 rounded-lg text-xs font-medium text-white transition-colors shrink-0"
+              >
+                <ExternalLink className="w-3 h-3" />
+                Join
+              </button>
+            )}
+          </motion.div>
+        ))}
+      </div>
+    </motion.div>
+  );
+}

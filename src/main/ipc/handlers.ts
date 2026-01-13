@@ -5,6 +5,8 @@ import type {
   RecordingStartOptions,
   QARequest,
   QAStreamEvent,
+  ChatRequest,
+  ChatStreamEvent,
   IntegrationProvider,
   NotificationSettings,
   MeetingListQuery,
@@ -24,6 +26,7 @@ import type { RecordingService } from "../services/recording";
 import type { AuthService } from "../services/auth";
 import type { NotificationService } from "../services/notification.service";
 import { QAClient } from "../services/api/qa-client";
+import { ChatClient } from "../services/api/chat-client";
 
 export function registerIpcHandlers(
   permissionsService: PermissionsService,
@@ -291,6 +294,42 @@ export function registerIpcHandlers(
         return { success: true };
       } catch (error) {
         console.error("[QA] Error:", error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
+      }
+    },
+  );
+
+  // General Chat handler (context-aware AI chat)
+  ipcMain.handle(
+    IPC_CHANNELS.CHAT_SEND,
+    async (event, request: ChatRequest) => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      const chatClient = new ChatClient({
+        baseUrl: serverUrl,
+        token: tokens.accessToken,
+      });
+      const sender = event.sender;
+
+      try {
+        await chatClient.sendMessage(
+          request,
+          (streamEvent: ChatStreamEvent) => {
+            sender.send(IPC_CHANNELS.CHAT_STREAM, streamEvent);
+          },
+        );
+        return { success: true };
+      } catch (error) {
+        console.error("[Chat] Error:", error);
         return {
           success: false,
           error: error instanceof Error ? error.message : "Unknown error",
