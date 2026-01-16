@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
-import { FileText, Calendar, Users, Clock, ChevronRight, Loader2 } from 'lucide-react';
+import { FileText, Calendar, Users, ChevronRight, Loader2 } from 'lucide-react';
+import { Streamdown } from 'streamdown';
 import type { MeetingSummaryArtifactData } from '../types';
 import { cn } from '../../../lib/utils';
 
@@ -100,10 +101,21 @@ export function MeetingSummaryCard({ meeting, onViewMeeting }: MeetingSummaryCar
           <span>This meeting is still being processed. Summary will be available soon.</span>
         </div>
       ) : meeting.brief ? (
-        <div className="bg-neutral-800/50 rounded-lg p-3">
-          <p className="text-sm text-neutral-300 whitespace-pre-wrap leading-relaxed">
-            {meeting.brief}
-          </p>
+        <div
+          className={cn(
+            "bg-neutral-800/50 rounded-lg p-3",
+            "prose prose-sm prose-invert max-w-none text-neutral-300",
+            "[&_p]:text-sm [&_p]:mb-2 [&_p:last-child]:mb-0 [&_p]:leading-relaxed",
+            "[&_ul]:list-disc [&_ul]:pl-4 [&_ul]:mb-2 [&_ul]:text-sm",
+            "[&_ol]:list-decimal [&_ol]:pl-4 [&_ol]:mb-2 [&_ol]:text-sm",
+            "[&_li]:mb-1 [&_li]:text-neutral-300",
+            "[&_strong]:font-semibold [&_strong]:text-white",
+            "[&_h1]:text-base [&_h1]:font-semibold [&_h1]:text-white [&_h1]:mb-2",
+            "[&_h2]:text-sm [&_h2]:font-semibold [&_h2]:text-white [&_h2]:mb-2",
+            "[&_h3]:text-sm [&_h3]:font-medium [&_h3]:text-neutral-200 [&_h3]:mb-1"
+          )}
+        >
+          <Streamdown>{meeting.brief}</Streamdown>
         </div>
       ) : (
         <div className="text-sm text-neutral-500 bg-neutral-800/50 rounded-lg p-3">

@@ -33,6 +33,9 @@ import type {
   FolderItem,
   FolderItemType,
   GetFolderItemsResponse,
+  GoogleCalendarStatus,
+  GoogleCalendarConnectResult,
+  GoogleCalendarCallbackResult,
 } from "../shared/types";
 
 type UnsubscribeFn = () => void;
@@ -252,6 +255,11 @@ const collabuteAPI = {
     getTranscript: (meetingId: string): Promise<MeetingTranscriptResponse> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_GET_TRANSCRIPT, meetingId),
 
+    regenerateSummary: (
+      meetingId: string,
+    ): Promise<{ success: boolean; summary: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_REGENERATE_SUMMARY, meetingId),
+
     onNotification: (
       callback: (meeting: UpcomingMeeting) => void,
     ): UnsubscribeFn => {
@@ -373,11 +381,17 @@ const collabuteAPI = {
         type: string;
         eventId?: string;
         meetingUrl?: string;
+        meetingId?: string;
       }) => void,
     ): UnsubscribeFn => {
       const handler = (
         _: Electron.IpcRendererEvent,
-        data: { type: string; eventId?: string; meetingUrl?: string },
+        data: {
+          type: string;
+          eventId?: string;
+          meetingUrl?: string;
+          meetingId?: string;
+        },
       ) => callback(data);
       ipcRenderer.on(IPC_CHANNELS.NOTIFICATION_CLICKED, handler);
       return () =>
@@ -436,6 +450,32 @@ const collabuteAPI = {
 
     getItems: (folderId: string): Promise<GetFolderItemsResponse | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.FOLDERS_GET_ITEMS, folderId),
+  },
+
+  googleCalendar: {
+    connect: (): Promise<GoogleCalendarConnectResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.GOOGLE_CALENDAR_CONNECT),
+
+    disconnect: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.GOOGLE_CALENDAR_DISCONNECT),
+
+    getStatus: (): Promise<GoogleCalendarStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.GOOGLE_CALENDAR_STATUS),
+
+    onCallback: (
+      callback: (result: GoogleCalendarCallbackResult) => void,
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        result: GoogleCalendarCallbackResult,
+      ) => callback(result);
+      ipcRenderer.on(IPC_CHANNELS.GOOGLE_CALENDAR_CALLBACK, handler);
+      return () =>
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.GOOGLE_CALENDAR_CALLBACK,
+          handler,
+        );
+    },
   },
 };
 

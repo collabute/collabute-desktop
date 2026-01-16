@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from "react";
-import { ArrowLeft, Loader2, FileText } from "lucide-react";
+import { ArrowLeft, Loader2, FileText, RefreshCw } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "../../lib/utils";
@@ -40,6 +40,7 @@ export function MeetingDetailMinimal({
   const [showTranscript, setShowTranscript] = useState(false);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [isChatLoading, setIsChatLoading] = useState(false);
+  const [isRegenerating, setIsRegenerating] = useState(false);
   const folderButtonRef = useRef<HTMLButtonElement>(null);
   const currentAssistantIdRef = useRef<string | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -184,6 +185,23 @@ export function MeetingDetailMinimal({
     });
   };
 
+  const handleRegenerateSummary = useCallback(async () => {
+    if (isRegenerating) return;
+
+    setIsRegenerating(true);
+    try {
+      const result = await window.collabute.meetings.regenerateSummary(meetingId);
+      if (result?.success) {
+        // Update the meeting state with new summary
+        setMeeting((prev) => prev ? { ...prev, brief: result.summary } : prev);
+      }
+    } catch (error) {
+      console.error("[MeetingDetail] Error regenerating summary:", error);
+    } finally {
+      setIsRegenerating(false);
+    }
+  }, [meetingId, isRegenerating]);
+
   if (isLoading) {
     return (
       <div className="flex flex-col items-center justify-center h-full">
@@ -288,6 +306,23 @@ export function MeetingDetailMinimal({
             <div className="flex flex-col items-center py-12">
               <Loader2 className="w-6 h-6 animate-spin text-neutral-500 mb-3" />
               <p className="text-neutral-500 text-sm">Generating brief...</p>
+            </div>
+          ) : isRegenerating ? (
+            <div className="flex flex-col items-center py-12">
+              <Loader2 className="w-6 h-6 animate-spin text-neutral-500 mb-3" />
+              <p className="text-neutral-500 text-sm">Regenerating summary...</p>
+            </div>
+          ) : meeting.brief === "Summary generation failed." ? (
+            <div className="flex flex-col items-center py-8 mb-6">
+              <p className="text-neutral-500 text-sm mb-4">Summary generation failed.</p>
+              <button
+                type="button"
+                onClick={handleRegenerateSummary}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-sm transition-colors"
+              >
+                <RefreshCw className="w-4 h-4" />
+                Regenerate Summary
+              </button>
             </div>
           ) : meeting.brief ? (
             <div className="prose prose-invert prose-neutral max-w-none mb-6">

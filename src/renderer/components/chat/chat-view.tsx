@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import { Streamdown } from "streamdown";
 import { cn } from "../../lib/utils";
 import type { ChatMessage } from "./types";
 
@@ -60,55 +59,22 @@ function ChatBubble({ message }: { message: ChatMessage }) {
         {isUser ? (
           <p className="text-sm whitespace-pre-wrap">{message.content}</p>
         ) : message.content ? (
-          <div className="prose prose-sm prose-invert max-w-none">
-            <ReactMarkdown
-              remarkPlugins={[remarkGfm]}
-              components={{
-                p: ({ children }) => (
-                  <p className="text-sm text-neutral-200 mb-2 last:mb-0">
-                    {children}
-                  </p>
-                ),
-                ul: ({ children }) => (
-                  <ul className="list-disc list-inside text-sm space-y-1 mb-2">
-                    {children}
-                  </ul>
-                ),
-                ol: ({ children }) => (
-                  <ol className="list-decimal list-inside text-sm space-y-1 mb-2">
-                    {children}
-                  </ol>
-                ),
-                li: ({ children }) => (
-                  <li className="text-neutral-200">{children}</li>
-                ),
-                strong: ({ children }) => (
-                  <strong className="font-semibold text-white">{children}</strong>
-                ),
-                code: ({ children }) => (
-                  <code className="bg-neutral-800 px-1.5 py-0.5 rounded text-xs text-blue-300">
-                    {children}
-                  </code>
-                ),
-                pre: ({ children }) => (
-                  <pre className="bg-neutral-800 p-3 rounded-lg overflow-x-auto text-xs mb-2">
-                    {children}
-                  </pre>
-                ),
-                a: ({ href, children }) => (
-                  <a
-                    href={href}
-                    className="text-blue-400 hover:underline"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    {children}
-                  </a>
-                ),
-              }}
-            >
+          <div
+            className={cn(
+              "prose prose-sm prose-invert max-w-none text-neutral-200",
+              "[&_p]:text-sm [&_p]:mb-2 [&_p:last-child]:mb-0",
+              "[&_ul]:list-disc [&_ul]:list-inside [&_ul]:text-sm [&_ul]:space-y-1 [&_ul]:mb-2",
+              "[&_ol]:list-decimal [&_ol]:list-inside [&_ol]:text-sm [&_ol]:space-y-1 [&_ol]:mb-2",
+              "[&_li]:text-neutral-200",
+              "[&_strong]:font-semibold [&_strong]:text-white",
+              "[&_code]:bg-neutral-800 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:text-xs [&_code]:text-blue-300",
+              "[&_pre]:bg-neutral-800 [&_pre]:p-3 [&_pre]:rounded-lg [&_pre]:overflow-x-auto [&_pre]:text-xs [&_pre]:mb-2",
+              "[&_a]:text-blue-400 hover:[&_a]:underline"
+            )}
+          >
+            <Streamdown parseIncompleteMarkdown={message.isStreaming}>
               {message.content}
-            </ReactMarkdown>
+            </Streamdown>
           </div>
         ) : message.isStreaming ? (
           <StreamingDots />

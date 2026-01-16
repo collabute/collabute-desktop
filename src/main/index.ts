@@ -1,4 +1,4 @@
-import { app, BrowserWindow, screen, shell } from "electron";
+import { app, BrowserWindow, screen, shell, nativeImage } from "electron";
 import started from "electron-squirrel-startup";
 import path from "node:path";
 import { registerIpcHandlers } from "./ipc/handlers";
@@ -44,6 +44,16 @@ class CollabuteApp {
       if (data.type === "meeting-reminder" && data.meetingUrl) {
         shell.openExternal(data.meetingUrl);
       }
+
+      // Handle transcript ready click - send to renderer for navigation
+      if (data.type === "transcript-ready" && data.meetingId) {
+        if (this.mainWindow) {
+          this.mainWindow.webContents.send(IPC_CHANNELS.NOTIFICATION_CLICKED, {
+            type: "transcript-ready",
+            meetingId: data.meetingId,
+          });
+        }
+      }
     });
 
     this.userNotificationClient.on("calendarReminder", (reminder) => {
@@ -53,6 +63,28 @@ class CollabuteApp {
           IPC_CHANNELS.CALENDAR_EVENT_REMINDER,
           reminder,
         );
+      }
+    });
+
+    // Handle meeting status changes (e.g., transcript ready)
+    this.userNotificationClient.on("meetingStatusChanged", (event) => {
+      // Only notify when meeting transitions to COMPLETED (transcript ready)
+      if (
+        event.newStatus === "COMPLETED" &&
+        event.previousStatus === "PROCESSING"
+      ) {
+        this.notificationService.showTranscriptReady(
+          event.meetingId,
+          event.title,
+        );
+
+        // Broadcast to renderer for UI updates
+        if (this.mainWindow) {
+          this.mainWindow.webContents.send(
+            IPC_CHANNELS.TRANSCRIPTION_COMPLETE,
+            event.meetingId,
+          );
+        }
       }
     });
 
@@ -158,8 +190,70 @@ class CollabuteApp {
           this.mainWindow.focus();
         }
       }
+
+      // Handle Google OAuth callback: collabute://auth/google/callback?code=XXX
+      if (parsed.host === "auth" && parsed.pathname === "/google/callback") {
+        void this.handleGoogleOAuthCallback(parsed);
+      }
     } catch (error) {
       console.error("[App] Failed to handle deep link:", error);
+    }
+  }
+
+  private async handleGoogleOAuthCallback(parsed: URL): Promise<void> {
+    const code = parsed.searchParams.get("code");
+    if (!code) {
+      console.error("[App] Google OAuth callback missing code");
+      return;
+    }
+
+    const tokens = this.authService.getTokens();
+    if (!tokens?.accessToken) {
+      console.error("[App] Not authenticated for Google OAuth callback");
+      return;
+    }
+
+    const gatewayUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+
+    try {
+      const response = await fetch(`${gatewayUrl}/api/google-oauth/callback`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+        body: JSON.stringify({ code }),
+      });
+
+      if (response.ok) {
+        console.log("[App] Google OAuth connected successfully");
+        // Notify renderer to refresh status
+        if (this.mainWindow) {
+          this.mainWindow.webContents.send(
+            IPC_CHANNELS.GOOGLE_CALENDAR_CALLBACK,
+            { success: true },
+          );
+          this.mainWindow.show();
+          this.mainWindow.focus();
+        }
+      } else {
+        const error = await response.text();
+        console.error("[App] Google OAuth callback failed:", error);
+        if (this.mainWindow) {
+          this.mainWindow.webContents.send(
+            IPC_CHANNELS.GOOGLE_CALENDAR_CALLBACK,
+            { success: false, error },
+          );
+        }
+      }
+    } catch (error) {
+      console.error("[App] Google OAuth callback error:", error);
+      if (this.mainWindow) {
+        this.mainWindow.webContents.send(IPC_CHANNELS.GOOGLE_CALENDAR_CALLBACK, {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        });
+      }
     }
   }
 
@@ -171,6 +265,17 @@ class CollabuteApp {
       this.authService,
       this.notificationService,
     );
+
+    // Set dock icon
+    if (process.platform === "darwin" && app.dock) {
+      const iconPath = app.isPackaged
+        ? path.join(process.resourcesPath, "assets", "icons", "app-icon.png")
+        : path.join(app.getAppPath(), "assets", "icons", "app-icon.png");
+      const icon = nativeImage.createFromPath(iconPath);
+      if (!icon.isEmpty()) {
+        app.dock.setIcon(icon);
+      }
+    }
 
     await this.authService.initialize();
 
@@ -232,6 +337,42 @@ class CollabuteApp {
 
     this.mainWindow.on("closed", () => {
       this.mainWindow = null;
+    });
+
+    // Intercept new window requests (popups) and open OAuth URLs in system browser
+    this.mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+      const oauthDomains = [
+        "accounts.google.com",
+        "api.workos.com",
+        "auth.workos.com",
+        "pipes.workos.com",
+      ];
+      const urlObj = new URL(url);
+      if (oauthDomains.some((domain) => urlObj.hostname.includes(domain))) {
+        shell.openExternal(url);
+        return { action: "deny" };
+      }
+      // Allow other popups to open normally
+      return { action: "allow" };
+    });
+
+    // Also intercept navigation to OAuth URLs within the window
+    this.mainWindow.webContents.on("will-navigate", (event, url) => {
+      const oauthDomains = [
+        "accounts.google.com",
+        "api.workos.com",
+        "auth.workos.com",
+        "pipes.workos.com",
+      ];
+      try {
+        const urlObj = new URL(url);
+        if (oauthDomains.some((domain) => urlObj.hostname.includes(domain))) {
+          event.preventDefault();
+          shell.openExternal(url);
+        }
+      } catch {
+        // Invalid URL, let it proceed
+      }
     });
 
     if (process.env.NODE_ENV === "development") {

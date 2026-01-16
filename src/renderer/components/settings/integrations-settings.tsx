@@ -1,94 +1,108 @@
 import { useEffect, useState, useCallback } from "react";
-import { Loader2, AlertCircle, Building2 } from "lucide-react";
-// @ts-expect-error - WorkOS widgets types require bundler module resolution
-import { WorkOsWidgets, Pipes } from "@workos-inc/widgets";
-import "@radix-ui/themes/styles.css";
+import { Loader2, Check, X, RefreshCw } from "lucide-react";
 import { Card, CardContent } from "../ui/card";
-import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
-import type { WidgetTokenErrorCode } from "../../../shared/types/preload";
+import { Button } from "../ui/button";
+import { Badge } from "../ui/badge";
 
-type WidgetState =
-  | "loading"
-  | "ready"
-  | "error"
-  | "unauthenticated"
-  | "no_organization";
-
-type ErrorCode = WidgetTokenErrorCode;
+type ConnectionState = "loading" | "connected" | "disconnected" | "error";
 
 export function IntegrationsSettings() {
-  const [widgetState, setWidgetState] = useState<WidgetState>("loading");
+  const [connectionState, setConnectionState] =
+    useState<ConnectionState>("loading");
+  const [connectedEmail, setConnectedEmail] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [errorCode, setErrorCode] = useState<ErrorCode | null>(null);
+  const [isConnecting, setIsConnecting] = useState(false);
+  const [isDisconnecting, setIsDisconnecting] = useState(false);
 
-  // Check authentication and organization status on mount
-  useEffect(() => {
-    const checkAuthAndOrg = async () => {
-      const isAuthenticated = await window.collabute.auth.isAuthenticated();
-      if (!isAuthenticated) {
-        setWidgetState("unauthenticated");
-        return;
-      }
-
-      // Refresh session first to ensure we have a valid token
-      await window.collabute.auth.refreshSession();
-
-      // Now fetch widget token with fresh session
-      const result = await window.collabute.widgets.getToken();
-      if (!result.success) {
-        const code = (result as { code?: string }).code as
-          | ErrorCode
-          | undefined;
-        if (code === "NO_ORGANIZATION") {
-          setWidgetState("no_organization");
-          setErrorMessage(result.error ?? "Organization required");
-          setErrorCode("NO_ORGANIZATION");
-        } else if (code === "REAUTH_REQUIRED") {
-          setWidgetState("error");
-          setErrorMessage(
-            result.error ??
-              "Please sign out and sign in again to enable calendar integration."
-          );
-          setErrorCode("REAUTH_REQUIRED");
-        } else if (code === "INVALID_TOKEN" || code === "NOT_AUTHENTICATED") {
-          // User is authenticated locally but widget token failed
-          // This indicates a session sync issue, not that user needs to sign in
-          setWidgetState("error");
-          setErrorMessage(
-            "Unable to load integrations. Please try refreshing or sign out and back in."
-          );
-          setErrorCode("REAUTH_REQUIRED");
-        } else {
-          setWidgetState("error");
-          setErrorMessage(result.error ?? "Failed to initialize");
-          setErrorCode(code ?? "UNKNOWN");
-        }
-        return;
-      }
-
-      setWidgetState("ready");
-    };
-    checkAuthAndOrg();
-  }, []);
-
-  // Function to fetch widget token - passed to Pipes component
-  const getWidgetToken = useCallback(async (): Promise<string> => {
-    const result = await window.collabute.widgets.getToken();
-    if (!result.success || !result.token) {
-      const code = (result as { code?: string }).code as ErrorCode | undefined;
-      setErrorMessage(result.error ?? "Failed to get widget token");
-      setErrorCode(code ?? "UNKNOWN");
-      if (code === "NO_ORGANIZATION") {
-        setWidgetState("no_organization");
+  const checkStatus = useCallback(async () => {
+    try {
+      const status = await window.collabute.googleCalendar.getStatus();
+      if (status.connected) {
+        setConnectionState("connected");
+        setConnectedEmail(status.email ?? null);
       } else {
-        setWidgetState("error");
+        setConnectionState("disconnected");
+        setConnectedEmail(null);
       }
-      throw new Error(result.error ?? "Failed to get widget token");
+      setErrorMessage(null);
+    } catch (error) {
+      console.error("[Integrations] Error checking status:", error);
+      setConnectionState("error");
+      setErrorMessage("Failed to check connection status");
     }
-    return result.token;
   }, []);
 
-  if (widgetState === "loading") {
+  useEffect(() => {
+    checkStatus();
+
+    const unsubscribe = window.collabute.googleCalendar.onCallback((result) => {
+      if (result.success) {
+        setConnectionState("connected");
+        setConnectedEmail(result.email ?? null);
+        setErrorMessage(null);
+      } else {
+        setErrorMessage(result.error ?? "Connection failed");
+      }
+      setIsConnecting(false);
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [checkStatus]);
+
+  useEffect(() => {
+    const handleFocus = () => {
+      setTimeout(() => {
+        checkStatus();
+      }, 500);
+    };
+
+    window.addEventListener("focus", handleFocus);
+    return () => window.removeEventListener("focus", handleFocus);
+  }, [checkStatus]);
+
+  const handleConnect = async () => {
+    setIsConnecting(true);
+    setErrorMessage(null);
+
+    try {
+      const result = await window.collabute.googleCalendar.connect();
+      if (result.success) {
+        setConnectionState("connected");
+        setConnectedEmail(result.email ?? null);
+      } else {
+        setErrorMessage(result.error ?? "Failed to connect");
+      }
+    } catch (error) {
+      console.error("[Integrations] Error connecting:", error);
+      setErrorMessage("Failed to connect to Google");
+    } finally {
+      setIsConnecting(false);
+    }
+  };
+
+  const handleDisconnect = async () => {
+    setIsDisconnecting(true);
+    setErrorMessage(null);
+
+    try {
+      const result = await window.collabute.googleCalendar.disconnect();
+      if (result.success) {
+        setConnectionState("disconnected");
+        setConnectedEmail(null);
+      } else {
+        setErrorMessage("Failed to disconnect");
+      }
+    } catch (error) {
+      console.error("[Integrations] Error disconnecting:", error);
+      setErrorMessage("Failed to disconnect");
+    } finally {
+      setIsDisconnecting(false);
+    }
+  };
+
+  if (connectionState === "loading") {
     return (
       <div className="flex items-center justify-center py-12">
         <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
@@ -96,152 +110,122 @@ export function IntegrationsSettings() {
     );
   }
 
-  if (widgetState === "unauthenticated") {
-    return (
-      <div className="flex flex-col gap-6">
-        <div className="flex flex-col gap-1">
-          <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-            Integrations
-          </h3>
-          <p className="text-sm text-muted-foreground">
-            Connect third-party services to enhance your experience
-          </p>
-        </div>
-        <Alert>
-          <AlertCircle className="h-4 w-4" />
-          <AlertDescription>
-            Please sign in to manage your integrations.
-          </AlertDescription>
-        </Alert>
-      </div>
-    );
-  }
-
-  if (widgetState === "no_organization") {
-    return (
-      <div className="flex flex-col gap-6">
-        <div className="flex flex-col gap-1">
-          <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-            Integrations
-          </h3>
-          <p className="text-sm text-muted-foreground">
-            Connect third-party services to enhance your experience
-          </p>
-        </div>
-        <Card className="border-border">
-          <CardContent className="p-6">
-            <div className="flex flex-col items-center text-center gap-4">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted">
-                <Building2 className="h-6 w-6 text-muted-foreground" />
-              </div>
-              <div className="flex flex-col gap-2">
-                <h3 className="font-medium text-foreground">
-                  Organization Required
-                </h3>
-                <p className="text-sm text-muted-foreground max-w-md">
-                  Calendar integration requires organization membership. This
-                  feature will be available once your account is associated with
-                  an organization.
-                </p>
-              </div>
-              <div className="flex flex-col gap-1 text-xs text-muted-foreground">
-                <p>Need help? Contact support to set up your organization.</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
-
-  if (widgetState === "error") {
-    // Special handling for REAUTH_REQUIRED - show a friendlier message with sign out option
-    if (errorCode === "REAUTH_REQUIRED") {
-      return (
-        <div className="flex flex-col gap-6">
-          <div className="flex flex-col gap-1">
-            <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-              Integrations
-            </h3>
-            <p className="text-sm text-muted-foreground">
-              Connect third-party services to enhance your experience
-            </p>
-          </div>
-          <Card className="border-border">
-            <CardContent className="p-6">
-              <div className="flex flex-col items-center text-center gap-4">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/10">
-                  <AlertCircle className="h-6 w-6 text-amber-500" />
-                </div>
-                <div className="flex flex-col gap-2">
-                  <h3 className="font-medium text-foreground">
-                    Re-authentication Required
-                  </h3>
-                  <p className="text-sm text-muted-foreground max-w-md">
-                    To enable calendar integration, please sign out and sign in
-                    again. This is a one-time step to update your session.
-                  </p>
-                </div>
-                <button
-                  onClick={() => window.collabute.auth.logout()}
-                  className="px-4 py-2 text-sm font-medium rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
-                >
-                  Sign Out
-                </button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      );
-    }
-
-    return (
-      <div className="flex flex-col gap-6">
-        <div className="flex flex-col gap-1">
-          <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-            Integrations
-          </h3>
-          <p className="text-sm text-muted-foreground">
-            Connect third-party services to enhance your experience
-          </p>
-        </div>
-        <Alert variant="destructive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertTitle>Error</AlertTitle>
-          <AlertDescription>
-            {errorMessage ?? "Failed to load integrations. Please try again."}
-            {errorCode && errorCode !== "UNKNOWN" && (
-              <span className="block mt-1 text-xs opacity-70">
-                Error code: {errorCode}
-              </span>
-            )}
-          </AlertDescription>
-        </Alert>
-      </div>
-    );
-  }
-
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
+      {/* Section Header */}
+      <div className="flex items-center justify-between">
         <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-          Integrations
+          Connected Services
         </h3>
-        <p className="text-sm text-muted-foreground">
-          Connect third-party services to enhance your experience
-        </p>
+        <button
+          type="button"
+          onClick={checkStatus}
+          className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+          title="Refresh status"
+        >
+          <RefreshCw className="h-3 w-3" />
+          Refresh
+        </button>
       </div>
 
-      {/* WorkOS Pipes Widget - handles its own UI */}
-      <WorkOsWidgets
-        theme={{
-          appearance: "dark",
-          accentColor: "iris",
-          radius: "medium",
-        }}
-      >
-        <Pipes authToken={getWidgetToken} />
-      </WorkOsWidgets>
+      {/* Error Message */}
+      {errorMessage && (
+        <div className="flex items-center gap-2 px-3 py-2 text-sm text-destructive bg-destructive/10 rounded-lg border border-destructive/20">
+          <X className="h-4 w-4 shrink-0" />
+          {errorMessage}
+        </div>
+      )}
+
+      {/* Google Integration Card */}
+      <Card className="border-border">
+        <CardContent className="p-0">
+          <div className="flex items-center justify-between p-4">
+            <div className="flex items-center gap-4">
+              {/* Logos - overlapping with white circular backgrounds */}
+              <div className="flex items-center">
+                <div className="h-10 w-10 rounded-full bg-white flex items-center justify-center shadow-sm">
+                  <img
+                    src="/google-calendar-logo.png"
+                    alt="Google Calendar"
+                    className="h-6 w-6 object-contain"
+                  />
+                </div>
+                <div className="h-10 w-10 rounded-full bg-white flex items-center justify-center shadow-sm -ml-5">
+                  <img
+                    src="/gmail-logo.webp"
+                    alt="Gmail"
+                    className="h-6 w-6 object-contain"
+                  />
+                </div>
+              </div>
+
+              {/* Info */}
+              <div className="flex flex-col gap-0.5">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium text-foreground">
+                    Google
+                  </span>
+                  {connectionState === "connected" && (
+                    <Badge
+                      variant="secondary"
+                      className="bg-primary/15 text-primary border-0 gap-1"
+                    >
+                      <Check className="h-3 w-3" />
+                      Connected
+                    </Badge>
+                  )}
+                </div>
+                <span className="text-xs text-muted-foreground">
+                  {connectionState === "connected"
+                    ? `Calendar & Gmail (${connectedEmail})`
+                    : "Calendar events and email context"}
+                </span>
+              </div>
+            </div>
+
+            {/* Action */}
+            {connectionState === "connected" ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleDisconnect}
+                disabled={isDisconnecting}
+                className="hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
+              >
+                {isDisconnecting ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                    Disconnecting
+                  </>
+                ) : (
+                  "Disconnect"
+                )}
+              </Button>
+            ) : (
+              <Button
+                variant="default"
+                size="sm"
+                onClick={handleConnect}
+                disabled={isConnecting}
+              >
+                {isConnecting ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                    Connecting
+                  </>
+                ) : (
+                  "Connect"
+                )}
+              </Button>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Info text */}
+      <p className="text-xs text-muted-foreground">
+        Connect your Google account to sync calendar events and access email context for better meeting insights.
+      </p>
     </div>
   );
 }

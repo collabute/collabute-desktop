@@ -1,6 +1,5 @@
 import { memo, type HTMLAttributes, type ReactNode } from "react"
-import ReactMarkdown from "react-markdown"
-import remarkGfm from "remark-gfm"
+import { Streamdown } from "streamdown"
 import { cn } from "../../lib/utils"
 import type { ChatMessage as ChatMessageType } from "./types"
 
@@ -49,77 +48,39 @@ export function MessageContent({
   )
 }
 
-// Markdown response renderer
+// Markdown response renderer using Streamdown for AI streaming
 interface MessageResponseProps {
   children: string
   className?: string
+  isStreaming?: boolean
 }
 
 export const MessageResponse = memo(
-  ({ children, className }: MessageResponseProps) => (
-    <div className={cn("prose prose-invert prose-sm max-w-none", className)}>
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        components={{
-          p: ({ children }) => <p className="mb-2 last:mb-0">{children}</p>,
-          ul: ({ children }) => (
-            <ul className="mb-2 list-disc pl-4 last:mb-0">{children}</ul>
-          ),
-          ol: ({ children }) => (
-            <ol className="mb-2 list-decimal pl-4 last:mb-0">{children}</ol>
-          ),
-          li: ({ children }) => <li className="mb-1">{children}</li>,
-          code: ({ className, children, ...props }) => {
-            const isInline = !className
-            return isInline ? (
-              <code
-                className="rounded bg-neutral-800 px-1.5 py-0.5 text-xs font-mono text-violet-300"
-                {...props}
-              >
-                {children}
-              </code>
-            ) : (
-              <code
-                className={cn(
-                  "block rounded-lg bg-neutral-800 p-3 text-xs font-mono overflow-x-auto",
-                  className
-                )}
-                {...props}
-              >
-                {children}
-              </code>
-            )
-          },
-          pre: ({ children }) => (
-            <pre className="mb-2 overflow-hidden rounded-lg last:mb-0">
-              {children}
-            </pre>
-          ),
-          a: ({ href, children }) => (
-            <a
-              href={href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-violet-400 underline hover:text-violet-300"
-            >
-              {children}
-            </a>
-          ),
-          strong: ({ children }) => (
-            <strong className="font-semibold">{children}</strong>
-          ),
-          blockquote: ({ children }) => (
-            <blockquote className="border-l-2 border-neutral-600 pl-3 italic text-neutral-400">
-              {children}
-            </blockquote>
-          ),
-        }}
-      >
+  ({ children, className, isStreaming }: MessageResponseProps) => (
+    <div
+      className={cn(
+        "prose prose-invert prose-sm max-w-none",
+        "[&_p]:mb-2 [&_p:last-child]:mb-0",
+        "[&_ul]:mb-2 [&_ul]:list-disc [&_ul]:pl-4 [&_ul:last-child]:mb-0",
+        "[&_ol]:mb-2 [&_ol]:list-decimal [&_ol]:pl-4 [&_ol:last-child]:mb-0",
+        "[&_li]:mb-1",
+        "[&_code]:rounded [&_code]:bg-neutral-800 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:text-xs [&_code]:font-mono [&_code]:text-violet-300",
+        "[&_pre]:mb-2 [&_pre]:overflow-hidden [&_pre]:rounded-lg [&_pre:last-child]:mb-0",
+        "[&_pre_code]:block [&_pre_code]:p-3 [&_pre_code]:overflow-x-auto",
+        "[&_a]:text-violet-400 [&_a]:underline hover:[&_a]:text-violet-300",
+        "[&_strong]:font-semibold",
+        "[&_blockquote]:border-l-2 [&_blockquote]:border-neutral-600 [&_blockquote]:pl-3 [&_blockquote]:italic [&_blockquote]:text-neutral-400",
+        className
+      )}
+    >
+      <Streamdown parseIncompleteMarkdown={isStreaming}>
         {children}
-      </ReactMarkdown>
+      </Streamdown>
     </div>
   ),
-  (prevProps, nextProps) => prevProps.children === nextProps.children
+  (prevProps, nextProps) =>
+    prevProps.children === nextProps.children &&
+    prevProps.isStreaming === nextProps.isStreaming
 )
 
 MessageResponse.displayName = "MessageResponse"
@@ -194,7 +155,9 @@ export function ChatMessage({ message, onCopy, onRetry }: ChatMessageProps) {
         ) : (
           <>
             {message.content ? (
-              <MessageResponse>{message.content}</MessageResponse>
+              <MessageResponse isStreaming={isStreaming}>
+                {message.content}
+              </MessageResponse>
             ) : isStreaming ? (
               <StreamingIndicator />
             ) : null}

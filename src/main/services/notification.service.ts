@@ -5,6 +5,10 @@ import type {
   CalendarEventReminder,
   NotificationSettings,
 } from "../../shared/types";
+import {
+  NOTIFICATION_TITLES,
+  NOTIFICATION_BODY,
+} from "../constants/notifications";
 
 const DEFAULT_SETTINGS: NotificationSettings = {
   enabled: true,
@@ -113,6 +117,35 @@ export class NotificationService extends EventEmitter {
 
     notification.on("click", () => {
       this.emit("notification-clicked", { type: "generic" });
+    });
+
+    notification.show();
+  }
+
+  /**
+   * Shows notification when transcript is ready
+   */
+  showTranscriptReady(meetingId: string, title: string): void {
+    const notification = new Notification({
+      title: NOTIFICATION_TITLES.TRANSCRIPT_READY,
+      body: title || NOTIFICATION_BODY.UNTITLED_MEETING,
+      silent: false,
+    });
+
+    notification.on("click", () => {
+      this.emit("notification-clicked", {
+        type: "transcript-ready",
+        meetingId,
+      });
+
+      // Show and focus main window
+      if (this.mainWindow) {
+        if (this.mainWindow.isMinimized()) {
+          this.mainWindow.restore();
+        }
+        this.mainWindow.show();
+        this.mainWindow.focus();
+      }
     });
 
     notification.show();

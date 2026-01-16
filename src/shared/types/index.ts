@@ -311,6 +311,7 @@ export const IPC_CHANNELS = {
   MEETINGS_LIST: "meetings:list",
   MEETINGS_GET_DETAIL: "meetings:get-detail",
   MEETINGS_GET_TRANSCRIPT: "meetings:get-transcript",
+  MEETINGS_REGENERATE_SUMMARY: "meetings:regenerate-summary",
 
   // Recording (audio capture control)
   RECORDING_START: "recording:start",
@@ -405,6 +406,12 @@ export const IPC_CHANNELS = {
   FOLDERS_REMOVE_ITEM: "folders:remove-item",
   FOLDERS_GET_ITEM_FOLDERS: "folders:get-item-folders",
   FOLDERS_GET_ITEMS: "folders:get-items",
+
+  // Google Calendar OAuth
+  GOOGLE_CALENDAR_CONNECT: "google-calendar:connect",
+  GOOGLE_CALENDAR_CALLBACK: "google-calendar:callback",
+  GOOGLE_CALENDAR_DISCONNECT: "google-calendar:disconnect",
+  GOOGLE_CALENDAR_STATUS: "google-calendar:status",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
@@ -423,9 +430,24 @@ export const WS_EVENTS = {
     MEETING_JOINED: "meeting:joined",
     TRANSCRIPT_REALTIME: "transcript:realtime",
     CALENDAR_EVENT_REMINDER: "calendar:event-reminder",
+    MEETING_STATUS_CHANGED: "meeting:status-changed",
     ERROR: "error",
   },
 } as const;
+
+export interface MeetingStatusChangedEvent {
+  meetingId: string;
+  title: string;
+  previousStatus: MeetingStatus;
+  newStatus: MeetingStatus;
+}
+
+export interface NotificationClickData {
+  type: "meeting-reminder" | "transcript-ready";
+  meetingId?: string;
+  meetingUrl?: string;
+  eventId?: string;
+}
 
 export interface ApiConfig {
   baseUrl: string;
@@ -568,4 +590,22 @@ export interface GetFolderItemsResponse {
   items: FolderContentItem[];
   total: number;
   folder: Folder;
+}
+
+// Google Calendar OAuth Types
+export interface GoogleCalendarStatus {
+  connected: boolean;
+  email?: string;
+}
+
+export interface GoogleCalendarConnectResult {
+  success: boolean;
+  email?: string;
+  error?: string;
+}
+
+export interface GoogleCalendarCallbackResult {
+  success: boolean;
+  email?: string;
+  error?: string;
 }

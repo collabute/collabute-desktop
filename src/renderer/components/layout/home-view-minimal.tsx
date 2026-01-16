@@ -12,8 +12,7 @@ import {
   FolderPlus,
   Play,
 } from "lucide-react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import { Streamdown } from "streamdown";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "../../lib/utils";
 import type {
@@ -732,32 +731,20 @@ function ChatBubble({
         {(message.content || message.isStreaming) && (
           <div className="bg-neutral-900 rounded-2xl px-4 py-3 text-neutral-200">
             {message.content ? (
-              <div className="prose prose-sm prose-invert max-w-none">
-                <ReactMarkdown
-                  remarkPlugins={[remarkGfm]}
-                  components={{
-                    p: ({ children }) => (
-                      <p className="text-sm text-neutral-200 mb-2 last:mb-0">{children}</p>
-                    ),
-                    ul: ({ children }) => (
-                      <ul className="list-disc list-inside text-sm space-y-1 mb-2">{children}</ul>
-                    ),
-                    ol: ({ children }) => (
-                      <ol className="list-decimal list-inside text-sm space-y-1 mb-2">{children}</ol>
-                    ),
-                    li: ({ children }) => <li className="text-neutral-200">{children}</li>,
-                    strong: ({ children }) => (
-                      <strong className="font-semibold text-white">{children}</strong>
-                    ),
-                    code: ({ children }) => (
-                      <code className="bg-neutral-800 px-1.5 py-0.5 rounded text-xs text-blue-300">
-                        {children}
-                      </code>
-                    ),
-                  }}
-                >
+              <div
+                className={cn(
+                  "prose prose-sm prose-invert max-w-none text-neutral-200",
+                  "[&_p]:text-sm [&_p]:mb-2 [&_p:last-child]:mb-0",
+                  "[&_ul]:list-disc [&_ul]:list-inside [&_ul]:text-sm [&_ul]:space-y-1 [&_ul]:mb-2",
+                  "[&_ol]:list-decimal [&_ol]:list-inside [&_ol]:text-sm [&_ol]:space-y-1 [&_ol]:mb-2",
+                  "[&_li]:text-neutral-200",
+                  "[&_strong]:font-semibold [&_strong]:text-white",
+                  "[&_code]:bg-neutral-800 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:text-xs [&_code]:text-blue-300"
+                )}
+              >
+                <Streamdown parseIncompleteMarkdown={message.isStreaming}>
                   {message.content}
-                </ReactMarkdown>
+                </Streamdown>
               </div>
             ) : (
               <StreamingDots />

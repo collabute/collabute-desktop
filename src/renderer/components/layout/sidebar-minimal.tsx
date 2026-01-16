@@ -15,7 +15,7 @@ import { useFolders } from "../../hooks/use-folder-queries";
 import { ProfileDropdown } from "./profile-dropdown";
 import type { AuthUser, Folder } from "../../../shared/types";
 
-type ActiveView = "home" | "inbox" | "meetings";
+type ActiveView = "home" | "inbox" | "meetings" | "settings";
 
 interface SidebarMinimalProps {
   user: AuthUser | null;

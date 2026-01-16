@@ -84,6 +84,11 @@
 }
 
 @layer utilities {
+  /* WorkOS Pipes widget dropdown fix - ensure it appears above the settings panel */
+  [data-radix-popper-content-wrapper] {
+    z-index: 9999 !important;
+  }
+
   .animate-fade-in {
     animation: fadeIn 0.2s ease-out;
   }

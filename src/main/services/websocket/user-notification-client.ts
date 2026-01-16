@@ -1,6 +1,9 @@
 import { io, Socket } from "socket.io-client";
 import { EventEmitter } from "node:events";
-import type { CalendarEventReminder } from "../../../shared/types";
+import type {
+  CalendarEventReminder,
+  MeetingStatusChangedEvent,
+} from "../../../shared/types";
 import { WS_EVENTS } from "../../../shared/types";
 
 type UserNotificationEvents = {
@@ -10,6 +13,7 @@ type UserNotificationEvents = {
   reconnected: [];
   error: [Error];
   calendarReminder: [CalendarEventReminder];
+  meetingStatusChanged: [MeetingStatusChangedEvent];
 };
 
 interface UserNotificationConfig {
@@ -123,6 +127,20 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
           reminderType: reminder.reminderType,
         });
         this.emit("calendarReminder", reminder);
+      },
+    );
+
+    // Handle meeting status changes (e.g., PROCESSING -> COMPLETED)
+    this.socket.on(
+      WS_EVENTS.SERVER.MEETING_STATUS_CHANGED,
+      (event: MeetingStatusChangedEvent) => {
+        console.log("[UserNotificationClient] Meeting status changed:", {
+          meetingId: event.meetingId,
+          title: event.title,
+          previousStatus: event.previousStatus,
+          newStatus: event.newStatus,
+        });
+        this.emit("meetingStatusChanged", event);
       },
     );
 

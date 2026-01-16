@@ -6,7 +6,7 @@ import type {
   Folder,
 } from "../shared/types";
 import type { RecentMeetingData } from "./components/chat/recent-meeting-card";
-import { SettingsPanel } from "./components/settings";
+import { SettingsView } from "./components/settings";
 import {
   Sidebar,
   SidebarMinimal,
@@ -26,7 +26,7 @@ import { useChat } from "./hooks/use-chat";
 // Feature flag for new minimal UI
 const USE_MINIMAL_UI = true;
 
-type ActiveView = "home" | "inbox" | "meetings";
+type ActiveView = "home" | "inbox" | "meetings" | "settings";
 
 export function App() {
   const [permissions, setPermissions] = useState<PermissionState | null>(null);
@@ -35,7 +35,6 @@ export function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [activeView, setActiveView] = useState<ActiveView>("home");
   const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(null);
   const [isCreateFolderOpen, setIsCreateFolderOpen] = useState(false);
@@ -85,12 +84,13 @@ export function App() {
       // When recording stops (transitions from 'recording' or 'stopping' to 'idle'), fetch meeting details
       if ((previousStatus === 'recording' || previousStatus === 'stopping') && state.status === 'idle' && lastRecordingMeetingId) {
         const meetingIdToFetch = lastRecordingMeetingId;
-        lastRecordingMeetingId = null; // Clear it
-        
+        lastRecordingMeetingId = null;
+
+        // Fetch details in background for RecentMeetingCard
         try {
           console.log('[App] Recording stopped, fetching meeting details:', meetingIdToFetch);
           const meetingDetail = await window.collabute.meetings.getDetail(meetingIdToFetch);
-          
+
           const recentMeeting: RecentMeetingData = {
             id: meetingDetail.id,
             title: meetingDetail.title,
@@ -100,12 +100,35 @@ export function App() {
             participantCount: meetingDetail.participantCount,
             hasTranscription: meetingDetail.hasTranscription,
           };
-          
+
           setLastCompletedMeeting(recentMeeting);
           console.log('[App] Set last completed meeting:', recentMeeting);
         } catch (error) {
           console.error('[App] Failed to fetch meeting details:', error);
         }
+      }
+    });
+
+    // Listen for transcript completion to update UI
+    const unsubTranscriptComplete = window.collabute.transcription.onComplete(
+      (completedMeetingId) => {
+        console.log('[App] Transcript complete for meeting:', completedMeetingId);
+
+        // Update recent meeting card if it matches
+        setLastCompletedMeeting((prev) => {
+          if (prev?.id === completedMeetingId) {
+            return { ...prev, status: 'COMPLETED', hasTranscription: true };
+          }
+          return prev;
+        });
+      }
+    );
+
+    // Listen for notification clicks to navigate
+    const unsubNotificationClick = window.collabute.notifications.onClicked((data) => {
+      if (data.type === 'transcript-ready' && data.meetingId) {
+        setSelectedMeetingId(data.meetingId);
+        setActiveView('meetings');
       }
     });
 
@@ -126,6 +149,8 @@ export function App() {
 
     return () => {
       unsubRecording();
+      unsubTranscriptComplete();
+      unsubNotificationClick();
       unsubLogin();
       unsubLogout();
       unsubAuthError();
@@ -253,7 +278,7 @@ export function App() {
         user={user}
         activeView={activeView}
         onViewChange={handleViewChange}
-        onSettingsClick={() => setIsSettingsOpen(true)}
+        onSettingsClick={() => setActiveView("settings")}
         onNewChat={handleNewChat}
         onCreateFolder={() => setIsCreateFolderOpen(true)}
         onSelectFolder={handleSelectFolder}
@@ -261,7 +286,9 @@ export function App() {
       />
 
       <main className="flex-1 flex flex-col overflow-hidden relative">
-        {selectedFolder ? (
+        {activeView === "settings" ? (
+          <SettingsView user={user} onBack={() => setActiveView("home")} />
+        ) : selectedFolder ? (
           selectedMeetingId ? (
             <MeetingDetailComponent
               meetingId={selectedMeetingId}
@@ -304,12 +331,6 @@ export function App() {
           </>
         )}
       </main>
-
-      <SettingsPanel
-        user={user}
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-      />
 
       <CreateFolderModal
         isOpen={isCreateFolderOpen}

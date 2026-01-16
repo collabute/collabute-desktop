@@ -1,4 +1,4 @@
-import { ipcMain, app } from "electron";
+import { ipcMain, app, shell, BrowserWindow } from "electron";
 import { IPC_CHANNELS } from "../../shared/types";
 import type {
   PermissionType,
@@ -19,6 +19,8 @@ import type {
   FolderItem,
   FolderItemType,
   GetFolderItemsResponse,
+  GoogleCalendarStatus,
+  GoogleCalendarConnectResult,
 } from "../../shared/types";
 import type { PermissionsService } from "../services/permissions";
 import type { StorageService } from "../services/storage";
@@ -27,6 +29,7 @@ import type { AuthService } from "../services/auth";
 import type { NotificationService } from "../services/notification.service";
 import { QAClient } from "../services/api/qa-client";
 import { ChatClient } from "../services/api/chat-client";
+import { OAuthCallbackServer } from "../services/oauth-callback-server";
 
 export function registerIpcHandlers(
   permissionsService: PermissionsService,
@@ -236,6 +239,47 @@ export function registerIpcHandlers(
       } catch (error) {
         console.error("[Meetings] Error fetching transcript:", error);
         return null;
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.MEETINGS_REGENERATE_SUMMARY,
+    async (
+      _,
+      meetingId: string,
+    ): Promise<{ success: boolean; summary: string } | null> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return null;
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/meetings/${meetingId}/regenerate-summary`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          console.error(
+            "[Meetings] Error regenerating summary:",
+            response.status,
+          );
+          return { success: false, summary: "" };
+        }
+
+        return (await response.json()) as { success: boolean; summary: string };
+      } catch (error) {
+        console.error("[Meetings] Error regenerating summary:", error);
+        return { success: false, summary: "" };
       }
     },
   );
@@ -811,6 +855,174 @@ export function registerIpcHandlers(
       } catch (error) {
         console.error("[Folders] Error fetching folder items:", error);
         return null;
+      }
+    },
+  );
+
+  // Google Calendar OAuth handlers
+  ipcMain.handle(
+    IPC_CHANNELS.GOOGLE_CALENDAR_CONNECT,
+    async (): Promise<GoogleCalendarConnectResult> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      const oauthServer = new OAuthCallbackServer();
+
+      try {
+        // Start local callback server
+        const redirectUri = await oauthServer.start();
+        console.log("[GoogleCalendar] Started callback server:", redirectUri);
+
+        // Get OAuth URL from gateway with our local redirect
+        const authUrlResponse = await fetch(
+          `${serverUrl}/api/google-oauth/auth-url`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            body: JSON.stringify({ redirectUri }),
+          },
+        );
+
+        if (!authUrlResponse.ok) {
+          oauthServer.stop();
+          return { success: false, error: `Error: ${authUrlResponse.status}` };
+        }
+
+        const authUrlData = (await authUrlResponse.json()) as { url: string };
+
+        // Open OAuth URL in system browser
+        await shell.openExternal(authUrlData.url);
+
+        // Wait for callback (with 5 minute timeout)
+        const callbackResult = await oauthServer.waitForCallback(5 * 60 * 1000);
+        console.log("[GoogleCalendar] Received callback with code");
+
+        // Exchange code for tokens via gateway
+        const callbackResponse = await fetch(
+          `${serverUrl}/api/google-oauth/callback`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            body: JSON.stringify({
+              code: callbackResult.code,
+              redirectUri,
+            }),
+          },
+        );
+
+        if (!callbackResponse.ok) {
+          const errorText = await callbackResponse.text();
+          console.error("[GoogleCalendar] Callback error:", errorText);
+          return { success: false, error: `Failed to exchange code` };
+        }
+
+        const result = (await callbackResponse.json()) as {
+          success: boolean;
+          email?: string;
+          error?: string;
+        };
+
+        if (result.success) {
+          // Notify renderer of successful connection
+          const mainWindow = BrowserWindow.getAllWindows()[0];
+          if (mainWindow) {
+            mainWindow.webContents.send(IPC_CHANNELS.GOOGLE_CALENDAR_CALLBACK, {
+              success: true,
+              email: result.email,
+            });
+          }
+
+          return { success: true, email: result.email };
+        }
+
+        return { success: false, error: result.error ?? "Unknown error" };
+      } catch (error) {
+        oauthServer.stop();
+        const message =
+          error instanceof Error ? error.message : "Unknown error";
+        console.error("[GoogleCalendar] Error during OAuth:", message);
+
+        // Notify renderer of failure
+        const mainWindow = BrowserWindow.getAllWindows()[0];
+        if (mainWindow) {
+          mainWindow.webContents.send(IPC_CHANNELS.GOOGLE_CALENDAR_CALLBACK, {
+            success: false,
+            error: message,
+          });
+        }
+
+        return { success: false, error: message };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.GOOGLE_CALENDAR_STATUS,
+    async (): Promise<GoogleCalendarStatus> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { connected: false };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/google-oauth/status`, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) {
+          return { connected: false };
+        }
+
+        return (await response.json()) as GoogleCalendarStatus;
+      } catch (error) {
+        console.error("[GoogleCalendar] Error getting status:", error);
+        return { connected: false };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.GOOGLE_CALENDAR_DISCONNECT,
+    async (): Promise<{ success: boolean }> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/google-oauth/disconnect`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        return { success: response.ok };
+      } catch (error) {
+        console.error("[GoogleCalendar] Error disconnecting:", error);
+        return { success: false };
       }
     },
   );
