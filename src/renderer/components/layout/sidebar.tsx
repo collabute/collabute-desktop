@@ -1,28 +1,31 @@
 import { useState } from "react";
 import {
   Home,
-  Inbox,
   Plus,
   Settings,
   MessageSquare,
   Video,
   Folder as FolderIcon,
   ChevronRight,
+  ListTodo,
 } from "lucide-react";
-import { Badge } from "../ui/badge";
 import { Avatar, AvatarFallback } from "../ui/avatar";
 import { cn } from "../../lib/utils";
 import { useFolders } from "../../hooks/use-folder-queries";
+import { usePendingSuggestionCount } from "../../hooks/use-suggestion-queries";
 import type { AuthUser, Folder } from "../../../shared/types";
+
+type ActiveView = "home" | "meetings" | "tasks" | "settings";
 
 interface SidebarProps {
   user: AuthUser | null;
-  activeView: "home" | "inbox" | "meetings";
-  onViewChange: (view: "home" | "inbox" | "meetings") => void;
+  activeView: ActiveView;
+  onViewChange: (view: ActiveView) => void;
   onSettingsClick: () => void;
   onNewChat: () => void;
   onCreateFolder?: () => void;
   onSelectFolder?: (folder: Folder) => void;
+  selectedFolderId?: string | null;
   inboxCount?: number;
   aiCredits?: number;
 }
@@ -34,13 +37,13 @@ export function Sidebar({
   onSettingsClick,
   onCreateFolder,
   onSelectFolder,
-  inboxCount = 3,
   aiCredits = 247,
 }: SidebarProps) {
   const [foldersExpanded, setFoldersExpanded] = useState(true);
 
   // TanStack Query - no props needed
   const { data: folders = [], isLoading: foldersLoading } = useFolders();
+  const { data: pendingCount = 0 } = usePendingSuggestionCount();
 
   const getTotalCount = (folder: Folder): number => {
     return folder.counts.meetings + folder.counts.tasks + folder.counts.events;
@@ -82,26 +85,6 @@ export function Sidebar({
           )}
         </button>
         <button
-          onClick={() => onViewChange("inbox")}
-          className={cn(
-            "w-full flex items-center gap-3 px-3 py-2 rounded-lg font-medium text-sm transition-colors",
-            activeView === "inbox"
-              ? "bg-primary/15 text-primary"
-              : "text-muted-foreground hover:bg-sidebar-accent",
-          )}
-        >
-          <Inbox className="w-4 h-4" />
-          Inbox
-          {inboxCount > 0 && (
-            <Badge
-              variant="secondary"
-              className="ml-auto bg-primary/20 text-primary hover:bg-primary/30 border-0 text-xs"
-            >
-              {inboxCount}
-            </Badge>
-          )}
-        </button>
-        <button
           onClick={() => onViewChange("meetings")}
           className={cn(
             "w-full flex items-center gap-3 px-3 py-2 rounded-lg font-medium text-sm transition-colors",
@@ -113,6 +96,26 @@ export function Sidebar({
           <Video className="w-4 h-4" />
           Meetings
           {activeView === "meetings" && (
+            <div className="ml-auto w-1.5 h-1.5 rounded-full bg-primary" />
+          )}
+        </button>
+        <button
+          onClick={() => onViewChange("tasks")}
+          className={cn(
+            "w-full flex items-center gap-3 px-3 py-2 rounded-lg font-medium text-sm transition-colors",
+            activeView === "tasks"
+              ? "bg-primary/15 text-primary"
+              : "text-muted-foreground hover:bg-sidebar-accent",
+          )}
+        >
+          <ListTodo className="w-4 h-4" />
+          Tasks
+          {pendingCount > 0 && (
+            <span className="ml-auto px-1.5 py-0.5 text-[10px] rounded-full bg-primary text-primary-foreground font-medium">
+              {pendingCount}
+            </span>
+          )}
+          {activeView === "tasks" && pendingCount === 0 && (
             <div className="ml-auto w-1.5 h-1.5 rounded-full bg-primary" />
           )}
         </button>

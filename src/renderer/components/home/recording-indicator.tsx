@@ -331,7 +331,7 @@ function TranscriptEntry({ segment }: { segment: DisplaySegment }) {
         <span
           className={cn(
             "text-xs font-medium",
-            isYou ? "text-primary" : "text-blue-400"
+            isYou ? "text-primary" : "text-amber-400"
           )}
         >
           {segment.speaker}

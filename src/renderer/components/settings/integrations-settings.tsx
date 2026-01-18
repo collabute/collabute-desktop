@@ -3,16 +3,34 @@ import { Loader2, Check, X, RefreshCw } from "lucide-react";
 import { Card, CardContent } from "../ui/card";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
+import {
+  useLinearStatus,
+  useConnectLinear,
+  useDisconnectLinear,
+  useLinearTeams,
+  useSetLinearDefaultTeam,
+} from "../../hooks/use-external-task-queries";
 
 type ConnectionState = "loading" | "connected" | "disconnected" | "error";
 
 export function IntegrationsSettings() {
+  // Google Calendar state
   const [connectionState, setConnectionState] =
     useState<ConnectionState>("loading");
   const [connectedEmail, setConnectedEmail] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isDisconnecting, setIsDisconnecting] = useState(false);
+
+  // Linear integration
+  const { data: linearStatus, isLoading: linearLoading, refetch: refetchLinear } = useLinearStatus();
+  const connectLinear = useConnectLinear();
+  const disconnectLinear = useDisconnectLinear();
+  const { data: linearTeams, isLoading: teamsLoading } = useLinearTeams();
+  const setDefaultTeam = useSetLinearDefaultTeam();
+
+  // Show team selector when connected but no team selected
+  const showTeamSelector = linearStatus?.connected && !linearStatus?.teamId;
 
   const checkStatus = useCallback(async () => {
     try {
@@ -119,7 +137,10 @@ export function IntegrationsSettings() {
         </h3>
         <button
           type="button"
-          onClick={checkStatus}
+          onClick={() => {
+            checkStatus();
+            refetchLinear();
+          }}
           className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
           title="Refresh status"
         >
@@ -222,9 +243,127 @@ export function IntegrationsSettings() {
         </CardContent>
       </Card>
 
+      {/* Linear Integration Card */}
+      <Card className="border-border">
+        <CardContent className="p-0">
+          <div className="flex items-center justify-between p-4">
+            <div className="flex items-center gap-4">
+              {/* Linear Logo */}
+              <div className="h-10 w-10 rounded-full bg-white flex items-center justify-center shadow-sm">
+                <img
+                  src="/linear-icon.png"
+                  alt="Linear"
+                  className="h-6 w-6 object-contain"
+                />
+              </div>
+
+              {/* Info */}
+              <div className="flex flex-col gap-0.5">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium text-foreground">
+                    Linear
+                  </span>
+                  {linearStatus?.connected && (
+                    <Badge
+                      variant="secondary"
+                      className="bg-primary/15 text-primary border-0 gap-1"
+                    >
+                      <Check className="h-3 w-3" />
+                      Connected
+                    </Badge>
+                  )}
+                </div>
+                <span className="text-xs text-muted-foreground">
+                  {linearStatus?.connected && linearStatus.teamName
+                    ? `Team: ${linearStatus.teamName}`
+                    : linearStatus?.connected
+                      ? "Select a team to sync tasks"
+                      : "Sync tasks and create issues from meetings"}
+                </span>
+              </div>
+            </div>
+
+            {/* Action */}
+            {linearLoading ? (
+              <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+            ) : linearStatus?.connected ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => disconnectLinear.mutate()}
+                disabled={disconnectLinear.isPending}
+                className="hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
+              >
+                {disconnectLinear.isPending ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                    Disconnecting
+                  </>
+                ) : (
+                  "Disconnect"
+                )}
+              </Button>
+            ) : (
+              <Button
+                variant="default"
+                size="sm"
+                onClick={() => connectLinear.mutate()}
+                disabled={connectLinear.isPending}
+              >
+                {connectLinear.isPending ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                    Connecting
+                  </>
+                ) : (
+                  "Connect"
+                )}
+              </Button>
+            )}
+          </div>
+
+          {/* Team selector - shown when connected but no team selected */}
+          {showTeamSelector && (
+            <div className="border-t border-border px-4 py-3">
+              <label className="text-xs font-medium text-muted-foreground mb-2 block">
+                Select a team to sync
+              </label>
+              {teamsLoading ? (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading teams...
+                </div>
+              ) : linearTeams && linearTeams.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {linearTeams.map((team) => (
+                    <Button
+                      key={team.id}
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setDefaultTeam.mutate(team.id)}
+                      disabled={setDefaultTeam.isPending}
+                      className="text-xs"
+                    >
+                      {setDefaultTeam.isPending ? (
+                        <Loader2 className="h-3 w-3 animate-spin mr-1" />
+                      ) : null}
+                      {team.name} ({team.key})
+                    </Button>
+                  ))}
+                </div>
+              ) : (
+                <span className="text-xs text-muted-foreground">
+                  No teams found
+                </span>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Info text */}
       <p className="text-xs text-muted-foreground">
-        Connect your Google account to sync calendar events and access email context for better meeting insights.
+        Connect your accounts to sync calendar events, email context, and task management for better meeting insights.
       </p>
     </div>
   );

@@ -231,7 +231,7 @@ function FolderItemCard({
 function StatusBadge({ status }: { status: string }) {
   const colors: Record<string, string> = {
     PENDING: "bg-yellow-500/20 text-yellow-700 dark:text-yellow-400",
-    IN_PROGRESS: "bg-blue-500/20 text-blue-700 dark:text-blue-400",
+    IN_PROGRESS: "bg-amber-500/20 text-amber-700 dark:text-amber-400",
     COMPLETED: "bg-green-500/20 text-green-700 dark:text-green-400",
     CANCELLED: "bg-gray-500/20 text-gray-700 dark:text-gray-400",
     SCHEDULED: "bg-purple-500/20 text-purple-700 dark:text-purple-400",

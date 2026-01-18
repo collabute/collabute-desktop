@@ -8,8 +8,8 @@ interface CalendarEventsCardProps {
 
 export function CalendarEventsCard({ events }: CalendarEventsCardProps) {
   const handleJoinMeeting = (url: string) => {
-    // Open meeting URL in external browser
-    window.open(url, '_blank');
+    // Open meeting URL in OS default browser
+    window.collabute.shell.openExternal(url);
   };
 
   const formatEventTime = (startTime: string, endTime: string): string => {
@@ -97,7 +97,7 @@ export function CalendarEventsCard({ events }: CalendarEventsCardProps) {
               <button
                 type="button"
                 onClick={() => handleJoinMeeting(event.meetingUrl!)}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 rounded-lg text-xs font-medium text-white transition-colors shrink-0"
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-600 hover:bg-amber-500 rounded-lg text-xs font-medium text-white transition-colors shrink-0"
               >
                 <ExternalLink className="w-3 h-3" />
                 Join

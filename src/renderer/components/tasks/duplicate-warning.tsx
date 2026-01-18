@@ -1,0 +1,90 @@
+import { Warning, ArrowSquareOut, ArrowsClockwise } from "@phosphor-icons/react";
+import { cn } from "../../lib/utils";
+import { Button } from "../ui/button";
+import type { DuplicateIndicator } from "../../../shared/types";
+
+interface DuplicateWarningProps {
+  indicator: DuplicateIndicator;
+  onUpdateExisting: () => void;
+  onCreateAnyway: () => void;
+  isTransforming?: boolean;
+}
+
+export function DuplicateWarning({
+  indicator,
+  onUpdateExisting,
+  onCreateAnyway,
+  isTransforming,
+}: DuplicateWarningProps) {
+  if (!indicator.likelyDuplicate) return null;
+
+  const matchPercentage = Math.round(indicator.similarityScore * 100);
+
+  return (
+    <div
+      className={cn(
+        "mx-4 mb-3 p-3 rounded-lg",
+        "bg-amber-500/10 border border-amber-500/30"
+      )}
+    >
+      <div className="flex items-start gap-2">
+        <Warning
+          size={16}
+          weight="fill"
+          className="text-amber-500 shrink-0 mt-0.5"
+        />
+        <div className="flex-1 min-w-0">
+          <p className="text-xs font-medium text-amber-400">
+            Possible duplicate of{" "}
+            <span className="font-semibold">{indicator.matchingIssueKey}</span>
+            <span className="text-amber-500/70 ml-1">
+              ({matchPercentage}% match)
+            </span>
+          </p>
+          {indicator.matchingIssueTitle && (
+            <p className="text-[11px] text-amber-500/60 mt-0.5 truncate">
+              "{indicator.matchingIssueTitle}"
+            </p>
+          )}
+
+          <div className="flex items-center gap-2 mt-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={(e) => {
+                e.stopPropagation();
+                onUpdateExisting();
+              }}
+              disabled={isTransforming}
+              className={cn(
+                "h-7 text-[11px] gap-1.5",
+                "border-amber-500/30 hover:border-amber-500/50",
+                "text-amber-400 hover:text-amber-300",
+                "bg-transparent hover:bg-amber-500/10"
+              )}
+            >
+              {isTransforming ? (
+                <ArrowsClockwise size={12} className="animate-spin" />
+              ) : (
+                <ArrowSquareOut size={12} />
+              )}
+              Update existing
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={(e) => {
+                e.stopPropagation();
+                onCreateAnyway();
+              }}
+              disabled={isTransforming}
+              className="h-7 text-[11px] text-neutral-500 hover:text-neutral-400"
+            >
+              Create anyway
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

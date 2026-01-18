@@ -1,159 +1,161 @@
-import { useEffect, useState, useCallback, useRef } from "react";
-import { Loader2, Calendar, ChevronDown, Clock, Users, FolderIcon } from "lucide-react";
+import { useEffect, useState, useRef, useMemo } from "react";
+import { Loader2, Calendar, Clock, FolderIcon } from "lucide-react";
 import { cn } from "../../lib/utils";
+import { DateBadge } from "../ui/date-badge";
 import { FolderPicker } from "../folders";
 import {
   useFolders,
   useItemFolderIds,
   useToggleItemFolder,
-} from "../../hooks/use-folder-queries";
-import type {
-  MeetingListItem,
-  MeetingListResponse,
-  MeetingStatus,
-} from "../../../shared/types";
+  useMeetings,
+  usePrefetchMeeting,
+} from "../../hooks";
+import type { MeetingListItem, MeetingStatus } from "../../../shared/types";
 
 interface MeetingsViewMinimalProps {
   onSelectMeeting: (meetingId: string) => void;
+  searchQuery?: string;
 }
 
-type StatusFilter = "all" | MeetingStatus;
+const ITEMS_PER_LOAD = 5;
 
-const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "COMPLETED", label: "Completed" },
-  { value: "PROCESSING", label: "Processing" },
-  { value: "IN_PROGRESS", label: "In Progress" },
-];
+// Status categories
+const RECENT_STATUSES: MeetingStatus[] = ["COMPLETED", "PROCESSING", "FAILED"];
+const UPCOMING_STATUSES: MeetingStatus[] = ["SCHEDULED", "IN_PROGRESS"];
 
 export function MeetingsViewMinimal({
   onSelectMeeting,
+  searchQuery = "",
 }: MeetingsViewMinimalProps) {
-  const [meetings, setMeetings] = useState<MeetingListItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [showFilterMenu, setShowFilterMenu] = useState(false);
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [total, setTotal] = useState(0);
+  const [recentLimit, setRecentLimit] = useState(ITEMS_PER_LOAD);
+  const [upcomingLimit, setUpcomingLimit] = useState(ITEMS_PER_LOAD);
 
-  const fetchMeetings = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const query = {
-        page,
-        limit: 20,
-        ...(statusFilter !== "all" && { status: statusFilter }),
-      };
-      const response: MeetingListResponse =
-        await window.collabute.meetings.list(query);
-      setMeetings(response.meetings);
-      setTotalPages(response.totalPages);
-      setTotal(response.total);
-    } catch (error) {
-      console.error("[MeetingsView] Error fetching meetings:", error);
-    } finally {
-      setIsLoading(false);
+  // Use cached meeting data with stale-while-revalidate
+  const { data, isLoading } = useMeetings();
+  const allMeetings = data?.meetings ?? [];
+
+  // Reset limits when search changes
+  useEffect(() => {
+    setRecentLimit(ITEMS_PER_LOAD);
+    setUpcomingLimit(ITEMS_PER_LOAD);
+  }, [searchQuery]);
+
+  // Filter and categorize meetings
+  const { recentMeetings, upcomingMeetings, totalRecent, totalUpcoming } = useMemo(() => {
+    let filtered = allMeetings;
+
+    // Apply search filter
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase();
+      filtered = filtered.filter(
+        (m) =>
+          m.title?.toLowerCase().includes(query) ||
+          m.id.toLowerCase().includes(query)
+      );
     }
-  }, [page, statusFilter]);
 
-  useEffect(() => {
-    fetchMeetings();
-  }, [fetchMeetings]);
+    // Split into recent and upcoming
+    const recent = filtered
+      .filter((m) => RECENT_STATUSES.includes(m.status))
+      .sort((a, b) => {
+        const dateA = new Date(a.actualEnd || a.actualStart || a.createdAt).getTime();
+        const dateB = new Date(b.actualEnd || b.actualStart || b.createdAt).getTime();
+        return dateB - dateA; // Most recent first
+      });
 
-  useEffect(() => {
-    setPage(1);
-  }, [statusFilter]);
+    const upcoming = filtered
+      .filter((m) => UPCOMING_STATUSES.includes(m.status))
+      .sort((a, b) => {
+        const dateA = new Date(a.scheduledStart || a.createdAt).getTime();
+        const dateB = new Date(b.scheduledStart || b.createdAt).getTime();
+        return dateA - dateB; // Soonest first
+      });
 
-  const selectedFilterLabel =
-    STATUS_OPTIONS.find((o) => o.value === statusFilter)?.label ?? "All";
+    return {
+      recentMeetings: recent.slice(0, recentLimit),
+      upcomingMeetings: upcoming.slice(0, upcomingLimit),
+      totalRecent: recent.length,
+      totalUpcoming: upcoming.length,
+    };
+  }, [allMeetings, searchQuery, recentLimit, upcomingLimit]);
+
+  const hasMoreRecent = recentLimit < totalRecent;
+  const hasMoreUpcoming = upcomingLimit < totalUpcoming;
+  const totalCount = totalRecent + totalUpcoming;
+
+  const handleLoadMoreRecent = () => {
+    setRecentLimit((prev) => prev + ITEMS_PER_LOAD);
+  };
+
+  const handleLoadMoreUpcoming = () => {
+    setUpcomingLimit((prev) => prev + ITEMS_PER_LOAD);
+  };
 
   return (
-    <div className="flex flex-col h-full bg-neutral-950">
-      {/* Drag region */}
-      <div className="h-8 drag-region shrink-0" />
-
-      {/* Header */}
-      <div className="flex items-center justify-between px-6 py-4">
-        <div className="flex items-center gap-3">
-          <h1 className="text-xl font-semibold text-white">Meetings</h1>
-          {!isLoading && (
-            <span className="text-sm text-neutral-500">
-              {total} {total === 1 ? "meeting" : "meetings"}
-            </span>
-          )}
-        </div>
-
-        {/* Filter pills */}
-        <div className="flex items-center gap-2">
-          {STATUS_OPTIONS.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              onClick={() => setStatusFilter(option.value)}
-              className={cn(
-                "px-3 py-1.5 rounded-full text-sm transition-colors",
-                statusFilter === option.value
-                  ? "bg-blue-600 text-white"
-                  : "bg-neutral-900 text-neutral-400 hover:text-white"
-              )}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
+    <div className="flex flex-col h-full bg-background">
       {/* Content */}
-      <div className="flex-1 overflow-y-auto px-6 pb-6">
+      <div className="flex-1 overflow-y-auto px-6 py-6">
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-16">
             <Loader2 className="w-8 h-8 animate-spin text-neutral-500" />
             <p className="mt-3 text-sm text-neutral-500">Loading meetings...</p>
           </div>
-        ) : meetings.length === 0 ? (
-          <EmptyState statusFilter={statusFilter} />
+        ) : totalCount === 0 ? (
+          <EmptyState searchQuery={searchQuery} />
         ) : (
-          <div className="space-y-2 max-w-3xl mx-auto">
-            {meetings.map((meeting) => (
-              <MeetingCardMinimal
-                key={meeting.id}
-                meeting={meeting}
-                onClick={() => onSelectMeeting(meeting.id)}
-              />
-            ))}
+          <div className="max-w-3xl mx-auto space-y-8">
+            {/* Upcoming Meetings Section */}
+            {upcomingMeetings.length > 0 && (
+              <section>
+                <h2 className="text-xs font-medium text-neutral-500 uppercase tracking-wider mb-3">
+                  Upcoming
+                </h2>
+                <div className="space-y-1">
+                  {upcomingMeetings.map((meeting) => (
+                    <MeetingCardMinimal
+                      key={meeting.id}
+                      meeting={meeting}
+                      onClick={() => onSelectMeeting(meeting.id)}
+                    />
+                  ))}
+                </div>
+                {hasMoreUpcoming && (
+                  <button
+                    type="button"
+                    onClick={handleLoadMoreUpcoming}
+                    className="mt-3 w-full py-2 text-sm text-neutral-500 hover:text-neutral-300 transition-colors"
+                  >
+                    Load more ({totalUpcoming - upcomingLimit} remaining)
+                  </button>
+                )}
+              </section>
+            )}
 
-            {/* Pagination */}
-            {totalPages > 1 && (
-              <div className="flex items-center justify-center gap-2 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  disabled={page === 1}
-                  className={cn(
-                    "px-3 py-1.5 text-sm rounded-full",
-                    "bg-neutral-900 text-neutral-400 hover:text-white transition-colors",
-                    page === 1 && "opacity-50 cursor-not-allowed"
-                  )}
-                >
-                  Previous
-                </button>
-                <span className="text-sm text-neutral-500">
-                  {page} / {totalPages}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  disabled={page === totalPages}
-                  className={cn(
-                    "px-3 py-1.5 text-sm rounded-full",
-                    "bg-neutral-900 text-neutral-400 hover:text-white transition-colors",
-                    page === totalPages && "opacity-50 cursor-not-allowed"
-                  )}
-                >
-                  Next
-                </button>
-              </div>
+            {/* Recent Meetings Section */}
+            {recentMeetings.length > 0 && (
+              <section>
+                <h2 className="text-xs font-medium text-neutral-500 uppercase tracking-wider mb-3">
+                  Recent
+                </h2>
+                <div className="space-y-1">
+                  {recentMeetings.map((meeting) => (
+                    <MeetingCardMinimal
+                      key={meeting.id}
+                      meeting={meeting}
+                      onClick={() => onSelectMeeting(meeting.id)}
+                    />
+                  ))}
+                </div>
+                {hasMoreRecent && (
+                  <button
+                    type="button"
+                    onClick={handleLoadMoreRecent}
+                    className="mt-3 w-full py-2 text-sm text-neutral-500 hover:text-neutral-300 transition-colors"
+                  >
+                    Load more ({totalRecent - recentLimit} remaining)
+                  </button>
+                )}
+              </section>
             )}
           </div>
         )}
@@ -176,9 +178,10 @@ function MeetingCardMinimal({
   const { data: folders = [] } = useFolders();
   const { data: meetingFolderIds = [] } = useItemFolderIds("meeting", meeting.id);
   const toggleFolder = useToggleItemFolder();
+  const prefetchMeeting = usePrefetchMeeting();
 
-  const statusConfig = getStatusConfig(meeting.status);
   const duration = formatDuration(meeting.actualStart, meeting.actualEnd);
+  const meetingDate = meeting.actualStart || meeting.scheduledStart || meeting.createdAt;
   const timeAgo = meeting.actualEnd
     ? formatRelativeTime(meeting.actualEnd)
     : meeting.createdAt
@@ -200,23 +203,27 @@ function MeetingCardMinimal({
   };
 
   return (
-    <div className="relative">
+    <div className="relative group">
       <button
         type="button"
         onClick={onClick}
+        onMouseEnter={() => prefetchMeeting(meeting.id)}
         className={cn(
-          "w-full text-left p-4 rounded-xl",
-          "bg-neutral-900 hover:bg-neutral-800/80 transition-colors",
-          "focus:outline-none focus:ring-2 focus:ring-blue-500/50"
+          "w-full text-left px-3 py-2.5 rounded-lg",
+          "hover:bg-neutral-800/50 transition-colors",
+          "focus:outline-none focus:ring-1 focus:ring-neutral-700"
         )}
       >
-        <div className="flex items-center justify-between gap-4">
-          {/* Left: Title and meta */}
+        <div className="flex items-center gap-3">
+          {/* Date Badge */}
+          {meetingDate && <DateBadge date={meetingDate} />}
+
+          {/* Content */}
           <div className="flex-1 min-w-0">
-            <h3 className="font-medium text-white truncate">
+            <h3 className="text-[13px] font-medium text-neutral-200 truncate">
               {meeting.title ?? "Untitled Meeting"}
             </h3>
-            <div className="flex items-center gap-3 mt-1 text-xs text-neutral-500">
+            <div className="flex items-center gap-2 mt-0.5 text-[11px] text-neutral-500">
               {timeAgo && <span>{timeAgo}</span>}
               {duration && (
                 <span className="flex items-center gap-1">
@@ -224,42 +231,23 @@ function MeetingCardMinimal({
                   {duration}
                 </span>
               )}
-              {meeting.participantCount > 0 && (
-                <span className="flex items-center gap-1">
-                  <Users className="w-3 h-3" />
-                  {meeting.participantCount}
-                </span>
-              )}
             </div>
           </div>
 
-          {/* Right: Status and folder */}
-          <div className="flex items-center gap-2">
-            <span
-              className={cn(
-                "px-2.5 py-1 rounded-full text-xs font-medium",
-                statusConfig.className
-              )}
-            >
-              {statusConfig.isLoading && (
-                <Loader2 className="w-3 h-3 animate-spin inline mr-1" />
-              )}
-              {statusConfig.label}
-            </span>
-            <button
-              ref={folderButtonRef}
-              type="button"
-              onClick={handleFolderClick}
-              className={cn(
-                "p-1.5 rounded-lg transition-colors",
-                meetingFolderIds.length > 0
-                  ? "text-blue-400 bg-blue-500/10"
-                  : "text-neutral-600 hover:text-neutral-400 hover:bg-neutral-800"
-              )}
-            >
-              <FolderIcon className="w-4 h-4" />
-            </button>
-          </div>
+          {/* Right: folder */}
+          <button
+            ref={folderButtonRef}
+            type="button"
+            onClick={handleFolderClick}
+            className={cn(
+              "p-1 rounded transition-opacity shrink-0",
+              meetingFolderIds.length > 0
+                ? "text-amber-400 opacity-100"
+                : "text-neutral-600 hover:text-neutral-400 opacity-0 group-hover:opacity-100"
+            )}
+          >
+            <FolderIcon className="w-3.5 h-3.5" />
+          </button>
         </div>
       </button>
 
@@ -275,11 +263,10 @@ function MeetingCardMinimal({
   );
 }
 
-function EmptyState({ statusFilter }: { statusFilter: StatusFilter }) {
-  const message =
-    statusFilter === "all"
-      ? "No meetings yet. Start a recording to create your first meeting."
-      : `No ${statusFilter.toLowerCase().replace("_", " ")} meetings.`;
+function EmptyState({ searchQuery }: { searchQuery: string }) {
+  const message = searchQuery.trim()
+    ? `No meetings found for "${searchQuery}"`
+    : "No meetings yet. Start a recording to create your first meeting.";
 
   return (
     <div className="flex flex-col items-center justify-center py-16">
@@ -325,43 +312,4 @@ function formatDuration(
   const hours = Math.floor(diffMins / 60);
   const mins = diffMins % 60;
   return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
-}
-
-function getStatusConfig(status: MeetingStatus): {
-  label: string;
-  className: string;
-  isLoading: boolean;
-} {
-  switch (status) {
-    case "COMPLETED":
-      return {
-        label: "Completed",
-        className: "bg-emerald-500/10 text-emerald-400",
-        isLoading: false,
-      };
-    case "PROCESSING":
-      return {
-        label: "Processing",
-        className: "bg-amber-500/10 text-amber-400",
-        isLoading: true,
-      };
-    case "IN_PROGRESS":
-      return {
-        label: "Live",
-        className: "bg-blue-500/10 text-blue-400",
-        isLoading: false,
-      };
-    case "FAILED":
-      return {
-        label: "Failed",
-        className: "bg-red-500/10 text-red-400",
-        isLoading: false,
-      };
-    default:
-      return {
-        label: "Scheduled",
-        className: "bg-neutral-800 text-neutral-400",
-        isLoading: false,
-      };
-  }
 }

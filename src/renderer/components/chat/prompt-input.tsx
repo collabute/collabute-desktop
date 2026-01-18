@@ -112,7 +112,7 @@ export function PromptInput({
   return (
     <div
       className={cn(
-        "relative border-t border-neutral-800 bg-neutral-950 p-4",
+        "relative border-t border-neutral-800 bg-background p-4",
         className,
       )}
     >

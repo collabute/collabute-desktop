@@ -12,7 +12,7 @@ interface MeetingSummaryCardProps {
 const STATUS_STYLES: Record<string, { bg: string; text: string; label: string }> = {
   COMPLETED: { bg: 'bg-emerald-600/20', text: 'text-emerald-400', label: 'Completed' },
   PROCESSING: { bg: 'bg-amber-600/20', text: 'text-amber-400', label: 'Processing' },
-  IN_PROGRESS: { bg: 'bg-blue-600/20', text: 'text-blue-400', label: 'In Progress' },
+  IN_PROGRESS: { bg: 'bg-amber-600/20', text: 'text-amber-400', label: 'In Progress' },
   SCHEDULED: { bg: 'bg-neutral-600/20', text: 'text-neutral-400', label: 'Scheduled' },
   FAILED: { bg: 'bg-red-600/20', text: 'text-red-400', label: 'Failed' },
 };

@@ -52,7 +52,7 @@ function ChatBubble({ message }: { message: ChatMessage }) {
         className={cn(
           "max-w-[85%] rounded-2xl px-4 py-3",
           isUser
-            ? "bg-blue-600 text-white"
+            ? "bg-amber-600 text-white"
             : "bg-neutral-900 text-neutral-200"
         )}
       >
@@ -67,9 +67,9 @@ function ChatBubble({ message }: { message: ChatMessage }) {
               "[&_ol]:list-decimal [&_ol]:list-inside [&_ol]:text-sm [&_ol]:space-y-1 [&_ol]:mb-2",
               "[&_li]:text-neutral-200",
               "[&_strong]:font-semibold [&_strong]:text-white",
-              "[&_code]:bg-neutral-800 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:text-xs [&_code]:text-blue-300",
+              "[&_code]:bg-neutral-800 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:text-xs [&_code]:text-amber-300",
               "[&_pre]:bg-neutral-800 [&_pre]:p-3 [&_pre]:rounded-lg [&_pre]:overflow-x-auto [&_pre]:text-xs [&_pre]:mb-2",
-              "[&_a]:text-blue-400 hover:[&_a]:underline"
+              "[&_a]:text-amber-400 hover:[&_a]:underline"
             )}
           >
             <Streamdown parseIncompleteMarkdown={message.isStreaming}>

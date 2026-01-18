@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeft, User, Plug } from "lucide-react";
+import { User, Plug } from "lucide-react";
 import type { AuthUser } from "../../../shared/types";
 import { ProfileSettings } from "./profile-settings";
 import { IntegrationsSettings } from "./integrations-settings";
@@ -27,19 +27,9 @@ export function SettingsView({ user, onBack }: SettingsViewProps) {
   const [activeTab, setActiveTab] = useState<TabId>("profile");
 
   return (
-    <div className="flex flex-col h-full bg-neutral-950">
-      {/* Drag region */}
-      <div className="h-8 drag-region shrink-0" />
-
+    <div className="flex flex-col h-full bg-background">
       {/* Header */}
       <div className="flex items-center gap-4 px-6 py-4 border-b border-neutral-800">
-        <button
-          type="button"
-          onClick={onBack}
-          className="p-2 -ml-2 rounded-lg text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors"
-        >
-          <ArrowLeft className="h-5 w-5" />
-        </button>
         <h1 className="text-xl font-semibold text-white">Settings</h1>
       </div>
 

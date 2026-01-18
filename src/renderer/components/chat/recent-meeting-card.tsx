@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import { Video, Clock, Users, MessageSquare, ChevronRight, X, Loader2, CheckCircle } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { DateBadge } from '../ui/date-badge';
 
 export interface RecentMeetingData {
   id: string;
@@ -55,6 +56,7 @@ export function RecentMeetingCard({
     return 'Earlier';
   };
 
+  const meetingDate = meeting.actualStart || meeting.actualEnd || new Date().toISOString();
   const duration = formatDuration();
 
   return (
@@ -68,30 +70,22 @@ export function RecentMeetingCard({
       {/* Header */}
       <div className="flex items-start justify-between p-4 pb-3">
         <div className="flex items-start gap-3">
-          <div className={cn(
-            "w-10 h-10 rounded-lg flex items-center justify-center shrink-0",
-            isProcessing && "bg-amber-600/20",
-            isCompleted && "bg-emerald-600/20",
-            isFailed && "bg-red-600/20"
-          )}>
-            {isProcessing ? (
-              <Loader2 className="w-5 h-5 text-amber-400 animate-spin" />
-            ) : isCompleted ? (
-              <CheckCircle className="w-5 h-5 text-emerald-400" />
-            ) : (
-              <Video className="w-5 h-5 text-red-400" />
-            )}
-          </div>
+          {/* Date Badge */}
+          <DateBadge date={meetingDate} />
           <div>
             <p className="text-sm font-medium text-white">
               {meeting.title || 'Untitled Meeting'}
             </p>
             <div className="flex items-center gap-2 mt-1 text-xs text-neutral-500">
               <span className={cn(
+                "flex items-center gap-1",
                 isProcessing && "text-amber-400",
                 isCompleted && "text-emerald-400",
                 isFailed && "text-red-400"
               )}>
+                {isProcessing && <Loader2 className="w-3 h-3 animate-spin" />}
+                {isCompleted && <CheckCircle className="w-3 h-3" />}
+                {isFailed && <Video className="w-3 h-3" />}
                 {isProcessing && 'Processing...'}
                 {isCompleted && 'Completed'}
                 {isFailed && 'Failed'}
@@ -148,7 +142,7 @@ export function RecentMeetingCard({
             "flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm transition-colors",
             isProcessing
               ? "text-neutral-600 cursor-not-allowed"
-              : "text-blue-400 hover:bg-blue-600/10"
+              : "text-amber-400 hover:bg-amber-600/10"
           )}
         >
           <MessageSquare className="w-4 h-4" />

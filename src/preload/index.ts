@@ -36,6 +36,16 @@ import type {
   GoogleCalendarStatus,
   GoogleCalendarConnectResult,
   GoogleCalendarCallbackResult,
+  InboxNotification,
+  TaskSuggestion,
+  SuggestionStatus,
+  SuggestionModifications,
+  SuggestionApproveResponse,
+  ExternalTask,
+  TaskProviderType,
+  LinearIntegrationStatus,
+  LinearTeam,
+  LinearTeamMember,
 } from "../shared/types";
 
 type UnsubscribeFn = () => void;
@@ -476,6 +486,115 @@ const collabuteAPI = {
           handler,
         );
     },
+  },
+
+  inbox: {
+    list: (options?: {
+      unreadOnly?: boolean;
+      limit?: number;
+      offset?: number;
+    }): Promise<InboxNotification[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.INBOX_LIST, options),
+
+    getUnreadCount: (): Promise<number> =>
+      ipcRenderer.invoke(IPC_CHANNELS.INBOX_UNREAD_COUNT),
+
+    markRead: (notificationIds: string[]): Promise<{ updated: number }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.INBOX_MARK_READ, notificationIds),
+
+    markAllRead: (): Promise<{ updated: number }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.INBOX_MARK_ALL_READ),
+
+    delete: (notificationId: string): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.INBOX_DELETE, notificationId),
+
+    onNewNotification: (
+      callback: (notification: InboxNotification) => void,
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        notification: InboxNotification,
+      ) => callback(notification);
+      ipcRenderer.on(IPC_CHANNELS.INBOX_ON_NEW, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.INBOX_ON_NEW, handler);
+    },
+  },
+
+  suggestions: {
+    list: (options?: {
+      status?: SuggestionStatus;
+      meetingId?: string;
+    }): Promise<TaskSuggestion[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTIONS_LIST, options),
+
+    get: (suggestionId: string): Promise<TaskSuggestion | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTIONS_GET, suggestionId),
+
+    getPendingCount: (): Promise<number> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTIONS_PENDING_COUNT),
+
+    approve: (
+      suggestionId: string,
+      modifications?: SuggestionModifications,
+    ): Promise<SuggestionApproveResponse> =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.SUGGESTIONS_APPROVE,
+        suggestionId,
+        modifications,
+      ),
+
+    reject: (suggestionId: string): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTIONS_REJECT, suggestionId),
+
+    transformToUpdate: (
+      suggestionId: string,
+      targetExternalTaskKey: string,
+    ): Promise<TaskSuggestion> =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.SUGGESTIONS_TRANSFORM,
+        suggestionId,
+        targetExternalTaskKey,
+      ),
+  },
+
+  externalTasks: {
+    list: (options?: {
+      status?: string;
+      providerType?: TaskProviderType;
+    }): Promise<ExternalTask[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_LIST, options),
+
+    get: (taskId: string): Promise<ExternalTask | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_GET, taskId),
+
+    sync: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_SYNC),
+  },
+
+  linear: {
+    getStatus: (): Promise<LinearIntegrationStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LINEAR_STATUS),
+
+    connect: (): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LINEAR_CONNECT),
+
+    disconnect: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LINEAR_DISCONNECT),
+
+    getTeams: (): Promise<LinearTeam[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LINEAR_TEAMS),
+
+    setDefaultTeam: (teamId: string): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LINEAR_SET_DEFAULT_TEAM, teamId),
+
+    getTeamMembers: (): Promise<LinearTeamMember[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LINEAR_TEAM_MEMBERS),
+  },
+
+  shell: {
+    openExternal: (url: string): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SHELL_OPEN_EXTERNAL, url),
   },
 };
 

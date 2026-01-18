@@ -1,16 +1,37 @@
 import { AnimatePresence } from 'framer-motion';
-import type { Artifact, CalendarEventArtifactData, MeetingArtifactData, MeetingSummaryArtifactData } from '../types';
+import type {
+  Artifact,
+  CalendarEventArtifactData,
+  MeetingArtifactData,
+  MeetingSummaryArtifactData,
+  TaskSuggestionArtifactData,
+} from '../types';
+import type {
+  SuggestionModifications,
+  SuggestionApproveResponse,
+  LinearTeamMember,
+} from '../../../../shared/types';
 import { LoadingArtifact } from './loading-artifact';
 import { CalendarEventsCard } from './calendar-events-card';
 import { MeetingsCard } from './meetings-card';
 import { MeetingSummaryCard } from './meeting-summary-card';
+import { TaskSuggestionsCard } from './task-suggestions-card';
 
 interface ArtifactRendererProps {
   artifact: Artifact;
   onViewMeeting?: (meetingId: string) => void;
+  onSuggestionApprove?: (id: string, modifications?: SuggestionModifications) => Promise<SuggestionApproveResponse>;
+  onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
+  teamMembers?: LinearTeamMember[];
 }
 
-export function ArtifactRenderer({ artifact, onViewMeeting }: ArtifactRendererProps) {
+export function ArtifactRenderer({
+  artifact,
+  onViewMeeting,
+  onSuggestionApprove,
+  onSuggestionReject,
+  teamMembers,
+}: ArtifactRendererProps) {
   // Loading state
   if (artifact.status === 'loading') {
     return (
@@ -52,10 +73,10 @@ export function ArtifactRenderer({ artifact, onViewMeeting }: ArtifactRendererPr
     case 'meeting_summary': {
       // Extract meeting data from the result
       const resultData = artifact.data as { type?: string; meeting?: MeetingSummaryArtifactData } | MeetingSummaryArtifactData;
-      const meeting = 'meeting' in resultData && resultData.meeting 
-        ? resultData.meeting 
+      const meeting = 'meeting' in resultData && resultData.meeting
+        ? resultData.meeting
         : (resultData as MeetingSummaryArtifactData);
-      
+
       if (!meeting || !meeting.id) {
         return (
           <div className="text-xs text-neutral-400 bg-neutral-800/50 rounded-lg px-3 py-2">
@@ -63,8 +84,25 @@ export function ArtifactRenderer({ artifact, onViewMeeting }: ArtifactRendererPr
           </div>
         );
       }
-      
+
       return <MeetingSummaryCard meeting={meeting} onViewMeeting={onViewMeeting} />;
+    }
+
+    case 'task_suggestions': {
+      // Extract suggestions from the result data
+      const resultData = artifact.data as TaskSuggestionArtifactData | { type?: string; suggestions?: TaskSuggestionArtifactData['suggestions']; meetingId?: string | null; meetingTitle?: string | null };
+      const suggestions = 'suggestions' in resultData ? resultData.suggestions : [];
+      const meetingTitle = 'meetingTitle' in resultData ? resultData.meetingTitle : null;
+
+      return (
+        <TaskSuggestionsCard
+          suggestions={suggestions || []}
+          meetingTitle={meetingTitle || null}
+          teamMembers={teamMembers}
+          onApprove={onSuggestionApprove}
+          onReject={onSuggestionReject}
+        />
+      );
     }
 
     default:

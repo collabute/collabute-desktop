@@ -1,0 +1,242 @@
+import { useEffect, useRef, type RefObject } from "react";
+import {
+  Bell,
+  CheckCircle,
+  WarningCircle,
+  VideoCamera,
+  FileText,
+  ListChecks,
+  ArrowsClockwise,
+} from "@phosphor-icons/react";
+import { cn } from "../../lib/utils";
+import {
+  useInboxNotifications,
+  useMarkNotificationsRead,
+  useMarkAllNotificationsRead,
+  useInboxNewNotificationListener,
+} from "../../hooks";
+import type { InboxNotification, InboxNotificationType } from "../../../shared/types";
+
+interface InboxDropdownProps {
+  isOpen: boolean;
+  onClose: () => void;
+  anchorRef: RefObject<HTMLButtonElement>;
+}
+
+export function InboxDropdown({ isOpen, onClose, anchorRef }: InboxDropdownProps) {
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // Fetch notifications
+  const { data: notifications = [], isLoading } = useInboxNotifications();
+  const markAsRead = useMarkNotificationsRead();
+  const markAllAsRead = useMarkAllNotificationsRead();
+
+  // Listen for new notifications
+  useInboxNewNotificationListener();
+
+  // Close on click outside
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(e.target as Node) &&
+        anchorRef.current &&
+        !anchorRef.current.contains(e.target as Node)
+      ) {
+        onClose();
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [isOpen, onClose, anchorRef]);
+
+  // Close on escape
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+
+    document.addEventListener("keydown", handleEscape);
+    return () => document.removeEventListener("keydown", handleEscape);
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  const unreadCount = notifications.filter((n) => !n.read).length;
+
+  const handleMarkAllRead = () => {
+    markAllAsRead.mutate();
+  };
+
+  const handleNotificationClick = (notification: InboxNotification) => {
+    // Mark as read when clicked
+    if (!notification.read) {
+      markAsRead.mutate([notification.id]);
+    }
+
+    // Handle navigation based on type
+    if (notification.actionUrl) {
+      // Navigate to the action URL - this could be handled by router
+      console.log("Navigate to:", notification.actionUrl);
+    }
+  };
+
+  return (
+    <div
+      ref={dropdownRef}
+      className="absolute top-full right-0 mt-1 w-80 bg-neutral-900 border border-neutral-800 rounded-lg shadow-xl z-50 overflow-hidden"
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-800">
+        <h3 className="font-medium text-white">Inbox</h3>
+        {unreadCount > 0 && (
+          <button
+            type="button"
+            onClick={handleMarkAllRead}
+            disabled={markAllAsRead.isPending}
+            className="text-xs text-amber-400 hover:text-amber-300 transition-colors disabled:opacity-50"
+          >
+            Mark all as read
+          </button>
+        )}
+      </div>
+
+      {/* Notifications list */}
+      <div className="max-h-[400px] overflow-y-auto">
+        {isLoading ? (
+          <LoadingState />
+        ) : notifications.length === 0 ? (
+          <EmptyState />
+        ) : (
+          <div className="divide-y divide-neutral-800">
+            {notifications.map((notification) => (
+              <NotificationItem
+                key={notification.id}
+                notification={notification}
+                onClick={() => handleNotificationClick(notification)}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Footer */}
+      {notifications.length > 0 && (
+        <div className="border-t border-neutral-800 p-2">
+          <button
+            type="button"
+            className="w-full py-2 text-sm text-neutral-400 hover:text-neutral-200 transition-colors"
+          >
+            View all notifications
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function LoadingState() {
+  return (
+    <div className="flex flex-col items-center justify-center py-12 px-4">
+      <ArrowsClockwise size={24} className="text-neutral-600 animate-spin" />
+      <p className="text-sm text-neutral-500 mt-2">Loading...</p>
+    </div>
+  );
+}
+
+function EmptyState() {
+  return (
+    <div className="flex flex-col items-center justify-center py-12 px-4">
+      <div className="w-12 h-12 rounded-full bg-neutral-800 flex items-center justify-center mb-3">
+        <Bell size={24} weight="fill" className="text-neutral-600" />
+      </div>
+      <p className="text-sm text-neutral-400 text-center">
+        No notifications yet
+      </p>
+      <p className="text-xs text-neutral-500 text-center mt-1">
+        You'll be notified when your meetings are processed
+      </p>
+    </div>
+  );
+}
+
+function NotificationItem({
+  notification,
+  onClick,
+}: {
+  notification: InboxNotification;
+  onClick: () => void;
+}) {
+  const getIcon = () => {
+    switch (notification.type) {
+      case "TRANSCRIPT_READY":
+        return <FileText size={16} weight="fill" className="text-emerald-400" />;
+      case "MEETING_COMPLETED":
+        return <VideoCamera size={16} weight="fill" className="text-sky-400" />;
+      case "TASK_CREATED":
+      case "TASK_APPROVED":
+      case "TASK_UPDATED":
+        return <CheckCircle size={16} weight="fill" className="text-amber-400" />;
+      case "SUGGESTION_CREATED":
+        return <ListChecks size={16} weight="fill" className="text-purple-400" />;
+      case "SYNC_COMPLETED":
+        return <ArrowsClockwise size={16} weight="fill" className="text-teal-400" />;
+      default:
+        return <WarningCircle size={16} weight="fill" className="text-neutral-400" />;
+    }
+  };
+
+  const formatTime = (dateStr: string) => {
+    const date = new Date(dateStr);
+    const now = new Date();
+    const diffMs = now.getTime() - date.getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+    const diffHours = Math.floor(diffMs / 3600000);
+    const diffDays = Math.floor(diffMs / 86400000);
+
+    if (diffMins < 1) return "Just now";
+    if (diffMins < 60) return `${diffMins}m ago`;
+    if (diffHours < 24) return `${diffHours}h ago`;
+    if (diffDays === 1) return "Yesterday";
+    return `${diffDays}d ago`;
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "w-full flex items-start gap-3 px-4 py-3 text-left hover:bg-neutral-800/50 transition-colors",
+        !notification.read && "bg-neutral-800/30"
+      )}
+    >
+      <div className="shrink-0 mt-0.5">{getIcon()}</div>
+      <div className="flex-1 min-w-0">
+        <p
+          className={cn(
+            "text-sm",
+            notification.read ? "text-neutral-300" : "text-white font-medium"
+          )}
+        >
+          {notification.title}
+        </p>
+        {notification.description && (
+          <p className="text-xs text-neutral-500 mt-0.5 line-clamp-2">
+            {notification.description}
+          </p>
+        )}
+        <p className="text-[11px] text-neutral-600 mt-1">
+          {formatTime(notification.createdAt)}
+        </p>
+      </div>
+      {!notification.read && (
+        <div className="w-2 h-2 rounded-full bg-amber-500 shrink-0 mt-1.5" />
+      )}
+    </button>
+  );
+}

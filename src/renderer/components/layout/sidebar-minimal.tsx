@@ -1,21 +1,20 @@
 import { useState } from "react";
 import {
-  Home,
-  Inbox,
-  Video,
+  House,
+  VideoCamera,
+  ListChecks,
   Plus,
   Folder as FolderIcon,
-  ChevronDown,
-  ChevronRight,
-  ArrowLeft,
-  PanelRight,
-} from "lucide-react";
+  CaretDown,
+  CaretRight,
+} from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { useFolders } from "../../hooks/use-folder-queries";
+import { usePendingSuggestionCount } from "../../hooks/use-suggestion-queries";
 import { ProfileDropdown } from "./profile-dropdown";
 import type { AuthUser, Folder } from "../../../shared/types";
 
-type ActiveView = "home" | "inbox" | "meetings" | "settings";
+type ActiveView = "home" | "meetings" | "tasks" | "settings";
 
 interface SidebarMinimalProps {
   user: AuthUser | null;
@@ -26,8 +25,6 @@ interface SidebarMinimalProps {
   onCreateFolder?: () => void;
   onSelectFolder?: (folder: Folder) => void;
   selectedFolderId?: string | null;
-  onBack?: () => void;
-  showBackButton?: boolean;
 }
 
 export function SidebarMinimal({
@@ -38,12 +35,11 @@ export function SidebarMinimal({
   onCreateFolder,
   onSelectFolder,
   selectedFolderId,
-  onBack,
-  showBackButton = false,
 }: SidebarMinimalProps) {
   const [foldersExpanded, setFoldersExpanded] = useState(true);
   const [showProfileDropdown, setShowProfileDropdown] = useState(false);
   const { data: folders = [] } = useFolders();
+  const { data: pendingCount = 0 } = usePendingSuggestionCount();
 
   const handleLogout = async () => {
     try {
@@ -53,10 +49,10 @@ export function SidebarMinimal({
     }
   };
 
-  const navItems: { id: ActiveView; icon: typeof Home; label: string }[] = [
-    { id: "home", icon: Home, label: "Home" },
-    { id: "inbox", icon: Inbox, label: "Inbox" },
-    { id: "meetings", icon: Video, label: "Meetings" },
+  const navItems: { id: ActiveView; icon: typeof House; label: string; badge?: number }[] = [
+    { id: "home", icon: House, label: "Home" },
+    { id: "meetings", icon: VideoCamera, label: "Meetings" },
+    { id: "tasks", icon: ListChecks, label: "Tasks", badge: pendingCount },
   ];
 
   const getTotalCount = (folder: Folder): number => {
@@ -64,31 +60,10 @@ export function SidebarMinimal({
   };
 
   return (
-    <aside className="w-[200px] bg-neutral-950 border-r border-neutral-900 flex flex-col h-full text-[13px]">
-      {/* Header row - traffic lights space + actions */}
-      <div className="h-11 flex items-center justify-between px-2.5 drag-region shrink-0">
-        <div className="flex items-center gap-1.5 pl-[68px]">
-          {showBackButton && onBack && (
-            <button
-              type="button"
-              onClick={onBack}
-              className="p-1 text-neutral-500 hover:text-neutral-300 hover:bg-neutral-900 rounded transition-colors no-drag"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-        <button
-          type="button"
-          className="p-1 text-neutral-500 hover:text-neutral-300 hover:bg-neutral-900 rounded transition-colors no-drag"
-        >
-          <PanelRight className="w-3.5 h-3.5" />
-        </button>
-      </div>
-
+    <aside className="w-[200px] bg-background border-r border-neutral-900 flex flex-col h-full text-[13px]">
       {/* Main Navigation */}
-      <nav className="px-2 space-y-0.5">
-        {navItems.map(({ id, icon: Icon, label }) => (
+      <nav className="px-2 pt-3 space-y-0.5">
+        {navItems.map(({ id, icon: Icon, label, badge }) => (
           <button
             key={id}
             type="button"
@@ -100,8 +75,13 @@ export function SidebarMinimal({
                 : "text-neutral-400 hover:text-neutral-200 hover:bg-neutral-900"
             )}
           >
-            <Icon className="w-4 h-4" />
-            {label}
+            <Icon size={16} weight="fill" />
+            <span className="flex-1 text-left">{label}</span>
+            {badge !== undefined && badge > 0 && (
+              <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-primary text-primary-foreground font-medium">
+                {badge}
+              </span>
+            )}
           </button>
         ))}
       </nav>
@@ -116,9 +96,11 @@ export function SidebarMinimal({
             className="flex items-center gap-1 text-[11px] font-medium text-neutral-500 hover:text-neutral-300 transition-colors uppercase tracking-wide"
           >
             Folders
-            <ChevronRight
+            <CaretRight
+              size={12}
+              weight="bold"
               className={cn(
-                "w-3 h-3 transition-transform",
+                "transition-transform",
                 foldersExpanded && "rotate-90"
               )}
             />
@@ -128,7 +110,7 @@ export function SidebarMinimal({
             onClick={onCreateFolder}
             className="p-0.5 text-neutral-500 hover:text-neutral-300 transition-colors"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus size={14} weight="bold" />
           </button>
         </div>
 
@@ -137,7 +119,7 @@ export function SidebarMinimal({
           <div className="flex-1 overflow-y-auto space-y-0.5">
             {folders.length === 0 ? (
               <div className="flex flex-col items-center py-4 text-center px-2">
-                <FolderIcon className="w-8 h-8 text-neutral-700 mb-2" />
+                <FolderIcon size={32} weight="fill" className="text-neutral-700 mb-2" />
                 <p className="text-[11px] text-neutral-500 mb-3 leading-relaxed">
                   Use folders to organize<br />your meetings.
                 </p>
@@ -163,7 +145,8 @@ export function SidebarMinimal({
                   )}
                 >
                   <FolderIcon
-                    className="w-4 h-4"
+                    size={16}
+                    weight="fill"
                     style={{ color: folder.color }}
                   />
                   <span className="flex-1 truncate text-left">{folder.name}</span>
@@ -190,7 +173,7 @@ export function SidebarMinimal({
           <span className="flex-1 text-left text-white font-medium truncate">
             {user?.name || "User"}
           </span>
-          <ChevronDown className="w-3.5 h-3.5 text-neutral-500" />
+          <CaretDown size={14} weight="bold" className="text-neutral-500" />
         </button>
 
         <ProfileDropdown

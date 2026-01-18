@@ -37,7 +37,7 @@ export function MessageContent({
       className={cn(
         "flex w-fit max-w-full min-w-0 flex-col gap-2 overflow-hidden text-sm",
         from === "user"
-          ? "rounded-2xl bg-violet-600 px-4 py-3 text-white"
+          ? "rounded-2xl bg-amber-600 px-4 py-3 text-white"
           : "text-neutral-100",
         className
       )}
@@ -64,10 +64,10 @@ export const MessageResponse = memo(
         "[&_ul]:mb-2 [&_ul]:list-disc [&_ul]:pl-4 [&_ul:last-child]:mb-0",
         "[&_ol]:mb-2 [&_ol]:list-decimal [&_ol]:pl-4 [&_ol:last-child]:mb-0",
         "[&_li]:mb-1",
-        "[&_code]:rounded [&_code]:bg-neutral-800 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:text-xs [&_code]:font-mono [&_code]:text-violet-300",
+        "[&_code]:rounded [&_code]:bg-neutral-800 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:text-xs [&_code]:font-mono [&_code]:text-amber-300",
         "[&_pre]:mb-2 [&_pre]:overflow-hidden [&_pre]:rounded-lg [&_pre:last-child]:mb-0",
         "[&_pre_code]:block [&_pre_code]:p-3 [&_pre_code]:overflow-x-auto",
-        "[&_a]:text-violet-400 [&_a]:underline hover:[&_a]:text-violet-300",
+        "[&_a]:text-amber-400 [&_a]:underline hover:[&_a]:text-amber-300",
         "[&_strong]:font-semibold",
         "[&_blockquote]:border-l-2 [&_blockquote]:border-neutral-600 [&_blockquote]:pl-3 [&_blockquote]:italic [&_blockquote]:text-neutral-400",
         className
@@ -197,13 +197,13 @@ export function ChatMessage({ message, onCopy, onRetry }: ChatMessageProps) {
 function StreamingIndicator() {
   return (
     <div className="flex items-center gap-1">
-      <div className="h-2 w-2 animate-pulse rounded-full bg-violet-400" />
+      <div className="h-2 w-2 animate-pulse rounded-full bg-amber-400" />
       <div
-        className="h-2 w-2 animate-pulse rounded-full bg-violet-400"
+        className="h-2 w-2 animate-pulse rounded-full bg-amber-400"
         style={{ animationDelay: "0.2s" }}
       />
       <div
-        className="h-2 w-2 animate-pulse rounded-full bg-violet-400"
+        className="h-2 w-2 animate-pulse rounded-full bg-amber-400"
         style={{ animationDelay: "0.4s" }}
       />
     </div>

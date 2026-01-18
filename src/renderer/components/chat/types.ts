@@ -1,5 +1,7 @@
+import type { TaskSuggestion } from '../../../shared/types';
+
 // Artifact types for tool call results
-export type ArtifactType = 'calendar_events' | 'meetings' | 'meeting_summary';
+export type ArtifactType = 'calendar_events' | 'meetings' | 'meeting_summary' | 'task_suggestions';
 export type ArtifactStatus = 'loading' | 'complete' | 'error';
 
 export interface CalendarEventArtifactData {
@@ -34,12 +36,18 @@ export interface MeetingSummaryArtifactData {
   brief: string | null;
 }
 
+export interface TaskSuggestionArtifactData {
+  suggestions: TaskSuggestion[];
+  meetingId: string | null;
+  meetingTitle: string | null;
+}
+
 export interface Artifact {
   id: string;
   type: ArtifactType;
   status: ArtifactStatus;
   toolName: string;
-  data?: CalendarEventArtifactData[] | MeetingArtifactData[] | MeetingSummaryArtifactData | unknown;
+  data?: CalendarEventArtifactData[] | MeetingArtifactData[] | MeetingSummaryArtifactData | TaskSuggestionArtifactData | unknown;
   error?: string;
 }
 

@@ -17,7 +17,7 @@ export function LoadingArtifact({ toolName }: LoadingArtifactProps) {
       transition={{ duration: 0.2 }}
       className="flex items-center gap-2 text-neutral-400 text-sm py-2 px-3 bg-neutral-900/50 rounded-lg"
     >
-      <Loader2 className="w-4 h-4 animate-spin text-blue-400" />
+      <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
       <span>{label}...</span>
     </motion.div>
   );

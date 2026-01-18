@@ -1,47 +1,39 @@
 import { motion } from 'framer-motion';
-import { Video, ChevronRight, Clock, Users, FileText } from 'lucide-react';
+import { Video, ChevronRight, Users, FileText } from 'lucide-react';
 import type { MeetingArtifactData } from '../types';
 import { cn } from '../../../lib/utils';
+import { DateBadge } from '../../ui/date-badge';
 
 interface MeetingsCardProps {
   meetings: MeetingArtifactData[];
   onViewMeeting?: (meetingId: string) => void;
 }
 
-const STATUS_STYLES: Record<string, { bg: string; text: string; label: string }> = {
-  COMPLETED: { bg: 'bg-emerald-600/20', text: 'text-emerald-400', label: 'Completed' },
-  PROCESSING: { bg: 'bg-amber-600/20', text: 'text-amber-400', label: 'Processing' },
-  IN_PROGRESS: { bg: 'bg-blue-600/20', text: 'text-blue-400', label: 'In Progress' },
-  SCHEDULED: { bg: 'bg-neutral-600/20', text: 'text-neutral-400', label: 'Scheduled' },
-  FAILED: { bg: 'bg-red-600/20', text: 'text-red-400', label: 'Failed' },
+const STATUS_STYLES: Record<string, { text: string; label: string }> = {
+  COMPLETED: { text: 'text-emerald-400', label: 'Completed' },
+  PROCESSING: { text: 'text-orange-400', label: 'Processing' },
+  IN_PROGRESS: { text: 'text-sky-400', label: 'Live' },
+  SCHEDULED: { text: 'text-neutral-400', label: 'Scheduled' },
+  FAILED: { text: 'text-red-400', label: 'Failed' },
 };
 
 export function MeetingsCard({ meetings, onViewMeeting }: MeetingsCardProps) {
-  const formatMeetingDate = (meeting: MeetingArtifactData): string => {
+  const formatTimeAgo = (meeting: MeetingArtifactData): string => {
     const date = meeting.actualStart || meeting.scheduledStart || meeting.createdAt;
     const d = new Date(date);
     const now = new Date();
+    const diffMs = now.getTime() - d.getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+    const diffHours = Math.floor(diffMs / 3600000);
+    const diffDays = Math.floor(diffMs / 86400000);
 
-    const isToday = d.toDateString() === now.toDateString();
-    const yesterday = new Date(now);
-    yesterday.setDate(yesterday.getDate() - 1);
-    const isYesterday = d.toDateString() === yesterday.toDateString();
+    if (diffMins < 1) return 'Just now';
+    if (diffMins < 60) return `${diffMins}m ago`;
+    if (diffHours < 24) return `${diffHours}h ago`;
+    if (diffDays === 1) return 'Yesterday';
+    if (diffDays < 7) return `${diffDays}d ago`;
 
-    if (isToday) return 'Today';
-    if (isYesterday) return 'Yesterday';
-
-    return d.toLocaleDateString('en-US', {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-    });
-  };
-
-  const formatDuration = (meeting: MeetingArtifactData): string | null => {
-    if (!meeting.actualStart) return null;
-    // Duration would need actualEnd which we don't have in this data structure
-    // For now, we'll skip showing duration
-    return null;
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   };
 
   if (meetings.length === 0) {
@@ -79,6 +71,7 @@ export function MeetingsCard({ meetings, onViewMeeting }: MeetingsCardProps) {
       <div className="space-y-2">
         {meetings.map((meeting, index) => {
           const statusStyle = STATUS_STYLES[meeting.status] || STATUS_STYLES.SCHEDULED;
+          const meetingDate = meeting.actualStart || meeting.scheduledStart || meeting.createdAt;
 
           return (
             <motion.button
@@ -88,17 +81,20 @@ export function MeetingsCard({ meetings, onViewMeeting }: MeetingsCardProps) {
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.2, delay: index * 0.05 }}
               onClick={() => onViewMeeting?.(meeting.id)}
-              className="w-full flex items-center justify-between gap-3 p-2.5 rounded-lg hover:bg-neutral-800/70 transition-colors text-left group"
+              className="w-full flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-neutral-800/50 transition-colors text-left group"
             >
+              {/* Date Badge */}
+              <DateBadge date={meetingDate} />
+
+              {/* Content */}
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
-                  <p className="text-sm font-medium text-white truncate">
+                  <p className="text-[13px] font-medium text-neutral-200 truncate">
                     {meeting.title || 'Untitled Meeting'}
                   </p>
                   <span
                     className={cn(
-                      'px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0',
-                      statusStyle.bg,
+                      'text-[10px] font-medium shrink-0',
                       statusStyle.text
                     )}
                   >
@@ -106,11 +102,8 @@ export function MeetingsCard({ meetings, onViewMeeting }: MeetingsCardProps) {
                   </span>
                 </div>
 
-                <div className="flex items-center gap-3 mt-1 text-xs text-neutral-500">
-                  <span className="flex items-center gap-1">
-                    <Clock className="w-3 h-3" />
-                    {formatMeetingDate(meeting)}
-                  </span>
+                <div className="flex items-center gap-2 mt-0.5 text-[11px] text-neutral-500">
+                  <span>{formatTimeAgo(meeting)}</span>
 
                   {meeting.participantCount > 0 && (
                     <span className="flex items-center gap-1">
@@ -118,17 +111,10 @@ export function MeetingsCard({ meetings, onViewMeeting }: MeetingsCardProps) {
                       {meeting.participantCount}
                     </span>
                   )}
-
-                  {meeting.hasTranscription && (
-                    <span className="flex items-center gap-1 text-emerald-500">
-                      <FileText className="w-3 h-3" />
-                      Transcript
-                    </span>
-                  )}
                 </div>
               </div>
 
-              <ChevronRight className="w-4 h-4 text-neutral-600 group-hover:text-neutral-400 transition-colors shrink-0" />
+              <ChevronRight className="w-3.5 h-3.5 text-neutral-600 group-hover:text-neutral-400 transition-colors shrink-0" />
             </motion.button>
           );
         })}

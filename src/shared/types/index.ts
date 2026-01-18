@@ -412,6 +412,38 @@ export const IPC_CHANNELS = {
   GOOGLE_CALENDAR_CALLBACK: "google-calendar:callback",
   GOOGLE_CALENDAR_DISCONNECT: "google-calendar:disconnect",
   GOOGLE_CALENDAR_STATUS: "google-calendar:status",
+
+  // Inbox (user notifications)
+  INBOX_LIST: "inbox:list",
+  INBOX_MARK_READ: "inbox:mark-read",
+  INBOX_MARK_ALL_READ: "inbox:mark-all-read",
+  INBOX_UNREAD_COUNT: "inbox:unread-count",
+  INBOX_DELETE: "inbox:delete",
+  INBOX_ON_NEW: "inbox:on-new",
+
+  // Suggestions (AI task suggestions)
+  SUGGESTIONS_LIST: "suggestions:list",
+  SUGGESTIONS_PENDING_COUNT: "suggestions:pending-count",
+  SUGGESTIONS_APPROVE: "suggestions:approve",
+  SUGGESTIONS_REJECT: "suggestions:reject",
+  SUGGESTIONS_GET: "suggestions:get",
+  SUGGESTIONS_TRANSFORM: "suggestions:transform",
+
+  // External Tasks (Linear, Jira, etc.)
+  EXTERNAL_TASKS_LIST: "external-tasks:list",
+  EXTERNAL_TASKS_GET: "external-tasks:get",
+  EXTERNAL_TASKS_SYNC: "external-tasks:sync",
+
+  // Linear Integration
+  LINEAR_STATUS: "linear:status",
+  LINEAR_CONNECT: "linear:connect",
+  LINEAR_DISCONNECT: "linear:disconnect",
+  LINEAR_TEAMS: "linear:teams",
+  LINEAR_SET_DEFAULT_TEAM: "linear:set-default-team",
+  LINEAR_TEAM_MEMBERS: "linear:team-members",
+
+  // Shell
+  SHELL_OPEN_EXTERNAL: "shell:open-external",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
@@ -432,8 +464,29 @@ export const WS_EVENTS = {
     CALENDAR_EVENT_REMINDER: "calendar:event-reminder",
     MEETING_STATUS_CHANGED: "meeting:status-changed",
     ERROR: "error",
+    // Inbox notifications
+    INBOX_NOTIFICATION: "inbox:notification",
+    SUGGESTION_CREATED: "suggestion:created",
+    TASK_UPDATED: "task:updated",
   },
 } as const;
+
+// WebSocket event payloads
+export interface InboxNotificationEvent {
+  notification: InboxNotification;
+}
+
+export interface SuggestionCreatedEvent {
+  meetingId: string;
+  suggestionCount: number;
+  suggestions: TaskSuggestion[];
+}
+
+export interface TaskUpdatedEvent {
+  taskId: string;
+  externalKey: string;
+  action: "created" | "updated" | "completed";
+}
 
 export interface MeetingStatusChangedEvent {
   meetingId: string;
@@ -608,4 +661,206 @@ export interface GoogleCalendarCallbackResult {
   success: boolean;
   email?: string;
   error?: string;
+}
+
+// Inbox Notification Types (AI-generated content from backend)
+export type InboxNotificationType =
+  | "SUGGESTION_CREATED"
+  | "TASK_APPROVED"
+  | "TASK_UPDATED"
+  | "TASK_CREATED"
+  | "MEETING_COMPLETED"
+  | "TRANSCRIPT_READY"
+  | "SYNC_COMPLETED";
+
+export type NotificationSourceType =
+  | "MEETING"
+  | "SUGGESTION"
+  | "EXTERNAL_TASK"
+  | "SYSTEM";
+
+export interface InboxNotification {
+  id: string;
+  title: string; // AI-generated
+  description: string | null; // AI-generated
+  type: InboxNotificationType;
+  sourceType: NotificationSourceType | null;
+  sourceId: string | null;
+  actionUrl: string | null;
+  read: boolean;
+  createdAt: string;
+  metadata: Record<string, unknown> | null;
+}
+
+export interface InboxListResponse {
+  notifications: InboxNotification[];
+}
+
+export interface InboxUnreadCountResponse {
+  count: number;
+}
+
+// Task Suggestion Types
+export type SuggestionType =
+  | "CREATE_TASK"
+  | "UPDATE_TASK"
+  | "CHANGE_STATUS"
+  | "CHANGE_PRIORITY"
+  | "UPDATE_DUE_DATE"
+  | "ASSIGN_TASK"
+  | "ADD_COMMENT"
+  | "LINK_TASKS";
+
+export type SuggestionStatus =
+  | "PENDING"
+  | "APPROVED"
+  | "REJECTED"
+  | "EXPIRED"
+  | "EXECUTED"
+  | "FAILED";
+
+export type NormalizedTaskPriority =
+  | "NONE"
+  | "LOW"
+  | "MEDIUM"
+  | "HIGH"
+  | "URGENT";
+
+export type TaskProviderType = "LINEAR" | "JIRA" | "ASANA" | "MONDAY";
+
+export interface TaskSuggestion {
+  id: string;
+  type: SuggestionType;
+  status: SuggestionStatus;
+  title: string;
+  description: string | null;
+  confidence: number;
+  sourceType: string;
+  sourceMeetingId: string | null;
+  sourceContext: string | null;
+  suggestedTitle: string | null;
+  suggestedDescription: string | null;
+  suggestedPriority: NormalizedTaskPriority | null;
+  suggestedDueDate: string | null;
+  targetExternalTaskId: string | null;
+  proposedChanges: Array<{
+    field: string;
+    oldValue: unknown;
+    newValue: unknown;
+  }> | null;
+  providerType: TaskProviderType | null;
+  connectionId: string | null;
+  targetProjectId: string | null;
+  expiresAt: string | null;
+  createdAt: string;
+
+  // Intelligent suggestion fields
+  confidenceFactors?: ConfidenceFactors;
+  suggestedAssigneeName?: string;
+  suggestedAssigneeLinearId?: string;
+  rawDueDateExpression?: string;
+  duplicateIndicator?: DuplicateIndicator;
+  relatedExternalTaskKeys?: string[];
+  inferredLabels?: InferredLabel[];
+}
+
+export interface ConfidenceFactors {
+  explicitAssignment: number;
+  agreementSignals: number;
+  negationSignals: number;
+  actionLanguageStrength: number;
+  specificity: number;
+}
+
+export interface DuplicateIndicator {
+  likelyDuplicate: boolean;
+  matchingIssueKey?: string;
+  matchingIssueTitle?: string;
+  similarityScore: number;
+  recommendation: "update_existing" | "create_new" | "skip";
+}
+
+export interface InferredLabel {
+  type: "task_type" | "component" | "area";
+  value: string;
+  confidence: number;
+}
+
+export interface SuggestionsListResponse {
+  suggestions: TaskSuggestion[];
+}
+
+export interface SuggestionsPendingCountResponse {
+  count: number;
+}
+
+export interface SuggestionApproveResponse {
+  result: {
+    success: boolean;
+    externalTaskId?: string;
+    externalTaskKey?: string;
+    externalTaskUrl?: string;
+    error?: string;
+  };
+}
+
+export interface SuggestionModifications {
+  title?: string;
+  description?: string;
+  priority?: NormalizedTaskPriority;
+  dueDate?: string | null;
+  assigneeId?: string | null;
+}
+
+export interface LinearTeamMember {
+  id: string;
+  name: string;
+  email: string;
+  displayName?: string;
+  avatarUrl?: string;
+  active: boolean;
+}
+
+// External Task Types (Linear, Jira, etc.)
+export type NormalizedTaskStatus =
+  | "BACKLOG"
+  | "TODO"
+  | "IN_PROGRESS"
+  | "IN_REVIEW"
+  | "DONE"
+  | "CANCELLED";
+
+export interface ExternalTask {
+  id: string;
+  providerType: TaskProviderType;
+  externalId: string;
+  externalKey: string; // "ENG-123"
+  externalUrl: string;
+  title: string;
+  description: string | null;
+  status: NormalizedTaskStatus;
+  priority: NormalizedTaskPriority;
+  assigneeUserId: string | null;
+  dueDate: string | null;
+  lastSyncedAt: string;
+  createdAt: string;
+}
+
+export interface ExternalTasksListResponse {
+  tasks: ExternalTask[];
+  total: number;
+}
+
+// Linear Integration Status
+export interface LinearIntegrationStatus {
+  connected: boolean;
+  teamId: string | null;
+  teamName: string | null;
+  lastSyncedAt: string | null;
+}
+
+export interface LinearTeam {
+  id: string;
+  name: string;
+  key: string;
 }

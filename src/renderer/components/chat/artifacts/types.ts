@@ -6,6 +6,8 @@ export const TOOL_LABELS: Record<string, string> = {
   getRecentMeetings: 'Finding your meetings',
   getMeetingSummary: 'Loading meeting summary',
   searchMeetings: 'Searching meetings',
+  getTaskSuggestions: 'Finding action items',
+  getMeetingTaskSuggestions: 'Loading task suggestions',
 };
 
 // Tool name to artifact type mapping
@@ -14,6 +16,8 @@ export const TOOL_TO_ARTIFACT_TYPE: Record<string, ArtifactType> = {
   getRecentMeetings: 'meetings',
   getMeetingSummary: 'meeting_summary',
   searchMeetings: 'meetings',
+  getTaskSuggestions: 'task_suggestions',
+  getMeetingTaskSuggestions: 'task_suggestions',
 };
 
 // Get human-readable label for a tool

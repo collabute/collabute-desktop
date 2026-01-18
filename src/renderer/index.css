@@ -4,37 +4,37 @@
 
 @layer base {
   :root {
-    /* Dark mode as default with vibrant cyan primary color */
-    --background: #141414;
-    --foreground: oklch(0.98 0 0);
-    --card: oklch(0.16 0.01 264);
-    --card-foreground: oklch(0.98 0 0);
-    --popover: oklch(0.16 0.01 264);
-    --popover-foreground: oklch(0.98 0 0);
-    --primary: #009DF7;
+    /* Dark mode - softer background for reduced eye strain */
+    --background: #202020;
+    --foreground: #f5f5f5;
+    --card: #282828;
+    --card-foreground: #f5f5f5;
+    --popover: #282828;
+    --popover-foreground: #f5f5f5;
+    --primary: #f59e0b;
     --primary-foreground: #ffffff;
-    --secondary: oklch(0.22 0.02 264);
-    --secondary-foreground: oklch(0.98 0 0);
-    --muted: oklch(0.22 0.02 264);
-    --muted-foreground: oklch(0.6 0.01 264);
-    --accent: #009DF7;
+    --secondary: #2a2a2a;
+    --secondary-foreground: #f5f5f5;
+    --muted: #2a2a2a;
+    --muted-foreground: #a3a3a3;
+    --accent: #f59e0b;
     --accent-foreground: #ffffff;
-    --destructive: oklch(0.6 0.22 27);
-    --destructive-foreground: oklch(0.98 0 0);
-    --border: oklch(0.25 0.02 264);
-    --input: oklch(0.25 0.02 264);
-    --ring: oklch(0.65 0.25 255);
+    --destructive: #ef4444;
+    --destructive-foreground: #f5f5f5;
+    --border: #333333;
+    --input: #333333;
+    --ring: #f59e0b;
     --radius: 0rem;
 
     /* Sidebar specific */
-    --sidebar: #141414;
-    --sidebar-foreground: oklch(0.98 0 0);
-    --sidebar-primary: oklch(0.65 0.25 255);
-    --sidebar-primary-foreground: oklch(0.98 0 0);
-    --sidebar-accent: oklch(0.22 0.02 264);
-    --sidebar-accent-foreground: oklch(0.98 0 0);
-    --sidebar-border: oklch(0.22 0.02 264);
-    --sidebar-ring: oklch(0.65 0.25 255);
+    --sidebar: #1a1a1a;
+    --sidebar-foreground: #f5f5f5;
+    --sidebar-primary: #f59e0b;
+    --sidebar-primary-foreground: #f5f5f5;
+    --sidebar-accent: #2a2a2a;
+    --sidebar-accent-foreground: #f5f5f5;
+    --sidebar-border: #2a2a2a;
+    --sidebar-ring: #f59e0b;
   }
 
   *,

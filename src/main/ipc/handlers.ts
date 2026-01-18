@@ -21,6 +21,19 @@ import type {
   GetFolderItemsResponse,
   GoogleCalendarStatus,
   GoogleCalendarConnectResult,
+  InboxNotification,
+  InboxListResponse,
+  InboxUnreadCountResponse,
+  TaskSuggestion,
+  SuggestionsListResponse,
+  SuggestionsPendingCountResponse,
+  SuggestionApproveResponse,
+  SuggestionModifications,
+  SuggestionStatus,
+  ExternalTask,
+  ExternalTasksListResponse,
+  TaskProviderType,
+  LinearTeamMember,
 } from "../../shared/types";
 import type { PermissionsService } from "../services/permissions";
 import type { StorageService } from "../services/storage";
@@ -1022,6 +1035,801 @@ export function registerIpcHandlers(
         return { success: response.ok };
       } catch (error) {
         console.error("[GoogleCalendar] Error disconnecting:", error);
+        return { success: false };
+      }
+    },
+  );
+
+  // ============================================
+  // Inbox handlers (user notifications)
+  // ============================================
+
+  ipcMain.handle(
+    IPC_CHANNELS.INBOX_LIST,
+    async (
+      _,
+      options?: { unreadOnly?: boolean; limit?: number; offset?: number },
+    ): Promise<InboxNotification[]> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return [];
+      }
+
+      try {
+        const params = new URLSearchParams();
+        if (options?.unreadOnly) params.set("unreadOnly", "true");
+        if (options?.limit) params.set("limit", options.limit.toString());
+        if (options?.offset) params.set("offset", options.offset.toString());
+
+        const response = await fetch(
+          `${serverUrl}/api/inbox?${params.toString()}`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          console.error("[Inbox] Error fetching list:", response.status);
+          return [];
+        }
+
+        const data = (await response.json()) as InboxListResponse;
+        return data.notifications ?? [];
+      } catch (error) {
+        console.error("[Inbox] Error fetching list:", error);
+        return [];
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.INBOX_UNREAD_COUNT,
+    async (): Promise<number> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return 0;
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/inbox/unread-count`, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) {
+          return 0;
+        }
+
+        const data = (await response.json()) as InboxUnreadCountResponse;
+        return data.count ?? 0;
+      } catch (error) {
+        console.error("[Inbox] Error fetching unread count:", error);
+        return 0;
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.INBOX_MARK_READ,
+    async (_, notificationIds: string[]): Promise<{ updated: number }> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { updated: 0 };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/inbox/mark-read`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+          body: JSON.stringify({ notificationIds }),
+        });
+
+        if (!response.ok) {
+          return { updated: 0 };
+        }
+
+        return (await response.json()) as { updated: number };
+      } catch (error) {
+        console.error("[Inbox] Error marking as read:", error);
+        return { updated: 0 };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.INBOX_MARK_ALL_READ,
+    async (): Promise<{ updated: number }> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { updated: 0 };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/inbox/mark-all-read`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) {
+          return { updated: 0 };
+        }
+
+        return (await response.json()) as { updated: number };
+      } catch (error) {
+        console.error("[Inbox] Error marking all as read:", error);
+        return { updated: 0 };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.INBOX_DELETE,
+    async (_, notificationId: string): Promise<{ success: boolean }> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/inbox/${notificationId}`,
+          {
+            method: "DELETE",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        return { success: response.ok || response.status === 204 };
+      } catch (error) {
+        console.error("[Inbox] Error deleting notification:", error);
+        return { success: false };
+      }
+    },
+  );
+
+  // ============================================
+  // Suggestions handlers (AI task suggestions)
+  // ============================================
+
+  ipcMain.handle(
+    IPC_CHANNELS.SUGGESTIONS_LIST,
+    async (
+      _,
+      options?: { status?: SuggestionStatus; meetingId?: string },
+    ): Promise<TaskSuggestion[]> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return [];
+      }
+
+      try {
+        const params = new URLSearchParams();
+        if (options?.status) params.set("status", options.status);
+        if (options?.meetingId) params.set("meetingId", options.meetingId);
+
+        const url = `${serverUrl}/api/suggestions?${params.toString()}`;
+        console.log("[Suggestions] Fetching:", url);
+
+        const response = await fetch(url, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        console.log("[Suggestions] Response status:", response.status);
+
+        if (!response.ok) {
+          const errorText = await response.text();
+          console.error("[Suggestions] Error response:", errorText);
+          return [];
+        }
+
+        const data = (await response.json()) as SuggestionsListResponse;
+        console.log("[Suggestions] Received data:", JSON.stringify(data, null, 2));
+        return data.suggestions ?? [];
+      } catch (error) {
+        console.error("[Suggestions] Error fetching list:", error);
+        return [];
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.SUGGESTIONS_PENDING_COUNT,
+    async (): Promise<number> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return 0;
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/suggestions/pending-count`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          return 0;
+        }
+
+        const data = (await response.json()) as SuggestionsPendingCountResponse;
+        return data.count ?? 0;
+      } catch (error) {
+        console.error("[Suggestions] Error fetching pending count:", error);
+        return 0;
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.SUGGESTIONS_APPROVE,
+    async (
+      _,
+      suggestionId: string,
+      modifications?: SuggestionModifications,
+    ): Promise<SuggestionApproveResponse> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { result: { success: false, error: "Not authenticated" } };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/suggestions/${suggestionId}/approve`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            body: JSON.stringify({ modifications }),
+          },
+        );
+
+        if (!response.ok) {
+          const errorData = (await response.json()) as { message?: string };
+          return {
+            result: {
+              success: false,
+              error: errorData.message ?? `Error: ${response.status}`,
+            },
+          };
+        }
+
+        return (await response.json()) as SuggestionApproveResponse;
+      } catch (error) {
+        console.error("[Suggestions] Error approving:", error);
+        return {
+          result: {
+            success: false,
+            error: error instanceof Error ? error.message : "Unknown error",
+          },
+        };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.SUGGESTIONS_REJECT,
+    async (_, suggestionId: string): Promise<{ success: boolean }> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/suggestions/${suggestionId}/reject`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        return { success: response.ok };
+      } catch (error) {
+        console.error("[Suggestions] Error rejecting:", error);
+        return { success: false };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.SUGGESTIONS_GET,
+    async (_, suggestionId: string): Promise<TaskSuggestion | null> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return null;
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/suggestions/${suggestionId}`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          return null;
+        }
+
+        return (await response.json()) as TaskSuggestion;
+      } catch (error) {
+        console.error("[Suggestions] Error fetching:", error);
+        return null;
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.SUGGESTIONS_TRANSFORM,
+    async (
+      _,
+      suggestionId: string,
+      targetExternalTaskKey: string,
+    ): Promise<TaskSuggestion | null> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return null;
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/suggestions/${suggestionId}/transform`,
+          {
+            method: "PATCH",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ targetExternalTaskKey }),
+          },
+        );
+
+        if (!response.ok) {
+          console.error(
+            "[Suggestions] Error transforming:",
+            await response.text(),
+          );
+          return null;
+        }
+
+        const data = await response.json();
+        return data.suggestion as TaskSuggestion;
+      } catch (error) {
+        console.error("[Suggestions] Error transforming:", error);
+        return null;
+      }
+    },
+  );
+
+  // ============================================
+  // External Tasks handlers (Linear, Jira, etc.)
+  // ============================================
+
+  ipcMain.handle(
+    IPC_CHANNELS.EXTERNAL_TASKS_LIST,
+    async (
+      _,
+      options?: { status?: string; providerType?: TaskProviderType },
+    ): Promise<ExternalTask[]> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return [];
+      }
+
+      try {
+        const params = new URLSearchParams();
+        if (options?.status) params.set("status", options.status);
+        if (options?.providerType) params.set("providerType", options.providerType);
+
+        const url = `${serverUrl}/api/external-tasks?${params.toString()}`;
+        console.log("[ExternalTasks] Fetching:", url);
+
+        const response = await fetch(url, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        console.log("[ExternalTasks] Response status:", response.status);
+
+        if (!response.ok) {
+          const errorText = await response.text();
+          console.error("[ExternalTasks] Error response:", errorText);
+          return [];
+        }
+
+        const data = (await response.json()) as ExternalTasksListResponse;
+        console.log("[ExternalTasks] Received data:", JSON.stringify(data, null, 2));
+        return data.tasks ?? [];
+      } catch (error) {
+        console.error("[ExternalTasks] Error fetching list:", error);
+        return [];
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.EXTERNAL_TASKS_GET,
+    async (_, taskId: string): Promise<ExternalTask | null> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return null;
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/external-tasks/${taskId}`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          return null;
+        }
+
+        return (await response.json()) as ExternalTask;
+      } catch (error) {
+        console.error("[ExternalTasks] Error fetching:", error);
+        return null;
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.EXTERNAL_TASKS_SYNC,
+    async (): Promise<{ success: boolean }> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false };
+      }
+
+      try {
+        console.log("[ExternalTasks] Syncing from:", `${serverUrl}/api/external-tasks/sync`);
+        const response = await fetch(`${serverUrl}/api/external-tasks/sync`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+          body: JSON.stringify({ providerType: "LINEAR" }),
+        });
+
+        console.log("[ExternalTasks] Sync response status:", response.status);
+
+        if (!response.ok) {
+          const errorText = await response.text();
+          console.error("[ExternalTasks] Sync error response:", errorText);
+          return { success: false };
+        }
+
+        const data = await response.json();
+        console.log("[ExternalTasks] Sync result:", JSON.stringify(data, null, 2));
+        return { success: true };
+      } catch (error) {
+        console.error("[ExternalTasks] Error syncing:", error);
+        return { success: false };
+      }
+    },
+  );
+
+  // ============================================
+  // Linear Integration handlers
+  // ============================================
+
+  ipcMain.handle(IPC_CHANNELS.LINEAR_STATUS, async () => {
+    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return { connected: false, teamId: null, teamName: null, lastSyncedAt: null };
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}/api/linear/status`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (!response.ok) {
+        return { connected: false, teamId: null, teamName: null, lastSyncedAt: null };
+      }
+
+      // Transform backend response (isConnected) to desktop format (connected)
+      const data = await response.json() as {
+        isConnected: boolean;
+        organizationName?: string;
+        defaultTeamId?: string;
+        defaultTeamName?: string;
+        installedAt?: string;
+      };
+
+      return {
+        connected: data.isConnected,
+        teamId: data.defaultTeamId ?? null,
+        teamName: data.defaultTeamName ?? null,
+        lastSyncedAt: data.installedAt ?? null,
+      };
+    } catch (error) {
+      console.error("[Linear] Error fetching status:", error);
+      return { connected: false, teamId: null, teamName: null, lastSyncedAt: null };
+    }
+  });
+
+  ipcMain.handle(IPC_CHANNELS.LINEAR_CONNECT, async () => {
+    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return { success: false, error: "Not authenticated" };
+    }
+
+    try {
+      // Get OAuth URL from the API (returns JSON with url)
+      const response = await fetch(`${serverUrl}/api/linear/auth-url`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (!response.ok) {
+        const text = await response.text();
+        console.error("[Linear] OAuth error:", text);
+        return { success: false, error: `Error: ${response.status}` };
+      }
+
+      const data = (await response.json()) as { url: string };
+
+      if (!data.url) {
+        return { success: false, error: "No OAuth URL received" };
+      }
+
+      // Open browser for OAuth
+      await shell.openExternal(data.url);
+
+      // Poll for connection status (user completing OAuth in browser)
+      const maxAttempts = 60; // 60 seconds timeout
+      const pollInterval = 1000; // 1 second
+
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, pollInterval));
+
+        try {
+          const statusResponse = await fetch(`${serverUrl}/api/linear/status`, {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          });
+
+          if (statusResponse.ok) {
+            const status = await statusResponse.json() as { isConnected?: boolean };
+            if (status.isConnected) {
+              console.log("[Linear] OAuth completed successfully");
+              return { success: true };
+            }
+          }
+        } catch {
+          // Continue polling on error
+        }
+      }
+
+      // Timeout - user didn't complete OAuth in time
+      return { success: false, error: "OAuth timeout - please try again" };
+    } catch (error) {
+      console.error("[Linear] Error connecting:", error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : "Unknown error",
+      };
+    }
+  });
+
+  ipcMain.handle(IPC_CHANNELS.LINEAR_DISCONNECT, async () => {
+    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return { success: false };
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}/api/linear/disconnect`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      return { success: response.ok };
+    } catch (error) {
+      console.error("[Linear] Error disconnecting:", error);
+      return { success: false };
+    }
+  });
+
+  ipcMain.handle(IPC_CHANNELS.LINEAR_TEAMS, async () => {
+    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return [];
+    }
+
+    try {
+      // First sync teams from Linear
+      await fetch(`${serverUrl}/api/linear/teams/sync`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      // Then fetch the teams list
+      const response = await fetch(`${serverUrl}/api/linear/teams`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (!response.ok) {
+        console.error("[Linear] Error fetching teams:", response.status);
+        return [];
+      }
+
+      const teams = await response.json();
+      console.log("[Linear] Fetched teams:", teams);
+      return teams;
+    } catch (error) {
+      console.error("[Linear] Error fetching teams:", error);
+      return [];
+    }
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.LINEAR_SET_DEFAULT_TEAM,
+    async (_, teamId: string): Promise<{ success: boolean }> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/linear/teams/default`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+          body: JSON.stringify({ teamId }),
+        });
+
+        if (!response.ok) {
+          const errorText = await response.text();
+          console.error("[Linear] Error setting default team:", errorText);
+          return { success: false };
+        }
+
+        console.log("[Linear] Default team set to:", teamId);
+        return { success: true };
+      } catch (error) {
+        console.error("[Linear] Error setting default team:", error);
+        return { success: false };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.LINEAR_TEAM_MEMBERS,
+    async (): Promise<LinearTeamMember[]> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return [];
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/linear/team-members`, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) {
+          console.error("[Linear] Error fetching team members:", response.status);
+          return [];
+        }
+
+        return (await response.json()) as LinearTeamMember[];
+      } catch (error) {
+        console.error("[Linear] Error fetching team members:", error);
+        return [];
+      }
+    },
+  );
+
+  // ============================================
+  // Shell handlers
+  // ============================================
+
+  ipcMain.handle(
+    IPC_CHANNELS.SHELL_OPEN_EXTERNAL,
+    async (_, url: string): Promise<{ success: boolean }> => {
+      try {
+        await shell.openExternal(url);
+        return { success: true };
+      } catch (error) {
+        console.error("[Shell] Error opening external URL:", error);
         return { success: false };
       }
     },

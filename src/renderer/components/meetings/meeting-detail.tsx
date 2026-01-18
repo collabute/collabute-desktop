@@ -1,6 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import {
-  ArrowLeft,
   Clock,
   Users,
   Calendar,
@@ -24,7 +23,6 @@ import type {
 
 interface MeetingDetailViewProps {
   meetingId: string;
-  onBack: () => void;
 }
 
 function formatDate(dateStr: string | null): string {
@@ -105,7 +103,7 @@ function formatSpeaker(speakerLabel: string | null): string {
   return speakerLabel;
 }
 
-export function MeetingDetailView({ meetingId, onBack }: MeetingDetailViewProps) {
+export function MeetingDetailView({ meetingId }: MeetingDetailViewProps) {
   const [meeting, setMeeting] = useState<MeetingDetail | null>(null);
   const [transcript, setTranscript] =
     useState<MeetingTranscriptResponse | null>(null);
@@ -161,13 +159,6 @@ export function MeetingDetailView({ meetingId, onBack }: MeetingDetailViewProps)
     return (
       <div className="flex flex-col items-center justify-center h-full">
         <p className="text-muted-foreground">Meeting not found</p>
-        <button
-          type="button"
-          onClick={onBack}
-          className="mt-4 text-sm text-primary hover:underline"
-        >
-          Go back
-        </button>
       </div>
     );
   }
@@ -178,15 +169,6 @@ export function MeetingDetailView({ meetingId, onBack }: MeetingDetailViewProps)
     <div className="flex flex-col h-full">
       {/* Header */}
       <div className="border-b border-border px-6 py-4">
-        <button
-          type="button"
-          onClick={onBack}
-          className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors mb-3"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back to meetings
-        </button>
-
         <h1 className="text-xl font-semibold text-foreground">
           {meeting.title ?? "Untitled Meeting"}
         </h1>
@@ -442,7 +424,7 @@ function TranscriptGroup({ group }: { group: SegmentGroup }) {
         <span
           className={cn(
             "text-xs font-medium",
-            isYou ? "text-primary" : "text-blue-400"
+            isYou ? "text-primary" : "text-amber-400"
           )}
         >
           {group.speaker}

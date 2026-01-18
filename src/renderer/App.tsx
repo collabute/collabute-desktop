@@ -12,6 +12,7 @@ import {
   SidebarMinimal,
   HomeView,
   HomeViewMinimal,
+  TopBar,
 } from "./components/layout";
 import {
   MeetingsView,
@@ -19,14 +20,15 @@ import {
   MeetingDetailView,
   MeetingDetailMinimal,
 } from "./components/meetings";
+import { TasksView } from "./components/tasks";
 import { CreateFolderModal } from "./components/folders";
 import { FolderDetailView } from "./components/folder-items/folder-detail-view";
-import { useChat } from "./hooks/use-chat";
+import { useChat, useMeetingInvalidation } from "./hooks";
 
 // Feature flag for new minimal UI
 const USE_MINIMAL_UI = true;
 
-type ActiveView = "home" | "inbox" | "meetings" | "settings";
+type ActiveView = "home" | "meetings" | "tasks" | "settings";
 
 export function App() {
   const [permissions, setPermissions] = useState<PermissionState | null>(null);
@@ -41,11 +43,16 @@ export function App() {
   const [selectedFolder, setSelectedFolder] = useState<Folder | null>(null);
   const [lastCompletedMeeting, setLastCompletedMeeting] = useState<RecentMeetingData | null>(null);
   const [chatMeetingId, setChatMeetingId] = useState<string | null>(null);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [globalSearchQuery, setGlobalSearchQuery] = useState("");
   const prevRecordingStatus = useRef<string | null>(null);
 
   // Use chatMeetingId if set (for "Ask AI" on recent meeting), otherwise use active recording
   const meetingId = chatMeetingId ?? recording?.meetingId ?? null;
   const { messages, isLoading: isChatLoading, sendMessage, clearMessages } = useChat({ meetingId });
+
+  // Keep meeting cache in sync with recording/transcript events
+  useMeetingInvalidation();
 
   useEffect(() => {
     async function initialize() {
@@ -202,10 +209,6 @@ export function App() {
     setSelectedMeetingId(id);
   }, []);
 
-  const handleBackToMeetingsList = useCallback(() => {
-    setSelectedMeetingId(null);
-  }, []);
-
   const handleViewChange = useCallback((view: ActiveView) => {
     setActiveView(view);
     setSelectedFolder(null);
@@ -251,6 +254,50 @@ export function App() {
     setChatMeetingId(null); // Also clear the chat meeting context
   }, []);
 
+  const handleToggleSidebar = useCallback(() => {
+    setIsSidebarCollapsed((prev) => !prev);
+  }, []);
+
+  // Determine if we can go back
+  const canGoBack = selectedMeetingId !== null || selectedFolder !== null || activeView === "settings";
+
+  const handleGlobalBack = useCallback(() => {
+    if (selectedMeetingId) {
+      setSelectedMeetingId(null);
+    } else if (selectedFolder) {
+      setSelectedFolder(null);
+    } else if (activeView === "settings") {
+      setActiveView("home");
+    }
+  }, [selectedMeetingId, selectedFolder, activeView]);
+
+  // OS back button support (Cmd+[ and mouse back button)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Cmd+[ (Mac) or Ctrl+[ for back navigation
+      if ((e.metaKey || e.ctrlKey) && e.key === "[" && canGoBack) {
+        e.preventDefault();
+        handleGlobalBack();
+      }
+    };
+
+    const handleMouseBack = (e: MouseEvent) => {
+      // Mouse back button (button 3 or 4 depending on browser)
+      if ((e.button === 3 || e.button === 4) && canGoBack) {
+        e.preventDefault();
+        handleGlobalBack();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("mouseup", handleMouseBack);
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("mouseup", handleMouseBack);
+    };
+  }, [canGoBack, handleGlobalBack]);
+
   if (loading) {
     return (
       <div className="flex h-screen items-center justify-center bg-background">
@@ -273,87 +320,85 @@ export function App() {
   const MeetingDetailComponent = USE_MINIMAL_UI ? MeetingDetailMinimal : MeetingDetailView;
 
   return (
-    <div className="flex h-screen bg-neutral-950 text-neutral-100">
-      <SidebarComponent
-        user={user}
+    <div className="flex flex-col h-screen bg-background text-neutral-100">
+      {/* Global Top Bar */}
+      <TopBar
         activeView={activeView}
-        onViewChange={handleViewChange}
-        onSettingsClick={() => setActiveView("settings")}
-        onNewChat={handleNewChat}
-        onCreateFolder={() => setIsCreateFolderOpen(true)}
-        onSelectFolder={handleSelectFolder}
-        selectedFolderId={selectedFolder?.id}
+        canGoBack={canGoBack}
+        onBack={handleGlobalBack}
+        onToggleSidebar={handleToggleSidebar}
+        isSidebarCollapsed={isSidebarCollapsed}
+        searchQuery={globalSearchQuery}
+        onSearchChange={setGlobalSearchQuery}
+        onStartRecording={recording?.status !== "recording" ? handleStartRecording : undefined}
+        onSelectMeeting={handleViewMeeting}
+        onViewAllResults={() => setActiveView("meetings")}
       />
 
-      <main className="flex-1 flex flex-col overflow-hidden relative">
-        {activeView === "settings" ? (
-          <SettingsView user={user} onBack={() => setActiveView("home")} />
-        ) : selectedFolder ? (
-          selectedMeetingId ? (
-            <MeetingDetailComponent
-              meetingId={selectedMeetingId}
-              onBack={() => setSelectedMeetingId(null)}
-            />
-          ) : (
-            <FolderDetailView
-              folder={selectedFolder}
-              onBack={handleBackFromFolder}
-              onSelectMeeting={handleSelectMeetingFromFolder}
-            />
-          )
-        ) : (
-          <>
-            {activeView === "home" && (
-              <HomeComponent
-                user={user}
-                recording={recording}
-                messages={messages}
-                isLoading={isChatLoading}
-                onSendMessage={handleSendMessage}
-                onStartRecording={handleStartRecording}
-                onStopRecording={handleStopRecording}
-                lastCompletedMeeting={lastCompletedMeeting}
-                onViewMeeting={handleViewMeeting}
-                onAskAboutMeeting={handleAskAboutMeeting}
-                onDismissLastMeeting={handleDismissLastMeeting}
-              />
-            )}
-            {activeView === "inbox" && <InboxView />}
-            {activeView === "meetings" &&
-              (selectedMeetingId ? (
-                <MeetingDetailComponent
-                  meetingId={selectedMeetingId}
-                  onBack={handleBackToMeetingsList}
-                />
-              ) : (
-                <MeetingsComponent onSelectMeeting={handleSelectMeeting} />
-              ))}
-          </>
+      {/* Main content area with sidebar */}
+      <div className="flex flex-1 overflow-hidden">
+        {!isSidebarCollapsed && (
+          <SidebarComponent
+            user={user}
+            activeView={activeView}
+            onViewChange={handleViewChange}
+            onSettingsClick={() => setActiveView("settings")}
+            onNewChat={handleNewChat}
+            onCreateFolder={() => setIsCreateFolderOpen(true)}
+            onSelectFolder={handleSelectFolder}
+            selectedFolderId={selectedFolder?.id}
+          />
         )}
-      </main>
+
+        <main className="flex-1 flex flex-col overflow-hidden relative">
+          {activeView === "settings" ? (
+            <SettingsView user={user} onBack={() => setActiveView("home")} />
+          ) : selectedFolder ? (
+            selectedMeetingId ? (
+              <MeetingDetailComponent meetingId={selectedMeetingId} />
+            ) : (
+              <FolderDetailView
+                folder={selectedFolder}
+                onBack={handleBackFromFolder}
+                onSelectMeeting={handleSelectMeetingFromFolder}
+              />
+            )
+          ) : (
+            <>
+              {activeView === "home" && (
+                <HomeComponent
+                  user={user}
+                  recording={recording}
+                  messages={messages}
+                  isLoading={isChatLoading}
+                  onSendMessage={handleSendMessage}
+                  onStartRecording={handleStartRecording}
+                  onStopRecording={handleStopRecording}
+                  lastCompletedMeeting={lastCompletedMeeting}
+                  onViewMeeting={handleViewMeeting}
+                  onAskAboutMeeting={handleAskAboutMeeting}
+                  onDismissLastMeeting={handleDismissLastMeeting}
+                />
+              )}
+              {activeView === "meetings" &&
+                (selectedMeetingId ? (
+                  <MeetingDetailComponent meetingId={selectedMeetingId} />
+                ) : (
+                  <MeetingsComponent
+                    onSelectMeeting={handleSelectMeeting}
+                    searchQuery={globalSearchQuery}
+                  />
+                ))}
+              {activeView === "tasks" && <TasksView />}
+            </>
+          )}
+        </main>
+      </div>
 
       <CreateFolderModal
         isOpen={isCreateFolderOpen}
         onClose={() => setIsCreateFolderOpen(false)}
       />
-    </div>
-  );
-}
-
-function InboxView() {
-  return (
-    <div className="flex flex-col h-full bg-neutral-950">
-      {/* Drag region */}
-      <div className="h-8 drag-region shrink-0" />
-      
-      <div className="flex-1 flex items-center justify-center">
-        <div className="text-center">
-          <h2 className="text-xl font-semibold text-white">Inbox</h2>
-          <p className="text-neutral-500 mt-2">
-            Your notifications and messages will appear here.
-          </p>
-        </div>
-      </div>
     </div>
   );
 }

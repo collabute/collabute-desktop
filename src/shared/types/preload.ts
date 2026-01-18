@@ -31,6 +31,16 @@ import type {
   FolderItem,
   FolderItemType,
   GetFolderItemsResponse,
+  InboxNotification,
+  TaskSuggestion,
+  SuggestionStatus,
+  SuggestionModifications,
+  SuggestionApproveResponse,
+  ExternalTask,
+  TaskProviderType,
+  LinearTeamMember,
+  LinearIntegrationStatus,
+  LinearTeam,
 } from "./index";
 
 type UnsubscribeFn = () => void;
@@ -113,6 +123,9 @@ export interface CollabuteAPI {
     list: (query?: MeetingListQuery) => Promise<MeetingListResponse>;
     getDetail: (meetingId: string) => Promise<MeetingDetail>;
     getTranscript: (meetingId: string) => Promise<MeetingTranscriptResponse>;
+    regenerateSummary: (
+      meetingId: string,
+    ) => Promise<{ success: boolean; summary: string }>;
     onNotification: (
       callback: (meeting: UpcomingMeeting) => void,
     ) => UnsubscribeFn;
@@ -160,6 +173,19 @@ export interface CollabuteAPI {
     ) => UnsubscribeFn;
   };
 
+  googleCalendar: {
+    getStatus: () => Promise<{ connected: boolean; email?: string }>;
+    connect: () => Promise<{ success: boolean; email?: string; error?: string }>;
+    disconnect: () => Promise<{ success: boolean }>;
+    onCallback: (
+      callback: (result: {
+        success: boolean;
+        email?: string;
+        error?: string;
+      }) => void,
+    ) => UnsubscribeFn;
+  };
+
   notifications: {
     getSettings: () => Promise<NotificationSettings>;
     setSettings: (
@@ -175,6 +201,7 @@ export interface CollabuteAPI {
         type: string;
         eventId?: string;
         meetingUrl?: string;
+        meetingId?: string;
       }) => void,
     ) => UnsubscribeFn;
   };
@@ -208,6 +235,61 @@ export interface CollabuteAPI {
       itemId: string,
     ) => Promise<string[]>;
     getItems: (folderId: string) => Promise<GetFolderItemsResponse | null>;
+  };
+
+  inbox: {
+    list: (options?: {
+      unreadOnly?: boolean;
+      limit?: number;
+      offset?: number;
+    }) => Promise<InboxNotification[]>;
+    getUnreadCount: () => Promise<number>;
+    markRead: (notificationIds: string[]) => Promise<{ updated: number }>;
+    markAllRead: () => Promise<{ updated: number }>;
+    delete: (notificationId: string) => Promise<{ success: boolean }>;
+    onNewNotification: (
+      callback: (notification: InboxNotification) => void,
+    ) => UnsubscribeFn;
+  };
+
+  suggestions: {
+    list: (options?: {
+      status?: SuggestionStatus;
+      meetingId?: string;
+    }) => Promise<TaskSuggestion[]>;
+    get: (suggestionId: string) => Promise<TaskSuggestion | null>;
+    getPendingCount: () => Promise<number>;
+    approve: (
+      suggestionId: string,
+      modifications?: SuggestionModifications,
+    ) => Promise<SuggestionApproveResponse>;
+    reject: (suggestionId: string) => Promise<{ success: boolean }>;
+    transformToUpdate: (
+      suggestionId: string,
+      targetExternalTaskKey: string,
+    ) => Promise<TaskSuggestion | null>;
+  };
+
+  externalTasks: {
+    list: (options?: {
+      status?: string;
+      providerType?: TaskProviderType;
+    }) => Promise<ExternalTask[]>;
+    get: (taskId: string) => Promise<ExternalTask | null>;
+    sync: () => Promise<{ success: boolean }>;
+  };
+
+  linear: {
+    getStatus: () => Promise<LinearIntegrationStatus>;
+    connect: () => Promise<{ success: boolean; error?: string }>;
+    disconnect: () => Promise<{ success: boolean }>;
+    getTeams: () => Promise<LinearTeam[]>;
+    setDefaultTeam: (teamId: string) => Promise<{ success: boolean }>;
+    getTeamMembers: () => Promise<LinearTeamMember[]>;
+  };
+
+  shell: {
+    openExternal: (url: string) => Promise<{ success: boolean }>;
   };
 }
 

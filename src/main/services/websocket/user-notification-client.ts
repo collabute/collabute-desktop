@@ -3,6 +3,10 @@ import { EventEmitter } from "node:events";
 import type {
   CalendarEventReminder,
   MeetingStatusChangedEvent,
+  InboxNotification,
+  InboxNotificationEvent,
+  SuggestionCreatedEvent,
+  TaskUpdatedEvent,
 } from "../../../shared/types";
 import { WS_EVENTS } from "../../../shared/types";
 
@@ -14,6 +18,10 @@ type UserNotificationEvents = {
   error: [Error];
   calendarReminder: [CalendarEventReminder];
   meetingStatusChanged: [MeetingStatusChangedEvent];
+  // New inbox events
+  inboxNotification: [InboxNotification];
+  suggestionCreated: [SuggestionCreatedEvent];
+  taskUpdated: [TaskUpdatedEvent];
 };
 
 interface UserNotificationConfig {
@@ -141,6 +149,44 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
           newStatus: event.newStatus,
         });
         this.emit("meetingStatusChanged", event);
+      },
+    );
+
+    // Handle inbox notifications (AI-generated content)
+    this.socket.on(
+      WS_EVENTS.SERVER.INBOX_NOTIFICATION,
+      (event: InboxNotificationEvent) => {
+        console.log("[UserNotificationClient] Inbox notification:", {
+          id: event.notification.id,
+          type: event.notification.type,
+          title: event.notification.title,
+        });
+        this.emit("inboxNotification", event.notification);
+      },
+    );
+
+    // Handle suggestion created events
+    this.socket.on(
+      WS_EVENTS.SERVER.SUGGESTION_CREATED,
+      (event: SuggestionCreatedEvent) => {
+        console.log("[UserNotificationClient] Suggestions created:", {
+          meetingId: event.meetingId,
+          count: event.suggestionCount,
+        });
+        this.emit("suggestionCreated", event);
+      },
+    );
+
+    // Handle task updated events
+    this.socket.on(
+      WS_EVENTS.SERVER.TASK_UPDATED,
+      (event: TaskUpdatedEvent) => {
+        console.log("[UserNotificationClient] Task updated:", {
+          taskId: event.taskId,
+          externalKey: event.externalKey,
+          action: event.action,
+        });
+        this.emit("taskUpdated", event);
       },
     );
 
