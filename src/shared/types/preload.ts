@@ -41,6 +41,12 @@ import type {
   LinearTeamMember,
   LinearIntegrationStatus,
   LinearTeam,
+  SlackIntegrationStatus,
+  SlackConnectResult,
+  SlackChannel,
+  SlackSuggestion,
+  SlackSuggestionsListResponse,
+  SlackSuggestionReadyPayload,
 } from "./index";
 
 type UnsubscribeFn = () => void;
@@ -290,6 +296,41 @@ export interface CollabuteAPI {
 
   shell: {
     openExternal: (url: string) => Promise<{ success: boolean }>;
+  };
+
+  slack: {
+    getStatus: () => Promise<SlackIntegrationStatus>;
+    connect: () => Promise<SlackConnectResult>;
+    disconnect: () => Promise<{ success: boolean }>;
+    getChannels: () => Promise<SlackChannel[]>;
+    onCallback: (
+      callback: (result: SlackConnectResult) => void,
+    ) => UnsubscribeFn;
+    suggestions: {
+      list: (options?: {
+        status?: string;
+        contextType?: string;
+        contextId?: string;
+        limit?: number;
+        offset?: number;
+      }) => Promise<SlackSuggestionsListResponse>;
+      get: (suggestionId: string) => Promise<SlackSuggestion | null>;
+      send: (suggestionId: string) => Promise<{ success: boolean }>;
+      skip: (suggestionId: string) => Promise<{ success: boolean }>;
+      edit: (
+        suggestionId: string,
+        edits: {
+          message?: string;
+          recipientId?: string;
+          recipientName?: string;
+          recipientType?: "user" | "channel";
+        },
+      ) => Promise<{ success: boolean }>;
+      getPendingCount: () => Promise<number>;
+      onSuggestionReady: (
+        callback: (payload: SlackSuggestionReadyPayload) => void,
+      ) => UnsubscribeFn;
+    };
   };
 }
 

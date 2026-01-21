@@ -1479,15 +1479,12 @@ export function registerIpcHandlers(
         if (options?.providerType) params.set("providerType", options.providerType);
 
         const url = `${serverUrl}/api/external-tasks?${params.toString()}`;
-        console.log("[ExternalTasks] Fetching:", url);
 
         const response = await fetch(url, {
           headers: {
             Authorization: `Bearer ${tokens.accessToken}`,
           },
         });
-
-        console.log("[ExternalTasks] Response status:", response.status);
 
         if (!response.ok) {
           const errorText = await response.text();
@@ -1496,7 +1493,6 @@ export function registerIpcHandlers(
         }
 
         const data = (await response.json()) as ExternalTasksListResponse;
-        console.log("[ExternalTasks] Received data:", JSON.stringify(data, null, 2));
         return data.tasks ?? [];
       } catch (error) {
         console.error("[ExternalTasks] Error fetching list:", error);
@@ -1550,7 +1546,6 @@ export function registerIpcHandlers(
       }
 
       try {
-        console.log("[ExternalTasks] Syncing from:", `${serverUrl}/api/external-tasks/sync`);
         const response = await fetch(`${serverUrl}/api/external-tasks/sync`, {
           method: "POST",
           headers: {
@@ -1560,16 +1555,13 @@ export function registerIpcHandlers(
           body: JSON.stringify({ providerType: "LINEAR" }),
         });
 
-        console.log("[ExternalTasks] Sync response status:", response.status);
-
         if (!response.ok) {
           const errorText = await response.text();
           console.error("[ExternalTasks] Sync error response:", errorText);
           return { success: false };
         }
 
-        const data = await response.json();
-        console.log("[ExternalTasks] Sync result:", JSON.stringify(data, null, 2));
+        await response.json();
         return { success: true };
       } catch (error) {
         console.error("[ExternalTasks] Error syncing:", error);
@@ -1817,6 +1809,389 @@ export function registerIpcHandlers(
       }
     },
   );
+
+  // ============================================
+  // Slack Integration handlers
+  // ============================================
+
+  ipcMain.handle(IPC_CHANNELS.SLACK_STATUS, async () => {
+    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return { connected: false, workspaceName: null, workspaceId: null, installedAt: null };
+    }
+
+    try {
+      // Gateway proxies to communication-service
+      const response = await fetch(`${serverUrl}/api/slack/status`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (!response.ok) {
+        return { connected: false, workspaceName: null, workspaceId: null, installedAt: null };
+      }
+
+      const data = await response.json() as {
+        connected: boolean;
+        workspaceName?: string;
+        workspaceId?: string;
+        installedAt?: string;
+      };
+
+      return {
+        connected: data.connected ?? false,
+        workspaceName: data.workspaceName ?? null,
+        workspaceId: data.workspaceId ?? null,
+        installedAt: data.installedAt ?? null,
+      };
+    } catch (error) {
+      console.error("[Slack] Error fetching status:", error);
+      return { connected: false, workspaceName: null, workspaceId: null, installedAt: null };
+    }
+  });
+
+  ipcMain.handle(IPC_CHANNELS.SLACK_CONNECT, async () => {
+    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return { success: false, error: "Not authenticated" };
+    }
+
+    try {
+      // Get OAuth install URL from gateway (which routes to communication-service)
+      const response = await fetch(`${serverUrl}/api/slack/oauth/install-url`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (!response.ok) {
+        const text = await response.text();
+        console.error("[Slack] OAuth error:", text);
+        return { success: false, error: `Error: ${response.status}` };
+      }
+
+      const data = (await response.json()) as { url: string };
+
+      if (!data.url) {
+        return { success: false, error: "No OAuth URL received" };
+      }
+
+      // Open browser for OAuth
+      await shell.openExternal(data.url);
+
+      // Poll for connection status (user completing OAuth in browser)
+      const maxAttempts = 120; // 2 minutes timeout
+      const pollInterval = 1000; // 1 second
+
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, pollInterval));
+
+        try {
+          const statusResponse = await fetch(`${serverUrl}/api/slack/status`, {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          });
+
+          if (statusResponse.ok) {
+            const status = await statusResponse.json() as { connected?: boolean; workspaceName?: string };
+            if (status.connected) {
+              console.log("[Slack] OAuth completed successfully");
+
+              // Notify renderer
+              const mainWindow = BrowserWindow.getAllWindows()[0];
+              if (mainWindow) {
+                mainWindow.webContents.send(IPC_CHANNELS.SLACK_CALLBACK, {
+                  success: true,
+                  workspaceName: status.workspaceName,
+                });
+              }
+
+              return { success: true, workspaceName: status.workspaceName };
+            }
+          }
+        } catch {
+          // Continue polling
+        }
+      }
+
+      return { success: false, error: "Connection timed out" };
+    } catch (error) {
+      console.error("[Slack] Error during OAuth:", error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : "Unknown error",
+      };
+    }
+  });
+
+  ipcMain.handle(IPC_CHANNELS.SLACK_DISCONNECT, async () => {
+    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return { success: false };
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}/api/slack/disconnect`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      return { success: response.ok };
+    } catch (error) {
+      console.error("[Slack] Error disconnecting:", error);
+      return { success: false };
+    }
+  });
+
+  ipcMain.handle(IPC_CHANNELS.SLACK_CHANNELS, async () => {
+    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return [];
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}/api/slack/channels`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (!response.ok) {
+        return [];
+      }
+
+      return await response.json();
+    } catch (error) {
+      console.error("[Slack] Error fetching channels:", error);
+      return [];
+    }
+  });
+
+  // ============================================
+  // Slack Suggestions handlers
+  // ============================================
+
+  ipcMain.handle(
+    IPC_CHANNELS.SLACK_SUGGESTIONS_LIST,
+    async (
+      _,
+      options?: { status?: string; contextType?: string; contextId?: string; limit?: number; offset?: number },
+    ) => {
+      const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { suggestions: [], total: 0, limit: 20, offset: 0 };
+      }
+
+      try {
+        const params = new URLSearchParams();
+        if (options?.status) params.set("status", options.status);
+        if (options?.contextType) params.set("contextType", options.contextType);
+        if (options?.contextId) params.set("contextId", options.contextId);
+        if (options?.limit) params.set("limit", options.limit.toString());
+        if (options?.offset) params.set("offset", options.offset.toString());
+
+        const response = await fetch(
+          `${serverUrl}/api/slack/suggestions?${params.toString()}`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          return { suggestions: [], total: 0, limit: 20, offset: 0 };
+        }
+
+        return await response.json();
+      } catch (error) {
+        console.error("[Slack] Error fetching suggestions:", error);
+        return { suggestions: [], total: 0, limit: 20, offset: 0 };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.SLACK_SUGGESTIONS_GET,
+    async (_, suggestionId: string) => {
+      const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return null;
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/slack/suggestions/${suggestionId}`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          return null;
+        }
+
+        return await response.json();
+      } catch (error) {
+        console.error("[Slack] Error fetching suggestion:", error);
+        return null;
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.SLACK_SUGGESTIONS_SEND,
+    async (_, suggestionId: string) => {
+      const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/slack/suggestions/${suggestionId}/send`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({})) as { message?: string };
+          return { success: false, error: errorData.message ?? `Error: ${response.status}` };
+        }
+
+        return { success: true, suggestion: await response.json() };
+      } catch (error) {
+        console.error("[Slack] Error sending suggestion:", error);
+        return { success: false, error: error instanceof Error ? error.message : "Unknown error" };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.SLACK_SUGGESTIONS_SKIP,
+    async (_, suggestionId: string) => {
+      const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/slack/suggestions/${suggestionId}/skip`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          return { success: false };
+        }
+
+        return { success: true, suggestion: await response.json() };
+      } catch (error) {
+        console.error("[Slack] Error skipping suggestion:", error);
+        return { success: false };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.SLACK_SUGGESTIONS_EDIT,
+    async (
+      _,
+      suggestionId: string,
+      edits: { message?: string; recipientId?: string; recipientName?: string; recipientType?: "user" | "channel" },
+    ) => {
+      const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/slack/suggestions/${suggestionId}/edit`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            body: JSON.stringify(edits),
+          },
+        );
+
+        if (!response.ok) {
+          return { success: false };
+        }
+
+        return { success: true, suggestion: await response.json() };
+      } catch (error) {
+        console.error("[Slack] Error editing suggestion:", error);
+        return { success: false };
+      }
+    },
+  );
+
+  ipcMain.handle(IPC_CHANNELS.SLACK_SUGGESTIONS_PENDING_COUNT, async () => {
+    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return 0;
+    }
+
+    try {
+      const response = await fetch(
+        `${serverUrl}/api/slack/suggestions?status=pending&limit=1`,
+        {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        return 0;
+      }
+
+      const data = await response.json() as { total?: number };
+      return data.total ?? 0;
+    } catch (error) {
+      console.error("[Slack] Error fetching pending count:", error);
+      return 0;
+    }
+  });
 
   // ============================================
   // Shell handlers

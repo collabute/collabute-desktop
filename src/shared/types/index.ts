@@ -442,6 +442,22 @@ export const IPC_CHANNELS = {
   LINEAR_SET_DEFAULT_TEAM: "linear:set-default-team",
   LINEAR_TEAM_MEMBERS: "linear:team-members",
 
+  // Slack Integration
+  SLACK_STATUS: "slack:status",
+  SLACK_CONNECT: "slack:connect",
+  SLACK_DISCONNECT: "slack:disconnect",
+  SLACK_CHANNELS: "slack:channels",
+  SLACK_CALLBACK: "slack:callback",
+
+  // Slack Suggestions
+  SLACK_SUGGESTIONS_LIST: "slack:suggestions:list",
+  SLACK_SUGGESTIONS_GET: "slack:suggestions:get",
+  SLACK_SUGGESTIONS_SEND: "slack:suggestions:send",
+  SLACK_SUGGESTIONS_SKIP: "slack:suggestions:skip",
+  SLACK_SUGGESTIONS_EDIT: "slack:suggestions:edit",
+  SLACK_SUGGESTIONS_PENDING_COUNT: "slack:suggestions:pending-count",
+  SLACK_SUGGESTION_READY: "slack:suggestion:ready",
+
   // Shell
   SHELL_OPEN_EXTERNAL: "shell:open-external",
 } as const;
@@ -468,6 +484,8 @@ export const WS_EVENTS = {
     INBOX_NOTIFICATION: "inbox:notification",
     SUGGESTION_CREATED: "suggestion:created",
     TASK_UPDATED: "task:updated",
+    // Slack suggestions (from communication-service via meeting-service)
+    SLACK_SUGGESTION_READY: "slack:suggestion-ready",
   },
 } as const;
 
@@ -863,4 +881,68 @@ export interface LinearTeam {
   id: string;
   name: string;
   key: string;
+}
+
+// Slack Integration Status
+export interface SlackIntegrationStatus {
+  connected: boolean;
+  workspaceName: string | null;
+  workspaceId: string | null;
+  installedAt: string | null;
+}
+
+export interface SlackWorkspaceInfo {
+  id: string;
+  name: string;
+  domain: string;
+}
+
+export interface SlackChannel {
+  id: string;
+  name: string;
+  isPrivate: boolean;
+}
+
+export interface SlackConnectResult {
+  success: boolean;
+  workspaceName?: string;
+  error?: string;
+}
+
+// Slack Suggestion types (from communication-service)
+export interface SlackSuggestion {
+  id: string;
+  organizationId: string;
+  userId: string;
+  trigger: string;
+  contextType: "meeting" | "task" | "action_item" | "chat" | "blocker";
+  contextId: string;
+  suggestionType: "dm" | "channel";
+  recipientId: string;
+  recipientName: string;
+  recipientType: "user" | "channel";
+  message: string;
+  messageBlocks: Record<string, unknown>[] | null;
+  status: "pending" | "sent" | "skipped" | "edited" | "expired";
+  relevanceScore: number;
+  aiReasoning?: string;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+  actedAt: string | null;
+  expiresAt: string;
+}
+
+export interface SlackSuggestionsListResponse {
+  suggestions: SlackSuggestion[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+// WebSocket notification payload (from meeting-service)
+export interface SlackSuggestionReadyPayload {
+  id: string;
+  contextType: string;
+  contextId: string;
+  preview: string;
 }

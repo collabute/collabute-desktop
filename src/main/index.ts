@@ -88,6 +88,16 @@ class CollabuteApp {
       }
     });
 
+    // Handle Slack suggestion ready events
+    this.userNotificationClient.on("slackSuggestionReady", (event) => {
+      if (this.mainWindow) {
+        this.mainWindow.webContents.send(
+          IPC_CHANNELS.SLACK_SUGGESTION_READY,
+          event,
+        );
+      }
+    });
+
     this.authService.on("authenticated", (data) => {
       void this.connectUserNotifications(data.user.id, data.tokens.accessToken);
       if (data.googleConnected) {

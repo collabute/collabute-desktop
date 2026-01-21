@@ -7,6 +7,7 @@ import type {
   InboxNotificationEvent,
   SuggestionCreatedEvent,
   TaskUpdatedEvent,
+  SlackSuggestionReadyPayload,
 } from "../../../shared/types";
 import { WS_EVENTS } from "../../../shared/types";
 
@@ -22,6 +23,8 @@ type UserNotificationEvents = {
   inboxNotification: [InboxNotification];
   suggestionCreated: [SuggestionCreatedEvent];
   taskUpdated: [TaskUpdatedEvent];
+  // Slack suggestion events
+  slackSuggestionReady: [SlackSuggestionReadyPayload];
 };
 
 interface UserNotificationConfig {
@@ -181,12 +184,20 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
     this.socket.on(
       WS_EVENTS.SERVER.TASK_UPDATED,
       (event: TaskUpdatedEvent) => {
-        console.log("[UserNotificationClient] Task updated:", {
-          taskId: event.taskId,
-          externalKey: event.externalKey,
-          action: event.action,
-        });
         this.emit("taskUpdated", event);
+      },
+    );
+
+    // Handle Slack suggestion ready events (from communication-service via meeting-service)
+    this.socket.on(
+      WS_EVENTS.SERVER.SLACK_SUGGESTION_READY,
+      (event: SlackSuggestionReadyPayload) => {
+        console.log("[UserNotificationClient] Slack suggestion ready:", {
+          suggestionId: event.id,
+          contextType: event.contextType,
+          preview: event.preview,
+        });
+        this.emit("slackSuggestionReady", event);
       },
     );
 

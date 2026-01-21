@@ -10,6 +10,11 @@ import {
   useLinearTeams,
   useSetLinearDefaultTeam,
 } from "../../hooks/use-external-task-queries";
+import {
+  useSlackStatus,
+  useConnectSlack,
+  useDisconnectSlack,
+} from "../../hooks/use-slack-queries";
 
 type ConnectionState = "loading" | "connected" | "disconnected" | "error";
 
@@ -28,6 +33,11 @@ export function IntegrationsSettings() {
   const disconnectLinear = useDisconnectLinear();
   const { data: linearTeams, isLoading: teamsLoading } = useLinearTeams();
   const setDefaultTeam = useSetLinearDefaultTeam();
+
+  // Slack integration
+  const { data: slackStatus, isLoading: slackLoading, refetch: refetchSlack } = useSlackStatus();
+  const connectSlack = useConnectSlack();
+  const disconnectSlack = useDisconnectSlack();
 
   // Show team selector when connected but no team selected
   const showTeamSelector = linearStatus?.connected && !linearStatus?.teamId;
@@ -140,6 +150,7 @@ export function IntegrationsSettings() {
           onClick={() => {
             checkStatus();
             refetchLinear();
+            refetchSlack();
           }}
           className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
           title="Refresh status"
@@ -358,6 +369,85 @@ export function IntegrationsSettings() {
               )}
             </div>
           )}
+        </CardContent>
+      </Card>
+
+      {/* Slack Integration Card */}
+      <Card className="border-border">
+        <CardContent className="p-0">
+          <div className="flex items-center justify-between p-4">
+            <div className="flex items-center gap-4">
+              {/* Slack Logo */}
+              <div className="h-10 w-10 rounded-full bg-white flex items-center justify-center shadow-sm">
+                <img
+                  src="/slack-logo.png"
+                  alt="Slack"
+                  className="h-6 w-6 object-contain"
+                />
+              </div>
+
+              {/* Info */}
+              <div className="flex flex-col gap-0.5">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium text-foreground">
+                    Slack
+                  </span>
+                  {slackStatus?.connected && (
+                    <Badge
+                      variant="secondary"
+                      className="bg-primary/15 text-primary border-0 gap-1"
+                    >
+                      <Check className="h-3 w-3" />
+                      Connected
+                    </Badge>
+                  )}
+                </div>
+                <span className="text-xs text-muted-foreground">
+                  {slackStatus?.connected && slackStatus.workspaceName
+                    ? `Workspace: ${slackStatus.workspaceName}`
+                    : "Share meeting insights and get AI-powered suggestions"}
+                </span>
+              </div>
+            </div>
+
+            {/* Action */}
+            {slackLoading ? (
+              <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+            ) : slackStatus?.connected ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => disconnectSlack.mutate()}
+                disabled={disconnectSlack.isPending}
+                className="hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
+              >
+                {disconnectSlack.isPending ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                    Disconnecting
+                  </>
+                ) : (
+                  "Disconnect"
+                )}
+              </Button>
+            ) : (
+              <Button
+                variant="default"
+                size="sm"
+                onClick={() => connectSlack.mutate()}
+                disabled={connectSlack.isPending}
+              >
+                {connectSlack.isPending ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                    Connecting
+                  </>
+                ) : (
+                  "Connect"
+                )}
+              </Button>
+            )}
+          </div>
         </CardContent>
       </Card>
 

@@ -46,6 +46,12 @@ import type {
   LinearIntegrationStatus,
   LinearTeam,
   LinearTeamMember,
+  SlackIntegrationStatus,
+  SlackConnectResult,
+  SlackChannel,
+  SlackSuggestion,
+  SlackSuggestionsListResponse,
+  SlackSuggestionReadyPayload,
 } from "../shared/types";
 
 type UnsubscribeFn = () => void;
@@ -590,6 +596,72 @@ const collabuteAPI = {
 
     getTeamMembers: (): Promise<LinearTeamMember[]> =>
       ipcRenderer.invoke(IPC_CHANNELS.LINEAR_TEAM_MEMBERS),
+  },
+
+  slack: {
+    getStatus: (): Promise<SlackIntegrationStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SLACK_STATUS),
+
+    connect: (): Promise<SlackConnectResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SLACK_CONNECT),
+
+    disconnect: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SLACK_DISCONNECT),
+
+    getChannels: (): Promise<SlackChannel[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SLACK_CHANNELS),
+
+    onCallback: (
+      callback: (result: { success: boolean; workspaceName?: string; error?: string }) => void,
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        result: { success: boolean; workspaceName?: string; error?: string },
+      ) => callback(result);
+      ipcRenderer.on(IPC_CHANNELS.SLACK_CALLBACK, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.SLACK_CALLBACK, handler);
+    },
+
+    // Suggestions API
+    suggestions: {
+      list: (options?: {
+        status?: string;
+        contextType?: string;
+        contextId?: string;
+        limit?: number;
+        offset?: number;
+      }): Promise<SlackSuggestionsListResponse> =>
+        ipcRenderer.invoke(IPC_CHANNELS.SLACK_SUGGESTIONS_LIST, options),
+
+      get: (suggestionId: string): Promise<SlackSuggestion | null> =>
+        ipcRenderer.invoke(IPC_CHANNELS.SLACK_SUGGESTIONS_GET, suggestionId),
+
+      send: (suggestionId: string): Promise<{ success: boolean; suggestion?: SlackSuggestion; error?: string }> =>
+        ipcRenderer.invoke(IPC_CHANNELS.SLACK_SUGGESTIONS_SEND, suggestionId),
+
+      skip: (suggestionId: string): Promise<{ success: boolean; suggestion?: SlackSuggestion }> =>
+        ipcRenderer.invoke(IPC_CHANNELS.SLACK_SUGGESTIONS_SKIP, suggestionId),
+
+      edit: (
+        suggestionId: string,
+        edits: { message?: string; recipientId?: string; recipientName?: string; recipientType?: "user" | "channel" },
+      ): Promise<{ success: boolean; suggestion?: SlackSuggestion }> =>
+        ipcRenderer.invoke(IPC_CHANNELS.SLACK_SUGGESTIONS_EDIT, suggestionId, edits),
+
+      getPendingCount: (): Promise<number> =>
+        ipcRenderer.invoke(IPC_CHANNELS.SLACK_SUGGESTIONS_PENDING_COUNT),
+
+      onSuggestionReady: (
+        callback: (payload: SlackSuggestionReadyPayload) => void,
+      ): UnsubscribeFn => {
+        const handler = (
+          _: Electron.IpcRendererEvent,
+          payload: SlackSuggestionReadyPayload,
+        ) => callback(payload);
+        ipcRenderer.on(IPC_CHANNELS.SLACK_SUGGESTION_READY, handler);
+        return () => ipcRenderer.removeListener(IPC_CHANNELS.SLACK_SUGGESTION_READY, handler);
+      },
+    },
   },
 
   shell: {

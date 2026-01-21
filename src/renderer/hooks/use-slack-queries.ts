@@ -1,0 +1,168 @@
+import {
+  useQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
+
+// Query keys
+export const slackKeys = {
+  all: ["slack"] as const,
+  status: () => [...slackKeys.all, "status"] as const,
+  channels: () => [...slackKeys.all, "channels"] as const,
+  suggestions: {
+    all: () => [...slackKeys.all, "suggestions"] as const,
+    list: (filters?: { status?: string; contextType?: string; contextId?: string }) =>
+      [...slackKeys.suggestions.all(), "list", filters] as const,
+    detail: (id: string) => [...slackKeys.suggestions.all(), "detail", id] as const,
+    pendingCount: () => [...slackKeys.suggestions.all(), "pending-count"] as const,
+    forContext: (contextType: string, contextId: string) =>
+      [...slackKeys.suggestions.all(), "context", contextType, contextId] as const,
+  },
+};
+
+/** Get Slack integration status */
+export function useSlackStatus() {
+  return useQuery({
+    queryKey: slackKeys.status(),
+    queryFn: () => window.collabute.slack.getStatus(),
+  });
+}
+
+/** Connect Slack */
+export function useConnectSlack() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: () => window.collabute.slack.connect(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: slackKeys.status() });
+    },
+  });
+}
+
+/** Disconnect Slack */
+export function useDisconnectSlack() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: () => window.collabute.slack.disconnect(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: slackKeys.status() });
+      queryClient.invalidateQueries({ queryKey: slackKeys.channels() });
+      queryClient.invalidateQueries({ queryKey: slackKeys.suggestions.all() });
+    },
+  });
+}
+
+/** Get Slack channels */
+export function useSlackChannels() {
+  const { data: status } = useSlackStatus();
+
+  return useQuery({
+    queryKey: slackKeys.channels(),
+    queryFn: () => window.collabute.slack.getChannels(),
+    enabled: status?.connected ?? false,
+    staleTime: 5 * 60 * 1000, // 5 minutes
+  });
+}
+
+// ============================================
+// Slack Suggestions hooks
+// ============================================
+
+/** Fetch slack suggestions with filters */
+export function useSlackSuggestions(options?: {
+  status?: string;
+  contextType?: string;
+  contextId?: string;
+  limit?: number;
+  offset?: number;
+}) {
+  return useQuery({
+    queryKey: slackKeys.suggestions.list(options),
+    queryFn: () => window.collabute.slack.suggestions.list(options),
+  });
+}
+
+/** Get pending suggestions for a specific context */
+export function useSlackSuggestionsForContext(contextType: string, contextId: string) {
+  return useQuery({
+    queryKey: slackKeys.suggestions.forContext(contextType, contextId),
+    queryFn: () => window.collabute.slack.suggestions.list({
+      status: "pending",
+      contextType,
+      contextId,
+    }),
+    enabled: Boolean(contextType && contextId),
+  });
+}
+
+/** Get a single suggestion by ID */
+export function useSlackSuggestion(suggestionId: string) {
+  return useQuery({
+    queryKey: slackKeys.suggestions.detail(suggestionId),
+    queryFn: () => window.collabute.slack.suggestions.get(suggestionId),
+    enabled: Boolean(suggestionId),
+  });
+}
+
+/** Get pending suggestions count */
+export function useSlackSuggestionsPendingCount() {
+  return useQuery({
+    queryKey: slackKeys.suggestions.pendingCount(),
+    queryFn: () => window.collabute.slack.suggestions.getPendingCount(),
+    refetchInterval: 30000, // Poll every 30 seconds
+  });
+}
+
+/** Send (approve) a suggestion */
+export function useSendSlackSuggestion() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (suggestionId: string) =>
+      window.collabute.slack.suggestions.send(suggestionId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: slackKeys.suggestions.all() });
+    },
+  });
+}
+
+/** Skip (dismiss) a suggestion */
+export function useSkipSlackSuggestion() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (suggestionId: string) =>
+      window.collabute.slack.suggestions.skip(suggestionId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: slackKeys.suggestions.all() });
+    },
+  });
+}
+
+/** Edit a suggestion before sending */
+export function useEditSlackSuggestion() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      suggestionId,
+      edits,
+    }: {
+      suggestionId: string;
+      edits: {
+        message?: string;
+        recipientId?: string;
+        recipientName?: string;
+        recipientType?: "user" | "channel";
+      };
+    }) => window.collabute.slack.suggestions.edit(suggestionId, edits),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({
+        queryKey: slackKeys.suggestions.detail(variables.suggestionId),
+      });
+      queryClient.invalidateQueries({ queryKey: slackKeys.suggestions.all() });
+    },
+  });
+}

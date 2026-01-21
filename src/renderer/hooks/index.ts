@@ -69,3 +69,19 @@ export {
   useSetLinearDefaultTeam,
   useLinearTeamMembers,
 } from "./use-external-task-queries";
+
+// Slack queries
+export {
+  slackKeys,
+  useSlackStatus,
+  useConnectSlack,
+  useDisconnectSlack,
+  useSlackChannels,
+  useSlackSuggestions,
+  useSlackSuggestionsForContext,
+  useSlackSuggestion,
+  useSlackSuggestionsPendingCount,
+  useSendSlackSuggestion,
+  useSkipSlackSuggestion,
+  useEditSlackSuggestion,
+} from "./use-slack-queries";

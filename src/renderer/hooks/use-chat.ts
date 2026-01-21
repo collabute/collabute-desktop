@@ -21,8 +21,15 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const currentAssistantIdRef = useRef<string | null>(null)
+  const conversationIdRef = useRef<string | null>(null)
 
-  console.log('[useChat] Hook initialized with meetingId:', meetingId, 'type:', typeof meetingId)
+  console.log('[useChat] Hook initialized with meetingId:', meetingId, 'conversationId:', conversationIdRef.current)
+
+  // Reset conversation when meetingId changes (switching between meeting Q&A and general chat)
+  useEffect(() => {
+    conversationIdRef.current = null
+    console.log('[useChat] Meeting context changed, conversation reset')
+  }, [meetingId])
 
   // Helper to handle stream events (shared between QA and Chat)
   const handleStreamEvent = useCallback((event: ChatStreamEvent) => {
@@ -96,7 +103,13 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
         break
 
       case 'done':
-        console.log('[useChat] Stream completed')
+        // Store conversationId from done event for follow-up messages
+        if (event.content && event.content.startsWith('conv_')) {
+          conversationIdRef.current = event.content
+          console.log('[useChat] Stream completed, conversationId:', event.content)
+        } else {
+          console.log('[useChat] Stream completed')
+        }
         setMessages((prev) =>
           prev.map((msg) =>
             msg.id === assistantId ? { ...msg, isStreaming: false } : msg
@@ -199,12 +212,14 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
             question: trimmedQuestion,
           })
         } else {
-          // Use general chat API
-          console.log('[useChat] Sending message to Chat API', { 
+          // Use general chat API with conversation history
+          console.log('[useChat] Sending message to Chat API', {
             message: trimmedQuestion,
+            conversationId: conversationIdRef.current,
           })
           result = await window.collabute.chat.sendMessage({
             message: trimmedQuestion,
+            conversationId: conversationIdRef.current ?? undefined,
           })
         }
 
@@ -248,6 +263,8 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
     setMessages([])
     setError(null)
     currentAssistantIdRef.current = null
+    conversationIdRef.current = null
+    console.log('[useChat] Messages and conversation cleared')
   }, [])
 
   const clearError = useCallback(() => {
