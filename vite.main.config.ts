@@ -9,6 +9,11 @@ export default defineConfig({
       '@shared': path.resolve(__dirname, 'src/shared'),
     },
   },
+  define: {
+    // Inject environment variables at build time
+    'process.env.COLLABUTE_API_URL': JSON.stringify(process.env.COLLABUTE_API_URL),
+    'process.env.COLLABUTE_WS_URL': JSON.stringify(process.env.COLLABUTE_WS_URL),
+  },
   build: {
     rollupOptions: {
       external: ['bufferutil', 'utf-8-validate'],

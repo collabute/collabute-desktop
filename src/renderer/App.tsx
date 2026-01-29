@@ -166,32 +166,46 @@ export function App() {
 
   const handleStartRecording = useCallback(
     async (microphoneDeviceId?: string) => {
-      const currentPermissions = await window.collabute.permissions.check();
+      try {
+        console.log('[App] Starting recording...');
+        const currentPermissions = await window.collabute.permissions.check();
+        console.log('[App] Current permissions:', currentPermissions);
 
-      if (currentPermissions.microphone !== "granted") {
-        const micStatus =
-          await window.collabute.permissions.request("microphone");
-        if (micStatus !== "granted") {
-          console.error("Microphone permission denied");
-          return;
+        if (currentPermissions.microphone !== "granted") {
+          console.log('[App] Requesting microphone permission...');
+          const micStatus =
+            await window.collabute.permissions.request("microphone");
+          if (micStatus !== "granted") {
+            console.error("Microphone permission denied");
+            alert("Microphone permission is required to start recording");
+            return;
+          }
         }
-      }
 
-      if (currentPermissions.screen !== "granted") {
-        await window.collabute.permissions.request("screen");
-      }
+        if (currentPermissions.screen !== "granted") {
+          console.log('[App] Requesting screen recording permission...');
+          await window.collabute.permissions.request("screen");
+        }
 
-      const result = await window.collabute.recording.start({
-        enableStreaming: true,
-        captureConfig: {
-          captureSystemAudio: true,
-          captureMicrophone: true,
-          ...(microphoneDeviceId && { microphoneDeviceId }),
-        },
-      });
+        console.log('[App] Calling recording.start...');
+        const result = await window.collabute.recording.start({
+          enableStreaming: true,
+          captureConfig: {
+            captureSystemAudio: true,
+            captureMicrophone: true,
+            ...(microphoneDeviceId && { microphoneDeviceId }),
+          },
+        });
 
-      if (!result.success) {
-        console.error("Failed to start recording:", result.error);
+        console.log('[App] Recording start result:', result);
+
+        if (!result.success) {
+          console.error("Failed to start recording:", result.error);
+          alert(`Failed to start recording: ${result.error || 'Unknown error'}`);
+        }
+      } catch (error) {
+        console.error('[App] Error in handleStartRecording:', error);
+        alert(`Error starting recording: ${error instanceof Error ? error.message : 'Unknown error'}`);
       }
     },
     []
