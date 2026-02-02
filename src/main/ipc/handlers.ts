@@ -1980,6 +1980,123 @@ export function registerIpcHandlers(
   });
 
   // ============================================
+  // Slack Channel Monitor handlers
+  // ============================================
+
+  ipcMain.handle(IPC_CHANNELS.SLACK_MONITORS_LIST, async () => {
+    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return [];
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}/api/slack/channel-monitors`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (!response.ok) return [];
+      return await response.json();
+    } catch (error) {
+      console.error("[Slack] Error fetching monitors:", error);
+      return [];
+    }
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.SLACK_MONITORS_CREATE,
+    async (_, input: { channelId: string; channelName?: string; filterKeywords?: string[] }) => {
+      const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/slack/channel-monitors`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(input),
+        });
+
+        if (!response.ok) {
+          return { success: false, error: `Error: ${response.status}` };
+        }
+
+        return { success: true, monitor: await response.json() };
+      } catch (error) {
+        console.error("[Slack] Error creating monitor:", error);
+        return { success: false, error: "Failed to create channel monitor" };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.SLACK_MONITORS_UPDATE,
+    async (_, id: string, input: { isActive?: boolean; filterKeywords?: string[]; monitorThreads?: boolean }) => {
+      const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/slack/channel-monitors/${id}`, {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(input),
+        });
+
+        if (!response.ok) {
+          return { success: false, error: `Error: ${response.status}` };
+        }
+
+        return { success: true, monitor: await response.json() };
+      } catch (error) {
+        console.error("[Slack] Error updating monitor:", error);
+        return { success: false, error: "Failed to update channel monitor" };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.SLACK_MONITORS_DELETE,
+    async (_, id: string) => {
+      const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/slack/channel-monitors/${id}`, {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        return { success: response.ok };
+      } catch (error) {
+        console.error("[Slack] Error deleting monitor:", error);
+        return { success: false };
+      }
+    },
+  );
+
+  // ============================================
   // Slack Suggestions handlers
   // ============================================
 
@@ -2192,6 +2309,303 @@ export function registerIpcHandlers(
       return 0;
     }
   });
+
+  // ============================================
+  // Onboarding handlers
+  // ============================================
+
+  ipcMain.handle(
+    IPC_CHANNELS.ONBOARDING_COMPLETE,
+    async (
+      _,
+      data: { name: string; companyName: string; role: string },
+    ): Promise<{
+      success: boolean;
+      user?: { id: string; name: string; email: string };
+      organization?: { id: string; name: string; slug: string };
+      error?: string;
+    }> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/onboarding/complete`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+          body: JSON.stringify(data),
+        });
+
+        if (!response.ok) {
+          const errorData = (await response.json()) as { message?: string };
+          return {
+            success: false,
+            error: errorData.message ?? `Error: ${response.status}`,
+          };
+        }
+
+        const result = (await response.json()) as {
+          success: boolean;
+          user: { id: string; name: string; email: string };
+          organization: { id: string; name: string; slug: string };
+        };
+
+        // Update the current user in auth service with new name
+        const currentUser = authService.getCurrentUser();
+        if (currentUser) {
+          authService.updateUser({
+            ...currentUser,
+            name: result.user.name,
+            needsOnboarding: false,
+          });
+        }
+
+        return result;
+      } catch (error) {
+        console.error("[Onboarding] Error completing onboarding:", error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
+      }
+    },
+  );
+
+  // ============================================
+  // Personal Onboarding handler
+  // ============================================
+
+  ipcMain.handle(
+    IPC_CHANNELS.ONBOARDING_COMPLETE_PERSONAL,
+    async (
+      _,
+      data: { name: string; role: string },
+    ): Promise<{ success: boolean; error?: string }> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/onboarding/complete-personal`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            body: JSON.stringify(data),
+          },
+        );
+
+        if (!response.ok) {
+          const errorData = (await response.json()) as { message?: string };
+          return {
+            success: false,
+            error: errorData.message ?? `Error: ${response.status}`,
+          };
+        }
+
+        // Update the current user in auth service
+        const currentUser = authService.getCurrentUser();
+        if (currentUser) {
+          authService.updateUser({
+            ...currentUser,
+            name: data.name,
+            needsPersonalOnboarding: false,
+          });
+        }
+
+        return { success: true };
+      } catch (error) {
+        console.error(
+          "[Onboarding] Error completing personal onboarding:",
+          error,
+        );
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
+      }
+    },
+  );
+
+  // ============================================
+  // Team handlers
+  // ============================================
+
+  ipcMain.handle(IPC_CHANNELS.TEAM_LIST_MEMBERS, async () => {
+    const serverUrl =
+      process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return [];
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}/api/team/members`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (!response.ok) return [];
+      return await response.json();
+    } catch (error) {
+      console.error("[Team] Error listing members:", error);
+      return [];
+    }
+  });
+
+  ipcMain.handle(IPC_CHANNELS.TEAM_LIST_INVITATIONS, async () => {
+    const serverUrl =
+      process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return [];
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}/api/team/invitations`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (!response.ok) return [];
+      return await response.json();
+    } catch (error) {
+      console.error("[Team] Error listing invitations:", error);
+      return [];
+    }
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.TEAM_SEND_INVITATION,
+    async (_, email: string) => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/team/invite`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+          body: JSON.stringify({ email }),
+        });
+
+        if (!response.ok) {
+          const errorData = (await response.json()) as { message?: string };
+          return {
+            success: false,
+            error: errorData.message ?? `Error: ${response.status}`,
+          };
+        }
+
+        const invitation = await response.json();
+        return { success: true, invitation };
+      } catch (error) {
+        console.error("[Team] Error sending invitation:", error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.TEAM_REVOKE_INVITATION,
+    async (_, invitationId: string) => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/team/invitations/${invitationId}`,
+          {
+            method: "DELETE",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        return { success: response.ok };
+      } catch (error) {
+        console.error("[Team] Error revoking invitation:", error);
+        return { success: false };
+      }
+    },
+  );
+
+  // ============================================
+  // Meeting Share handlers
+  // ============================================
+
+  ipcMain.handle(
+    IPC_CHANNELS.MEETING_SHARE_TO_SLACK,
+    async (_, meetingId: string): Promise<{ success: boolean }> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/slack/share-meeting/${meetingId}`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        return { success: response.ok };
+      } catch (error) {
+        console.error("[MeetingShare] Error sharing to Slack:", error);
+        return { success: false };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.MEETING_SHARE_DISMISS,
+    async (_, meetingId: string): Promise<void> => {
+      // Dismiss is client-side only — no API call needed
+      // The renderer component handles hiding the modal
+      console.log(`[MeetingShare] Dismissed share for meeting ${meetingId}`);
+    },
+  );
 
   // ============================================
   // Shell handlers

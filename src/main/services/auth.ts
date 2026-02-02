@@ -319,6 +319,10 @@ export class AuthService extends EventEmitter<AuthEvents> {
     return this.storageService.getUser();
   }
 
+  updateUser(user: AuthUser): void {
+    this.storageService.setUser(user);
+  }
+
   getTokens(): AuthTokens | null {
     return this.storageService.getTokens();
   }

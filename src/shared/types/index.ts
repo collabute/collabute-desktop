@@ -169,6 +169,14 @@ export interface MeetingListQuery {
 export interface MeetingDetail extends MeetingListItem {
   brief: string | null;
   participants: MeetingParticipant[];
+  qualityScore: 'productive' | 'moderate' | 'needs-attention' | null;
+  qualitySignals: QualitySignal[] | null;
+}
+
+export interface QualitySignal {
+  type: string;
+  message: string;
+  severity: 'positive' | 'neutral' | 'warning';
 }
 
 export interface TranscriptSegmentResponse {
@@ -240,6 +248,30 @@ export interface AuthUser {
   name: string | null;
   organizationId: string | null;
   organizationName: string | null;
+  needsOnboarding?: boolean;
+  needsPersonalOnboarding?: boolean;
+}
+
+// Team Management Types
+export interface TeamMember {
+  id: string;
+  userId: string;
+  name: string | null;
+  email: string;
+  role: string;
+  jobTitle: string | null;
+  image: string | null;
+  joinedAt: string;
+}
+
+export interface TeamInvitation {
+  id: string;
+  email: string;
+  role: string | null;
+  status: string;
+  expiresAt: string;
+  createdAt: string;
+  inviterName: string | null;
 }
 
 export interface AuthResponse {
@@ -449,6 +481,12 @@ export const IPC_CHANNELS = {
   SLACK_CHANNELS: "slack:channels",
   SLACK_CALLBACK: "slack:callback",
 
+  // Slack Channel Monitors
+  SLACK_MONITORS_LIST: "slack:monitors:list",
+  SLACK_MONITORS_CREATE: "slack:monitors:create",
+  SLACK_MONITORS_UPDATE: "slack:monitors:update",
+  SLACK_MONITORS_DELETE: "slack:monitors:delete",
+
   // Slack Suggestions
   SLACK_SUGGESTIONS_LIST: "slack:suggestions:list",
   SLACK_SUGGESTIONS_GET: "slack:suggestions:get",
@@ -460,6 +498,21 @@ export const IPC_CHANNELS = {
 
   // Shell
   SHELL_OPEN_EXTERNAL: "shell:open-external",
+
+  // Onboarding
+  ONBOARDING_COMPLETE: "onboarding:complete",
+  ONBOARDING_COMPLETE_PERSONAL: "onboarding:complete-personal",
+
+  // Team
+  TEAM_LIST_MEMBERS: "team:list-members",
+  TEAM_LIST_INVITATIONS: "team:list-invitations",
+  TEAM_SEND_INVITATION: "team:send-invitation",
+  TEAM_REVOKE_INVITATION: "team:revoke-invitation",
+
+  // Meeting Share (post-meeting auto-share)
+  MEETING_SHARE_READY: "meeting:share-ready",
+  MEETING_SHARE_TO_SLACK: "meeting:share-to-slack",
+  MEETING_SHARE_DISMISS: "meeting:share-dismiss",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
@@ -486,6 +539,8 @@ export const WS_EVENTS = {
     TASK_UPDATED: "task:updated",
     // Slack suggestions (from communication-service via meeting-service)
     SLACK_SUGGESTION_READY: "slack:suggestion-ready",
+    // Post-meeting share content ready
+    MEETING_SHARE_READY: "meeting:share-ready",
   },
 } as const;
 
@@ -780,7 +835,15 @@ export interface TaskSuggestion {
   duplicateIndicator?: DuplicateIndicator;
   relatedExternalTaskKeys?: string[];
   inferredLabels?: InferredLabel[];
+
+  // Triage metadata
+  triageTier?: TriageTier;
+  triageReason?: string;
+  triageScore?: number;
+  triagedAt?: string;
 }
+
+export type TriageTier = 'critical' | 'should-do' | 'nice-to-have';
 
 export interface ConfidenceFactors {
   explicitAssignment: number;
@@ -909,6 +972,18 @@ export interface SlackConnectResult {
   error?: string;
 }
 
+export interface ChannelMonitor {
+  id: string;
+  organizationId: string;
+  channelId: string;
+  channelName: string | null;
+  isActive: boolean;
+  filterKeywords: string[] | null;
+  monitorThreads: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 // Slack Suggestion types (from communication-service)
 export interface SlackSuggestion {
   id: string;
@@ -937,6 +1012,17 @@ export interface SlackSuggestionsListResponse {
   total: number;
   limit: number;
   offset: number;
+}
+
+// Post-meeting share payload (from meeting-service WebSocket)
+export interface MeetingShareReadyPayload {
+  meetingId: string;
+  title: string;
+  formattedMessage: string;
+  decisions: string[];
+  actionItems: string[];
+  qualityScore: 'productive' | 'moderate' | 'needs-attention' | null;
+  qualitySignals: QualitySignal[];
 }
 
 // WebSocket notification payload (from meeting-service)

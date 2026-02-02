@@ -30,7 +30,10 @@ import type {
 } from "../../../shared/types";
 import type { ChatMessage } from "../chat/types";
 import { ArtifactRenderer } from "../chat/artifacts";
-import { RecentMeetingCard, type RecentMeetingData } from "../chat/recent-meeting-card";
+import {
+  RecentMeetingCard,
+  type RecentMeetingData,
+} from "../chat/recent-meeting-card";
 
 interface HomeViewMinimalProps {
   user: AuthUser | null;
@@ -44,9 +47,13 @@ interface HomeViewMinimalProps {
   onViewMeeting?: (meetingId: string) => void;
   onAskAboutMeeting?: (meetingId: string) => void;
   onDismissLastMeeting?: () => void;
-  onSuggestionApprove?: (id: string, modifications?: SuggestionModifications) => Promise<SuggestionApproveResponse>;
+  onSuggestionApprove?: (
+    id: string,
+    modifications?: SuggestionModifications,
+  ) => Promise<SuggestionApproveResponse>;
   onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   teamMembers?: LinearTeamMember[];
+  onOpenSettings?: () => void;
 }
 
 export function HomeViewMinimal({
@@ -64,10 +71,13 @@ export function HomeViewMinimal({
   onSuggestionApprove,
   onSuggestionReject,
   teamMembers,
+  onOpenSettings,
 }: HomeViewMinimalProps) {
   const [liveTranscript, setLiveTranscript] = useState<TranscriptSegment[]>([]);
   const [showTranscript, setShowTranscript] = useState(false);
-  const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
+  const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(
+    null,
+  );
   const [audioDevices, setAudioDevices] = useState<AudioDevice[]>([]);
   const [selectedMic, setSelectedMic] = useState<string | null>(null);
   const [showMicDropdown, setShowMicDropdown] = useState(false);
@@ -109,7 +119,10 @@ export function HomeViewMinimal({
   // Close mic dropdown when clicking outside
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (micDropdownRef.current && !micDropdownRef.current.contains(event.target as Node)) {
+      if (
+        micDropdownRef.current &&
+        !micDropdownRef.current.contains(event.target as Node)
+      ) {
         setShowMicDropdown(false);
       }
     }
@@ -148,7 +161,11 @@ export function HomeViewMinimal({
       return `Today at ${time}`;
     }
     if (isTomorrow) return `Tomorrow at ${time}`;
-    return date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+    return date.toLocaleDateString("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+    });
   };
 
   // Subscribe to live transcript
@@ -170,7 +187,7 @@ export function HomeViewMinimal({
           }
           return [...prev, segment];
         });
-      }
+      },
     );
 
     return () => unsubscribe();
@@ -219,7 +236,11 @@ export function HomeViewMinimal({
     return (
       <div className="flex flex-col h-full bg-background">
         <div className="flex-1 flex flex-col items-center justify-center">
-          <SpinnerGap size={48} weight="bold" className="text-amber-500 animate-spin mb-4" />
+          <SpinnerGap
+            size={48}
+            weight="bold"
+            className="text-amber-500 animate-spin mb-4"
+          />
           <p className="text-neutral-400">Starting recording...</p>
         </div>
       </div>
@@ -241,7 +262,9 @@ export function HomeViewMinimal({
               {formatTime(recording?.elapsedSeconds || 0)}
             </span>
             {recording?.meetingName && (
-              <span className="text-neutral-500 text-sm">{recording.meetingName}</span>
+              <span className="text-neutral-500 text-sm">
+                {recording.meetingName}
+              </span>
             )}
           </div>
 
@@ -253,7 +276,7 @@ export function HomeViewMinimal({
                 "px-3 py-1.5 text-xs rounded-md transition-colors",
                 showTranscript
                   ? "bg-amber-600 text-white"
-                  : "bg-neutral-800 text-neutral-400 hover:text-white"
+                  : "bg-neutral-800 text-neutral-400 hover:text-white",
               )}
             >
               {showTranscript ? "Chat" : "Transcript"}
@@ -431,7 +454,9 @@ function UpcomingEventsSection({
         </button>
 
         {/* Title */}
-        <h1 className="text-2xl font-semibold text-white">{viewingEvent.title}</h1>
+        <h1 className="text-2xl font-semibold text-white">
+          {viewingEvent.title}
+        </h1>
 
         {/* Metadata Pills */}
         <div className="flex flex-wrap items-center gap-2">
@@ -443,7 +468,8 @@ function UpcomingEventsSection({
           {viewingEvent.attendees.length > 0 && (
             <div className="flex items-center gap-1.5 px-3 py-1.5 bg-neutral-900 rounded-md text-sm text-neutral-400">
               <Users size={14} weight="fill" />
-              {viewingEvent.attendees.length} attendee{viewingEvent.attendees.length !== 1 ? "s" : ""}
+              {viewingEvent.attendees.length} attendee
+              {viewingEvent.attendees.length !== 1 ? "s" : ""}
             </div>
           )}
 
@@ -458,7 +484,9 @@ function UpcomingEventsSection({
           {viewingEvent.meetingUrl && (
             <button
               type="button"
-              onClick={() => window.collabute.shell.openExternal(viewingEvent.meetingUrl!)}
+              onClick={() =>
+                window.collabute.shell.openExternal(viewingEvent.meetingUrl!)
+              }
               className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-600/20 hover:bg-amber-600/30 rounded-md text-sm text-amber-400 transition-colors"
             >
               <ArrowSquareOut size={14} weight="bold" />
@@ -521,8 +549,12 @@ function UpcomingEventsSection({
 
               {/* Event Info */}
               <div className="flex-1 min-w-0">
-                <p className="text-[13px] font-medium text-neutral-200 truncate">{e.title}</p>
-                <p className="text-[11px] text-neutral-500 mt-0.5">{formatTime(e.startTime)}</p>
+                <p className="text-[13px] font-medium text-neutral-200 truncate">
+                  {e.title}
+                </p>
+                <p className="text-[11px] text-neutral-500 mt-0.5">
+                  {formatTime(e.startTime)}
+                </p>
               </div>
             </button>
 
@@ -582,16 +614,17 @@ function UpcomingEventsSection({
 }
 
 // Empty state when no events - suggestions for general AI chat
-function EmptyState({ 
+function EmptyState({
   user,
   onSuggestionClick,
-}: { 
+}: {
   user: AuthUser | null;
   onSuggestionClick: (suggestion: string) => void;
 }) {
   const firstName = user?.name?.split(" ")[0] || "there";
   const hour = new Date().getHours();
-  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const greeting =
+    hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 
   const suggestions = [
     "What's on my schedule?",
@@ -636,13 +669,21 @@ function ChatView({
   messages: ChatMessage[];
   onSuggestionClick: (question: string) => void;
   onViewMeeting?: (meetingId: string) => void;
-  onSuggestionApprove?: (id: string, modifications?: SuggestionModifications) => Promise<SuggestionApproveResponse>;
+  onSuggestionApprove?: (
+    id: string,
+    modifications?: SuggestionModifications,
+  ) => Promise<SuggestionApproveResponse>;
   onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   teamMembers?: LinearTeamMember[];
   isRecording?: boolean;
 }) {
   if (messages.length === 0) {
-    return <ChatEmptyState onSuggestionClick={onSuggestionClick} isRecording={isRecording} />;
+    return (
+      <ChatEmptyState
+        onSuggestionClick={onSuggestionClick}
+        isRecording={isRecording}
+      />
+    );
   }
 
   return (
@@ -686,7 +727,7 @@ function ChatEmptyState({
 
   const suggestions = isRecording ? meetingSuggestions : generalSuggestions;
   const title = isRecording ? "Ask about your meeting" : "How can I help?";
-  const description = isRecording 
+  const description = isRecording
     ? "I'm listening to your meeting. Ask me anything about what's being discussed."
     : "Ask me about your schedule, meetings, or anything else.";
 
@@ -743,7 +784,7 @@ function TranscriptView({
           <span
             className={cn(
               "text-xs font-medium shrink-0 pt-1 w-16",
-              segment.speaker === "me" ? "text-amber-400" : "text-emerald-400"
+              segment.speaker === "me" ? "text-amber-400" : "text-emerald-400",
             )}
           >
             {formatSpeaker(segment.speaker)}
@@ -751,7 +792,7 @@ function TranscriptView({
           <p
             className={cn(
               "text-sm",
-              segment.isFinal ? "text-neutral-200" : "text-neutral-500"
+              segment.isFinal ? "text-neutral-200" : "text-neutral-500",
             )}
           >
             {segment.text}
@@ -772,7 +813,10 @@ function ChatBubble({
 }: {
   message: ChatMessage;
   onViewMeeting?: (meetingId: string) => void;
-  onSuggestionApprove?: (id: string, modifications?: SuggestionModifications) => Promise<SuggestionApproveResponse>;
+  onSuggestionApprove?: (
+    id: string,
+    modifications?: SuggestionModifications,
+  ) => Promise<SuggestionApproveResponse>;
   onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   teamMembers?: LinearTeamMember[];
 }) {
@@ -819,6 +863,7 @@ function ChatBubble({
                 onSuggestionApprove={onSuggestionApprove}
                 onSuggestionReject={onSuggestionReject}
                 teamMembers={teamMembers}
+                onConnectIntegration={onOpenSettings}
               />
             </motion.div>
           ))}
@@ -836,7 +881,7 @@ function ChatBubble({
                   "[&_ol]:list-decimal [&_ol]:list-inside [&_ol]:text-sm [&_ol]:space-y-1 [&_ol]:mb-2",
                   "[&_li]:text-neutral-200",
                   "[&_strong]:font-semibold [&_strong]:text-white",
-                  "[&_code]:bg-neutral-800 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:text-xs [&_code]:text-amber-300"
+                  "[&_code]:bg-neutral-800 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:text-xs [&_code]:text-amber-300",
                 )}
               >
                 <Streamdown parseIncompleteMarkdown={message.isStreaming}>
@@ -935,7 +980,9 @@ function BottomInputBar({
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
                   <span className="relative inline-flex h-2 w-2 rounded-full bg-red-500" />
                 </span>
-                <span className="text-white font-medium tabular-nums">{recordingTime}</span>
+                <span className="text-white font-medium tabular-nums">
+                  {recordingTime}
+                </span>
                 <AudioWaveformSmall level={audioLevel || 0} />
               </button>
             ) : (
@@ -945,9 +992,15 @@ function BottomInputBar({
                 onClick={() => setShowMicDropdown?.(!showMicDropdown)}
                 className="flex items-center gap-2 h-10 px-4 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 rounded-md text-sm transition-colors"
               >
-                <Microphone size={16} weight="fill" className="text-neutral-400" />
+                <Microphone
+                  size={16}
+                  weight="fill"
+                  className="text-neutral-400"
+                />
                 <span className="text-neutral-300">
-                  {nextEvent ? `Starts ${formatEventTime(nextEvent.startTime)}` : "Record"}
+                  {nextEvent
+                    ? `Starts ${formatEventTime(nextEvent.startTime)}`
+                    : "Record"}
                 </span>
                 <CaretUp size={12} weight="bold" className="text-neutral-500" />
               </button>
@@ -958,7 +1011,9 @@ function BottomInputBar({
               <div className="absolute bottom-full left-0 mb-2 w-64 bg-neutral-900 border border-neutral-800 rounded-lg shadow-xl overflow-hidden z-50">
                 {/* Mic selection */}
                 <div className="p-2 border-b border-neutral-800">
-                  <p className="text-xs text-neutral-500 px-2 py-1">Microphone</p>
+                  <p className="text-xs text-neutral-500 px-2 py-1">
+                    Microphone
+                  </p>
                   {audioDevices?.map((device) => (
                     <button
                       key={device.id}
@@ -968,11 +1023,17 @@ function BottomInputBar({
                         "w-full flex items-center gap-2 px-2 py-1.5 rounded text-sm text-left transition-colors",
                         selectedMic === device.id
                           ? "bg-neutral-800 text-white"
-                          : "text-neutral-400 hover:bg-neutral-800 hover:text-white"
+                          : "text-neutral-400 hover:bg-neutral-800 hover:text-white",
                       )}
                     >
-                      <Microphone size={14} weight="fill" className="shrink-0" />
-                      <span className="truncate">{device.name || "Unknown"}</span>
+                      <Microphone
+                        size={14}
+                        weight="fill"
+                        className="shrink-0"
+                      />
+                      <span className="truncate">
+                        {device.name || "Unknown"}
+                      </span>
                       {selectedMic === device.id && (
                         <span className="ml-auto text-amber-400">✓</span>
                       )}
@@ -1017,9 +1078,19 @@ function BottomInputBar({
                 className="flex items-center justify-center w-6 h-6 rounded-full bg-amber-600 text-white hover:bg-amber-500 disabled:opacity-50 transition-colors ml-2"
               >
                 {isLoading ? (
-                  <SpinnerGap size={12} weight="bold" className="animate-spin" />
+                  <SpinnerGap
+                    size={12}
+                    weight="bold"
+                    className="animate-spin"
+                  />
                 ) : (
-                  <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <svg
+                    className="w-3 h-3"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  >
                     <path d="M22 2L11 13" />
                     <path d="M22 2L15 22L11 13L2 9L22 2Z" />
                   </svg>
@@ -1092,8 +1163,14 @@ function StreamingDots() {
   return (
     <span className="flex items-center gap-1">
       <span className="h-2 w-2 animate-pulse rounded-full bg-neutral-500" />
-      <span className="h-2 w-2 animate-pulse rounded-full bg-neutral-500" style={{ animationDelay: "0.2s" }} />
-      <span className="h-2 w-2 animate-pulse rounded-full bg-neutral-500" style={{ animationDelay: "0.4s" }} />
+      <span
+        className="h-2 w-2 animate-pulse rounded-full bg-neutral-500"
+        style={{ animationDelay: "0.2s" }}
+      />
+      <span
+        className="h-2 w-2 animate-pulse rounded-full bg-neutral-500"
+        style={{ animationDelay: "0.4s" }}
+      />
     </span>
   );
 }

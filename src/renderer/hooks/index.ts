@@ -70,6 +70,15 @@ export {
   useLinearTeamMembers,
 } from "./use-external-task-queries";
 
+// Team queries
+export {
+  teamKeys,
+  useTeamMembers,
+  useTeamInvitations,
+  useSendInvitation,
+  useRevokeInvitation,
+} from "./use-team-queries";
+
 // Slack queries
 export {
   slackKeys,

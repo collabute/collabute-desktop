@@ -23,7 +23,12 @@ import {
 import { TasksView } from "./components/tasks";
 import { CreateFolderModal } from "./components/folders";
 import { FolderDetailView } from "./components/folder-items/folder-detail-view";
+import { OnboardingView } from "./components/onboarding";
+import { PersonalOnboardingView } from "./components/onboarding/personal-onboarding-view";
+import { InviteModal } from "./components/settings/invite-modal";
+import { MeetingShareModal } from "./components/meetings/meeting-share-modal";
 import { useChat, useMeetingInvalidation } from "./hooks";
+import type { MeetingShareReadyPayload } from "../shared/types";
 
 // Feature flag for new minimal UI
 const USE_MINIMAL_UI = true;
@@ -36,20 +41,33 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<ActiveView>("home");
-  const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(null);
+  const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(
+    null,
+  );
   const [isCreateFolderOpen, setIsCreateFolderOpen] = useState(false);
+  const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const [needsPersonalOnboarding, setNeedsPersonalOnboarding] = useState(false);
   const [selectedFolder, setSelectedFolder] = useState<Folder | null>(null);
-  const [lastCompletedMeeting, setLastCompletedMeeting] = useState<RecentMeetingData | null>(null);
+  const [lastCompletedMeeting, setLastCompletedMeeting] =
+    useState<RecentMeetingData | null>(null);
   const [chatMeetingId, setChatMeetingId] = useState<string | null>(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [globalSearchQuery, setGlobalSearchQuery] = useState("");
+  const [sharePayload, setSharePayload] =
+    useState<MeetingShareReadyPayload | null>(null);
   const prevRecordingStatus = useRef<string | null>(null);
 
   // Use chatMeetingId if set (for "Ask AI" on recent meeting), otherwise use active recording
   const meetingId = chatMeetingId ?? recording?.meetingId ?? null;
-  const { messages, isLoading: isChatLoading, sendMessage, clearMessages } = useChat({ meetingId });
+  const {
+    messages,
+    isLoading: isChatLoading,
+    sendMessage,
+    clearMessages,
+  } = useChat({ meetingId });
 
   // Keep meeting cache in sync with recording/transcript events
   useMeetingInvalidation();
@@ -57,14 +75,25 @@ export function App() {
   useEffect(() => {
     async function initialize() {
       try {
-        const [permState, authUser, authenticated] = await Promise.all([
+        const [permState, authenticated] = await Promise.all([
           window.collabute.permissions.check(),
-          window.collabute.auth.getUser(),
           window.collabute.auth.isAuthenticated(),
         ]);
         setPermissions(permState);
-        setUser(authUser);
-        setIsAuthenticated(authenticated);
+
+        if (authenticated) {
+          // Validate session to get fresh user data (including needsOnboarding)
+          await window.collabute.auth.validateSession();
+          const freshUser = await window.collabute.auth.getUser();
+          setUser(freshUser);
+          setIsAuthenticated(true);
+          setNeedsOnboarding(freshUser?.needsOnboarding ?? false);
+          setNeedsPersonalOnboarding(
+            freshUser?.needsPersonalOnboarding ?? false,
+          );
+        } else {
+          setIsAuthenticated(false);
+        }
       } catch (error) {
         console.error("Failed to initialize:", error);
       } finally {
@@ -77,71 +106,99 @@ export function App() {
     // Store the last meeting ID when recording to track it after stop
     let lastRecordingMeetingId: string | null = null;
 
-    const unsubRecording = window.collabute.recording.onStateChanged(async (state) => {
-      const previousStatus = prevRecordingStatus.current;
-      prevRecordingStatus.current = state.status;
-      
-      // Track the meeting ID while recording
-      if (state.status === 'recording' && state.meetingId) {
-        lastRecordingMeetingId = state.meetingId;
-      }
-      
-      setRecording(state);
+    const unsubRecording = window.collabute.recording.onStateChanged(
+      async (state) => {
+        const previousStatus = prevRecordingStatus.current;
+        prevRecordingStatus.current = state.status;
 
-      // When recording stops (transitions from 'recording' or 'stopping' to 'idle'), fetch meeting details
-      if ((previousStatus === 'recording' || previousStatus === 'stopping') && state.status === 'idle' && lastRecordingMeetingId) {
-        const meetingIdToFetch = lastRecordingMeetingId;
-        lastRecordingMeetingId = null;
-
-        // Fetch details in background for RecentMeetingCard
-        try {
-          console.log('[App] Recording stopped, fetching meeting details:', meetingIdToFetch);
-          const meetingDetail = await window.collabute.meetings.getDetail(meetingIdToFetch);
-
-          const recentMeeting: RecentMeetingData = {
-            id: meetingDetail.id,
-            title: meetingDetail.title,
-            status: meetingDetail.status as 'PROCESSING' | 'COMPLETED' | 'FAILED',
-            actualStart: meetingDetail.actualStart,
-            actualEnd: meetingDetail.actualEnd,
-            participantCount: meetingDetail.participantCount,
-            hasTranscription: meetingDetail.hasTranscription,
-          };
-
-          setLastCompletedMeeting(recentMeeting);
-          console.log('[App] Set last completed meeting:', recentMeeting);
-        } catch (error) {
-          console.error('[App] Failed to fetch meeting details:', error);
+        // Track the meeting ID while recording
+        if (state.status === "recording" && state.meetingId) {
+          lastRecordingMeetingId = state.meetingId;
         }
-      }
-    });
+
+        setRecording(state);
+
+        // When recording stops (transitions from 'recording' or 'stopping' to 'idle'), fetch meeting details
+        if (
+          (previousStatus === "recording" || previousStatus === "stopping") &&
+          state.status === "idle" &&
+          lastRecordingMeetingId
+        ) {
+          const meetingIdToFetch = lastRecordingMeetingId;
+          lastRecordingMeetingId = null;
+
+          // Fetch details in background for RecentMeetingCard
+          try {
+            console.log(
+              "[App] Recording stopped, fetching meeting details:",
+              meetingIdToFetch,
+            );
+            const meetingDetail =
+              await window.collabute.meetings.getDetail(meetingIdToFetch);
+
+            const recentMeeting: RecentMeetingData = {
+              id: meetingDetail.id,
+              title: meetingDetail.title,
+              status: meetingDetail.status as
+                | "PROCESSING"
+                | "COMPLETED"
+                | "FAILED",
+              actualStart: meetingDetail.actualStart,
+              actualEnd: meetingDetail.actualEnd,
+              participantCount: meetingDetail.participantCount,
+              hasTranscription: meetingDetail.hasTranscription,
+            };
+
+            setLastCompletedMeeting(recentMeeting);
+            console.log("[App] Set last completed meeting:", recentMeeting);
+          } catch (error) {
+            console.error("[App] Failed to fetch meeting details:", error);
+          }
+        }
+      },
+    );
 
     // Listen for transcript completion to update UI
     const unsubTranscriptComplete = window.collabute.transcription.onComplete(
       (completedMeetingId) => {
-        console.log('[App] Transcript complete for meeting:', completedMeetingId);
+        console.log(
+          "[App] Transcript complete for meeting:",
+          completedMeetingId,
+        );
 
         // Update recent meeting card if it matches
         setLastCompletedMeeting((prev) => {
           if (prev?.id === completedMeetingId) {
-            return { ...prev, status: 'COMPLETED', hasTranscription: true };
+            return { ...prev, status: "COMPLETED", hasTranscription: true };
           }
           return prev;
         });
-      }
+      },
+    );
+
+    // Listen for post-meeting share ready events
+    const unsubShareReady = window.collabute.meetingShare.onShareReady(
+      (payload) => {
+        console.log("[App] Meeting share ready:", payload.meetingId);
+        setSharePayload(payload);
+      },
     );
 
     // Listen for notification clicks to navigate
-    const unsubNotificationClick = window.collabute.notifications.onClicked((data) => {
-      if (data.type === 'transcript-ready' && data.meetingId) {
-        setSelectedMeetingId(data.meetingId);
-        setActiveView('meetings');
-      }
-    });
+    const unsubNotificationClick = window.collabute.notifications.onClicked(
+      (data) => {
+        if (data.type === "transcript-ready" && data.meetingId) {
+          setSelectedMeetingId(data.meetingId);
+          setActiveView("meetings");
+        }
+      },
+    );
 
     const unsubLogin = window.collabute.auth.onLogin(({ user: authUser }) => {
       setUser(authUser);
       setIsAuthenticated(true);
+      setNeedsOnboarding(authUser?.needsOnboarding ?? false);
+      setNeedsPersonalOnboarding(authUser?.needsPersonalOnboarding ?? false);
       setAuthError(null);
     });
 
@@ -157,6 +214,7 @@ export function App() {
     return () => {
       unsubRecording();
       unsubTranscriptComplete();
+      unsubShareReady();
       unsubNotificationClick();
       unsubLogin();
       unsubLogout();
@@ -194,7 +252,7 @@ export function App() {
         console.error("Failed to start recording:", result.error);
       }
     },
-    []
+    [],
   );
 
   const handleStopRecording = useCallback(async () => {
@@ -219,7 +277,7 @@ export function App() {
     (message: string) => {
       sendMessage(message);
     },
-    [sendMessage]
+    [sendMessage],
   );
 
   const handleSelectFolder = useCallback((folder: Folder) => {
@@ -242,11 +300,14 @@ export function App() {
   }, []);
 
   // Handler for "Ask AI about this meeting" from recent meeting card
-  const handleAskAboutMeeting = useCallback((id: string) => {
-    setChatMeetingId(id);
-    clearMessages(); // Clear previous messages when switching to a new meeting
-    sendMessage("Summarize this meeting"); // Pre-fill with a helpful prompt
-  }, [clearMessages, sendMessage]);
+  const handleAskAboutMeeting = useCallback(
+    (id: string) => {
+      setChatMeetingId(id);
+      clearMessages(); // Clear previous messages when switching to a new meeting
+      sendMessage("Summarize this meeting"); // Pre-fill with a helpful prompt
+    },
+    [clearMessages, sendMessage],
+  );
 
   // Handler for dismissing the recent meeting card
   const handleDismissLastMeeting = useCallback(() => {
@@ -259,7 +320,10 @@ export function App() {
   }, []);
 
   // Determine if we can go back
-  const canGoBack = selectedMeetingId !== null || selectedFolder !== null || activeView === "settings";
+  const canGoBack =
+    selectedMeetingId !== null ||
+    selectedFolder !== null ||
+    activeView === "settings";
 
   const handleGlobalBack = useCallback(() => {
     if (selectedMeetingId) {
@@ -313,11 +377,32 @@ export function App() {
     return <LoginScreen authError={authError} />;
   }
 
+  if (needsOnboarding) {
+    return (
+      <OnboardingView
+        userName={user?.name ?? undefined}
+        onComplete={() => setNeedsOnboarding(false)}
+      />
+    );
+  }
+
+  if (needsPersonalOnboarding) {
+    return (
+      <PersonalOnboardingView
+        userName={user?.name ?? undefined}
+        organizationName={user?.organizationName ?? undefined}
+        onComplete={() => setNeedsPersonalOnboarding(false)}
+      />
+    );
+  }
+
   // Choose components based on feature flag
   const SidebarComponent = USE_MINIMAL_UI ? SidebarMinimal : Sidebar;
   const HomeComponent = USE_MINIMAL_UI ? HomeViewMinimal : HomeView;
   const MeetingsComponent = USE_MINIMAL_UI ? MeetingsViewMinimal : MeetingsView;
-  const MeetingDetailComponent = USE_MINIMAL_UI ? MeetingDetailMinimal : MeetingDetailView;
+  const MeetingDetailComponent = USE_MINIMAL_UI
+    ? MeetingDetailMinimal
+    : MeetingDetailView;
 
   return (
     <div className="flex flex-col h-screen bg-background text-neutral-100">
@@ -330,7 +415,9 @@ export function App() {
         isSidebarCollapsed={isSidebarCollapsed}
         searchQuery={globalSearchQuery}
         onSearchChange={setGlobalSearchQuery}
-        onStartRecording={recording?.status !== "recording" ? handleStartRecording : undefined}
+        onStartRecording={
+          recording?.status !== "recording" ? handleStartRecording : undefined
+        }
         onSelectMeeting={handleViewMeeting}
         onViewAllResults={() => setActiveView("meetings")}
       />
@@ -343,6 +430,7 @@ export function App() {
             activeView={activeView}
             onViewChange={handleViewChange}
             onSettingsClick={() => setActiveView("settings")}
+            onInviteClick={() => setIsInviteModalOpen(true)}
             onNewChat={handleNewChat}
             onCreateFolder={() => setIsCreateFolderOpen(true)}
             onSelectFolder={handleSelectFolder}
@@ -378,6 +466,7 @@ export function App() {
                   onViewMeeting={handleViewMeeting}
                   onAskAboutMeeting={handleAskAboutMeeting}
                   onDismissLastMeeting={handleDismissLastMeeting}
+                  onOpenSettings={() => setActiveView("settings")}
                 />
               )}
               {activeView === "meetings" &&
@@ -398,6 +487,14 @@ export function App() {
       <CreateFolderModal
         isOpen={isCreateFolderOpen}
         onClose={() => setIsCreateFolderOpen(false)}
+      />
+      <InviteModal
+        isOpen={isInviteModalOpen}
+        onClose={() => setIsInviteModalOpen(false)}
+      />
+      <MeetingShareModal
+        payload={sharePayload}
+        onClose={() => setSharePayload(null)}
       />
     </div>
   );

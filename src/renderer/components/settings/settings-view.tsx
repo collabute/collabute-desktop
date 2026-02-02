@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { User, Plug } from "lucide-react";
+import { User, Plug, Users } from "lucide-react";
 import type { AuthUser } from "../../../shared/types";
 import { ProfileSettings } from "./profile-settings";
 import { IntegrationsSettings } from "./integrations-settings";
+import { TeamSettings } from "./team-settings";
 import { cn } from "../../lib/utils";
 
-type TabId = "profile" | "integrations";
+type TabId = "profile" | "integrations" | "team";
 
 interface Tab {
   id: TabId;
@@ -15,6 +16,7 @@ interface Tab {
 
 const tabs: Tab[] = [
   { id: "profile", label: "Profile", icon: <User className="h-4 w-4" /> },
+  { id: "team", label: "Team", icon: <Users className="h-4 w-4" /> },
   { id: "integrations", label: "Integrations", icon: <Plug className="h-4 w-4" /> },
 ];
 
@@ -57,6 +59,7 @@ export function SettingsView({ user, onBack }: SettingsViewProps) {
       <div className="flex-1 overflow-y-auto">
         <div className="max-w-2xl p-6">
           {activeTab === "profile" && <ProfileSettings user={user} />}
+          {activeTab === "team" && <TeamSettings />}
           {activeTab === "integrations" && <IntegrationsSettings />}
         </div>
       </div>

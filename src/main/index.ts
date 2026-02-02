@@ -98,6 +98,16 @@ class CollabuteApp {
       }
     });
 
+    // Handle post-meeting share ready events
+    this.userNotificationClient.on("meetingShareReady", (event) => {
+      if (this.mainWindow) {
+        this.mainWindow.webContents.send(
+          IPC_CHANNELS.MEETING_SHARE_READY,
+          event,
+        );
+      }
+    });
+
     this.authService.on("authenticated", (data) => {
       void this.connectUserNotifications(data.user.id, data.tokens.accessToken);
       if (data.googleConnected) {

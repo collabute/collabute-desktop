@@ -276,6 +276,10 @@ export function MeetingDetailMinimal({
               </div>
             )}
 
+            {meeting.qualityScore && (
+              <MeetingQualityBadge score={meeting.qualityScore} />
+            )}
+
             <button
               ref={folderButtonRef}
               type="button"
@@ -532,6 +536,46 @@ function StreamingDots() {
 }
 
 // Icons
+function MeetingQualityBadge({
+  score,
+}: {
+  score: "productive" | "moderate" | "needs-attention";
+}) {
+  const config = {
+    productive: {
+      label: "Productive",
+      bg: "bg-emerald-950",
+      text: "text-emerald-400",
+      dot: "bg-emerald-400",
+    },
+    moderate: {
+      label: "Moderate",
+      bg: "bg-amber-950",
+      text: "text-amber-400",
+      dot: "bg-amber-400",
+    },
+    "needs-attention": {
+      label: "Needs Attention",
+      bg: "bg-red-950",
+      text: "text-red-400",
+      dot: "bg-red-400",
+    },
+  }[score];
+
+  return (
+    <div
+      className={cn(
+        "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm",
+        config.bg,
+        config.text,
+      )}
+    >
+      <span className={cn("w-1.5 h-1.5 rounded-full", config.dot)} />
+      {config.label}
+    </div>
+  );
+}
+
 function PlusIcon({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

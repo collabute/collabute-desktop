@@ -49,9 +49,11 @@ import type {
   SlackIntegrationStatus,
   SlackConnectResult,
   SlackChannel,
+  ChannelMonitor,
   SlackSuggestion,
   SlackSuggestionsListResponse,
   SlackSuggestionReadyPayload,
+  MeetingShareReadyPayload,
 } from "../shared/types";
 
 type UnsubscribeFn = () => void;
@@ -622,6 +624,28 @@ const collabuteAPI = {
       return () => ipcRenderer.removeListener(IPC_CHANNELS.SLACK_CALLBACK, handler);
     },
 
+    // Channel Monitors API
+    monitors: {
+      list: (): Promise<ChannelMonitor[]> =>
+        ipcRenderer.invoke(IPC_CHANNELS.SLACK_MONITORS_LIST),
+
+      create: (input: {
+        channelId: string;
+        channelName?: string;
+        filterKeywords?: string[];
+      }): Promise<{ success: boolean; monitor?: ChannelMonitor; error?: string }> =>
+        ipcRenderer.invoke(IPC_CHANNELS.SLACK_MONITORS_CREATE, input),
+
+      update: (
+        id: string,
+        input: { isActive?: boolean; filterKeywords?: string[]; monitorThreads?: boolean },
+      ): Promise<{ success: boolean; monitor?: ChannelMonitor; error?: string }> =>
+        ipcRenderer.invoke(IPC_CHANNELS.SLACK_MONITORS_UPDATE, id, input),
+
+      delete: (id: string): Promise<{ success: boolean }> =>
+        ipcRenderer.invoke(IPC_CHANNELS.SLACK_MONITORS_DELETE, id),
+    },
+
     // Suggestions API
     suggestions: {
       list: (options?: {
@@ -662,6 +686,55 @@ const collabuteAPI = {
         return () => ipcRenderer.removeListener(IPC_CHANNELS.SLACK_SUGGESTION_READY, handler);
       },
     },
+  },
+
+  onboarding: {
+    complete: (data: {
+      name: string;
+      companyName: string;
+      role: string;
+    }): Promise<{
+      success: boolean;
+      user?: { id: string; name: string; email: string };
+      organization?: { id: string; name: string; slug: string };
+      error?: string;
+    }> => ipcRenderer.invoke(IPC_CHANNELS.ONBOARDING_COMPLETE, data),
+
+    completePersonal: (data: {
+      name: string;
+      role: string;
+    }): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.ONBOARDING_COMPLETE_PERSONAL, data),
+  },
+
+  team: {
+    listMembers: () => ipcRenderer.invoke(IPC_CHANNELS.TEAM_LIST_MEMBERS),
+
+    listInvitations: () => ipcRenderer.invoke(IPC_CHANNELS.TEAM_LIST_INVITATIONS),
+
+    sendInvitation: (email: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEAM_SEND_INVITATION, email),
+
+    revokeInvitation: (invitationId: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEAM_REVOKE_INVITATION, invitationId),
+  },
+
+  meetingShare: {
+    onShareReady: (
+      callback: (payload: MeetingShareReadyPayload) => void,
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        payload: MeetingShareReadyPayload,
+      ) => callback(payload);
+      ipcRenderer.on(IPC_CHANNELS.MEETING_SHARE_READY, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.MEETING_SHARE_READY, handler);
+    },
+    shareToSlack: (meetingId: string): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_SHARE_TO_SLACK, meetingId),
+    dismiss: (meetingId: string): Promise<void> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_SHARE_DISMISS, meetingId),
   },
 
   shell: {

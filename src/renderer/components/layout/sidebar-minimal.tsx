@@ -21,6 +21,7 @@ interface SidebarMinimalProps {
   activeView: ActiveView;
   onViewChange: (view: ActiveView) => void;
   onSettingsClick: () => void;
+  onInviteClick?: () => void;
   onNewChat?: () => void;
   onCreateFolder?: () => void;
   onSelectFolder?: (folder: Folder) => void;
@@ -32,6 +33,7 @@ export function SidebarMinimal({
   activeView,
   onViewChange,
   onSettingsClick,
+  onInviteClick,
   onCreateFolder,
   onSelectFolder,
   selectedFolderId,
@@ -181,6 +183,7 @@ export function SidebarMinimal({
           isOpen={showProfileDropdown}
           onClose={() => setShowProfileDropdown(false)}
           onSettingsClick={onSettingsClick}
+          onInviteClick={onInviteClick}
           onLogout={handleLogout}
         />
       </div>

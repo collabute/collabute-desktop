@@ -1,8 +1,15 @@
-import type { TaskSuggestion } from '../../../shared/types';
+import type { TaskSuggestion } from "../../../shared/types";
 
 // Artifact types for tool call results
-export type ArtifactType = 'calendar_events' | 'meetings' | 'meeting_summary' | 'task_suggestions';
-export type ArtifactStatus = 'loading' | 'complete' | 'error';
+export type ArtifactType =
+  | "calendar_events"
+  | "meetings"
+  | "meeting_summary"
+  | "task_suggestions"
+  | "connect_prompt";
+export type ArtifactStatus = "loading" | "complete" | "error";
+
+export type IntegrationType = "LINEAR" | "GOOGLE" | "SLACK" | "GMAIL";
 
 export interface CalendarEventArtifactData {
   id: string;
@@ -42,18 +49,31 @@ export interface TaskSuggestionArtifactData {
   meetingTitle: string | null;
 }
 
+export interface ConnectPromptArtifactData {
+  notConnected: true;
+  integrationType: IntegrationType;
+  integrationName: string;
+  message: string;
+}
+
 export interface Artifact {
   id: string;
   type: ArtifactType;
   status: ArtifactStatus;
   toolName: string;
-  data?: CalendarEventArtifactData[] | MeetingArtifactData[] | MeetingSummaryArtifactData | TaskSuggestionArtifactData | unknown;
+  data?:
+    | CalendarEventArtifactData[]
+    | MeetingArtifactData[]
+    | MeetingSummaryArtifactData
+    | TaskSuggestionArtifactData
+    | ConnectPromptArtifactData
+    | unknown;
   error?: string;
 }
 
 export interface ChatMessage {
   id: string;
-  role: 'user' | 'assistant';
+  role: "user" | "assistant";
   content: string;
   timestamp: number;
   isStreaming?: boolean;
@@ -68,8 +88,8 @@ export interface ChatState {
 }
 
 export const SUGGESTED_QUESTIONS = [
-  'Summarize the meeting',
-  'What were the action items?',
-  'What were the key decisions made?',
-  'Who participated in the discussion?',
+  "Summarize the meeting",
+  "What were the action items?",
+  "What were the key decisions made?",
+  "Who participated in the discussion?",
 ] as const;

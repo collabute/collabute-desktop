@@ -47,6 +47,9 @@ import type {
   SlackSuggestion,
   SlackSuggestionsListResponse,
   SlackSuggestionReadyPayload,
+  MeetingShareReadyPayload,
+  TeamMember,
+  TeamInvitation,
 } from "./index";
 
 type UnsubscribeFn = () => void;
@@ -292,6 +295,42 @@ export interface CollabuteAPI {
     getTeams: () => Promise<LinearTeam[]>;
     setDefaultTeam: (teamId: string) => Promise<{ success: boolean }>;
     getTeamMembers: () => Promise<LinearTeamMember[]>;
+  };
+
+  onboarding: {
+    complete: (data: {
+      name: string;
+      companyName: string;
+      role: string;
+    }) => Promise<{
+      success: boolean;
+      user?: { id: string; name: string; email: string };
+      organization?: { id: string; name: string; slug: string };
+      error?: string;
+    }>;
+    completePersonal: (data: {
+      name: string;
+      role: string;
+    }) => Promise<{ success: boolean; error?: string }>;
+  };
+
+  team: {
+    listMembers: () => Promise<TeamMember[]>;
+    listInvitations: () => Promise<TeamInvitation[]>;
+    sendInvitation: (email: string) => Promise<{
+      success: boolean;
+      invitation?: TeamInvitation;
+      error?: string;
+    }>;
+    revokeInvitation: (invitationId: string) => Promise<{ success: boolean }>;
+  };
+
+  meetingShare: {
+    onShareReady: (
+      callback: (payload: MeetingShareReadyPayload) => void,
+    ) => UnsubscribeFn;
+    shareToSlack: (meetingId: string) => Promise<{ success: boolean }>;
+    dismiss: (meetingId: string) => Promise<void>;
   };
 
   shell: {

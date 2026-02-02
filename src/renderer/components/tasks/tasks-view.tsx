@@ -21,7 +21,7 @@ import {
   useSyncExternalTasks,
   useLinearStatus,
 } from "../../hooks/use-external-task-queries";
-import type { NormalizedTaskStatus } from "../../../shared/types";
+import type { NormalizedTaskStatus, TriageTier, TaskSuggestion } from "../../../shared/types";
 
 type TabId = "suggestions" | "tasks";
 type TaskFilter = "all" | NormalizedTaskStatus;
@@ -181,18 +181,15 @@ export function TasksView() {
                 description="AI suggestions from your meetings will appear here for review"
               />
             ) : (
-              suggestions.map((suggestion) => (
-                <SuggestionCard
-                  key={suggestion.id}
-                  suggestion={suggestion}
-                  onApprove={handleApprove}
-                  onReject={handleReject}
-                  onTransformToUpdate={handleTransformToUpdate}
-                  isApproving={approvingId === suggestion.id}
-                  isRejecting={rejectingId === suggestion.id}
-                  isTransforming={transformingId === suggestion.id}
-                />
-              ))
+              <TriagedSuggestionsList
+                suggestions={suggestions}
+                onApprove={handleApprove}
+                onReject={handleReject}
+                onTransformToUpdate={handleTransformToUpdate}
+                approvingId={approvingId}
+                rejectingId={rejectingId}
+                transformingId={transformingId}
+              />
             )
           ) : tasksLoading ? (
             <LoadingState message="Loading tasks..." />
@@ -248,6 +245,110 @@ function EmptyState({
         {description}
       </p>
     </div>
+  );
+}
+
+const TRIAGE_TIERS: { tier: TriageTier; label: string; color: string }[] = [
+  { tier: "critical", label: "Critical", color: "text-red-400" },
+  { tier: "should-do", label: "Should Do", color: "text-amber-400" },
+  { tier: "nice-to-have", label: "Nice to Have", color: "text-neutral-400" },
+];
+
+function TriagedSuggestionsList({
+  suggestions,
+  onApprove,
+  onReject,
+  onTransformToUpdate,
+  approvingId,
+  rejectingId,
+  transformingId,
+}: {
+  suggestions: TaskSuggestion[];
+  onApprove: (id: string) => void;
+  onReject: (id: string) => void;
+  onTransformToUpdate: (id: string, key: string) => void;
+  approvingId: string | null;
+  rejectingId: string | null;
+  transformingId: string | null;
+}) {
+  // Check if any suggestions have triage data
+  const hasTriageData = suggestions.some((s) => s.triageTier);
+
+  if (!hasTriageData) {
+    // Render flat list if no triage data available yet
+    return (
+      <>
+        {suggestions.map((suggestion) => (
+          <SuggestionCard
+            key={suggestion.id}
+            suggestion={suggestion}
+            onApprove={onApprove}
+            onReject={onReject}
+            onTransformToUpdate={onTransformToUpdate}
+            isApproving={approvingId === suggestion.id}
+            isRejecting={rejectingId === suggestion.id}
+            isTransforming={transformingId === suggestion.id}
+          />
+        ))}
+      </>
+    );
+  }
+
+  // Group by triage tier
+  const grouped = new Map<TriageTier | "untriaged", TaskSuggestion[]>();
+  for (const s of suggestions) {
+    const key = s.triageTier ?? "untriaged";
+    const group = grouped.get(key) ?? [];
+    group.push(s);
+    grouped.set(key, group);
+  }
+
+  return (
+    <>
+      {TRIAGE_TIERS.map(({ tier, label, color }) => {
+        const group = grouped.get(tier);
+        if (!group?.length) return null;
+
+        return (
+          <div key={tier} className="space-y-2">
+            <div className="flex items-center gap-2 pt-2 pb-1">
+              <span className={cn("text-xs font-semibold uppercase tracking-wider", color)}>
+                {label}
+              </span>
+              <span className="text-[10px] text-muted-foreground">
+                ({group.length})
+              </span>
+            </div>
+            {group.map((suggestion) => (
+              <SuggestionCard
+                key={suggestion.id}
+                suggestion={suggestion}
+                onApprove={onApprove}
+                onReject={onReject}
+                onTransformToUpdate={onTransformToUpdate}
+                isApproving={approvingId === suggestion.id}
+                isRejecting={rejectingId === suggestion.id}
+                isTransforming={transformingId === suggestion.id}
+              />
+            ))}
+          </div>
+        );
+      })}
+
+      {/* Untriaged suggestions at the bottom */}
+      {grouped.get("untriaged")?.map((suggestion) => (
+        <SuggestionCard
+          key={suggestion.id}
+          suggestion={suggestion}
+          onApprove={onApprove}
+          onReject={onReject}
+          onTransformToUpdate={onTransformToUpdate}
+          isApproving={approvingId === suggestion.id}
+          isRejecting={rejectingId === suggestion.id}
+          isTransforming={transformingId === suggestion.id}
+        />
+      ))}
+    </>
   );
 }
 

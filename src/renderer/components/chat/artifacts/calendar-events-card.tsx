@@ -85,7 +85,7 @@ export function CalendarEventsCard({ events }: CalendarEventsCardProps) {
               <p className="text-xs text-neutral-400 mt-0.5">
                 {formatEventTime(event.startTime, event.endTime)}
               </p>
-              {event.attendees.length > 0 && (
+              {event.attendees?.length > 0 && (
                 <div className="flex items-center gap-1 mt-1 text-xs text-neutral-500">
                   <Users className="w-3 h-3" />
                   <span>{event.attendees.length} attendee{event.attendees.length !== 1 ? 's' : ''}</span>

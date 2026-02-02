@@ -70,6 +70,12 @@ export const MessageResponse = memo(
         "[&_a]:text-amber-400 [&_a]:underline hover:[&_a]:text-amber-300",
         "[&_strong]:font-semibold",
         "[&_blockquote]:border-l-2 [&_blockquote]:border-neutral-600 [&_blockquote]:pl-3 [&_blockquote]:italic [&_blockquote]:text-neutral-400",
+        // Table styles - scrollable container with proper sizing
+        "[&_table]:mb-2 [&_table]:block [&_table]:w-full [&_table]:overflow-x-auto [&_table]:rounded-lg [&_table]:border [&_table]:border-neutral-700",
+        "[&_thead]:bg-neutral-800/50",
+        "[&_th]:whitespace-nowrap [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:text-xs [&_th]:font-medium [&_th]:text-neutral-300",
+        "[&_td]:whitespace-nowrap [&_td]:px-3 [&_td]:py-2 [&_td]:text-xs [&_td]:text-neutral-400",
+        "[&_tr]:border-b [&_tr]:border-neutral-700/50 [&_tr:last-child]:border-0",
         className
       )}
     >

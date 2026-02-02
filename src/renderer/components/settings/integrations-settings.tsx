@@ -15,6 +15,7 @@ import {
   useConnectSlack,
   useDisconnectSlack,
 } from "../../hooks/use-slack-queries";
+import { SlackChannelPicker } from "../slack/slack-channel-picker";
 
 type ConnectionState = "loading" | "connected" | "disconnected" | "error";
 
@@ -448,6 +449,16 @@ export function IntegrationsSettings() {
               </Button>
             )}
           </div>
+
+          {/* Channel picker - shown when Slack is connected */}
+          {slackStatus?.connected && (
+            <div className="border-t border-border px-4 py-3">
+              <label className="text-xs font-medium text-muted-foreground mb-2 block">
+                Monitored channels
+              </label>
+              <SlackChannelPicker compact />
+            </div>
+          )}
         </CardContent>
       </Card>
 

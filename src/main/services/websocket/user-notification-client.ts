@@ -8,6 +8,7 @@ import type {
   SuggestionCreatedEvent,
   TaskUpdatedEvent,
   SlackSuggestionReadyPayload,
+  MeetingShareReadyPayload,
 } from "../../../shared/types";
 import { WS_EVENTS } from "../../../shared/types";
 
@@ -25,6 +26,8 @@ type UserNotificationEvents = {
   taskUpdated: [TaskUpdatedEvent];
   // Slack suggestion events
   slackSuggestionReady: [SlackSuggestionReadyPayload];
+  // Post-meeting share events
+  meetingShareReady: [MeetingShareReadyPayload];
 };
 
 interface UserNotificationConfig {
@@ -198,6 +201,20 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
           preview: event.preview,
         });
         this.emit("slackSuggestionReady", event);
+      },
+    );
+
+    // Handle post-meeting share ready events
+    this.socket.on(
+      WS_EVENTS.SERVER.MEETING_SHARE_READY,
+      (event: MeetingShareReadyPayload) => {
+        console.log("[UserNotificationClient] Meeting share ready:", {
+          meetingId: event.meetingId,
+          title: event.title,
+          decisions: event.decisions.length,
+          actionItems: event.actionItems.length,
+        });
+        this.emit("meetingShareReady", event);
       },
     );
 
