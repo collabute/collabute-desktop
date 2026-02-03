@@ -44,12 +44,15 @@ import type {
   SlackIntegrationStatus,
   SlackConnectResult,
   SlackChannel,
+  ChannelMonitor,
   SlackSuggestion,
   SlackSuggestionsListResponse,
   SlackSuggestionReadyPayload,
   MeetingShareReadyPayload,
   TeamMember,
   TeamInvitation,
+  OrgMemorySummary,
+  MeetingConnection,
 } from "./index";
 
 type UnsubscribeFn = () => void;
@@ -312,6 +315,7 @@ export interface CollabuteAPI {
       name: string;
       role: string;
     }) => Promise<{ success: boolean; error?: string }>;
+    skip: () => Promise<{ success: boolean; error?: string }>;
   };
 
   team: {
@@ -333,6 +337,11 @@ export interface CollabuteAPI {
     dismiss: (meetingId: string) => Promise<void>;
   };
 
+  memory: {
+    getOrgSummary: () => Promise<OrgMemorySummary | null>;
+    getMeetingConnections: (meetingId: string) => Promise<MeetingConnection[]>;
+  };
+
   shell: {
     openExternal: (url: string) => Promise<{ success: boolean }>;
   };
@@ -345,6 +354,19 @@ export interface CollabuteAPI {
     onCallback: (
       callback: (result: SlackConnectResult) => void,
     ) => UnsubscribeFn;
+    monitors: {
+      list: () => Promise<ChannelMonitor[]>;
+      create: (input: {
+        channelId: string;
+        channelName?: string;
+        filterKeywords?: string[];
+      }) => Promise<{ success: boolean; monitor?: ChannelMonitor; error?: string }>;
+      update: (
+        id: string,
+        input: { isActive?: boolean; filterKeywords?: string[]; monitorThreads?: boolean },
+      ) => Promise<{ success: boolean; monitor?: ChannelMonitor; error?: string }>;
+      delete: (id: string) => Promise<{ success: boolean }>;
+    };
     suggestions: {
       list: (options?: {
         status?: string;

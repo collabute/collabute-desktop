@@ -79,6 +79,9 @@ export {
   useRevokeInvitation,
 } from "./use-team-queries";
 
+// Memory queries
+export { memoryKeys, useOrgMemory, useMeetingConnections } from './use-org-memory';
+
 // Slack queries
 export {
   slackKeys,

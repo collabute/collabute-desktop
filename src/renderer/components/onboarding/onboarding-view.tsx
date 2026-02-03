@@ -1,9 +1,11 @@
 import { useState, useCallback } from "react";
+import { ArrowLeft } from "@phosphor-icons/react";
+import { Button } from "../ui/button";
 import { OnboardingForm } from "./onboarding-form";
 import { OnboardingGraph } from "./onboarding-graph";
-import { SlackSetupStep } from "./slack-setup-step";
+import { IntegrationsSetupStep } from "./integrations-setup-step";
 
-type OnboardingStep = "profile" | "slack";
+type OnboardingStep = "profile" | "integrations";
 
 interface OnboardingViewProps {
   userName?: string;
@@ -18,6 +20,7 @@ export function OnboardingView({ userName, onComplete }: OnboardingViewProps) {
     role: "",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSkipping, setIsSkipping] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleFieldChange = useCallback(
@@ -39,14 +42,51 @@ export function OnboardingView({ userName, onComplete }: OnboardingViewProps) {
       const result = await window.collabute.onboarding.complete(data);
 
       if (result.success) {
-        setStep("slack");
+        setStep("integrations");
       } else {
-        setError(result.error ?? "Failed to complete onboarding");
+        const errorMsg = result.error ?? "Failed to complete onboarding";
+        // Provide more specific error messages
+        if (errorMsg.includes("network") || errorMsg.includes("fetch")) {
+          setError("Connection failed. Please check your internet connection and try again.");
+        } else if (errorMsg.includes("validation") || errorMsg.includes("invalid")) {
+          setError("Please check your input and try again.");
+        } else {
+          setError(errorMsg);
+        }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "An error occurred");
+      const error = err instanceof Error ? err.message : "An error occurred";
+      if (error.includes("network") || error.includes("fetch")) {
+        setError("Connection failed. Please check your internet connection and try again.");
+      } else {
+        setError(error);
+      }
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleSkip = async () => {
+    setIsSkipping(true);
+    setError(null);
+
+    try {
+      const result = await window.collabute.onboarding.skip();
+
+      if (result.success) {
+        // Skip allows app access - refresh user data and proceed
+        // onComplete will handle refreshing user data in App.tsx
+        await window.collabute.auth.validateSession();
+        onComplete();
+      } else {
+        const errorMsg = result.error ?? "Failed to skip onboarding";
+        setError(errorMsg);
+      }
+    } catch (err) {
+      const error = err instanceof Error ? err.message : "An error occurred";
+      setError(error);
+    } finally {
+      setIsSkipping(false);
     }
   };
 
@@ -54,6 +94,17 @@ export function OnboardingView({ userName, onComplete }: OnboardingViewProps) {
     <div className="flex h-screen w-full bg-background">
       {/* Left side - Form / Steps */}
       <div className="w-[40%] flex flex-col justify-center px-12 py-8">
+        {/* Progress indicator */}
+        <div className="absolute top-8 left-12">
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <span className="text-foreground font-medium">
+              Step {step === "profile" ? "1" : "2"} of 2
+            </span>
+            <span className="text-muted-foreground">•</span>
+            <span>{step === "profile" ? "Profile" : "Integrations"}</span>
+          </div>
+        </div>
+
         {step === "profile" && (
           <div className="max-w-md mx-auto w-full">
             <div className="mb-8">
@@ -78,14 +129,38 @@ export function OnboardingView({ userName, onComplete }: OnboardingViewProps) {
               onFieldChange={handleFieldChange}
               isSubmitting={isSubmitting}
             />
+
+            <div className="mt-4 flex justify-center">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleSkip}
+                disabled={isSkipping || isSubmitting}
+                className="text-xs text-muted-foreground hover:text-foreground"
+              >
+                {isSkipping ? "Skipping..." : "Skip for now"}
+              </Button>
+            </div>
           </div>
         )}
 
-        {step === "slack" && (
-          <SlackSetupStep
-            onComplete={onComplete}
-            onSkip={onComplete}
-          />
+        {step === "integrations" && (
+          <div className="max-w-md mx-auto w-full">
+            {/* Back button */}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setStep("profile")}
+              className="mb-4 -ml-2"
+            >
+              <ArrowLeft className="h-4 w-4 mr-1.5" />
+              Back
+            </Button>
+            <IntegrationsSetupStep
+              onComplete={onComplete}
+              onSkip={handleSkip}
+            />
+          </div>
         )}
       </div>
 

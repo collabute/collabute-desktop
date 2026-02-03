@@ -2442,6 +2442,60 @@ export function registerIpcHandlers(
   );
 
   // ============================================
+  // Skip Onboarding handler
+  // ============================================
+
+  ipcMain.handle(
+    IPC_CHANNELS.ONBOARDING_SKIP,
+    async (): Promise<{ success: boolean; error?: string }> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/onboarding/skip`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) {
+          const errorData = (await response.json()) as { message?: string };
+          return {
+            success: false,
+            error: errorData.message ?? `Error: ${response.status}`,
+          };
+        }
+
+        const result = (await response.json()) as { success: boolean };
+
+        // Update the current user in auth service to mark onboarding as skipped
+        const currentUser = authService.getCurrentUser();
+        if (currentUser) {
+          authService.updateUser({
+            ...currentUser,
+            needsOnboarding: false,
+          });
+        }
+
+        return result;
+      } catch (error) {
+        console.error("[Onboarding] Error skipping onboarding:", error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
+      }
+    },
+  );
+
+  // ============================================
   // Team handlers
   // ============================================
 
@@ -2606,6 +2660,67 @@ export function registerIpcHandlers(
       console.log(`[MeetingShare] Dismissed share for meeting ${meetingId}`);
     },
   );
+
+  // ============================================
+  // Memory handlers
+  // ============================================
+
+  ipcMain.handle('memory:get-org-summary', async () => {
+    try {
+      const tokens = authService.getTokens();
+      if (!tokens) return null;
+
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+
+      const [profileRes, healthRes] = await Promise.all([
+        fetch(`${serverUrl}/api/insights/memory/profile`, {
+          headers: { Authorization: `Bearer ${tokens.accessToken}` },
+        }),
+        fetch(`${serverUrl}/api/insights/memory/health`, {
+          headers: { Authorization: `Bearer ${tokens.accessToken}` },
+        }),
+      ]);
+
+      if (!profileRes.ok || !healthRes.ok) return null;
+
+      const profile = await profileRes.json();
+      const health = await healthRes.json();
+
+      const longTerm = health.tierDistribution?.find((t: { tier: string }) => t.tier === 'long')?.count ?? 0;
+      const shortTerm = health.tierDistribution?.find((t: { tier: string }) => t.tier === 'short')?.count ?? 0;
+
+      return {
+        terminology: profile.terminology ?? [],
+        commonTopics: profile.commonTopics ?? [],
+        priorityBias: profile.priorityBias ?? 'neutral',
+        lastUpdated: profile.lastUpdated ?? '',
+        health: {
+          totalNodes: health.totalNodes ?? 0,
+          longTerm,
+          shortTerm,
+        },
+        activeTopics: (profile.commonTopics ?? []).map((name: string) => ({
+          name,
+          mentions: 0,
+          trend: 'stable' as const,
+        })),
+      };
+    } catch {
+      return null;
+    }
+  });
+
+  ipcMain.handle('memory:get-meeting-connections', async (_event, _meetingId: string) => {
+    try {
+      const tokens = authService.getTokens();
+      if (!tokens) return [];
+      // Placeholder -- will be populated when gateway adds meeting-specific connections
+      return [];
+    } catch {
+      return [];
+    }
+  });
 
   // ============================================
   // Shell handlers

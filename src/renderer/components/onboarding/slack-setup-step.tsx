@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Check, Loader2, MessageSquare, ArrowRight } from "lucide-react";
 import { Button } from "../ui/button";
 import { Card, CardContent } from "../ui/card";
 import {
   useSlackStatus,
   useConnectSlack,
+  slackKeys,
 } from "../../hooks/use-slack-queries";
+import { useQueryClient } from "@tanstack/react-query";
 import { SlackChannelPicker } from "../slack/slack-channel-picker";
 
 interface SlackSetupStepProps {
@@ -15,15 +17,33 @@ interface SlackSetupStepProps {
 
 export function SlackSetupStep({ onComplete, onSkip }: SlackSetupStepProps) {
   const { data: slackStatus, isLoading } = useSlackStatus();
+  const queryClient = useQueryClient();
   const connectSlack = useConnectSlack();
   const [showChannels, setShowChannels] = useState(false);
+  const [connectionState, setConnectionState] = useState<
+    "idle" | "opening" | "waiting"
+  >("idle");
 
   const isConnected = slackStatus?.connected ?? false;
 
-  // After connecting, show channel picker
-  if (isConnected && !showChannels) {
-    setShowChannels(true);
-  }
+  // After connecting, show channel picker (moved to useEffect to fix React warning)
+  useEffect(() => {
+    if (isConnected && !showChannels) {
+      setShowChannels(true);
+      setConnectionState("idle");
+      // Refetch to ensure we have latest data
+      queryClient.refetchQueries({ queryKey: slackKeys.status() });
+    }
+  }, [isConnected, showChannels, queryClient]);
+
+  const handleConnect = () => {
+    setConnectionState("opening");
+    connectSlack.mutate();
+    // After a short delay, assume browser opened
+    setTimeout(() => {
+      setConnectionState((prev) => (prev === "opening" ? "waiting" : prev));
+    }, 1000);
+  };
 
   return (
     <div className="flex flex-col gap-6 max-w-md mx-auto w-full">
@@ -60,14 +80,18 @@ export function SlackSetupStep({ onComplete, onSkip }: SlackSetupStepProps) {
 
           {!isConnected && (
             <Button
-              onClick={() => connectSlack.mutate()}
+              onClick={handleConnect}
               disabled={connectSlack.isPending || isLoading}
               className="w-full"
             >
-              {connectSlack.isPending ? (
+              {connectSlack.isPending || connectionState !== "idle" ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                  Connecting...
+                  {connectionState === "opening"
+                    ? "Opening browser..."
+                    : connectionState === "waiting"
+                      ? "Waiting for connection..."
+                      : "Connecting..."}
                 </>
               ) : (
                 <>
@@ -81,11 +105,11 @@ export function SlackSetupStep({ onComplete, onSkip }: SlackSetupStepProps) {
           {showChannels && (
             <div className="mt-4 pt-4 border-t border-border">
               <label className="text-xs font-medium text-muted-foreground mb-2 block">
-                Choose channels to monitor
+                Choose channels to monitor <span className="text-muted-foreground/60">(optional)</span>
               </label>
               <p className="text-xs text-muted-foreground mb-3">
                 Collabute will watch these channels for tasks, decisions, and
-                action items.
+                action items. You can skip this and set it up later.
               </p>
               <SlackChannelPicker />
             </div>
@@ -111,7 +135,7 @@ export function SlackSetupStep({ onComplete, onSkip }: SlackSetupStepProps) {
         <Button variant="ghost" size="sm" onClick={onSkip}>
           Skip for now
         </Button>
-        <Button onClick={onComplete} disabled={!isConnected}>
+        <Button onClick={onComplete}>
           Continue
           <ArrowRight className="h-4 w-4 ml-1.5" />
         </Button>

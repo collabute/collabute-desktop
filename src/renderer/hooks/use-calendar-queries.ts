@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { calendarKeys } from "./query-keys";
-import type { CalendarEvent } from "../../shared/types";
 
 /**
  * Fetch upcoming calendar events with stale-while-revalidate

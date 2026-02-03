@@ -2,17 +2,18 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { Loader2, FileText, RefreshCw, Clock, Users, Calendar } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "../../lib/utils";
 import { UniversalInput } from "../ui/universal-input";
 import { FolderPicker } from "../folders";
 import { MessageResponse } from "../chat/message";
+import { ConnectionPill } from "../memory";
 import {
   useFolders,
   useItemFolderIds,
   useToggleItemFolder,
   useMeeting,
   useMeetingTranscript,
+  useMeetingConnections,
 } from "../../hooks";
 import type { QAStreamEvent, MeetingTranscriptResponse } from "../../../shared/types";
 
@@ -34,6 +35,7 @@ export function MeetingDetailMinimal({
   // Use cached meeting data with stale-while-revalidate
   const { data: meeting, isLoading: isMeetingLoading } = useMeeting(meetingId);
   const { data: transcript, isLoading: isTranscriptLoading } = useMeetingTranscript(meetingId);
+  const { data: connections = [] } = useMeetingConnections(meetingId);
   const isLoading = isMeetingLoading || isTranscriptLoading;
 
   // Local UI state
@@ -323,62 +325,74 @@ export function MeetingDetailMinimal({
               </button>
             </div>
           ) : displayBrief ? (
-            <div className="prose prose-invert prose-neutral max-w-none mb-6">
-              <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
-                components={{
-                  h1: ({ children }) => (
-                    <h1 className="text-xl font-semibold text-white mt-6 mb-3 first:mt-0">
-                      {children}
-                    </h1>
-                  ),
-                  h2: ({ children }) => (
-                    <h2 className="text-lg font-medium text-white mt-5 mb-2">
-                      {children}
-                    </h2>
-                  ),
-                  h3: ({ children }) => (
-                    <h3 className="text-base font-medium text-white mt-4 mb-2">
-                      {children}
-                    </h3>
-                  ),
-                  p: ({ children }) => (
-                    <p className="text-neutral-300 leading-relaxed mb-3">
-                      {children}
-                    </p>
-                  ),
-                  ul: ({ children }) => (
-                    <ul className="list-none space-y-1.5 mb-4">{children}</ul>
-                  ),
-                  ol: ({ children }) => (
-                    <ol className="list-decimal list-inside space-y-1.5 mb-4 text-neutral-300">
-                      {children}
-                    </ol>
-                  ),
-                  li: ({ children }) => (
-                    <li className="text-neutral-300 flex items-start gap-2">
-                      <span className="text-neutral-600 mt-1.5">•</span>
-                      <span>{children}</span>
-                    </li>
-                  ),
-                  strong: ({ children }) => (
-                    <strong className="font-medium text-white">{children}</strong>
-                  ),
-                  a: ({ href, children }) => (
-                    <a
-                      href={href}
-                      className="text-amber-400 hover:underline"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      {children}
-                    </a>
-                  ),
-                }}
-              >
-                {displayBrief}
-              </ReactMarkdown>
-            </div>
+            <>
+              <div className="prose prose-invert prose-neutral max-w-none mb-6">
+                <ReactMarkdown
+                  remarkPlugins={[remarkGfm]}
+                  components={{
+                    h1: ({ children }) => (
+                      <h1 className="text-xl font-semibold text-white mt-6 mb-3 first:mt-0">
+                        {children}
+                      </h1>
+                    ),
+                    h2: ({ children }) => (
+                      <h2 className="text-lg font-medium text-white mt-5 mb-2">
+                        {children}
+                      </h2>
+                    ),
+                    h3: ({ children }) => (
+                      <h3 className="text-base font-medium text-white mt-4 mb-2">
+                        {children}
+                      </h3>
+                    ),
+                    p: ({ children }) => (
+                      <p className="text-neutral-300 leading-relaxed mb-3">
+                        {children}
+                      </p>
+                    ),
+                    ul: ({ children }) => (
+                      <ul className="list-none space-y-1.5 mb-4">{children}</ul>
+                    ),
+                    ol: ({ children }) => (
+                      <ol className="list-decimal list-inside space-y-1.5 mb-4 text-neutral-300">
+                        {children}
+                      </ol>
+                    ),
+                    li: ({ children }) => (
+                      <li className="text-neutral-300 flex items-start gap-2">
+                        <span className="text-neutral-600 mt-1.5">•</span>
+                        <span>{children}</span>
+                      </li>
+                    ),
+                    strong: ({ children }) => (
+                      <strong className="font-medium text-white">{children}</strong>
+                    ),
+                    a: ({ href, children }) => (
+                      <a
+                        href={href}
+                        className="text-amber-400 hover:underline"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {children}
+                      </a>
+                    ),
+                  }}
+                >
+                  {displayBrief}
+                </ReactMarkdown>
+              </div>
+              {connections.length > 0 && (
+                <div className="mt-3">
+                  <ConnectionPill
+                    connections={connections}
+                    onNavigate={(_id, _type) => {
+                      // Navigation will be wired later
+                    }}
+                  />
+                </div>
+              )}
+            </>
           ) : hasTranscript ? (
             <p className="text-neutral-500 text-sm mb-6">
               Brief will be generated shortly...

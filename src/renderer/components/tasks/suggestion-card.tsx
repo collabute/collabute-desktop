@@ -18,6 +18,7 @@ import { Button } from "../ui/button";
 import type { TaskSuggestion, InferredLabel } from "../../../shared/types";
 import { ConfidenceBreakdown } from "./confidence-breakdown";
 import { DuplicateWarning } from "./duplicate-warning";
+import { MemoryTraceText } from "../memory";
 
 interface SuggestionCardProps {
   suggestion: TaskSuggestion;
@@ -65,10 +66,6 @@ const TYPE_LABELS: Record<string, string> = {
   ADD_COMMENT: "Comment",
   LINK_TASKS: "Link Tasks",
 };
-
-function formatConfidence(confidence: number): string {
-  return `${Math.round(confidence * 100)}%`;
-}
 
 function formatRelativeTime(dateStr: string): string {
   const date = new Date(dateStr);
@@ -203,9 +200,13 @@ export function SuggestionCard({
               <p className="text-[10px] uppercase tracking-wide text-neutral-500 mb-1">
                 Context from meeting
               </p>
-              <p className="text-xs text-neutral-300 bg-neutral-800/50 rounded p-2 italic">
-                "{suggestion.sourceContext}"
-              </p>
+              <div className="text-xs text-neutral-300 bg-neutral-800/50 rounded p-2 italic">
+                "<MemoryTraceText
+                  text={suggestion.sourceContext}
+                  traces={[]}
+                  className="inline"
+                />"
+              </div>
             </div>
           )}
 

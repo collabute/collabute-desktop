@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
+import { AnimatePresence } from "framer-motion"
 import type { RecordingState } from "../../../shared/types"
 import { useChat } from "../../hooks/use-chat"
 import { Conversation, ConversationEmptyState } from "./conversation"
@@ -8,7 +9,7 @@ import { Suggestions, Suggestion, DEFAULT_MEETING_SUGGESTIONS } from "./suggesti
 
 interface ChatInterfaceProps {
   recording: RecordingState | null
-  onStartRecording: (microphoneDeviceId?: string) => Promise<void>
+  onStartRecording: () => Promise<void> // Simplified - uses system default microphone
   onStopRecording: () => Promise<void>
 }
 
@@ -120,13 +121,15 @@ export function ChatInterface({
             )}
           </ConversationEmptyState>
         ) : (
-          messages.map((message) => (
-            <ChatMessage
-              key={message.id}
-              message={message}
-              onCopy={handleCopy}
-            />
-          ))
+          <AnimatePresence mode="popLayout">
+            {messages.map((message) => (
+              <ChatMessage
+                key={message.id}
+                message={message}
+                onCopy={handleCopy}
+              />
+            ))}
+          </AnimatePresence>
         )}
       </Conversation>
 

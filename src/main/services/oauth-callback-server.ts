@@ -11,20 +11,6 @@ interface OAuthCallbackResult {
   state?: string;
 }
 
-// Collabute logo as inline SVG
-const LOGO_SVG = `
-<svg width="48" height="48" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <circle cx="50" cy="50" r="45" fill="url(#gradient)"/>
-  <path d="M35 45 L45 55 L65 35" stroke="white" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-  <defs>
-    <linearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" style="stop-color:#8B5CF6"/>
-      <stop offset="100%" style="stop-color:#6366F1"/>
-    </linearGradient>
-  </defs>
-</svg>
-`;
-
 const successPage = `
 <!DOCTYPE html>
 <html lang="en">

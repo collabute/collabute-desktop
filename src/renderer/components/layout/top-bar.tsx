@@ -3,6 +3,7 @@ import { ArrowLeft, SidebarSimple, MagnifyingGlass, Bell, Plus } from "@phosphor
 import { cn } from "../../lib/utils";
 import { InboxDropdown } from "./inbox-dropdown";
 import { SearchDropdown } from "./search-dropdown";
+import { MemoryPopover } from "../memory";
 
 type ActiveView = "home" | "meetings" | "tasks" | "settings";
 
@@ -35,7 +36,7 @@ export function TopBar({
   canGoBack,
   onBack,
   onToggleSidebar,
-  isSidebarCollapsed,
+  isSidebarCollapsed: _isSidebarCollapsed,
   searchQuery,
   onSearchChange,
   onStartRecording,
@@ -44,7 +45,7 @@ export function TopBar({
 }: TopBarProps) {
   const [showInbox, setShowInbox] = useState(false);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const [unreadCount, _setUnreadCount] = useState(0);
   const inboxButtonRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -109,6 +110,8 @@ export function TopBar({
       {/* Right section - Actions */}
       <div className="flex items-center gap-1 pr-3 drag-region">
         <div className="no-drag flex items-center gap-1">
+          <MemoryPopover />
+
           {/* Inbox button */}
           <div className="relative">
             <button

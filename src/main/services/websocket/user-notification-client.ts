@@ -94,12 +94,23 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
         }
       });
 
-      this.socket.on("connect_error", (error) => {
+      this.socket.on("connect_error", (error: Error & { type?: string; description?: string; context?: unknown }) => {
         clearTimeout(timeout);
         this.reconnectAttempts++;
 
+        console.error("[UserNotificationClient] Connection error:", {
+          message: error.message,
+          type: error.type,
+          description: error.description,
+          context: error.context,
+          attempt: this.reconnectAttempts,
+          maxAttempts: this.maxReconnectAttempts,
+        });
+
         if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-          this.emit("error", new Error(`Connection failed: ${error.message}`));
+          const errorMsg = `Connection failed after ${this.maxReconnectAttempts} attempts: ${error.message}`;
+          console.error("[UserNotificationClient]", errorMsg);
+          this.emit("error", new Error(errorMsg));
           reject(error);
         }
       });

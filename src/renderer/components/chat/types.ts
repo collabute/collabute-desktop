@@ -1,4 +1,4 @@
-import type { TaskSuggestion } from "../../../shared/types";
+import type { MemoryTrace, TaskSuggestion } from "../../../shared/types";
 
 // Artifact types for tool call results
 export type ArtifactType =
@@ -79,6 +79,7 @@ export interface ChatMessage {
   isStreaming?: boolean;
   error?: string;
   artifacts?: Artifact[];
+  traces?: MemoryTrace[];
 }
 
 export interface ChatState {

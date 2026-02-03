@@ -274,8 +274,6 @@ function SummaryTab({
   meeting: MeetingDetail;
   transcript: MeetingTranscriptResponse | null;
 }) {
-  const hasTranscript = transcript && transcript.fullText;
-
   if (meeting.status === "PROCESSING") {
     return (
       <div className="flex flex-col items-center justify-center py-12">

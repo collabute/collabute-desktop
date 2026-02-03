@@ -1,9 +1,11 @@
 import { useEffect, useState, useCallback, useRef } from "react";
+import { Sparkle, ChatCircle, Calendar, CheckSquare } from "@phosphor-icons/react";
 import type {
   PermissionState,
   RecordingState,
   AuthUser,
   Folder,
+  MeetingShareReadyPayload,
 } from "../shared/types";
 import type { RecentMeetingData } from "./components/chat/recent-meeting-card";
 import { SettingsView } from "./components/settings";
@@ -28,7 +30,6 @@ import { PersonalOnboardingView } from "./components/onboarding/personal-onboard
 import { InviteModal } from "./components/settings/invite-modal";
 import { MeetingShareModal } from "./components/meetings/meeting-share-modal";
 import { useChat, useMeetingInvalidation } from "./hooks";
-import type { MeetingShareReadyPayload } from "../shared/types";
 
 // Feature flag for new minimal UI
 const USE_MINIMAL_UI = true;
@@ -36,7 +37,7 @@ const USE_MINIMAL_UI = true;
 type ActiveView = "home" | "meetings" | "tasks" | "settings";
 
 export function App() {
-  const [permissions, setPermissions] = useState<PermissionState | null>(null);
+  const [_permissions, setPermissions] = useState<PermissionState | null>(null);
   const [recording, setRecording] = useState<RecordingState | null>(null);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -75,27 +76,39 @@ export function App() {
   useEffect(() => {
     async function initialize() {
       try {
-        const [permState, authenticated] = await Promise.all([
+        const [permState] = await Promise.all([
           window.collabute.permissions.check(),
-          window.collabute.auth.isAuthenticated(),
         ]);
         setPermissions(permState);
 
-        if (authenticated) {
-          // Validate session to get fresh user data (including needsOnboarding)
-          await window.collabute.auth.validateSession();
+        // Always validate session on startup - this ensures we check with WorkOS and database
+        // even if tokens exist in storage, they might be expired or invalid
+        const hasValidSession = await window.collabute.auth.validateSession();
+        
+        if (hasValidSession) {
           const freshUser = await window.collabute.auth.getUser();
-          setUser(freshUser);
-          setIsAuthenticated(true);
-          setNeedsOnboarding(freshUser?.needsOnboarding ?? false);
-          setNeedsPersonalOnboarding(
-            freshUser?.needsPersonalOnboarding ?? false,
-          );
+          if (freshUser) {
+            setUser(freshUser);
+            setIsAuthenticated(true);
+            setNeedsOnboarding(freshUser?.needsOnboarding ?? false);
+            setNeedsPersonalOnboarding(
+              freshUser?.needsPersonalOnboarding ?? false,
+            );
+          } else {
+            // Session validated but no user data - clear auth state
+            setIsAuthenticated(false);
+            setUser(null);
+          }
         } else {
+          // Session validation failed - clear auth state
           setIsAuthenticated(false);
+          setUser(null);
         }
       } catch (error) {
         console.error("Failed to initialize:", error);
+        // On error, assume not authenticated for security
+        setIsAuthenticated(false);
+        setUser(null);
       } finally {
         setLoading(false);
       }
@@ -222,38 +235,36 @@ export function App() {
     };
   }, []);
 
-  const handleStartRecording = useCallback(
-    async (microphoneDeviceId?: string) => {
-      const currentPermissions = await window.collabute.permissions.check();
+  const handleStartRecording = useCallback(async () => {
+    // Simplified - uses system default microphone (no device selection)
+    const currentPermissions = await window.collabute.permissions.check();
 
-      if (currentPermissions.microphone !== "granted") {
-        const micStatus =
-          await window.collabute.permissions.request("microphone");
-        if (micStatus !== "granted") {
-          console.error("Microphone permission denied");
-          return;
-        }
+    if (currentPermissions.microphone !== "granted") {
+      const micStatus =
+        await window.collabute.permissions.request("microphone");
+      if (micStatus !== "granted") {
+        console.error("Microphone permission denied");
+        return;
       }
+    }
 
-      if (currentPermissions.screen !== "granted") {
-        await window.collabute.permissions.request("screen");
-      }
+    if (currentPermissions.screen !== "granted") {
+      await window.collabute.permissions.request("screen");
+    }
 
-      const result = await window.collabute.recording.start({
-        enableStreaming: true,
-        captureConfig: {
-          captureSystemAudio: true,
-          captureMicrophone: true,
-          ...(microphoneDeviceId && { microphoneDeviceId }),
-        },
-      });
+    const result = await window.collabute.recording.start({
+      enableStreaming: true,
+      captureConfig: {
+        captureSystemAudio: true,
+        captureMicrophone: true,
+        // No microphoneDeviceId - uses system default
+      },
+    });
 
-      if (!result.success) {
-        console.error("Failed to start recording:", result.error);
-      }
-    },
-    [],
-  );
+    if (!result.success) {
+      console.error("Failed to start recording:", result.error);
+    }
+  }, []);
 
   const handleStopRecording = useCallback(async () => {
     await window.collabute.recording.stop();
@@ -381,7 +392,12 @@ export function App() {
     return (
       <OnboardingView
         userName={user?.name ?? undefined}
-        onComplete={() => setNeedsOnboarding(false)}
+        onComplete={async () => {
+          await window.collabute.auth.validateSession();
+          const freshUser = await window.collabute.auth.getUser();
+          setUser(freshUser);
+          setNeedsOnboarding(false);
+        }}
       />
     );
   }
@@ -391,7 +407,12 @@ export function App() {
       <PersonalOnboardingView
         userName={user?.name ?? undefined}
         organizationName={user?.organizationName ?? undefined}
-        onComplete={() => setNeedsPersonalOnboarding(false)}
+        onComplete={async () => {
+          await window.collabute.auth.validateSession();
+          const freshUser = await window.collabute.auth.getUser();
+          setUser(freshUser);
+          setNeedsPersonalOnboarding(false);
+        }}
       />
     );
   }
@@ -515,41 +536,144 @@ function LoginScreen({ authError }: { authError: string | null }) {
   };
 
   return (
-    <div className="flex h-screen flex-col items-center justify-center gap-6 bg-background">
-      <div className="flex flex-col items-center gap-2">
-        <div className="h-16 w-16 rounded-full bg-gradient-to-br from-primary to-accent" />
-        <h1 className="text-2xl font-semibold text-foreground">
-          Welcome to Collabute
-        </h1>
-        <p className="text-muted-foreground">
-          Sign in to start recording meetings
-        </p>
+    <div className="flex h-screen flex-col bg-background">
+      {/* Invisible draggable header bar */}
+      <div className="h-8 w-full drag-region shrink-0" />
+      
+      <div className="flex flex-1">
+        {/* Left side - Content */}
+        <div className="flex flex-1 flex-col items-center justify-center px-12 py-16">
+        <div className="w-full max-w-md space-y-8">
+          {/* Logo and heading */}
+          <div className="space-y-4">
+            <div className="flex items-center gap-3">
+              <img
+                src="/logo.png"
+                alt="Collabute"
+                className="h-12 w-12 rounded-lg object-contain"
+              />
+              <h1 className="text-3xl font-semibold text-foreground">
+                Collabute
+              </h1>
+            </div>
+            
+            <div className="space-y-2">
+              <h2 className="text-xl font-medium text-foreground">
+                Your AI assistant that lives in your daily tools
+              </h2>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                Collabute is a context solution for companies. We connect your meetings, 
+                tasks, and conversations to create an organizational memory that makes your 
+                AI assistant smarter over time—right where you work.
+              </p>
+            </div>
+          </div>
+
+          {/* Features grid */}
+          <div className="grid grid-cols-2 gap-4">
+            <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
+              <ChatCircle className="h-5 w-5 shrink-0 text-accent mt-0.5" />
+              <div className="space-y-0.5">
+                <p className="text-xs font-medium text-foreground">Smart Context</p>
+                <p className="text-xs text-muted-foreground">
+                  Understands your org
+                </p>
+              </div>
+            </div>
+            <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
+              <Calendar className="h-5 w-5 shrink-0 text-accent mt-0.5" />
+              <div className="space-y-0.5">
+                <p className="text-xs font-medium text-foreground">Meetings</p>
+                <p className="text-xs text-muted-foreground">
+                  Records & transcribes
+                </p>
+              </div>
+            </div>
+            <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
+              <CheckSquare className="h-5 w-5 shrink-0 text-accent mt-0.5" />
+              <div className="space-y-0.5">
+                <p className="text-xs font-medium text-foreground">Tasks</p>
+                <p className="text-xs text-muted-foreground">
+                  Auto-extracted & synced
+                </p>
+              </div>
+            </div>
+            <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
+              <Sparkle className="h-5 w-5 shrink-0 text-accent mt-0.5" />
+              <div className="space-y-0.5">
+                <p className="text-xs font-medium text-foreground">AI Assistant</p>
+                <p className="text-xs text-muted-foreground">
+                  Learns from your work
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Error message */}
+          {authError && (
+            <div className="rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+              {authError}
+            </div>
+          )}
+
+          {/* Login button */}
+          <button
+            onClick={handleLogin}
+            disabled={isLoggingIn}
+            className="w-full flex items-center justify-center gap-2 rounded-lg border border-transparent bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-all hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          >
+            {isLoggingIn ? (
+              <>
+                <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />
+                <span>Opening browser...</span>
+              </>
+            ) : (
+              <span>Login with Collabute</span>
+            )}
+          </button>
+
+          <p className="text-center text-xs text-muted-foreground">
+            Your browser will open to complete authentication
+          </p>
+        </div>
       </div>
 
-      {authError && (
-        <div className="rounded-lg bg-destructive/10 px-4 py-2 text-sm text-destructive">
-          {authError}
+      {/* Right side - Visual element */}
+      <div className="hidden w-[45%] items-center justify-center bg-gradient-to-br from-muted/30 via-background to-background lg:flex">
+        <div className="relative">
+          {/* Animated gradient orb */}
+          <div className="absolute inset-0 flex items-center justify-center">
+            <div className="h-64 w-64 rounded-full bg-gradient-to-br from-accent/20 via-primary/10 to-transparent blur-3xl animate-pulse" />
+          </div>
+          
+          {/* Icon grid */}
+          <div className="relative grid grid-cols-3 gap-8 p-12">
+            <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
+              <ChatCircle className="h-8 w-8 text-muted-foreground" />
+            </div>
+            <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
+              <img
+                src="/logo.png"
+                alt="Collabute"
+                className="h-10 w-10 rounded-lg object-contain"
+              />
+            </div>
+            <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
+              <Calendar className="h-8 w-8 text-muted-foreground" />
+            </div>
+            <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
+              <CheckSquare className="h-8 w-8 text-muted-foreground" />
+            </div>
+            <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
+              <Sparkle className="h-8 w-8 text-accent" weight="fill" />
+            </div>
+            <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
+              <ChatCircle className="h-8 w-8 text-muted-foreground" />
+            </div>
+          </div>
         </div>
-      )}
-
-      <button
-        onClick={handleLogin}
-        disabled={isLoggingIn}
-        className="flex items-center gap-2 rounded-lg bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        {isLoggingIn ? (
-          <>
-            <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />
-            Opening browser...
-          </>
-        ) : (
-          "Sign in with WorkOS"
-        )}
-      </button>
-
-      <p className="text-xs text-muted-foreground">
-        Your browser will open to complete authentication
-      </p>
+      </div>
+      </div>
     </div>
   );
 }

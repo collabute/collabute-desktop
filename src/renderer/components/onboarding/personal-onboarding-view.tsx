@@ -35,18 +35,35 @@ export function PersonalOnboardingView({
       if (result.success) {
         onComplete();
       } else {
-        setError(result.error ?? "Failed to complete setup");
+        const errorMsg = result.error ?? "Failed to complete setup";
+        // Provide more specific error messages
+        if (errorMsg.includes("network") || errorMsg.includes("fetch")) {
+          setError("Connection failed. Please check your internet connection and try again.");
+        } else if (errorMsg.includes("validation") || errorMsg.includes("invalid")) {
+          setError("Please check your input and try again.");
+        } else {
+          setError(errorMsg);
+        }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "An error occurred");
+      const error = err instanceof Error ? err.message : "An error occurred";
+      if (error.includes("network") || error.includes("fetch")) {
+        setError("Connection failed. Please check your internet connection and try again.");
+      } else {
+        setError(error);
+      }
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="flex h-screen w-full items-center justify-center bg-background">
-      <div className="max-w-md w-full px-8">
+    <div className="flex h-screen flex-col w-full bg-background">
+      {/* Draggable header bar */}
+      <div className="h-8 w-full drag-region shrink-0" />
+      
+      <div className="flex flex-1 items-center justify-center">
+        <div className="max-w-md w-full px-8">
         <div className="mb-8">
           <h1 className="text-2xl font-semibold text-foreground mb-2">
             Welcome to {organizationName ?? "Collabute"}
@@ -120,6 +137,7 @@ export function PersonalOnboardingView({
             {isSubmitting ? "Setting up..." : "Get Started"}
           </Button>
         </form>
+        </div>
       </div>
     </div>
   );

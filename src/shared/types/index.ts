@@ -502,6 +502,7 @@ export const IPC_CHANNELS = {
   // Onboarding
   ONBOARDING_COMPLETE: "onboarding:complete",
   ONBOARDING_COMPLETE_PERSONAL: "onboarding:complete-personal",
+  ONBOARDING_SKIP: "onboarding:skip",
 
   // Team
   TEAM_LIST_MEMBERS: "team:list-members",
@@ -1031,4 +1032,38 @@ export interface SlackSuggestionReadyPayload {
   contextType: string;
   contextId: string;
   preview: string;
+}
+
+// ─── Memory Traces ──────────────────────────────────────────
+
+export interface MemoryTrace {
+  id: string;
+  type: 'meeting' | 'decision' | 'topic' | 'task' | 'outcome';
+  title: string;
+  date: string;
+  phrase?: string;
+}
+
+export interface OrgMemorySummary {
+  terminology: string[];
+  commonTopics: string[];
+  priorityBias: string;
+  lastUpdated: string;
+  health: {
+    totalNodes: number;
+    longTerm: number;
+    shortTerm: number;
+  };
+  activeTopics: {
+    name: string;
+    mentions: number;
+    trend: 'up' | 'down' | 'stable';
+  }[];
+}
+
+export interface MeetingConnection {
+  id: string;
+  type: 'meeting' | 'decision';
+  title: string;
+  date: string;
 }

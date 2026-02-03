@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Hash, Lock, Loader2, Trash2 } from "lucide-react";
+import { Hash, Lock, Loader2, Trash2 } from "lucide-react";
 import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
 import {
@@ -9,6 +9,7 @@ import {
   useUpdateSlackMonitor,
   useDeleteSlackMonitor,
 } from "../../hooks/use-slack-queries";
+import type { ChannelMonitor } from "../../../shared/types";
 
 interface SlackChannelPickerProps {
   compact?: boolean;
@@ -24,7 +25,7 @@ export function SlackChannelPicker({ compact }: SlackChannelPickerProps) {
   const [adding, setAdding] = useState(false);
 
   const monitoredChannelIds = new Set(
-    monitors?.map((m) => m.channelId) ?? [],
+    monitors?.map((monitor: ChannelMonitor) => monitor.channelId) ?? [],
   );
 
   const unmonitoredChannels = channels?.filter(
@@ -63,7 +64,7 @@ export function SlackChannelPicker({ compact }: SlackChannelPickerProps) {
           <span className="text-xs font-medium text-muted-foreground">
             Monitored channels
           </span>
-          {monitors.map((monitor) => (
+          {monitors.map((monitor: ChannelMonitor) => (
             <div
               key={monitor.id}
               className="flex items-center justify-between px-3 py-2 rounded-md border border-border bg-muted/30"

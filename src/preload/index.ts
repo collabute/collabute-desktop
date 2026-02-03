@@ -54,6 +54,8 @@ import type {
   SlackSuggestionsListResponse,
   SlackSuggestionReadyPayload,
   MeetingShareReadyPayload,
+  OrgMemorySummary,
+  MeetingConnection,
 } from "../shared/types";
 
 type UnsubscribeFn = () => void;
@@ -705,6 +707,9 @@ const collabuteAPI = {
       role: string;
     }): Promise<{ success: boolean; error?: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.ONBOARDING_COMPLETE_PERSONAL, data),
+
+    skip: (): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.ONBOARDING_SKIP),
   },
 
   team: {
@@ -735,6 +740,13 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_SHARE_TO_SLACK, meetingId),
     dismiss: (meetingId: string): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_SHARE_DISMISS, meetingId),
+  },
+
+  memory: {
+    getOrgSummary: (): Promise<OrgMemorySummary | null> =>
+      ipcRenderer.invoke('memory:get-org-summary'),
+    getMeetingConnections: (meetingId: string): Promise<MeetingConnection[]> =>
+      ipcRenderer.invoke('memory:get-meeting-connections', meetingId),
   },
 
   shell: {

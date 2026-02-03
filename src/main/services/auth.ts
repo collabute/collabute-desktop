@@ -145,6 +145,8 @@ export class AuthService extends EventEmitter<AuthEvents> {
   async validateSession(): Promise<boolean> {
     const tokens = this.storageService.getTokens();
     if (!tokens?.accessToken) {
+      // No tokens - clear any stale user data and return false
+      this.storageService.clearUser();
       return false;
     }
 
@@ -156,13 +158,27 @@ export class AuthService extends EventEmitter<AuthEvents> {
       });
 
       if (!response.ok) {
+        // Session invalid - clear all auth data
         if (response.status === 401) {
           this.handleSessionExpired();
+        } else {
+          // Other errors also mean session is invalid
+          this.storageService.clearAll();
+          this.stopRefreshTimer();
         }
         return false;
       }
 
       const data = (await response.json()) as SessionResponse;
+      
+      // Verify we got valid user data
+      if (!data.user || !data.user.id) {
+        console.error("[Auth] Invalid user data received from session endpoint");
+        this.handleSessionExpired();
+        return false;
+      }
+
+      // Session is valid - update user data and emit authenticated event
       this.storageService.setUser(data.user);
       this.emit("authenticated", { user: data.user, tokens });
       this.broadcastAuthSuccess(data.user, tokens);
@@ -170,6 +186,9 @@ export class AuthService extends EventEmitter<AuthEvents> {
       return true;
     } catch (error) {
       console.error("[Auth] Session validation failed:", error);
+      // Network or other errors - clear auth state for security
+      this.storageService.clearAll();
+      this.stopRefreshTimer();
       return false;
     }
   }

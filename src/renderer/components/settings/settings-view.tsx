@@ -25,7 +25,7 @@ interface SettingsViewProps {
   onBack: () => void;
 }
 
-export function SettingsView({ user, onBack }: SettingsViewProps) {
+export function SettingsView({ user, onBack: _onBack }: SettingsViewProps) {
   const [activeTab, setActiveTab] = useState<TabId>("profile");
 
   return (

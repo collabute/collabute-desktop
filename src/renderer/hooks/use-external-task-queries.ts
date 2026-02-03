@@ -3,7 +3,7 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import type { ExternalTask, TaskProviderType } from "../../shared/types";
+import type { TaskProviderType } from "../../shared/types";
 
 // Query keys
 export const externalTaskKeys = {

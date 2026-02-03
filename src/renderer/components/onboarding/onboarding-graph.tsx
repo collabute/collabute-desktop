@@ -10,40 +10,53 @@ interface NodeProps {
   x: number;
   y: number;
   label: string;
-  color: string;
+  isPrimary?: boolean;
   visible: boolean;
   delay?: number;
 }
 
-function GraphNode({ x, y, label, color, visible, delay = 0 }: NodeProps) {
+function GraphNode({ x, y, label, isPrimary = false, visible, delay = 0 }: NodeProps) {
+  // Use accent color for primary node, lighter gray for secondary nodes (better contrast on dark bg)
+  const nodeColor = isPrimary ? "#3a9ddd" : "#5a6578"; // accent or lighter gray
+  const borderColor = isPrimary ? "#3a9ddd" : "#6b7280"; // accent or medium gray
+  const fillColor = isPrimary ? "#3a9ddd" : "#3a3f4a"; // accent or subtle dark fill
+  
   return (
     <motion.g
-      initial={{ opacity: 0, scale: 0 }}
-      animate={visible ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0 }}
-      transition={{ type: "spring", stiffness: 200, damping: 20, delay }}
+      initial={{ opacity: 0, scale: 0.8 }}
+      animate={visible ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.8 }}
+      transition={{ type: "spring", stiffness: 300, damping: 25, delay }}
     >
-      {/* Glow effect */}
-      <motion.circle
+      {/* Subtle glow effect - much more minimal */}
+      {isPrimary && (
+        <motion.circle
+          cx={x}
+          cy={y}
+          r={32}
+          fill={nodeColor}
+          opacity={0.08}
+          animate={visible ? { opacity: [0.08, 0.12, 0.08] } : { opacity: 0 }}
+          transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
+        />
+      )}
+      {/* Main circle with border */}
+      <circle
         cx={x}
         cy={y}
-        r={50}
-        fill={color}
-        opacity={0.15}
-        animate={visible ? { r: [45, 55, 45] } : {}}
-        transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
+        r={28}
+        fill={fillColor}
+        stroke={borderColor}
+        strokeWidth={isPrimary ? 2 : 2}
+        opacity={isPrimary ? 1 : 1}
       />
-      {/* Main circle */}
-      <circle cx={x} cy={y} r={36} fill={color} />
-      {/* Inner highlight */}
-      <circle cx={x - 8} cy={y - 8} r={12} fill="white" opacity={0.2} />
       {/* Label */}
       <text
         x={x}
-        y={y + 60}
+        y={y + 50}
         textAnchor="middle"
-        fill="white"
-        fontSize={14}
-        fontWeight={500}
+        fill={isPrimary ? "#f5f5f5" : "#d1d5db"} // foreground or lighter gray for better contrast
+        fontSize={12}
+        fontWeight={isPrimary ? 500 : 400}
         className="select-none"
       >
         {label}
@@ -57,12 +70,13 @@ interface EdgeProps {
   y1: number;
   x2: number;
   y2: number;
-  color: string;
   visible: boolean;
   delay?: number;
 }
 
-function GraphEdge({ x1, y1, x2, y2, color, visible, delay = 0 }: EdgeProps) {
+function GraphEdge({ x1, y1, x2, y2, visible, delay = 0 }: EdgeProps) {
+  // Use lighter gray color for better visibility on dark background
+  const edgeColor = "#6b7280"; // medium gray for better contrast
   const length = Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2);
 
   return (
@@ -71,12 +85,12 @@ function GraphEdge({ x1, y1, x2, y2, color, visible, delay = 0 }: EdgeProps) {
       y1={y1}
       x2={x2}
       y2={y2}
-      stroke={color}
-      strokeWidth={3}
+      stroke={edgeColor}
+      strokeWidth={2}
       strokeLinecap="round"
       initial={{ pathLength: 0, opacity: 0 }}
       animate={visible ? { pathLength: 1, opacity: 0.6 } : { pathLength: 0, opacity: 0 }}
-      transition={{ duration: 0.5, delay }}
+      transition={{ duration: 0.6, delay, ease: "easeOut" }}
       strokeDasharray={length}
       strokeDashoffset={0}
     />
@@ -96,12 +110,19 @@ export function OnboardingGraph({ userName, companyName, role }: OnboardingGraph
   };
 
   return (
-    <div className="w-full h-full bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 rounded-lg overflow-hidden flex items-center justify-center">
+    <div className="w-full h-full bg-background border border-border rounded-lg overflow-hidden flex items-center justify-center">
       <svg viewBox="0 0 400 380" className="w-full max-w-md">
-        {/* Decorative background dots */}
+        {/* Subtle background pattern - much more minimal */}
         <defs>
-          <pattern id="dots" x="0" y="0" width="20" height="20" patternUnits="userSpaceOnUse">
-            <circle cx="2" cy="2" r="1" fill="white" opacity="0.1" />
+          <pattern
+            id="dots"
+            x="0"
+            y="0"
+            width="40"
+            height="40"
+            patternUnits="userSpaceOnUse"
+          >
+            <circle cx="2" cy="2" r="0.5" fill="#4a5568" opacity="0.4" />
           </pattern>
         </defs>
         <rect width="400" height="380" fill="url(#dots)" />
@@ -112,7 +133,6 @@ export function OnboardingGraph({ userName, companyName, role }: OnboardingGraph
           y1={positions.user.y}
           x2={positions.company.x}
           y2={positions.company.y}
-          color="#6366f1"
           visible={hasUser && hasCompany}
           delay={0.2}
         />
@@ -121,36 +141,33 @@ export function OnboardingGraph({ userName, companyName, role }: OnboardingGraph
           y1={positions.user.y}
           x2={positions.role.x}
           y2={positions.role.y}
-          color="#14b8a6"
           visible={hasUser && hasRole}
           delay={0.2}
         />
 
-        {/* User node - center, blue */}
+        {/* User node - center, primary accent color */}
         <GraphNode
           x={positions.user.x}
           y={positions.user.y}
           label={hasUser ? userName : "You"}
-          color="#3b82f6"
+          isPrimary={true}
           visible={hasUser}
         />
 
-        {/* Company node - top right, purple */}
+        {/* Company node - top right, muted */}
         <GraphNode
           x={positions.company.x}
           y={positions.company.y}
           label={hasCompany ? companyName : "Company"}
-          color="#8b5cf6"
           visible={hasCompany}
           delay={0.1}
         />
 
-        {/* Role node - bottom left, green */}
+        {/* Role node - bottom left, muted */}
         <GraphNode
           x={positions.role.x}
           y={positions.role.y}
           label={hasRole ? role : "Role"}
-          color="#10b981"
           visible={hasRole}
           delay={0.1}
         />
@@ -161,11 +178,13 @@ export function OnboardingGraph({ userName, companyName, role }: OnboardingGraph
             x={200}
             y={200}
             textAnchor="middle"
-            fill="white"
-            opacity={0.4}
-            fontSize={16}
+            fill="#a3a3a3" // muted-foreground
+            opacity={0.5}
+            fontSize={14}
+            fontWeight={400}
             initial={{ opacity: 0 }}
-            animate={{ opacity: 0.4 }}
+            animate={{ opacity: 0.5 }}
+            transition={{ duration: 0.3 }}
           >
             Start typing to see your graph
           </motion.text>

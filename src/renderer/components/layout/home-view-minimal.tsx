@@ -23,7 +23,6 @@ import type {
   TranscriptSegment,
   SpeakerLabel,
   CalendarEvent,
-  AudioDevice,
   SuggestionModifications,
   SuggestionApproveResponse,
   LinearTeamMember,
@@ -34,6 +33,7 @@ import {
   RecentMeetingCard,
   type RecentMeetingData,
 } from "../chat/recent-meeting-card";
+import { EnhancedChatInput } from "../chat/enhanced-input/enhanced-chat-input";
 
 interface HomeViewMinimalProps {
   user: AuthUser | null;
@@ -41,7 +41,7 @@ interface HomeViewMinimalProps {
   messages: ChatMessage[];
   isLoading: boolean;
   onSendMessage: (message: string) => void;
-  onStartRecording: (microphoneDeviceId?: string) => void;
+  onStartRecording: () => void; // Simplified - uses system default microphone
   onStopRecording: () => void;
   lastCompletedMeeting?: RecentMeetingData | null;
   onViewMeeting?: (meetingId: string) => void;
@@ -78,36 +78,13 @@ export function HomeViewMinimal({
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(
     null,
   );
-  const [audioDevices, setAudioDevices] = useState<AudioDevice[]>([]);
-  const [selectedMic, setSelectedMic] = useState<string | null>(null);
-  const [showMicDropdown, setShowMicDropdown] = useState(false);
-  const [input, setInput] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const micDropdownRef = useRef<HTMLDivElement>(null);
 
   // Use cached calendar events with stale-while-revalidate
   const { data: upcomingEvents = [] } = useCalendarEvents(24);
 
   const isRecording = recording?.status === "recording";
   const isStarting = recording?.status === "starting";
-
-  // Load audio devices
-  useEffect(() => {
-    async function loadDevices() {
-      try {
-        const devices = await window.collabute.audio.listDevices();
-        const mics = devices.filter((d) => d.isInput);
-        setAudioDevices(mics);
-        if (mics.length > 0 && !selectedMic) {
-          setSelectedMic(mics[0].id);
-        }
-      } catch (error) {
-        console.error("Failed to load audio devices:", error);
-      }
-    }
-    loadDevices();
-  }, [selectedMic]);
 
   // Auto-select the first upcoming event when events load
   useEffect(() => {
@@ -116,56 +93,12 @@ export function HomeViewMinimal({
     }
   }, [upcomingEvents, selectedEvent]);
 
-  // Close mic dropdown when clicking outside
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (
-        micDropdownRef.current &&
-        !micDropdownRef.current.contains(event.target as Node)
-      ) {
-        setShowMicDropdown(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
 
   // Format elapsed time
   const formatTime = (seconds: number): string => {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
     return `${mins}:${secs.toString().padStart(2, "0")}`;
-  };
-
-  // Format event time
-  const formatEventTime = (dateStr: string): string => {
-    const date = new Date(dateStr);
-    const now = new Date();
-    const isToday = date.toDateString() === now.toDateString();
-    const tomorrow = new Date(now);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const isTomorrow = date.toDateString() === tomorrow.toDateString();
-
-    const time = date.toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    });
-
-    if (isToday) {
-      const diffMs = date.getTime() - now.getTime();
-      const diffMins = Math.floor(diffMs / 60000);
-      if (diffMins < 0) return `Started ${Math.abs(diffMins)} min ago`;
-      if (diffMins === 0) return "Starting now";
-      if (diffMins < 60) return `Starts in ${diffMins} min`;
-      return `Today at ${time}`;
-    }
-    if (isTomorrow) return `Tomorrow at ${time}`;
-    return date.toLocaleDateString("en-US", {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-    });
   };
 
   // Subscribe to live transcript
@@ -203,33 +136,21 @@ export function HomeViewMinimal({
     }
   }, [messages, liveTranscript]);
 
-  const handleSend = useCallback(() => {
-    const trimmed = input.trim();
-    if (!trimmed || isLoading) return;
-    onSendMessage(trimmed);
-    setInput("");
-  }, [input, isLoading, onSendMessage]);
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      handleSend();
-    }
-  };
+  const handleStartRecording = useCallback(() => {
+    // Simplified - no mic selection, uses system default
+    onStartRecording();
+  }, [onStartRecording]);
 
-  const handleStartRecording = () => {
-    onStartRecording(selectedMic || undefined);
-  };
+  const handleSendMessage = useCallback(
+    (message: string, _attachments?: File[]) => {
+      // For now, attachments are not yet supported in the backend
+      // Will be implemented in Phase 4
+      onSendMessage(message);
+    },
+    [onSendMessage],
+  );
 
-  const handleSuggestTopics = useCallback(() => {
-    const message = isRecording
-      ? "Based on what's been discussed so far, suggest some follow-up questions I could ask"
-      : "What are some good questions I could ask about my meetings or schedule?";
-    onSendMessage(message);
-  }, [isRecording, onSendMessage]);
-
-  const selectedMicLabel =
-    audioDevices.find((d) => d.id === selectedMic)?.name || "Select Microphone";
 
   // Starting state
   if (isStarting) {
@@ -309,24 +230,36 @@ export function HomeViewMinimal({
                 onSuggestionReject={onSuggestionReject}
                 teamMembers={teamMembers}
                 isRecording={true}
+                onOpenSettings={onOpenSettings}
               />
             )}
           </div>
         </div>
 
         {/* Bottom input */}
-        <BottomInputBar
-          input={input}
-          setInput={setInput}
+        <EnhancedChatInput
+          recording={recording}
           isLoading={isLoading}
-          isRecording={true}
-          recordingTime={formatTime(recording?.elapsedSeconds || 0)}
-          audioLevel={recording?.audioLevel || 0}
-          onSend={handleSend}
-          onKeyDown={handleKeyDown}
+          onSend={handleSendMessage}
+          onStartRecording={handleStartRecording}
           onStopRecording={onStopRecording}
+          contextType="meeting"
+          meetingId={recording?.meetingId || null}
+          showRecording={true}
+          showAttachments={true}
+          showCommands={true}
+          showSuggestions={true}
           placeholder="Ask about this meeting..."
-          onSuggestTopics={handleSuggestTopics}
+          onNavigate={(path, params) => {
+            if (path === "meeting" && params?.id) {
+              onViewMeeting?.(params.id);
+            }
+          }}
+          onAction={(action, _payload) => {
+            if (action === "show-suggestions") {
+              // Could navigate to suggestions view or show modal
+            }
+          }}
         />
       </div>
     );
@@ -360,6 +293,7 @@ export function HomeViewMinimal({
               onSuggestionReject={onSuggestionReject}
               teamMembers={teamMembers}
               isRecording={false}
+              onOpenSettings={onOpenSettings}
             />
           ) : selectedEvent && !lastCompletedMeeting ? (
             // Show upcoming events list or event detail
@@ -376,28 +310,31 @@ export function HomeViewMinimal({
         </div>
       </div>
 
-      {/* Bottom input bar - Granola style */}
-      <BottomInputBar
-        input={input}
-        setInput={setInput}
+      {/* Bottom input bar */}
+      <EnhancedChatInput
+        recording={recording}
         isLoading={isLoading}
-        isRecording={false}
-        onSend={handleSend}
-        onKeyDown={handleKeyDown}
+        onSend={handleSendMessage}
         onStartRecording={handleStartRecording}
+        onStopRecording={onStopRecording}
+        contextType="home"
+        showRecording={true}
+        showAttachments={true}
+        showCommands={true}
+        showSuggestions={true}
         placeholder="Ask anything"
-        // Mic dropdown
-        showMicDropdown={showMicDropdown}
-        setShowMicDropdown={setShowMicDropdown}
-        micDropdownRef={micDropdownRef}
-        audioDevices={audioDevices}
-        selectedMic={selectedMic}
-        selectedMicLabel={selectedMicLabel}
-        onSelectMic={setSelectedMic}
-        // Event info for left button
-        nextEvent={selectedEvent}
-        // Suggest topics
-        onSuggestTopics={handleSuggestTopics}
+        onNavigate={(path, params) => {
+          if (path === "meeting" && params?.id) {
+            onViewMeeting?.(params.id);
+          }
+        }}
+        onAction={(action, payload) => {
+          if (action === "show-suggestions") {
+            // Could navigate to suggestions view
+          } else if (action === "open-folder" && payload && typeof payload === "object" && "name" in payload) {
+            // Could open folder by name
+          }
+        }}
       />
     </div>
   );
@@ -405,7 +342,7 @@ export function HomeViewMinimal({
 
 // Upcoming Events Section - List view and Detail view
 function UpcomingEventsSection({
-  selectedEvent,
+  selectedEvent: _selectedEvent,
   allEvents,
   onSelectEvent,
   onStartRecording,
@@ -665,6 +602,7 @@ function ChatView({
   onSuggestionReject,
   teamMembers,
   isRecording = false,
+  onOpenSettings,
 }: {
   messages: ChatMessage[];
   onSuggestionClick: (question: string) => void;
@@ -676,6 +614,7 @@ function ChatView({
   onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   teamMembers?: LinearTeamMember[];
   isRecording?: boolean;
+  onOpenSettings?: () => void;
 }) {
   if (messages.length === 0) {
     return (
@@ -696,6 +635,7 @@ function ChatView({
           onSuggestionApprove={onSuggestionApprove}
           onSuggestionReject={onSuggestionReject}
           teamMembers={teamMembers}
+          onConnectIntegration={onOpenSettings}
         />
       ))}
     </div>
@@ -810,6 +750,7 @@ function ChatBubble({
   onSuggestionApprove,
   onSuggestionReject,
   teamMembers,
+  onConnectIntegration,
 }: {
   message: ChatMessage;
   onViewMeeting?: (meetingId: string) => void;
@@ -819,6 +760,7 @@ function ChatBubble({
   ) => Promise<SuggestionApproveResponse>;
   onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   teamMembers?: LinearTeamMember[];
+  onConnectIntegration?: () => void;
 }) {
   const isUser = message.role === "user";
 
@@ -863,7 +805,7 @@ function ChatBubble({
                 onSuggestionApprove={onSuggestionApprove}
                 onSuggestionReject={onSuggestionReject}
                 teamMembers={teamMembers}
-                onConnectIntegration={onOpenSettings}
+                onConnectIntegration={onConnectIntegration}
               />
             </motion.div>
           ))}
@@ -902,238 +844,6 @@ function ChatBubble({
   );
 }
 
-// Bottom input bar - Granola style
-function BottomInputBar({
-  input,
-  setInput,
-  isLoading,
-  isRecording,
-  recordingTime,
-  audioLevel,
-  onSend,
-  onKeyDown,
-  onStartRecording,
-  onStopRecording,
-  placeholder,
-  showMicDropdown,
-  setShowMicDropdown,
-  micDropdownRef,
-  audioDevices,
-  selectedMic,
-  selectedMicLabel,
-  onSelectMic,
-  nextEvent,
-  onSuggestTopics,
-}: {
-  input: string;
-  setInput: (value: string) => void;
-  isLoading: boolean;
-  isRecording: boolean;
-  recordingTime?: string;
-  audioLevel?: number;
-  onSend: () => void;
-  onKeyDown: (e: React.KeyboardEvent) => void;
-  onStartRecording?: () => void;
-  onStopRecording?: () => void;
-  placeholder: string;
-  showMicDropdown?: boolean;
-  setShowMicDropdown?: (show: boolean) => void;
-  micDropdownRef?: React.RefObject<HTMLDivElement>;
-  audioDevices?: AudioDevice[];
-  selectedMic?: string | null;
-  selectedMicLabel?: string;
-  onSelectMic?: (deviceId: string) => void;
-  nextEvent?: CalendarEvent | null;
-  onSuggestTopics?: () => void;
-}) {
-  const formatEventTime = (dateStr: string) => {
-    const date = new Date(dateStr);
-    const now = new Date();
-    const diffMs = date.getTime() - now.getTime();
-    const diffMins = Math.floor(diffMs / 60000);
-
-    if (diffMins < 0) return "Now";
-    if (diffMins === 0) return "Now";
-    if (diffMins < 60) return `${diffMins}m`;
-
-    return date.toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    });
-  };
-
-  return (
-    <div className="px-6 pb-6 pt-3">
-      <div className="max-w-2xl mx-auto">
-        <div className="flex items-center gap-2">
-          {/* Left: Recording/Mic button */}
-          <div className="relative" ref={micDropdownRef}>
-            {isRecording ? (
-              // Recording indicator
-              <button
-                type="button"
-                onClick={onStopRecording}
-                className="flex items-center gap-2 h-10 px-4 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 rounded-md text-sm transition-colors"
-              >
-                <span className="relative flex h-2 w-2">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-red-500" />
-                </span>
-                <span className="text-white font-medium tabular-nums">
-                  {recordingTime}
-                </span>
-                <AudioWaveformSmall level={audioLevel || 0} />
-              </button>
-            ) : (
-              // Start recording / mic select button
-              <button
-                type="button"
-                onClick={() => setShowMicDropdown?.(!showMicDropdown)}
-                className="flex items-center gap-2 h-10 px-4 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 rounded-md text-sm transition-colors"
-              >
-                <Microphone
-                  size={16}
-                  weight="fill"
-                  className="text-neutral-400"
-                />
-                <span className="text-neutral-300">
-                  {nextEvent
-                    ? `Starts ${formatEventTime(nextEvent.startTime)}`
-                    : "Record"}
-                </span>
-                <CaretUp size={12} weight="bold" className="text-neutral-500" />
-              </button>
-            )}
-
-            {/* Mic dropdown */}
-            {showMicDropdown && !isRecording && (
-              <div className="absolute bottom-full left-0 mb-2 w-64 bg-neutral-900 border border-neutral-800 rounded-lg shadow-xl overflow-hidden z-50">
-                {/* Mic selection */}
-                <div className="p-2 border-b border-neutral-800">
-                  <p className="text-xs text-neutral-500 px-2 py-1">
-                    Microphone
-                  </p>
-                  {audioDevices?.map((device) => (
-                    <button
-                      key={device.id}
-                      type="button"
-                      onClick={() => onSelectMic?.(device.id)}
-                      className={cn(
-                        "w-full flex items-center gap-2 px-2 py-1.5 rounded text-sm text-left transition-colors",
-                        selectedMic === device.id
-                          ? "bg-neutral-800 text-white"
-                          : "text-neutral-400 hover:bg-neutral-800 hover:text-white",
-                      )}
-                    >
-                      <Microphone
-                        size={14}
-                        weight="fill"
-                        className="shrink-0"
-                      />
-                      <span className="truncate">
-                        {device.name || "Unknown"}
-                      </span>
-                      {selectedMic === device.id && (
-                        <span className="ml-auto text-amber-400">✓</span>
-                      )}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Start recording button */}
-                <div className="p-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowMicDropdown?.(false);
-                      onStartRecording?.();
-                    }}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-amber-600 hover:bg-amber-500 rounded-lg text-white text-sm font-medium transition-colors"
-                  >
-                    <Play size={16} weight="fill" />
-                    Start Recording
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Center: Input */}
-          <div className="flex-1 flex items-center h-10 px-4 bg-neutral-900 border border-neutral-800 rounded-md">
-            <input
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={onKeyDown}
-              placeholder={placeholder}
-              disabled={isLoading}
-              className="flex-1 bg-transparent text-sm text-neutral-200 placeholder:text-neutral-500 focus:outline-none disabled:opacity-50"
-            />
-            {input.trim() && (
-              <button
-                type="button"
-                onClick={onSend}
-                disabled={isLoading}
-                className="flex items-center justify-center w-6 h-6 rounded-full bg-amber-600 text-white hover:bg-amber-500 disabled:opacity-50 transition-colors ml-2"
-              >
-                {isLoading ? (
-                  <SpinnerGap
-                    size={12}
-                    weight="bold"
-                    className="animate-spin"
-                  />
-                ) : (
-                  <svg
-                    className="w-3 h-3"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  >
-                    <path d="M22 2L11 13" />
-                    <path d="M22 2L15 22L11 13L2 9L22 2Z" />
-                  </svg>
-                )}
-              </button>
-            )}
-          </div>
-
-          {/* Right: Suggest topics */}
-          <button
-            type="button"
-            onClick={onSuggestTopics}
-            className="flex items-center gap-2 h-10 px-4 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 rounded-md text-sm text-neutral-300 transition-colors"
-          >
-            <Sparkle size={16} weight="fill" className="text-amber-400" />
-            <span>Suggest topics</span>
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// Small audio waveform for bottom bar
-function AudioWaveformSmall({ level }: { level: number }) {
-  const bars = [0.3, 0.5, 0.8, 0.6, 0.4];
-  const clampedLevel = Math.min(1, Math.max(0, level));
-
-  return (
-    <div className="flex items-center gap-0.5 h-4">
-      {bars.map((baseHeight, i) => {
-        const height = baseHeight * (0.3 + clampedLevel * 0.7);
-        return (
-          <div
-            key={i}
-            className="w-0.5 bg-red-400 rounded-full transition-all duration-75"
-            style={{ height: `${height * 100}%` }}
-          />
-        );
-      })}
-    </div>
-  );
-}
 
 // Large audio waveform for transcript
 function AudioWaveformLarge({ level }: { level: number }) {
