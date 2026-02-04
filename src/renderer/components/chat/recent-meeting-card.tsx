@@ -79,7 +79,7 @@ export function RecentMeetingCard({
             <div className="flex items-center gap-2 mt-1 text-xs text-neutral-500">
               <span className={cn(
                 "flex items-center gap-1",
-                isProcessing && "text-amber-400",
+                isProcessing && "text-accent",
                 isCompleted && "text-emerald-400",
                 isFailed && "text-red-400"
               )}>
@@ -142,7 +142,7 @@ export function RecentMeetingCard({
             "flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm transition-colors",
             isProcessing
               ? "text-neutral-600 cursor-not-allowed"
-              : "text-amber-400 hover:bg-amber-600/10"
+              : "text-accent hover:bg-accent/10"
           )}
         >
           <MessageSquare className="w-4 h-4" />

@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, memo } from "react";
 import { X } from "lucide-react";
 import { cn } from "../../lib/utils";
 import type { RecordingState, TranscriptSegment } from "../../../shared/types";
+import { trackEvent } from "../../lib/analytics/tracker";
+import { FLOAT_EVENTS } from "../../lib/analytics/events";
+import { useThrottledAudioLevel } from "../../hooks/use-throttled-audio-level";
 
 interface RecordingIndicatorProps {
   recording: RecordingState | null;
@@ -64,25 +67,41 @@ function formatElapsed(seconds: number): string {
   return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
 }
 
-export function RecordingIndicator({ recording, onStop }: RecordingIndicatorProps) {
+export const RecordingIndicator = memo(function RecordingIndicator({ recording, onStop }: RecordingIndicatorProps) {
   const [isOverlayOpen, setIsOverlayOpen] = useState(false);
   const [segments, setSegments] = useState<DisplaySegment[]>([]);
-  const [audioLevel, setAudioLevel] = useState(0);
+  const [rawAudioLevel, setRawAudioLevel] = useState(0);
   const contentRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
 
   const isRecording = recording?.status === "recording";
+
+  // Track float button displayed
+  useEffect(() => {
+    if (isRecording) {
+      trackEvent(FLOAT_EVENTS.DISPLAYED, {
+        meetingId: recording?.meetingId,
+        contextType: "meeting",
+      });
+      trackEvent(FLOAT_EVENTS.STATE_CHANGED_RECORDING, {
+        meetingId: recording?.meetingId,
+      });
+    }
+  }, [isRecording, recording?.meetingId]);
 
   // Subscribe to audio level updates
   useEffect(() => {
     if (!isRecording) return;
 
     const unsubscribe = window.collabute.recording.onAudioLevel((level) => {
-      setAudioLevel(level);
+      setRawAudioLevel(level);
     });
 
     return () => unsubscribe();
   }, [isRecording]);
+
+  // Throttle audio level updates to max 30fps
+  const audioLevel = useThrottledAudioLevel(rawAudioLevel, 30);
 
   // Subscribe to transcript updates
   useEffect(() => {
@@ -187,7 +206,15 @@ export function RecordingIndicator({ recording, onStop }: RecordingIndicatorProp
       {/* Floating indicator pill */}
       <div className="fixed bottom-24 right-6 z-50">
         <button
-          onClick={() => setIsOverlayOpen(!isOverlayOpen)}
+          onClick={() => {
+            if (!isOverlayOpen) {
+              trackEvent(FLOAT_EVENTS.CLICKED, {
+                meetingId: recording?.meetingId,
+                action: "open_overlay",
+              });
+            }
+            setIsOverlayOpen(!isOverlayOpen);
+          }}
           className={cn(
             "flex items-center gap-3 px-4 py-2.5 rounded-full",
             "bg-destructive/90 backdrop-blur-sm text-white",
@@ -224,7 +251,12 @@ export function RecordingIndicator({ recording, onStop }: RecordingIndicatorProp
 
         {/* Stop button */}
         <button
-          onClick={onStop}
+          onClick={() => {
+            trackEvent(FLOAT_EVENTS.CLICKED_STOP_RECORDING, {
+              meetingId: recording?.meetingId,
+            });
+            onStop();
+          }}
           className={cn(
             "absolute -right-2 -top-2",
             "w-6 h-6 rounded-full",
@@ -292,7 +324,15 @@ export function RecordingIndicator({ recording, onStop }: RecordingIndicatorProp
       )}
     </>
   );
-}
+}, (prevProps, nextProps) => {
+  // Custom comparison - only re-render if recording status or meetingId changes
+  // Audio level updates will be handled internally via state
+  return (
+    prevProps.recording?.status === nextProps.recording?.status &&
+    prevProps.recording?.meetingId === nextProps.recording?.meetingId &&
+    prevProps.onStop === nextProps.onStop
+  )
+})
 
 function AudioLevelBars({ level }: { level: number }) {
   const clampedLevel = Math.min(1, Math.max(0, level));

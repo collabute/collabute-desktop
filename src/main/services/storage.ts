@@ -132,6 +132,11 @@ export class StorageService {
     this.clearUser()
   }
 
+  /**
+   * Check if tokens exist in storage.
+   * NOTE: This only checks token existence, NOT validity.
+   * Always call validateSession() to verify tokens are still valid with WorkOS.
+   */
   isAuthenticated(): boolean {
     const tokens = this.getTokens()
     return tokens !== null && tokens.accessToken.length > 0

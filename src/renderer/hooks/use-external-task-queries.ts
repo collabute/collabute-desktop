@@ -3,7 +3,9 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import type { ExternalTask, TaskProviderType } from "../../shared/types";
+import type { TaskProviderType } from "../../shared/types";
+import { trackEvent } from "../lib/analytics/tracker";
+import { INTEGRATION_EVENTS, LINEAR_EVENTS } from "../lib/analytics/events";
 
 // Query keys
 export const externalTaskKeys = {
@@ -52,8 +54,14 @@ export function useSyncExternalTasks() {
   return useMutation({
     mutationFn: () => window.collabute.externalTasks.sync(),
     onSuccess: () => {
+      trackEvent(LINEAR_EVENTS.SYNC_COMPLETED, {});
       // Invalidate all external task queries to refetch
       queryClient.invalidateQueries({ queryKey: externalTaskKeys.all });
+    },
+    onError: (error) => {
+      trackEvent(LINEAR_EVENTS.SYNC_FAILED, {
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
     },
   });
 }
@@ -73,8 +81,18 @@ export function useConnectLinear() {
   return useMutation({
     mutationFn: () => window.collabute.linear.connect(),
     onSuccess: () => {
+      trackEvent(INTEGRATION_EVENTS.CONNECTED_LINEAR, {});
+      trackEvent(INTEGRATION_EVENTS.COMPLETED_SETUP, {
+        integrationType: "linear",
+      });
       // Refresh status after connection
       queryClient.invalidateQueries({ queryKey: linearKeys.status() });
+    },
+    onError: (error) => {
+      trackEvent(INTEGRATION_EVENTS.FAILED_AUTH, {
+        integrationType: "linear",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
     },
   });
 }
@@ -86,6 +104,10 @@ export function useDisconnectLinear() {
   return useMutation({
     mutationFn: () => window.collabute.linear.disconnect(),
     onSuccess: () => {
+      trackEvent(INTEGRATION_EVENTS.FAILED_AUTH, {
+        integrationType: "linear",
+        action: "disconnect",
+      });
       // Reset status and clear tasks
       queryClient.invalidateQueries({ queryKey: linearKeys.status() });
       queryClient.invalidateQueries({ queryKey: linearKeys.teams() });

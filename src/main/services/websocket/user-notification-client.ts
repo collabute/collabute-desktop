@@ -8,6 +8,7 @@ import type {
   SuggestionCreatedEvent,
   TaskUpdatedEvent,
   SlackSuggestionReadyPayload,
+  MeetingShareReadyPayload,
 } from "../../../shared/types";
 import { WS_EVENTS } from "../../../shared/types";
 
@@ -25,6 +26,8 @@ type UserNotificationEvents = {
   taskUpdated: [TaskUpdatedEvent];
   // Slack suggestion events
   slackSuggestionReady: [SlackSuggestionReadyPayload];
+  // Post-meeting share events
+  meetingShareReady: [MeetingShareReadyPayload];
 };
 
 interface UserNotificationConfig {
@@ -43,8 +46,12 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
   private isConnected = false;
   private reconnectAttempts = 0;
   private maxReconnectAttempts = 10;
+  private isDestroyed = false;
 
   async connect(config: UserNotificationConfig): Promise<void> {
+    if (this.isDestroyed) {
+      throw new Error("UserNotificationClient has been destroyed");
+    }
     if (this.socket?.connected) {
       return;
     }
@@ -91,12 +98,25 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
         }
       });
 
-      this.socket.on("connect_error", (error) => {
+      this.socket.on("connect_error", (error: Error & { type?: string; description?: string; context?: unknown }) => {
         clearTimeout(timeout);
         this.reconnectAttempts++;
 
+        console.error("[UserNotificationClient] Connection error:", {
+          message: error.message,
+          type: error.type,
+          description: error.description,
+          context: error.context,
+          attempt: this.reconnectAttempts,
+          maxAttempts: this.maxReconnectAttempts,
+        });
+
         if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-          this.emit("error", new Error(`Connection failed: ${error.message}`));
+          const errorMsg = `Connection failed after ${this.maxReconnectAttempts} attempts: ${error.message}`;
+          console.error("[UserNotificationClient]", errorMsg);
+          this.emit("error", new Error(errorMsg));
+          // Cleanup on max reconnect attempts reached
+          this.cleanup();
           reject(error);
         }
       });
@@ -201,6 +221,20 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
       },
     );
 
+    // Handle post-meeting share ready events
+    this.socket.on(
+      WS_EVENTS.SERVER.MEETING_SHARE_READY,
+      (event: MeetingShareReadyPayload) => {
+        console.log("[UserNotificationClient] Meeting share ready:", {
+          meetingId: event.meetingId,
+          title: event.title,
+          decisions: event.decisions.length,
+          actionItems: event.actionItems.length,
+        });
+        this.emit("meetingShareReady", event);
+      },
+    );
+
     // Handle errors
     this.socket.on(WS_EVENTS.SERVER.ERROR, (error: { message: string }) => {
       this.emit("error", new Error(error.message));
@@ -221,7 +255,7 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
   }
 
   async disconnect(): Promise<void> {
-    if (!this.socket) return;
+    if (this.isDestroyed || !this.socket) return;
 
     return new Promise((resolve) => {
       const timeout = setTimeout(() => {
@@ -245,6 +279,7 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
   }
 
   private cleanup(): void {
+    if (this.isDestroyed) return;
     this.socket?.removeAllListeners();
     this.socket = null;
     this.config = null;
@@ -252,10 +287,12 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
   }
 
   getIsConnected(): boolean {
-    return this.isConnected;
+    return this.isConnected && !this.isDestroyed;
   }
 
   destroy(): void {
+    if (this.isDestroyed) return;
+    this.isDestroyed = true;
     this.forceDisconnect();
     this.removeAllListeners();
   }

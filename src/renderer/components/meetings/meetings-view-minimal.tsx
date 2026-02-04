@@ -11,6 +11,8 @@ import {
   usePrefetchMeeting,
 } from "../../hooks";
 import type { MeetingListItem, MeetingStatus } from "../../../shared/types";
+import { trackEvent } from "../../lib/analytics/tracker";
+import { MEETING_LIBRARY_EVENTS } from "../../lib/analytics/events";
 
 interface MeetingsViewMinimalProps {
   onSelectMeeting: (meetingId: string) => void;
@@ -33,6 +35,14 @@ export function MeetingsViewMinimal({
   // Use cached meeting data with stale-while-revalidate
   const { data, isLoading } = useMeetings();
   const allMeetings = data?.meetings ?? [];
+
+  // Track meeting library viewed
+  useEffect(() => {
+    trackEvent(MEETING_LIBRARY_EVENTS.VIEWED, {
+      hasSearchQuery: !!searchQuery.trim(),
+      meetingCount: allMeetings.length,
+    });
+  }, [searchQuery, allMeetings.length]);
 
   // Reset limits when search changes
   useEffect(() => {
@@ -115,7 +125,13 @@ export function MeetingsViewMinimal({
                     <MeetingCardMinimal
                       key={meeting.id}
                       meeting={meeting}
-                      onClick={() => onSelectMeeting(meeting.id)}
+                      onClick={() => {
+                        trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {
+                          meetingId: meeting.id,
+                          section: "upcoming",
+                        });
+                        onSelectMeeting(meeting.id);
+                      }}
                     />
                   ))}
                 </div>
@@ -142,7 +158,13 @@ export function MeetingsViewMinimal({
                     <MeetingCardMinimal
                       key={meeting.id}
                       meeting={meeting}
-                      onClick={() => onSelectMeeting(meeting.id)}
+                      onClick={() => {
+                        trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {
+                          meetingId: meeting.id,
+                          section: "recent",
+                        });
+                        onSelectMeeting(meeting.id);
+                      }}
                     />
                   ))}
                 </div>

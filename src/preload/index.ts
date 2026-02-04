@@ -49,9 +49,13 @@ import type {
   SlackIntegrationStatus,
   SlackConnectResult,
   SlackChannel,
+  ChannelMonitor,
   SlackSuggestion,
   SlackSuggestionsListResponse,
   SlackSuggestionReadyPayload,
+  MeetingShareReadyPayload,
+  OrgMemorySummary,
+  MeetingConnection,
 } from "../shared/types";
 
 type UnsubscribeFn = () => void;
@@ -220,6 +224,19 @@ const collabuteAPI = {
       request: ChatRequest,
     ): Promise<{ success: boolean; error?: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.CHAT_SEND, request),
+
+    sendMessageWithFiles: async (
+      request: ChatRequest,
+      fileParts: Array<{ type: 'file'; mediaType: string; url: string; filename?: string }>,
+    ): Promise<{ success: boolean; error?: string }> => {
+      // FileParts are already data URLs from the useChat hook
+      // Pass them directly to the IPC handler
+      return ipcRenderer.invoke(
+        IPC_CHANNELS.CHAT_SEND_WITH_FILES,
+        request,
+        fileParts,
+      );
+    },
 
     onStream: (callback: (event: ChatStreamEvent) => void): UnsubscribeFn => {
       const handler = (_: Electron.IpcRendererEvent, event: ChatStreamEvent) =>
@@ -622,6 +639,28 @@ const collabuteAPI = {
       return () => ipcRenderer.removeListener(IPC_CHANNELS.SLACK_CALLBACK, handler);
     },
 
+    // Channel Monitors API
+    monitors: {
+      list: (): Promise<ChannelMonitor[]> =>
+        ipcRenderer.invoke(IPC_CHANNELS.SLACK_MONITORS_LIST),
+
+      create: (input: {
+        channelId: string;
+        channelName?: string;
+        filterKeywords?: string[];
+      }): Promise<{ success: boolean; monitor?: ChannelMonitor; error?: string }> =>
+        ipcRenderer.invoke(IPC_CHANNELS.SLACK_MONITORS_CREATE, input),
+
+      update: (
+        id: string,
+        input: { isActive?: boolean; filterKeywords?: string[]; monitorThreads?: boolean },
+      ): Promise<{ success: boolean; monitor?: ChannelMonitor; error?: string }> =>
+        ipcRenderer.invoke(IPC_CHANNELS.SLACK_MONITORS_UPDATE, id, input),
+
+      delete: (id: string): Promise<{ success: boolean }> =>
+        ipcRenderer.invoke(IPC_CHANNELS.SLACK_MONITORS_DELETE, id),
+    },
+
     // Suggestions API
     suggestions: {
       list: (options?: {
@@ -662,11 +701,140 @@ const collabuteAPI = {
         return () => ipcRenderer.removeListener(IPC_CHANNELS.SLACK_SUGGESTION_READY, handler);
       },
     },
+
+    // Participant matching
+    matchParticipants: (
+      meetingId: string,
+      participantEmails: string[],
+    ): Promise<{
+      success: boolean;
+      matches?: Array<{
+        participantEmail: string;
+        participantName: string;
+        slackUserId: string | null;
+        slackUserName: string | null;
+        slackAvatarUrl: string | null;
+        matchConfidence: "high" | "medium" | "low" | "none";
+      }>;
+      error?: string;
+    }> => ipcRenderer.invoke(IPC_CHANNELS.SLACK_MATCH_PARTICIPANTS, meetingId, participantEmails),
   },
 
   shell: {
     openExternal: (url: string): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.SHELL_OPEN_EXTERNAL, url),
+  },
+
+  onboarding: {
+    complete: (data: {
+      name: string;
+      companyName: string;
+      role: string;
+    }): Promise<{
+      success: boolean;
+      user?: { id: string; name: string; email: string };
+      organization?: { id: string; name: string; slug: string };
+      error?: string;
+    }> => ipcRenderer.invoke(IPC_CHANNELS.ONBOARDING_COMPLETE, data),
+
+    completePersonal: (data: {
+      name: string;
+      role: string;
+    }): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.ONBOARDING_COMPLETE_PERSONAL, data),
+
+    skip: (): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.ONBOARDING_SKIP),
+  },
+
+  team: {
+    listMembers: () => ipcRenderer.invoke(IPC_CHANNELS.TEAM_LIST_MEMBERS),
+
+    listInvitations: () => ipcRenderer.invoke(IPC_CHANNELS.TEAM_LIST_INVITATIONS),
+
+    sendInvitation: (email: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEAM_SEND_INVITATION, email),
+
+    revokeInvitation: (invitationId: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEAM_REVOKE_INVITATION, invitationId),
+  },
+
+  meetingShare: {
+    onShareReady: (
+      callback: (payload: MeetingShareReadyPayload) => void,
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        payload: MeetingShareReadyPayload,
+      ) => callback(payload);
+      ipcRenderer.on(IPC_CHANNELS.MEETING_SHARE_READY, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.MEETING_SHARE_READY, handler);
+    },
+    shareToSlack: (meetingId: string): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_SHARE_TO_SLACK, meetingId),
+    dismiss: (meetingId: string): Promise<void> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_SHARE_DISMISS, meetingId),
+  },
+
+  memory: {
+    getOrgSummary: (): Promise<OrgMemorySummary | null> =>
+      ipcRenderer.invoke('memory:get-org-summary'),
+    getMeetingConnections: (meetingId: string): Promise<MeetingConnection[]> =>
+      ipcRenderer.invoke('memory:get-meeting-connections', meetingId),
+  },
+
+  // Feedback
+  feedback: {
+    upload: (data: {
+      sourceType: string;
+      title: string;
+      content: string;
+      files: Array<{ name: string; data: number[]; type: string }>;
+    }): Promise<{ success: boolean; id?: string; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FEEDBACK_UPLOAD, data),
+
+    list: (filters?: { page?: number; limit?: number; sourceType?: string }) =>
+      ipcRenderer.invoke(IPC_CHANNELS.FEEDBACK_LIST, filters),
+
+    get: (id: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.FEEDBACK_GET, id),
+
+    search: (query: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.FEEDBACK_SEARCH, query),
+  },
+
+  // Insights
+  insights: {
+    dashboard: () =>
+      ipcRenderer.invoke(IPC_CHANNELS.INSIGHTS_DASHBOARD),
+
+    painPoints: (options?: { page?: number; limit?: number }) =>
+      ipcRenderer.invoke(IPC_CHANNELS.INSIGHTS_PAIN_POINTS, options),
+
+    featureRequests: (options?: { page?: number; limit?: number }) =>
+      ipcRenderer.invoke(IPC_CHANNELS.INSIGHTS_FEATURE_REQUESTS, options),
+
+    detail: (id: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.INSIGHTS_DETAIL, id),
+
+    trends: (timeRange?: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.INSIGHTS_TRENDS, timeRange),
+  },
+
+  // Recommendations
+  recommendations: {
+    list: (filters?: { status?: string; priority?: string }) =>
+      ipcRenderer.invoke(IPC_CHANNELS.RECOMMENDATIONS_LIST, filters),
+
+    generate: () =>
+      ipcRenderer.invoke(IPC_CHANNELS.RECOMMENDATIONS_GENERATE),
+
+    approve: (id: string, options?: { createTask?: boolean; taskTitle?: string; taskDescription?: string }) =>
+      ipcRenderer.invoke(IPC_CHANNELS.RECOMMENDATIONS_APPROVE, id, options),
+
+    reject: (id: string, reason?: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.RECOMMENDATIONS_REJECT, id, reason),
   },
 };
 

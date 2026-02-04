@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   House,
   VideoCamera,
@@ -7,20 +7,25 @@ import {
   Folder as FolderIcon,
   CaretDown,
   CaretRight,
+  Lightbulb,
+  PlusCircle,
 } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { useFolders } from "../../hooks/use-folder-queries";
 import { usePendingSuggestionCount } from "../../hooks/use-suggestion-queries";
+import { useLinearStatus } from "../../hooks/use-external-task-queries";
+import { useSlackStatus } from "../../hooks/use-slack-queries";
 import { ProfileDropdown } from "./profile-dropdown";
 import type { AuthUser, Folder } from "../../../shared/types";
 
-type ActiveView = "home" | "meetings" | "tasks" | "settings";
+type ActiveView = "home" | "meetings" | "tasks" | "insights" | "settings";
 
 interface SidebarMinimalProps {
   user: AuthUser | null;
   activeView: ActiveView;
   onViewChange: (view: ActiveView) => void;
-  onSettingsClick: () => void;
+  onSettingsClick: (tab?: "profile" | "integrations" | "team") => void;
+  onInviteClick?: () => void;
   onNewChat?: () => void;
   onCreateFolder?: () => void;
   onSelectFolder?: (folder: Folder) => void;
@@ -32,14 +37,18 @@ export function SidebarMinimal({
   activeView,
   onViewChange,
   onSettingsClick,
+  onInviteClick,
   onCreateFolder,
   onSelectFolder,
   selectedFolderId,
 }: SidebarMinimalProps) {
   const [foldersExpanded, setFoldersExpanded] = useState(true);
   const [showProfileDropdown, setShowProfileDropdown] = useState(false);
+  const [calendarConnected, setCalendarConnected] = useState(false);
   const { data: folders = [] } = useFolders();
   const { data: pendingCount = 0 } = usePendingSuggestionCount();
+  const { data: linearStatus } = useLinearStatus();
+  const { data: slackStatus } = useSlackStatus();
 
   const handleLogout = async () => {
     try {
@@ -49,15 +58,64 @@ export function SidebarMinimal({
     }
   };
 
+  // Check Google Calendar connection status
+  useEffect(() => {
+    const checkCalendar = async () => {
+      try {
+        const status = await window.collabute.googleCalendar.getStatus();
+        setCalendarConnected(status.connected);
+      } catch (error) {
+        console.error("Failed to check calendar status:", error);
+        setCalendarConnected(false);
+      }
+    };
+    checkCalendar();
+
+    // Refresh calendar status when window regains focus (e.g., after OAuth callback)
+    const handleFocus = () => {
+      setTimeout(() => {
+        checkCalendar();
+      }, 500);
+    };
+
+    window.addEventListener("focus", handleFocus);
+    return () => window.removeEventListener("focus", handleFocus);
+  }, []);
+
   const navItems: { id: ActiveView; icon: typeof House; label: string; badge?: number }[] = [
     { id: "home", icon: House, label: "Home" },
     { id: "meetings", icon: VideoCamera, label: "Meetings" },
     { id: "tasks", icon: ListChecks, label: "Tasks", badge: pendingCount },
+    { id: "insights", icon: Lightbulb, label: "Insights" },
   ];
 
   const getTotalCount = (folder: Folder): number => {
     return folder.counts.meetings + folder.counts.tasks + folder.counts.events;
   };
+
+  // Integration badges - only show when NOT connected
+  const missingIntegrations: Array<{ name: string; logo: string; onClick: () => void }> = [];
+  if (!calendarConnected) {
+    missingIntegrations.push({
+      name: "Calendar",
+      logo: "/google-calendar-logo.png",
+      onClick: () => onSettingsClick("integrations"),
+    });
+  }
+  if (!linearStatus?.connected) {
+    missingIntegrations.push({
+      name: "Linear",
+      logo: "/linear-icon.png",
+      onClick: () => onSettingsClick("integrations"),
+    });
+  }
+  if (!slackStatus?.connected) {
+    missingIntegrations.push({
+      name: "Slack",
+      logo: "/slack-logo.png",
+      onClick: () => onSettingsClick("integrations"),
+    });
+  }
 
   return (
     <aside className="w-[200px] bg-background border-r border-neutral-900 flex flex-col h-full text-[13px]">
@@ -162,6 +220,44 @@ export function SidebarMinimal({
 
       {/* Bottom section */}
       <div className="relative border-t border-neutral-900 p-2">
+        {/* Integration badges - minimal design */}
+        {missingIntegrations.length > 0 && (
+          <div className="mb-2 space-y-1">
+            {missingIntegrations.map((integration) => (
+              <div
+                key={integration.name}
+                className="w-full flex items-center gap-2 px-2 py-1.5 hover:bg-neutral-900 rounded-md transition-colors group"
+              >
+                <button
+                  type="button"
+                  onClick={integration.onClick}
+                  className="flex items-center gap-2 flex-1 min-w-0"
+                >
+                  <div className="w-5 h-5 rounded bg-white flex items-center justify-center shrink-0 opacity-60 group-hover:opacity-100 transition-opacity">
+                    <img
+                      src={integration.logo}
+                      alt={integration.name}
+                      className="h-3.5 w-3.5 object-contain"
+                    />
+                  </div>
+                  <span className="flex-1 text-left text-neutral-400 text-[11px] group-hover:text-neutral-300 transition-colors">
+                    {integration.name}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={integration.onClick}
+                  className="shrink-0 p-0.5 text-neutral-500 hover:text-accent transition-colors opacity-0 group-hover:opacity-100"
+                  title={`Connect ${integration.name}`}
+                >
+                  <PlusCircle size={14} weight="fill" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Profile dropdown button */}
         <button
           type="button"
           onClick={() => setShowProfileDropdown(!showProfileDropdown)}
@@ -181,6 +277,7 @@ export function SidebarMinimal({
           isOpen={showProfileDropdown}
           onClose={() => setShowProfileDropdown(false)}
           onSettingsClick={onSettingsClick}
+          onInviteClick={onInviteClick}
           onLogout={handleLogout}
         />
       </div>

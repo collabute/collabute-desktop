@@ -1,141 +1,199 @@
-import { useEffect, useState, useCallback, useRef } from "react";
-import {
-  Clock,
-  Users,
-  Calendar,
-  Loader2,
-  FileText,
-  MessageSquare,
-} from "lucide-react";
+import { useEffect, useState, useCallback, useRef, memo } from "react";
+import { Loader2, FileText, RefreshCw, Clock, Users, Calendar } from "lucide-react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { cn } from "../../lib/utils";
-import { FolderTags, FolderPicker } from "../folders";
+import { UniversalInput } from "../ui/universal-input";
+import { FolderPicker } from "../folders";
+import { MessageResponse, Message, MessageContent } from "../chat/message";
+import { StreamingIndicator } from "../chat/streaming-indicator";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { ConnectionPill } from "../memory";
+import { MeetingShareCard } from "./meeting-share-card";
 import {
   useFolders,
   useItemFolderIds,
   useToggleItemFolder,
-} from "../../hooks/use-folder-queries";
-import { MeetingChat } from "./meeting-chat";
-import type {
-  MeetingDetail,
-  MeetingTranscriptResponse,
-  TranscriptSegmentResponse,
-} from "../../../shared/types";
+  useMeeting,
+  useMeetingTranscript,
+  useMeetingConnections,
+  useSlackParticipantMatch,
+} from "../../hooks";
+import type { QAStreamEvent, MeetingTranscriptResponse, SlackRecipientMatch } from "../../../shared/types";
+import { trackEvent } from "../../lib/analytics/tracker";
+import { SUMMARY_EVENTS, AI_PROCESSING_EVENTS } from "../../lib/analytics/events";
 
-interface MeetingDetailViewProps {
+interface MeetingDetailProps {
   meetingId: string;
 }
 
-function formatDate(dateStr: string | null): string {
-  if (!dateStr) return "";
-  const date = new Date(dateStr);
-  return date.toLocaleDateString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  isStreaming?: boolean;
+  error?: string;
 }
 
-function formatTime(dateStr: string | null): string {
-  if (!dateStr) return "";
-  const date = new Date(dateStr);
-  return date.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
+export const MeetingDetail = memo(function MeetingDetail({
+  meetingId,
+}: MeetingDetailProps) {
+  // Use cached meeting data with stale-while-revalidate
+  const { data: meeting, isLoading: isMeetingLoading } = useMeeting(meetingId);
+  const { data: transcript, isLoading: isTranscriptLoading } = useMeetingTranscript(meetingId);
+  const { data: connections = [] } = useMeetingConnections(meetingId);
+  const isLoading = isMeetingLoading || isTranscriptLoading;
+  const shouldReduceMotion = useReducedMotion();
 
-function formatDuration(startStr: string | null, endStr: string | null): string {
-  if (!startStr || !endStr) return "";
+  // Get participant emails for Slack matching
+  const participantEmails = meeting?.participants
+    .map(p => p.email)
+    .filter((email): email is string => email !== null) ?? [];
 
-  const start = new Date(startStr);
-  const end = new Date(endStr);
-  const diffMs = end.getTime() - start.getTime();
-  const diffMins = Math.floor(diffMs / 60000);
+  // Fetch Slack matches for participants
+  const { data: slackMatches = [] } = useSlackParticipantMatch(
+    meetingId,
+    participantEmails,
+    meeting?.status === "COMPLETED" && participantEmails.length > 0,
+  );
 
-  if (diffMins < 60) return `${diffMins} min`;
-  const hours = Math.floor(diffMins / 60);
-  const mins = diffMins % 60;
-  return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
-}
-
-function formatTimestamp(seconds: number): string {
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
-  return `${mins}:${secs.toString().padStart(2, "0")}`;
-}
-
-function formatSpeaker(speakerLabel: string | null): string {
-  if (!speakerLabel) return "Speaker";
-  
-  // Handle "me" from real-time
-  if (speakerLabel === "me") return "You";
-  
-  // Handle numeric formats
-  if (speakerLabel === "0" || speakerLabel === "speaker_0") return "You";
-  
-  // Handle "them-X" format from real-time diarization
-  if (speakerLabel.startsWith("them-")) {
-    const num = parseInt(speakerLabel.replace("them-", ""), 10);
-    return `Speaker ${num + 1}`;
-  }
-  
-  // Handle "speaker_X" format from batch transcription
-  if (speakerLabel.startsWith("speaker_")) {
-    const num = parseInt(speakerLabel.replace("speaker_", ""), 10);
-    return num === 0 ? "You" : `Speaker ${num}`;
-  }
-  
-  // Handle "Speaker X" format from batch transcription
-  if (speakerLabel.startsWith("Speaker ")) {
-    return speakerLabel;
-  }
-  
-  // Handle pure numeric format
-  const num = parseInt(speakerLabel, 10);
-  if (!isNaN(num)) {
-    return num === 0 ? "You" : `Speaker ${num}`;
-  }
-  
-  // Handle "unknown"
-  if (speakerLabel === "unknown") return "Speaker";
-  
-  return speakerLabel;
-}
-
-export function MeetingDetailView({ meetingId }: MeetingDetailViewProps) {
-  const [meeting, setMeeting] = useState<MeetingDetail | null>(null);
-  const [transcript, setTranscript] =
-    useState<MeetingTranscriptResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"transcript" | "summary">("summary");
+  // Local UI state
   const [showFolderPicker, setShowFolderPicker] = useState(false);
+  const [showTranscript, setShowTranscript] = useState(false);
+  const [showShareCard, setShowShareCard] = useState(true);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [isChatLoading, setIsChatLoading] = useState(false);
+  const [isRegenerating, setIsRegenerating] = useState(false);
+  const [localBrief, setLocalBrief] = useState<string | null>(null);
   const folderButtonRef = useRef<HTMLButtonElement>(null);
+  const currentAssistantIdRef = useRef<string | null>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
 
-  // TanStack Query hooks - no props needed
+  // Folder hooks
   const { data: folders = [] } = useFolders();
   const { data: meetingFolderIds = [] } = useItemFolderIds("meeting", meetingId);
   const toggleFolder = useToggleItemFolder();
 
-  const fetchMeetingData = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const [meetingData, transcriptData] = await Promise.all([
-        window.collabute.meetings.getDetail(meetingId),
-        window.collabute.meetings.getTranscript(meetingId),
-      ]);
-      setMeeting(meetingData);
-      setTranscript(transcriptData);
-    } catch (error) {
-      console.error("[MeetingDetail] Error fetching data:", error);
-    } finally {
-      setIsLoading(false);
-    }
+  // Reset local brief when meeting changes
+  useEffect(() => {
+    setLocalBrief(null);
   }, [meetingId]);
 
+  // Track summary viewed when meeting loads
   useEffect(() => {
-    fetchMeetingData();
-  }, [fetchMeetingData]);
+    if (meeting && meeting.status === "COMPLETED") {
+      trackEvent(SUMMARY_EVENTS.VIEWED, {
+        meetingId,
+        meetingName: meeting.title,
+        contextType: "meeting",
+      });
+    }
+  }, [meeting, meetingId]);
+
+  // Subscribe to Q&A stream
+  useEffect(() => {
+    const unsubscribe = window.collabute.qa.onStream((event: QAStreamEvent) => {
+      const assistantId = currentAssistantIdRef.current;
+      if (!assistantId) return;
+
+      switch (event.type) {
+        case "chunk":
+          if (event.content) {
+            setChatMessages((prev) =>
+              prev.map((msg) =>
+                msg.id === assistantId
+                  ? { ...msg, content: msg.content + event.content }
+                  : msg
+              )
+            );
+          }
+          break;
+        case "done":
+          setChatMessages((prev) =>
+            prev.map((msg) =>
+              msg.id === assistantId ? { ...msg, isStreaming: false } : msg
+            )
+          );
+          setIsChatLoading(false);
+          currentAssistantIdRef.current = null;
+          break;
+        case "error":
+          setChatMessages((prev) =>
+            prev.map((msg) =>
+              msg.id === assistantId
+                ? { ...msg, isStreaming: false, error: event.error }
+                : msg
+            )
+          );
+          setIsChatLoading(false);
+          currentAssistantIdRef.current = null;
+          break;
+      }
+    });
+    return () => unsubscribe();
+  }, []);
+
+  const handleSend = useCallback(
+    async (message: string) => {
+      if (isChatLoading || !meeting) return;
+
+      const userMessage: ChatMessage = {
+        id: `user-${Date.now()}`,
+        role: "user",
+        content: message,
+      };
+
+      const assistantMessage: ChatMessage = {
+        id: `assistant-${Date.now()}`,
+        role: "assistant",
+        content: "",
+        isStreaming: true,
+      };
+
+      currentAssistantIdRef.current = assistantMessage.id;
+      setChatMessages((prev) => [...prev, userMessage, assistantMessage]);
+      setIsChatLoading(true);
+
+      // Scroll to bottom
+      setTimeout(() => {
+        contentRef.current?.scrollTo({
+          top: contentRef.current.scrollHeight,
+          behavior: "smooth",
+        });
+      }, 100);
+
+      try {
+        const result = await window.collabute.qa.askQuestion(meetingId, {
+          question: message,
+          context: meeting.brief || undefined,
+        });
+
+        if (!result.success) {
+          setChatMessages((prev) =>
+            prev.map((msg) =>
+              msg.id === assistantMessage.id
+                ? { ...msg, isStreaming: false, error: result.error }
+                : msg
+            )
+          );
+          setIsChatLoading(false);
+          currentAssistantIdRef.current = null;
+        }
+      } catch (err) {
+        const errorMessage = err instanceof Error ? err.message : "Unknown error";
+        setChatMessages((prev) =>
+          prev.map((msg) =>
+            msg.id === assistantMessage.id
+              ? { ...msg, isStreaming: false, error: errorMessage }
+              : msg
+          )
+        );
+        setIsChatLoading(false);
+        currentAssistantIdRef.current = null;
+      }
+    },
+    [isChatLoading, meeting, meetingId]
+  );
 
   const handleToggleFolder = (folderId: string, isSelected: boolean) => {
     toggleFolder.mutate({
@@ -146,11 +204,104 @@ export function MeetingDetailView({ meetingId }: MeetingDetailViewProps) {
     });
   };
 
+  const handleRegenerateSummary = useCallback(async () => {
+    if (isRegenerating) return;
+
+    setIsRegenerating(true);
+    trackEvent(AI_PROCESSING_EVENTS.PROCESSING_STARTED, {
+      meetingId,
+      action: "regenerate_summary",
+    });
+    try {
+      const result = await window.collabute.meetings.regenerateSummary(meetingId);
+      if (result?.success) {
+        trackEvent(SUMMARY_EVENTS.REGENERATED, {
+          meetingId,
+          meetingName: meeting?.title,
+        });
+        trackEvent(AI_PROCESSING_EVENTS.PROCESSING_COMPLETED, {
+          meetingId,
+          action: "regenerate_summary",
+        });
+        setLocalBrief(result.summary);
+      }
+    } catch (error) {
+      console.error("[MeetingDetail] Error regenerating summary:", error);
+      trackEvent(AI_PROCESSING_EVENTS.PROCESSING_FAILED, {
+        meetingId,
+        action: "regenerate_summary",
+        errorType: error instanceof Error ? error.constructor.name : "Unknown",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      setIsRegenerating(false);
+    }
+  }, [meetingId, isRegenerating, meeting?.title]);
+
+  // Use local brief override if available, otherwise use cached meeting brief
+  const displayBrief = localBrief ?? meeting?.brief ?? null;
+
+  // Share to Slack with recipient
+  const handleShare = useCallback(async (recipientId: string) => {
+    try {
+      await window.collabute.meetingShare.shareToSlack(meetingId);
+      trackEvent("Meeting_Shared", {
+        meetingId,
+        meetingName: meeting?.title,
+        recipientId,
+        method: "share_card",
+      });
+    } catch (error) {
+      console.error("[MeetingDetail] Error sharing:", error);
+      throw error;
+    }
+  }, [meetingId, meeting?.title]);
+
+  // Dismiss share card
+  const handleShareDismiss = useCallback(() => {
+    setShowShareCard(false);
+    void window.collabute.meetingShare.dismiss(meetingId);
+  }, [meetingId]);
+
+  // Generate follow-up email using Gmail
+  const handleGenerateEmail = useCallback((recipientEmail: string, actionItems: string[]) => {
+    if (!displayBrief) return;
+    
+    const emailSubject = encodeURIComponent(`Follow-up: ${meeting?.title || "Meeting"}`);
+    
+    // Build email body with summary and action items
+    let emailBody = `Hi,\n\nFollowing up on our meeting.\n\n`;
+    emailBody += `Summary:\n${displayBrief}\n\n`;
+    
+    if (actionItems.length > 0) {
+      emailBody += `Your Action Items:\n`;
+      actionItems.forEach(item => {
+        emailBody += `• ${item}\n`;
+      });
+      emailBody += `\n`;
+    }
+    
+    emailBody += `Best regards`;
+    
+    // Gmail compose URL
+    const gmailUrl = `https://mail.google.com/mail/?view=cm&to=${encodeURIComponent(recipientEmail)}&su=${emailSubject}&body=${encodeURIComponent(emailBody)}`;
+    
+    // Open in OS browser using shell.openExternal
+    void window.collabute.shell.openExternal(gmailUrl);
+    
+    trackEvent("Email_Generated", {
+      meetingId,
+      meetingName: meeting?.title,
+      recipientEmail,
+      actionItemCount: actionItems.length,
+    });
+  }, [meetingId, meeting?.title, displayBrief]);
+
   if (isLoading) {
     return (
       <div className="flex flex-col items-center justify-center h-full">
-        <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
-        <p className="mt-3 text-sm text-muted-foreground">Loading meeting...</p>
+        <Loader2 className="w-6 h-6 animate-spin text-neutral-500" aria-hidden="true" />
+        <p className="mt-3 text-sm text-neutral-500" aria-live="polite">Loading…</p>
       </div>
     );
   }
@@ -158,52 +309,119 @@ export function MeetingDetailView({ meetingId }: MeetingDetailViewProps) {
   if (!meeting) {
     return (
       <div className="flex flex-col items-center justify-center h-full">
-        <p className="text-muted-foreground">Meeting not found</p>
+        <p className="text-neutral-500">Meeting not found</p>
       </div>
     );
   }
 
-  const duration = formatDuration(meeting.actualStart, meeting.actualEnd);
+  const hasTranscript = transcript && transcript.fullText;
+  const meetingDate = meeting.actualStart ? new Date(meeting.actualStart) : null;
+  const formattedDate = meetingDate
+    ? new Intl.DateTimeFormat("en-US", {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+      }).format(meetingDate)
+    : null;
+  const formattedTime = meetingDate
+    ? new Intl.DateTimeFormat("en-US", {
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true,
+      }).format(meetingDate)
+    : null;
+
+  // Calculate duration
+  const getDuration = () => {
+    if (!meeting.actualStart || !meeting.actualEnd) return null;
+    const start = new Date(meeting.actualStart);
+    const end = new Date(meeting.actualEnd);
+    const diffMs = end.getTime() - start.getTime();
+    const diffMins = Math.round(diffMs / 60000);
+    if (diffMins < 60) return `${diffMins}m`;
+    const hours = Math.floor(diffMins / 60);
+    const mins = diffMins % 60;
+    return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+  };
+
+  const duration = getDuration();
+  const participantCount = meeting.participants.length;
 
   return (
-    <div className="flex flex-col h-full">
-      {/* Header */}
-      <div className="border-b border-border px-6 py-4">
-        <h1 className="text-xl font-semibold text-foreground">
-          {meeting.title ?? "Untitled Meeting"}
-        </h1>
+    <div className="flex flex-col h-full bg-background">
+      {/* Scrollable content */}
+      <div ref={contentRef} className="flex-1 overflow-y-auto">
+        <div className="max-w-2xl mx-auto px-6 py-5">
+          {/* Header section - compact and professional */}
+          <header className="mb-6">
+            {/* Title row with actions */}
+            <div className="flex items-start justify-between gap-4">
+              <h1 
+                className="text-xl font-semibold text-white leading-tight flex-1 min-w-0"
+                style={{ textWrap: "balance" }}
+              >
+                {meeting.title ?? "Untitled Meeting"}
+              </h1>
+              
+              {/* Action buttons */}
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  ref={folderButtonRef}
+                  type="button"
+                  onClick={() => setShowFolderPicker(true)}
+                  aria-label="Add to folder"
+                  aria-haspopup="listbox"
+                  className={cn(
+                    "inline-flex items-center justify-center",
+                    "w-7 h-7 rounded-full",
+                    "bg-neutral-800/60 hover:bg-neutral-800",
+                    "text-neutral-400 hover:text-neutral-200",
+                    "transition-all duration-150",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50",
+                    meetingFolderIds.length > 0 && "text-amber-400"
+                  )}
+                >
+                  <FolderIcon className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
 
-        <div className="flex items-center gap-4 mt-2 text-sm text-muted-foreground">
-          {meeting.actualStart && (
-            <span className="flex items-center gap-1.5">
-              <Calendar className="w-4 h-4" />
-              {formatDate(meeting.actualStart)} at{" "}
-              {formatTime(meeting.actualStart)}
-            </span>
-          )}
-          {duration && (
-            <span className="flex items-center gap-1.5">
-              <Clock className="w-4 h-4" />
-              {duration}
-            </span>
-          )}
-          {meeting.participantCount > 0 && (
-            <span className="flex items-center gap-1.5">
-              <Users className="w-4 h-4" />
-              {meeting.participantCount}{" "}
-              {meeting.participantCount === 1 ? "participant" : "participants"}
-            </span>
-          )}
-        </div>
+            {/* Metadata - inline pills */}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-3 text-xs text-neutral-500">
+              {formattedDate && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Calendar className="w-3 h-3" aria-hidden="true" />
+                  {formattedDate}
+                  {formattedTime && (
+                    <>
+                      <span className="text-neutral-700">·</span>
+                      {formattedTime}
+                    </>
+                  )}
+                </span>
+              )}
 
-        {/* Folder Tags */}
-        <div className="mt-3 relative">
-          <FolderTags
-            folders={folders}
-            itemFolderIds={meetingFolderIds}
-            onRemoveFromFolder={(folderId) => handleToggleFolder(folderId, false)}
-            onAddToFolder={() => setShowFolderPicker(true)}
-          />
+              {duration && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Clock className="w-3 h-3" aria-hidden="true" />
+                  {duration}
+                </span>
+              )}
+
+              {participantCount > 0 && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Users className="w-3 h-3" aria-hidden="true" />
+                  {participantCount}
+                </span>
+              )}
+
+              {meeting.qualityScore && (
+                <MeetingQualityIndicator score={meeting.qualityScore} />
+              )}
+            </div>
+          </header>
+
+          {/* Folder picker popover */}
           <FolderPicker
             folders={folders}
             selectedFolderIds={meetingFolderIds}
@@ -212,164 +430,297 @@ export function MeetingDetailView({ meetingId }: MeetingDetailViewProps) {
             onClose={() => setShowFolderPicker(false)}
             anchorRef={folderButtonRef}
           />
-          {/* Hidden button for anchor positioning */}
-          <button ref={folderButtonRef} className="hidden" />
+
+          {/* Main content - Brief or processing state */}
+          <main className="space-y-5">
+            {meeting.status === "PROCESSING" ? (
+              <ProcessingState message="Generating brief…" />
+            ) : isRegenerating ? (
+              <ProcessingState message="Regenerating summary…" />
+            ) : displayBrief === "Summary generation failed." ? (
+              <FailedState onRetry={handleRegenerateSummary} />
+            ) : displayBrief ? (
+              <>
+                {/* Brief content - elegant markdown rendering */}
+                <article className="prose prose-invert prose-neutral max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed">
+                  <ReactMarkdown
+                    remarkPlugins={[remarkGfm]}
+                    components={markdownComponents}
+                  >
+                    {displayBrief}
+                  </ReactMarkdown>
+                </article>
+
+                {/* Connections */}
+                {connections.length > 0 && (
+                  <div className="pt-2">
+                    <ConnectionPill
+                      connections={connections}
+                      onNavigate={(_id, _type) => {
+                        // Navigation will be wired later
+                      }}
+                    />
+                  </div>
+                )}
+
+                {/* Share Card - Full-width card for sharing to Slack/Email */}
+                <AnimatePresence>
+                  {showShareCard && (slackMatches.length > 0 || participantEmails.length > 0) && (
+                    <motion.div
+                      initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                      transition={{ duration: 0.2 }}
+                      className="pt-5"
+                    >
+                      <MeetingShareCard
+                        meetingId={meetingId}
+                        meetingTitle={meeting.title ?? "Untitled Meeting"}
+                        summary={displayBrief}
+                        recipients={slackMatches.length > 0 ? slackMatches : participantEmails.map(email => ({
+                          participantEmail: email,
+                          participantName: meeting.participants.find(p => p.email === email)?.displayName ?? email.split("@")[0],
+                          slackUserId: null,
+                          slackUserName: null,
+                          slackAvatarUrl: null,
+                          matchConfidence: "none" as const,
+                        }))}
+                        onShare={handleShare}
+                        onGenerateEmail={handleGenerateEmail}
+                        onDismiss={handleShareDismiss}
+                      />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </>
+            ) : hasTranscript ? (
+              <EmptyState message="Brief will be generated shortly…" />
+            ) : (
+              <EmptyState message="No brief available for this meeting." />
+            )}
+
+            {/* Transcript section */}
+            {hasTranscript && (
+              <section className="pt-4 border-t border-neutral-800/60">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!showTranscript) {
+                      trackEvent("Transcript_Viewed", {
+                        meetingId,
+                        contextType: "meeting",
+                      });
+                    }
+                    setShowTranscript(!showTranscript);
+                  }}
+                  className={cn(
+                    "inline-flex items-center gap-2 py-1",
+                    "text-sm text-neutral-500 hover:text-neutral-300",
+                    "transition-colors duration-150",
+                    "focus-visible:outline-none focus-visible:text-neutral-300"
+                  )}
+                  aria-expanded={showTranscript}
+                >
+                  <FileText className="w-4 h-4" aria-hidden="true" />
+                  {showTranscript ? "Hide Transcript" : "View Transcript"}
+                  <motion.span
+                    animate={{ rotate: showTranscript ? 180 : 0 }}
+                    transition={{ duration: 0.15 }}
+                    aria-hidden="true"
+                  >
+                    <ChevronDownIcon className="w-3.5 h-3.5" />
+                  </motion.span>
+                </button>
+
+                <AnimatePresence>
+                  {showTranscript && transcript && (
+                    <motion.div
+                      initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                      transition={{ duration: 0.2, ease: [0.4, 0, 0.2, 1] }}
+                      className="overflow-hidden"
+                    >
+                      <div className="mt-3 bg-neutral-900/50 rounded-lg p-4 max-h-72 overflow-y-auto scrollbar-thin scrollbar-track-transparent scrollbar-thumb-neutral-700">
+                        <TranscriptContent transcript={transcript} />
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </section>
+            )}
+
+            {/* Chat messages */}
+            {chatMessages.length > 0 && (
+              <section className="pt-4">
+                <ChatMessagesList messages={chatMessages} />
+              </section>
+            )}
+          </main>
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex border-b border-border px-6">
-        <button
-          type="button"
-          onClick={() => setActiveTab("summary")}
-          className={cn(
-            "px-4 py-3 text-sm font-medium transition-colors border-b-2 -mb-px",
-            activeTab === "summary"
-              ? "text-primary border-primary"
-              : "text-muted-foreground border-transparent hover:text-foreground"
-          )}
-        >
-          <span className="flex items-center gap-2">
-            <FileText className="w-4 h-4" />
-            Summary
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("transcript")}
-          className={cn(
-            "px-4 py-3 text-sm font-medium transition-colors border-b-2 -mb-px",
-            activeTab === "transcript"
-              ? "text-primary border-primary"
-              : "text-muted-foreground border-transparent hover:text-foreground"
-          )}
-        >
-          <span className="flex items-center gap-2">
-            <MessageSquare className="w-4 h-4" />
-            Transcript
-          </span>
-        </button>
-      </div>
+      {/* Universal input - sticky at bottom */}
+      <footer className="px-6 pb-5 pt-3 border-t border-neutral-800/40">
+        <div className="max-w-2xl mx-auto">
+          <UniversalInput
+            context="meeting"
+            isLoading={isChatLoading}
+            onSend={handleSend}
+          />
+        </div>
+      </footer>
+    </div>
+  );
+}, (prevProps, nextProps) => {
+  return prevProps.meetingId === nextProps.meetingId;
+});
 
-      {/* Content */}
-      {activeTab === "summary" ? (
-        <div className="flex-1 flex flex-col overflow-hidden">
-          <SummaryTab meeting={meeting} transcript={transcript} />
-        </div>
-      ) : (
-        <div className="flex-1 overflow-y-auto p-6">
-          <div className="max-w-3xl mx-auto">
-            <TranscriptTab transcript={transcript} />
-          </div>
-        </div>
-      )}
+// Markdown components for consistent styling
+const markdownComponents = {
+  h1: ({ children }: { children?: React.ReactNode }) => (
+    <h2 className="text-lg font-medium text-white mt-5 mb-2 first:mt-0">
+      {children}
+    </h2>
+  ),
+  h2: ({ children }: { children?: React.ReactNode }) => (
+    <h3 className="text-base font-medium text-white mt-4 mb-2">
+      {children}
+    </h3>
+  ),
+  h3: ({ children }: { children?: React.ReactNode }) => (
+    <h4 className="text-sm font-medium text-white mt-3 mb-1.5">
+      {children}
+    </h4>
+  ),
+  p: ({ children }: { children?: React.ReactNode }) => (
+    <p className="text-neutral-300 text-sm leading-relaxed mb-3 last:mb-0">
+      {children}
+    </p>
+  ),
+  ul: ({ children }: { children?: React.ReactNode }) => (
+    <ul className="space-y-1.5 mb-3">{children}</ul>
+  ),
+  ol: ({ children }: { children?: React.ReactNode }) => (
+    <ol className="list-decimal list-inside space-y-1.5 mb-3 text-neutral-300 text-sm">
+      {children}
+    </ol>
+  ),
+  li: ({ children }: { children?: React.ReactNode }) => (
+    <li className="text-neutral-300 text-sm flex items-start gap-2">
+      <span className="text-neutral-600 mt-1 shrink-0">•</span>
+      <span className="flex-1">{children}</span>
+    </li>
+  ),
+  strong: ({ children }: { children?: React.ReactNode }) => (
+    <strong className="font-medium text-white">{children}</strong>
+  ),
+  a: ({ href, children }: { href?: string; children?: React.ReactNode }) => (
+    <a
+      href={href}
+      className="text-amber-400 hover:text-amber-300 underline underline-offset-2 transition-colors"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {children}
+    </a>
+  ),
+};
+
+// Helper components
+function ProcessingState({ message }: { message: string }) {
+  return (
+    <div className="flex items-center gap-3 py-8 justify-center">
+      <Loader2 className="w-5 h-5 animate-spin text-neutral-500" aria-hidden="true" />
+      <p className="text-neutral-500 text-sm" aria-live="polite">{message}</p>
     </div>
   );
 }
 
-function SummaryTab({
-  meeting,
-  transcript,
-}: {
-  meeting: MeetingDetail;
-  transcript: MeetingTranscriptResponse | null;
-}) {
-  const hasTranscript = transcript && transcript.fullText;
-
-  if (meeting.status === "PROCESSING") {
-    return (
-      <div className="flex flex-col items-center justify-center py-12">
-        <Loader2 className="w-8 h-8 animate-spin text-muted-foreground mb-3" />
-        <p className="text-muted-foreground">
-          Processing meeting transcription...
-        </p>
-        <p className="text-sm text-muted-foreground mt-1">
-          Summary will be available once processing completes.
-        </p>
-      </div>
-    );
-  }
-
-  if (meeting.status === "FAILED") {
-    return (
-      <div className="bg-destructive/10 text-destructive rounded-lg p-4">
-        <p className="font-medium">Processing failed</p>
-        <p className="text-sm mt-1 opacity-90">
-          Unable to generate summary for this meeting.
-        </p>
-      </div>
-    );
-  }
-
-  // Full-height chat interface like homepage
+function EmptyState({ message }: { message: string }) {
   return (
-    <MeetingChat
-      meetingId={meeting.id}
-      transcript={transcript}
-      context={meeting.brief || undefined}
-      className="flex-1"
-    />
+    <div className="py-8 text-center">
+      <p className="text-neutral-500 text-sm">{message}</p>
+    </div>
   );
 }
 
-function TranscriptTab({
+function FailedState({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="flex flex-col items-center py-8 gap-3">
+      <p className="text-neutral-500 text-sm">Summary generation failed.</p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className={cn(
+          "inline-flex items-center gap-2 px-3 py-1.5 rounded-md",
+          "text-sm text-neutral-200",
+          "bg-neutral-800 hover:bg-neutral-700",
+          "transition-colors duration-150",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50"
+        )}
+      >
+        <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+        Regenerate Summary
+      </button>
+    </div>
+  );
+}
+
+function MeetingQualityIndicator({
+  score,
+}: {
+  score: "productive" | "moderate" | "needs-attention";
+}) {
+  const config = {
+    productive: { label: "Productive", color: "text-emerald-400", dot: "bg-emerald-400" },
+    moderate: { label: "Moderate", color: "text-amber-400", dot: "bg-amber-400" },
+    "needs-attention": { label: "Needs Attention", color: "text-red-400", dot: "bg-red-400" },
+  }[score];
+
+  return (
+    <span className={cn("inline-flex items-center gap-1.5", config.color)}>
+      <span className={cn("w-1.5 h-1.5 rounded-full", config.dot)} aria-hidden="true" />
+      {config.label}
+    </span>
+  );
+}
+
+// Transcript content component
+function TranscriptContent({
   transcript,
 }: {
-  transcript: MeetingTranscriptResponse | null;
+  transcript: MeetingTranscriptResponse;
 }) {
-  if (!transcript || (!transcript.segments.length && !transcript.fullText)) {
-    return (
-      <div className="flex flex-col items-center justify-center py-12">
-        <MessageSquare className="w-12 h-12 text-muted-foreground opacity-50 mb-3" />
-        <p className="text-muted-foreground">No transcript available</p>
-      </div>
-    );
-  }
-
-  // If we have segments, group them by speaker
-  if (transcript.segments.length > 0) {
-    const groupedSegments = groupBySpeaker(transcript.segments);
-    return (
-      <div className="space-y-4">
-        {groupedSegments.map((group, index) => (
-          <TranscriptGroup key={index} group={group} />
-        ))}
-      </div>
-    );
-  }
-
-  // Otherwise display raw fullText (formatted with speaker labels)
   const lines = transcript.fullText.split("\n").filter((line) => line.trim());
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       {lines.map((line, index) => {
-        // Parse lines like "[15:00:38] You: Hey. What's up?"
         const match = line.match(/^\[([^\]]+)\]\s+(\w+):\s*(.*)$/);
         if (match) {
           const [, time, speaker, text] = match;
           return (
             <div key={index} className="flex gap-3">
-              <span className="text-xs text-muted-foreground font-mono shrink-0 pt-0.5">
+              <span className="text-[10px] text-neutral-600 font-mono shrink-0 pt-0.5 tabular-nums">
                 {time}
               </span>
-              <div>
+              <div className="min-w-0 flex-1">
                 <span
                   className={cn(
-                    "text-sm font-medium",
-                    speaker === "You" ? "text-primary" : "text-foreground"
+                    "text-xs font-medium",
+                    speaker === "You" ? "text-amber-400" : "text-emerald-400"
                   )}
                 >
                   {speaker}
                 </span>
-                <p className="text-sm text-foreground/90">{text}</p>
+                <p className="text-sm text-neutral-300 break-words">{text}</p>
               </div>
             </div>
           );
         }
-        // Fallback for unparseable lines
         return (
-          <p key={index} className="text-sm text-foreground/90">
+          <p key={index} className="text-sm text-neutral-300 break-words">
             {line}
           </p>
         );
@@ -378,64 +729,91 @@ function TranscriptTab({
   );
 }
 
-interface SegmentGroup {
-  speaker: string;
-  segments: TranscriptSegmentResponse[];
-  startTime: number;
-}
-
-function groupBySpeaker(
-  segments: TranscriptSegmentResponse[]
-): SegmentGroup[] {
-  const groups: SegmentGroup[] = [];
-  let currentGroup: SegmentGroup | null = null;
-
-  for (const segment of segments) {
-    const speaker = formatSpeaker(segment.speakerLabel);
-
-    if (!currentGroup || currentGroup.speaker !== speaker) {
-      if (currentGroup) {
-        groups.push(currentGroup);
-      }
-      currentGroup = {
-        speaker,
-        segments: [segment],
-        startTime: segment.startTime,
-      };
-    } else {
-      currentGroup.segments.push(segment);
-    }
-  }
-
-  if (currentGroup) {
-    groups.push(currentGroup);
-  }
-
-  return groups;
-}
-
-function TranscriptGroup({ group }: { group: SegmentGroup }) {
-  const isYou = group.speaker === "You";
-  const combinedText = group.segments.map((s) => s.text).join(" ");
+// Chat messages list component
+function ChatMessagesList({ messages }: { messages: ChatMessage[] }) {
+  const shouldReduceMotion = useReducedMotion();
 
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-2">
-        <span
+    <div className="space-y-4">
+      {messages.map((msg, index) => (
+        <motion.div
+          key={msg.id}
+          initial={
+            shouldReduceMotion
+              ? { opacity: 1 }
+              : { opacity: 0, y: 8 }
+          }
+          animate={{ opacity: 1, y: 0 }}
+          transition={{
+            duration: shouldReduceMotion ? 0 : 0.15,
+            delay: index * 0.02,
+            ease: [0.4, 0, 0.2, 1],
+          }}
+          layout
           className={cn(
-            "text-xs font-medium",
-            isYou ? "text-primary" : "text-amber-400"
+            "flex",
+            msg.role === "user" ? "justify-end" : "justify-start"
           )}
         >
-          {group.speaker}
-        </span>
-        <span className="text-xs text-muted-foreground">
-          {formatTimestamp(group.startTime)}
-        </span>
-      </div>
-      <p className="text-sm text-foreground/90 leading-relaxed">
-        {combinedText}
-      </p>
+          {msg.role === "user" ? (
+            <Message from="user">
+              <MessageContent from="user">
+                <span className="text-sm whitespace-pre-wrap">
+                  {msg.content}
+                </span>
+              </MessageContent>
+            </Message>
+          ) : (
+            <Message from="assistant">
+              <MessageContent from="assistant" isStreaming={msg.isStreaming}>
+                {msg.content ? (
+                  <MessageResponse isStreaming={msg.isStreaming}>
+                    {msg.content}
+                  </MessageResponse>
+                ) : msg.isStreaming ? (
+                  <StreamingIndicator />
+                ) : null}
+                {msg.error && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="flex items-center gap-2 text-red-400 text-xs mt-2"
+                  >
+                    <span>{msg.error}</span>
+                  </motion.div>
+                )}
+              </MessageContent>
+            </Message>
+          )}
+        </motion.div>
+      ))}
     </div>
   );
 }
+
+// Icons
+function FolderIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z" />
+    </svg>
+  );
+}
+
+function ChevronDownIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <polyline points="6 9 12 15 18 9" />
+    </svg>
+  );
+}
+
+function MailIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
+      <polyline points="22,6 12,13 2,6" />
+    </svg>
+  );
+}
+

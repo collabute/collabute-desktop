@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, memo } from "react";
 import {
   Microphone,
   Stop,
@@ -11,45 +11,59 @@ import {
   ArrowSquareOut,
   FolderPlus,
   Play,
+  File as FileIcon,
+  Image as ImageIcon,
 } from "@phosphor-icons/react";
-import { Streamdown } from "streamdown";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { cn } from "../../lib/utils";
+import { StreamingIndicator } from "../chat/streaming-indicator";
+import { Message, MessageContent, MessageResponse } from "../chat/message";
 import { DateBadge } from "../ui/date-badge";
 import { useCalendarEvents } from "../../hooks";
+import { trackEvent } from "../../lib/analytics/tracker";
+import { TRANSCRIPT_EVENTS } from "../../lib/analytics/events";
 import type {
   AuthUser,
   RecordingState,
   TranscriptSegment,
   SpeakerLabel,
   CalendarEvent,
-  AudioDevice,
   SuggestionModifications,
   SuggestionApproveResponse,
   LinearTeamMember,
 } from "../../../shared/types";
-import type { ChatMessage } from "../chat/types";
+import type { ChatMessage, MessagePart } from "../chat/types";
 import { ArtifactRenderer } from "../chat/artifacts";
-import { RecentMeetingCard, type RecentMeetingData } from "../chat/recent-meeting-card";
+import { isImageType, isPDFType, getFileTypeDisplayName } from "../../lib/file-utils";
+import { shouldHideArtifact } from "../../lib/artifact-filter";
+import {
+  RecentMeetingCard,
+  type RecentMeetingData,
+} from "../chat/recent-meeting-card";
+import { EnhancedChatInput } from "../chat/enhanced-input/enhanced-chat-input";
 
 interface HomeViewMinimalProps {
   user: AuthUser | null;
   recording: RecordingState | null;
   messages: ChatMessage[];
   isLoading: boolean;
-  onSendMessage: (message: string) => void;
-  onStartRecording: (microphoneDeviceId?: string) => void;
+  onSendMessage: (message: string, attachments?: File[]) => void;
+  onStartRecording: () => void; // Simplified - uses system default microphone
   onStopRecording: () => void;
   lastCompletedMeeting?: RecentMeetingData | null;
   onViewMeeting?: (meetingId: string) => void;
   onAskAboutMeeting?: (meetingId: string) => void;
   onDismissLastMeeting?: () => void;
-  onSuggestionApprove?: (id: string, modifications?: SuggestionModifications) => Promise<SuggestionApproveResponse>;
+  onSuggestionApprove?: (
+    id: string,
+    modifications?: SuggestionModifications,
+  ) => Promise<SuggestionApproveResponse>;
   onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   teamMembers?: LinearTeamMember[];
+  onOpenSettings?: () => void;
 }
 
-export function HomeViewMinimal({
+export const HomeViewMinimal = memo(function HomeViewMinimal({
   user,
   recording,
   messages,
@@ -64,40 +78,20 @@ export function HomeViewMinimal({
   onSuggestionApprove,
   onSuggestionReject,
   teamMembers,
+  onOpenSettings,
 }: HomeViewMinimalProps) {
   const [liveTranscript, setLiveTranscript] = useState<TranscriptSegment[]>([]);
   const [showTranscript, setShowTranscript] = useState(false);
-  const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
-  const [audioDevices, setAudioDevices] = useState<AudioDevice[]>([]);
-  const [selectedMic, setSelectedMic] = useState<string | null>(null);
-  const [showMicDropdown, setShowMicDropdown] = useState(false);
-  const [input, setInput] = useState("");
+  const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(
+    null,
+  );
   const scrollRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const micDropdownRef = useRef<HTMLDivElement>(null);
 
   // Use cached calendar events with stale-while-revalidate
   const { data: upcomingEvents = [] } = useCalendarEvents(24);
 
   const isRecording = recording?.status === "recording";
   const isStarting = recording?.status === "starting";
-
-  // Load audio devices
-  useEffect(() => {
-    async function loadDevices() {
-      try {
-        const devices = await window.collabute.audio.listDevices();
-        const mics = devices.filter((d) => d.isInput);
-        setAudioDevices(mics);
-        if (mics.length > 0 && !selectedMic) {
-          setSelectedMic(mics[0].id);
-        }
-      } catch (error) {
-        console.error("Failed to load audio devices:", error);
-      }
-    }
-    loadDevices();
-  }, [selectedMic]);
 
   // Auto-select the first upcoming event when events load
   useEffect(() => {
@@ -106,49 +100,12 @@ export function HomeViewMinimal({
     }
   }, [upcomingEvents, selectedEvent]);
 
-  // Close mic dropdown when clicking outside
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (micDropdownRef.current && !micDropdownRef.current.contains(event.target as Node)) {
-        setShowMicDropdown(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
 
   // Format elapsed time
   const formatTime = (seconds: number): string => {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
     return `${mins}:${secs.toString().padStart(2, "0")}`;
-  };
-
-  // Format event time
-  const formatEventTime = (dateStr: string): string => {
-    const date = new Date(dateStr);
-    const now = new Date();
-    const isToday = date.toDateString() === now.toDateString();
-    const tomorrow = new Date(now);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const isTomorrow = date.toDateString() === tomorrow.toDateString();
-
-    const time = date.toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    });
-
-    if (isToday) {
-      const diffMs = date.getTime() - now.getTime();
-      const diffMins = Math.floor(diffMs / 60000);
-      if (diffMins < 0) return `Started ${Math.abs(diffMins)} min ago`;
-      if (diffMins === 0) return "Starting now";
-      if (diffMins < 60) return `Starts in ${diffMins} min`;
-      return `Today at ${time}`;
-    }
-    if (isTomorrow) return `Tomorrow at ${time}`;
-    return date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
   };
 
   // Subscribe to live transcript
@@ -159,8 +116,22 @@ export function HomeViewMinimal({
       return;
     }
 
+    // Track transcript started streaming
+    trackEvent(TRANSCRIPT_EVENTS.STARTED_STREAMING, {
+      meetingId: recording?.meetingId,
+      contextType: "meeting",
+    });
+
+    let firstSegment = true;
     const unsubscribe = window.collabute.transcription.onUpdate(
       (segment: TranscriptSegment) => {
+        if (firstSegment) {
+          firstSegment = false;
+          trackEvent(TRANSCRIPT_EVENTS.UPDATED_REAL_TIME, {
+            meetingId: recording?.meetingId,
+            contextType: "meeting",
+          });
+        }
         setLiveTranscript((prev) => {
           const existingIndex = prev.findIndex((s) => s.id === segment.id);
           if (existingIndex >= 0) {
@@ -170,56 +141,58 @@ export function HomeViewMinimal({
           }
           return [...prev, segment];
         });
-      }
+      },
     );
 
     return () => unsubscribe();
-  }, [isRecording]);
+  }, [isRecording, recording?.meetingId]);
 
-  // Auto-scroll on new messages
+  // Smart auto-scroll: only scroll if user is near bottom
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTo({
-        top: scrollRef.current.scrollHeight,
-        behavior: "smooth",
+    if (!scrollRef.current) return;
+    
+    const container = scrollRef.current;
+    const { scrollTop, scrollHeight, clientHeight } = container;
+    const isNearBottom = scrollHeight - scrollTop - clientHeight < 150; // 150px threshold
+    
+    // Only auto-scroll if user is near bottom
+    if (isNearBottom) {
+      // Use requestAnimationFrame to ensure DOM has updated
+      requestAnimationFrame(() => {
+        if (container) {
+          container.scrollTo({
+            top: container.scrollHeight,
+            behavior: "smooth",
+          });
+        }
       });
     }
   }, [messages, liveTranscript]);
 
-  const handleSend = useCallback(() => {
-    const trimmed = input.trim();
-    if (!trimmed || isLoading) return;
-    onSendMessage(trimmed);
-    setInput("");
-  }, [input, isLoading, onSendMessage]);
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      handleSend();
-    }
-  };
+  const handleStartRecording = useCallback(() => {
+    // Simplified - no mic selection, uses system default
+    onStartRecording();
+  }, [onStartRecording]);
 
-  const handleStartRecording = () => {
-    onStartRecording(selectedMic || undefined);
-  };
+  const handleSendMessage = useCallback(
+    (message: string, attachments?: File[]) => {
+      onSendMessage(message, attachments);
+    },
+    [onSendMessage],
+  );
 
-  const handleSuggestTopics = useCallback(() => {
-    const message = isRecording
-      ? "Based on what's been discussed so far, suggest some follow-up questions I could ask"
-      : "What are some good questions I could ask about my meetings or schedule?";
-    onSendMessage(message);
-  }, [isRecording, onSendMessage]);
-
-  const selectedMicLabel =
-    audioDevices.find((d) => d.id === selectedMic)?.name || "Select Microphone";
 
   // Starting state
   if (isStarting) {
     return (
       <div className="flex flex-col h-full bg-background">
         <div className="flex-1 flex flex-col items-center justify-center">
-          <SpinnerGap size={48} weight="bold" className="text-amber-500 animate-spin mb-4" />
+          <SpinnerGap
+            size={48}
+            weight="bold"
+            className="text-accent animate-spin mb-4"
+          />
           <p className="text-neutral-400">Starting recording...</p>
         </div>
       </div>
@@ -241,19 +214,29 @@ export function HomeViewMinimal({
               {formatTime(recording?.elapsedSeconds || 0)}
             </span>
             {recording?.meetingName && (
-              <span className="text-neutral-500 text-sm">{recording.meetingName}</span>
+              <span className="text-neutral-500 text-sm">
+                {recording.meetingName}
+              </span>
             )}
           </div>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setShowTranscript(!showTranscript)}
+              onClick={() => {
+                if (!showTranscript) {
+                  trackEvent(TRANSCRIPT_EVENTS.VIEWED_LIVE, {
+                    meetingId: recording?.meetingId,
+                    contextType: "meeting",
+                  });
+                }
+                setShowTranscript(!showTranscript);
+              }}
               className={cn(
                 "px-3 py-1.5 text-xs rounded-md transition-colors",
                 showTranscript
-                  ? "bg-amber-600 text-white"
-                  : "bg-neutral-800 text-neutral-400 hover:text-white"
+                  ? "bg-accent text-white"
+                  : "bg-neutral-800 text-neutral-400 hover:text-white",
               )}
             >
               {showTranscript ? "Chat" : "Transcript"}
@@ -286,24 +269,36 @@ export function HomeViewMinimal({
                 onSuggestionReject={onSuggestionReject}
                 teamMembers={teamMembers}
                 isRecording={true}
+                onOpenSettings={onOpenSettings}
               />
             )}
           </div>
         </div>
 
         {/* Bottom input */}
-        <BottomInputBar
-          input={input}
-          setInput={setInput}
+        <EnhancedChatInput
+          recording={recording}
           isLoading={isLoading}
-          isRecording={true}
-          recordingTime={formatTime(recording?.elapsedSeconds || 0)}
-          audioLevel={recording?.audioLevel || 0}
-          onSend={handleSend}
-          onKeyDown={handleKeyDown}
+          onSend={handleSendMessage}
+          onStartRecording={handleStartRecording}
           onStopRecording={onStopRecording}
+          contextType="meeting"
+          meetingId={recording?.meetingId || null}
+          showRecording={true}
+          showAttachments={true}
+          showCommands={true}
+          showSuggestions={true}
           placeholder="Ask about this meeting..."
-          onSuggestTopics={handleSuggestTopics}
+          onNavigate={(path, params) => {
+            if (path === "meeting" && params?.id) {
+              onViewMeeting?.(params.id);
+            }
+          }}
+          onAction={(action, _payload) => {
+            if (action === "show-suggestions") {
+              // Could navigate to suggestions view or show modal
+            }
+          }}
         />
       </div>
     );
@@ -337,6 +332,7 @@ export function HomeViewMinimal({
               onSuggestionReject={onSuggestionReject}
               teamMembers={teamMembers}
               isRecording={false}
+              onOpenSettings={onOpenSettings}
             />
           ) : selectedEvent && !lastCompletedMeeting ? (
             // Show upcoming events list or event detail
@@ -353,36 +349,49 @@ export function HomeViewMinimal({
         </div>
       </div>
 
-      {/* Bottom input bar - Granola style */}
-      <BottomInputBar
-        input={input}
-        setInput={setInput}
+      {/* Bottom input bar */}
+      <EnhancedChatInput
+        recording={recording}
         isLoading={isLoading}
-        isRecording={false}
-        onSend={handleSend}
-        onKeyDown={handleKeyDown}
+        onSend={handleSendMessage}
         onStartRecording={handleStartRecording}
+        onStopRecording={onStopRecording}
+        contextType="home"
+        showRecording={true}
+        showAttachments={true}
+        showCommands={true}
+        showSuggestions={true}
         placeholder="Ask anything"
-        // Mic dropdown
-        showMicDropdown={showMicDropdown}
-        setShowMicDropdown={setShowMicDropdown}
-        micDropdownRef={micDropdownRef}
-        audioDevices={audioDevices}
-        selectedMic={selectedMic}
-        selectedMicLabel={selectedMicLabel}
-        onSelectMic={setSelectedMic}
-        // Event info for left button
-        nextEvent={selectedEvent}
-        // Suggest topics
-        onSuggestTopics={handleSuggestTopics}
+        onNavigate={(path, params) => {
+          if (path === "meeting" && params?.id) {
+            onViewMeeting?.(params.id);
+          }
+        }}
+        onAction={(action, payload) => {
+          if (action === "show-suggestions") {
+            // Could navigate to suggestions view
+          } else if (action === "open-folder" && payload && typeof payload === "object" && "name" in payload) {
+            // Could open folder by name
+          }
+        }}
       />
     </div>
   );
-}
+}, (prevProps, nextProps) => {
+  // Custom comparison - only re-render if key props change
+  return (
+    prevProps.user?.id === nextProps.user?.id &&
+    prevProps.recording?.status === nextProps.recording?.status &&
+    prevProps.recording?.meetingId === nextProps.recording?.meetingId &&
+    prevProps.messages.length === nextProps.messages.length &&
+    prevProps.isLoading === nextProps.isLoading &&
+    prevProps.lastCompletedMeeting?.id === nextProps.lastCompletedMeeting?.id
+  )
+})
 
 // Upcoming Events Section - List view and Detail view
 function UpcomingEventsSection({
-  selectedEvent,
+  selectedEvent: _selectedEvent,
   allEvents,
   onSelectEvent,
   onStartRecording,
@@ -431,7 +440,9 @@ function UpcomingEventsSection({
         </button>
 
         {/* Title */}
-        <h1 className="text-2xl font-semibold text-white">{viewingEvent.title}</h1>
+        <h1 className="text-2xl font-semibold text-white">
+          {viewingEvent.title}
+        </h1>
 
         {/* Metadata Pills */}
         <div className="flex flex-wrap items-center gap-2">
@@ -443,7 +454,8 @@ function UpcomingEventsSection({
           {viewingEvent.attendees.length > 0 && (
             <div className="flex items-center gap-1.5 px-3 py-1.5 bg-neutral-900 rounded-md text-sm text-neutral-400">
               <Users size={14} weight="fill" />
-              {viewingEvent.attendees.length} attendee{viewingEvent.attendees.length !== 1 ? "s" : ""}
+              {viewingEvent.attendees.length} attendee
+              {viewingEvent.attendees.length !== 1 ? "s" : ""}
             </div>
           )}
 
@@ -458,8 +470,10 @@ function UpcomingEventsSection({
           {viewingEvent.meetingUrl && (
             <button
               type="button"
-              onClick={() => window.collabute.shell.openExternal(viewingEvent.meetingUrl!)}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-600/20 hover:bg-amber-600/30 rounded-md text-sm text-amber-400 transition-colors"
+              onClick={() =>
+                window.collabute.shell.openExternal(viewingEvent.meetingUrl!)
+              }
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-accent/20 hover:bg-accent/30 rounded-md text-sm text-accent transition-colors"
             >
               <ArrowSquareOut size={14} weight="bold" />
               Join meeting
@@ -479,7 +493,7 @@ function UpcomingEventsSection({
         <button
           type="button"
           onClick={onStartRecording}
-          className="flex items-center gap-2 px-5 py-2.5 bg-amber-600 hover:bg-amber-500 rounded-xl text-white text-sm font-medium transition-colors"
+          className="flex items-center gap-2 px-5 py-2.5 bg-accent hover:bg-accent/90 rounded-xl text-white text-sm font-medium transition-colors"
         >
           <Play size={16} weight="fill" />
           Start Recording
@@ -521,8 +535,12 @@ function UpcomingEventsSection({
 
               {/* Event Info */}
               <div className="flex-1 min-w-0">
-                <p className="text-[13px] font-medium text-neutral-200 truncate">{e.title}</p>
-                <p className="text-[11px] text-neutral-500 mt-0.5">{formatTime(e.startTime)}</p>
+                <p className="text-[13px] font-medium text-neutral-200 truncate">
+                  {e.title}
+                </p>
+                <p className="text-[11px] text-neutral-500 mt-0.5">
+                  {formatTime(e.startTime)}
+                </p>
               </div>
             </button>
 
@@ -537,7 +555,7 @@ function UpcomingEventsSection({
                     onSelectEvent(e);
                     onStartRecording();
                   }}
-                  className="p-1.5 text-neutral-400 hover:text-amber-400 hover:bg-amber-600/20 rounded transition-colors"
+                  className="p-1.5 text-neutral-400 hover:text-accent hover:bg-accent/20 rounded transition-colors"
                 >
                   <Microphone size={14} weight="fill" />
                 </button>
@@ -555,7 +573,7 @@ function UpcomingEventsSection({
                       evt.stopPropagation();
                       window.collabute.shell.openExternal(e.meetingUrl!);
                     }}
-                    className="p-1.5 text-neutral-400 hover:text-amber-400 hover:bg-amber-600/20 rounded transition-colors"
+                    className="p-1.5 text-neutral-400 hover:text-accent hover:bg-accent/20 rounded transition-colors"
                   >
                     <ArrowSquareOut size={14} weight="bold" />
                   </button>
@@ -582,16 +600,17 @@ function UpcomingEventsSection({
 }
 
 // Empty state when no events - suggestions for general AI chat
-function EmptyState({ 
+function EmptyState({
   user,
   onSuggestionClick,
-}: { 
+}: {
   user: AuthUser | null;
   onSuggestionClick: (suggestion: string) => void;
 }) {
   const firstName = user?.name?.split(" ")[0] || "there";
   const hour = new Date().getHours();
-  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const greeting =
+    hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 
   const suggestions = [
     "What's on my schedule?",
@@ -632,30 +651,58 @@ function ChatView({
   onSuggestionReject,
   teamMembers,
   isRecording = false,
+  onOpenSettings,
 }: {
   messages: ChatMessage[];
   onSuggestionClick: (question: string) => void;
   onViewMeeting?: (meetingId: string) => void;
-  onSuggestionApprove?: (id: string, modifications?: SuggestionModifications) => Promise<SuggestionApproveResponse>;
+  onSuggestionApprove?: (
+    id: string,
+    modifications?: SuggestionModifications,
+  ) => Promise<SuggestionApproveResponse>;
   onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   teamMembers?: LinearTeamMember[];
   isRecording?: boolean;
+  onOpenSettings?: () => void;
 }) {
   if (messages.length === 0) {
-    return <ChatEmptyState onSuggestionClick={onSuggestionClick} isRecording={isRecording} />;
+    return (
+      <ChatEmptyState
+        onSuggestionClick={onSuggestionClick}
+        isRecording={isRecording}
+      />
+    );
   }
+
+  const shouldReduceMotion = useReducedMotion();
 
   return (
     <div className="space-y-4">
-      {messages.map((message) => (
-        <ChatBubble
+      {/* Limit to last 100 messages for performance (virtual scrolling) */}
+      {messages.slice(-100).map((message, index) => (
+        <motion.div
           key={message.id}
-          message={message}
-          onViewMeeting={onViewMeeting}
-          onSuggestionApprove={onSuggestionApprove}
-          onSuggestionReject={onSuggestionReject}
-          teamMembers={teamMembers}
-        />
+          initial={
+            shouldReduceMotion
+              ? { opacity: 1 }
+              : { opacity: 0, y: 5 }
+          }
+          animate={{ opacity: 1, y: 0 }}
+          transition={{
+            duration: shouldReduceMotion ? 0 : 0.15,
+            delay: index * 0.02, // Reduced delay
+            ease: "easeOut",
+          }}
+        >
+          <ChatBubble
+            message={message}
+            onViewMeeting={onViewMeeting}
+            onSuggestionApprove={onSuggestionApprove}
+            onSuggestionReject={onSuggestionReject}
+            teamMembers={teamMembers}
+            onConnectIntegration={onOpenSettings}
+          />
+        </motion.div>
       ))}
     </div>
   );
@@ -686,17 +733,17 @@ function ChatEmptyState({
 
   const suggestions = isRecording ? meetingSuggestions : generalSuggestions;
   const title = isRecording ? "Ask about your meeting" : "How can I help?";
-  const description = isRecording 
+  const description = isRecording
     ? "I'm listening to your meeting. Ask me anything about what's being discussed."
     : "Ask me about your schedule, meetings, or anything else.";
 
   return (
     <div className="flex flex-col items-center justify-center py-8">
-      <div className="w-12 h-12 rounded-full bg-amber-600/20 flex items-center justify-center mb-4">
+      <div className="w-12 h-12 rounded-full bg-accent/20 flex items-center justify-center mb-4">
         {isRecording ? (
-          <Microphone size={24} weight="fill" className="text-amber-400" />
+          <Microphone size={24} weight="fill" className="text-accent" />
         ) : (
-          <Sparkle size={24} weight="fill" className="text-amber-400" />
+          <Sparkle size={24} weight="fill" className="text-accent" />
         )}
       </div>
       <h3 className="text-lg font-medium text-white mb-2">{title}</h3>
@@ -743,7 +790,7 @@ function TranscriptView({
           <span
             className={cn(
               "text-xs font-medium shrink-0 pt-1 w-16",
-              segment.speaker === "me" ? "text-amber-400" : "text-emerald-400"
+              segment.speaker === "me" ? "text-accent" : "text-emerald-400",
             )}
           >
             {formatSpeaker(segment.speaker)}
@@ -751,13 +798,73 @@ function TranscriptView({
           <p
             className={cn(
               "text-sm",
-              segment.isFinal ? "text-neutral-200" : "text-neutral-500"
+              segment.isFinal ? "text-neutral-200" : "text-neutral-500",
             )}
           >
             {segment.text}
           </p>
         </div>
       ))}
+    </div>
+  );
+}
+
+// File part preview component for user message bubbles
+function FilePartBubble({
+  part,
+}: {
+  part: Extract<MessagePart, { type: "file" }>;
+}) {
+  const isImage = isImageType(part.mediaType);
+  const isPDF = isPDFType(part.mediaType);
+
+  if (isImage) {
+    return (
+      <div className="relative overflow-hidden rounded-lg border border-white/20">
+        <img
+          src={part.url}
+          alt={part.filename ?? "Image attachment"}
+          className="max-w-[180px] max-h-[180px] object-cover"
+        />
+        {part.filename && (
+          <div className="absolute bottom-0 left-0 right-0 bg-black/60 px-2 py-1 text-[10px] truncate">
+            {part.filename}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (isPDF) {
+    return (
+      <div className="flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-2">
+        <FileIcon size={18} weight="fill" className="text-red-300 shrink-0" />
+        <div className="flex flex-col min-w-0">
+          <span className="text-xs font-medium truncate">
+            {part.filename ?? "PDF Document"}
+          </span>
+          <span className="text-[10px] opacity-70">PDF</span>
+        </div>
+      </div>
+    );
+  }
+
+  // Generic file preview
+  return (
+    <div className="flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-2">
+      {isImageType(part.mediaType) ? (
+        <ImageIcon size={18} weight="fill" className="text-blue-300 shrink-0" />
+      ) : (
+        <FileIcon size={18} weight="fill" className="text-neutral-300 shrink-0" />
+      )}
+      <div className="flex flex-col min-w-0">
+        <span className="text-xs font-medium truncate">
+          {part.filename ?? "File"}
+        </span>
+        <span className="text-[10px] opacity-70">
+          {getFileTypeDisplayName(part.mediaType)}
+        </span>
+      </div>
     </div>
   );
 }
@@ -769,300 +876,126 @@ function ChatBubble({
   onSuggestionApprove,
   onSuggestionReject,
   teamMembers,
+  onConnectIntegration,
 }: {
   message: ChatMessage;
   onViewMeeting?: (meetingId: string) => void;
-  onSuggestionApprove?: (id: string, modifications?: SuggestionModifications) => Promise<SuggestionApproveResponse>;
+  onSuggestionApprove?: (
+    id: string,
+    modifications?: SuggestionModifications,
+  ) => Promise<SuggestionApproveResponse>;
   onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   teamMembers?: LinearTeamMember[];
+  onConnectIntegration?: () => void;
 }) {
   const isUser = message.role === "user";
 
-  // User message - simple bubble
+  // Get file parts from message
+  const fileParts =
+    message.parts?.filter(
+      (p): p is Extract<MessagePart, { type: "file" }> => p.type === "file",
+    ) ?? [];
+  const textContent =
+    message.parts?.find(
+      (p): p is Extract<MessagePart, { type: "text" }> => p.type === "text",
+    )?.text ?? message.content;
+
+  // User message - with file attachments
   if (isUser) {
     return (
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.2 }}
-        className="flex justify-end"
-      >
-        <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-amber-600 text-white">
-          <p className="text-sm whitespace-pre-wrap">{message.content}</p>
-        </div>
-      </motion.div>
+      <Message from="user">
+        <MessageContent from="user">
+          <div className="flex flex-col gap-2">
+            {/* Render file attachments first */}
+            {fileParts.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {fileParts.map((part, index) => (
+                  <FilePartBubble key={index} part={part} />
+                ))}
+              </div>
+            )}
+            {/* Render text content */}
+            {textContent && (
+              <span className="text-sm whitespace-pre-wrap">{textContent}</span>
+            )}
+          </div>
+        </MessageContent>
+      </Message>
     );
   }
 
   // Assistant message - with artifacts
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2 }}
-      className="flex justify-start"
-    >
-      <div className="max-w-[85%] space-y-2">
+    <Message from="assistant">
+      <div className="space-y-2">
         {/* Artifacts rendered first */}
-        <AnimatePresence mode="popLayout">
-          {message.artifacts?.map((artifact) => (
-            <motion.div
-              key={artifact.id}
-              initial={{ opacity: 0, y: 10, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              transition={{ duration: 0.2 }}
-            >
-              <ArtifactRenderer
-                artifact={artifact}
-                onViewMeeting={onViewMeeting}
-                onSuggestionApprove={onSuggestionApprove}
-                onSuggestionReject={onSuggestionReject}
-                teamMembers={teamMembers}
-              />
-            </motion.div>
-          ))}
+        <AnimatePresence mode="wait">
+          {message.artifacts
+            ?.filter((artifact) => {
+              // Filter out artifacts that should be hidden (defensive measure)
+              // Only filter completed artifacts - loading artifacts should still show
+              if (artifact.status === 'complete' && artifact.data) {
+                // Check if this completed artifact should be hidden
+                // artifact.data matches ToolResultInfo['result'] structure
+                const shouldHide = shouldHideArtifact(
+                  artifact.toolName,
+                  artifact.data as { type: string; [key: string]: unknown }
+                );
+                return !shouldHide;
+              }
+              // Keep loading artifacts and error artifacts visible
+              return true;
+            })
+            .map((artifact, index) => (
+              <motion.div
+                key={artifact.id}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ 
+                  duration: 0.15,
+                  delay: index * 0.02, // Reduced delay
+                }}
+                style={{ minHeight: "60px" }} // Reserve space
+              >
+                <ArtifactRenderer
+                  artifact={artifact}
+                  onViewMeeting={onViewMeeting}
+                  onSuggestionApprove={onSuggestionApprove}
+                  onSuggestionReject={onSuggestionReject}
+                  teamMembers={teamMembers}
+                  onConnectIntegration={onConnectIntegration}
+                />
+              </motion.div>
+            ))}
         </AnimatePresence>
 
         {/* Text content */}
         {(message.content || message.isStreaming) && (
-          <div className="bg-neutral-900 rounded-2xl px-4 py-3 text-neutral-200">
+          <MessageContent from="assistant" isStreaming={message.isStreaming}>
             {message.content ? (
-              <div
-                className={cn(
-                  "prose prose-sm prose-invert max-w-none text-neutral-200",
-                  "[&_p]:text-sm [&_p]:mb-2 [&_p:last-child]:mb-0",
-                  "[&_ul]:list-disc [&_ul]:list-inside [&_ul]:text-sm [&_ul]:space-y-1 [&_ul]:mb-2",
-                  "[&_ol]:list-decimal [&_ol]:list-inside [&_ol]:text-sm [&_ol]:space-y-1 [&_ol]:mb-2",
-                  "[&_li]:text-neutral-200",
-                  "[&_strong]:font-semibold [&_strong]:text-white",
-                  "[&_code]:bg-neutral-800 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:text-xs [&_code]:text-amber-300"
-                )}
-              >
-                <Streamdown parseIncompleteMarkdown={message.isStreaming}>
-                  {message.content}
-                </Streamdown>
-              </div>
+              <MessageResponse isStreaming={message.isStreaming}>
+                {message.content}
+              </MessageResponse>
             ) : (
-              <StreamingDots />
+              <StreamingIndicator />
             )}
-          </div>
-        )}
-
-        {message.error && (
-          <p className="text-xs text-red-400 px-4">{message.error}</p>
+            {message.error && (
+              <motion.div
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="flex items-center gap-2 text-red-400 text-xs mt-2"
+              >
+                <span>{message.error}</span>
+              </motion.div>
+            )}
+          </MessageContent>
         )}
       </div>
-    </motion.div>
+    </Message>
   );
 }
 
-// Bottom input bar - Granola style
-function BottomInputBar({
-  input,
-  setInput,
-  isLoading,
-  isRecording,
-  recordingTime,
-  audioLevel,
-  onSend,
-  onKeyDown,
-  onStartRecording,
-  onStopRecording,
-  placeholder,
-  showMicDropdown,
-  setShowMicDropdown,
-  micDropdownRef,
-  audioDevices,
-  selectedMic,
-  selectedMicLabel,
-  onSelectMic,
-  nextEvent,
-  onSuggestTopics,
-}: {
-  input: string;
-  setInput: (value: string) => void;
-  isLoading: boolean;
-  isRecording: boolean;
-  recordingTime?: string;
-  audioLevel?: number;
-  onSend: () => void;
-  onKeyDown: (e: React.KeyboardEvent) => void;
-  onStartRecording?: () => void;
-  onStopRecording?: () => void;
-  placeholder: string;
-  showMicDropdown?: boolean;
-  setShowMicDropdown?: (show: boolean) => void;
-  micDropdownRef?: React.RefObject<HTMLDivElement>;
-  audioDevices?: AudioDevice[];
-  selectedMic?: string | null;
-  selectedMicLabel?: string;
-  onSelectMic?: (deviceId: string) => void;
-  nextEvent?: CalendarEvent | null;
-  onSuggestTopics?: () => void;
-}) {
-  const formatEventTime = (dateStr: string) => {
-    const date = new Date(dateStr);
-    const now = new Date();
-    const diffMs = date.getTime() - now.getTime();
-    const diffMins = Math.floor(diffMs / 60000);
-
-    if (diffMins < 0) return "Now";
-    if (diffMins === 0) return "Now";
-    if (diffMins < 60) return `${diffMins}m`;
-
-    return date.toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    });
-  };
-
-  return (
-    <div className="px-6 pb-6 pt-3">
-      <div className="max-w-2xl mx-auto">
-        <div className="flex items-center gap-2">
-          {/* Left: Recording/Mic button */}
-          <div className="relative" ref={micDropdownRef}>
-            {isRecording ? (
-              // Recording indicator
-              <button
-                type="button"
-                onClick={onStopRecording}
-                className="flex items-center gap-2 h-10 px-4 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 rounded-md text-sm transition-colors"
-              >
-                <span className="relative flex h-2 w-2">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-red-500" />
-                </span>
-                <span className="text-white font-medium tabular-nums">{recordingTime}</span>
-                <AudioWaveformSmall level={audioLevel || 0} />
-              </button>
-            ) : (
-              // Start recording / mic select button
-              <button
-                type="button"
-                onClick={() => setShowMicDropdown?.(!showMicDropdown)}
-                className="flex items-center gap-2 h-10 px-4 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 rounded-md text-sm transition-colors"
-              >
-                <Microphone size={16} weight="fill" className="text-neutral-400" />
-                <span className="text-neutral-300">
-                  {nextEvent ? `Starts ${formatEventTime(nextEvent.startTime)}` : "Record"}
-                </span>
-                <CaretUp size={12} weight="bold" className="text-neutral-500" />
-              </button>
-            )}
-
-            {/* Mic dropdown */}
-            {showMicDropdown && !isRecording && (
-              <div className="absolute bottom-full left-0 mb-2 w-64 bg-neutral-900 border border-neutral-800 rounded-lg shadow-xl overflow-hidden z-50">
-                {/* Mic selection */}
-                <div className="p-2 border-b border-neutral-800">
-                  <p className="text-xs text-neutral-500 px-2 py-1">Microphone</p>
-                  {audioDevices?.map((device) => (
-                    <button
-                      key={device.id}
-                      type="button"
-                      onClick={() => onSelectMic?.(device.id)}
-                      className={cn(
-                        "w-full flex items-center gap-2 px-2 py-1.5 rounded text-sm text-left transition-colors",
-                        selectedMic === device.id
-                          ? "bg-neutral-800 text-white"
-                          : "text-neutral-400 hover:bg-neutral-800 hover:text-white"
-                      )}
-                    >
-                      <Microphone size={14} weight="fill" className="shrink-0" />
-                      <span className="truncate">{device.name || "Unknown"}</span>
-                      {selectedMic === device.id && (
-                        <span className="ml-auto text-amber-400">✓</span>
-                      )}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Start recording button */}
-                <div className="p-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowMicDropdown?.(false);
-                      onStartRecording?.();
-                    }}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-amber-600 hover:bg-amber-500 rounded-lg text-white text-sm font-medium transition-colors"
-                  >
-                    <Play size={16} weight="fill" />
-                    Start Recording
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Center: Input */}
-          <div className="flex-1 flex items-center h-10 px-4 bg-neutral-900 border border-neutral-800 rounded-md">
-            <input
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={onKeyDown}
-              placeholder={placeholder}
-              disabled={isLoading}
-              className="flex-1 bg-transparent text-sm text-neutral-200 placeholder:text-neutral-500 focus:outline-none disabled:opacity-50"
-            />
-            {input.trim() && (
-              <button
-                type="button"
-                onClick={onSend}
-                disabled={isLoading}
-                className="flex items-center justify-center w-6 h-6 rounded-full bg-amber-600 text-white hover:bg-amber-500 disabled:opacity-50 transition-colors ml-2"
-              >
-                {isLoading ? (
-                  <SpinnerGap size={12} weight="bold" className="animate-spin" />
-                ) : (
-                  <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M22 2L11 13" />
-                    <path d="M22 2L15 22L11 13L2 9L22 2Z" />
-                  </svg>
-                )}
-              </button>
-            )}
-          </div>
-
-          {/* Right: Suggest topics */}
-          <button
-            type="button"
-            onClick={onSuggestTopics}
-            className="flex items-center gap-2 h-10 px-4 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 rounded-md text-sm text-neutral-300 transition-colors"
-          >
-            <Sparkle size={16} weight="fill" className="text-amber-400" />
-            <span>Suggest topics</span>
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// Small audio waveform for bottom bar
-function AudioWaveformSmall({ level }: { level: number }) {
-  const bars = [0.3, 0.5, 0.8, 0.6, 0.4];
-  const clampedLevel = Math.min(1, Math.max(0, level));
-
-  return (
-    <div className="flex items-center gap-0.5 h-4">
-      {bars.map((baseHeight, i) => {
-        const height = baseHeight * (0.3 + clampedLevel * 0.7);
-        return (
-          <div
-            key={i}
-            className="w-0.5 bg-red-400 rounded-full transition-all duration-75"
-            style={{ height: `${height * 100}%` }}
-          />
-        );
-      })}
-    </div>
-  );
-}
 
 // Large audio waveform for transcript
 function AudioWaveformLarge({ level }: { level: number }) {
@@ -1079,7 +1012,7 @@ function AudioWaveformLarge({ level }: { level: number }) {
         return (
           <div
             key={i}
-            className="w-1.5 bg-amber-500 rounded-full transition-all duration-75"
+            className="w-1.5 bg-accent rounded-full transition-all duration-75"
             style={{ height: `${height * 100}%` }}
           />
         );
@@ -1088,15 +1021,6 @@ function AudioWaveformLarge({ level }: { level: number }) {
   );
 }
 
-function StreamingDots() {
-  return (
-    <span className="flex items-center gap-1">
-      <span className="h-2 w-2 animate-pulse rounded-full bg-neutral-500" />
-      <span className="h-2 w-2 animate-pulse rounded-full bg-neutral-500" style={{ animationDelay: "0.2s" }} />
-      <span className="h-2 w-2 animate-pulse rounded-full bg-neutral-500" style={{ animationDelay: "0.4s" }} />
-    </span>
-  );
-}
 
 function formatSpeaker(speaker: SpeakerLabel): string {
   if (speaker === "me") return "You";

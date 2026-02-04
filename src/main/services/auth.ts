@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import type { AuthUser, AuthTokens } from "../../shared/types";
 import { IPC_CHANNELS } from "../../shared/types";
 import type { StorageService } from "./storage";
+import { timerRegistry } from "../utils/timer-registry";
 
 /** Parse JWT payload to extract expiry time */
 function parseJwtExpiry(token: string): number | null {
@@ -48,7 +49,12 @@ export class AuthService extends EventEmitter<AuthEvents> {
   private config: AuthConfig;
   private storageService: StorageService;
   private refreshTimer: NodeJS.Timeout | null = null;
+  private refreshTimerType: "interval" | "timeout" | null = null;
   private isRefreshing = false;
+  // Cache validateSession results to prevent excessive calls
+  private lastValidationTime: number = 0;
+  private lastValidationResult: boolean | null = null;
+  private validationCacheMs: number = 5000; // Cache for 5 seconds
 
   constructor(storageService: StorageService) {
     super();
@@ -143,8 +149,21 @@ export class AuthService extends EventEmitter<AuthEvents> {
   }
 
   async validateSession(): Promise<boolean> {
+    // Debounce/cache validation calls to prevent excessive IPC spam
+    const now = Date.now();
+    if (
+      this.lastValidationResult !== null &&
+      now - this.lastValidationTime < this.validationCacheMs
+    ) {
+      return this.lastValidationResult;
+    }
+
     const tokens = this.storageService.getTokens();
     if (!tokens?.accessToken) {
+      // No tokens - clear any stale user data and return false
+      this.storageService.clearUser();
+      this.lastValidationTime = now;
+      this.lastValidationResult = false;
       return false;
     }
 
@@ -156,20 +175,43 @@ export class AuthService extends EventEmitter<AuthEvents> {
       });
 
       if (!response.ok) {
-        if (response.status === 401) {
-          this.handleSessionExpired();
-        }
-        return false;
+        // Session invalid - clear all auth data
+      if (response.status === 401) {
+        this.handleSessionExpired();
+      } else {
+        // Other errors also mean session is invalid
+        this.storageService.clearAll();
+        this.stopRefreshTimer();
+      }
+      this.lastValidationTime = Date.now();
+      this.lastValidationResult = false;
+      return false;
       }
 
       const data = (await response.json()) as SessionResponse;
+      
+      // Verify we got valid user data
+      if (!data.user || !data.user.id) {
+        console.error("[Auth] Invalid user data received from session endpoint");
+        this.handleSessionExpired();
+        return false;
+      }
+
+      // Session is valid - update user data and emit authenticated event
       this.storageService.setUser(data.user);
       this.emit("authenticated", { user: data.user, tokens });
       this.broadcastAuthSuccess(data.user, tokens);
       this.startRefreshTimer();
+      this.lastValidationTime = now;
+      this.lastValidationResult = true;
       return true;
     } catch (error) {
       console.error("[Auth] Session validation failed:", error);
+      // Network or other errors - clear auth state for security
+      this.storageService.clearAll();
+      this.stopRefreshTimer();
+      this.lastValidationTime = now;
+      this.lastValidationResult = false;
       return false;
     }
   }
@@ -293,6 +335,9 @@ export class AuthService extends EventEmitter<AuthEvents> {
   }
 
   async logout(): Promise<void> {
+    // Clear validation cache
+    this.lastValidationTime = 0;
+    this.lastValidationResult = null;
     const tokens = this.storageService.getTokens();
 
     this.stopRefreshTimer();
@@ -319,6 +364,10 @@ export class AuthService extends EventEmitter<AuthEvents> {
     return this.storageService.getUser();
   }
 
+  updateUser(user: AuthUser): void {
+    this.storageService.setUser(user);
+  }
+
   getTokens(): AuthTokens | null {
     return this.storageService.getTokens();
   }
@@ -330,6 +379,9 @@ export class AuthService extends EventEmitter<AuthEvents> {
   }
 
   private handleSessionExpired(): void {
+    // Clear validation cache
+    this.lastValidationTime = 0;
+    this.lastValidationResult = null;
     this.storageService.clearAll();
     this.stopRefreshTimer();
     this.handleAuthError(
@@ -345,9 +397,10 @@ export class AuthService extends EventEmitter<AuthEvents> {
     const tokens = this.storageService.getTokens();
     if (!tokens?.expiresAt) {
       const refreshInterval = 6 * 60 * 60 * 1000;
-      this.refreshTimer = setInterval(() => {
+      this.refreshTimer = timerRegistry.setInterval(() => {
         this.refreshSession().catch(console.error);
       }, refreshInterval);
+      this.refreshTimerType = "interval";
       return;
     }
 
@@ -358,7 +411,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
       return;
     }
 
-    this.refreshTimer = setTimeout(() => {
+    this.refreshTimer = timerRegistry.setTimeout(() => {
       this.refreshSession()
         .then((success) => {
           if (success) {
@@ -367,12 +420,18 @@ export class AuthService extends EventEmitter<AuthEvents> {
         })
         .catch(console.error);
     }, timeUntilExpiry);
+    this.refreshTimerType = "timeout";
   }
 
   private stopRefreshTimer(): void {
-    if (this.refreshTimer) {
-      clearTimeout(this.refreshTimer);
+    if (this.refreshTimer && this.refreshTimerType) {
+      if (this.refreshTimerType === "interval") {
+        timerRegistry.clearInterval(this.refreshTimer);
+      } else {
+        timerRegistry.clearTimeout(this.refreshTimer);
+      }
       this.refreshTimer = null;
+      this.refreshTimerType = null;
     }
   }
 

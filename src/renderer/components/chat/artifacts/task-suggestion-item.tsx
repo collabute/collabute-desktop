@@ -9,6 +9,7 @@ import type {
   LinearTeamMember,
 } from '../../../../shared/types';
 import { cn } from '../../../lib/utils';
+import { trackTicketAction } from '../../../lib/analytics/helpers';
 
 type ItemState = 'pending' | 'editing' | 'executing' | 'approved' | 'rejected' | 'error';
 
@@ -22,7 +23,7 @@ interface TaskSuggestionItemProps {
 const PRIORITY_STYLES: Record<NormalizedTaskPriority, { bg: string; text: string }> = {
   NONE: { bg: 'bg-neutral-700', text: 'text-neutral-300' },
   LOW: { bg: 'bg-sky-900/50', text: 'text-sky-400' },
-  MEDIUM: { bg: 'bg-amber-900/50', text: 'text-amber-400' },
+  MEDIUM: { bg: 'bg-accent/10', text: 'text-accent' },
   HIGH: { bg: 'bg-orange-900/50', text: 'text-orange-400' },
   URGENT: { bg: 'bg-red-900/50', text: 'text-red-400' },
 };
@@ -63,11 +64,26 @@ export function TaskSuggestionItem({
   const handleApprove = async (modifications?: SuggestionModifications) => {
     setState('executing');
     setError(null);
+    trackTicketAction("SUGGESTION_ACCEPTED", {
+      suggestionId: suggestion.id,
+      meetingId: suggestion.sourceMeetingId ?? undefined,
+      integrationType: suggestion.providerType?.toLowerCase() ?? undefined,
+      hasModifications: !!modifications,
+    });
     try {
       const result = await onApprove(suggestion.id, modifications);
       if (result.result.success) {
         setApprovalResult(result.result);
         setState('approved');
+        // Track ticket creation
+        if (result.result.externalTaskId) {
+          trackTicketAction("CREATED_LINEAR", {
+            ticketId: result.result.externalTaskId,
+            suggestionId: suggestion.id,
+            meetingId: suggestion.sourceMeetingId ?? undefined,
+            integrationType: "linear",
+          });
+        }
       } else {
         setError(result.result.error || 'Failed to create task');
         setState('error');
@@ -80,6 +96,11 @@ export function TaskSuggestionItem({
 
   const handleReject = async () => {
     setState('executing');
+    trackTicketAction("SUGGESTION_REJECTED", {
+      suggestionId: suggestion.id,
+      meetingId: suggestion.sourceMeetingId ?? undefined,
+      integrationType: suggestion.providerType?.toLowerCase() ?? undefined,
+    });
     try {
       await onReject(suggestion.id);
       setState('rejected');
@@ -196,7 +217,7 @@ export function TaskSuggestionItem({
         animate={{ opacity: 1 }}
         className="flex items-center gap-3 px-3 py-3 bg-neutral-900/80 border border-neutral-800 rounded-lg"
       >
-        <Loader2 className="w-4 h-4 text-amber-400 animate-spin shrink-0" />
+        <Loader2 className="w-4 h-4 text-accent animate-spin shrink-0" />
         <span className="text-sm text-neutral-400">Creating task...</span>
       </motion.div>
     );
@@ -217,7 +238,7 @@ export function TaskSuggestionItem({
             type="text"
             value={editTitle}
             onChange={(e) => setEditTitle(e.target.value)}
-            className="w-full px-2.5 py-1.5 text-sm bg-neutral-800 border border-neutral-700 rounded text-neutral-200 focus:outline-none focus:border-amber-600"
+            className="w-full px-2.5 py-1.5 text-sm bg-neutral-800 border border-neutral-700 rounded text-neutral-200 focus:outline-none focus:border-accent"
           />
         </div>
 
@@ -239,7 +260,7 @@ export function TaskSuggestionItem({
             <select
               value={editPriority}
               onChange={(e) => setEditPriority(e.target.value as NormalizedTaskPriority)}
-              className="w-full px-2.5 py-1.5 text-sm bg-neutral-800 border border-neutral-700 rounded text-neutral-200 focus:outline-none focus:border-amber-600"
+              className="w-full px-2.5 py-1.5 text-sm bg-neutral-800 border border-neutral-700 rounded text-neutral-200 focus:outline-none focus:border-accent"
             >
               {PRIORITY_OPTIONS.map((p) => (
                 <option key={p} value={p}>{p}</option>
@@ -252,7 +273,7 @@ export function TaskSuggestionItem({
               type="date"
               value={editDueDate ? editDueDate.split('T')[0] : ''}
               onChange={(e) => setEditDueDate(e.target.value ? `${e.target.value}T00:00:00Z` : '')}
-              className="w-full px-2.5 py-1.5 text-sm bg-neutral-800 border border-neutral-700 rounded text-neutral-200 focus:outline-none focus:border-amber-600"
+              className="w-full px-2.5 py-1.5 text-sm bg-neutral-800 border border-neutral-700 rounded text-neutral-200 focus:outline-none focus:border-accent"
             />
           </div>
         </div>
@@ -264,7 +285,7 @@ export function TaskSuggestionItem({
             <select
               value={editAssigneeId || ''}
               onChange={(e) => setEditAssigneeId(e.target.value || null)}
-              className="w-full px-2.5 py-1.5 text-sm bg-neutral-800 border border-neutral-700 rounded text-neutral-200 focus:outline-none focus:border-amber-600"
+              className="w-full px-2.5 py-1.5 text-sm bg-neutral-800 border border-neutral-700 rounded text-neutral-200 focus:outline-none focus:border-accent"
             >
               <option value="">Unassigned</option>
               {teamMembers.filter(m => m.active).map((member) => (
@@ -288,7 +309,7 @@ export function TaskSuggestionItem({
           <button
             type="button"
             onClick={handleSaveAndApprove}
-            className="px-3 py-1.5 text-xs font-medium text-white bg-amber-600 hover:bg-amber-500 rounded transition-colors"
+            className="px-3 py-1.5 text-xs font-medium text-white bg-accent hover:bg-accent/90 rounded transition-colors"
           >
             Save & Approve
           </button>

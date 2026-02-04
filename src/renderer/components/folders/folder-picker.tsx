@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Check, Plus, Folder as FolderIcon } from "lucide-react";
 import { cn } from "../../lib/utils";
-import type { Folder, FolderItemType } from "../../../shared/types";
+import type { Folder } from "../../../shared/types";
 
 interface FolderPickerProps {
   folders: Folder[];

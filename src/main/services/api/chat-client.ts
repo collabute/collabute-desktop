@@ -10,6 +10,19 @@ export interface ChatRequest {
   conversationId?: string;
 }
 
+// File part type following Vercel AI SDK conventions
+export interface FilePart {
+  type: 'file';
+  mediaType: string;
+  url: string; // data URL (base64 encoded)
+  filename?: string;
+}
+
+// Request with message parts (text + files)
+export interface ChatRequestWithParts extends ChatRequest {
+  parts?: Array<{ type: 'text'; text: string } | FilePart>;
+}
+
 export type ChatStreamCallback = (event: ChatStreamEvent) => void;
 
 export class ChatClient {
@@ -61,6 +74,78 @@ export class ChatClient {
 
     console.log("[ChatClient] Starting to process SSE stream...");
     this.processStream(response, onEvent);
+
+    return () => {
+      console.log("[ChatClient] Aborting stream");
+      controller.abort();
+    };
+  }
+
+  /**
+   * Send a chat message with file attachments using JSON with parts array
+   * Files are sent as data URLs in the parts array (Vercel AI SDK format)
+   * Returns a cleanup function to abort the stream
+   */
+  async sendMessageWithFiles(
+    request: ChatRequest,
+    fileParts: FilePart[],
+    onEvent?: ChatStreamCallback,
+  ): Promise<() => void> {
+    const controller = new AbortController();
+    const url = `${this.config.baseUrl}/api/chat/stream`;
+
+    console.log("[ChatClient] Sending message with files:", {
+      url,
+      message: request.message?.substring(0, 50),
+      conversationId: request.conversationId,
+      fileCount: fileParts.length,
+    });
+
+    // Build parts array with text and file parts
+    const parts: Array<{ type: 'text'; text: string } | FilePart> = [];
+    
+    // Add text message as first part if present
+    if (request.message && request.message.trim()) {
+      parts.push({ type: 'text', text: request.message });
+    }
+    
+    // Add file parts
+    parts.push(...fileParts);
+
+    // Build request body
+    const body = {
+      message: request.message || '',
+      parts,
+      conversationId: request.conversationId,
+    };
+
+    // Log what we're sending for debugging
+    console.log("[ChatClient] JSON request with parts:", {
+      hasMessage: !!request.message,
+      hasConversationId: !!request.conversationId,
+      partsCount: parts.length,
+      filePartsCount: fileParts.length,
+    });
+
+    const response = await fetch(url, {
+      method: "POST",
+      headers: this.headers,
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+
+    console.log("[ChatClient] Response:", response.status, response.statusText);
+
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => "");
+      console.error("[ChatClient] Request failed:", response.status, errorText);
+      throw new Error(`Chat request failed: ${response.statusText}`);
+    }
+
+    if (onEvent) {
+      console.log("[ChatClient] Starting to process SSE stream...");
+      this.processStream(response, onEvent);
+    }
 
     return () => {
       console.log("[ChatClient] Aborting stream");

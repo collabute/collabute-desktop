@@ -1,10 +1,12 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { ArrowLeft, SidebarSimple, MagnifyingGlass, Bell, Plus } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { InboxDropdown } from "./inbox-dropdown";
 import { SearchDropdown } from "./search-dropdown";
+import { MemoryPopover } from "../memory";
+import { trackSearchAction } from "../../lib/analytics/helpers";
 
-type ActiveView = "home" | "meetings" | "tasks" | "settings";
+type ActiveView = "home" | "meetings" | "tasks" | "insights" | "settings";
 
 interface TopBarProps {
   activeView: ActiveView;
@@ -35,7 +37,7 @@ export function TopBar({
   canGoBack,
   onBack,
   onToggleSidebar,
-  isSidebarCollapsed,
+  isSidebarCollapsed: _isSidebarCollapsed,
   searchQuery,
   onSearchChange,
   onStartRecording,
@@ -44,11 +46,20 @@ export function TopBar({
 }: TopBarProps) {
   const [showInbox, setShowInbox] = useState(false);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const [unreadCount, _setUnreadCount] = useState(0);
   const inboxButtonRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const isSearchOpen = isSearchFocused && searchQuery.trim().length > 0;
+
+  // Track search opened
+  useEffect(() => {
+    if (isSearchFocused) {
+      trackSearchAction("OPENED_FROM_DASHBOARD", {
+        trigger: "search_input_focus",
+      });
+    }
+  }, [isSearchFocused]);
 
   return (
     <header className="h-11 bg-background border-b border-neutral-900 flex items-center shrink-0">
@@ -109,6 +120,8 @@ export function TopBar({
       {/* Right section - Actions */}
       <div className="flex items-center gap-1 pr-3 drag-region">
         <div className="no-drag flex items-center gap-1">
+          <MemoryPopover />
+
           {/* Inbox button */}
           <div className="relative">
             <button
@@ -118,13 +131,13 @@ export function TopBar({
               className={cn(
                 "p-1.5 rounded transition-colors relative",
                 showInbox
-                  ? "text-amber-400 bg-neutral-800"
+                  ? "text-accent bg-neutral-800"
                   : "text-neutral-500 hover:text-neutral-300 hover:bg-neutral-800"
               )}
             >
               <Bell size={16} weight="fill" />
               {unreadCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-amber-500 text-[10px] font-medium text-white rounded-full flex items-center justify-center">
+                <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-accent text-[10px] font-medium text-white rounded-full flex items-center justify-center">
                   {unreadCount > 9 ? "9+" : unreadCount}
                 </span>
               )}

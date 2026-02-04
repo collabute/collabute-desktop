@@ -1,8 +1,30 @@
-import type { TaskSuggestion } from '../../../shared/types';
+import type { MemoryTrace, TaskSuggestion } from "../../../shared/types";
+
+// Message part types following Vercel AI SDK conventions
+export interface TextPart {
+  type: 'text';
+  text: string;
+}
+
+export interface FilePart {
+  type: 'file';
+  mediaType: string;
+  url: string;
+  filename?: string;
+}
+
+export type MessagePart = TextPart | FilePart;
 
 // Artifact types for tool call results
-export type ArtifactType = 'calendar_events' | 'meetings' | 'meeting_summary' | 'task_suggestions';
-export type ArtifactStatus = 'loading' | 'complete' | 'error';
+export type ArtifactType =
+  | "calendar_events"
+  | "meetings"
+  | "meeting_summary"
+  | "task_suggestions"
+  | "connect_prompt";
+export type ArtifactStatus = "loading" | "complete" | "error";
+
+export type IntegrationType = "linear" | "google" | "slack" | "gmail";
 
 export interface CalendarEventArtifactData {
   id: string;
@@ -42,23 +64,38 @@ export interface TaskSuggestionArtifactData {
   meetingTitle: string | null;
 }
 
+export interface ConnectPromptArtifactData {
+  notConnected: true;
+  integrationType: IntegrationType;
+  integrationName: string;
+  message: string;
+}
+
 export interface Artifact {
   id: string;
   type: ArtifactType;
   status: ArtifactStatus;
   toolName: string;
-  data?: CalendarEventArtifactData[] | MeetingArtifactData[] | MeetingSummaryArtifactData | TaskSuggestionArtifactData | unknown;
+  data?:
+    | CalendarEventArtifactData[]
+    | MeetingArtifactData[]
+    | MeetingSummaryArtifactData
+    | TaskSuggestionArtifactData
+    | ConnectPromptArtifactData
+    | unknown;
   error?: string;
 }
 
 export interface ChatMessage {
   id: string;
-  role: 'user' | 'assistant';
-  content: string;
+  role: "user" | "assistant";
+  content: string; // Legacy text content (kept for backward compatibility)
+  parts?: MessagePart[]; // New format: array of text and file parts
   timestamp: number;
   isStreaming?: boolean;
   error?: string;
   artifacts?: Artifact[];
+  traces?: MemoryTrace[];
 }
 
 export interface ChatState {
@@ -68,8 +105,8 @@ export interface ChatState {
 }
 
 export const SUGGESTED_QUESTIONS = [
-  'Summarize the meeting',
-  'What were the action items?',
-  'What were the key decisions made?',
-  'Who participated in the discussion?',
+  "Summarize the meeting",
+  "What were the action items?",
+  "What were the key decisions made?",
+  "Who participated in the discussion?",
 ] as const;

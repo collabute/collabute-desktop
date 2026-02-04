@@ -3,12 +3,15 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
+import { trackEvent } from "../lib/analytics/tracker";
+import { INTEGRATION_EVENTS, SLACK_EVENTS } from "../lib/analytics/events";
 
 // Query keys
 export const slackKeys = {
   all: ["slack"] as const,
   status: () => [...slackKeys.all, "status"] as const,
   channels: () => [...slackKeys.all, "channels"] as const,
+  monitors: () => [...slackKeys.all, "monitors"] as const,
   suggestions: {
     all: () => [...slackKeys.all, "suggestions"] as const,
     list: (filters?: { status?: string; contextType?: string; contextId?: string }) =>
@@ -35,7 +38,17 @@ export function useConnectSlack() {
   return useMutation({
     mutationFn: () => window.collabute.slack.connect(),
     onSuccess: () => {
+      trackEvent(INTEGRATION_EVENTS.CONNECTED_SLACK, {});
+      trackEvent(INTEGRATION_EVENTS.COMPLETED_SETUP, {
+        integrationType: "slack",
+      });
       queryClient.invalidateQueries({ queryKey: slackKeys.status() });
+    },
+    onError: (error) => {
+      trackEvent(INTEGRATION_EVENTS.FAILED_AUTH, {
+        integrationType: "slack",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
     },
   });
 }
@@ -47,6 +60,7 @@ export function useDisconnectSlack() {
   return useMutation({
     mutationFn: () => window.collabute.slack.disconnect(),
     onSuccess: () => {
+      trackEvent(SLACK_EVENTS.DISCONNECTED, {});
       queryClient.invalidateQueries({ queryKey: slackKeys.status() });
       queryClient.invalidateQueries({ queryKey: slackKeys.channels() });
       queryClient.invalidateQueries({ queryKey: slackKeys.suggestions.all() });
@@ -63,6 +77,67 @@ export function useSlackChannels() {
     queryFn: () => window.collabute.slack.getChannels(),
     enabled: status?.connected ?? false,
     staleTime: 5 * 60 * 1000, // 5 minutes
+  });
+}
+
+// ============================================
+// Slack Channel Monitor hooks
+// ============================================
+
+/** Get monitored channels */
+export function useSlackMonitors() {
+  const { data: status } = useSlackStatus();
+
+  return useQuery({
+    queryKey: slackKeys.monitors(),
+    queryFn: () => window.collabute.slack.monitors.list(),
+    enabled: status?.connected ?? false,
+  });
+}
+
+/** Add a channel monitor */
+export function useCreateSlackMonitor() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: {
+      channelId: string;
+      channelName?: string;
+      filterKeywords?: string[];
+    }) => window.collabute.slack.monitors.create(input),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: slackKeys.monitors() });
+    },
+  });
+}
+
+/** Update a channel monitor */
+export function useUpdateSlackMonitor() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      id,
+      input,
+    }: {
+      id: string;
+      input: { isActive?: boolean; filterKeywords?: string[]; monitorThreads?: boolean };
+    }) => window.collabute.slack.monitors.update(id, input),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: slackKeys.monitors() });
+    },
+  });
+}
+
+/** Delete a channel monitor */
+export function useDeleteSlackMonitor() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => window.collabute.slack.monitors.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: slackKeys.monitors() });
+    },
   });
 }
 

@@ -28,6 +28,7 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
   private pendingHeader: ChunkHeader | null = null
   private isRunning = false
   private stdoutBuffer = ''  // Buffer for incomplete lines
+  private isDestroyed = false
 
   private getBinaryPath(): string {
     const isDev = process.env.NODE_ENV === 'development'
@@ -38,6 +39,9 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
   }
 
   async start(config: CaptureConfig = DEFAULT_CAPTURE_CONFIG): Promise<void> {
+    if (this.isDestroyed) {
+      throw new Error('AudioBridge has been destroyed')
+    }
     if (this.isRunning) {
       throw new Error('Audio capture already running')
     }
@@ -59,7 +63,7 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
   }
 
   async stop(): Promise<void> {
-    if (!this.process || !this.isRunning) return
+    if (this.isDestroyed || !this.process || !this.isRunning) return
 
     this.sendCommand({ action: 'stop', config: null })
     
@@ -77,6 +81,9 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
   }
 
   async listDevices(): Promise<AudioDevice[]> {
+    if (this.isDestroyed) {
+      throw new Error('AudioBridge has been destroyed')
+    }
     return new Promise((resolve, reject) => {
       if (!this.process) {
         const binaryPath = this.getBinaryPath()
@@ -85,11 +92,27 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
       }
 
       const timeout = setTimeout(() => {
+        // Cleanup temporary process if timeout
+        if (this.process && !this.isRunning) {
+          this.process.stdout?.removeAllListeners()
+          this.process.stderr?.removeAllListeners()
+          this.process.removeAllListeners()
+          this.process.kill('SIGKILL')
+          this.process = null
+        }
         reject(new Error('Device list timeout'))
       }, 5000)
 
       this.once('devices', (devices) => {
         clearTimeout(timeout)
+        // Cleanup temporary process after getting devices
+        if (this.process && !this.isRunning) {
+          this.process.stdout?.removeAllListeners()
+          this.process.stderr?.removeAllListeners()
+          this.process.removeAllListeners()
+          this.process.kill('SIGKILL')
+          this.process = null
+        }
         resolve(devices)
       })
 
@@ -226,12 +249,17 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
 
   private forceKill(): void {
     if (this.process) {
+      // Clear event listeners before killing to prevent leaks
+      this.process.stdout?.removeAllListeners()
+      this.process.stderr?.removeAllListeners()
+      this.process.removeAllListeners()
       this.process.kill('SIGKILL')
     }
     this.cleanup()
   }
 
   private cleanup(): void {
+    if (this.isDestroyed) return
     this.process = null
     this.isRunning = false
     this.pendingHeader = null
@@ -239,6 +267,8 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
   }
 
   destroy(): void {
+    if (this.isDestroyed) return
+    this.isDestroyed = true
     this.forceKill()
     this.removeAllListeners()
   }

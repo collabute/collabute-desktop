@@ -1,10 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { meetingKeys } from "./query-keys";
 import type {
-  MeetingListResponse,
   MeetingListQuery,
-  MeetingDetail,
-  MeetingTranscriptResponse,
 } from "../../shared/types";
 
 /**
