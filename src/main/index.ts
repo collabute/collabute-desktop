@@ -35,6 +35,7 @@ class CollabuteApp {
   private authService: AuthService;
   private notificationService: NotificationService;
   private userNotificationClient: UserNotificationClient;
+  private isQuitting = false;
 
   constructor() {
     this.permissionsService = new PermissionsService();
@@ -365,12 +366,13 @@ class CollabuteApp {
     // Handle window close - cleanup resources before destruction
     this.mainWindow.on("close", (event) => {
       // On macOS, don't quit on window close - hide instead
-      if (process.platform === "darwin") {
+      // BUT: allow closing if app is quitting (e.g., Cmd+Q)
+      if (process.platform === "darwin" && !this.isQuitting) {
         event.preventDefault();
         this.mainWindow?.hide();
         return;
       }
-      // On other platforms, cleanup before closing
+      // On other platforms, or when quitting, cleanup before closing
       this.cleanupWindow();
     });
 
@@ -444,8 +446,19 @@ class CollabuteApp {
   }
 
   private onActivate(): void {
+    // If no windows exist, create a new one
     if (BrowserWindow.getAllWindows().length === 0) {
       this.createMainWindow();
+      return;
+    }
+    
+    // If main window exists but is hidden, show it
+    if (this.mainWindow && !this.mainWindow.isVisible()) {
+      this.mainWindow.show();
+      this.mainWindow.focus();
+    } else if (this.mainWindow) {
+      // Window exists and is visible, just focus it
+      this.mainWindow.focus();
     }
   }
 
@@ -460,6 +473,9 @@ class CollabuteApp {
   }
 
   private onBeforeQuit(): void {
+    // Mark that we're quitting - this allows window close to proceed on macOS
+    this.isQuitting = true;
+    
     // Cleanup all services and resources
     this.recordingService.destroy();
     this.authService.destroy();
