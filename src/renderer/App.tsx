@@ -460,6 +460,7 @@ export function App() {
     }
   }, []);
 
+
   const handleStopRecording = useCallback(async () => {
     const recordingDuration = recording?.elapsedSeconds;
     trackRecordingAction("STOPPED_MANUAL", {
