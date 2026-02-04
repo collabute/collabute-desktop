@@ -6,11 +6,6 @@ import { captureEvent } from "../posthog";
 import { ERROR_EVENTS, PERFORMANCE_EVENTS } from "./events";
 import type {
   BaseEventProperties,
-  RecordingEventProperties,
-  MeetingEventProperties,
-  TicketEventProperties,
-  SearchEventProperties,
-  AIEventProperties,
   ErrorEventProperties,
   PerformanceEventProperties,
 } from "./types";

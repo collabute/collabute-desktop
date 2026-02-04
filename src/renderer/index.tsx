@@ -5,7 +5,7 @@ import { Toaster } from "sonner";
 import { App } from "./App";
 import { initPostHog } from "./lib/posthog";
 import { trackEvent, trackError } from "./lib/analytics/tracker";
-import { APP_EVENTS, ERROR_EVENTS } from "./lib/analytics/events";
+import { APP_EVENTS } from "./lib/analytics/events";
 import "./index.css";
 
 // Global error handler

@@ -3,7 +3,6 @@
  */
 
 import { trackError, trackPerformance } from "./analytics/tracker";
-import { ERROR_EVENTS, PERFORMANCE_EVENTS } from "./analytics/events";
 
 const getApiUrl = (): string => {
   return import.meta.env.VITE_API_URL ?? "http://localhost:8080";

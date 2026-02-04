@@ -45,11 +45,10 @@ interface DashboardData {
 }
 
 interface InsightsListResponse {
-  items: InsightItem[];
+  insights: InsightItem[];
   total: number;
-  page: number;
   limit: number;
-  totalPages: number;
+  offset: number;
 }
 
 /**
@@ -59,8 +58,13 @@ export function useInsightsDashboard() {
   return useQuery({
     queryKey: insightsKeys.dashboard(),
     queryFn: async () => {
-      return window.collabute.insights.dashboard() as Promise<DashboardData>;
+      const result = await window.collabute.insights.dashboard();
+      if (!result) {
+        throw new Error("Failed to load insights dashboard");
+      }
+      return result as DashboardData;
     },
+    retry: 1,
   });
 }
 

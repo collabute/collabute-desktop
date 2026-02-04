@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { recommendationsKeys } from "./query-keys";
+import { recommendationsKeys, insightsKeys } from "./query-keys";
 
 interface UserQuote {
   text: string;
@@ -23,11 +23,10 @@ interface Recommendation {
 }
 
 interface RecommendationsListResponse {
-  items: Recommendation[];
+  recommendations: Recommendation[];
   total: number;
-  page: number;
   limit: number;
-  totalPages: number;
+  offset: number;
 }
 
 interface ApproveRecommendationRequest {
@@ -46,8 +45,13 @@ export function useRecommendations(filters?: {
   return useQuery({
     queryKey: recommendationsKeys.list(filters),
     queryFn: async () => {
-      return window.collabute.recommendations.list(filters) as Promise<RecommendationsListResponse>;
+      const result = await window.collabute.recommendations.list(filters);
+      if (!result) {
+        throw new Error("Failed to load recommendations");
+      }
+      return result as RecommendationsListResponse;
     },
+    retry: 1,
   });
 }
 
@@ -59,10 +63,15 @@ export function useGenerateRecommendations() {
 
   return useMutation({
     mutationFn: async () => {
-      return window.collabute.recommendations.generate();
+      const result = await window.collabute.recommendations.generate();
+      if (!result || !Array.isArray(result)) {
+        throw new Error("Failed to generate recommendations");
+      }
+      return result;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: recommendationsKeys.all });
+      queryClient.invalidateQueries({ queryKey: insightsKeys.all });
     },
   });
 }
@@ -81,10 +90,11 @@ export function useApproveRecommendation() {
       id: string;
       options?: ApproveRecommendationRequest;
     }) => {
-      return window.collabute.recommendations.approve(id, options);
+      return await window.collabute.recommendations.approve(id, options);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: recommendationsKeys.all });
+      queryClient.invalidateQueries({ queryKey: insightsKeys.all });
     },
   });
 }
@@ -103,7 +113,7 @@ export function useRejectRecommendation() {
       id: string;
       reason?: string;
     }) => {
-      return window.collabute.recommendations.reject(id, reason);
+      return await window.collabute.recommendations.reject(id, reason);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: recommendationsKeys.all });

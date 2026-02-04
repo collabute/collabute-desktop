@@ -1,4 +1,3 @@
-import { BrowserWindow } from "electron";
 import type {
   RecordingState,
   TranscriptSegment,
@@ -10,6 +9,10 @@ import type { AudioChunkWithData, CaptureConfig } from "./audio/types";
 import { DEFAULT_CAPTURE_CONFIG } from "./audio/types";
 import { AudioStreamClient } from "./websocket/audio-stream-client";
 import { MeetingApiClient, MeetingApiError } from "./api/meeting-api-client";
+import { timerRegistry } from "../utils/timer-registry";
+import { ipcBroadcaster } from "../utils/ipc-broadcaster";
+import { Worker } from "worker_threads";
+import path from "node:path";
 
 export type ChunkHandler = (chunk: AudioChunkWithData) => void;
 
@@ -38,6 +41,8 @@ export class RecordingService {
   private apiClient: MeetingApiClient | null = null;
   private currentMeeting: Meeting | null = null;
   private chunkHandlers: Set<ChunkHandler> = new Set();
+  private audioWorker: Worker | null = null;
+  private useWorkerThreads: boolean = true; // Feature flag for worker threads
 
   getState(): RecordingState {
     return { ...this.state };
@@ -65,6 +70,16 @@ export class RecordingService {
   ): Promise<{ success: boolean; meetingId?: string; error?: string }> {
     if (this.state.status === "recording") {
       return { success: false, error: "Already recording" };
+    }
+
+    // Initialize audio processing worker if enabled
+    if (this.useWorkerThreads) {
+      try {
+        await this.initializeAudioWorker();
+      } catch (error) {
+        console.warn("[RecordingService] Failed to initialize audio worker, falling back to sync processing:", error);
+        this.useWorkerThreads = false;
+      }
     }
 
     const {
@@ -312,9 +327,18 @@ export class RecordingService {
   }
 
   private handleAudioChunk(chunkWithData: AudioChunkWithData): void {
-    const rmsLevel = this.calculateRmsLevel(chunkWithData.data);
-    this.updateState({ audioLevel: rmsLevel });
-    this.broadcastAudioLevel(rmsLevel);
+    // Process audio level calculation asynchronously if worker is available
+    let rmsLevel: number | undefined;
+    if (this.audioWorker && this.useWorkerThreads) {
+      this.calculateRmsLevelAsync(chunkWithData.data);
+      // For logging, calculate synchronously when using worker
+      rmsLevel = this.calculateRmsLevel(chunkWithData.data);
+    } else {
+      // Fallback to synchronous processing
+      rmsLevel = this.calculateRmsLevel(chunkWithData.data);
+      this.updateState({ audioLevel: rmsLevel });
+      this.broadcastAudioLevel(rmsLevel);
+    }
 
     const sequenceNum = this.streamClient?.getSequenceNumber() ?? 0;
 
@@ -349,12 +373,153 @@ export class RecordingService {
   }
 
   private broadcastAudioLevel(level: number): void {
-    const windows = BrowserWindow.getAllWindows();
-    windows.forEach((win) => {
-      win.webContents.send(IPC_CHANNELS.AUDIO_LEVEL, level);
-    });
+    // Debounce audio level broadcasts (100ms) - frequent updates
+    ipcBroadcaster.broadcastDebounced(
+      IPC_CHANNELS.AUDIO_LEVEL,
+      100,
+      level,
+    );
   }
 
+  /**
+   * Initialize audio processing worker thread
+   * Falls back to synchronous processing if worker is unavailable
+   */
+  private async initializeAudioWorker(): Promise<void> {
+    if (this.audioWorker) return;
+
+    // Disable worker threads for now - path resolution needs fixing
+    // TODO: Fix worker path resolution for Electron build
+    this.useWorkerThreads = false;
+    return;
+
+    /* Worker threads disabled - uncomment when path resolution is fixed
+    // Worker threads may not be available in all Electron environments
+    // Use synchronous processing as fallback
+    let worker: Worker | null = null;
+    try {
+      // Worker path - handle both dev and production
+      // Use app.getAppPath() for reliable path resolution in Electron
+      const isDev = process.env.NODE_ENV === "development";
+      const app = require("electron").app;
+      const appPath = app.getAppPath();
+      let workerPath: string;
+      
+      if (isDev) {
+        // In dev, use source file from project root
+        workerPath = path.join(appPath, "src", "main", "workers", "audio-processor.ts");
+      } else {
+        // In production, worker should be compiled and in resources
+        workerPath = path.join(
+          process.resourcesPath || appPath,
+          "workers",
+          "audio-processor.js"
+        );
+      }
+
+      // Try to create worker, but don't fail if it doesn't work
+      worker = new Worker(workerPath, {
+        // Transfer buffer ownership for zero-copy (if supported)
+        transferList: [],
+      });
+      
+      // Attach error handlers immediately before any operations
+      worker.on("error", (error: Error) => {
+        console.error("[RecordingService] Audio worker thread error:", error);
+        this.useWorkerThreads = false;
+        this.cleanupAudioWorker();
+      });
+
+      worker.on("message", (result: { type: string; rmsLevel?: number; error?: string }) => {
+        if (result.type === "result" && result.rmsLevel !== undefined) {
+          this.updateState({ audioLevel: result.rmsLevel });
+          this.broadcastAudioLevel(result.rmsLevel);
+        } else if (result.type === "error") {
+          console.error("[RecordingService] Audio worker error:", result.error);
+          // Fallback to sync processing on error
+          this.useWorkerThreads = false;
+          this.cleanupAudioWorker();
+        }
+      });
+      
+      // Only assign to instance variable after successful setup
+      this.audioWorker = worker;
+      console.log("[RecordingService] Audio worker initialized successfully");
+    } catch (error) {
+      // Worker threads may not be available - use sync processing as fallback
+      console.warn(
+        "[RecordingService] Worker threads not available, using synchronous processing:",
+        error instanceof Error ? error.message : String(error),
+      );
+      this.useWorkerThreads = false;
+      // Clean up worker if it was partially created
+      if (worker) {
+        try {
+          worker.terminate().catch(() => {
+            // Ignore termination errors
+          });
+        } catch {
+          // Ignore cleanup errors
+        }
+      }
+      this.audioWorker = null;
+    }
+    */
+  }
+
+  /**
+   * Calculate RMS level asynchronously using worker thread
+   */
+  private calculateRmsLevelAsync(buffer: Buffer): void {
+    if (!this.audioWorker) {
+      // Fallback to sync if worker not available
+      const rmsLevel = this.calculateRmsLevel(buffer);
+      this.updateState({ audioLevel: rmsLevel });
+      this.broadcastAudioLevel(rmsLevel);
+      return;
+    }
+
+    // Transfer buffer to worker (zero-copy if possible)
+    try {
+      const arrayBuffer = buffer.buffer;
+      // Ensure we have an ArrayBuffer (not SharedArrayBuffer) for transfer
+      let transferableBuffer: ArrayBuffer;
+      if (arrayBuffer instanceof ArrayBuffer) {
+        transferableBuffer = arrayBuffer;
+      } else if (arrayBuffer instanceof SharedArrayBuffer) {
+        // SharedArrayBuffer cannot be transferred, create a new ArrayBuffer copy
+        transferableBuffer = new ArrayBuffer(arrayBuffer.byteLength);
+        new Uint8Array(transferableBuffer).set(new Uint8Array(arrayBuffer));
+      } else {
+        // Fallback: create new ArrayBuffer from buffer
+        const bufferCopy = buffer.slice();
+        transferableBuffer = bufferCopy.buffer.slice(
+          bufferCopy.byteOffset,
+          bufferCopy.byteOffset + bufferCopy.byteLength,
+        );
+      }
+      
+      this.audioWorker.postMessage(
+        {
+          type: "process",
+          buffer: transferableBuffer,
+          byteOffset: buffer.byteOffset,
+          length: buffer.length,
+        },
+        [transferableBuffer], // Transfer ownership for zero-copy
+      );
+    } catch (error) {
+      // If transfer fails, fallback to sync processing
+      console.warn("[RecordingService] Failed to transfer buffer to worker, using sync:", error);
+      const rmsLevel = this.calculateRmsLevel(buffer);
+      this.updateState({ audioLevel: rmsLevel });
+      this.broadcastAudioLevel(rmsLevel);
+    }
+  }
+
+  /**
+   * Calculate RMS level synchronously (fallback)
+   */
   private calculateRmsLevel(buffer: Buffer): number {
     const floatArray = new Float32Array(
       buffer.buffer,
@@ -369,6 +534,16 @@ export class RecordingService {
     return Math.min(1, rms * 3);
   }
 
+  /**
+   * Cleanup audio worker thread
+   */
+  private cleanupAudioWorker(): void {
+    if (this.audioWorker) {
+      this.audioWorker.terminate().catch(console.error);
+      this.audioWorker = null;
+    }
+  }
+
   private handleAudioError(): void {
     if (this.state.status === "recording" || this.state.status === "starting") {
       this.stop();
@@ -376,7 +551,7 @@ export class RecordingService {
   }
 
   private startTimer(): void {
-    this.timerInterval = setInterval(() => {
+    this.timerInterval = timerRegistry.setInterval(() => {
       this.updateState({
         elapsedSeconds: this.state.elapsedSeconds + 1,
       });
@@ -385,7 +560,7 @@ export class RecordingService {
 
   private stopTimer(): void {
     if (this.timerInterval) {
-      clearInterval(this.timerInterval);
+      timerRegistry.clearInterval(this.timerInterval);
       this.timerInterval = null;
     }
   }
@@ -396,14 +571,15 @@ export class RecordingService {
   }
 
   private broadcastState(): void {
-    const windows = BrowserWindow.getAllWindows();
-    windows.forEach((win) => {
-      win.webContents.send(IPC_CHANNELS.RECORDING_STATE_CHANGED, this.state);
-    });
+    // Broadcast state changes immediately (critical updates)
+    ipcBroadcaster.broadcast(
+      IPC_CHANNELS.RECORDING_STATE_CHANGED,
+      this.state,
+    );
   }
 
   private broadcastAudioChunk(chunkWithData: AudioChunkWithData): void {
-    const windows = BrowserWindow.getAllWindows();
+    // Batch audio chunk metadata broadcasts (non-critical UI updates)
     const metadata = {
       source: chunkWithData.chunk.source,
       timestamp: chunkWithData.chunk.timestamp,
@@ -411,9 +587,7 @@ export class RecordingService {
       sampleRate: chunkWithData.chunk.sampleRate,
       samples: chunkWithData.chunk.samples,
     };
-    windows.forEach((win) => {
-      win.webContents.send(IPC_CHANNELS.AUDIO_CHUNK, metadata);
-    });
+    ipcBroadcaster.broadcastBatched(IPC_CHANNELS.AUDIO_CHUNK, metadata);
   }
 
   private broadcastTranscription(segment: TranscriptSegment): void {
@@ -423,15 +597,8 @@ export class RecordingService {
       speaker: segment.speaker,
       isFinal: segment.isFinal,
     });
-    const windows = BrowserWindow.getAllWindows();
-    console.log(
-      "[RecordingService] Broadcasting to",
-      windows.length,
-      "windows",
-    );
-    windows.forEach((win) => {
-      win.webContents.send(IPC_CHANNELS.TRANSCRIPTION_UPDATE, segment);
-    });
+    // Broadcast transcript updates immediately (critical real-time updates)
+    ipcBroadcaster.broadcast(IPC_CHANNELS.TRANSCRIPTION_UPDATE, segment);
   }
 
   private getErrorMessage(error: unknown): string {
@@ -459,6 +626,7 @@ export class RecordingService {
       this.streamClient.destroy();
       this.streamClient = null;
     }
+    this.cleanupAudioWorker();
     this.apiClient = null;
     this.currentMeeting = null;
   }
@@ -467,5 +635,7 @@ export class RecordingService {
     this.stopTimer();
     this.cleanup();
     this.chunkHandlers.clear();
+    // Cleanup IPC broadcaster on service destroy
+    ipcBroadcaster.cleanup();
   }
 }

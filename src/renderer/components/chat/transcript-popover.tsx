@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, memo } from "react";
 import { cn } from "../../lib/utils";
 import type { TranscriptSegment } from "../../../shared/types";
 
@@ -58,7 +58,7 @@ function formatTimestamp(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
-export function TranscriptPopover({
+export const TranscriptPopover = memo(function TranscriptPopover({
   isOpen,
   onClose,
   anchorRef,
@@ -216,7 +216,14 @@ export function TranscriptPopover({
       </div>
     </div>
   );
-}
+}, (prevProps, nextProps) => {
+  // Only re-render if isOpen changes
+  return (
+    prevProps.isOpen === nextProps.isOpen &&
+    prevProps.onClose === nextProps.onClose &&
+    prevProps.anchorRef === nextProps.anchorRef
+  )
+})
 
 interface TranscriptEntryProps {
   segment: DisplaySegment;

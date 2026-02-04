@@ -18,7 +18,6 @@ import { useCommandPalette, type Command, type CommandContext } from "../../../h
 import { useCommandExecutor } from "../../../hooks/use-command-executor";
 import { CommandPalette } from "./command-palette";
 import { trackRecordingAction } from "../../../lib/analytics/helpers";
-import { RECORDING_EVENTS } from "../../../lib/analytics/events";
 
 type ChatStatus = "idle" | "submitted" | "streaming" | "error";
 
@@ -320,7 +319,7 @@ export function EnhancedChatInput({
     setAttachments((prev) => [...prev, ...validFiles].slice(0, 5)); // Max 5 files
   }, [showAttachments, validateFiles]);
 
-  const { getRootProps, getInputProps: getDropzoneInputProps, isDragActive } = useDropzone({
+  const { getRootProps, getInputProps: _getDropzoneInputProps, isDragActive } = useDropzone({
     onDrop,
     noClick: true, // Don't trigger file dialog on click
     accept: {

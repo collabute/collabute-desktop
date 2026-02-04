@@ -16,8 +16,17 @@ export function InsightsContainerView() {
   const queryClient = useQueryClient();
 
   // Data hooks
-  const { data: dashboardData, isLoading: isDashboardLoading, refetch: refetchDashboard } = useInsightsDashboard();
-  const { data: recommendationsData, isLoading: isRecommendationsLoading } = useRecommendations();
+  const { 
+    data: dashboardData, 
+    isLoading: isDashboardLoading, 
+    error: dashboardError,
+    refetch: refetchDashboard 
+  } = useInsightsDashboard();
+  const { 
+    data: recommendationsData, 
+    isLoading: isRecommendationsLoading,
+    error: recommendationsError 
+  } = useRecommendations();
   const approveMutation = useApproveRecommendation();
   const rejectMutation = useRejectRecommendation();
   const generateMutation = useGenerateRecommendations();
@@ -81,13 +90,15 @@ export function InsightsContainerView() {
           <InsightsDashboard
             data={dashboardData ?? null}
             isLoading={isDashboardLoading}
+            error={dashboardError ?? undefined}
             onRefresh={() => refetchDashboard()}
           />
         )}
         {activeTab === "recommendations" && (
           <BuildRecommendationsView
-            recommendations={recommendationsData?.items ?? []}
+            recommendations={recommendationsData?.recommendations ?? []}
             isLoading={isRecommendationsLoading}
+            error={recommendationsError ?? undefined}
             onApprove={handleApprove}
             onReject={handleReject}
             onGenerateNew={handleGenerateNew}

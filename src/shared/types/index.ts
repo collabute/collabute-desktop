@@ -497,6 +497,9 @@ export const IPC_CHANNELS = {
   SLACK_SUGGESTIONS_PENDING_COUNT: "slack:suggestions:pending-count",
   SLACK_SUGGESTION_READY: "slack:suggestion:ready",
 
+  // Slack Participant Matching
+  SLACK_MATCH_PARTICIPANTS: "slack:match-participants",
+
   // Shell
   SHELL_OPEN_EXTERNAL: "shell:open-external",
 
@@ -1044,6 +1047,16 @@ export interface MeetingShareReadyPayload {
   actionItems: string[];
   qualityScore: 'productive' | 'moderate' | 'needs-attention' | null;
   qualitySignals: QualitySignal[];
+}
+
+// Slack recipient match (from participant matching)
+export interface SlackRecipientMatch {
+  participantEmail: string;
+  participantName: string;
+  slackUserId: string | null;
+  slackUserName: string | null;
+  slackAvatarUrl: string | null;
+  matchConfidence: 'high' | 'medium' | 'low' | 'none';
 }
 
 // WebSocket notification payload (from meeting-service)

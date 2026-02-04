@@ -1,5 +1,19 @@
-import { useEffect, useState, useCallback, useRef } from "react";
-import { Sparkle, ChatCircle, Calendar, CheckSquare } from "@phosphor-icons/react";
+import {
+  useEffect,
+  useState,
+  useCallback,
+  useRef,
+  startTransition,
+  useDeferredValue,
+  lazy,
+  Suspense,
+} from "react";
+import {
+  Sparkle,
+  ChatCircle,
+  Calendar,
+  CheckSquare,
+} from "@phosphor-icons/react";
 import type {
   PermissionState,
   RecordingState,
@@ -8,7 +22,6 @@ import type {
   MeetingShareReadyPayload,
 } from "../shared/types";
 import type { RecentMeetingData } from "./components/chat/recent-meeting-card";
-import { SettingsView } from "./components/settings";
 import {
   Sidebar,
   SidebarMinimal,
@@ -16,25 +29,59 @@ import {
   HomeViewMinimal,
   TopBar,
 } from "./components/layout";
-import {
-  MeetingsView,
-  MeetingsViewMinimal,
-  MeetingDetailView,
-  MeetingDetailMinimal,
-} from "./components/meetings";
-import { TasksView } from "./components/tasks";
 import { CreateFolderModal } from "./components/folders";
 import { FolderDetailView } from "./components/folder-items/folder-detail-view";
 import { OnboardingView } from "./components/onboarding";
 import { PersonalOnboardingView } from "./components/onboarding/personal-onboarding-view";
-import { InviteModal } from "./components/settings/invite-modal";
-import { MeetingShareModal } from "./components/meetings/meeting-share-modal";
-import { InsightsContainerView } from "./components/insights/insights-container-view";
 import { useChat, useMeetingInvalidation, usePostHogPageview } from "./hooks";
 import { identifyUser, resetUser } from "./lib/posthog";
 import { trackEvent } from "./lib/analytics/tracker";
 import { trackRecordingAction } from "./lib/analytics/helpers";
-import { SESSION_EVENTS, AUTH_EVENTS, RECORDING_EVENTS, TRANSCRIPT_EVENTS, DASHBOARD_EVENTS, MEETING_LIBRARY_EVENTS } from "./lib/analytics/events";
+import {
+  SESSION_EVENTS,
+  AUTH_EVENTS,
+  TRANSCRIPT_EVENTS,
+  DASHBOARD_EVENTS,
+  MEETING_LIBRARY_EVENTS,
+} from "./lib/analytics/events";
+import { performanceMetrics } from "./lib/performance/metrics";
+
+// Lazy load heavy views for code splitting
+const SettingsView = lazy(() =>
+  import("./components/settings").then((module) => ({
+    default: module.SettingsView,
+  })),
+);
+const MeetingsView = lazy(() =>
+  import("./components/meetings").then((module) => ({
+    default: module.MeetingsView,
+  })),
+);
+const MeetingsViewMinimal = lazy(() =>
+  import("./components/meetings").then((module) => ({
+    default: module.MeetingsViewMinimal,
+  })),
+);
+const MeetingDetail = lazy(() =>
+  import("./components/meetings").then((module) => ({
+    default: module.MeetingDetail,
+  })),
+);
+const TasksView = lazy(() =>
+  import("./components/tasks").then((module) => ({
+    default: module.TasksView,
+  })),
+);
+const InviteModal = lazy(() =>
+  import("./components/settings/invite-modal").then((module) => ({
+    default: module.InviteModal,
+  })),
+);
+const InsightsContainerView = lazy(() =>
+  import("./components/insights/insights-container-view").then((module) => ({
+    default: module.InsightsContainerView,
+  })),
+);
 
 // Feature flag for new minimal UI
 const USE_MINIMAL_UI = true;
@@ -42,6 +89,13 @@ const USE_MINIMAL_UI = true;
 type ActiveView = "home" | "meetings" | "tasks" | "insights" | "settings";
 
 export function App() {
+  // Track app-level performance
+  useEffect(() => {
+    performanceMetrics.markRenderStart("App");
+    return () => {
+      performanceMetrics.markRenderEnd("App");
+    };
+  }, []);
   const [_permissions, setPermissions] = useState<PermissionState | null>(null);
   const [recording, setRecording] = useState<RecordingState | null>(null);
   const [loading, setLoading] = useState(true);
@@ -62,9 +116,13 @@ export function App() {
   const [chatMeetingId, setChatMeetingId] = useState<string | null>(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [globalSearchQuery, setGlobalSearchQuery] = useState("");
-  const [sharePayload, setSharePayload] =
+  const deferredSearchQuery = useDeferredValue(globalSearchQuery); // Defer search query for non-critical updates
+  // Share payload from real-time event - kept for potential future use (auto-navigation)
+  const [_sharePayload, setSharePayload] =
     useState<MeetingShareReadyPayload | null>(null);
-  const [settingsTab, setSettingsTab] = useState<"profile" | "integrations" | "team">("profile");
+  const [settingsTab, setSettingsTab] = useState<
+    "profile" | "integrations" | "team"
+  >("profile");
   const prevRecordingStatus = useRef<string | null>(null);
 
   // Use chatMeetingId if set (for "Ask AI" on recent meeting), otherwise use active recording
@@ -135,7 +193,7 @@ export function App() {
         // Always validate session on startup - this ensures we check with WorkOS and database
         // even if tokens exist in storage, they might be expired or invalid
         const hasValidSession = await window.collabute.auth.validateSession();
-        
+
         if (hasValidSession) {
           const freshUser = await window.collabute.auth.getUser();
           if (freshUser) {
@@ -194,7 +252,10 @@ export function App() {
               meetingId: state.meetingId ?? undefined,
               meetingName: state.meetingName ?? undefined,
             });
-          } else if (state.status === "idle" && previousStatus === "recording") {
+          } else if (
+            state.status === "idle" &&
+            previousStatus === "recording"
+          ) {
             // Recording stopped
             trackRecordingAction("STOPPED_MEETING_ENDED", {
               meetingId: lastRecordingMeetingId ?? undefined,
@@ -204,7 +265,10 @@ export function App() {
             trackRecordingAction("PAUSED", {
               meetingId: state.meetingId ?? undefined,
             });
-          } else if (state.status === "recording" && previousStatus === "paused") {
+          } else if (
+            state.status === "recording" &&
+            previousStatus === "paused"
+          ) {
             trackRecordingAction("RESUMED", {
               meetingId: state.meetingId ?? undefined,
             });
@@ -244,7 +308,10 @@ export function App() {
               hasTranscription: meetingDetail.hasTranscription,
             };
 
-            setLastCompletedMeeting(recentMeeting);
+            // Use startTransition for non-critical UI update
+            startTransition(() => {
+              setLastCompletedMeeting(recentMeeting);
+            });
             console.log("[App] Set last completed meeting:", recentMeeting);
           } catch (error) {
             console.error("[App] Failed to fetch meeting details:", error);
@@ -266,12 +333,14 @@ export function App() {
           meetingId: completedMeetingId,
         });
 
-        // Update recent meeting card if it matches
-        setLastCompletedMeeting((prev) => {
-          if (prev?.id === completedMeetingId) {
-            return { ...prev, status: "COMPLETED", hasTranscription: true };
-          }
-          return prev;
+        // Update recent meeting card if it matches (non-critical update)
+        startTransition(() => {
+          setLastCompletedMeeting((prev) => {
+            if (prev?.id === completedMeetingId) {
+              return { ...prev, status: "COMPLETED", hasTranscription: true };
+            }
+            return prev;
+          });
         });
       },
     );
@@ -280,7 +349,10 @@ export function App() {
     const unsubShareReady = window.collabute.meetingShare.onShareReady(
       (payload) => {
         console.log("[App] Meeting share ready:", payload.meetingId);
-        setSharePayload(payload);
+        // Non-critical UI update
+        startTransition(() => {
+          setSharePayload(payload);
+        });
       },
     );
 
@@ -508,15 +580,22 @@ export function App() {
     };
   }, [canGoBack, handleGlobalBack]);
 
-  if (loading) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-background">
-        <div className="flex flex-col items-center gap-4">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-muted border-t-primary" />
-          <p className="text-sm text-muted-foreground">Loading...</p>
-        </div>
+  // Loading fallback component for Suspense
+  const LoadingFallback = ({
+    message = "Loading...",
+  }: {
+    message?: string;
+  }) => (
+    <div className="flex h-full items-center justify-center bg-background">
+      <div className="flex flex-col items-center gap-4">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-muted border-t-primary" />
+        <p className="text-sm text-muted-foreground">{message}</p>
       </div>
-    );
+    </div>
+  );
+
+  if (loading) {
+    return <LoadingFallback message="Initializing..." />;
   }
 
   if (!isAuthenticated) {
@@ -556,9 +635,6 @@ export function App() {
   const SidebarComponent = USE_MINIMAL_UI ? SidebarMinimal : Sidebar;
   const HomeComponent = USE_MINIMAL_UI ? HomeViewMinimal : HomeView;
   const MeetingsComponent = USE_MINIMAL_UI ? MeetingsViewMinimal : MeetingsView;
-  const MeetingDetailComponent = USE_MINIMAL_UI
-    ? MeetingDetailMinimal
-    : MeetingDetailView;
 
   return (
     <div className="flex flex-col h-screen bg-background text-neutral-100">
@@ -570,7 +646,10 @@ export function App() {
         onToggleSidebar={handleToggleSidebar}
         isSidebarCollapsed={isSidebarCollapsed}
         searchQuery={globalSearchQuery}
-        onSearchChange={setGlobalSearchQuery}
+        onSearchChange={(query) => {
+          // Update search query immediately for input responsiveness
+          setGlobalSearchQuery(query);
+        }}
         onStartRecording={
           recording?.status !== "recording" ? handleStartRecording : undefined
         }
@@ -601,14 +680,22 @@ export function App() {
 
         <main className="flex-1 flex flex-col overflow-hidden relative">
           {activeView === "settings" ? (
-            <SettingsView 
-              user={user} 
-              onBack={() => setActiveView("home")} 
-              initialTab={settingsTab}
-            />
+            <Suspense
+              fallback={<LoadingFallback message="Loading settings..." />}
+            >
+              <SettingsView
+                user={user}
+                onBack={() => setActiveView("home")}
+                initialTab={settingsTab}
+              />
+            </Suspense>
           ) : selectedFolder ? (
             selectedMeetingId ? (
-              <MeetingDetailComponent meetingId={selectedMeetingId} />
+              <Suspense
+                fallback={<LoadingFallback message="Loading meeting..." />}
+              >
+                <MeetingDetail meetingId={selectedMeetingId} />
+              </Suspense>
             ) : (
               <FolderDetailView
                 folder={selectedFolder}
@@ -636,15 +723,35 @@ export function App() {
               )}
               {activeView === "meetings" &&
                 (selectedMeetingId ? (
-                  <MeetingDetailComponent meetingId={selectedMeetingId} />
+                  <Suspense
+                    fallback={<LoadingFallback message="Loading meeting..." />}
+                  >
+                    <MeetingDetail meetingId={selectedMeetingId} />
+                  </Suspense>
                 ) : (
-                  <MeetingsComponent
-                    onSelectMeeting={handleSelectMeeting}
-                    searchQuery={globalSearchQuery}
-                  />
+                  <Suspense
+                    fallback={<LoadingFallback message="Loading meetings..." />}
+                  >
+                    <MeetingsComponent
+                      onSelectMeeting={handleSelectMeeting}
+                      searchQuery={deferredSearchQuery}
+                    />
+                  </Suspense>
                 ))}
-              {activeView === "tasks" && <TasksView />}
-              {activeView === "insights" && <InsightsContainerView />}
+              {activeView === "tasks" && (
+                <Suspense
+                  fallback={<LoadingFallback message="Loading tasks..." />}
+                >
+                  <TasksView />
+                </Suspense>
+              )}
+              {activeView === "insights" && (
+                <Suspense
+                  fallback={<LoadingFallback message="Loading insights..." />}
+                >
+                  <InsightsContainerView />
+                </Suspense>
+              )}
             </>
           )}
         </main>
@@ -654,14 +761,14 @@ export function App() {
         isOpen={isCreateFolderOpen}
         onClose={() => setIsCreateFolderOpen(false)}
       />
-      <InviteModal
-        isOpen={isInviteModalOpen}
-        onClose={() => setIsInviteModalOpen(false)}
-      />
-      <MeetingShareModal
-        payload={sharePayload}
-        onClose={() => setSharePayload(null)}
-      />
+      {isInviteModalOpen && (
+        <Suspense fallback={null}>
+          <InviteModal
+            isOpen={isInviteModalOpen}
+            onClose={() => setIsInviteModalOpen(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
@@ -684,135 +791,141 @@ function LoginScreen({ authError }: { authError: string | null }) {
     <div className="flex h-screen flex-col bg-background">
       {/* Invisible draggable header bar */}
       <div className="h-8 w-full drag-region shrink-0" />
-      
+
       <div className="flex flex-1">
         {/* Left side - Content */}
         <div className="flex flex-1 flex-col items-center justify-center px-12 py-16">
-        <div className="w-full max-w-md space-y-8">
-          {/* Logo and heading */}
-          <div className="space-y-4">
-            <div className="flex items-center gap-3">
-              <img
-                src="/logo.png"
-                alt="Collabute"
-                className="h-12 w-12 rounded-lg object-contain"
-              />
-              <h1 className="text-3xl font-semibold text-foreground">
-                Collabute
-              </h1>
-            </div>
-            
-            <div className="space-y-2">
-              <h2 className="text-xl font-medium text-foreground">
-                Your AI assistant that lives in your daily tools
-              </h2>
-            </div>
-          </div>
+          <div className="w-full max-w-md space-y-8">
+            {/* Logo and heading */}
+            <div className="space-y-4">
+              <div className="flex items-center gap-3">
+                <img
+                  src="/logo.png"
+                  alt="Collabute"
+                  className="h-12 w-12 rounded-lg object-contain"
+                />
+                <h1 className="text-3xl font-semibold text-foreground">
+                  Collabute
+                </h1>
+              </div>
 
-          {/* Features grid */}
-          <div className="grid grid-cols-2 gap-4">
-            <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
-              <ChatCircle className="h-5 w-5 shrink-0 text-accent mt-0.5" />
-              <div className="space-y-0.5">
-                <p className="text-xs font-medium text-foreground">Smart Context</p>
-                <p className="text-xs text-muted-foreground">
-                  Understands your org
-                </p>
+              <div className="space-y-2">
+                <h2 className="text-xl font-medium text-foreground">
+                  Your AI assistant that lives in your daily tools
+                </h2>
               </div>
             </div>
-            <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
-              <Calendar className="h-5 w-5 shrink-0 text-accent mt-0.5" />
-              <div className="space-y-0.5">
-                <p className="text-xs font-medium text-foreground">Meetings</p>
-                <p className="text-xs text-muted-foreground">
-                  Records & transcribes
-                </p>
-              </div>
-            </div>
-            <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
-              <CheckSquare className="h-5 w-5 shrink-0 text-accent mt-0.5" />
-              <div className="space-y-0.5">
-                <p className="text-xs font-medium text-foreground">Tasks</p>
-                <p className="text-xs text-muted-foreground">
-                  Auto-extracted & synced
-                </p>
-              </div>
-            </div>
-            <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
-              <Sparkle className="h-5 w-5 shrink-0 text-accent mt-0.5" />
-              <div className="space-y-0.5">
-                <p className="text-xs font-medium text-foreground">AI Assistant</p>
-                <p className="text-xs text-muted-foreground">
-                  Learns from your work
-                </p>
-              </div>
-            </div>
-          </div>
 
-          {/* Error message */}
-          {authError && (
-            <div className="rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-              {authError}
+            {/* Features grid */}
+            <div className="grid grid-cols-2 gap-4">
+              <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
+                <ChatCircle className="h-5 w-5 shrink-0 text-accent mt-0.5" />
+                <div className="space-y-0.5">
+                  <p className="text-xs font-medium text-foreground">
+                    Smart Context
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Understands your org
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
+                <Calendar className="h-5 w-5 shrink-0 text-accent mt-0.5" />
+                <div className="space-y-0.5">
+                  <p className="text-xs font-medium text-foreground">
+                    Meetings
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Records & transcribes
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
+                <CheckSquare className="h-5 w-5 shrink-0 text-accent mt-0.5" />
+                <div className="space-y-0.5">
+                  <p className="text-xs font-medium text-foreground">Tasks</p>
+                  <p className="text-xs text-muted-foreground">
+                    Auto-extracted & synced
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
+                <Sparkle className="h-5 w-5 shrink-0 text-accent mt-0.5" />
+                <div className="space-y-0.5">
+                  <p className="text-xs font-medium text-foreground">
+                    AI Assistant
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Learns from your work
+                  </p>
+                </div>
+              </div>
             </div>
-          )}
 
-          {/* Login button */}
-          <button
-            onClick={handleLogin}
-            disabled={isLoggingIn}
-            className="w-full flex items-center justify-center gap-2 rounded-lg border border-transparent bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-all hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-          >
-            {isLoggingIn ? (
-              <>
-                <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />
-                <span>Opening browser...</span>
-              </>
-            ) : (
-              <span>Login with Collabute</span>
+            {/* Error message */}
+            {authError && (
+              <div className="rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                {authError}
+              </div>
             )}
-          </button>
 
-          <p className="text-center text-xs text-muted-foreground">
-            Your browser will open to complete authentication
-          </p>
-        </div>
-      </div>
+            {/* Login button */}
+            <button
+              onClick={handleLogin}
+              disabled={isLoggingIn}
+              className="w-full flex items-center justify-center gap-2 rounded-lg border border-transparent bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-all hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              {isLoggingIn ? (
+                <>
+                  <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />
+                  <span>Opening browser...</span>
+                </>
+              ) : (
+                <span>Login with Collabute</span>
+              )}
+            </button>
 
-      {/* Right side - Visual element */}
-      <div className="hidden w-[45%] items-center justify-center bg-gradient-to-br from-muted/30 via-background to-background lg:flex">
-        <div className="relative">
-          {/* Animated gradient orb */}
-          <div className="absolute inset-0 flex items-center justify-center">
-            <div className="h-64 w-64 rounded-full bg-gradient-to-br from-accent/20 via-primary/10 to-transparent blur-3xl animate-pulse" />
-          </div>
-          
-          {/* Icon grid */}
-          <div className="relative grid grid-cols-3 gap-8 p-12">
-            <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
-              <ChatCircle className="h-8 w-8 text-muted-foreground" />
-            </div>
-            <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
-              <img
-                src="/logo.png"
-                alt="Collabute"
-                className="h-10 w-10 rounded-lg object-contain"
-              />
-            </div>
-            <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
-              <Calendar className="h-8 w-8 text-muted-foreground" />
-            </div>
-            <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
-              <CheckSquare className="h-8 w-8 text-muted-foreground" />
-            </div>
-            <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
-              <Sparkle className="h-8 w-8 text-accent" weight="fill" />
-            </div>
-            <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
-              <ChatCircle className="h-8 w-8 text-muted-foreground" />
-            </div>
+            <p className="text-center text-xs text-muted-foreground">
+              Your browser will open to complete authentication
+            </p>
           </div>
         </div>
-      </div>
+
+        {/* Right side - Visual element */}
+        <div className="hidden w-[45%] items-center justify-center bg-gradient-to-br from-muted/30 via-background to-background lg:flex">
+          <div className="relative">
+            {/* Animated gradient orb */}
+            <div className="absolute inset-0 flex items-center justify-center">
+              <div className="h-64 w-64 rounded-full bg-gradient-to-br from-accent/20 via-primary/10 to-transparent blur-3xl animate-pulse" />
+            </div>
+
+            {/* Icon grid */}
+            <div className="relative grid grid-cols-3 gap-8 p-12">
+              <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
+                <ChatCircle className="h-8 w-8 text-muted-foreground" />
+              </div>
+              <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
+                <img
+                  src="/logo.png"
+                  alt="Collabute"
+                  className="h-10 w-10 rounded-lg object-contain"
+                />
+              </div>
+              <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
+                <Calendar className="h-8 w-8 text-muted-foreground" />
+              </div>
+              <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
+                <CheckSquare className="h-8 w-8 text-muted-foreground" />
+              </div>
+              <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
+                <Sparkle className="h-8 w-8 text-accent" weight="fill" />
+              </div>
+              <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
+                <ChatCircle className="h-8 w-8 text-muted-foreground" />
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

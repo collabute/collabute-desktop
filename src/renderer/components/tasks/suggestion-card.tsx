@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   CheckCircle,
   XCircle,
@@ -20,7 +20,6 @@ import { ConfidenceBreakdown } from "./confidence-breakdown";
 import { DuplicateWarning } from "./duplicate-warning";
 import { MemoryTraceText } from "../memory";
 import { trackTicketAction } from "../../lib/analytics/helpers";
-import { useEffect } from "react";
 
 interface SuggestionCardProps {
   suggestion: TaskSuggestion;

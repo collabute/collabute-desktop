@@ -1,6 +1,7 @@
 import { Tray, Menu, nativeImage, app, BrowserWindow } from 'electron'
 import path from 'node:path'
 import type { TrayState, TrayStateInfo } from '../../shared/types'
+import { timerRegistry } from '../utils/timer-registry'
 
 const ICON_SIZE = 22
 
@@ -120,7 +121,7 @@ export class TrayManager {
   private startRecordingAnimation(): void {
     if (this.animationInterval) return
 
-    this.animationInterval = setInterval(() => {
+    this.animationInterval = timerRegistry.setInterval(() => {
       this.animationFrame = (this.animationFrame + 1) % 4
       this.updateRecordingIcon()
     }, 500)
@@ -128,7 +129,7 @@ export class TrayManager {
 
   private stopRecordingAnimation(): void {
     if (this.animationInterval) {
-      clearInterval(this.animationInterval)
+      timerRegistry.clearInterval(this.animationInterval)
       this.animationInterval = null
     }
     this.animationFrame = 0

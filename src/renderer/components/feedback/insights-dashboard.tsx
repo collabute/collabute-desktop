@@ -62,6 +62,7 @@ interface DashboardData {
 interface InsightsDashboardProps {
   data: DashboardData | null;
   isLoading: boolean;
+  error?: Error | null;
   onRefresh?: () => void;
 }
 
@@ -82,6 +83,7 @@ const TrendIcon = ({
 export function InsightsDashboard({
   data,
   isLoading,
+  error,
   onRefresh,
 }: InsightsDashboardProps) {
   const [activeTab, setActiveTab] = useState<ActiveTab>("overview");
@@ -90,6 +92,23 @@ export function InsightsDashboard({
     return (
       <div className="flex items-center justify-center h-64">
         <div className="text-zinc-500">Loading insights...</div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center h-64 gap-4">
+        <Warning className="w-12 h-12 text-red-400" />
+        <p className="text-zinc-300 font-medium">Failed to load insights</p>
+        <p className="text-sm text-zinc-500 text-center max-w-md">
+          {error.message || "An error occurred while loading insights"}
+        </p>
+        {onRefresh && (
+          <Button variant="outline" size="sm" onClick={onRefresh}>
+            Try Again
+          </Button>
+        )}
       </div>
     );
   }

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, memo } from "react";
 import {
   Microphone,
   Stop,
@@ -14,7 +14,6 @@ import {
   File as FileIcon,
   Image as ImageIcon,
 } from "@phosphor-icons/react";
-import { Streamdown } from "streamdown";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { cn } from "../../lib/utils";
 import { StreamingIndicator } from "../chat/streaming-indicator";
@@ -64,7 +63,7 @@ interface HomeViewMinimalProps {
   onOpenSettings?: () => void;
 }
 
-export function HomeViewMinimal({
+export const HomeViewMinimal = memo(function HomeViewMinimal({
   user,
   recording,
   messages,
@@ -378,7 +377,17 @@ export function HomeViewMinimal({
       />
     </div>
   );
-}
+}, (prevProps, nextProps) => {
+  // Custom comparison - only re-render if key props change
+  return (
+    prevProps.user?.id === nextProps.user?.id &&
+    prevProps.recording?.status === nextProps.recording?.status &&
+    prevProps.recording?.meetingId === nextProps.recording?.meetingId &&
+    prevProps.messages.length === nextProps.messages.length &&
+    prevProps.isLoading === nextProps.isLoading &&
+    prevProps.lastCompletedMeeting?.id === nextProps.lastCompletedMeeting?.id
+  )
+})
 
 // Upcoming Events Section - List view and Detail view
 function UpcomingEventsSection({
@@ -669,7 +678,8 @@ function ChatView({
 
   return (
     <div className="space-y-4">
-      {messages.map((message, index) => (
+      {/* Limit to last 100 messages for performance (virtual scrolling) */}
+      {messages.slice(-100).map((message, index) => (
         <motion.div
           key={message.id}
           initial={

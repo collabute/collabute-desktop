@@ -2,14 +2,13 @@ import { useState } from "react";
 import {
   Lightbulb,
   Rocket,
-  ArrowUp,
-  ArrowDown,
   CheckCircle,
   X,
   Spinner,
   Trophy,
   Target,
   Clock,
+  Warning,
 } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
@@ -40,6 +39,7 @@ interface Recommendation {
 interface BuildRecommendationsViewProps {
   recommendations: Recommendation[];
   isLoading: boolean;
+  error?: Error | null;
   onApprove?: (id: string, createTask?: boolean) => Promise<void>;
   onReject?: (id: string, reason?: string) => Promise<void>;
   onGenerateNew?: () => Promise<void>;
@@ -77,6 +77,7 @@ const EFFORT_LABELS: Record<string, string> = {
 export function BuildRecommendationsView({
   recommendations,
   isLoading,
+  error,
   onApprove,
   onReject,
   onGenerateNew,
@@ -84,6 +85,7 @@ export function BuildRecommendationsView({
   const [statusFilter, setStatusFilter] = useState<FilterStatus>("suggested");
   const [sortBy, setSortBy] = useState<"score" | "priority">("score");
   const [isGenerating, setIsGenerating] = useState(false);
+  const [generateError, setGenerateError] = useState<string | null>(null);
 
   const filteredRecs =
     statusFilter === "all"
@@ -99,8 +101,13 @@ export function BuildRecommendationsView({
   const handleGenerate = async () => {
     if (!onGenerateNew) return;
     setIsGenerating(true);
+    setGenerateError(null);
     try {
       await onGenerateNew();
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : "Failed to generate recommendations";
+      setGenerateError(errorMessage);
+      console.error("Generate recommendations error:", err);
     } finally {
       setIsGenerating(false);
     }
@@ -110,6 +117,18 @@ export function BuildRecommendationsView({
     return (
       <div className="flex items-center justify-center h-64">
         <div className="text-zinc-500">Loading recommendations...</div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center h-64 gap-4">
+        <Warning className="w-12 h-12 text-red-400" />
+        <p className="text-zinc-300 font-medium">Failed to load recommendations</p>
+        <p className="text-sm text-zinc-500 text-center max-w-md">
+          {error.message || "An error occurred while loading recommendations"}
+        </p>
       </div>
     );
   }
@@ -142,6 +161,14 @@ export function BuildRecommendationsView({
           </Button>
         )}
       </div>
+
+      {/* Generate Error */}
+      {generateError && (
+        <div className="flex items-center gap-2 p-3 rounded-md bg-red-900/20 border border-red-800">
+          <Warning className="w-4 h-4 text-red-400 flex-shrink-0" />
+          <span className="text-sm text-red-400">{generateError}</span>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="flex items-center justify-between gap-4">

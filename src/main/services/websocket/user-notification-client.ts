@@ -46,8 +46,12 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
   private isConnected = false;
   private reconnectAttempts = 0;
   private maxReconnectAttempts = 10;
+  private isDestroyed = false;
 
   async connect(config: UserNotificationConfig): Promise<void> {
+    if (this.isDestroyed) {
+      throw new Error("UserNotificationClient has been destroyed");
+    }
     if (this.socket?.connected) {
       return;
     }
@@ -111,6 +115,8 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
           const errorMsg = `Connection failed after ${this.maxReconnectAttempts} attempts: ${error.message}`;
           console.error("[UserNotificationClient]", errorMsg);
           this.emit("error", new Error(errorMsg));
+          // Cleanup on max reconnect attempts reached
+          this.cleanup();
           reject(error);
         }
       });
@@ -249,7 +255,7 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
   }
 
   async disconnect(): Promise<void> {
-    if (!this.socket) return;
+    if (this.isDestroyed || !this.socket) return;
 
     return new Promise((resolve) => {
       const timeout = setTimeout(() => {
@@ -273,6 +279,7 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
   }
 
   private cleanup(): void {
+    if (this.isDestroyed) return;
     this.socket?.removeAllListeners();
     this.socket = null;
     this.config = null;
@@ -280,10 +287,12 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
   }
 
   getIsConnected(): boolean {
-    return this.isConnected;
+    return this.isConnected && !this.isDestroyed;
   }
 
   destroy(): void {
+    if (this.isDestroyed) return;
+    this.isDestroyed = true;
     this.forceDisconnect();
     this.removeAllListeners();
   }

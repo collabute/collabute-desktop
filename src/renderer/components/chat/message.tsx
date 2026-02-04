@@ -6,6 +6,8 @@ import { cn } from "../../lib/utils"
 import type { ChatMessage as ChatMessageType, MessagePart } from "./types"
 import { isImageType, isPDFType, getFileTypeDisplayName } from "../../lib/file-utils"
 import { StreamingIndicator } from "./streaming-indicator"
+import { trackEvent } from "../../lib/analytics/tracker"
+import { AI_CHAT_EVENTS } from "../../lib/analytics/events"
 
 // Message container
 interface MessageProps extends Omit<HTMLMotionProps<"div">, "from"> {
@@ -325,8 +327,6 @@ export function ChatMessage({ message, onCopy, onRetry }: ChatMessageProps) {
               icon={<CopyIcon />}
               isCopy
               onClick={() => {
-                const { trackEvent } = require("../../lib/analytics/tracker");
-                const { AI_CHAT_EVENTS } = require("../../lib/analytics/events");
                 trackEvent(AI_CHAT_EVENTS.RESPONSE_COPIED, {
                   messageId: message.id,
                 });

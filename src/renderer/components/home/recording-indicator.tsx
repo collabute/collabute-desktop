@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, memo } from "react";
 import { X } from "lucide-react";
 import { cn } from "../../lib/utils";
 import type { RecordingState, TranscriptSegment } from "../../../shared/types";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { FLOAT_EVENTS } from "../../lib/analytics/events";
+import { useThrottledAudioLevel } from "../../hooks/use-throttled-audio-level";
 
 interface RecordingIndicatorProps {
   recording: RecordingState | null;
@@ -66,10 +67,10 @@ function formatElapsed(seconds: number): string {
   return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
 }
 
-export function RecordingIndicator({ recording, onStop }: RecordingIndicatorProps) {
+export const RecordingIndicator = memo(function RecordingIndicator({ recording, onStop }: RecordingIndicatorProps) {
   const [isOverlayOpen, setIsOverlayOpen] = useState(false);
   const [segments, setSegments] = useState<DisplaySegment[]>([]);
-  const [audioLevel, setAudioLevel] = useState(0);
+  const [rawAudioLevel, setRawAudioLevel] = useState(0);
   const contentRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
 
@@ -93,11 +94,14 @@ export function RecordingIndicator({ recording, onStop }: RecordingIndicatorProp
     if (!isRecording) return;
 
     const unsubscribe = window.collabute.recording.onAudioLevel((level) => {
-      setAudioLevel(level);
+      setRawAudioLevel(level);
     });
 
     return () => unsubscribe();
   }, [isRecording]);
+
+  // Throttle audio level updates to max 30fps
+  const audioLevel = useThrottledAudioLevel(rawAudioLevel, 30);
 
   // Subscribe to transcript updates
   useEffect(() => {
@@ -320,7 +324,15 @@ export function RecordingIndicator({ recording, onStop }: RecordingIndicatorProp
       )}
     </>
   );
-}
+}, (prevProps, nextProps) => {
+  // Custom comparison - only re-render if recording status or meetingId changes
+  // Audio level updates will be handled internally via state
+  return (
+    prevProps.recording?.status === nextProps.recording?.status &&
+    prevProps.recording?.meetingId === nextProps.recording?.meetingId &&
+    prevProps.onStop === nextProps.onStop
+  )
+})
 
 function AudioLevelBars({ level }: { level: number }) {
   const clampedLevel = Math.min(1, Math.max(0, level));

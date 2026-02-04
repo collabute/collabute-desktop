@@ -701,6 +701,28 @@ const collabuteAPI = {
         return () => ipcRenderer.removeListener(IPC_CHANNELS.SLACK_SUGGESTION_READY, handler);
       },
     },
+
+    // Participant matching
+    matchParticipants: (
+      meetingId: string,
+      participantEmails: string[],
+    ): Promise<{
+      success: boolean;
+      matches?: Array<{
+        participantEmail: string;
+        participantName: string;
+        slackUserId: string | null;
+        slackUserName: string | null;
+        slackAvatarUrl: string | null;
+        matchConfidence: "high" | "medium" | "low" | "none";
+      }>;
+      error?: string;
+    }> => ipcRenderer.invoke(IPC_CHANNELS.SLACK_MATCH_PARTICIPANTS, meetingId, participantEmails),
+  },
+
+  shell: {
+    openExternal: (url: string): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SHELL_OPEN_EXTERNAL, url),
   },
 
   onboarding: {
@@ -762,11 +784,6 @@ const collabuteAPI = {
       ipcRenderer.invoke('memory:get-meeting-connections', meetingId),
   },
 
-  shell: {
-    openExternal: (url: string): Promise<{ success: boolean }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.SHELL_OPEN_EXTERNAL, url),
-  },
-
   // Feedback
   feedback: {
     upload: (data: {
@@ -810,13 +827,13 @@ const collabuteAPI = {
     list: (filters?: { status?: string; priority?: string }) =>
       ipcRenderer.invoke(IPC_CHANNELS.RECOMMENDATIONS_LIST, filters),
 
-    generate: (): Promise<{ success: boolean; count?: number; error?: string }> =>
+    generate: () =>
       ipcRenderer.invoke(IPC_CHANNELS.RECOMMENDATIONS_GENERATE),
 
-    approve: (id: string, options?: { createTask?: boolean; taskTitle?: string; taskDescription?: string }): Promise<{ success: boolean; taskId?: string; error?: string }> =>
+    approve: (id: string, options?: { createTask?: boolean; taskTitle?: string; taskDescription?: string }) =>
       ipcRenderer.invoke(IPC_CHANNELS.RECOMMENDATIONS_APPROVE, id, options),
 
-    reject: (id: string, reason?: string): Promise<{ success: boolean; error?: string }> =>
+    reject: (id: string, reason?: string) =>
       ipcRenderer.invoke(IPC_CHANNELS.RECOMMENDATIONS_REJECT, id, reason),
   },
 };

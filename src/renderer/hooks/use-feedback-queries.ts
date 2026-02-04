@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { feedbackKeys } from "./query-keys";
+import { feedbackKeys, insightsKeys } from "./query-keys";
 
 interface FeedbackItem {
   id: string;
@@ -57,6 +57,7 @@ export function useUploadFeedback() {
       // Invalidate feedback list and insights dashboard
       queryClient.invalidateQueries({ queryKey: feedbackKeys.all });
       queryClient.invalidateQueries({ queryKey: ["insights"] });
+      queryClient.invalidateQueries({ queryKey: insightsKeys.all });
     },
   });
 }

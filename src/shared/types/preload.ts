@@ -375,12 +375,12 @@ export interface CollabuteAPI {
       status?: string;
       priority?: string;
     }) => Promise<unknown>;
-    generate: () => Promise<{ success: boolean }>;
+    generate: () => Promise<unknown>;
     approve: (
       id: string,
       options?: { createTask?: boolean; taskTitle?: string; taskDescription?: string },
-    ) => Promise<{ success: boolean }>;
-    reject: (id: string, reason?: string) => Promise<{ success: boolean }>;
+    ) => Promise<unknown>;
+    reject: (id: string, reason?: string) => Promise<unknown>;
   };
 
   shell: {
@@ -433,6 +433,21 @@ export interface CollabuteAPI {
         callback: (payload: SlackSuggestionReadyPayload) => void,
       ) => UnsubscribeFn;
     };
+    matchParticipants: (
+      meetingId: string,
+      participantEmails: string[],
+    ) => Promise<{
+      success: boolean;
+      matches?: Array<{
+        participantEmail: string;
+        participantName: string;
+        slackUserId: string | null;
+        slackUserName: string | null;
+        slackAvatarUrl: string | null;
+        matchConfidence: "high" | "medium" | "low" | "none";
+      }>;
+      error?: string;
+    }>;
   };
 }
 

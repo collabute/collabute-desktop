@@ -98,6 +98,9 @@ export {
   useEditSlackSuggestion,
 } from "./use-slack-queries";
 
+// Slack participant matching
+export { useSlackParticipantMatch } from "./use-slack-participant-match";
+
 // Feedback queries
 export {
   useUploadFeedback,

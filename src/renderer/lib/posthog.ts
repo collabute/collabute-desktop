@@ -3,6 +3,7 @@
  * Uses the full bundle (module.full.no-external.js) due to Electron's context isolation
  */
 
+// eslint-disable-next-line import/no-unresolved
 import posthog from "posthog-js/dist/module.full.no-external.js";
 
 let isInitialized = false;

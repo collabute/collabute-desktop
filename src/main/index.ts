@@ -10,6 +10,10 @@ import { NotificationService } from "./services/notification.service";
 import { UserNotificationClient } from "./services/websocket/user-notification-client";
 import { TrayManager } from "./tray/tray-manager";
 import { IPC_CHANNELS } from "../shared/types";
+import { ipcHandlerRegistry } from "./utils/ipc-handler-registry";
+import { timerRegistry } from "./utils/timer-registry";
+import { ipcBroadcaster } from "./utils/ipc-broadcaster";
+import { mainProcessMonitor } from "./utils/performance-monitor";
 
 app.commandLine.appendSwitch("disable-gpu-sandbox");
 app.commandLine.appendSwitch("ignore-gpu-blocklist");
@@ -307,6 +311,9 @@ class CollabuteApp {
       }
     }
 
+    // Start performance monitoring
+    mainProcessMonitor.startMonitoring(60000); // Monitor every minute
+
     this.trayManager = new TrayManager(() => this.toggleMainWindow());
     this.createMainWindow();
 
@@ -355,7 +362,23 @@ class CollabuteApp {
       this.mainWindow?.show();
     });
 
+    // Handle window close - cleanup resources before destruction
+    this.mainWindow.on("close", (event) => {
+      // On macOS, don't quit on window close - hide instead
+      if (process.platform === "darwin") {
+        event.preventDefault();
+        this.mainWindow?.hide();
+        return;
+      }
+      // On other platforms, cleanup before closing
+      this.cleanupWindow();
+    });
+
     this.mainWindow.on("closed", () => {
+      // Cleanup IPC handlers associated with this window
+      if (this.mainWindow) {
+        ipcHandlerRegistry.cleanupWindow(this.mainWindow.id);
+      }
       this.mainWindow = null;
     });
 
@@ -426,11 +449,30 @@ class CollabuteApp {
     }
   }
 
+  private cleanupWindow(): void {
+    // Cleanup resources before window closes
+    // Note: Don't destroy services here as they're shared
+    // Just cleanup window-specific resources
+    if (this.mainWindow) {
+      ipcHandlerRegistry.cleanupWindow(this.mainWindow.id);
+      ipcBroadcaster.cleanup();
+    }
+  }
+
   private onBeforeQuit(): void {
+    // Cleanup all services and resources
     this.recordingService.destroy();
     this.authService.destroy();
     this.userNotificationClient.destroy();
     this.trayManager?.destroy();
+    // Cleanup all IPC handlers
+    ipcHandlerRegistry.cleanupAll();
+    // Cleanup all timers
+    timerRegistry.clearAll();
+    // Cleanup IPC broadcaster
+    ipcBroadcaster.cleanup();
+    // Stop performance monitoring
+    mainProcessMonitor.stopMonitoring();
   }
 
   getMainWindow(): BrowserWindow | null {

@@ -84,7 +84,7 @@ export function TasksView() {
 
   const handleReject = async (id: string) => {
     setRejectingId(id);
-    const suggestion = suggestions.find((s) => s.id === id);
+    const _suggestion = suggestions.find((s) => s.id === id);
     try {
       await rejectMutation.mutateAsync(id);
       // Tracking already done in SuggestionCard onClick

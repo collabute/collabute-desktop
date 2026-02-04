@@ -1,4 +1,4 @@
-import { ipcMain, app, shell, BrowserWindow } from "electron";
+import { app, shell, BrowserWindow } from "electron";
 import { IPC_CHANNELS } from "../../shared/types";
 import type {
   PermissionType,
@@ -43,6 +43,7 @@ import type { NotificationService } from "../services/notification.service";
 import { QAClient } from "../services/api/qa-client";
 import { ChatClient } from "../services/api/chat-client";
 import { OAuthCallbackServer } from "../services/oauth-callback-server";
+import { ipcHandlerRegistry } from "../utils/ipc-handler-registry";
 
 export function registerIpcHandlers(
   permissionsService: PermissionsService,
@@ -52,11 +53,14 @@ export function registerIpcHandlers(
   notificationService: NotificationService,
 ): void {
   // Permission handlers
-  ipcMain.handle(IPC_CHANNELS.PERMISSIONS_CHECK, async () => {
-    return permissionsService.checkAll();
-  });
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.PERMISSIONS_CHECK,
+    async () => {
+      return permissionsService.checkAll();
+    },
+  );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.PERMISSIONS_REQUEST,
     async (_, type: PermissionType) => {
       return permissionsService.requestPermission(type);
@@ -64,47 +68,59 @@ export function registerIpcHandlers(
   );
 
   // Auth handlers
-  ipcMain.handle(IPC_CHANNELS.AUTH_GET_TOKEN, () => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.AUTH_GET_TOKEN, () => {
     return authService.getTokens();
   });
 
-  ipcMain.handle(IPC_CHANNELS.AUTH_GET_USER, () => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.AUTH_GET_USER, () => {
     return authService.getCurrentUser();
   });
 
-  ipcMain.handle(IPC_CHANNELS.AUTH_LOGIN_START, async () => {
-    await authService.login();
-    return { success: true };
-  });
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.AUTH_LOGIN_START,
+    async () => {
+      await authService.login();
+      return { success: true };
+    },
+  );
 
-  ipcMain.handle(IPC_CHANNELS.AUTH_VALIDATE_SESSION, async () => {
-    return authService.validateSession();
-  });
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.AUTH_VALIDATE_SESSION,
+    async () => {
+      return authService.validateSession();
+    },
+  );
 
-  ipcMain.handle(IPC_CHANNELS.AUTH_REFRESH_SESSION, async () => {
-    return authService.refreshSession();
-  });
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.AUTH_REFRESH_SESSION,
+    async () => {
+      return authService.refreshSession();
+    },
+  );
 
-  ipcMain.handle(IPC_CHANNELS.AUTH_LOGOUT, async () => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.AUTH_LOGOUT, async () => {
     await authService.logout();
     return { success: true };
   });
 
-  ipcMain.handle(IPC_CHANNELS.AUTH_IS_AUTHENTICATED, () => {
-    return authService.isAuthenticated();
-  });
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.AUTH_IS_AUTHENTICATED,
+    () => {
+      return authService.isAuthenticated();
+    },
+  );
 
   // App handlers
-  ipcMain.handle(IPC_CHANNELS.APP_VERSION, () => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.APP_VERSION, () => {
     return app.getVersion();
   });
 
-  ipcMain.handle(IPC_CHANNELS.APP_QUIT, () => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.APP_QUIT, () => {
     app.quit();
   });
 
   // Recording handlers
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.RECORDING_START,
     async (_, options?: RecordingStartOptions) => {
       const serverUrl =
@@ -125,28 +141,37 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(IPC_CHANNELS.RECORDING_STOP, async () => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.RECORDING_STOP, async () => {
     return recordingService.stop();
   });
 
-  ipcMain.handle(IPC_CHANNELS.RECORDING_PAUSE, async () => {
-    return recordingService.pause();
-  });
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.RECORDING_PAUSE,
+    async () => {
+      return recordingService.pause();
+    },
+  );
 
-  ipcMain.handle(IPC_CHANNELS.RECORDING_RESUME, async () => {
-    return recordingService.resume();
-  });
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.RECORDING_RESUME,
+    async () => {
+      return recordingService.resume();
+    },
+  );
 
-  ipcMain.handle(IPC_CHANNELS.MEETING_GET, async () => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.MEETING_GET, async () => {
     return recordingService.getCurrentMeeting();
   });
 
-  ipcMain.handle(IPC_CHANNELS.AUDIO_LIST_DEVICES, async () => {
-    return recordingService.listAudioDevices();
-  });
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.AUDIO_LIST_DEVICES,
+    async () => {
+      return recordingService.listAudioDevices();
+    },
+  );
 
   // Meeting list & detail handlers
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.MEETINGS_LIST,
     async (_, query?: MeetingListQuery): Promise<MeetingListResponse> => {
       const serverUrl =
@@ -185,7 +210,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.MEETINGS_GET_DETAIL,
     async (_, meetingId: string): Promise<MeetingDetail | null> => {
       const serverUrl =
@@ -219,7 +244,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.MEETINGS_GET_TRANSCRIPT,
     async (_, meetingId: string): Promise<MeetingTranscriptResponse | null> => {
       const serverUrl =
@@ -256,7 +281,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.MEETINGS_REGENERATE_SUMMARY,
     async (
       _,
@@ -298,7 +323,7 @@ export function registerIpcHandlers(
   );
 
   // Q&A handlers
-  ipcMain.handle(IPC_CHANNELS.QA_STATUS, async (_, meetingId: string) => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.QA_STATUS, async (_, meetingId: string) => {
     const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
     const tokens = authService.getTokens();
 
@@ -323,7 +348,7 @@ export function registerIpcHandlers(
     }
   });
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.QA_ASK,
     async (event, meetingId: string, request: QARequest) => {
       const serverUrl =
@@ -360,7 +385,7 @@ export function registerIpcHandlers(
   );
 
   // General Chat handler (context-aware AI chat)
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.CHAT_SEND,
     async (event, request: ChatRequest) => {
       const serverUrl =
@@ -396,7 +421,7 @@ export function registerIpcHandlers(
   );
 
   // Chat handler with file attachments (using data URLs)
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.CHAT_SEND_WITH_FILES,
     async (
       event,
@@ -439,7 +464,7 @@ export function registerIpcHandlers(
   );
 
   // Integration handlers (deprecated - use Pipes widget)
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.INTEGRATION_CONNECT,
     async (_, provider: IntegrationProvider) => {
       if (provider === "google-calendar") {
@@ -453,7 +478,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.INTEGRATION_DISCONNECT,
     async (_, provider: IntegrationProvider) => {
       if (provider === "google-calendar") {
@@ -467,7 +492,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.INTEGRATION_STATUS,
     async (_, provider: IntegrationProvider) => {
       if (provider === "google-calendar") {
@@ -490,7 +515,7 @@ export function registerIpcHandlers(
   );
 
   // Calendar event handlers
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.CALENDAR_EVENTS,
     async (_, hoursAhead?: number) => {
       const serverUrl =
@@ -524,7 +549,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.CALENDAR_DISMISS_EVENT,
     async (_, eventId: string) => {
       const serverUrl =
@@ -556,18 +581,18 @@ export function registerIpcHandlers(
   );
 
   // Notification handlers
-  ipcMain.handle(IPC_CHANNELS.NOTIFICATION_SETTINGS_GET, async () => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.NOTIFICATION_SETTINGS_GET, async () => {
     return await notificationService.getSettings();
   });
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.NOTIFICATION_SETTINGS_SET,
     async (_, settings: Partial<NotificationSettings>) => {
       return await notificationService.setSettings(settings);
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.NOTIFICATION_SHOW,
     async (_, title: string, body: string, options?: { silent?: boolean }) => {
       notificationService.showNotification(title, body, options);
@@ -576,7 +601,7 @@ export function registerIpcHandlers(
   );
 
   // Widget token handler
-  ipcMain.handle(IPC_CHANNELS.WIDGET_TOKEN, async () => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.WIDGET_TOKEN, async () => {
     const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
     const tokens = authService.getTokens();
 
@@ -639,7 +664,7 @@ export function registerIpcHandlers(
   });
 
   // Folders handlers
-  ipcMain.handle(IPC_CHANNELS.FOLDERS_LIST, async (): Promise<Folder[]> => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.FOLDERS_LIST, async (): Promise<Folder[]> => {
     const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
     const tokens = authService.getTokens();
 
@@ -667,7 +692,7 @@ export function registerIpcHandlers(
     }
   });
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.FOLDERS_CREATE,
     async (_, data: CreateFolderRequest): Promise<Folder | null> => {
       const serverUrl =
@@ -701,7 +726,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.FOLDERS_UPDATE,
     async (
       _,
@@ -739,7 +764,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.FOLDERS_DELETE,
     async (_, folderId: string): Promise<{ success: boolean }> => {
       const serverUrl =
@@ -766,7 +791,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.FOLDERS_ADD_ITEMS,
     async (
       _,
@@ -807,7 +832,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.FOLDERS_REMOVE_ITEM,
     async (
       _,
@@ -842,7 +867,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.FOLDERS_GET_ITEM_FOLDERS,
     async (
       _,
@@ -881,7 +906,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.FOLDERS_GET_ITEMS,
     async (_, folderId: string): Promise<GetFolderItemsResponse | null> => {
       const serverUrl =
@@ -916,7 +941,7 @@ export function registerIpcHandlers(
   );
 
   // Google Calendar OAuth handlers
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.GOOGLE_CALENDAR_CONNECT,
     async (): Promise<GoogleCalendarConnectResult> => {
       const serverUrl =
@@ -1023,7 +1048,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.GOOGLE_CALENDAR_STATUS,
     async (): Promise<GoogleCalendarStatus> => {
       const serverUrl =
@@ -1053,7 +1078,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.GOOGLE_CALENDAR_DISCONNECT,
     async (): Promise<{ success: boolean }> => {
       const serverUrl =
@@ -1087,7 +1112,7 @@ export function registerIpcHandlers(
   // Inbox handlers (user notifications)
   // ============================================
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.INBOX_LIST,
     async (
       _,
@@ -1130,7 +1155,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.INBOX_UNREAD_COUNT,
     async (): Promise<number> => {
       const serverUrl =
@@ -1161,7 +1186,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.INBOX_MARK_READ,
     async (_, notificationIds: string[]): Promise<{ updated: number }> => {
       const serverUrl =
@@ -1194,7 +1219,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.INBOX_MARK_ALL_READ,
     async (): Promise<{ updated: number }> => {
       const serverUrl =
@@ -1225,7 +1250,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.INBOX_DELETE,
     async (_, notificationId: string): Promise<{ success: boolean }> => {
       const serverUrl =
@@ -1259,7 +1284,7 @@ export function registerIpcHandlers(
   // Suggestions handlers (AI task suggestions)
   // ============================================
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SUGGESTIONS_LIST,
     async (
       _,
@@ -1305,7 +1330,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SUGGESTIONS_PENDING_COUNT,
     async (): Promise<number> => {
       const serverUrl =
@@ -1339,7 +1364,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SUGGESTIONS_APPROVE,
     async (
       _,
@@ -1390,7 +1415,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SUGGESTIONS_REJECT,
     async (_, suggestionId: string): Promise<{ success: boolean }> => {
       const serverUrl =
@@ -1420,7 +1445,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SUGGESTIONS_GET,
     async (_, suggestionId: string): Promise<TaskSuggestion | null> => {
       const serverUrl =
@@ -1453,7 +1478,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SUGGESTIONS_TRANSFORM,
     async (
       _,
@@ -1502,7 +1527,7 @@ export function registerIpcHandlers(
   // External Tasks handlers (Linear, Jira, etc.)
   // ============================================
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.EXTERNAL_TASKS_LIST,
     async (
       _,
@@ -1544,7 +1569,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.EXTERNAL_TASKS_GET,
     async (_, taskId: string): Promise<ExternalTask | null> => {
       const serverUrl =
@@ -1577,7 +1602,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.EXTERNAL_TASKS_SYNC,
     async (): Promise<{ success: boolean }> => {
       const serverUrl =
@@ -1617,7 +1642,7 @@ export function registerIpcHandlers(
   // Linear Integration handlers
   // ============================================
 
-  ipcMain.handle(IPC_CHANNELS.LINEAR_STATUS, async () => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LINEAR_STATUS, async () => {
     const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
     const tokens = authService.getTokens();
 
@@ -1657,7 +1682,7 @@ export function registerIpcHandlers(
     }
   });
 
-  ipcMain.handle(IPC_CHANNELS.LINEAR_CONNECT, async () => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LINEAR_CONNECT, async () => {
     const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
     const tokens = authService.getTokens();
 
@@ -1725,7 +1750,7 @@ export function registerIpcHandlers(
     }
   });
 
-  ipcMain.handle(IPC_CHANNELS.LINEAR_DISCONNECT, async () => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LINEAR_DISCONNECT, async () => {
     const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
     const tokens = authService.getTokens();
 
@@ -1748,7 +1773,7 @@ export function registerIpcHandlers(
     }
   });
 
-  ipcMain.handle(IPC_CHANNELS.LINEAR_TEAMS, async () => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LINEAR_TEAMS, async () => {
     const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
     const tokens = authService.getTokens();
 
@@ -1786,7 +1811,7 @@ export function registerIpcHandlers(
     }
   });
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.LINEAR_SET_DEFAULT_TEAM,
     async (_, teamId: string): Promise<{ success: boolean }> => {
       const serverUrl =
@@ -1822,7 +1847,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.LINEAR_TEAM_MEMBERS,
     async (): Promise<LinearTeamMember[]> => {
       const serverUrl =
@@ -1857,7 +1882,7 @@ export function registerIpcHandlers(
   // Slack Integration handlers
   // ============================================
 
-  ipcMain.handle(IPC_CHANNELS.SLACK_STATUS, async () => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.SLACK_STATUS, async () => {
     const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
     const tokens = authService.getTokens();
 
@@ -1896,7 +1921,7 @@ export function registerIpcHandlers(
     }
   });
 
-  ipcMain.handle(IPC_CHANNELS.SLACK_CONNECT, async () => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.SLACK_CONNECT, async () => {
     const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
     const tokens = authService.getTokens();
 
@@ -1973,7 +1998,7 @@ export function registerIpcHandlers(
     }
   });
 
-  ipcMain.handle(IPC_CHANNELS.SLACK_DISCONNECT, async () => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.SLACK_DISCONNECT, async () => {
     const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
     const tokens = authService.getTokens();
 
@@ -1996,7 +2021,7 @@ export function registerIpcHandlers(
     }
   });
 
-  ipcMain.handle(IPC_CHANNELS.SLACK_CHANNELS, async () => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.SLACK_CHANNELS, async () => {
     const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
     const tokens = authService.getTokens();
 
@@ -2026,7 +2051,7 @@ export function registerIpcHandlers(
   // Slack Channel Monitor handlers
   // ============================================
 
-  ipcMain.handle(IPC_CHANNELS.SLACK_MONITORS_LIST, async () => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.SLACK_MONITORS_LIST, async () => {
     const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
     const tokens = authService.getTokens();
 
@@ -2049,7 +2074,7 @@ export function registerIpcHandlers(
     }
   });
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SLACK_MONITORS_CREATE,
     async (_, input: { channelId: string; channelName?: string; filterKeywords?: string[] }) => {
       const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
@@ -2081,7 +2106,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SLACK_MONITORS_UPDATE,
     async (_, id: string, input: { isActive?: boolean; filterKeywords?: string[]; monitorThreads?: boolean }) => {
       const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
@@ -2113,7 +2138,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SLACK_MONITORS_DELETE,
     async (_, id: string) => {
       const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
@@ -2143,7 +2168,7 @@ export function registerIpcHandlers(
   // Slack Suggestions handlers
   // ============================================
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SLACK_SUGGESTIONS_LIST,
     async (
       _,
@@ -2185,7 +2210,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SLACK_SUGGESTIONS_GET,
     async (_, suggestionId: string) => {
       const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
@@ -2217,7 +2242,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SLACK_SUGGESTIONS_SEND,
     async (_, suggestionId: string) => {
       const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
@@ -2251,7 +2276,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SLACK_SUGGESTIONS_SKIP,
     async (_, suggestionId: string) => {
       const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
@@ -2284,7 +2309,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SLACK_SUGGESTIONS_EDIT,
     async (
       _,
@@ -2323,7 +2348,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(IPC_CHANNELS.SLACK_SUGGESTIONS_PENDING_COUNT, async () => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.SLACK_SUGGESTIONS_PENDING_COUNT, async () => {
     const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
     const tokens = authService.getTokens();
 
@@ -2354,10 +2379,83 @@ export function registerIpcHandlers(
   });
 
   // ============================================
+  // Slack Participant Matching handlers
+  // ============================================
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SLACK_MATCH_PARTICIPANTS,
+    async (
+      _,
+      meetingId: string,
+      participantEmails: string[],
+    ): Promise<{
+      success: boolean;
+      matches?: Array<{
+        participantEmail: string;
+        participantName: string;
+        slackUserId: string | null;
+        slackUserName: string | null;
+        slackAvatarUrl: string | null;
+        matchConfidence: "high" | "medium" | "low" | "none";
+      }>;
+      error?: string;
+    }> => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/slack/match-participants`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            body: JSON.stringify({ meetingId, participantEmails }),
+          },
+        );
+
+        if (!response.ok) {
+          const errorData = (await response.json()) as { message?: string };
+          return {
+            success: false,
+            error: errorData.message ?? `Error: ${response.status}`,
+          };
+        }
+
+        const data = (await response.json()) as {
+          matches: Array<{
+            participantEmail: string;
+            participantName: string;
+            slackUserId: string | null;
+            slackUserName: string | null;
+            slackAvatarUrl: string | null;
+            matchConfidence: "high" | "medium" | "low" | "none";
+          }>;
+        };
+
+        return { success: true, matches: data.matches };
+      } catch (error) {
+        console.error("[Slack] Error matching participants:", error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
+      }
+    },
+  );
+
+  // ============================================
   // Onboarding handlers
   // ============================================
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.ONBOARDING_COMPLETE,
     async (
       _,
@@ -2425,7 +2523,7 @@ export function registerIpcHandlers(
   // Personal Onboarding handler
   // ============================================
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.ONBOARDING_COMPLETE_PERSONAL,
     async (
       _,
@@ -2488,7 +2586,7 @@ export function registerIpcHandlers(
   // Skip Onboarding handler
   // ============================================
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.ONBOARDING_SKIP,
     async (): Promise<{ success: boolean; error?: string }> => {
       const serverUrl =
@@ -2542,7 +2640,7 @@ export function registerIpcHandlers(
   // Team handlers
   // ============================================
 
-  ipcMain.handle(IPC_CHANNELS.TEAM_LIST_MEMBERS, async () => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.TEAM_LIST_MEMBERS, async () => {
     const serverUrl =
       process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
     const tokens = authService.getTokens();
@@ -2566,7 +2664,7 @@ export function registerIpcHandlers(
     }
   });
 
-  ipcMain.handle(IPC_CHANNELS.TEAM_LIST_INVITATIONS, async () => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.TEAM_LIST_INVITATIONS, async () => {
     const serverUrl =
       process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
     const tokens = authService.getTokens();
@@ -2590,7 +2688,7 @@ export function registerIpcHandlers(
     }
   });
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.TEAM_SEND_INVITATION,
     async (_, email: string) => {
       const serverUrl =
@@ -2631,7 +2729,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.TEAM_REVOKE_INVITATION,
     async (_, invitationId: string) => {
       const serverUrl =
@@ -2665,7 +2763,7 @@ export function registerIpcHandlers(
   // Meeting Share handlers
   // ============================================
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.MEETING_SHARE_TO_SLACK,
     async (_, meetingId: string): Promise<{ success: boolean }> => {
       const serverUrl =
@@ -2695,7 +2793,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.MEETING_SHARE_DISMISS,
     async (_, meetingId: string): Promise<void> => {
       // Dismiss is client-side only — no API call needed
@@ -2708,7 +2806,7 @@ export function registerIpcHandlers(
   // Memory handlers
   // ============================================
 
-  ipcMain.handle('memory:get-org-summary', async () => {
+  ipcHandlerRegistry.registerHandler('memory:get-org-summary', async () => {
     try {
       const tokens = authService.getTokens();
       if (!tokens) return null;
@@ -2754,7 +2852,7 @@ export function registerIpcHandlers(
     }
   });
 
-  ipcMain.handle('memory:get-meeting-connections', async (_event, _meetingId: string) => {
+  ipcHandlerRegistry.registerHandler('memory:get-meeting-connections', async (_event, _meetingId: string) => {
     try {
       const tokens = authService.getTokens();
       if (!tokens) return [];
@@ -2769,7 +2867,7 @@ export function registerIpcHandlers(
   // Shell handlers
   // ============================================
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SHELL_OPEN_EXTERNAL,
     async (_, url: string): Promise<{ success: boolean }> => {
       try {
@@ -2786,7 +2884,7 @@ export function registerIpcHandlers(
   // Feedback handlers
   // ============================================
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.FEEDBACK_UPLOAD,
     async (
       _,
@@ -2802,6 +2900,7 @@ export function registerIpcHandlers(
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
+        console.error("[Feedback] Upload failed: Not authenticated");
         return { success: false, error: "Not authenticated" };
       }
 
@@ -2811,12 +2910,16 @@ export function registerIpcHandlers(
         formData.append("title", data.title);
         formData.append("content", data.content);
 
-        data.files.forEach((f) => {
-          const buffer = Buffer.from(f.data);
-          // Convert Buffer to Blob for Node.js FormData
-          const blob = new Blob([buffer], { type: f.type || "application/octet-stream" });
-          formData.append("files", blob, f.name);
-        });
+        // Add files if present
+        if (data.files && data.files.length > 0) {
+          for (const f of data.files) {
+            const buffer = Buffer.from(f.data);
+            const blob = new Blob([buffer], { type: f.type || "application/octet-stream" });
+            formData.append("files", blob, f.name);
+          }
+        }
+
+        console.log(`[Feedback] Uploading feedback to ${serverUrl}/api/feedback/upload`);
 
         const response = await fetch(`${serverUrl}/api/feedback/upload`, {
           method: "POST",
@@ -2829,21 +2932,26 @@ export function registerIpcHandlers(
 
         if (!response.ok) {
           const errorText = await response.text().catch(() => "");
-          return { success: false, error: errorText || `HTTP ${response.status}` };
+          const errorMessage = errorText || `HTTP ${response.status}`;
+          console.error(`[Feedback] Upload failed: ${response.status} - ${errorMessage}`);
+          return { success: false, error: errorMessage };
         }
 
-        return await response.json();
+        const result = await response.json();
+        console.log("[Feedback] Upload successful:", result.id || "unknown");
+        return result;
       } catch (error) {
-        console.error("[Feedback] Upload error:", error);
+        const errorMessage = error instanceof Error ? error.message : "Unknown error";
+        console.error("[Feedback] Upload error:", errorMessage, error);
         return {
           success: false,
-          error: error instanceof Error ? error.message : "Unknown error",
+          error: errorMessage,
         };
       }
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.FEEDBACK_LIST,
     async (_, filters?: { page?: number; limit?: number; sourceType?: string }) => {
       const serverUrl =
@@ -2882,7 +2990,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.FEEDBACK_GET,
     async (_, id: string) => {
       const serverUrl =
@@ -2912,7 +3020,7 @@ export function registerIpcHandlers(
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.FEEDBACK_SEARCH,
     async (_, query: string) => {
       const serverUrl =
@@ -2947,15 +3055,17 @@ export function registerIpcHandlers(
   // Insights handlers
   // ============================================
 
-  ipcMain.handle(IPC_CHANNELS.INSIGHTS_DASHBOARD, async () => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.INSIGHTS_DASHBOARD, async () => {
     const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
+      console.error("[Insights] Dashboard failed: Not authenticated");
       return null;
     }
 
     try {
+      console.log(`[Insights] Fetching dashboard from ${serverUrl}/api/product-insights/dashboard`);
       const response = await fetch(`${serverUrl}/api/product-insights/dashboard`, {
         headers: {
           Authorization: `Bearer ${tokens.accessToken}`,
@@ -2963,29 +3073,39 @@ export function registerIpcHandlers(
       });
 
       if (!response.ok) {
+        const errorText = await response.text().catch(() => "");
+        console.error(`[Insights] Dashboard failed: ${response.status} - ${errorText}`);
         return null;
       }
 
-      return await response.json();
+      const data = await response.json();
+      console.log("[Insights] Dashboard loaded successfully");
+      return data;
     } catch (error) {
-      console.error("[Insights] Dashboard error:", error);
+      const errorMessage = error instanceof Error ? error.message : "Unknown error";
+      console.error("[Insights] Dashboard error:", errorMessage, error);
       return null;
     }
   });
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.INSIGHTS_PAIN_POINTS,
     async (_, options?: { page?: number; limit?: number }) => {
       const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
-        return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+        return { insights: [], total: 0, limit: 20, offset: 0 };
       }
 
       try {
         const params = new URLSearchParams();
-        if (options?.page) params.set("page", options.page.toString());
+        // Convert page to offset (page 1 = offset 0, page 2 = offset limit, etc.)
+        if (options?.page && options?.limit) {
+          params.set("offset", ((options.page - 1) * options.limit).toString());
+        } else if (options?.page) {
+          params.set("offset", ((options.page - 1) * 20).toString());
+        }
         if (options?.limit) params.set("limit", options.limit.toString());
 
         const queryString = params.toString();
@@ -2999,30 +3119,38 @@ export function registerIpcHandlers(
         );
 
         if (!response.ok) {
-          return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+          const errorText = await response.text().catch(() => "");
+          console.error(`[Insights] Pain points failed: ${response.status} - ${errorText}`);
+          return { insights: [], total: 0, limit: 20, offset: 0 };
         }
 
         return await response.json();
       } catch (error) {
-        console.error("[Insights] Pain points error:", error);
-        return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+        const errorMessage = error instanceof Error ? error.message : "Unknown error";
+        console.error("[Insights] Pain points error:", errorMessage, error);
+        return { insights: [], total: 0, limit: 20, offset: 0 };
       }
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.INSIGHTS_FEATURE_REQUESTS,
     async (_, options?: { page?: number; limit?: number }) => {
       const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
-        return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+        return { insights: [], total: 0, limit: 20, offset: 0 };
       }
 
       try {
         const params = new URLSearchParams();
-        if (options?.page) params.set("page", options.page.toString());
+        // Convert page to offset (page 1 = offset 0, page 2 = offset limit, etc.)
+        if (options?.page && options?.limit) {
+          params.set("offset", ((options.page - 1) * options.limit).toString());
+        } else if (options?.page) {
+          params.set("offset", ((options.page - 1) * 20).toString());
+        }
         if (options?.limit) params.set("limit", options.limit.toString());
 
         const queryString = params.toString();
@@ -3036,18 +3164,21 @@ export function registerIpcHandlers(
         );
 
         if (!response.ok) {
-          return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+          const errorText = await response.text().catch(() => "");
+          console.error(`[Insights] Feature requests failed: ${response.status} - ${errorText}`);
+          return { insights: [], total: 0, limit: 20, offset: 0 };
         }
 
         return await response.json();
       } catch (error) {
-        console.error("[Insights] Feature requests error:", error);
-        return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+        const errorMessage = error instanceof Error ? error.message : "Unknown error";
+        console.error("[Insights] Feature requests error:", errorMessage, error);
+        return { insights: [], total: 0, limit: 20, offset: 0 };
       }
     },
   );
 
-  ipcMain.handle(IPC_CHANNELS.INSIGHTS_DETAIL, async (_, id: string) => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.INSIGHTS_DETAIL, async (_, id: string) => {
     const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
     const tokens = authService.getTokens();
 
@@ -3073,7 +3204,7 @@ export function registerIpcHandlers(
     }
   });
 
-  ipcMain.handle(IPC_CHANNELS.INSIGHTS_TRENDS, async (_, timeRange?: string) => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.INSIGHTS_TRENDS, async (_, timeRange?: string) => {
     const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
     const tokens = authService.getTokens();
 
@@ -3104,14 +3235,14 @@ export function registerIpcHandlers(
   // Recommendations handlers
   // ============================================
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.RECOMMENDATIONS_LIST,
     async (_, filters?: { status?: string; priority?: string }) => {
       const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
-        return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+        return { recommendations: [], total: 0, limit: 20, offset: 0 };
       }
 
       try {
@@ -3130,26 +3261,31 @@ export function registerIpcHandlers(
         );
 
         if (!response.ok) {
-          return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+          const errorText = await response.text().catch(() => "");
+          console.error(`[Recommendations] List failed: ${response.status} - ${errorText}`);
+          return { recommendations: [], total: 0, limit: 20, offset: 0 };
         }
 
         return await response.json();
       } catch (error) {
-        console.error("[Recommendations] List error:", error);
-        return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+        const errorMessage = error instanceof Error ? error.message : "Unknown error";
+        console.error("[Recommendations] List error:", errorMessage, error);
+        return { recommendations: [], total: 0, limit: 20, offset: 0 };
       }
     },
   );
 
-  ipcMain.handle(IPC_CHANNELS.RECOMMENDATIONS_GENERATE, async () => {
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.RECOMMENDATIONS_GENERATE, async () => {
     const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
-      return { success: false, error: "Not authenticated" };
+      console.error("[Recommendations] Generate failed: Not authenticated");
+      throw new Error("Not authenticated");
     }
 
     try {
+      console.log(`[Recommendations] Generating recommendations at ${serverUrl}/api/build-recommendations/generate`);
       const response = await fetch(`${serverUrl}/api/build-recommendations/generate`, {
         method: "POST",
         headers: {
@@ -3161,32 +3297,36 @@ export function registerIpcHandlers(
 
       if (!response.ok) {
         const errorText = await response.text().catch(() => "");
-        return { success: false, error: errorText || `HTTP ${response.status}` };
+        const errorMessage = errorText || `HTTP ${response.status}`;
+        console.error(`[Recommendations] Generate failed: ${response.status} - ${errorMessage}`);
+        throw new Error(errorMessage);
       }
 
-      return await response.json();
+      const result = await response.json();
+      const count = Array.isArray(result) ? result.length : 0;
+      console.log(`[Recommendations] Generated successfully: ${count} recommendations`);
+      return result;
     } catch (error) {
-      console.error("[Recommendations] Generate error:", error);
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : "Unknown error",
-      };
+      const errorMessage = error instanceof Error ? error.message : "Unknown error";
+      console.error("[Recommendations] Generate error:", errorMessage, error);
+      throw error;
     }
   });
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.RECOMMENDATIONS_APPROVE,
     async (_, id: string, options?: { createTask?: boolean; taskTitle?: string; taskDescription?: string }) => {
       const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
-        return { success: false, error: "Not authenticated" };
+        console.error("[Recommendations] Approve failed: Not authenticated");
+        throw new Error("Not authenticated");
       }
 
       try {
         const response = await fetch(`${serverUrl}/api/build-recommendations/${id}/approve`, {
-          method: "PATCH",
+          method: "POST",
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${tokens.accessToken}`,
@@ -3196,33 +3336,34 @@ export function registerIpcHandlers(
 
         if (!response.ok) {
           const errorText = await response.text().catch(() => "");
-          return { success: false, error: errorText || `HTTP ${response.status}` };
+          const errorMessage = errorText || `HTTP ${response.status}`;
+          console.error(`[Recommendations] Approve failed: ${response.status} - ${errorMessage}`);
+          throw new Error(errorMessage);
         }
 
         return await response.json();
       } catch (error) {
-        console.error("[Recommendations] Approve error:", error);
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : "Unknown error",
-        };
+        const errorMessage = error instanceof Error ? error.message : "Unknown error";
+        console.error("[Recommendations] Approve error:", errorMessage, error);
+        throw error;
       }
     },
   );
 
-  ipcMain.handle(
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.RECOMMENDATIONS_REJECT,
     async (_, id: string, reason?: string) => {
       const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
-        return { success: false, error: "Not authenticated" };
+        console.error("[Recommendations] Reject failed: Not authenticated");
+        throw new Error("Not authenticated");
       }
 
       try {
         const response = await fetch(`${serverUrl}/api/build-recommendations/${id}/reject`, {
-          method: "PATCH",
+          method: "POST",
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${tokens.accessToken}`,
@@ -3232,16 +3373,16 @@ export function registerIpcHandlers(
 
         if (!response.ok) {
           const errorText = await response.text().catch(() => "");
-          return { success: false, error: errorText || `HTTP ${response.status}` };
+          const errorMessage = errorText || `HTTP ${response.status}`;
+          console.error(`[Recommendations] Reject failed: ${response.status} - ${errorMessage}`);
+          throw new Error(errorMessage);
         }
 
         return await response.json();
       } catch (error) {
-        console.error("[Recommendations] Reject error:", error);
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : "Unknown error",
-        };
+        const errorMessage = error instanceof Error ? error.message : "Unknown error";
+        console.error("[Recommendations] Reject error:", errorMessage, error);
+        throw error;
       }
     },
   );
