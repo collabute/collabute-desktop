@@ -15,13 +15,13 @@ import { useFolders } from "../../hooks/use-folder-queries";
 import { usePendingSuggestionCount } from "../../hooks/use-suggestion-queries";
 import type { AuthUser, Folder } from "../../../shared/types";
 
-type ActiveView = "home" | "meetings" | "tasks" | "settings";
+type ActiveView = "home" | "meetings" | "tasks" | "insights" | "settings";
 
 interface SidebarProps {
   user: AuthUser | null;
   activeView: ActiveView;
   onViewChange: (view: ActiveView) => void;
-  onSettingsClick: () => void;
+  onSettingsClick: (tab?: "profile" | "integrations" | "team") => void;
   onNewChat: () => void;
   onCreateFolder?: () => void;
   onSelectFolder?: (folder: Folder) => void;
@@ -202,7 +202,7 @@ export function Sidebar({
         </div>
 
         <button
-          onClick={onSettingsClick}
+          onClick={() => onSettingsClick()}
           className="w-full flex items-center gap-2 px-2 py-1.5 text-sm text-muted-foreground hover:text-foreground hover:bg-sidebar-accent rounded-lg transition-colors"
         >
           <Settings className="w-4 h-4" />

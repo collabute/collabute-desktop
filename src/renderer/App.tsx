@@ -1,12 +1,27 @@
-import { useEffect, useState, useCallback, useRef } from "react";
+import {
+  useEffect,
+  useState,
+  useCallback,
+  useRef,
+  startTransition,
+  useDeferredValue,
+  lazy,
+  Suspense,
+} from "react";
+import {
+  Sparkle,
+  ChatCircle,
+  Calendar,
+  CheckSquare,
+} from "@phosphor-icons/react";
 import type {
   PermissionState,
   RecordingState,
   AuthUser,
   Folder,
+  MeetingShareReadyPayload,
 } from "../shared/types";
 import type { RecentMeetingData } from "./components/chat/recent-meeting-card";
-import { SettingsView } from "./components/settings";
 import {
   Sidebar,
   SidebarMinimal,
@@ -14,59 +29,201 @@ import {
   HomeViewMinimal,
   TopBar,
 } from "./components/layout";
-import {
-  MeetingsView,
-  MeetingsViewMinimal,
-  MeetingDetailView,
-  MeetingDetailMinimal,
-} from "./components/meetings";
-import { TasksView } from "./components/tasks";
 import { CreateFolderModal } from "./components/folders";
 import { FolderDetailView } from "./components/folder-items/folder-detail-view";
-import { useChat, useMeetingInvalidation } from "./hooks";
+import { OnboardingView } from "./components/onboarding";
+import { PersonalOnboardingView } from "./components/onboarding/personal-onboarding-view";
+import { useChat, useMeetingInvalidation, usePostHogPageview } from "./hooks";
+import { identifyUser, resetUser } from "./lib/posthog";
+import { trackEvent } from "./lib/analytics/tracker";
+import { trackRecordingAction } from "./lib/analytics/helpers";
+import {
+  SESSION_EVENTS,
+  AUTH_EVENTS,
+  TRANSCRIPT_EVENTS,
+  DASHBOARD_EVENTS,
+  MEETING_LIBRARY_EVENTS,
+} from "./lib/analytics/events";
+import { performanceMetrics } from "./lib/performance/metrics";
+
+// Lazy load heavy views for code splitting
+const SettingsView = lazy(() =>
+  import("./components/settings").then((module) => ({
+    default: module.SettingsView,
+  })),
+);
+const MeetingsView = lazy(() =>
+  import("./components/meetings").then((module) => ({
+    default: module.MeetingsView,
+  })),
+);
+const MeetingsViewMinimal = lazy(() =>
+  import("./components/meetings").then((module) => ({
+    default: module.MeetingsViewMinimal,
+  })),
+);
+const MeetingDetail = lazy(() =>
+  import("./components/meetings").then((module) => ({
+    default: module.MeetingDetail,
+  })),
+);
+const TasksView = lazy(() =>
+  import("./components/tasks").then((module) => ({
+    default: module.TasksView,
+  })),
+);
+const InviteModal = lazy(() =>
+  import("./components/settings/invite-modal").then((module) => ({
+    default: module.InviteModal,
+  })),
+);
+const InsightsContainerView = lazy(() =>
+  import("./components/insights/insights-container-view").then((module) => ({
+    default: module.InsightsContainerView,
+  })),
+);
 
 // Feature flag for new minimal UI
 const USE_MINIMAL_UI = true;
 
-type ActiveView = "home" | "meetings" | "tasks" | "settings";
+type ActiveView = "home" | "meetings" | "tasks" | "insights" | "settings";
 
 export function App() {
-  const [permissions, setPermissions] = useState<PermissionState | null>(null);
+  // Track app-level performance
+  useEffect(() => {
+    performanceMetrics.markRenderStart("App");
+    return () => {
+      performanceMetrics.markRenderEnd("App");
+    };
+  }, []);
+  const [_permissions, setPermissions] = useState<PermissionState | null>(null);
   const [recording, setRecording] = useState<RecordingState | null>(null);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<ActiveView>("home");
-  const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(null);
+  const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(
+    null,
+  );
   const [isCreateFolderOpen, setIsCreateFolderOpen] = useState(false);
+  const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const [needsPersonalOnboarding, setNeedsPersonalOnboarding] = useState(false);
   const [selectedFolder, setSelectedFolder] = useState<Folder | null>(null);
-  const [lastCompletedMeeting, setLastCompletedMeeting] = useState<RecentMeetingData | null>(null);
+  const [lastCompletedMeeting, setLastCompletedMeeting] =
+    useState<RecentMeetingData | null>(null);
   const [chatMeetingId, setChatMeetingId] = useState<string | null>(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [globalSearchQuery, setGlobalSearchQuery] = useState("");
+  const deferredSearchQuery = useDeferredValue(globalSearchQuery); // Defer search query for non-critical updates
+  // Share payload from real-time event - kept for potential future use (auto-navigation)
+  const [_sharePayload, setSharePayload] =
+    useState<MeetingShareReadyPayload | null>(null);
+  const [settingsTab, setSettingsTab] = useState<
+    "profile" | "integrations" | "team"
+  >("profile");
   const prevRecordingStatus = useRef<string | null>(null);
 
   // Use chatMeetingId if set (for "Ask AI" on recent meeting), otherwise use active recording
   const meetingId = chatMeetingId ?? recording?.meetingId ?? null;
-  const { messages, isLoading: isChatLoading, sendMessage, clearMessages } = useChat({ meetingId });
+  const {
+    messages,
+    isLoading: isChatLoading,
+    sendMessage,
+    clearMessages,
+  } = useChat({ meetingId });
 
   // Keep meeting cache in sync with recording/transcript events
   useMeetingInvalidation();
 
+  // Track pageviews for analytics
+  // Compute current page name based on view state
+  const getCurrentPageName = (): string => {
+    if (selectedFolder) {
+      if (selectedMeetingId) {
+        return `meeting_detail`;
+      }
+      return `folder_detail`;
+    }
+    if (activeView === "meetings" && selectedMeetingId) {
+      return `meeting_detail`;
+    }
+    if (activeView === "settings") {
+      return `settings_${settingsTab}`;
+    }
+    return activeView;
+  };
+
+  const currentPageName = getCurrentPageName();
+  usePostHogPageview(currentPageName, {
+    view: activeView,
+    hasSelectedMeeting: selectedMeetingId !== null,
+    hasSelectedFolder: selectedFolder !== null,
+    settingsTab: activeView === "settings" ? settingsTab : undefined,
+  });
+
+  // Identify user in PostHog when authenticated
   useEffect(() => {
+    if (user && isAuthenticated) {
+      identifyUser(user.id, {
+        email: user.email,
+        name: user.name,
+        organizationId: user.organizationId,
+        organizationName: user.organizationName,
+      });
+    } else if (!isAuthenticated) {
+      resetUser();
+    }
+  }, [user, isAuthenticated]);
+
+  useEffect(() => {
+    // Track session start
+    trackEvent(SESSION_EVENTS.STARTED, {
+      timestamp: Date.now(),
+    });
+
     async function initialize() {
       try {
-        const [permState, authUser, authenticated] = await Promise.all([
+        const [permState] = await Promise.all([
           window.collabute.permissions.check(),
-          window.collabute.auth.getUser(),
-          window.collabute.auth.isAuthenticated(),
         ]);
         setPermissions(permState);
-        setUser(authUser);
-        setIsAuthenticated(authenticated);
+
+        // Always validate session on startup - this ensures we check with WorkOS and database
+        // even if tokens exist in storage, they might be expired or invalid
+        const hasValidSession = await window.collabute.auth.validateSession();
+
+        if (hasValidSession) {
+          const freshUser = await window.collabute.auth.getUser();
+          if (freshUser) {
+            setUser(freshUser);
+            setIsAuthenticated(true);
+            setNeedsOnboarding(freshUser?.needsOnboarding ?? false);
+            setNeedsPersonalOnboarding(
+              freshUser?.needsPersonalOnboarding ?? false,
+            );
+            // Track login for existing session
+            trackEvent(AUTH_EVENTS.LOGGED_IN, {
+              userId: freshUser.id,
+              organizationId: freshUser.organizationId ?? undefined,
+              timestamp: Date.now(),
+            });
+          } else {
+            // Session validated but no user data - clear auth state
+            setIsAuthenticated(false);
+            setUser(null);
+          }
+        } else {
+          // Session validation failed - clear auth state
+          setIsAuthenticated(false);
+          setUser(null);
+        }
       } catch (error) {
         console.error("Failed to initialize:", error);
+        // On error, assume not authenticated for security
+        setIsAuthenticated(false);
+        setUser(null);
       } finally {
         setLoading(false);
       }
@@ -77,77 +234,161 @@ export function App() {
     // Store the last meeting ID when recording to track it after stop
     let lastRecordingMeetingId: string | null = null;
 
-    const unsubRecording = window.collabute.recording.onStateChanged(async (state) => {
-      const previousStatus = prevRecordingStatus.current;
-      prevRecordingStatus.current = state.status;
-      
-      // Track the meeting ID while recording
-      if (state.status === 'recording' && state.meetingId) {
-        lastRecordingMeetingId = state.meetingId;
-      }
-      
-      setRecording(state);
+    const unsubRecording = window.collabute.recording.onStateChanged(
+      async (state) => {
+        const previousStatus = prevRecordingStatus.current;
+        prevRecordingStatus.current = state.status;
 
-      // When recording stops (transitions from 'recording' or 'stopping' to 'idle'), fetch meeting details
-      if ((previousStatus === 'recording' || previousStatus === 'stopping') && state.status === 'idle' && lastRecordingMeetingId) {
-        const meetingIdToFetch = lastRecordingMeetingId;
-        lastRecordingMeetingId = null;
-
-        // Fetch details in background for RecentMeetingCard
-        try {
-          console.log('[App] Recording stopped, fetching meeting details:', meetingIdToFetch);
-          const meetingDetail = await window.collabute.meetings.getDetail(meetingIdToFetch);
-
-          const recentMeeting: RecentMeetingData = {
-            id: meetingDetail.id,
-            title: meetingDetail.title,
-            status: meetingDetail.status as 'PROCESSING' | 'COMPLETED' | 'FAILED',
-            actualStart: meetingDetail.actualStart,
-            actualEnd: meetingDetail.actualEnd,
-            participantCount: meetingDetail.participantCount,
-            hasTranscription: meetingDetail.hasTranscription,
-          };
-
-          setLastCompletedMeeting(recentMeeting);
-          console.log('[App] Set last completed meeting:', recentMeeting);
-        } catch (error) {
-          console.error('[App] Failed to fetch meeting details:', error);
+        // Track the meeting ID while recording
+        if (state.status === "recording" && state.meetingId) {
+          lastRecordingMeetingId = state.meetingId;
         }
-      }
-    });
+
+        // Track recording state transitions
+        if (previousStatus !== state.status) {
+          if (state.status === "recording" && previousStatus === "idle") {
+            // Recording started (auto-detected or from state change)
+            trackRecordingAction("STARTED_AUTO", {
+              meetingId: state.meetingId ?? undefined,
+              meetingName: state.meetingName ?? undefined,
+            });
+          } else if (
+            state.status === "idle" &&
+            previousStatus === "recording"
+          ) {
+            // Recording stopped
+            trackRecordingAction("STOPPED_MEETING_ENDED", {
+              meetingId: lastRecordingMeetingId ?? undefined,
+              recordingDuration: state.elapsedSeconds,
+            });
+          } else if (state.status === "paused") {
+            trackRecordingAction("PAUSED", {
+              meetingId: state.meetingId ?? undefined,
+            });
+          } else if (
+            state.status === "recording" &&
+            previousStatus === "paused"
+          ) {
+            trackRecordingAction("RESUMED", {
+              meetingId: state.meetingId ?? undefined,
+            });
+          }
+        }
+
+        setRecording(state);
+
+        // When recording stops (transitions from 'recording' or 'stopping' to 'idle'), fetch meeting details
+        if (
+          (previousStatus === "recording" || previousStatus === "stopping") &&
+          state.status === "idle" &&
+          lastRecordingMeetingId
+        ) {
+          const meetingIdToFetch = lastRecordingMeetingId;
+          lastRecordingMeetingId = null;
+
+          // Fetch details in background for RecentMeetingCard
+          try {
+            console.log(
+              "[App] Recording stopped, fetching meeting details:",
+              meetingIdToFetch,
+            );
+            const meetingDetail =
+              await window.collabute.meetings.getDetail(meetingIdToFetch);
+
+            const recentMeeting: RecentMeetingData = {
+              id: meetingDetail.id,
+              title: meetingDetail.title,
+              status: meetingDetail.status as
+                | "PROCESSING"
+                | "COMPLETED"
+                | "FAILED",
+              actualStart: meetingDetail.actualStart,
+              actualEnd: meetingDetail.actualEnd,
+              participantCount: meetingDetail.participantCount,
+              hasTranscription: meetingDetail.hasTranscription,
+            };
+
+            // Use startTransition for non-critical UI update
+            startTransition(() => {
+              setLastCompletedMeeting(recentMeeting);
+            });
+            console.log("[App] Set last completed meeting:", recentMeeting);
+          } catch (error) {
+            console.error("[App] Failed to fetch meeting details:", error);
+          }
+        }
+      },
+    );
 
     // Listen for transcript completion to update UI
     const unsubTranscriptComplete = window.collabute.transcription.onComplete(
       (completedMeetingId) => {
-        console.log('[App] Transcript complete for meeting:', completedMeetingId);
+        console.log(
+          "[App] Transcript complete for meeting:",
+          completedMeetingId,
+        );
 
-        // Update recent meeting card if it matches
-        setLastCompletedMeeting((prev) => {
-          if (prev?.id === completedMeetingId) {
-            return { ...prev, status: 'COMPLETED', hasTranscription: true };
-          }
-          return prev;
+        // Track transcript completion
+        trackEvent(TRANSCRIPT_EVENTS.COMPLETED, {
+          meetingId: completedMeetingId,
         });
-      }
+
+        // Update recent meeting card if it matches (non-critical update)
+        startTransition(() => {
+          setLastCompletedMeeting((prev) => {
+            if (prev?.id === completedMeetingId) {
+              return { ...prev, status: "COMPLETED", hasTranscription: true };
+            }
+            return prev;
+          });
+        });
+      },
+    );
+
+    // Listen for post-meeting share ready events
+    const unsubShareReady = window.collabute.meetingShare.onShareReady(
+      (payload) => {
+        console.log("[App] Meeting share ready:", payload.meetingId);
+        // Non-critical UI update
+        startTransition(() => {
+          setSharePayload(payload);
+        });
+      },
     );
 
     // Listen for notification clicks to navigate
-    const unsubNotificationClick = window.collabute.notifications.onClicked((data) => {
-      if (data.type === 'transcript-ready' && data.meetingId) {
-        setSelectedMeetingId(data.meetingId);
-        setActiveView('meetings');
-      }
-    });
+    const unsubNotificationClick = window.collabute.notifications.onClicked(
+      (data) => {
+        if (data.type === "transcript-ready" && data.meetingId) {
+          setSelectedMeetingId(data.meetingId);
+          setActiveView("meetings");
+        }
+      },
+    );
 
     const unsubLogin = window.collabute.auth.onLogin(({ user: authUser }) => {
       setUser(authUser);
       setIsAuthenticated(true);
+      setNeedsOnboarding(authUser?.needsOnboarding ?? false);
+      setNeedsPersonalOnboarding(authUser?.needsPersonalOnboarding ?? false);
       setAuthError(null);
+      // Track login event
+      trackEvent(AUTH_EVENTS.LOGGED_IN, {
+        userId: authUser.id,
+        organizationId: authUser.organizationId ?? undefined,
+        timestamp: Date.now(),
+      });
     });
 
     const unsubLogout = window.collabute.auth.onLogout(() => {
+      const userId = user?.id;
       setUser(null);
       setIsAuthenticated(false);
+      // Track logout event
+      trackEvent(AUTH_EVENTS.LOGGED_OUT, {
+        userId,
+        timestamp: Date.now(),
+      });
     });
 
     const unsubAuthError = window.collabute.auth.onError((error) => {
@@ -155,71 +396,88 @@ export function App() {
     });
 
     return () => {
+      // Track session end
+      trackEvent(SESSION_EVENTS.ENDED, {
+        timestamp: Date.now(),
+      });
       unsubRecording();
       unsubTranscriptComplete();
+      unsubShareReady();
       unsubNotificationClick();
       unsubLogin();
       unsubLogout();
       unsubAuthError();
     };
+  }, [user]);
+
+  const handleStartRecording = useCallback(async () => {
+    // Simplified - uses system default microphone (no device selection)
+    const currentPermissions = await window.collabute.permissions.check();
+
+    if (currentPermissions.microphone !== "granted") {
+      const micStatus =
+        await window.collabute.permissions.request("microphone");
+      if (micStatus !== "granted") {
+        console.error("Microphone permission denied");
+        trackRecordingAction("STARTED_MANUAL", {
+          errorType: "permission_denied",
+          errorMessage: "Microphone permission denied",
+        });
+        return;
+      }
+    }
+
+    if (currentPermissions.screen !== "granted") {
+      await window.collabute.permissions.request("screen");
+    }
+
+    const startTime = Date.now();
+    const result = await window.collabute.recording.start({
+      enableStreaming: true,
+      captureConfig: {
+        captureSystemAudio: true,
+        captureMicrophone: true,
+        // No microphoneDeviceId - uses system default
+      },
+    });
+
+    if (result.success) {
+      trackRecordingAction("STARTED_MANUAL", {
+        meetingId: result.meetingId,
+        audioSource: "both",
+        captureConfig: {
+          captureSystemAudio: true,
+          captureMicrophone: true,
+        },
+        duration: Date.now() - startTime,
+      });
+    } else {
+      console.error("Failed to start recording:", result.error);
+      trackRecordingAction("STOPPED_ERROR", {
+        errorType: "recording_start_failed",
+        errorMessage: result.error,
+      });
+    }
   }, []);
 
-  const handleStartRecording = useCallback(
-    async (microphoneDeviceId?: string) => {
-      try {
-        console.log('[App] Starting recording...');
-        const currentPermissions = await window.collabute.permissions.check();
-        console.log('[App] Current permissions:', currentPermissions);
-
-        if (currentPermissions.microphone !== "granted") {
-          console.log('[App] Requesting microphone permission...');
-          const micStatus =
-            await window.collabute.permissions.request("microphone");
-          if (micStatus !== "granted") {
-            console.error("Microphone permission denied");
-            alert("Microphone permission is required to start recording");
-            return;
-          }
-        }
-
-        if (currentPermissions.screen !== "granted") {
-          console.log('[App] Requesting screen recording permission...');
-          await window.collabute.permissions.request("screen");
-        }
-
-        console.log('[App] Calling recording.start...');
-        const result = await window.collabute.recording.start({
-          enableStreaming: true,
-          captureConfig: {
-            captureSystemAudio: true,
-            captureMicrophone: true,
-            ...(microphoneDeviceId && { microphoneDeviceId }),
-          },
-        });
-
-        console.log('[App] Recording start result:', result);
-
-        if (!result.success) {
-          console.error("Failed to start recording:", result.error);
-          alert(`Failed to start recording: ${result.error || 'Unknown error'}`);
-        }
-      } catch (error) {
-        console.error('[App] Error in handleStartRecording:', error);
-        alert(`Error starting recording: ${error instanceof Error ? error.message : 'Unknown error'}`);
-      }
-    },
-    []
-  );
 
   const handleStopRecording = useCallback(async () => {
+    const recordingDuration = recording?.elapsedSeconds;
+    trackRecordingAction("STOPPED_MANUAL", {
+      meetingId: recording?.meetingId ?? undefined,
+      recordingDuration,
+    });
     await window.collabute.recording.stop();
-  }, []);
+  }, [recording]);
 
   const handleNewChat = useCallback(() => {
     setActiveView("home");
   }, []);
 
   const handleSelectMeeting = useCallback((id: string) => {
+    trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {
+      meetingId: id,
+    });
     setSelectedMeetingId(id);
   }, []);
 
@@ -227,13 +485,18 @@ export function App() {
     setActiveView(view);
     setSelectedFolder(null);
     setSelectedMeetingId(null);
+    // Track dashboard view change
+    trackEvent(DASHBOARD_EVENTS.VIEWED, {
+      view,
+      contextType: "dashboard",
+    });
   }, []);
 
   const handleSendMessage = useCallback(
-    (message: string) => {
-      sendMessage(message);
+    (message: string, attachments?: File[]) => {
+      sendMessage(message, attachments);
     },
-    [sendMessage]
+    [sendMessage],
   );
 
   const handleSelectFolder = useCallback((folder: Folder) => {
@@ -256,11 +519,14 @@ export function App() {
   }, []);
 
   // Handler for "Ask AI about this meeting" from recent meeting card
-  const handleAskAboutMeeting = useCallback((id: string) => {
-    setChatMeetingId(id);
-    clearMessages(); // Clear previous messages when switching to a new meeting
-    sendMessage("Summarize this meeting"); // Pre-fill with a helpful prompt
-  }, [clearMessages, sendMessage]);
+  const handleAskAboutMeeting = useCallback(
+    (id: string) => {
+      setChatMeetingId(id);
+      clearMessages(); // Clear previous messages when switching to a new meeting
+      sendMessage("Summarize this meeting"); // Pre-fill with a helpful prompt
+    },
+    [clearMessages, sendMessage],
+  );
 
   // Handler for dismissing the recent meeting card
   const handleDismissLastMeeting = useCallback(() => {
@@ -273,7 +539,10 @@ export function App() {
   }, []);
 
   // Determine if we can go back
-  const canGoBack = selectedMeetingId !== null || selectedFolder !== null || activeView === "settings";
+  const canGoBack =
+    selectedMeetingId !== null ||
+    selectedFolder !== null ||
+    activeView === "settings";
 
   const handleGlobalBack = useCallback(() => {
     if (selectedMeetingId) {
@@ -312,26 +581,61 @@ export function App() {
     };
   }, [canGoBack, handleGlobalBack]);
 
-  if (loading) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-background">
-        <div className="flex flex-col items-center gap-4">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-muted border-t-primary" />
-          <p className="text-sm text-muted-foreground">Loading...</p>
-        </div>
+  // Loading fallback component for Suspense
+  const LoadingFallback = ({
+    message = "Loading...",
+  }: {
+    message?: string;
+  }) => (
+    <div className="flex h-full items-center justify-center bg-background">
+      <div className="flex flex-col items-center gap-4">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-muted border-t-primary" />
+        <p className="text-sm text-muted-foreground">{message}</p>
       </div>
-    );
+    </div>
+  );
+
+  if (loading) {
+    return <LoadingFallback message="Initializing..." />;
   }
 
   if (!isAuthenticated) {
     return <LoginScreen authError={authError} />;
   }
 
+  if (needsOnboarding) {
+    return (
+      <OnboardingView
+        userName={user?.name ?? undefined}
+        onComplete={async () => {
+          await window.collabute.auth.validateSession();
+          const freshUser = await window.collabute.auth.getUser();
+          setUser(freshUser);
+          setNeedsOnboarding(false);
+        }}
+      />
+    );
+  }
+
+  if (needsPersonalOnboarding) {
+    return (
+      <PersonalOnboardingView
+        userName={user?.name ?? undefined}
+        organizationName={user?.organizationName ?? undefined}
+        onComplete={async () => {
+          await window.collabute.auth.validateSession();
+          const freshUser = await window.collabute.auth.getUser();
+          setUser(freshUser);
+          setNeedsPersonalOnboarding(false);
+        }}
+      />
+    );
+  }
+
   // Choose components based on feature flag
   const SidebarComponent = USE_MINIMAL_UI ? SidebarMinimal : Sidebar;
   const HomeComponent = USE_MINIMAL_UI ? HomeViewMinimal : HomeView;
   const MeetingsComponent = USE_MINIMAL_UI ? MeetingsViewMinimal : MeetingsView;
-  const MeetingDetailComponent = USE_MINIMAL_UI ? MeetingDetailMinimal : MeetingDetailView;
 
   return (
     <div className="flex flex-col h-screen bg-background text-neutral-100">
@@ -343,8 +647,13 @@ export function App() {
         onToggleSidebar={handleToggleSidebar}
         isSidebarCollapsed={isSidebarCollapsed}
         searchQuery={globalSearchQuery}
-        onSearchChange={setGlobalSearchQuery}
-        onStartRecording={recording?.status !== "recording" ? handleStartRecording : undefined}
+        onSearchChange={(query) => {
+          // Update search query immediately for input responsiveness
+          setGlobalSearchQuery(query);
+        }}
+        onStartRecording={
+          recording?.status !== "recording" ? handleStartRecording : undefined
+        }
         onSelectMeeting={handleViewMeeting}
         onViewAllResults={() => setActiveView("meetings")}
       />
@@ -356,7 +665,13 @@ export function App() {
             user={user}
             activeView={activeView}
             onViewChange={handleViewChange}
-            onSettingsClick={() => setActiveView("settings")}
+            onSettingsClick={(tab) => {
+              if (tab) {
+                setSettingsTab(tab);
+              }
+              setActiveView("settings");
+            }}
+            onInviteClick={() => setIsInviteModalOpen(true)}
             onNewChat={handleNewChat}
             onCreateFolder={() => setIsCreateFolderOpen(true)}
             onSelectFolder={handleSelectFolder}
@@ -366,10 +681,22 @@ export function App() {
 
         <main className="flex-1 flex flex-col overflow-hidden relative">
           {activeView === "settings" ? (
-            <SettingsView user={user} onBack={() => setActiveView("home")} />
+            <Suspense
+              fallback={<LoadingFallback message="Loading settings..." />}
+            >
+              <SettingsView
+                user={user}
+                onBack={() => setActiveView("home")}
+                initialTab={settingsTab}
+              />
+            </Suspense>
           ) : selectedFolder ? (
             selectedMeetingId ? (
-              <MeetingDetailComponent meetingId={selectedMeetingId} />
+              <Suspense
+                fallback={<LoadingFallback message="Loading meeting..." />}
+              >
+                <MeetingDetail meetingId={selectedMeetingId} />
+              </Suspense>
             ) : (
               <FolderDetailView
                 folder={selectedFolder}
@@ -392,18 +719,40 @@ export function App() {
                   onViewMeeting={handleViewMeeting}
                   onAskAboutMeeting={handleAskAboutMeeting}
                   onDismissLastMeeting={handleDismissLastMeeting}
+                  onOpenSettings={() => setActiveView("settings")}
                 />
               )}
               {activeView === "meetings" &&
                 (selectedMeetingId ? (
-                  <MeetingDetailComponent meetingId={selectedMeetingId} />
+                  <Suspense
+                    fallback={<LoadingFallback message="Loading meeting..." />}
+                  >
+                    <MeetingDetail meetingId={selectedMeetingId} />
+                  </Suspense>
                 ) : (
-                  <MeetingsComponent
-                    onSelectMeeting={handleSelectMeeting}
-                    searchQuery={globalSearchQuery}
-                  />
+                  <Suspense
+                    fallback={<LoadingFallback message="Loading meetings..." />}
+                  >
+                    <MeetingsComponent
+                      onSelectMeeting={handleSelectMeeting}
+                      searchQuery={deferredSearchQuery}
+                    />
+                  </Suspense>
                 ))}
-              {activeView === "tasks" && <TasksView />}
+              {activeView === "tasks" && (
+                <Suspense
+                  fallback={<LoadingFallback message="Loading tasks..." />}
+                >
+                  <TasksView />
+                </Suspense>
+              )}
+              {activeView === "insights" && (
+                <Suspense
+                  fallback={<LoadingFallback message="Loading insights..." />}
+                >
+                  <InsightsContainerView />
+                </Suspense>
+              )}
             </>
           )}
         </main>
@@ -413,6 +762,14 @@ export function App() {
         isOpen={isCreateFolderOpen}
         onClose={() => setIsCreateFolderOpen(false)}
       />
+      {isInviteModalOpen && (
+        <Suspense fallback={null}>
+          <InviteModal
+            isOpen={isInviteModalOpen}
+            onClose={() => setIsInviteModalOpen(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
@@ -432,41 +789,145 @@ function LoginScreen({ authError }: { authError: string | null }) {
   };
 
   return (
-    <div className="flex h-screen flex-col items-center justify-center gap-6 bg-background">
-      <div className="flex flex-col items-center gap-2">
-        <div className="h-16 w-16 rounded-full bg-gradient-to-br from-primary to-accent" />
-        <h1 className="text-2xl font-semibold text-foreground">
-          Welcome to Collabute
-        </h1>
-        <p className="text-muted-foreground">
-          Sign in to start recording meetings
-        </p>
-      </div>
+    <div className="flex h-screen flex-col bg-background">
+      {/* Invisible draggable header bar */}
+      <div className="h-8 w-full drag-region shrink-0" />
 
-      {authError && (
-        <div className="rounded-lg bg-destructive/10 px-4 py-2 text-sm text-destructive">
-          {authError}
+      <div className="flex flex-1">
+        {/* Left side - Content */}
+        <div className="flex flex-1 flex-col items-center justify-center px-12 py-16">
+          <div className="w-full max-w-md space-y-8">
+            {/* Logo and heading */}
+            <div className="space-y-4">
+              <div className="flex items-center gap-3">
+                <img
+                  src="/logo.png"
+                  alt="Collabute"
+                  className="h-12 w-12 rounded-lg object-contain"
+                />
+                <h1 className="text-3xl font-semibold text-foreground">
+                  Collabute
+                </h1>
+              </div>
+
+              <div className="space-y-2">
+                <h2 className="text-xl font-medium text-foreground">
+                  Your AI assistant that lives in your daily tools
+                </h2>
+              </div>
+            </div>
+
+            {/* Features grid */}
+            <div className="grid grid-cols-2 gap-4">
+              <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
+                <ChatCircle className="h-5 w-5 shrink-0 text-accent mt-0.5" />
+                <div className="space-y-0.5">
+                  <p className="text-xs font-medium text-foreground">
+                    Smart Context
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Understands your org
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
+                <Calendar className="h-5 w-5 shrink-0 text-accent mt-0.5" />
+                <div className="space-y-0.5">
+                  <p className="text-xs font-medium text-foreground">
+                    Meetings
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Records & transcribes
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
+                <CheckSquare className="h-5 w-5 shrink-0 text-accent mt-0.5" />
+                <div className="space-y-0.5">
+                  <p className="text-xs font-medium text-foreground">Tasks</p>
+                  <p className="text-xs text-muted-foreground">
+                    Auto-extracted & synced
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
+                <Sparkle className="h-5 w-5 shrink-0 text-accent mt-0.5" />
+                <div className="space-y-0.5">
+                  <p className="text-xs font-medium text-foreground">
+                    AI Assistant
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Learns from your work
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Error message */}
+            {authError && (
+              <div className="rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                {authError}
+              </div>
+            )}
+
+            {/* Login button */}
+            <button
+              onClick={handleLogin}
+              disabled={isLoggingIn}
+              className="w-full flex items-center justify-center gap-2 rounded-lg border border-transparent bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-all hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              {isLoggingIn ? (
+                <>
+                  <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />
+                  <span>Opening browser...</span>
+                </>
+              ) : (
+                <span>Login with Collabute</span>
+              )}
+            </button>
+
+            <p className="text-center text-xs text-muted-foreground">
+              Your browser will open to complete authentication
+            </p>
+          </div>
         </div>
-      )}
 
-      <button
-        onClick={handleLogin}
-        disabled={isLoggingIn}
-        className="flex items-center gap-2 rounded-lg bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        {isLoggingIn ? (
-          <>
-            <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />
-            Opening browser...
-          </>
-        ) : (
-          "Sign in with WorkOS"
-        )}
-      </button>
+        {/* Right side - Visual element */}
+        <div className="hidden w-[45%] items-center justify-center bg-gradient-to-br from-muted/30 via-background to-background lg:flex">
+          <div className="relative">
+            {/* Animated gradient orb */}
+            <div className="absolute inset-0 flex items-center justify-center">
+              <div className="h-64 w-64 rounded-full bg-gradient-to-br from-accent/20 via-primary/10 to-transparent blur-3xl animate-pulse" />
+            </div>
 
-      <p className="text-xs text-muted-foreground">
-        Your browser will open to complete authentication
-      </p>
+            {/* Icon grid */}
+            <div className="relative grid grid-cols-3 gap-8 p-12">
+              <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
+                <ChatCircle className="h-8 w-8 text-muted-foreground" />
+              </div>
+              <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
+                <img
+                  src="/logo.png"
+                  alt="Collabute"
+                  className="h-10 w-10 rounded-lg object-contain"
+                />
+              </div>
+              <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
+                <Calendar className="h-8 w-8 text-muted-foreground" />
+              </div>
+              <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
+                <CheckSquare className="h-8 w-8 text-muted-foreground" />
+              </div>
+              <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
+                <Sparkle className="h-8 w-8 text-accent" weight="fill" />
+              </div>
+              <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
+                <ChatCircle className="h-8 w-8 text-muted-foreground" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

@@ -90,7 +90,7 @@ export function MicrophoneSelector({
               type="button"
               onClick={fetchDevices}
               disabled={isLoading}
-              className="text-xs text-violet-400 hover:text-violet-300 disabled:opacity-50"
+              className="text-xs text-accent hover:text-accent/80 disabled:opacity-50"
             >
               Refresh
             </button>
@@ -114,7 +114,7 @@ export function MicrophoneSelector({
                   onClick={() => handleDeviceSelect(device)}
                   className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors ${
                     device.id === selectedDeviceId
-                      ? 'bg-violet-600/20 text-violet-300'
+                      ? 'bg-accent/20 text-accent'
                       : 'text-neutral-300 hover:bg-neutral-800'
                   }`}
                 >
@@ -159,7 +159,7 @@ function ChevronIcon({ isOpen }: { isOpen: boolean }) {
 
 function CheckIcon() {
   return (
-    <svg className="h-4 w-4 text-violet-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <svg className="h-4 w-4 text-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
       <polyline points="20 6 9 17 4 12" />
     </svg>
   )

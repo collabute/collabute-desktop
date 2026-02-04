@@ -56,6 +56,23 @@ module.exports = {
       animation: {
         spin: "spin 1s linear infinite",
         pulse: "pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite",
+        shimmer: "shimmer 2s infinite",
+        "fade-in": "fadeIn 0.2s ease-out",
+        "popover-in": "popoverIn 0.15s ease-out",
+        "slide-in-right": "slideInFromRight 0.2s ease-out",
+        "slide-in-left": "slideInFromLeft 0.2s ease-out",
+        "scale-in": "scaleIn 0.2s ease-out",
+        bounce: "bounce 0.6s ease-in-out",
+      },
+      transitionDuration: {
+        "150": "150ms",
+        "200": "200ms",
+        "300": "300ms",
+        "400": "400ms",
+      },
+      transitionTimingFunction: {
+        "spring": "cubic-bezier(0.34, 1.56, 0.64, 1)",
+        "smooth": "cubic-bezier(0.4, 0, 0.2, 1)",
       },
     },
   },

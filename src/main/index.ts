@@ -10,6 +10,10 @@ import { NotificationService } from "./services/notification.service";
 import { UserNotificationClient } from "./services/websocket/user-notification-client";
 import { TrayManager } from "./tray/tray-manager";
 import { IPC_CHANNELS } from "../shared/types";
+import { ipcHandlerRegistry } from "./utils/ipc-handler-registry";
+import { timerRegistry } from "./utils/timer-registry";
+import { ipcBroadcaster } from "./utils/ipc-broadcaster";
+import { mainProcessMonitor } from "./utils/performance-monitor";
 
 app.commandLine.appendSwitch("disable-gpu-sandbox");
 app.commandLine.appendSwitch("ignore-gpu-blocklist");
@@ -31,6 +35,7 @@ class CollabuteApp {
   private authService: AuthService;
   private notificationService: NotificationService;
   private userNotificationClient: UserNotificationClient;
+  private isQuitting = false;
 
   constructor() {
     this.permissionsService = new PermissionsService();
@@ -93,6 +98,16 @@ class CollabuteApp {
       if (this.mainWindow) {
         this.mainWindow.webContents.send(
           IPC_CHANNELS.SLACK_SUGGESTION_READY,
+          event,
+        );
+      }
+    });
+
+    // Handle post-meeting share ready events
+    this.userNotificationClient.on("meetingShareReady", (event) => {
+      if (this.mainWindow) {
+        this.mainWindow.webContents.send(
+          IPC_CHANNELS.MEETING_SHARE_READY,
           event,
         );
       }
@@ -297,6 +312,9 @@ class CollabuteApp {
       }
     }
 
+    // Start performance monitoring
+    mainProcessMonitor.startMonitoring(60000); // Monitor every minute
+
     this.trayManager = new TrayManager(() => this.toggleMainWindow());
     this.createMainWindow();
 
@@ -345,7 +363,24 @@ class CollabuteApp {
       this.mainWindow?.show();
     });
 
+    // Handle window close - cleanup resources before destruction
+    this.mainWindow.on("close", (event) => {
+      // On macOS, don't quit on window close - hide instead
+      // BUT: allow closing if app is quitting (e.g., Cmd+Q)
+      if (process.platform === "darwin" && !this.isQuitting) {
+        event.preventDefault();
+        this.mainWindow?.hide();
+        return;
+      }
+      // On other platforms, or when quitting, cleanup before closing
+      this.cleanupWindow();
+    });
+
     this.mainWindow.on("closed", () => {
+      // Cleanup IPC handlers associated with this window
+      if (this.mainWindow) {
+        ipcHandlerRegistry.cleanupWindow(this.mainWindow.id);
+      }
       this.mainWindow = null;
     });
 
@@ -411,16 +446,49 @@ class CollabuteApp {
   }
 
   private onActivate(): void {
+    // If no windows exist, create a new one
     if (BrowserWindow.getAllWindows().length === 0) {
       this.createMainWindow();
+      return;
+    }
+    
+    // If main window exists but is hidden, show it
+    if (this.mainWindow && !this.mainWindow.isVisible()) {
+      this.mainWindow.show();
+      this.mainWindow.focus();
+    } else if (this.mainWindow) {
+      // Window exists and is visible, just focus it
+      this.mainWindow.focus();
+    }
+  }
+
+  private cleanupWindow(): void {
+    // Cleanup resources before window closes
+    // Note: Don't destroy services here as they're shared
+    // Just cleanup window-specific resources
+    if (this.mainWindow) {
+      ipcHandlerRegistry.cleanupWindow(this.mainWindow.id);
+      ipcBroadcaster.cleanup();
     }
   }
 
   private onBeforeQuit(): void {
+    // Mark that we're quitting - this allows window close to proceed on macOS
+    this.isQuitting = true;
+    
+    // Cleanup all services and resources
     this.recordingService.destroy();
     this.authService.destroy();
     this.userNotificationClient.destroy();
     this.trayManager?.destroy();
+    // Cleanup all IPC handlers
+    ipcHandlerRegistry.cleanupAll();
+    // Cleanup all timers
+    timerRegistry.clearAll();
+    // Cleanup IPC broadcaster
+    ipcBroadcaster.cleanup();
+    // Stop performance monitoring
+    mainProcessMonitor.stopMonitoring();
   }
 
   getMainWindow(): BrowserWindow | null {

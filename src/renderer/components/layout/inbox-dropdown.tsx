@@ -15,7 +15,7 @@ import {
   useMarkAllNotificationsRead,
   useInboxNewNotificationListener,
 } from "../../hooks";
-import type { InboxNotification, InboxNotificationType } from "../../../shared/types";
+import type { InboxNotification } from "../../../shared/types";
 
 interface InboxDropdownProps {
   isOpen: boolean;

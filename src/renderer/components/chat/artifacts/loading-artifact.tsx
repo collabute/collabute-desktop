@@ -1,24 +1,23 @@
-import { motion } from 'framer-motion';
-import { Loader2 } from 'lucide-react';
-import { getToolLabel } from './types';
+import { ToolCallProgress } from '../tool-call-progress';
 
 interface LoadingArtifactProps {
   toolName: string;
+  status?: 'loading' | 'complete' | 'error';
+  progress?: number;
 }
 
-export function LoadingArtifact({ toolName }: LoadingArtifactProps) {
-  const label = getToolLabel(toolName);
-
+export function LoadingArtifact({ 
+  toolName, 
+  status = 'loading',
+  progress,
+}: LoadingArtifactProps) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 5 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -5 }}
-      transition={{ duration: 0.2 }}
-      className="flex items-center gap-2 text-neutral-400 text-sm py-2 px-3 bg-neutral-900/50 rounded-lg"
-    >
-      <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
-      <span>{label}...</span>
-    </motion.div>
+    <div style={{ minHeight: "60px" }}> {/* Reserve space to prevent layout shift */}
+      <ToolCallProgress
+        toolName={toolName}
+        status={status}
+        progress={progress}
+      />
+    </div>
   );
 }

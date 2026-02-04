@@ -4,6 +4,7 @@ import { cn } from "../../lib/utils";
 import { DateBadge } from "../ui/date-badge";
 import { useMeetings } from "../../hooks";
 import type { MeetingListItem } from "../../../shared/types";
+import { trackSearchAction } from "../../lib/analytics/helpers";
 
 interface SearchDropdownProps {
   query: string;
@@ -35,7 +36,7 @@ export function SearchDropdown({
     if (!query.trim()) return [];
 
     const normalizedQuery = query.toLowerCase();
-    return meetings
+    const results = meetings
       .filter(
         (m) =>
           m.title?.toLowerCase().includes(normalizedQuery) ||
@@ -46,6 +47,16 @@ export function SearchDropdown({
         const dateB = new Date(b.actualEnd || b.actualStart || b.createdAt).getTime();
         return dateB - dateA;
       });
+
+    // Track search query entered
+    if (query.trim()) {
+      trackSearchAction("QUERY_ENTERED", {
+        query: query.trim(),
+        resultCount: results.length,
+      });
+    }
+
+    return results;
   }, [meetings, query]);
 
   const displayedResults = filteredMeetings.slice(0, MAX_RESULTS);
@@ -86,14 +97,34 @@ export function SearchDropdown({
     return () => document.removeEventListener("keydown", handleEscape);
   }, [isOpen, onClose, inputRef]);
 
+  // Track search opened
+  useEffect(() => {
+    if (isOpen && query.trim()) {
+      trackSearchAction("OPENED", {
+        query: query.trim(),
+        trigger: "user_input",
+      });
+    }
+  }, [isOpen, query]);
+
   if (!isOpen || !query.trim()) return null;
 
   const handleSelectMeeting = (meetingId: string) => {
+    trackSearchAction("RESULT_CLICKED", {
+      query: query.trim(),
+      resultCount: totalResults,
+      meetingId,
+    });
     onSelectMeeting(meetingId);
     onClose();
   };
 
   const handleViewAll = () => {
+    trackSearchAction("RESULT_CLICKED", {
+      query: query.trim(),
+      resultCount: totalResults,
+      action: "view_all",
+    });
     onViewAll();
     onClose();
   };

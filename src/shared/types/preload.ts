@@ -44,9 +44,15 @@ import type {
   SlackIntegrationStatus,
   SlackConnectResult,
   SlackChannel,
+  ChannelMonitor,
   SlackSuggestion,
   SlackSuggestionsListResponse,
   SlackSuggestionReadyPayload,
+  MeetingShareReadyPayload,
+  TeamMember,
+  TeamInvitation,
+  OrgMemorySummary,
+  MeetingConnection,
 } from "./index";
 
 type UnsubscribeFn = () => void;
@@ -113,6 +119,10 @@ export interface CollabuteAPI {
   chat: {
     sendMessage: (
       request: ChatRequest,
+    ) => Promise<{ success: boolean; error?: string }>;
+    sendMessageWithFiles: (
+      request: ChatRequest,
+      fileParts: Array<{ type: 'file'; mediaType: string; url: string; filename?: string }>,
     ) => Promise<{ success: boolean; error?: string }>;
     onStream: (callback: (event: ChatStreamEvent) => void) => UnsubscribeFn;
   };
@@ -294,6 +304,85 @@ export interface CollabuteAPI {
     getTeamMembers: () => Promise<LinearTeamMember[]>;
   };
 
+  onboarding: {
+    complete: (data: {
+      name: string;
+      companyName: string;
+      role: string;
+    }) => Promise<{
+      success: boolean;
+      user?: { id: string; name: string; email: string };
+      organization?: { id: string; name: string; slug: string };
+      error?: string;
+    }>;
+    completePersonal: (data: {
+      name: string;
+      role: string;
+    }) => Promise<{ success: boolean; error?: string }>;
+    skip: () => Promise<{ success: boolean; error?: string }>;
+  };
+
+  team: {
+    listMembers: () => Promise<TeamMember[]>;
+    listInvitations: () => Promise<TeamInvitation[]>;
+    sendInvitation: (email: string) => Promise<{
+      success: boolean;
+      invitation?: TeamInvitation;
+      error?: string;
+    }>;
+    revokeInvitation: (invitationId: string) => Promise<{ success: boolean }>;
+  };
+
+  meetingShare: {
+    onShareReady: (
+      callback: (payload: MeetingShareReadyPayload) => void,
+    ) => UnsubscribeFn;
+    shareToSlack: (meetingId: string) => Promise<{ success: boolean }>;
+    dismiss: (meetingId: string) => Promise<void>;
+  };
+
+  memory: {
+    getOrgSummary: () => Promise<OrgMemorySummary | null>;
+    getMeetingConnections: (meetingId: string) => Promise<MeetingConnection[]>;
+  };
+
+  feedback: {
+    upload: (data: {
+      sourceType: string;
+      title: string;
+      content: string;
+      files?: Array<{ name: string; data: number[]; type: string }>;
+    }) => Promise<{ success: boolean; error?: string }>;
+    list: (filters?: {
+      page?: number;
+      limit?: number;
+      sourceType?: string;
+    }) => Promise<unknown>;
+    get: (id: string) => Promise<unknown>;
+    search: (query: string) => Promise<unknown>;
+  };
+
+  insights: {
+    dashboard: () => Promise<unknown>;
+    painPoints: (options?: { page?: number; limit?: number }) => Promise<unknown>;
+    featureRequests: (options?: { page?: number; limit?: number }) => Promise<unknown>;
+    detail: (id: string) => Promise<unknown>;
+    trends: (timeRange?: string) => Promise<unknown>;
+  };
+
+  recommendations: {
+    list: (filters?: {
+      status?: string;
+      priority?: string;
+    }) => Promise<unknown>;
+    generate: () => Promise<unknown>;
+    approve: (
+      id: string,
+      options?: { createTask?: boolean; taskTitle?: string; taskDescription?: string },
+    ) => Promise<unknown>;
+    reject: (id: string, reason?: string) => Promise<unknown>;
+  };
+
   shell: {
     openExternal: (url: string) => Promise<{ success: boolean }>;
   };
@@ -306,6 +395,19 @@ export interface CollabuteAPI {
     onCallback: (
       callback: (result: SlackConnectResult) => void,
     ) => UnsubscribeFn;
+    monitors: {
+      list: () => Promise<ChannelMonitor[]>;
+      create: (input: {
+        channelId: string;
+        channelName?: string;
+        filterKeywords?: string[];
+      }) => Promise<{ success: boolean; monitor?: ChannelMonitor; error?: string }>;
+      update: (
+        id: string,
+        input: { isActive?: boolean; filterKeywords?: string[]; monitorThreads?: boolean },
+      ) => Promise<{ success: boolean; monitor?: ChannelMonitor; error?: string }>;
+      delete: (id: string) => Promise<{ success: boolean }>;
+    };
     suggestions: {
       list: (options?: {
         status?: string;
@@ -331,6 +433,21 @@ export interface CollabuteAPI {
         callback: (payload: SlackSuggestionReadyPayload) => void,
       ) => UnsubscribeFn;
     };
+    matchParticipants: (
+      meetingId: string,
+      participantEmails: string[],
+    ) => Promise<{
+      success: boolean;
+      matches?: Array<{
+        participantEmail: string;
+        participantName: string;
+        slackUserId: string | null;
+        slackUserName: string | null;
+        slackAvatarUrl: string | null;
+        matchConfidence: "high" | "medium" | "low" | "none";
+      }>;
+      error?: string;
+    }>;
   };
 }
 

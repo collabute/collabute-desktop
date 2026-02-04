@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   CheckCircle,
   XCircle,
@@ -18,6 +18,8 @@ import { Button } from "../ui/button";
 import type { TaskSuggestion, InferredLabel } from "../../../shared/types";
 import { ConfidenceBreakdown } from "./confidence-breakdown";
 import { DuplicateWarning } from "./duplicate-warning";
+import { MemoryTraceText } from "../memory";
+import { trackTicketAction } from "../../lib/analytics/helpers";
 
 interface SuggestionCardProps {
   suggestion: TaskSuggestion;
@@ -66,10 +68,6 @@ const TYPE_LABELS: Record<string, string> = {
   LINK_TASKS: "Link Tasks",
 };
 
-function formatConfidence(confidence: number): string {
-  return `${Math.round(confidence * 100)}%`;
-}
-
 function formatRelativeTime(dateStr: string): string {
   const date = new Date(dateStr);
   const now = new Date();
@@ -97,6 +95,15 @@ export function SuggestionCard({
   const [expanded, setExpanded] = useState(false);
   const [dismissedDuplicate, setDismissedDuplicate] = useState(false);
   const isLoading = isApproving || isRejecting || isTransforming;
+
+  // Track suggestion viewed
+  useEffect(() => {
+    trackTicketAction("SUGGESTION_VIEWED", {
+      suggestionId: suggestion.id,
+      meetingId: suggestion.sourceMeetingId ?? undefined,
+      integrationType: suggestion.providerType?.toLowerCase() ?? undefined,
+    });
+  }, [suggestion.id, suggestion.sourceMeetingId, suggestion.providerType]);
   const priorityClass = suggestion.suggestedPriority
     ? PRIORITY_COLORS[suggestion.suggestedPriority]
     : PRIORITY_COLORS.NONE;
@@ -203,9 +210,13 @@ export function SuggestionCard({
               <p className="text-[10px] uppercase tracking-wide text-neutral-500 mb-1">
                 Context from meeting
               </p>
-              <p className="text-xs text-neutral-300 bg-neutral-800/50 rounded p-2 italic">
-                "{suggestion.sourceContext}"
-              </p>
+              <div className="text-xs text-neutral-300 bg-neutral-800/50 rounded p-2 italic">
+                "<MemoryTraceText
+                  text={suggestion.sourceContext}
+                  traces={[]}
+                  className="inline"
+                />"
+              </div>
             </div>
           )}
 
@@ -307,6 +318,11 @@ export function SuggestionCard({
           size="sm"
           onClick={(e) => {
             e.stopPropagation();
+            trackTicketAction("SUGGESTION_ACCEPTED", {
+              suggestionId: suggestion.id,
+              meetingId: suggestion.sourceMeetingId ?? undefined,
+              integrationType: suggestion.providerType?.toLowerCase() ?? undefined,
+            });
             onApprove(suggestion.id);
           }}
           disabled={isLoading}
@@ -324,6 +340,11 @@ export function SuggestionCard({
           size="sm"
           onClick={(e) => {
             e.stopPropagation();
+            trackTicketAction("SUGGESTION_REJECTED", {
+              suggestionId: suggestion.id,
+              meetingId: suggestion.sourceMeetingId ?? undefined,
+              integrationType: suggestion.providerType?.toLowerCase() ?? undefined,
+            });
             onReject(suggestion.id);
           }}
           disabled={isLoading}

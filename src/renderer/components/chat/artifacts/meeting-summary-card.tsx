@@ -11,8 +11,8 @@ interface MeetingSummaryCardProps {
 
 const STATUS_STYLES: Record<string, { bg: string; text: string; label: string }> = {
   COMPLETED: { bg: 'bg-emerald-600/20', text: 'text-emerald-400', label: 'Completed' },
-  PROCESSING: { bg: 'bg-amber-600/20', text: 'text-amber-400', label: 'Processing' },
-  IN_PROGRESS: { bg: 'bg-amber-600/20', text: 'text-amber-400', label: 'In Progress' },
+  PROCESSING: { bg: 'bg-accent/20', text: 'text-accent', label: 'Processing' },
+  IN_PROGRESS: { bg: 'bg-accent/20', text: 'text-accent', label: 'In Progress' },
   SCHEDULED: { bg: 'bg-neutral-600/20', text: 'text-neutral-400', label: 'Scheduled' },
   FAILED: { bg: 'bg-red-600/20', text: 'text-red-400', label: 'Failed' },
 };
@@ -96,7 +96,7 @@ export function MeetingSummaryCard({ meeting, onViewMeeting }: MeetingSummaryCar
 
       {/* Summary Content */}
       {isProcessing ? (
-        <div className="flex items-center gap-2 text-amber-400 text-sm bg-amber-900/20 rounded-lg p-3">
+        <div className="flex items-center gap-2 text-accent text-sm bg-accent/10 rounded-lg p-3">
           <Loader2 className="w-4 h-4 animate-spin" />
           <span>This meeting is still being processed. Summary will be available soon.</span>
         </div>

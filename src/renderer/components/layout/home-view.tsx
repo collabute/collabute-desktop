@@ -38,7 +38,7 @@ interface HomeViewProps {
   user: AuthUser | null;
   recording: RecordingState | null;
   onSendMessage: (message: string) => void;
-  onStartRecording: (microphoneDeviceId?: string) => void;
+  onStartRecording: () => void; // Simplified - uses system default microphone
   onStopRecording: () => void;
   onQuickAction?: (actionId: string) => void;
 }

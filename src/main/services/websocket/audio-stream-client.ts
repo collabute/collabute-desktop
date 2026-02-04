@@ -6,6 +6,7 @@ import type {
   AudioChunkPayload,
 } from "../../../shared/types";
 import { WS_EVENTS } from "../../../shared/types";
+import { timerRegistry } from "../../utils/timer-registry";
 
 type AudioStreamEvents = {
   connected: [];
@@ -30,8 +31,19 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
   private isConnected = false;
   private reconnectAttempts = 0;
   private maxReconnectAttempts = 5;
+  private isDestroyed = false;
+  
+  // Batching and backpressure handling
+  private chunkQueue: Array<{ payload: AudioChunkPayload; timestamp: number }> = [];
+  private maxQueueSize = 100; // Drop old chunks if queue is full
+  private batchSize = 5; // Send chunks in batches of 5
+  private batchTimer: NodeJS.Timeout | null = null;
+  private batchInterval = 50; // Send batches every 50ms (20 batches/sec max)
 
   async connect(config: AudioStreamConfig): Promise<void> {
+    if (this.isDestroyed) {
+      throw new Error("AudioStreamClient has been destroyed");
+    }
     if (this.socket?.connected) {
       return;
     }
@@ -82,12 +94,25 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
         }
       });
 
-      this.socket.on("connect_error", (error) => {
+      this.socket.on("connect_error", (error: Error & { type?: string; description?: string; context?: unknown }) => {
         clearTimeout(timeout);
         this.reconnectAttempts++;
 
+        console.error("[AudioStreamClient] Connection error:", {
+          message: error.message,
+          type: error.type,
+          description: error.description,
+          context: error.context,
+          attempt: this.reconnectAttempts,
+          maxAttempts: this.maxReconnectAttempts,
+        });
+
         if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-          this.emit("error", new Error(`Connection failed: ${error.message}`));
+          const errorMsg = `Connection failed after ${this.maxReconnectAttempts} attempts: ${error.message}`;
+          console.error("[AudioStreamClient]", errorMsg);
+          this.emit("error", new Error(errorMsg));
+          // Cleanup on max reconnect attempts reached
+          this.cleanup();
           reject(error);
         }
       });
@@ -158,7 +183,7 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
   }
 
   sendChunk(chunkWithData: AudioChunkWithData): void {
-    if (!this.socket?.connected || !this.config) {
+    if (!this.socket?.connected || !this.config || this.isDestroyed) {
       console.warn("[AudioStreamClient] Not connected, dropping chunk");
       return;
     }
@@ -166,7 +191,7 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
     const sequenceNumber = this.sequenceNumber++;
     const { chunk, data } = chunkWithData;
 
-    // Payload aligned with backend AudioChunkSchema
+    // Payload aligned with backend AudioChunkSchema - EXACT SAME FORMAT
     const payload: AudioChunkPayload = {
       meetingId: this.config.meetingId,
       sequenceNumber,
@@ -179,24 +204,69 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
       data: data.toString("base64"),
     };
 
-    // Log every 20th chunk to avoid spam
-    if (sequenceNumber % 20 === 0) {
-      console.log("[AudioStreamClient] Sending chunk:", {
-        meetingId: payload.meetingId,
-        source: payload.source,
-        sequenceNumber,
-        duration: payload.duration,
-        sampleRate: payload.sampleRate,
-        samples: payload.samples,
-        dataLength: data.length,
-      });
+    // Add to queue for batching
+    this.chunkQueue.push({ payload, timestamp: Date.now() });
+
+    // Enforce queue size limit - drop oldest chunks if queue is full
+    if (this.chunkQueue.length > this.maxQueueSize) {
+      const dropped = this.chunkQueue.shift();
+      console.warn(
+        `[AudioStreamClient] Queue full, dropped chunk ${dropped?.payload.sequenceNumber}`,
+      );
     }
 
-    this.socket.emit(WS_EVENTS.CLIENT.AUDIO_CHUNK, payload);
+    // Start batch timer if not already running
+    if (!this.batchTimer) {
+      this.batchTimer = timerRegistry.setTimeout(() => {
+        this.flushBatch();
+      }, this.batchInterval);
+    }
+  }
+
+  /**
+   * Flush batched chunks to server
+   * Maintains exact same format - sends individual events, just batched in time
+   */
+  private flushBatch(): void {
+    if (this.isDestroyed || !this.socket?.connected || this.chunkQueue.length === 0) {
+      this.batchTimer = null;
+      return;
+    }
+
+    // Take up to batchSize chunks from queue
+    const chunksToSend = this.chunkQueue.splice(0, this.batchSize);
+
+    // Send each chunk as separate event (maintains server compatibility)
+    // Batching is only temporal - reduces frequency, not format
+    for (const { payload } of chunksToSend) {
+      // Log every 20th chunk to avoid spam
+      if (payload.sequenceNumber % 20 === 0) {
+        console.log("[AudioStreamClient] Sending chunk:", {
+          meetingId: payload.meetingId,
+          source: payload.source,
+          sequenceNumber: payload.sequenceNumber,
+          duration: payload.duration,
+          sampleRate: payload.sampleRate,
+          samples: payload.samples,
+        });
+      }
+
+      // Send with exact same event name and format
+      this.socket.emit(WS_EVENTS.CLIENT.AUDIO_CHUNK, payload);
+    }
+
+    // Schedule next batch if queue still has items
+    if (this.chunkQueue.length > 0) {
+      this.batchTimer = timerRegistry.setTimeout(() => {
+        this.flushBatch();
+      }, this.batchInterval);
+    } else {
+      this.batchTimer = null;
+    }
   }
 
   async disconnect(): Promise<void> {
-    if (!this.socket) return;
+    if (this.isDestroyed || !this.socket) return;
 
     if (this.config) {
       // Signal end of audio stream
@@ -232,15 +302,29 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
   }
 
   private cleanup(): void {
+    if (this.isDestroyed) return;
+    
+    // Clear batch timer
+    if (this.batchTimer) {
+      timerRegistry.clearTimeout(this.batchTimer);
+      this.batchTimer = null;
+    }
+    
+    // Flush remaining chunks before cleanup
+    if (this.chunkQueue.length > 0 && this.socket?.connected) {
+      this.flushBatch();
+    }
+    
     this.socket?.removeAllListeners();
     this.socket = null;
     this.config = null;
     this.isConnected = false;
     this.sequenceNumber = 0;
+    this.chunkQueue = [];
   }
 
   getIsConnected(): boolean {
-    return this.isConnected;
+    return this.isConnected && !this.isDestroyed;
   }
 
   getSequenceNumber(): number {
@@ -248,6 +332,8 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
   }
 
   destroy(): void {
+    if (this.isDestroyed) return;
+    this.isDestroyed = true;
     this.forceDisconnect();
     this.removeAllListeners();
   }

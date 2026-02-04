@@ -19,3 +19,33 @@ export const calendarKeys = {
   events: (hoursAhead?: number) =>
     [...calendarKeys.all, "events", hoursAhead ?? 24] as const,
 };
+
+export const feedbackKeys = {
+  all: ["feedback"] as const,
+  lists: () => [...feedbackKeys.all, "list"] as const,
+  list: (filters?: { page?: number; limit?: number; sourceType?: string }) =>
+    [...feedbackKeys.lists(), filters] as const,
+  details: () => [...feedbackKeys.all, "detail"] as const,
+  detail: (id: string) => [...feedbackKeys.details(), id] as const,
+  search: (query: string) => [...feedbackKeys.all, "search", query] as const,
+};
+
+export const insightsKeys = {
+  all: ["insights"] as const,
+  dashboard: () => [...insightsKeys.all, "dashboard"] as const,
+  painPoints: (options?: { page?: number; limit?: number }) =>
+    [...insightsKeys.all, "pain-points", options] as const,
+  featureRequests: (options?: { page?: number; limit?: number }) =>
+    [...insightsKeys.all, "feature-requests", options] as const,
+  details: () => [...insightsKeys.all, "detail"] as const,
+  detail: (id: string) => [...insightsKeys.details(), id] as const,
+  trends: (timeRange?: string) =>
+    [...insightsKeys.all, "trends", timeRange] as const,
+};
+
+export const recommendationsKeys = {
+  all: ["recommendations"] as const,
+  lists: () => [...recommendationsKeys.all, "list"] as const,
+  list: (filters?: { status?: string; priority?: string }) =>
+    [...recommendationsKeys.lists(), filters] as const,
+};

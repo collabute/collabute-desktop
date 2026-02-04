@@ -12,7 +12,8 @@ interface ProfileDropdownProps {
   user: AuthUser | null;
   isOpen: boolean;
   onClose: () => void;
-  onSettingsClick: () => void;
+  onSettingsClick: (tab?: "profile" | "integrations" | "team") => void;
+  onInviteClick?: () => void;
   onLogout: () => void;
 }
 
@@ -21,6 +22,7 @@ export function ProfileDropdown({
   isOpen,
   onClose,
   onSettingsClick,
+  onInviteClick,
   onLogout,
 }: ProfileDropdownProps) {
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -89,6 +91,10 @@ export function ProfileDropdown({
       <div className="px-2.5 pb-2.5">
         <button
           type="button"
+          onClick={() => {
+            onInviteClick?.();
+            onClose();
+          }}
           className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-white text-[12px] font-medium rounded-md transition-colors"
         >
           <Users className="w-3.5 h-3.5" />

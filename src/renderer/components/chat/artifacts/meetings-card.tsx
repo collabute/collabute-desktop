@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Video, ChevronRight, Users, FileText } from 'lucide-react';
+import { Video, ChevronRight, Users } from 'lucide-react';
 import type { MeetingArtifactData } from '../types';
 import { cn } from '../../../lib/utils';
 import { DateBadge } from '../../ui/date-badge';
