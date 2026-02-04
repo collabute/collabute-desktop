@@ -4,6 +4,8 @@ import type { ChatStreamEvent } from '../../shared/types'
 import { getArtifactType } from '../components/chat/artifacts'
 import { convertFilesToDataURLs } from '../lib/file-utils'
 import { shouldHideArtifact } from '../lib/artifact-filter'
+import { trackEvent } from '../lib/analytics/tracker'
+import { CHAT_EVENTS, AI_CHAT_EVENTS } from '../lib/analytics/events'
 
 interface UseChatOptions {
   meetingId: string | null
@@ -24,6 +26,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
   const [error, setError] = useState<string | null>(null)
   const currentAssistantIdRef = useRef<string | null>(null)
   const conversationIdRef = useRef<string | null>(null)
+  const hasTrackedStreamingRef = useRef<Set<string>>(new Set())
 
   console.log('[useChat] Hook initialized with meetingId:', meetingId, 'conversationId:', conversationIdRef.current)
 
@@ -70,11 +73,12 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
         // Update artifact with result data
         if (event.toolResult) {
           console.log('[useChat] Tool result:', event.toolResult.id)
+          const toolResult = event.toolResult;
           setMessages((prev) => {
             // Find existing artifact to get toolName for filtering
             const assistantMessage = prev.find((m) => m.id === assistantId);
             const existingArtifact = assistantMessage?.artifacts?.find(
-              (a) => a.id === event.toolResult!.id
+              (a) => a.id === toolResult.id
             );
 
             if (!existingArtifact) {
@@ -82,7 +86,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
               return prev;
             }
 
-            const result = event.toolResult.result;
+            const result = toolResult.result;
             const shouldHide = shouldHideArtifact(existingArtifact.toolName, result);
 
             if (shouldHide) {
@@ -108,13 +112,13 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
                 ? {
                     ...msg,
                     artifacts: msg.artifacts?.map((a) =>
-                      a.id === event.toolResult!.id
+                      a.id === toolResult.id
                         ? {
                             ...a,
                             status: 'complete' as const,
-                            data: event.toolResult!.result,
+                            data: toolResult.result,
                             type:
-                              (event.toolResult!.result?.type as Artifact['type']) || a.type,
+                              (toolResult.result?.type as Artifact['type']) || a.type,
                           }
                         : a
                     ),
@@ -127,6 +131,14 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
 
       case 'chunk':
         if (event.content) {
+          // Track streaming response (only once per message)
+          if (!hasTrackedStreamingRef.current.has(assistantId)) {
+            hasTrackedStreamingRef.current.add(assistantId);
+            trackEvent(AI_CHAT_EVENTS.RESPONSE_STREAMING, {
+              meetingId: meetingId ?? undefined,
+              contextType: meetingId ? "meeting" : "home",
+            });
+          }
           setMessages((prev) =>
             prev.map((msg) =>
               msg.id === assistantId
@@ -145,17 +157,31 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
         } else {
           console.log('[useChat] Stream completed')
         }
-        setMessages((prev) =>
-          prev.map((msg) =>
+        // Track response completed
+        setMessages((prev) => {
+          const assistantMsg = prev.find((m) => m.id === assistantId);
+          trackEvent(AI_CHAT_EVENTS.RESPONSE_COMPLETED, {
+            meetingId: meetingId ?? undefined,
+            contextType: meetingId ? "meeting" : "home",
+            responseLength: assistantMsg?.content?.length ?? 0,
+          });
+          hasTrackedStreamingRef.current.delete(assistantId);
+          return prev.map((msg) =>
             msg.id === assistantId ? { ...msg, isStreaming: false } : msg
-          )
-        )
+          );
+        });
         setIsLoading(false)
         currentAssistantIdRef.current = null
         break
 
       case 'error':
         console.error('[useChat] Stream error:', event.error)
+        trackEvent(AI_CHAT_EVENTS.RESPONSE_FAILED, {
+          meetingId: meetingId ?? undefined,
+          contextType: meetingId ? "meeting" : "home",
+          errorType: "stream_error",
+          errorMessage: event.error ?? "Unknown error",
+        });
         setMessages((prev) =>
           prev.map((msg) =>
             msg.id === assistantId
@@ -245,6 +271,19 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
       currentAssistantIdRef.current = assistantMessage.id
       setMessages((prev) => [...prev, userMessage, assistantMessage])
       setIsLoading(true)
+
+      // Track message sent
+      trackEvent(CHAT_EVENTS.MESSAGE_SENT, {
+        meetingId: meetingId ?? undefined,
+        contextType: meetingId ? "meeting" : "home",
+        hasAttachments: (attachments?.length ?? 0) > 0,
+        attachmentCount: attachments?.length ?? 0,
+      });
+      trackEvent(AI_CHAT_EVENTS.QUERY_ASKED, {
+        meetingId: meetingId ?? undefined,
+        contextType: meetingId ? "meeting" : "home",
+        queryLength: trimmedQuestion.length,
+      });
 
       try {
         let result: { success: boolean; error?: string }

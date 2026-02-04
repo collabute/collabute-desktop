@@ -18,6 +18,9 @@ import {
   useMeetingConnections,
 } from "../../hooks";
 import type { QAStreamEvent, MeetingTranscriptResponse } from "../../../shared/types";
+import { trackEvent } from "../../lib/analytics/tracker";
+import { trackMeetingAction } from "../../lib/analytics/helpers";
+import { SUMMARY_EVENTS, AI_PROCESSING_EVENTS } from "../../lib/analytics/events";
 
 interface MeetingDetailMinimalProps {
   meetingId: string;
@@ -60,6 +63,17 @@ export function MeetingDetailMinimal({
   useEffect(() => {
     setLocalBrief(null);
   }, [meetingId]);
+
+  // Track summary viewed when meeting loads
+  useEffect(() => {
+    if (meeting && meeting.status === "COMPLETED") {
+      trackEvent(SUMMARY_EVENTS.VIEWED, {
+        meetingId,
+        meetingName: meeting.title,
+        contextType: "meeting",
+      });
+    }
+  }, [meeting, meetingId]);
 
   // Subscribe to Q&A stream
   useEffect(() => {
@@ -179,18 +193,36 @@ export function MeetingDetailMinimal({
     if (isRegenerating) return;
 
     setIsRegenerating(true);
+    trackEvent(AI_PROCESSING_EVENTS.PROCESSING_STARTED, {
+      meetingId,
+      action: "regenerate_summary",
+    });
     try {
       const result = await window.collabute.meetings.regenerateSummary(meetingId);
       if (result?.success) {
+        trackEvent(SUMMARY_EVENTS.REGENERATED, {
+          meetingId,
+          meetingName: meeting?.title,
+        });
+        trackEvent(AI_PROCESSING_EVENTS.PROCESSING_COMPLETED, {
+          meetingId,
+          action: "regenerate_summary",
+        });
         // Store regenerated brief in local state (will be overwritten when cache refreshes)
         setLocalBrief(result.summary);
       }
     } catch (error) {
       console.error("[MeetingDetail] Error regenerating summary:", error);
+      trackEvent(AI_PROCESSING_EVENTS.PROCESSING_FAILED, {
+        meetingId,
+        action: "regenerate_summary",
+        errorType: error instanceof Error ? error.constructor.name : "Unknown",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
     } finally {
       setIsRegenerating(false);
     }
-  }, [meetingId, isRegenerating]);
+  }, [meetingId, isRegenerating, meeting?.title]);
 
   // Use local brief override if available, otherwise use cached meeting brief
   const displayBrief = localBrief ?? meeting?.brief ?? null;
@@ -412,7 +444,15 @@ export function MeetingDetailMinimal({
           {hasTranscript && (
             <button
               type="button"
-              onClick={() => setShowTranscript(!showTranscript)}
+              onClick={() => {
+                if (!showTranscript) {
+                  trackEvent("Transcript_Viewed", {
+                    meetingId,
+                    contextType: "meeting",
+                  });
+                }
+                setShowTranscript(!showTranscript);
+              }}
               className="inline-flex items-center gap-2 text-sm text-neutral-500 hover:text-neutral-300 transition-colors mb-6"
             >
               <FileText className="w-4 h-4" />

@@ -13,22 +13,22 @@ const INTEGRATION_CONFIG: Record<
   IntegrationType,
   { icon: typeof Link2; color: string; bgColor: string }
 > = {
-  LINEAR: {
+  linear: {
     icon: Link2,
     color: "text-accent",
     bgColor: "bg-accent/10",
   },
-  GOOGLE: {
+  google: {
     icon: Calendar,
     color: "text-blue-400",
     bgColor: "bg-blue-500/10",
   },
-  GMAIL: {
+  gmail: {
     icon: Mail,
     color: "text-red-400",
     bgColor: "bg-red-500/10",
   },
-  SLACK: {
+  slack: {
     icon: MessageSquare,
     color: "text-green-400",
     bgColor: "bg-green-500/10",

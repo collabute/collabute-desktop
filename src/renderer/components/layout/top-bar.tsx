@@ -1,11 +1,12 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { ArrowLeft, SidebarSimple, MagnifyingGlass, Bell, Plus } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { InboxDropdown } from "./inbox-dropdown";
 import { SearchDropdown } from "./search-dropdown";
 import { MemoryPopover } from "../memory";
+import { trackSearchAction } from "../../lib/analytics/helpers";
 
-type ActiveView = "home" | "meetings" | "tasks" | "settings";
+type ActiveView = "home" | "meetings" | "tasks" | "insights" | "settings";
 
 interface TopBarProps {
   activeView: ActiveView;
@@ -50,6 +51,15 @@ export function TopBar({
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const isSearchOpen = isSearchFocused && searchQuery.trim().length > 0;
+
+  // Track search opened
+  useEffect(() => {
+    if (isSearchFocused) {
+      trackSearchAction("OPENED_FROM_DASHBOARD", {
+        trigger: "search_input_focus",
+      });
+    }
+  }, [isSearchFocused]);
 
   return (
     <header className="h-11 bg-background border-b border-neutral-900 flex items-center shrink-0">

@@ -122,3 +122,6 @@ export {
   useApproveRecommendation,
   useRejectRecommendation,
 } from "./use-recommendations-queries";
+
+// PostHog analytics
+export { usePostHogPageview } from "./use-posthog-pageview";

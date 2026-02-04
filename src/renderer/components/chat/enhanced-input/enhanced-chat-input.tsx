@@ -17,6 +17,8 @@ import { TranscriptPopover } from "../transcript-popover";
 import { useCommandPalette, type Command, type CommandContext } from "../../../hooks/use-command-palette";
 import { useCommandExecutor } from "../../../hooks/use-command-executor";
 import { CommandPalette } from "./command-palette";
+import { trackRecordingAction } from "../../../lib/analytics/helpers";
+import { RECORDING_EVENTS } from "../../../lib/analytics/events";
 
 type ChatStatus = "idle" | "submitted" | "streaming" | "error";
 
@@ -202,8 +204,16 @@ export function EnhancedChatInput({
         e.preventDefault();
         if (showRecording && onStartRecording && onStopRecording) {
           if (isRecording) {
+            // Track hotkey stop
+            trackRecordingAction("STOPPED_MANUAL", {
+              trigger: "hotkey",
+            });
             onStopRecording();
           } else if (!isProcessing) {
+            // Track hotkey start
+            trackRecordingAction("STARTED_FROM_HOTKEY", {
+              trigger: "hotkey",
+            });
             onStartRecording();
           }
         }
@@ -245,8 +255,14 @@ export function EnhancedChatInput({
   const handleRecordingToggle = useCallback(() => {
     if (isProcessing || !onStartRecording || !onStopRecording) return;
     if (isRecording) {
+      trackRecordingAction("STOPPED_MANUAL", {
+        trigger: "button_click",
+      });
       onStopRecording();
     } else {
+      trackRecordingAction("STARTED_FROM_FLOAT_BUTTON", {
+        trigger: "button_click",
+      });
       onStartRecording(); // No deviceId - uses system default
     }
   }, [isRecording, isProcessing, onStartRecording, onStopRecording]);

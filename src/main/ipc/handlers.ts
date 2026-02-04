@@ -1595,7 +1595,7 @@ export function registerIpcHandlers(
             "Content-Type": "application/json",
             Authorization: `Bearer ${tokens.accessToken}`,
           },
-          body: JSON.stringify({ providerType: "LINEAR" }),
+          body: JSON.stringify({ providerType: "linear" }),
         });
 
         if (!response.ok) {

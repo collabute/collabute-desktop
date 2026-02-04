@@ -22,6 +22,7 @@ import {
   useLinearStatus,
 } from "../../hooks/use-external-task-queries";
 import type { NormalizedTaskStatus, TriageTier, TaskSuggestion } from "../../../shared/types";
+import { trackTicketAction } from "../../lib/analytics/helpers";
 
 type TabId = "suggestions" | "tasks";
 type TaskFilter = "all" | NormalizedTaskStatus;
@@ -64,8 +65,18 @@ export function TasksView() {
 
   const handleApprove = async (id: string) => {
     setApprovingId(id);
+    const suggestion = suggestions.find((s) => s.id === id);
     try {
-      await approveMutation.mutateAsync(id);
+      const result = await approveMutation.mutateAsync(id);
+      // Track ticket creation after successful approval
+      if (result?.result?.externalTaskId) {
+        trackTicketAction("CREATED_LINEAR", {
+          ticketId: result.result.externalTaskId,
+          suggestionId: id,
+          meetingId: suggestion?.sourceMeetingId ?? undefined,
+          integrationType: "linear",
+        });
+      }
     } finally {
       setApprovingId(null);
     }
@@ -73,8 +84,10 @@ export function TasksView() {
 
   const handleReject = async (id: string) => {
     setRejectingId(id);
+    const suggestion = suggestions.find((s) => s.id === id);
     try {
       await rejectMutation.mutateAsync(id);
+      // Tracking already done in SuggestionCard onClick
     } finally {
       setRejectingId(null);
     }

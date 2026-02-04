@@ -19,6 +19,8 @@ import type { TaskSuggestion, InferredLabel } from "../../../shared/types";
 import { ConfidenceBreakdown } from "./confidence-breakdown";
 import { DuplicateWarning } from "./duplicate-warning";
 import { MemoryTraceText } from "../memory";
+import { trackTicketAction } from "../../lib/analytics/helpers";
+import { useEffect } from "react";
 
 interface SuggestionCardProps {
   suggestion: TaskSuggestion;
@@ -94,6 +96,15 @@ export function SuggestionCard({
   const [expanded, setExpanded] = useState(false);
   const [dismissedDuplicate, setDismissedDuplicate] = useState(false);
   const isLoading = isApproving || isRejecting || isTransforming;
+
+  // Track suggestion viewed
+  useEffect(() => {
+    trackTicketAction("SUGGESTION_VIEWED", {
+      suggestionId: suggestion.id,
+      meetingId: suggestion.sourceMeetingId ?? undefined,
+      integrationType: suggestion.providerType?.toLowerCase() ?? undefined,
+    });
+  }, [suggestion.id, suggestion.sourceMeetingId, suggestion.providerType]);
   const priorityClass = suggestion.suggestedPriority
     ? PRIORITY_COLORS[suggestion.suggestedPriority]
     : PRIORITY_COLORS.NONE;
@@ -308,6 +319,11 @@ export function SuggestionCard({
           size="sm"
           onClick={(e) => {
             e.stopPropagation();
+            trackTicketAction("SUGGESTION_ACCEPTED", {
+              suggestionId: suggestion.id,
+              meetingId: suggestion.sourceMeetingId ?? undefined,
+              integrationType: suggestion.providerType?.toLowerCase() ?? undefined,
+            });
             onApprove(suggestion.id);
           }}
           disabled={isLoading}
@@ -325,6 +341,11 @@ export function SuggestionCard({
           size="sm"
           onClick={(e) => {
             e.stopPropagation();
+            trackTicketAction("SUGGESTION_REJECTED", {
+              suggestionId: suggestion.id,
+              meetingId: suggestion.sourceMeetingId ?? undefined,
+              integrationType: suggestion.providerType?.toLowerCase() ?? undefined,
+            });
             onReject(suggestion.id);
           }}
           disabled={isLoading}

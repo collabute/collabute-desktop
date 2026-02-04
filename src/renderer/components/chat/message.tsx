@@ -324,7 +324,14 @@ export function ChatMessage({ message, onCopy, onRetry }: ChatMessageProps) {
               label="Copy"
               icon={<CopyIcon />}
               isCopy
-              onClick={() => onCopy(message.content)}
+              onClick={() => {
+                const { trackEvent } = require("../../lib/analytics/tracker");
+                const { AI_CHAT_EVENTS } = require("../../lib/analytics/events");
+                trackEvent(AI_CHAT_EVENTS.RESPONSE_COPIED, {
+                  messageId: message.id,
+                });
+                onCopy(message.content);
+              }}
             />
           )}
           {onRetry && hasError && (

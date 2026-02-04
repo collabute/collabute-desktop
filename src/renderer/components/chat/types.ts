@@ -24,7 +24,7 @@ export type ArtifactType =
   | "connect_prompt";
 export type ArtifactStatus = "loading" | "complete" | "error";
 
-export type IntegrationType = "LINEAR" | "GOOGLE" | "SLACK" | "GMAIL";
+export type IntegrationType = "linear" | "google" | "slack" | "gmail";
 
 export interface CalendarEventArtifactData {
   id: string;

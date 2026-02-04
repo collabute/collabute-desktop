@@ -16,6 +16,8 @@ import {
   useDisconnectSlack,
 } from "../../hooks/use-slack-queries";
 import { SlackChannelPicker } from "../slack/slack-channel-picker";
+import { trackEvent } from "../../lib/analytics/tracker";
+import { INTEGRATION_EVENTS, LINEAR_EVENTS, SLACK_EVENTS } from "../../lib/analytics/events";
 
 type ConnectionState = "loading" | "connected" | "disconnected" | "error";
 
@@ -94,18 +96,35 @@ export function IntegrationsSettings() {
   const handleConnect = async () => {
     setIsConnecting(true);
     setErrorMessage(null);
+    trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
+      integrationType: "google_calendar",
+    });
 
     try {
       const result = await window.collabute.googleCalendar.connect();
       if (result.success) {
         setConnectionState("connected");
         setConnectedEmail(result.email ?? null);
+        trackEvent(INTEGRATION_EVENTS.CONNECTED_GOOGLE_CALENDAR, {
+          email: result.email,
+        });
+        trackEvent(INTEGRATION_EVENTS.COMPLETED_SETUP, {
+          integrationType: "google_calendar",
+        });
       } else {
         setErrorMessage(result.error ?? "Failed to connect");
+        trackEvent(INTEGRATION_EVENTS.FAILED_AUTH, {
+          integrationType: "google_calendar",
+          errorMessage: result.error,
+        });
       }
     } catch (error) {
       console.error("[Integrations] Error connecting:", error);
       setErrorMessage("Failed to connect to Google");
+      trackEvent(INTEGRATION_EVENTS.FAILED_AUTH, {
+        integrationType: "google_calendar",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
     } finally {
       setIsConnecting(false);
     }
@@ -302,7 +321,9 @@ export function IntegrationsSettings() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => disconnectLinear.mutate()}
+                onClick={() => {
+                  disconnectLinear.mutate();
+                }}
                 disabled={disconnectLinear.isPending}
                 className="hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
               >
@@ -319,7 +340,15 @@ export function IntegrationsSettings() {
               <Button
                 variant="default"
                 size="sm"
-                onClick={() => connectLinear.mutate()}
+                onClick={() => {
+                  trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
+                    integrationType: "linear",
+                  });
+                  trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
+                    integrationType: "linear",
+                  });
+                  connectLinear.mutate();
+                }}
                 disabled={connectLinear.isPending}
               >
                 {connectLinear.isPending ? (
@@ -352,7 +381,13 @@ export function IntegrationsSettings() {
                       key={team.id}
                       variant="outline"
                       size="sm"
-                      onClick={() => setDefaultTeam.mutate(team.id)}
+                      onClick={() => {
+                        trackEvent(LINEAR_EVENTS.TEAM_SELECTED, {
+                          teamId: team.id,
+                          teamName: team.name,
+                        });
+                        setDefaultTeam.mutate(team.id);
+                      }}
                       disabled={setDefaultTeam.isPending}
                       className="text-xs"
                     >
@@ -418,7 +453,10 @@ export function IntegrationsSettings() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => disconnectSlack.mutate()}
+                onClick={() => {
+                  trackEvent(SLACK_EVENTS.DISCONNECTED, {});
+                  disconnectSlack.mutate();
+                }}
                 disabled={disconnectSlack.isPending}
                 className="hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
               >
@@ -435,7 +473,15 @@ export function IntegrationsSettings() {
               <Button
                 variant="default"
                 size="sm"
-                onClick={() => connectSlack.mutate()}
+                onClick={() => {
+                  trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
+                    integrationType: "slack",
+                  });
+                  trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
+                    integrationType: "slack",
+                  });
+                  connectSlack.mutate();
+                }}
                 disabled={connectSlack.isPending}
               >
                 {connectSlack.isPending ? (

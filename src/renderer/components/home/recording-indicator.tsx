@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { cn } from "../../lib/utils";
 import type { RecordingState, TranscriptSegment } from "../../../shared/types";
+import { trackEvent } from "../../lib/analytics/tracker";
+import { FLOAT_EVENTS } from "../../lib/analytics/events";
 
 interface RecordingIndicatorProps {
   recording: RecordingState | null;
@@ -72,6 +74,19 @@ export function RecordingIndicator({ recording, onStop }: RecordingIndicatorProp
   const overlayRef = useRef<HTMLDivElement>(null);
 
   const isRecording = recording?.status === "recording";
+
+  // Track float button displayed
+  useEffect(() => {
+    if (isRecording) {
+      trackEvent(FLOAT_EVENTS.DISPLAYED, {
+        meetingId: recording?.meetingId,
+        contextType: "meeting",
+      });
+      trackEvent(FLOAT_EVENTS.STATE_CHANGED_RECORDING, {
+        meetingId: recording?.meetingId,
+      });
+    }
+  }, [isRecording, recording?.meetingId]);
 
   // Subscribe to audio level updates
   useEffect(() => {
@@ -187,7 +202,15 @@ export function RecordingIndicator({ recording, onStop }: RecordingIndicatorProp
       {/* Floating indicator pill */}
       <div className="fixed bottom-24 right-6 z-50">
         <button
-          onClick={() => setIsOverlayOpen(!isOverlayOpen)}
+          onClick={() => {
+            if (!isOverlayOpen) {
+              trackEvent(FLOAT_EVENTS.CLICKED, {
+                meetingId: recording?.meetingId,
+                action: "open_overlay",
+              });
+            }
+            setIsOverlayOpen(!isOverlayOpen);
+          }}
           className={cn(
             "flex items-center gap-3 px-4 py-2.5 rounded-full",
             "bg-destructive/90 backdrop-blur-sm text-white",
@@ -224,7 +247,12 @@ export function RecordingIndicator({ recording, onStop }: RecordingIndicatorProp
 
         {/* Stop button */}
         <button
-          onClick={onStop}
+          onClick={() => {
+            trackEvent(FLOAT_EVENTS.CLICKED_STOP_RECORDING, {
+              meetingId: recording?.meetingId,
+            });
+            onStop();
+          }}
           className={cn(
             "absolute -right-2 -top-2",
             "w-6 h-6 rounded-full",

@@ -346,6 +346,43 @@ export interface CollabuteAPI {
     getMeetingConnections: (meetingId: string) => Promise<MeetingConnection[]>;
   };
 
+  feedback: {
+    upload: (data: {
+      sourceType: string;
+      title: string;
+      content: string;
+      files?: Array<{ name: string; data: number[]; type: string }>;
+    }) => Promise<{ success: boolean; error?: string }>;
+    list: (filters?: {
+      page?: number;
+      limit?: number;
+      sourceType?: string;
+    }) => Promise<unknown>;
+    get: (id: string) => Promise<unknown>;
+    search: (query: string) => Promise<unknown>;
+  };
+
+  insights: {
+    dashboard: () => Promise<unknown>;
+    painPoints: (options?: { page?: number; limit?: number }) => Promise<unknown>;
+    featureRequests: (options?: { page?: number; limit?: number }) => Promise<unknown>;
+    detail: (id: string) => Promise<unknown>;
+    trends: (timeRange?: string) => Promise<unknown>;
+  };
+
+  recommendations: {
+    list: (filters?: {
+      status?: string;
+      priority?: string;
+    }) => Promise<unknown>;
+    generate: () => Promise<{ success: boolean }>;
+    approve: (
+      id: string,
+      options?: { createTask?: boolean; taskTitle?: string; taskDescription?: string },
+    ) => Promise<{ success: boolean }>;
+    reject: (id: string, reason?: string) => Promise<{ success: boolean }>;
+  };
+
   shell: {
     openExternal: (url: string) => Promise<{ success: boolean }>;
   };

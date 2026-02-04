@@ -21,6 +21,8 @@ import { StreamingIndicator } from "../chat/streaming-indicator";
 import { Message, MessageContent, MessageResponse } from "../chat/message";
 import { DateBadge } from "../ui/date-badge";
 import { useCalendarEvents } from "../../hooks";
+import { trackEvent } from "../../lib/analytics/tracker";
+import { TRANSCRIPT_EVENTS } from "../../lib/analytics/events";
 import type {
   AuthUser,
   RecordingState,
@@ -115,8 +117,22 @@ export function HomeViewMinimal({
       return;
     }
 
+    // Track transcript started streaming
+    trackEvent(TRANSCRIPT_EVENTS.STARTED_STREAMING, {
+      meetingId: recording?.meetingId,
+      contextType: "meeting",
+    });
+
+    let firstSegment = true;
     const unsubscribe = window.collabute.transcription.onUpdate(
       (segment: TranscriptSegment) => {
+        if (firstSegment) {
+          firstSegment = false;
+          trackEvent(TRANSCRIPT_EVENTS.UPDATED_REAL_TIME, {
+            meetingId: recording?.meetingId,
+            contextType: "meeting",
+          });
+        }
         setLiveTranscript((prev) => {
           const existingIndex = prev.findIndex((s) => s.id === segment.id);
           if (existingIndex >= 0) {
@@ -130,7 +146,7 @@ export function HomeViewMinimal({
     );
 
     return () => unsubscribe();
-  }, [isRecording]);
+  }, [isRecording, recording?.meetingId]);
 
   // Smart auto-scroll: only scroll if user is near bottom
   useEffect(() => {
@@ -208,7 +224,15 @@ export function HomeViewMinimal({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setShowTranscript(!showTranscript)}
+              onClick={() => {
+                if (!showTranscript) {
+                  trackEvent(TRANSCRIPT_EVENTS.VIEWED_LIVE, {
+                    meetingId: recording?.meetingId,
+                    contextType: "meeting",
+                  });
+                }
+                setShowTranscript(!showTranscript);
+              }}
               className={cn(
                 "px-3 py-1.5 text-xs rounded-md transition-colors",
                 showTranscript

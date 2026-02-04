@@ -30,7 +30,11 @@ import { PersonalOnboardingView } from "./components/onboarding/personal-onboard
 import { InviteModal } from "./components/settings/invite-modal";
 import { MeetingShareModal } from "./components/meetings/meeting-share-modal";
 import { InsightsContainerView } from "./components/insights/insights-container-view";
-import { useChat, useMeetingInvalidation } from "./hooks";
+import { useChat, useMeetingInvalidation, usePostHogPageview } from "./hooks";
+import { identifyUser, resetUser } from "./lib/posthog";
+import { trackEvent } from "./lib/analytics/tracker";
+import { trackRecordingAction } from "./lib/analytics/helpers";
+import { SESSION_EVENTS, AUTH_EVENTS, RECORDING_EVENTS, TRANSCRIPT_EVENTS, DASHBOARD_EVENTS, MEETING_LIBRARY_EVENTS } from "./lib/analytics/events";
 
 // Feature flag for new minimal UI
 const USE_MINIMAL_UI = true;
@@ -75,7 +79,52 @@ export function App() {
   // Keep meeting cache in sync with recording/transcript events
   useMeetingInvalidation();
 
+  // Track pageviews for analytics
+  // Compute current page name based on view state
+  const getCurrentPageName = (): string => {
+    if (selectedFolder) {
+      if (selectedMeetingId) {
+        return `meeting_detail`;
+      }
+      return `folder_detail`;
+    }
+    if (activeView === "meetings" && selectedMeetingId) {
+      return `meeting_detail`;
+    }
+    if (activeView === "settings") {
+      return `settings_${settingsTab}`;
+    }
+    return activeView;
+  };
+
+  const currentPageName = getCurrentPageName();
+  usePostHogPageview(currentPageName, {
+    view: activeView,
+    hasSelectedMeeting: selectedMeetingId !== null,
+    hasSelectedFolder: selectedFolder !== null,
+    settingsTab: activeView === "settings" ? settingsTab : undefined,
+  });
+
+  // Identify user in PostHog when authenticated
   useEffect(() => {
+    if (user && isAuthenticated) {
+      identifyUser(user.id, {
+        email: user.email,
+        name: user.name,
+        organizationId: user.organizationId,
+        organizationName: user.organizationName,
+      });
+    } else if (!isAuthenticated) {
+      resetUser();
+    }
+  }, [user, isAuthenticated]);
+
+  useEffect(() => {
+    // Track session start
+    trackEvent(SESSION_EVENTS.STARTED, {
+      timestamp: Date.now(),
+    });
+
     async function initialize() {
       try {
         const [permState] = await Promise.all([
@@ -96,6 +145,12 @@ export function App() {
             setNeedsPersonalOnboarding(
               freshUser?.needsPersonalOnboarding ?? false,
             );
+            // Track login for existing session
+            trackEvent(AUTH_EVENTS.LOGGED_IN, {
+              userId: freshUser.id,
+              organizationId: freshUser.organizationId ?? undefined,
+              timestamp: Date.now(),
+            });
           } else {
             // Session validated but no user data - clear auth state
             setIsAuthenticated(false);
@@ -129,6 +184,31 @@ export function App() {
         // Track the meeting ID while recording
         if (state.status === "recording" && state.meetingId) {
           lastRecordingMeetingId = state.meetingId;
+        }
+
+        // Track recording state transitions
+        if (previousStatus !== state.status) {
+          if (state.status === "recording" && previousStatus === "idle") {
+            // Recording started (auto-detected or from state change)
+            trackRecordingAction("STARTED_AUTO", {
+              meetingId: state.meetingId ?? undefined,
+              meetingName: state.meetingName ?? undefined,
+            });
+          } else if (state.status === "idle" && previousStatus === "recording") {
+            // Recording stopped
+            trackRecordingAction("STOPPED_MEETING_ENDED", {
+              meetingId: lastRecordingMeetingId ?? undefined,
+              recordingDuration: state.elapsedSeconds,
+            });
+          } else if (state.status === "paused") {
+            trackRecordingAction("PAUSED", {
+              meetingId: state.meetingId ?? undefined,
+            });
+          } else if (state.status === "recording" && previousStatus === "paused") {
+            trackRecordingAction("RESUMED", {
+              meetingId: state.meetingId ?? undefined,
+            });
+          }
         }
 
         setRecording(state);
@@ -181,6 +261,11 @@ export function App() {
           completedMeetingId,
         );
 
+        // Track transcript completion
+        trackEvent(TRANSCRIPT_EVENTS.COMPLETED, {
+          meetingId: completedMeetingId,
+        });
+
         // Update recent meeting card if it matches
         setLastCompletedMeeting((prev) => {
           if (prev?.id === completedMeetingId) {
@@ -215,11 +300,23 @@ export function App() {
       setNeedsOnboarding(authUser?.needsOnboarding ?? false);
       setNeedsPersonalOnboarding(authUser?.needsPersonalOnboarding ?? false);
       setAuthError(null);
+      // Track login event
+      trackEvent(AUTH_EVENTS.LOGGED_IN, {
+        userId: authUser.id,
+        organizationId: authUser.organizationId ?? undefined,
+        timestamp: Date.now(),
+      });
     });
 
     const unsubLogout = window.collabute.auth.onLogout(() => {
+      const userId = user?.id;
       setUser(null);
       setIsAuthenticated(false);
+      // Track logout event
+      trackEvent(AUTH_EVENTS.LOGGED_OUT, {
+        userId,
+        timestamp: Date.now(),
+      });
     });
 
     const unsubAuthError = window.collabute.auth.onError((error) => {
@@ -227,6 +324,10 @@ export function App() {
     });
 
     return () => {
+      // Track session end
+      trackEvent(SESSION_EVENTS.ENDED, {
+        timestamp: Date.now(),
+      });
       unsubRecording();
       unsubTranscriptComplete();
       unsubShareReady();
@@ -235,7 +336,7 @@ export function App() {
       unsubLogout();
       unsubAuthError();
     };
-  }, []);
+  }, [user]);
 
   const handleStartRecording = useCallback(async () => {
     // Simplified - uses system default microphone (no device selection)
@@ -246,6 +347,10 @@ export function App() {
         await window.collabute.permissions.request("microphone");
       if (micStatus !== "granted") {
         console.error("Microphone permission denied");
+        trackRecordingAction("STARTED_MANUAL", {
+          errorType: "permission_denied",
+          errorMessage: "Microphone permission denied",
+        });
         return;
       }
     }
@@ -254,6 +359,7 @@ export function App() {
       await window.collabute.permissions.request("screen");
     }
 
+    const startTime = Date.now();
     const result = await window.collabute.recording.start({
       enableStreaming: true,
       captureConfig: {
@@ -263,20 +369,42 @@ export function App() {
       },
     });
 
-    if (!result.success) {
+    if (result.success) {
+      trackRecordingAction("STARTED_MANUAL", {
+        meetingId: result.meetingId,
+        audioSource: "both",
+        captureConfig: {
+          captureSystemAudio: true,
+          captureMicrophone: true,
+        },
+        duration: Date.now() - startTime,
+      });
+    } else {
       console.error("Failed to start recording:", result.error);
+      trackRecordingAction("STOPPED_ERROR", {
+        errorType: "recording_start_failed",
+        errorMessage: result.error,
+      });
     }
   }, []);
 
   const handleStopRecording = useCallback(async () => {
+    const recordingDuration = recording?.elapsedSeconds;
+    trackRecordingAction("STOPPED_MANUAL", {
+      meetingId: recording?.meetingId ?? undefined,
+      recordingDuration,
+    });
     await window.collabute.recording.stop();
-  }, []);
+  }, [recording]);
 
   const handleNewChat = useCallback(() => {
     setActiveView("home");
   }, []);
 
   const handleSelectMeeting = useCallback((id: string) => {
+    trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {
+      meetingId: id,
+    });
     setSelectedMeetingId(id);
   }, []);
 
@@ -284,6 +412,11 @@ export function App() {
     setActiveView(view);
     setSelectedFolder(null);
     setSelectedMeetingId(null);
+    // Track dashboard view change
+    trackEvent(DASHBOARD_EVENTS.VIEWED, {
+      view,
+      contextType: "dashboard",
+    });
   }, []);
 
   const handleSendMessage = useCallback(

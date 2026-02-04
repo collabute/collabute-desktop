@@ -3,6 +3,8 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
+import { trackEvent } from "../lib/analytics/tracker";
+import { INTEGRATION_EVENTS, SLACK_EVENTS } from "../lib/analytics/events";
 
 // Query keys
 export const slackKeys = {
@@ -36,7 +38,17 @@ export function useConnectSlack() {
   return useMutation({
     mutationFn: () => window.collabute.slack.connect(),
     onSuccess: () => {
+      trackEvent(INTEGRATION_EVENTS.CONNECTED_SLACK, {});
+      trackEvent(INTEGRATION_EVENTS.COMPLETED_SETUP, {
+        integrationType: "slack",
+      });
       queryClient.invalidateQueries({ queryKey: slackKeys.status() });
+    },
+    onError: (error) => {
+      trackEvent(INTEGRATION_EVENTS.FAILED_AUTH, {
+        integrationType: "slack",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
     },
   });
 }
@@ -48,6 +60,7 @@ export function useDisconnectSlack() {
   return useMutation({
     mutationFn: () => window.collabute.slack.disconnect(),
     onSuccess: () => {
+      trackEvent(SLACK_EVENTS.DISCONNECTED, {});
       queryClient.invalidateQueries({ queryKey: slackKeys.status() });
       queryClient.invalidateQueries({ queryKey: slackKeys.channels() });
       queryClient.invalidateQueries({ queryKey: slackKeys.suggestions.all() });

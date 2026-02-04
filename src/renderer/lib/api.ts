@@ -2,6 +2,9 @@
  * Shared API utility for centralized fetch with auth
  */
 
+import { trackError, trackPerformance } from "./analytics/tracker";
+import { ERROR_EVENTS, PERFORMANCE_EVENTS } from "./analytics/events";
+
 const getApiUrl = (): string => {
   return import.meta.env.VITE_API_URL ?? "http://localhost:8080";
 };
@@ -25,30 +28,84 @@ export async function apiFetch(
   const { requireAuth = true, headers = {}, ...fetchOptions } = options;
   const url = `${getApiUrl()}${endpoint}`;
 
-  const requestHeaders: HeadersInit = {
+  const requestHeaders: Record<string, string> = {
     "Content-Type": "application/json",
-    ...headers,
+    ...(headers as Record<string, string>),
   };
 
   if (requireAuth) {
     const token = await getAuthToken();
     if (!token) {
-      throw new Error("Not authenticated");
+      const error = new Error("Not authenticated");
+      trackError(error, {
+        component: "api",
+        action: "fetch",
+        endpoint,
+        errorType: "auth_required",
+      });
+      throw error;
     }
     requestHeaders.Authorization = `Bearer ${token}`;
   }
 
-  const response = await fetch(url, {
-    ...fetchOptions,
-    headers: requestHeaders,
-  });
+  const startTime = Date.now();
+  try {
+    const response = await fetch(url, {
+      ...fetchOptions,
+      headers: requestHeaders,
+    });
 
-  if (!response.ok) {
-    const errorText = await response.text().catch(() => "");
-    throw new Error(`API request failed: ${response.status} ${errorText}`);
+    const latency = Date.now() - startTime;
+    
+    // Track performance
+    trackPerformance("api_latency", latency, {
+      endpoint,
+      method: fetchOptions.method || "GET",
+      status: response.status,
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => "");
+      const error = new Error(`API request failed: ${response.status} ${errorText}`);
+      trackError(error, {
+        component: "api",
+        action: "fetch",
+        endpoint,
+        errorType: "api_error",
+        statusCode: response.status,
+        errorMessage: errorText,
+      });
+      throw error;
+    }
+
+    return response;
+  } catch (error) {
+    const latency = Date.now() - startTime;
+    trackPerformance("api_latency", latency, {
+      endpoint,
+      method: fetchOptions.method || "GET",
+      status: "error",
+    });
+    
+    if (error instanceof Error) {
+      if (error.message.includes("Failed to fetch") || error.message.includes("network")) {
+        trackError(error, {
+          component: "api",
+          action: "fetch",
+          endpoint,
+          errorType: "network_error",
+        });
+      } else {
+        trackError(error, {
+          component: "api",
+          action: "fetch",
+          endpoint,
+          errorType: "unknown_error",
+        });
+      }
+    }
+    throw error;
   }
-
-  return response;
 }
 
 /**
@@ -106,22 +163,69 @@ export async function apiUpload<T>(
   const token = await getAuthToken();
 
   if (!token) {
-    throw new Error("Not authenticated");
+    const error = new Error("Not authenticated");
+    trackError(error, {
+      component: "api",
+      action: "upload",
+      endpoint,
+      errorType: "auth_required",
+    });
+    throw error;
   }
 
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      // Don't set Content-Type - browser will set it with boundary for FormData
-    },
-    body: formData,
-  });
+  const startTime = Date.now();
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        // Don't set Content-Type - browser will set it with boundary for FormData
+      },
+      body: formData,
+    });
 
-  if (!response.ok) {
-    const errorText = await response.text().catch(() => "");
-    throw new Error(`Upload failed: ${response.status} ${errorText}`);
+    const latency = Date.now() - startTime;
+    trackPerformance("api_latency", latency, {
+      endpoint,
+      method: "POST",
+      status: response.status,
+      type: "upload",
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => "");
+      const error = new Error(`Upload failed: ${response.status} ${errorText}`);
+      trackError(error, {
+        component: "api",
+        action: "upload",
+        endpoint,
+        errorType: "api_error",
+        statusCode: response.status,
+        errorMessage: errorText,
+      });
+      throw error;
+    }
+
+    return response.json();
+  } catch (error) {
+    const latency = Date.now() - startTime;
+    trackPerformance("api_latency", latency, {
+      endpoint,
+      method: "POST",
+      status: "error",
+      type: "upload",
+    });
+    
+    if (error instanceof Error) {
+      if (error.message.includes("Failed to fetch") || error.message.includes("network")) {
+        trackError(error, {
+          component: "api",
+          action: "upload",
+          endpoint,
+          errorType: "network_error",
+        });
+      }
+    }
+    throw error;
   }
-
-  return response.json();
 }
