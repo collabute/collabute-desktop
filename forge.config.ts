@@ -21,7 +21,10 @@ const config: ForgeConfig = {
       appleIdPassword: process.env.APPLE_PASSWORD,
       teamId: process.env.APPLE_TEAM_ID,
     } : undefined,
-    extraResource: ['./assets'],
+    extraResource: [
+      './assets',
+      './native/CollabuteAudio/.build/release/collabute-audio',
+    ],
     protocols: [
       {
         name: 'Collabute',
