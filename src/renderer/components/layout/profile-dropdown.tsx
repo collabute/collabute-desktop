@@ -12,7 +12,7 @@ interface ProfileDropdownProps {
   user: AuthUser | null;
   isOpen: boolean;
   onClose: () => void;
-  onSettingsClick: () => void;
+  onSettingsClick: (tab?: "profile" | "integrations" | "team") => void;
   onInviteClick?: () => void;
   onLogout: () => void;
 }

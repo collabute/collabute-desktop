@@ -75,7 +75,7 @@ export function Suggestion({
       whileHover={{ scale: 1.05, y: -2 }}
       whileTap={{ scale: 0.95 }}
       className={cn(
-        "rounded-full border border-neutral-700 bg-neutral-800/50 px-4 py-2 text-sm text-neutral-300 transition-colors hover:border-violet-500/50 hover:bg-violet-500/10 hover:text-violet-300",
+        "rounded-full border border-neutral-700 bg-neutral-800/50 px-4 py-2 text-sm text-neutral-300 transition-colors hover:border-accent/50 hover:bg-accent/10 hover:text-accent",
         className
       )}
       {...props}

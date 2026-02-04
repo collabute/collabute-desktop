@@ -385,6 +385,7 @@ export const IPC_CHANNELS = {
 
   // General Chat
   CHAT_SEND: "chat:send",
+  CHAT_SEND_WITH_FILES: "chat:send-with-files",
   CHAT_STREAM: "chat:stream",
 
   // Auth
@@ -514,6 +515,25 @@ export const IPC_CHANNELS = {
   MEETING_SHARE_READY: "meeting:share-ready",
   MEETING_SHARE_TO_SLACK: "meeting:share-to-slack",
   MEETING_SHARE_DISMISS: "meeting:share-dismiss",
+
+  // Feedback
+  FEEDBACK_UPLOAD: "feedback:upload",
+  FEEDBACK_LIST: "feedback:list",
+  FEEDBACK_GET: "feedback:get",
+  FEEDBACK_SEARCH: "feedback:search",
+
+  // Product Insights
+  INSIGHTS_DASHBOARD: "insights:dashboard",
+  INSIGHTS_PAIN_POINTS: "insights:pain-points",
+  INSIGHTS_FEATURE_REQUESTS: "insights:feature-requests",
+  INSIGHTS_DETAIL: "insights:detail",
+  INSIGHTS_TRENDS: "insights:trends",
+
+  // Build Recommendations
+  RECOMMENDATIONS_LIST: "recommendations:list",
+  RECOMMENDATIONS_GENERATE: "recommendations:generate",
+  RECOMMENDATIONS_APPROVE: "recommendations:approve",
+  RECOMMENDATIONS_REJECT: "recommendations:reject",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

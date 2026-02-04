@@ -233,7 +233,7 @@ function TranscriptEntry({ segment }: TranscriptEntryProps) {
         <span
           className={cn(
             "text-xs font-medium",
-            isYou ? "text-violet-400" : "text-amber-400",
+            isYou ? "text-accent" : "text-accent",
           )}
         >
           {segment.speaker}

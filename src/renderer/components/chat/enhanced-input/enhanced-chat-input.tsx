@@ -10,6 +10,7 @@ import {
 } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { PaperPlaneTilt, Paperclip, Record, Stop, X } from "@phosphor-icons/react";
+import { useDropzone } from "react-dropzone";
 import { cn } from "../../../lib/utils";
 import type { RecordingState } from "../../../../shared/types";
 import { TranscriptPopover } from "../transcript-popover";
@@ -250,11 +251,8 @@ export function EnhancedChatInput({
     }
   }, [isRecording, isProcessing, onStartRecording, onStopRecording]);
 
-  const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
-
-    // Validate file types and sizes
+  // File validation helper
+  const validateFiles = useCallback((files: File[]): File[] => {
     const validFiles: File[] = [];
     const maxSize = 10 * 1024 * 1024; // 10MB
     const allowedTypes = [
@@ -285,11 +283,40 @@ export function EnhancedChatInput({
       validFiles.push(file);
     });
 
+    return validFiles;
+  }, []);
+
+  const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    const validFiles = validateFiles(files);
     setAttachments((prev) => [...prev, ...validFiles].slice(0, 5)); // Max 5 files
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
-  }, []);
+  }, [validateFiles]);
+
+  // Drag-and-drop handler
+  const onDrop = useCallback((acceptedFiles: File[]) => {
+    if (!showAttachments) return;
+    const validFiles = validateFiles(acceptedFiles);
+    setAttachments((prev) => [...prev, ...validFiles].slice(0, 5)); // Max 5 files
+  }, [showAttachments, validateFiles]);
+
+  const { getRootProps, getInputProps: getDropzoneInputProps, isDragActive } = useDropzone({
+    onDrop,
+    noClick: true, // Don't trigger file dialog on click
+    accept: {
+      "image/*": [".png", ".jpeg", ".jpg", ".gif", ".webp"],
+      "application/pdf": [".pdf"],
+      "application/msword": [".doc"],
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
+      "text/*": [".txt", ".md"],
+      "audio/*": [".mp3", ".wav", ".m4a", ".ogg"],
+    },
+    maxSize: 10 * 1024 * 1024, // 10MB
+  });
 
   const handleRemoveAttachment = useCallback((index: number) => {
     setAttachments((prev) => prev.filter((_, i) => i !== index));
@@ -322,8 +349,10 @@ export function EnhancedChatInput({
 
   return (
     <div
+      {...(showAttachments ? getRootProps() : {})}
       className={cn(
         "relative bg-background p-4",
+        isDragActive && showAttachments && "ring-2 ring-accent ring-offset-2 ring-offset-background",
         className,
       )}
     >
@@ -334,6 +363,16 @@ export function EnhancedChatInput({
           onClose={() => setIsTranscriptOpen(false)}
           anchorRef={transcriptButtonRef}
         />
+      )}
+
+      {/* Drag overlay */}
+      {isDragActive && showAttachments && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-accent/10 backdrop-blur-sm rounded-lg">
+          <div className="flex flex-col items-center gap-2 text-accent">
+            <Paperclip size={32} weight="fill" />
+            <p className="text-sm font-medium">Drop files here to attach</p>
+          </div>
+        </div>
       )}
 
       <form onSubmit={handleSubmit} className="mx-auto max-w-3xl" {...props}>

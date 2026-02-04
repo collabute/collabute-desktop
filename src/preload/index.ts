@@ -225,6 +225,19 @@ const collabuteAPI = {
     ): Promise<{ success: boolean; error?: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.CHAT_SEND, request),
 
+    sendMessageWithFiles: async (
+      request: ChatRequest,
+      fileParts: Array<{ type: 'file'; mediaType: string; url: string; filename?: string }>,
+    ): Promise<{ success: boolean; error?: string }> => {
+      // FileParts are already data URLs from the useChat hook
+      // Pass them directly to the IPC handler
+      return ipcRenderer.invoke(
+        IPC_CHANNELS.CHAT_SEND_WITH_FILES,
+        request,
+        fileParts,
+      );
+    },
+
     onStream: (callback: (event: ChatStreamEvent) => void): UnsubscribeFn => {
       const handler = (_: Electron.IpcRendererEvent, event: ChatStreamEvent) =>
         callback(event);
@@ -752,6 +765,59 @@ const collabuteAPI = {
   shell: {
     openExternal: (url: string): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.SHELL_OPEN_EXTERNAL, url),
+  },
+
+  // Feedback
+  feedback: {
+    upload: (data: {
+      sourceType: string;
+      title: string;
+      content: string;
+      files: Array<{ name: string; data: number[]; type: string }>;
+    }): Promise<{ success: boolean; id?: string; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FEEDBACK_UPLOAD, data),
+
+    list: (filters?: { page?: number; limit?: number; sourceType?: string }) =>
+      ipcRenderer.invoke(IPC_CHANNELS.FEEDBACK_LIST, filters),
+
+    get: (id: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.FEEDBACK_GET, id),
+
+    search: (query: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.FEEDBACK_SEARCH, query),
+  },
+
+  // Insights
+  insights: {
+    dashboard: () =>
+      ipcRenderer.invoke(IPC_CHANNELS.INSIGHTS_DASHBOARD),
+
+    painPoints: (options?: { page?: number; limit?: number }) =>
+      ipcRenderer.invoke(IPC_CHANNELS.INSIGHTS_PAIN_POINTS, options),
+
+    featureRequests: (options?: { page?: number; limit?: number }) =>
+      ipcRenderer.invoke(IPC_CHANNELS.INSIGHTS_FEATURE_REQUESTS, options),
+
+    detail: (id: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.INSIGHTS_DETAIL, id),
+
+    trends: (timeRange?: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.INSIGHTS_TRENDS, timeRange),
+  },
+
+  // Recommendations
+  recommendations: {
+    list: (filters?: { status?: string; priority?: string }) =>
+      ipcRenderer.invoke(IPC_CHANNELS.RECOMMENDATIONS_LIST, filters),
+
+    generate: (): Promise<{ success: boolean; count?: number; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.RECOMMENDATIONS_GENERATE),
+
+    approve: (id: string, options?: { createTask?: boolean; taskTitle?: string; taskDescription?: string }): Promise<{ success: boolean; taskId?: string; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.RECOMMENDATIONS_APPROVE, id, options),
+
+    reject: (id: string, reason?: string): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.RECOMMENDATIONS_REJECT, id, reason),
   },
 };
 

@@ -121,13 +121,13 @@ export function TopBar({
               className={cn(
                 "p-1.5 rounded transition-colors relative",
                 showInbox
-                  ? "text-amber-400 bg-neutral-800"
+                  ? "text-accent bg-neutral-800"
                   : "text-neutral-500 hover:text-neutral-300 hover:bg-neutral-800"
               )}
             >
               <Bell size={16} weight="fill" />
               {unreadCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-amber-500 text-[10px] font-medium text-white rounded-full flex items-center justify-center">
+                <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-accent text-[10px] font-medium text-white rounded-full flex items-center justify-center">
                   {unreadCount > 9 ? "9+" : unreadCount}
                 </span>
               )}

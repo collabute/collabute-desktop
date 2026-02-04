@@ -147,7 +147,7 @@ export function ConversationEmptyState({
                 damping: 20,
                 delay: 0.1,
               }}
-              className="flex h-12 w-12 items-center justify-center rounded-full bg-violet-500/10 text-violet-400"
+              className="flex h-12 w-12 items-center justify-center rounded-full bg-accent/10 text-accent"
             >
               <svg
                 className="h-6 w-6"

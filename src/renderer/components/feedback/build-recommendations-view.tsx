@@ -61,7 +61,7 @@ const PRIORITY_COLORS: Record<string, string> = {
 };
 
 const TYPE_LABELS: Record<string, { label: string; color: string }> = {
-  feature: { label: "Feature", color: "text-violet-400" },
+  feature: { label: "Feature", color: "text-accent" },
   improvement: { label: "Improvement", color: "text-blue-400" },
   fix: { label: "Fix", color: "text-orange-400" },
   integration: { label: "Integration", color: "text-green-400" },
@@ -162,7 +162,7 @@ export function BuildRecommendationsView({
               className={cn(
                 "px-3 py-1.5 text-xs font-medium rounded-md transition-colors capitalize",
                 statusFilter === status
-                  ? "bg-violet-600 text-white"
+                  ? "bg-accent text-white"
                   : "bg-zinc-800 text-zinc-400 hover:bg-zinc-700"
               )}
             >
@@ -365,7 +365,7 @@ function RecommendationCard({
         <div className="mt-3 pt-3 border-t border-zinc-800">
           <button
             onClick={() => setExpanded(!expanded)}
-            className="text-xs text-violet-400 hover:text-violet-300"
+            className="text-xs text-accent hover:text-accent/80"
           >
             {expanded ? "Hide details" : "Show rationale & quotes"}
           </button>
@@ -391,7 +391,7 @@ function RecommendationCard({
                       {recommendation.userQuotes.map((quote, i) => (
                         <div
                           key={i}
-                          className="pl-3 border-l-2 border-violet-600 text-sm text-zinc-400 italic"
+                          className="pl-3 border-l-2 border-accent text-sm text-zinc-400 italic"
                         >
                           "{quote.text}"
                           <span className="text-xs text-zinc-500 ml-2">

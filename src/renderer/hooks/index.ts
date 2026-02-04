@@ -1,5 +1,5 @@
 // Query key factories
-export { meetingKeys, calendarKeys } from "./query-keys";
+export { meetingKeys, calendarKeys, feedbackKeys, insightsKeys, recommendationsKeys } from "./query-keys";
 
 // Meeting queries
 export {
@@ -97,3 +97,28 @@ export {
   useSkipSlackSuggestion,
   useEditSlackSuggestion,
 } from "./use-slack-queries";
+
+// Feedback queries
+export {
+  useUploadFeedback,
+  useFeedbackList,
+  useFeedbackItem,
+  useSearchFeedback,
+} from "./use-feedback-queries";
+
+// Insights queries
+export {
+  useInsightsDashboard,
+  usePainPoints,
+  useFeatureRequests,
+  useInsightDetail,
+  useTrends,
+} from "./use-insights-queries";
+
+// Recommendations queries
+export {
+  useRecommendations,
+  useGenerateRecommendations,
+  useApproveRecommendation,
+  useRejectRecommendation,
+} from "./use-recommendations-queries";

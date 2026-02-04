@@ -11,6 +11,7 @@ import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { useDropzone } from "react-dropzone";
+import { useUploadFeedback } from "../../hooks/use-feedback-queries";
 
 type FeedbackSourceType =
   | "interview"
@@ -39,11 +40,12 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [files, setFiles] = useState<UploadedFile[]>([]);
-  const [isUploading, setIsUploading] = useState(false);
   const [uploadStatus, setUploadStatus] = useState<
     "idle" | "success" | "error"
   >("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  
+  const uploadMutation = useUploadFeedback();
 
   const onDrop = useCallback((acceptedFiles: File[]) => {
     const newFiles = acceptedFiles.map((file) => ({
@@ -84,34 +86,16 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
       return;
     }
 
-    setIsUploading(true);
     setUploadStatus("idle");
     setErrorMessage(null);
 
     try {
-      const formData = new FormData();
-      formData.append("sourceType", sourceType);
-      formData.append("title", title);
-      formData.append("content", content);
-
-      files.forEach((f) => {
-        formData.append("files", f.file);
+      await uploadMutation.mutateAsync({
+        sourceType,
+        title,
+        content,
+        files: files.map((f) => f.file),
       });
-
-      const response = await fetch(
-        `${import.meta.env.VITE_API_URL}/api/feedback/upload`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("auth_token")}`,
-          },
-          body: formData,
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error("Failed to upload feedback");
-      }
 
       setUploadStatus("success");
       setTitle("");
@@ -127,8 +111,6 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
       setErrorMessage(
         error instanceof Error ? error.message : "Upload failed"
       );
-    } finally {
-      setIsUploading(false);
     }
   };
 
@@ -154,7 +136,7 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
               className={cn(
                 "px-3 py-1.5 rounded-md text-sm font-medium transition-colors",
                 sourceType === type.value
-                  ? "bg-violet-600 text-white"
+                  ? "bg-accent text-white"
                   : "bg-zinc-800 text-zinc-400 hover:bg-zinc-700"
               )}
             >
@@ -183,7 +165,7 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
           onChange={(e) => setContent(e.target.value)}
           placeholder="Paste the interview transcript, survey response, or ticket content..."
           rows={8}
-          className="w-full rounded-md bg-zinc-900 border border-zinc-700 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent resize-none"
+          className="w-full rounded-md bg-zinc-900 border border-zinc-700 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-accent focus:border-transparent resize-none"
         />
       </div>
 
@@ -197,7 +179,7 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
           className={cn(
             "border-2 border-dashed rounded-lg p-6 text-center cursor-pointer transition-colors",
             isDragActive
-              ? "border-violet-500 bg-violet-500/10"
+              ? "border-accent bg-accent/10"
               : "border-zinc-700 hover:border-zinc-600"
           )}
         >
@@ -262,10 +244,10 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
       <div className="flex justify-end">
         <Button
           onClick={handleSubmit}
-          disabled={isUploading || !title.trim() || !content.trim()}
+          disabled={uploadMutation.isPending || !title.trim() || !content.trim()}
           className="min-w-[120px]"
         >
-          {isUploading ? (
+          {uploadMutation.isPending ? (
             <>
               <Spinner className="w-4 h-4 mr-2 animate-spin" />
               Uploading...

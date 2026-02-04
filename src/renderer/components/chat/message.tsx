@@ -1,8 +1,11 @@
 import { memo, useState, type ReactNode } from "react"
-import { motion, AnimatePresence, type HTMLMotionProps } from "framer-motion"
+import { motion, AnimatePresence, useReducedMotion, type HTMLMotionProps } from "framer-motion"
 import { Streamdown } from "streamdown"
+import { File as FileIcon, Image as ImageIcon } from "@phosphor-icons/react"
 import { cn } from "../../lib/utils"
-import type { ChatMessage as ChatMessageType } from "./types"
+import type { ChatMessage as ChatMessageType, MessagePart } from "./types"
+import { isImageType, isPDFType, getFileTypeDisplayName } from "../../lib/file-utils"
+import { StreamingIndicator } from "./streaming-indicator"
 
 // Message container
 interface MessageProps extends Omit<HTMLMotionProps<"div">, "from"> {
@@ -10,13 +13,22 @@ interface MessageProps extends Omit<HTMLMotionProps<"div">, "from"> {
 }
 
 export function Message({ className, from, ...props }: MessageProps) {
+  const shouldReduceMotion = useReducedMotion()
+
   return (
     <motion.div
-      initial={{ opacity: 0, scale: 0.95, x: from === "user" ? 20 : -20 }}
-      animate={{ opacity: 1, scale: 1, x: 0 }}
-      exit={{ opacity: 0, scale: 0.95, x: from === "user" ? 20 : -20 }}
-      transition={{ duration: 0.2, ease: [0.4, 0, 0.2, 1] }}
-      layout
+      initial={
+        shouldReduceMotion
+          ? { opacity: 1 }
+          : { opacity: 0, y: 5 }
+      }
+      animate={{ opacity: 1, y: 0 }}
+      exit={
+        shouldReduceMotion
+          ? { opacity: 0 }
+          : { opacity: 0 }
+      }
+      transition={{ duration: shouldReduceMotion ? 0 : 0.15, ease: "easeOut" }}
       className={cn(
         "group flex w-full max-w-[95%] flex-col gap-2",
         from === "user" ? "ml-auto items-end" : "items-start",
@@ -40,18 +52,30 @@ export function MessageContent({
   isStreaming,
   ...props
 }: MessageContentProps) {
+  const shouldReduceMotion = useReducedMotion()
+
   return (
     <motion.div
-      animate={isStreaming ? { opacity: [1, 0.95, 1] } : { opacity: 1 }}
+      animate={
+        isStreaming && !shouldReduceMotion
+          ? {
+              opacity: [1, 0.99, 1],
+            }
+          : { opacity: 1 }
+      }
       transition={
-        isStreaming
-          ? { duration: 1.5, repeat: Infinity, ease: "easeInOut" }
+        isStreaming && !shouldReduceMotion
+          ? {
+              duration: 2,
+              repeat: Infinity,
+              ease: "easeInOut",
+            }
           : undefined
       }
       className={cn(
         "flex w-fit max-w-full min-w-0 flex-col gap-2 overflow-hidden text-sm",
         from === "user"
-          ? "rounded-2xl bg-amber-600 px-4 py-3 text-white"
+          ? "rounded-2xl bg-accent px-4 py-3 text-white"
           : "text-neutral-100",
         className
       )}
@@ -70,34 +94,41 @@ interface MessageResponseProps {
 }
 
 export const MessageResponse = memo(
-  ({ children, className, isStreaming }: MessageResponseProps) => (
-    <div
-      className={cn(
-        "prose prose-invert prose-sm max-w-none",
-        "[&_p]:mb-2 [&_p:last-child]:mb-0",
-        "[&_ul]:mb-2 [&_ul]:list-disc [&_ul]:pl-4 [&_ul:last-child]:mb-0",
-        "[&_ol]:mb-2 [&_ol]:list-decimal [&_ol]:pl-4 [&_ol:last-child]:mb-0",
-        "[&_li]:mb-1",
-        "[&_code]:rounded [&_code]:bg-neutral-800 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:text-xs [&_code]:font-mono [&_code]:text-amber-300",
-        "[&_pre]:mb-2 [&_pre]:overflow-hidden [&_pre]:rounded-lg [&_pre:last-child]:mb-0",
-        "[&_pre_code]:block [&_pre_code]:p-3 [&_pre_code]:overflow-x-auto",
-        "[&_a]:text-amber-400 [&_a]:underline hover:[&_a]:text-amber-300",
-        "[&_strong]:font-semibold",
-        "[&_blockquote]:border-l-2 [&_blockquote]:border-neutral-600 [&_blockquote]:pl-3 [&_blockquote]:italic [&_blockquote]:text-neutral-400",
-        // Table styles - scrollable container with proper sizing
-        "[&_table]:mb-2 [&_table]:block [&_table]:w-full [&_table]:overflow-x-auto [&_table]:rounded-lg [&_table]:border [&_table]:border-neutral-700",
-        "[&_thead]:bg-neutral-800/50",
-        "[&_th]:whitespace-nowrap [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:text-xs [&_th]:font-medium [&_th]:text-neutral-300",
-        "[&_td]:whitespace-nowrap [&_td]:px-3 [&_td]:py-2 [&_td]:text-xs [&_td]:text-neutral-400",
-        "[&_tr]:border-b [&_tr]:border-neutral-700/50 [&_tr:last-child]:border-0",
-        className
-      )}
-    >
-      <Streamdown parseIncompleteMarkdown={isStreaming}>
-        {children}
-      </Streamdown>
-    </div>
-  ),
+  ({ children, className, isStreaming }: MessageResponseProps) => {
+    const shouldReduceMotion = useReducedMotion()
+
+    return (
+      <motion.div
+        initial={isStreaming && !shouldReduceMotion ? { opacity: 0 } : { opacity: 1 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: shouldReduceMotion ? 0 : 0.3 }}
+        className={cn(
+          "prose prose-invert prose-sm max-w-none",
+          "[&_p]:mb-2 [&_p:last-child]:mb-0",
+          "[&_ul]:mb-2 [&_ul]:list-disc [&_ul]:pl-4 [&_ul:last-child]:mb-0",
+          "[&_ol]:mb-2 [&_ol]:list-decimal [&_ol]:pl-4 [&_ol:last-child]:mb-0",
+          "[&_li]:mb-1",
+          "[&_code]:rounded [&_code]:bg-neutral-800 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:text-xs [&_code]:font-mono [&_code]:text-accent/80",
+          "[&_pre]:mb-2 [&_pre]:overflow-hidden [&_pre]:rounded-lg [&_pre:last-child]:mb-0",
+          "[&_pre_code]:block [&_pre_code]:p-3 [&_pre_code]:overflow-x-auto",
+          "[&_a]:text-accent [&_a]:underline hover:[&_a]:text-accent/80",
+          "[&_strong]:font-semibold",
+          "[&_blockquote]:border-l-2 [&_blockquote]:border-neutral-600 [&_blockquote]:pl-3 [&_blockquote]:italic [&_blockquote]:text-neutral-400",
+          // Table styles - scrollable container with proper sizing
+          "[&_table]:mb-2 [&_table]:block [&_table]:w-full [&_table]:overflow-x-auto [&_table]:rounded-lg [&_table]:border [&_table]:border-neutral-700",
+          "[&_thead]:bg-neutral-800/50",
+          "[&_th]:whitespace-nowrap [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:text-xs [&_th]:font-medium [&_th]:text-neutral-300",
+          "[&_td]:whitespace-nowrap [&_td]:px-3 [&_td]:py-2 [&_td]:text-xs [&_td]:text-neutral-400",
+          "[&_tr]:border-b [&_tr]:border-neutral-700/50 [&_tr:last-child]:border-0",
+          className
+        )}
+      >
+        <Streamdown parseIncompleteMarkdown={isStreaming}>
+          {children}
+        </Streamdown>
+      </motion.div>
+    )
+  },
   (prevProps, nextProps) =>
     prevProps.children === nextProps.children &&
     prevProps.isStreaming === nextProps.isStreaming
@@ -216,11 +247,26 @@ export function ChatMessage({ message, onCopy, onRetry }: ChatMessageProps) {
   const isStreaming = message.isStreaming
   const hasError = !!message.error
 
+  // Get file parts from message
+  const fileParts = message.parts?.filter((p): p is Extract<MessagePart, { type: 'file' }> => p.type === 'file') ?? []
+  const textContent = message.parts?.find((p): p is Extract<MessagePart, { type: 'text' }> => p.type === 'text')?.text ?? message.content
+
   return (
     <Message from={message.role}>
       <MessageContent from={message.role} isStreaming={isStreaming}>
         {isUser ? (
-          <span>{message.content}</span>
+          <div className="flex flex-col gap-2">
+            {/* Render file attachments first */}
+            {fileParts.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {fileParts.map((part, index) => (
+                  <FilePartPreview key={index} part={part} />
+                ))}
+              </div>
+            )}
+            {/* Render text content */}
+            {textContent && <span>{textContent}</span>}
+          </div>
         ) : (
           <>
             {message.content ? (
@@ -294,29 +340,78 @@ export function ChatMessage({ message, onCopy, onRetry }: ChatMessageProps) {
   )
 }
 
-// Streaming indicator
-function StreamingIndicator() {
-  return (
-    <div className="flex items-center gap-1">
-      {[0, 1, 2].map((i) => (
-        <motion.div
-          key={i}
-          className="h-2 w-2 rounded-full bg-amber-400"
-          animate={{
-            scale: [1, 1.2, 1],
-            opacity: [0.5, 1, 0.5],
-          }}
-          transition={{
-            duration: 1,
-            repeat: Infinity,
-            delay: i * 0.2,
-            ease: "easeInOut",
-          }}
+// File part preview component for user messages
+interface FilePartPreviewProps {
+  part: Extract<MessagePart, { type: 'file' }>
+}
+
+function FilePartPreview({ part }: FilePartPreviewProps) {
+  const isImage = isImageType(part.mediaType)
+  const isPDF = isPDFType(part.mediaType)
+
+  if (isImage) {
+    return (
+      <motion.div
+        initial={{ opacity: 0, scale: 0.9 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="relative overflow-hidden rounded-lg border border-white/20"
+      >
+        <img
+          src={part.url}
+          alt={part.filename ?? 'Image attachment'}
+          className="max-w-[200px] max-h-[200px] object-cover"
         />
-      ))}
-    </div>
+        {part.filename && (
+          <div className="absolute bottom-0 left-0 right-0 bg-black/60 px-2 py-1 text-[10px] truncate">
+            {part.filename}
+          </div>
+        )}
+      </motion.div>
+    )
+  }
+
+  if (isPDF) {
+    return (
+      <motion.div
+        initial={{ opacity: 0, scale: 0.9 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-2"
+      >
+        <FileIcon size={20} weight="fill" className="text-red-400 shrink-0" />
+        <div className="flex flex-col min-w-0">
+          <span className="text-xs font-medium truncate">
+            {part.filename ?? 'PDF Document'}
+          </span>
+          <span className="text-[10px] opacity-70">PDF</span>
+        </div>
+      </motion.div>
+    )
+  }
+
+  // Generic file preview
+  return (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.9 }}
+      animate={{ opacity: 1, scale: 1 }}
+      className="flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-2"
+    >
+      {isImageType(part.mediaType) ? (
+        <ImageIcon size={20} weight="fill" className="text-blue-400 shrink-0" />
+      ) : (
+        <FileIcon size={20} weight="fill" className="text-neutral-400 shrink-0" />
+      )}
+      <div className="flex flex-col min-w-0">
+        <span className="text-xs font-medium truncate">
+          {part.filename ?? 'File'}
+        </span>
+        <span className="text-[10px] opacity-70">
+          {getFileTypeDisplayName(part.mediaType)}
+        </span>
+      </div>
+    </motion.div>
   )
 }
+
 
 // Icons
 function CopyIcon() {

@@ -11,10 +11,14 @@ import {
   ArrowSquareOut,
   FolderPlus,
   Play,
+  File as FileIcon,
+  Image as ImageIcon,
 } from "@phosphor-icons/react";
 import { Streamdown } from "streamdown";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { cn } from "../../lib/utils";
+import { StreamingIndicator } from "../chat/streaming-indicator";
+import { Message, MessageContent, MessageResponse } from "../chat/message";
 import { DateBadge } from "../ui/date-badge";
 import { useCalendarEvents } from "../../hooks";
 import type {
@@ -27,8 +31,10 @@ import type {
   SuggestionApproveResponse,
   LinearTeamMember,
 } from "../../../shared/types";
-import type { ChatMessage } from "../chat/types";
+import type { ChatMessage, MessagePart } from "../chat/types";
 import { ArtifactRenderer } from "../chat/artifacts";
+import { isImageType, isPDFType, getFileTypeDisplayName } from "../../lib/file-utils";
+import { shouldHideArtifact } from "../../lib/artifact-filter";
 import {
   RecentMeetingCard,
   type RecentMeetingData,
@@ -40,7 +46,7 @@ interface HomeViewMinimalProps {
   recording: RecordingState | null;
   messages: ChatMessage[];
   isLoading: boolean;
-  onSendMessage: (message: string) => void;
+  onSendMessage: (message: string, attachments?: File[]) => void;
   onStartRecording: () => void; // Simplified - uses system default microphone
   onStopRecording: () => void;
   lastCompletedMeeting?: RecentMeetingData | null;
@@ -126,12 +132,24 @@ export function HomeViewMinimal({
     return () => unsubscribe();
   }, [isRecording]);
 
-  // Auto-scroll on new messages
+  // Smart auto-scroll: only scroll if user is near bottom
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTo({
-        top: scrollRef.current.scrollHeight,
-        behavior: "smooth",
+    if (!scrollRef.current) return;
+    
+    const container = scrollRef.current;
+    const { scrollTop, scrollHeight, clientHeight } = container;
+    const isNearBottom = scrollHeight - scrollTop - clientHeight < 150; // 150px threshold
+    
+    // Only auto-scroll if user is near bottom
+    if (isNearBottom) {
+      // Use requestAnimationFrame to ensure DOM has updated
+      requestAnimationFrame(() => {
+        if (container) {
+          container.scrollTo({
+            top: container.scrollHeight,
+            behavior: "smooth",
+          });
+        }
       });
     }
   }, [messages, liveTranscript]);
@@ -143,10 +161,8 @@ export function HomeViewMinimal({
   }, [onStartRecording]);
 
   const handleSendMessage = useCallback(
-    (message: string, _attachments?: File[]) => {
-      // For now, attachments are not yet supported in the backend
-      // Will be implemented in Phase 4
-      onSendMessage(message);
+    (message: string, attachments?: File[]) => {
+      onSendMessage(message, attachments);
     },
     [onSendMessage],
   );
@@ -160,7 +176,7 @@ export function HomeViewMinimal({
           <SpinnerGap
             size={48}
             weight="bold"
-            className="text-amber-500 animate-spin mb-4"
+            className="text-accent animate-spin mb-4"
           />
           <p className="text-neutral-400">Starting recording...</p>
         </div>
@@ -196,7 +212,7 @@ export function HomeViewMinimal({
               className={cn(
                 "px-3 py-1.5 text-xs rounded-md transition-colors",
                 showTranscript
-                  ? "bg-amber-600 text-white"
+                  ? "bg-accent text-white"
                   : "bg-neutral-800 text-neutral-400 hover:text-white",
               )}
             >
@@ -424,7 +440,7 @@ function UpcomingEventsSection({
               onClick={() =>
                 window.collabute.shell.openExternal(viewingEvent.meetingUrl!)
               }
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-600/20 hover:bg-amber-600/30 rounded-md text-sm text-amber-400 transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-accent/20 hover:bg-accent/30 rounded-md text-sm text-accent transition-colors"
             >
               <ArrowSquareOut size={14} weight="bold" />
               Join meeting
@@ -444,7 +460,7 @@ function UpcomingEventsSection({
         <button
           type="button"
           onClick={onStartRecording}
-          className="flex items-center gap-2 px-5 py-2.5 bg-amber-600 hover:bg-amber-500 rounded-xl text-white text-sm font-medium transition-colors"
+          className="flex items-center gap-2 px-5 py-2.5 bg-accent hover:bg-accent/90 rounded-xl text-white text-sm font-medium transition-colors"
         >
           <Play size={16} weight="fill" />
           Start Recording
@@ -506,7 +522,7 @@ function UpcomingEventsSection({
                     onSelectEvent(e);
                     onStartRecording();
                   }}
-                  className="p-1.5 text-neutral-400 hover:text-amber-400 hover:bg-amber-600/20 rounded transition-colors"
+                  className="p-1.5 text-neutral-400 hover:text-accent hover:bg-accent/20 rounded transition-colors"
                 >
                   <Microphone size={14} weight="fill" />
                 </button>
@@ -524,7 +540,7 @@ function UpcomingEventsSection({
                       evt.stopPropagation();
                       window.collabute.shell.openExternal(e.meetingUrl!);
                     }}
-                    className="p-1.5 text-neutral-400 hover:text-amber-400 hover:bg-amber-600/20 rounded transition-colors"
+                    className="p-1.5 text-neutral-400 hover:text-accent hover:bg-accent/20 rounded transition-colors"
                   >
                     <ArrowSquareOut size={14} weight="bold" />
                   </button>
@@ -625,18 +641,34 @@ function ChatView({
     );
   }
 
+  const shouldReduceMotion = useReducedMotion();
+
   return (
     <div className="space-y-4">
-      {messages.map((message) => (
-        <ChatBubble
+      {messages.map((message, index) => (
+        <motion.div
           key={message.id}
-          message={message}
-          onViewMeeting={onViewMeeting}
-          onSuggestionApprove={onSuggestionApprove}
-          onSuggestionReject={onSuggestionReject}
-          teamMembers={teamMembers}
-          onConnectIntegration={onOpenSettings}
-        />
+          initial={
+            shouldReduceMotion
+              ? { opacity: 1 }
+              : { opacity: 0, y: 5 }
+          }
+          animate={{ opacity: 1, y: 0 }}
+          transition={{
+            duration: shouldReduceMotion ? 0 : 0.15,
+            delay: index * 0.02, // Reduced delay
+            ease: "easeOut",
+          }}
+        >
+          <ChatBubble
+            message={message}
+            onViewMeeting={onViewMeeting}
+            onSuggestionApprove={onSuggestionApprove}
+            onSuggestionReject={onSuggestionReject}
+            teamMembers={teamMembers}
+            onConnectIntegration={onOpenSettings}
+          />
+        </motion.div>
       ))}
     </div>
   );
@@ -673,11 +705,11 @@ function ChatEmptyState({
 
   return (
     <div className="flex flex-col items-center justify-center py-8">
-      <div className="w-12 h-12 rounded-full bg-amber-600/20 flex items-center justify-center mb-4">
+      <div className="w-12 h-12 rounded-full bg-accent/20 flex items-center justify-center mb-4">
         {isRecording ? (
-          <Microphone size={24} weight="fill" className="text-amber-400" />
+          <Microphone size={24} weight="fill" className="text-accent" />
         ) : (
-          <Sparkle size={24} weight="fill" className="text-amber-400" />
+          <Sparkle size={24} weight="fill" className="text-accent" />
         )}
       </div>
       <h3 className="text-lg font-medium text-white mb-2">{title}</h3>
@@ -724,7 +756,7 @@ function TranscriptView({
           <span
             className={cn(
               "text-xs font-medium shrink-0 pt-1 w-16",
-              segment.speaker === "me" ? "text-amber-400" : "text-emerald-400",
+              segment.speaker === "me" ? "text-accent" : "text-emerald-400",
             )}
           >
             {formatSpeaker(segment.speaker)}
@@ -739,6 +771,66 @@ function TranscriptView({
           </p>
         </div>
       ))}
+    </div>
+  );
+}
+
+// File part preview component for user message bubbles
+function FilePartBubble({
+  part,
+}: {
+  part: Extract<MessagePart, { type: "file" }>;
+}) {
+  const isImage = isImageType(part.mediaType);
+  const isPDF = isPDFType(part.mediaType);
+
+  if (isImage) {
+    return (
+      <div className="relative overflow-hidden rounded-lg border border-white/20">
+        <img
+          src={part.url}
+          alt={part.filename ?? "Image attachment"}
+          className="max-w-[180px] max-h-[180px] object-cover"
+        />
+        {part.filename && (
+          <div className="absolute bottom-0 left-0 right-0 bg-black/60 px-2 py-1 text-[10px] truncate">
+            {part.filename}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (isPDF) {
+    return (
+      <div className="flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-2">
+        <FileIcon size={18} weight="fill" className="text-red-300 shrink-0" />
+        <div className="flex flex-col min-w-0">
+          <span className="text-xs font-medium truncate">
+            {part.filename ?? "PDF Document"}
+          </span>
+          <span className="text-[10px] opacity-70">PDF</span>
+        </div>
+      </div>
+    );
+  }
+
+  // Generic file preview
+  return (
+    <div className="flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-2">
+      {isImageType(part.mediaType) ? (
+        <ImageIcon size={18} weight="fill" className="text-blue-300 shrink-0" />
+      ) : (
+        <FileIcon size={18} weight="fill" className="text-neutral-300 shrink-0" />
+      )}
+      <div className="flex flex-col min-w-0">
+        <span className="text-xs font-medium truncate">
+          {part.filename ?? "File"}
+        </span>
+        <span className="text-[10px] opacity-70">
+          {getFileTypeDisplayName(part.mediaType)}
+        </span>
+      </div>
     </div>
   );
 }
@@ -764,83 +856,109 @@ function ChatBubble({
 }) {
   const isUser = message.role === "user";
 
-  // User message - simple bubble
+  // Get file parts from message
+  const fileParts =
+    message.parts?.filter(
+      (p): p is Extract<MessagePart, { type: "file" }> => p.type === "file",
+    ) ?? [];
+  const textContent =
+    message.parts?.find(
+      (p): p is Extract<MessagePart, { type: "text" }> => p.type === "text",
+    )?.text ?? message.content;
+
+  // User message - with file attachments
   if (isUser) {
     return (
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.2 }}
-        className="flex justify-end"
-      >
-        <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-amber-600 text-white">
-          <p className="text-sm whitespace-pre-wrap">{message.content}</p>
-        </div>
-      </motion.div>
+      <Message from="user">
+        <MessageContent from="user">
+          <div className="flex flex-col gap-2">
+            {/* Render file attachments first */}
+            {fileParts.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {fileParts.map((part, index) => (
+                  <FilePartBubble key={index} part={part} />
+                ))}
+              </div>
+            )}
+            {/* Render text content */}
+            {textContent && (
+              <span className="text-sm whitespace-pre-wrap">{textContent}</span>
+            )}
+          </div>
+        </MessageContent>
+      </Message>
     );
   }
 
   // Assistant message - with artifacts
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2 }}
-      className="flex justify-start"
-    >
-      <div className="max-w-[85%] space-y-2">
+    <Message from="assistant">
+      <div className="space-y-2">
         {/* Artifacts rendered first */}
-        <AnimatePresence mode="popLayout">
-          {message.artifacts?.map((artifact) => (
-            <motion.div
-              key={artifact.id}
-              initial={{ opacity: 0, y: 10, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              transition={{ duration: 0.2 }}
-            >
-              <ArtifactRenderer
-                artifact={artifact}
-                onViewMeeting={onViewMeeting}
-                onSuggestionApprove={onSuggestionApprove}
-                onSuggestionReject={onSuggestionReject}
-                teamMembers={teamMembers}
-                onConnectIntegration={onConnectIntegration}
-              />
-            </motion.div>
-          ))}
+        <AnimatePresence mode="wait">
+          {message.artifacts
+            ?.filter((artifact) => {
+              // Filter out artifacts that should be hidden (defensive measure)
+              // Only filter completed artifacts - loading artifacts should still show
+              if (artifact.status === 'complete' && artifact.data) {
+                // Check if this completed artifact should be hidden
+                // artifact.data matches ToolResultInfo['result'] structure
+                const shouldHide = shouldHideArtifact(
+                  artifact.toolName,
+                  artifact.data as { type: string; [key: string]: unknown }
+                );
+                return !shouldHide;
+              }
+              // Keep loading artifacts and error artifacts visible
+              return true;
+            })
+            .map((artifact, index) => (
+              <motion.div
+                key={artifact.id}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ 
+                  duration: 0.15,
+                  delay: index * 0.02, // Reduced delay
+                }}
+                style={{ minHeight: "60px" }} // Reserve space
+              >
+                <ArtifactRenderer
+                  artifact={artifact}
+                  onViewMeeting={onViewMeeting}
+                  onSuggestionApprove={onSuggestionApprove}
+                  onSuggestionReject={onSuggestionReject}
+                  teamMembers={teamMembers}
+                  onConnectIntegration={onConnectIntegration}
+                />
+              </motion.div>
+            ))}
         </AnimatePresence>
 
         {/* Text content */}
         {(message.content || message.isStreaming) && (
-          <div className="bg-neutral-900 rounded-2xl px-4 py-3 text-neutral-200">
+          <MessageContent from="assistant" isStreaming={message.isStreaming}>
             {message.content ? (
-              <div
-                className={cn(
-                  "prose prose-sm prose-invert max-w-none text-neutral-200",
-                  "[&_p]:text-sm [&_p]:mb-2 [&_p:last-child]:mb-0",
-                  "[&_ul]:list-disc [&_ul]:list-inside [&_ul]:text-sm [&_ul]:space-y-1 [&_ul]:mb-2",
-                  "[&_ol]:list-decimal [&_ol]:list-inside [&_ol]:text-sm [&_ol]:space-y-1 [&_ol]:mb-2",
-                  "[&_li]:text-neutral-200",
-                  "[&_strong]:font-semibold [&_strong]:text-white",
-                  "[&_code]:bg-neutral-800 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:text-xs [&_code]:text-amber-300",
-                )}
-              >
-                <Streamdown parseIncompleteMarkdown={message.isStreaming}>
-                  {message.content}
-                </Streamdown>
-              </div>
+              <MessageResponse isStreaming={message.isStreaming}>
+                {message.content}
+              </MessageResponse>
             ) : (
-              <StreamingDots />
+              <StreamingIndicator />
             )}
-          </div>
-        )}
-
-        {message.error && (
-          <p className="text-xs text-red-400 px-4">{message.error}</p>
+            {message.error && (
+              <motion.div
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="flex items-center gap-2 text-red-400 text-xs mt-2"
+              >
+                <span>{message.error}</span>
+              </motion.div>
+            )}
+          </MessageContent>
         )}
       </div>
-    </motion.div>
+    </Message>
   );
 }
 
@@ -860,7 +978,7 @@ function AudioWaveformLarge({ level }: { level: number }) {
         return (
           <div
             key={i}
-            className="w-1.5 bg-amber-500 rounded-full transition-all duration-75"
+            className="w-1.5 bg-accent rounded-full transition-all duration-75"
             style={{ height: `${height * 100}%` }}
           />
         );
@@ -869,21 +987,6 @@ function AudioWaveformLarge({ level }: { level: number }) {
   );
 }
 
-function StreamingDots() {
-  return (
-    <span className="flex items-center gap-1">
-      <span className="h-2 w-2 animate-pulse rounded-full bg-neutral-500" />
-      <span
-        className="h-2 w-2 animate-pulse rounded-full bg-neutral-500"
-        style={{ animationDelay: "0.2s" }}
-      />
-      <span
-        className="h-2 w-2 animate-pulse rounded-full bg-neutral-500"
-        style={{ animationDelay: "0.4s" }}
-      />
-    </span>
-  );
-}
 
 function formatSpeaker(speaker: SpeakerLabel): string {
   if (speaker === "me") return "You";

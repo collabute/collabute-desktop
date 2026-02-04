@@ -145,7 +145,7 @@ export function InsightsDashboard({
             className={cn(
               "px-3 py-1.5 text-sm font-medium rounded-md transition-colors",
               activeTab === tab.id
-                ? "bg-violet-600 text-white"
+                ? "bg-accent text-white"
                 : "text-zinc-400 hover:text-zinc-200"
             )}
           >
@@ -192,7 +192,7 @@ function OverviewTab({
       {/* Summary Stats */}
       <Card className="p-4 bg-zinc-900 border-zinc-800">
         <div className="flex items-center gap-2 mb-3">
-          <ChartLine className="w-5 h-5 text-violet-400" />
+          <ChartLine className="w-5 h-5 text-accent" />
           <h3 className="font-medium text-zinc-200">Summary</h3>
         </div>
         <div className="grid grid-cols-2 gap-4">
@@ -214,7 +214,7 @@ function OverviewTab({
       {/* Sentiment */}
       <Card className="p-4 bg-zinc-900 border-zinc-800">
         <div className="flex items-center gap-2 mb-3">
-          <Smiley className="w-5 h-5 text-violet-400" />
+          <Smiley className="w-5 h-5 text-accent" />
           <h3 className="font-medium text-zinc-200">Sentiment</h3>
         </div>
         <div className="flex items-center gap-4">
@@ -402,7 +402,7 @@ function InsightCard({
         <div className="mt-3">
           <button
             onClick={() => setExpanded(!expanded)}
-            className="text-xs text-violet-400 hover:text-violet-300"
+            className="text-xs text-accent hover:text-accent/80"
           >
             {expanded
               ? "Hide quotes"
@@ -447,7 +447,7 @@ function ThemesTab({
           <div className="w-32 text-sm text-zinc-300 truncate">{theme.name}</div>
           <div className="flex-1 h-6 bg-zinc-800 rounded-full overflow-hidden relative">
             <div
-              className="h-full bg-violet-600 rounded-full transition-all"
+              className="h-full bg-accent rounded-full transition-all"
               style={{ width: `${(theme.frequency / maxFrequency) * 100}%` }}
             />
             <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-zinc-400">

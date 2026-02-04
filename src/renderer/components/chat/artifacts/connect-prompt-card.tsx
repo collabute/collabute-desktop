@@ -15,8 +15,8 @@ const INTEGRATION_CONFIG: Record<
 > = {
   LINEAR: {
     icon: Link2,
-    color: "text-purple-400",
-    bgColor: "bg-purple-500/10",
+    color: "text-accent",
+    bgColor: "bg-accent/10",
   },
   GOOGLE: {
     icon: Calendar,

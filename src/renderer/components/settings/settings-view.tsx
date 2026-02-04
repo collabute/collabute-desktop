@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { User, Plug, Users } from "lucide-react";
 import type { AuthUser } from "../../../shared/types";
 import { ProfileSettings } from "./profile-settings";
@@ -23,10 +23,16 @@ const tabs: Tab[] = [
 interface SettingsViewProps {
   user: AuthUser | null;
   onBack: () => void;
+  initialTab?: TabId;
 }
 
-export function SettingsView({ user, onBack: _onBack }: SettingsViewProps) {
-  const [activeTab, setActiveTab] = useState<TabId>("profile");
+export function SettingsView({ user, onBack: _onBack, initialTab = "profile" }: SettingsViewProps) {
+  const [activeTab, setActiveTab] = useState<TabId>(initialTab);
+  
+  // Update tab if initialTab changes
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   return (
     <div className="flex flex-col h-full bg-background">

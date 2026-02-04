@@ -7,6 +7,8 @@ import {
   Folder as FolderIcon,
   CaretDown,
   CaretRight,
+  Lightbulb,
+  PlusCircle,
 } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { useFolders } from "../../hooks/use-folder-queries";
@@ -16,13 +18,13 @@ import { useSlackStatus } from "../../hooks/use-slack-queries";
 import { ProfileDropdown } from "./profile-dropdown";
 import type { AuthUser, Folder } from "../../../shared/types";
 
-type ActiveView = "home" | "meetings" | "tasks" | "settings";
+type ActiveView = "home" | "meetings" | "tasks" | "insights" | "settings";
 
 interface SidebarMinimalProps {
   user: AuthUser | null;
   activeView: ActiveView;
   onViewChange: (view: ActiveView) => void;
-  onSettingsClick: () => void;
+  onSettingsClick: (tab?: "profile" | "integrations" | "team") => void;
   onInviteClick?: () => void;
   onNewChat?: () => void;
   onCreateFolder?: () => void;
@@ -84,6 +86,7 @@ export function SidebarMinimal({
     { id: "home", icon: House, label: "Home" },
     { id: "meetings", icon: VideoCamera, label: "Meetings" },
     { id: "tasks", icon: ListChecks, label: "Tasks", badge: pendingCount },
+    { id: "insights", icon: Lightbulb, label: "Insights" },
   ];
 
   const getTotalCount = (folder: Folder): number => {
@@ -96,21 +99,21 @@ export function SidebarMinimal({
     missingIntegrations.push({
       name: "Calendar",
       logo: "/google-calendar-logo.png",
-      onClick: () => onSettingsClick(),
+      onClick: () => onSettingsClick("integrations"),
     });
   }
   if (!linearStatus?.connected) {
     missingIntegrations.push({
       name: "Linear",
       logo: "/linear-icon.png",
-      onClick: () => onSettingsClick(),
+      onClick: () => onSettingsClick("integrations"),
     });
   }
   if (!slackStatus?.connected) {
     missingIntegrations.push({
       name: "Slack",
       logo: "/slack-logo.png",
-      onClick: () => onSettingsClick(),
+      onClick: () => onSettingsClick("integrations"),
     });
   }
 
@@ -221,23 +224,35 @@ export function SidebarMinimal({
         {missingIntegrations.length > 0 && (
           <div className="mb-2 space-y-1">
             {missingIntegrations.map((integration) => (
-              <button
+              <div
                 key={integration.name}
-                type="button"
-                onClick={integration.onClick}
                 className="w-full flex items-center gap-2 px-2 py-1.5 hover:bg-neutral-900 rounded-md transition-colors group"
               >
-                <div className="w-5 h-5 rounded bg-white flex items-center justify-center shrink-0 opacity-60 group-hover:opacity-100 transition-opacity">
-                  <img
-                    src={integration.logo}
-                    alt={integration.name}
-                    className="h-3.5 w-3.5 object-contain"
-                  />
-                </div>
-                <span className="flex-1 text-left text-neutral-400 text-[11px] group-hover:text-neutral-300 transition-colors">
-                  {integration.name}
-                </span>
-              </button>
+                <button
+                  type="button"
+                  onClick={integration.onClick}
+                  className="flex items-center gap-2 flex-1 min-w-0"
+                >
+                  <div className="w-5 h-5 rounded bg-white flex items-center justify-center shrink-0 opacity-60 group-hover:opacity-100 transition-opacity">
+                    <img
+                      src={integration.logo}
+                      alt={integration.name}
+                      className="h-3.5 w-3.5 object-contain"
+                    />
+                  </div>
+                  <span className="flex-1 text-left text-neutral-400 text-[11px] group-hover:text-neutral-300 transition-colors">
+                    {integration.name}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={integration.onClick}
+                  className="shrink-0 p-0.5 text-neutral-500 hover:text-accent transition-colors opacity-0 group-hover:opacity-100"
+                  title={`Connect ${integration.name}`}
+                >
+                  <PlusCircle size={14} weight="fill" />
+                </button>
+              </div>
             ))}
           </div>
         )}

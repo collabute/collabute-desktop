@@ -395,6 +395,49 @@ export function registerIpcHandlers(
     },
   );
 
+  // Chat handler with file attachments (using data URLs)
+  ipcMain.handle(
+    IPC_CHANNELS.CHAT_SEND_WITH_FILES,
+    async (
+      event,
+      request: ChatRequest,
+      fileParts: Array<{ type: 'file'; mediaType: string; url: string; filename?: string }>,
+    ) => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      const chatClient = new ChatClient({
+        baseUrl: serverUrl,
+        token: tokens.accessToken,
+      });
+      const sender = event.sender;
+
+      try {
+        // Pass file parts directly to the ChatClient
+        // The ChatClient will handle the data URL format
+        await chatClient.sendMessageWithFiles(
+          request,
+          fileParts,
+          (streamEvent: ChatStreamEvent) => {
+            sender.send(IPC_CHANNELS.CHAT_STREAM, streamEvent);
+          },
+        );
+        return { success: true };
+      } catch (error) {
+        console.error("[Chat] Error with files:", error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
+      }
+    },
+  );
+
   // Integration handlers (deprecated - use Pipes widget)
   ipcMain.handle(
     IPC_CHANNELS.INTEGRATION_CONNECT,
@@ -2735,6 +2778,470 @@ export function registerIpcHandlers(
       } catch (error) {
         console.error("[Shell] Error opening external URL:", error);
         return { success: false };
+      }
+    },
+  );
+
+  // ============================================
+  // Feedback handlers
+  // ============================================
+
+  ipcMain.handle(
+    IPC_CHANNELS.FEEDBACK_UPLOAD,
+    async (
+      _,
+      data: {
+        sourceType: string;
+        title: string;
+        content: string;
+        files: Array<{ name: string; data: number[]; type: string }>;
+      },
+    ) => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      try {
+        const formData = new FormData();
+        formData.append("sourceType", data.sourceType);
+        formData.append("title", data.title);
+        formData.append("content", data.content);
+
+        data.files.forEach((f) => {
+          const buffer = Buffer.from(f.data);
+          // Convert Buffer to Blob for Node.js FormData
+          const blob = new Blob([buffer], { type: f.type || "application/octet-stream" });
+          formData.append("files", blob, f.name);
+        });
+
+        const response = await fetch(`${serverUrl}/api/feedback/upload`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+            // Don't set Content-Type - FormData will set it with boundary
+          },
+          body: formData,
+        });
+
+        if (!response.ok) {
+          const errorText = await response.text().catch(() => "");
+          return { success: false, error: errorText || `HTTP ${response.status}` };
+        }
+
+        return await response.json();
+      } catch (error) {
+        console.error("[Feedback] Upload error:", error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.FEEDBACK_LIST,
+    async (_, filters?: { page?: number; limit?: number; sourceType?: string }) => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+      }
+
+      try {
+        const params = new URLSearchParams();
+        if (filters?.page) params.set("page", filters.page.toString());
+        if (filters?.limit) params.set("limit", filters.limit.toString());
+        if (filters?.sourceType) params.set("sourceType", filters.sourceType);
+
+        const queryString = params.toString();
+        const response = await fetch(
+          `${serverUrl}/api/feedback${queryString ? `?${queryString}` : ""}`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+        }
+
+        return await response.json();
+      } catch (error) {
+        console.error("[Feedback] List error:", error);
+        return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.FEEDBACK_GET,
+    async (_, id: string) => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return null;
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/feedback/${id}`, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) {
+          return null;
+        }
+
+        return await response.json();
+      } catch (error) {
+        console.error("[Feedback] Get error:", error);
+        return null;
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.FEEDBACK_SEARCH,
+    async (_, query: string) => {
+      const serverUrl =
+        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+      }
+
+      try {
+        const params = new URLSearchParams({ q: query });
+        const response = await fetch(`${serverUrl}/api/feedback/search?${params}`, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) {
+          return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+        }
+
+        return await response.json();
+      } catch (error) {
+        console.error("[Feedback] Search error:", error);
+        return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+      }
+    },
+  );
+
+  // ============================================
+  // Insights handlers
+  // ============================================
+
+  ipcMain.handle(IPC_CHANNELS.INSIGHTS_DASHBOARD, async () => {
+    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return null;
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}/api/product-insights/dashboard`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (!response.ok) {
+        return null;
+      }
+
+      return await response.json();
+    } catch (error) {
+      console.error("[Insights] Dashboard error:", error);
+      return null;
+    }
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.INSIGHTS_PAIN_POINTS,
+    async (_, options?: { page?: number; limit?: number }) => {
+      const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+      }
+
+      try {
+        const params = new URLSearchParams();
+        if (options?.page) params.set("page", options.page.toString());
+        if (options?.limit) params.set("limit", options.limit.toString());
+
+        const queryString = params.toString();
+        const response = await fetch(
+          `${serverUrl}/api/product-insights/pain-points${queryString ? `?${queryString}` : ""}`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+        }
+
+        return await response.json();
+      } catch (error) {
+        console.error("[Insights] Pain points error:", error);
+        return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.INSIGHTS_FEATURE_REQUESTS,
+    async (_, options?: { page?: number; limit?: number }) => {
+      const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+      }
+
+      try {
+        const params = new URLSearchParams();
+        if (options?.page) params.set("page", options.page.toString());
+        if (options?.limit) params.set("limit", options.limit.toString());
+
+        const queryString = params.toString();
+        const response = await fetch(
+          `${serverUrl}/api/product-insights/feature-requests${queryString ? `?${queryString}` : ""}`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+        }
+
+        return await response.json();
+      } catch (error) {
+        console.error("[Insights] Feature requests error:", error);
+        return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+      }
+    },
+  );
+
+  ipcMain.handle(IPC_CHANNELS.INSIGHTS_DETAIL, async (_, id: string) => {
+    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return null;
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}/api/product-insights/${id}`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (!response.ok) {
+        return null;
+      }
+
+      return await response.json();
+    } catch (error) {
+      console.error("[Insights] Detail error:", error);
+      return null;
+    }
+  });
+
+  ipcMain.handle(IPC_CHANNELS.INSIGHTS_TRENDS, async (_, timeRange?: string) => {
+    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return null;
+    }
+
+    try {
+      const params = timeRange ? new URLSearchParams({ range: timeRange }) : new URLSearchParams();
+      const response = await fetch(`${serverUrl}/api/product-insights/trends?${params}`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (!response.ok) {
+        return null;
+      }
+
+      return await response.json();
+    } catch (error) {
+      console.error("[Insights] Trends error:", error);
+      return null;
+    }
+  });
+
+  // ============================================
+  // Recommendations handlers
+  // ============================================
+
+  ipcMain.handle(
+    IPC_CHANNELS.RECOMMENDATIONS_LIST,
+    async (_, filters?: { status?: string; priority?: string }) => {
+      const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+      }
+
+      try {
+        const params = new URLSearchParams();
+        if (filters?.status) params.set("status", filters.status);
+        if (filters?.priority) params.set("priority", filters.priority);
+
+        const queryString = params.toString();
+        const response = await fetch(
+          `${serverUrl}/api/build-recommendations${queryString ? `?${queryString}` : ""}`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+        }
+
+        return await response.json();
+      } catch (error) {
+        console.error("[Recommendations] List error:", error);
+        return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+      }
+    },
+  );
+
+  ipcMain.handle(IPC_CHANNELS.RECOMMENDATIONS_GENERATE, async () => {
+    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return { success: false, error: "Not authenticated" };
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}/api/build-recommendations/generate`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+        body: JSON.stringify({}),
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text().catch(() => "");
+        return { success: false, error: errorText || `HTTP ${response.status}` };
+      }
+
+      return await response.json();
+    } catch (error) {
+      console.error("[Recommendations] Generate error:", error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : "Unknown error",
+      };
+    }
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.RECOMMENDATIONS_APPROVE,
+    async (_, id: string, options?: { createTask?: boolean; taskTitle?: string; taskDescription?: string }) => {
+      const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/build-recommendations/${id}/approve`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+          body: JSON.stringify(options || {}),
+        });
+
+        if (!response.ok) {
+          const errorText = await response.text().catch(() => "");
+          return { success: false, error: errorText || `HTTP ${response.status}` };
+        }
+
+        return await response.json();
+      } catch (error) {
+        console.error("[Recommendations] Approve error:", error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.RECOMMENDATIONS_REJECT,
+    async (_, id: string, reason?: string) => {
+      const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/build-recommendations/${id}/reject`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+          body: JSON.stringify({ reason }),
+        });
+
+        if (!response.ok) {
+          const errorText = await response.text().catch(() => "");
+          return { success: false, error: errorText || `HTTP ${response.status}` };
+        }
+
+        return await response.json();
+      } catch (error) {
+        console.error("[Recommendations] Reject error:", error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
       }
     },
   );

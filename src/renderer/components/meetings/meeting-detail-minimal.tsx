@@ -5,7 +5,9 @@ import remarkGfm from "remark-gfm";
 import { cn } from "../../lib/utils";
 import { UniversalInput } from "../ui/universal-input";
 import { FolderPicker } from "../folders";
-import { MessageResponse } from "../chat/message";
+import { MessageResponse, Message, MessageContent } from "../chat/message";
+import { StreamingIndicator } from "../chat/streaming-indicator";
+import { motion, useReducedMotion } from "framer-motion";
 import { ConnectionPill } from "../memory";
 import {
   useFolders,
@@ -427,38 +429,7 @@ export function MeetingDetailMinimal({
 
           {/* Chat messages */}
           {chatMessages.length > 0 && (
-            <div className="space-y-4 mb-6">
-              {chatMessages.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={cn(
-                    "flex",
-                    msg.role === "user" ? "justify-end" : "justify-start"
-                  )}
-                >
-                  {msg.role === "user" ? (
-                    <div className="max-w-[85%] rounded-2xl px-4 py-2.5 text-sm bg-amber-600 text-white">
-                      {msg.content}
-                    </div>
-                  ) : (
-                    <div className="max-w-[85%] text-sm text-neutral-200">
-                      {msg.content ? (
-                        <MessageResponse isStreaming={msg.isStreaming}>
-                          {msg.content}
-                        </MessageResponse>
-                      ) : msg.isStreaming ? (
-                        <StreamingDots />
-                      ) : null}
-                      {msg.error && (
-                        <span className="text-red-400 text-xs block mt-1">
-                          {msg.error}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
+            <ChatMessagesList messages={chatMessages} />
           )}
         </div>
       </div>
@@ -532,20 +503,65 @@ function TranscriptContent({
   );
 }
 
-// Streaming dots
-function StreamingDots() {
+// Chat messages list component
+function ChatMessagesList({ messages }: { messages: ChatMessage[] }) {
+  const shouldReduceMotion = useReducedMotion();
+
   return (
-    <span className="flex items-center gap-1">
-      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />
-      <span
-        className="h-1.5 w-1.5 animate-pulse rounded-full bg-current"
-        style={{ animationDelay: "0.2s" }}
-      />
-      <span
-        className="h-1.5 w-1.5 animate-pulse rounded-full bg-current"
-        style={{ animationDelay: "0.4s" }}
-      />
-    </span>
+    <div className="space-y-4 mb-6">
+      {messages.map((msg, index) => (
+        <motion.div
+          key={msg.id}
+          initial={
+            shouldReduceMotion
+              ? { opacity: 1 }
+              : { opacity: 0, y: 10, scale: 0.98 }
+          }
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{
+            duration: shouldReduceMotion ? 0 : 0.2,
+            delay: index * 0.03,
+            ease: [0.4, 0, 0.2, 1],
+          }}
+          layout
+          className={cn(
+            "flex",
+            msg.role === "user" ? "justify-end" : "justify-start"
+          )}
+        >
+          {msg.role === "user" ? (
+            <Message from="user">
+              <MessageContent from="user">
+                <span className="text-sm whitespace-pre-wrap">
+                  {msg.content}
+                </span>
+              </MessageContent>
+            </Message>
+          ) : (
+            <Message from="assistant">
+              <MessageContent from="assistant" isStreaming={msg.isStreaming}>
+                {msg.content ? (
+                  <MessageResponse isStreaming={msg.isStreaming}>
+                    {msg.content}
+                  </MessageResponse>
+                ) : msg.isStreaming ? (
+                  <StreamingIndicator />
+                ) : null}
+                {msg.error && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="flex items-center gap-2 text-red-400 text-xs mt-2"
+                  >
+                    <span>{msg.error}</span>
+                  </motion.div>
+                )}
+              </MessageContent>
+            </Message>
+          )}
+        </motion.div>
+      ))}
+    </div>
   );
 }
 

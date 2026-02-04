@@ -1,7 +1,11 @@
 import { useEffect, useRef } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { Streamdown } from "streamdown";
+import { File as FileIcon, Image as ImageIcon } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
-import type { ChatMessage } from "./types";
+import type { ChatMessage, MessagePart } from "./types";
+import { isImageType, isPDFType, getFileTypeDisplayName } from "../../lib/file-utils";
+import { StreamingIndicator } from "./streaming-indicator";
 
 interface ChatViewProps {
   messages: ChatMessage[];
@@ -12,12 +16,23 @@ interface ChatViewProps {
 export function ChatView({ messages, isLoading, className }: ChatViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  // Auto-scroll to bottom on new messages
+  // Smart auto-scroll: only scroll if user is near bottom
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTo({
-        top: scrollRef.current.scrollHeight,
-        behavior: "smooth",
+    if (!scrollRef.current) return;
+    
+    const container = scrollRef.current;
+    const { scrollTop, scrollHeight, clientHeight } = container;
+    const isNearBottom = scrollHeight - scrollTop - clientHeight < 150; // 150px threshold
+    
+    // Only auto-scroll if user is near bottom
+    if (isNearBottom) {
+      requestAnimationFrame(() => {
+        if (container) {
+          container.scrollTo({
+            top: container.scrollHeight,
+            behavior: "smooth",
+          });
+        }
       });
     }
   }, [messages]);
@@ -28,36 +43,77 @@ export function ChatView({ messages, isLoading, className }: ChatViewProps) {
 
   return (
     <div ref={scrollRef} className={cn("space-y-4 overflow-y-auto", className)}>
-      {messages.map((message) => (
-        <ChatBubble key={message.id} message={message} />
+      {messages.map((message, index) => (
+        <ChatBubble key={message.id} message={message} index={index} />
       ))}
       {isLoading && messages[messages.length - 1]?.role === "assistant" && 
        messages[messages.length - 1]?.content === "" && (
-        <div className="flex justify-start">
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="flex justify-start"
+        >
           <div className="bg-neutral-900 rounded-2xl px-4 py-3">
-            <StreamingDots />
+            <StreamingIndicator />
           </div>
-        </div>
+        </motion.div>
       )}
     </div>
   );
 }
 
-function ChatBubble({ message }: { message: ChatMessage }) {
+function ChatBubble({ message, index = 0 }: { message: ChatMessage; index?: number }) {
   const isUser = message.role === "user";
+  const shouldReduceMotion = useReducedMotion();
+
+  // Get file parts from message
+  const fileParts =
+    message.parts?.filter(
+      (p): p is Extract<MessagePart, { type: "file" }> => p.type === "file",
+    ) ?? [];
+  const textContent =
+    message.parts?.find(
+      (p): p is Extract<MessagePart, { type: "text" }> => p.type === "text",
+    )?.text ?? message.content;
 
   return (
-    <div className={cn("flex", isUser ? "justify-end" : "justify-start")}>
+    <motion.div
+      initial={
+        shouldReduceMotion
+          ? { opacity: 1 }
+          : { opacity: 0, y: 5 }
+      }
+      animate={{ opacity: 1, y: 0 }}
+      transition={{
+        duration: shouldReduceMotion ? 0 : 0.15,
+        delay: index * 0.02, // Reduced delay
+        ease: "easeOut",
+      }}
+      className={cn("flex", isUser ? "justify-end" : "justify-start")}
+    >
       <div
         className={cn(
           "max-w-[85%] rounded-2xl px-4 py-3",
           isUser
-            ? "bg-amber-600 text-white"
+            ? "bg-accent text-white"
             : "bg-neutral-900 text-neutral-200"
         )}
       >
         {isUser ? (
-          <p className="text-sm whitespace-pre-wrap">{message.content}</p>
+          <div className="space-y-2">
+            {/* Render file attachments first */}
+            {fileParts.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {fileParts.map((part, index) => (
+                  <FilePartPreview key={index} part={part} />
+                ))}
+              </div>
+            )}
+            {/* Render text content */}
+            {textContent && (
+              <p className="text-sm whitespace-pre-wrap">{textContent}</p>
+            )}
+          </div>
         ) : message.content ? (
           <div
             className={cn(
@@ -67,9 +123,9 @@ function ChatBubble({ message }: { message: ChatMessage }) {
               "[&_ol]:list-decimal [&_ol]:list-inside [&_ol]:text-sm [&_ol]:space-y-1 [&_ol]:mb-2",
               "[&_li]:text-neutral-200",
               "[&_strong]:font-semibold [&_strong]:text-white",
-              "[&_code]:bg-neutral-800 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:text-xs [&_code]:text-amber-300",
+              "[&_code]:bg-neutral-800 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:text-xs [&_code]:text-accent/80",
               "[&_pre]:bg-neutral-800 [&_pre]:p-3 [&_pre]:rounded-lg [&_pre]:overflow-x-auto [&_pre]:text-xs [&_pre]:mb-2",
-              "[&_a]:text-amber-400 hover:[&_a]:underline",
+              "[&_a]:text-accent hover:[&_a]:underline",
               // Table styles - horizontal scroll wrapper
               "[&_table]:block [&_table]:overflow-x-auto [&_table]:whitespace-nowrap [&_table]:mb-3 [&_table]:text-xs",
               "[&_table]:border [&_table]:border-neutral-700 [&_table]:rounded-lg",
@@ -85,29 +141,74 @@ function ChatBubble({ message }: { message: ChatMessage }) {
             </Streamdown>
           </div>
         ) : message.isStreaming ? (
-          <StreamingDots />
+          <StreamingIndicator />
         ) : null}
 
         {message.error && (
           <p className="text-xs text-red-400 mt-2">{message.error}</p>
         )}
       </div>
+    </motion.div>
+  );
+}
+
+// File part preview for user messages
+function FilePartPreview({
+  part,
+}: {
+  part: Extract<MessagePart, { type: "file" }>;
+}) {
+  const isImage = isImageType(part.mediaType);
+  const isPDF = isPDFType(part.mediaType);
+
+  if (isImage) {
+    return (
+      <div className="relative overflow-hidden rounded-lg border border-white/20">
+        <img
+          src={part.url}
+          alt={part.filename ?? "Image attachment"}
+          className="max-w-[180px] max-h-[180px] object-cover"
+        />
+        {part.filename && (
+          <div className="absolute bottom-0 left-0 right-0 bg-black/60 px-2 py-1 text-[10px] truncate">
+            {part.filename}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (isPDF) {
+    return (
+      <div className="flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-2">
+        <FileIcon size={18} weight="fill" className="text-red-300 shrink-0" />
+        <div className="flex flex-col min-w-0">
+          <span className="text-xs font-medium truncate">
+            {part.filename ?? "PDF Document"}
+          </span>
+          <span className="text-[10px] opacity-70">PDF</span>
+        </div>
+      </div>
+    );
+  }
+
+  // Generic file preview
+  return (
+    <div className="flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-2">
+      {isImageType(part.mediaType) ? (
+        <ImageIcon size={18} weight="fill" className="text-blue-300 shrink-0" />
+      ) : (
+        <FileIcon size={18} weight="fill" className="text-neutral-300 shrink-0" />
+      )}
+      <div className="flex flex-col min-w-0">
+        <span className="text-xs font-medium truncate">
+          {part.filename ?? "File"}
+        </span>
+        <span className="text-[10px] opacity-70">
+          {getFileTypeDisplayName(part.mediaType)}
+        </span>
+      </div>
     </div>
   );
 }
 
-function StreamingDots() {
-  return (
-    <span className="flex items-center gap-1">
-      <span className="h-2 w-2 animate-pulse rounded-full bg-neutral-500" />
-      <span
-        className="h-2 w-2 animate-pulse rounded-full bg-neutral-500"
-        style={{ animationDelay: "0.2s" }}
-      />
-      <span
-        className="h-2 w-2 animate-pulse rounded-full bg-neutral-500"
-        style={{ animationDelay: "0.4s" }}
-      />
-    </span>
-  );
-}

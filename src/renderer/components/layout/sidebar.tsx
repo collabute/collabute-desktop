@@ -21,7 +21,7 @@ interface SidebarProps {
   user: AuthUser | null;
   activeView: ActiveView;
   onViewChange: (view: ActiveView) => void;
-  onSettingsClick: () => void;
+  onSettingsClick: (tab?: "profile" | "integrations" | "team") => void;
   onNewChat: () => void;
   onCreateFolder?: () => void;
   onSelectFolder?: (folder: Folder) => void;

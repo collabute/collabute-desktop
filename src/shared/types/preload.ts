@@ -120,6 +120,10 @@ export interface CollabuteAPI {
     sendMessage: (
       request: ChatRequest,
     ) => Promise<{ success: boolean; error?: string }>;
+    sendMessageWithFiles: (
+      request: ChatRequest,
+      fileParts: Array<{ type: 'file'; mediaType: string; url: string; filename?: string }>,
+    ) => Promise<{ success: boolean; error?: string }>;
     onStream: (callback: (event: ChatStreamEvent) => void) => UnsubscribeFn;
   };
 

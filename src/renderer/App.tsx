@@ -29,12 +29,13 @@ import { OnboardingView } from "./components/onboarding";
 import { PersonalOnboardingView } from "./components/onboarding/personal-onboarding-view";
 import { InviteModal } from "./components/settings/invite-modal";
 import { MeetingShareModal } from "./components/meetings/meeting-share-modal";
+import { InsightsContainerView } from "./components/insights/insights-container-view";
 import { useChat, useMeetingInvalidation } from "./hooks";
 
 // Feature flag for new minimal UI
 const USE_MINIMAL_UI = true;
 
-type ActiveView = "home" | "meetings" | "tasks" | "settings";
+type ActiveView = "home" | "meetings" | "tasks" | "insights" | "settings";
 
 export function App() {
   const [_permissions, setPermissions] = useState<PermissionState | null>(null);
@@ -59,6 +60,7 @@ export function App() {
   const [globalSearchQuery, setGlobalSearchQuery] = useState("");
   const [sharePayload, setSharePayload] =
     useState<MeetingShareReadyPayload | null>(null);
+  const [settingsTab, setSettingsTab] = useState<"profile" | "integrations" | "team">("profile");
   const prevRecordingStatus = useRef<string | null>(null);
 
   // Use chatMeetingId if set (for "Ask AI" on recent meeting), otherwise use active recording
@@ -285,8 +287,8 @@ export function App() {
   }, []);
 
   const handleSendMessage = useCallback(
-    (message: string) => {
-      sendMessage(message);
+    (message: string, attachments?: File[]) => {
+      sendMessage(message, attachments);
     },
     [sendMessage],
   );
@@ -450,7 +452,12 @@ export function App() {
             user={user}
             activeView={activeView}
             onViewChange={handleViewChange}
-            onSettingsClick={() => setActiveView("settings")}
+            onSettingsClick={(tab) => {
+              if (tab) {
+                setSettingsTab(tab);
+              }
+              setActiveView("settings");
+            }}
             onInviteClick={() => setIsInviteModalOpen(true)}
             onNewChat={handleNewChat}
             onCreateFolder={() => setIsCreateFolderOpen(true)}
@@ -461,7 +468,11 @@ export function App() {
 
         <main className="flex-1 flex flex-col overflow-hidden relative">
           {activeView === "settings" ? (
-            <SettingsView user={user} onBack={() => setActiveView("home")} />
+            <SettingsView 
+              user={user} 
+              onBack={() => setActiveView("home")} 
+              initialTab={settingsTab}
+            />
           ) : selectedFolder ? (
             selectedMeetingId ? (
               <MeetingDetailComponent meetingId={selectedMeetingId} />
@@ -500,6 +511,7 @@ export function App() {
                   />
                 ))}
               {activeView === "tasks" && <TasksView />}
+              {activeView === "insights" && <InsightsContainerView />}
             </>
           )}
         </main>
@@ -561,11 +573,6 @@ function LoginScreen({ authError }: { authError: string | null }) {
               <h2 className="text-xl font-medium text-foreground">
                 Your AI assistant that lives in your daily tools
               </h2>
-              <p className="text-sm leading-relaxed text-muted-foreground">
-                Collabute is a context solution for companies. We connect your meetings, 
-                tasks, and conversations to create an organizational memory that makes your 
-                AI assistant smarter over time—right where you work.
-              </p>
             </div>
           </div>
 

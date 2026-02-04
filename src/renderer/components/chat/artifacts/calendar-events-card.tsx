@@ -97,7 +97,7 @@ export function CalendarEventsCard({ events }: CalendarEventsCardProps) {
               <button
                 type="button"
                 onClick={() => handleJoinMeeting(event.meetingUrl!)}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-600 hover:bg-amber-500 rounded-lg text-xs font-medium text-white transition-colors shrink-0"
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-accent hover:bg-accent/90 rounded-lg text-xs font-medium text-white transition-colors shrink-0"
               >
                 <ExternalLink className="w-3 h-3" />
                 Join

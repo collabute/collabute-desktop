@@ -1,5 +1,20 @@
 import type { MemoryTrace, TaskSuggestion } from "../../../shared/types";
 
+// Message part types following Vercel AI SDK conventions
+export interface TextPart {
+  type: 'text';
+  text: string;
+}
+
+export interface FilePart {
+  type: 'file';
+  mediaType: string;
+  url: string;
+  filename?: string;
+}
+
+export type MessagePart = TextPart | FilePart;
+
 // Artifact types for tool call results
 export type ArtifactType =
   | "calendar_events"
@@ -74,7 +89,8 @@ export interface Artifact {
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
-  content: string;
+  content: string; // Legacy text content (kept for backward compatibility)
+  parts?: MessagePart[]; // New format: array of text and file parts
   timestamp: number;
   isStreaming?: boolean;
   error?: string;
