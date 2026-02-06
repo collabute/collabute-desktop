@@ -12,7 +12,8 @@ import { MeetingApiClient, MeetingApiError } from "./api/meeting-api-client";
 import { timerRegistry } from "../utils/timer-registry";
 import { ipcBroadcaster } from "../utils/ipc-broadcaster";
 import { Worker } from "worker_threads";
-import path from "node:path";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- used for worker path in startAudioWorker()
+import * as path from "node:path";
 
 export type ChunkHandler = (chunk: AudioChunkWithData) => void;
 
@@ -348,8 +349,7 @@ export class RecordingService {
     } else {
       // Fallback to synchronous processing
       rmsLevel = this.calculateRmsLevel(chunkWithData.data);
-      this.updateState({ audioLevel: rmsLevel });
-      this.broadcastAudioLevel(rmsLevel);
+      this.updateAudioLevel(rmsLevel);
     }
 
     const sequenceNum = this.streamClient?.getSequenceNumber() ?? 0;
@@ -444,8 +444,7 @@ export class RecordingService {
 
       worker.on("message", (result: { type: string; rmsLevel?: number; error?: string }) => {
         if (result.type === "result" && result.rmsLevel !== undefined) {
-          this.updateState({ audioLevel: result.rmsLevel });
-          this.broadcastAudioLevel(result.rmsLevel);
+          this.updateAudioLevel(result.rmsLevel);
         } else if (result.type === "error") {
           console.error("[RecordingService] Audio worker error:", result.error);
           // Fallback to sync processing on error
@@ -486,8 +485,7 @@ export class RecordingService {
     if (!this.audioWorker) {
       // Fallback to sync if worker not available
       const rmsLevel = this.calculateRmsLevel(buffer);
-      this.updateState({ audioLevel: rmsLevel });
-      this.broadcastAudioLevel(rmsLevel);
+      this.updateAudioLevel(rmsLevel);
       return;
     }
 
@@ -524,8 +522,7 @@ export class RecordingService {
       // If transfer fails, fallback to sync processing
       console.warn("[RecordingService] Failed to transfer buffer to worker, using sync:", error);
       const rmsLevel = this.calculateRmsLevel(buffer);
-      this.updateState({ audioLevel: rmsLevel });
-      this.broadcastAudioLevel(rmsLevel);
+      this.updateAudioLevel(rmsLevel);
     }
   }
 
@@ -590,9 +587,17 @@ export class RecordingService {
     }
   }
 
-  private updateState(partial: Partial<RecordingState>): void {
+  private updateState(partial: Partial<RecordingState>, broadcast = true): void {
     this.state = { ...this.state, ...partial };
-    this.broadcastState();
+    if (broadcast) {
+      this.broadcastState();
+    }
+  }
+
+  /** Update audio level without full state broadcast (uses dedicated channel) */
+  private updateAudioLevel(level: number): void {
+    this.state.audioLevel = level;
+    this.broadcastAudioLevel(level);
   }
 
   private broadcastState(): void {

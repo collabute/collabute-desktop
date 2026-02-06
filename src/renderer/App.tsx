@@ -50,32 +50,32 @@ import { performanceMetrics } from "./lib/performance/metrics";
 const SettingsView = lazy(() =>
   import("./components/settings").then((module) => ({
     default: module.SettingsView,
-  })),
+  }))
 );
 const MeetingsView = lazy(() =>
   import("./components/meetings").then((module) => ({
     default: module.MeetingsView,
-  })),
+  }))
 );
 const MeetingsViewMinimal = lazy(() =>
   import("./components/meetings").then((module) => ({
     default: module.MeetingsViewMinimal,
-  })),
+  }))
 );
 const MeetingDetail = lazy(() =>
   import("./components/meetings").then((module) => ({
     default: module.MeetingDetail,
-  })),
+  }))
 );
 const TasksView = lazy(() =>
   import("./components/tasks").then((module) => ({
     default: module.TasksView,
-  })),
+  }))
 );
 const InviteModal = lazy(() =>
   import("./components/settings/invite-modal").then((module) => ({
     default: module.InviteModal,
-  })),
+  }))
 );
 // const InsightsContainerView = lazy(() =>
 //   import("./components/insights/insights-container-view").then((module) => ({
@@ -105,7 +105,7 @@ export function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<ActiveView>("home");
   const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(
-    null,
+    null
   );
   const [isCreateFolderOpen, setIsCreateFolderOpen] = useState(false);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
@@ -124,6 +124,13 @@ export function App() {
     "profile" | "integrations" | "team"
   >("profile");
   const prevRecordingStatus = useRef<string | null>(null);
+  const recordingStateRef = useRef<RecordingState | null>(null);
+  const userRef = useRef<AuthUser | null>(null);
+
+  // Keep userRef in sync with user state for use in event handlers
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
 
   // Use chatMeetingId if set (for "Ask AI" on recent meeting), otherwise use active recording
   const meetingId = chatMeetingId ?? recording?.meetingId ?? null;
@@ -201,7 +208,7 @@ export function App() {
             setIsAuthenticated(true);
             setNeedsOnboarding(freshUser?.needsOnboarding ?? false);
             setNeedsPersonalOnboarding(
-              freshUser?.needsPersonalOnboarding ?? false,
+              freshUser?.needsPersonalOnboarding ?? false
             );
             // Track login for existing session
             trackEvent(AUTH_EVENTS.LOGGED_IN, {
@@ -234,18 +241,43 @@ export function App() {
     // Store the last meeting ID when recording to track it after stop
     let lastRecordingMeetingId: string | null = null;
 
+    // Initialize ref with current recording state
+    recordingStateRef.current = recording;
+
     const unsubRecording = window.collabute.recording.onStateChanged(
       async (state) => {
         const previousStatus = prevRecordingStatus.current;
-        prevRecordingStatus.current = state.status;
+        const previousRecordingState = recordingStateRef.current;
 
-        // Track the meeting ID while recording OR stopping (before it's cleared)
-        if (
-          (state.status === "recording" || state.status === "stopping") &&
-          state.meetingId
-        ) {
+        // Capture meeting ID when it becomes available (only log once)
+        // Priority: current state > previous state > already captured value
+        if (state.meetingId && state.meetingId !== lastRecordingMeetingId) {
+          // New meeting ID from current state - capture it
           lastRecordingMeetingId = state.meetingId;
+          console.log(
+            "[App] Captured meeting ID:",
+            lastRecordingMeetingId,
+            "status:",
+            state.status
+          );
+        } else if (
+          !state.meetingId &&
+          (state.status === "stopping" || state.status === "idle") &&
+          previousRecordingState?.meetingId &&
+          previousRecordingState.meetingId !== lastRecordingMeetingId
+        ) {
+          // Capture from previous state before it's cleared
+          lastRecordingMeetingId = previousRecordingState.meetingId;
+          console.log(
+            "[App] Captured meeting ID from previous state:",
+            lastRecordingMeetingId,
+            "currentStatus:",
+            state.status
+          );
         }
+        // If neither has it, keep the already captured value (lastRecordingMeetingId)
+
+        prevRecordingStatus.current = state.status;
 
         // Track recording state transitions
         if (previousStatus !== state.status) {
@@ -279,6 +311,8 @@ export function App() {
         }
 
         setRecording(state);
+        // Update ref so next state change can access previous state
+        recordingStateRef.current = state;
 
         // When recording stops (transitions from 'recording' or 'stopping' to 'idle'), fetch meeting details
         if (
@@ -297,7 +331,7 @@ export function App() {
               try {
                 console.log(
                   `[App] Recording stopped, fetching meeting details (attempt ${retryCount + 1}):`,
-                  meetingIdToFetch,
+                  meetingIdToFetch
                 );
                 const meetingDetail =
                   await window.collabute.meetings.getDetail(meetingIdToFetch);
@@ -321,20 +355,17 @@ export function App() {
                 });
                 console.log("[App] Set last completed meeting:", recentMeeting);
               } catch (error) {
-                console.error(
-                  "[App] Failed to fetch meeting details:",
-                  error,
-                );
+                console.error("[App] Failed to fetch meeting details:", error);
                 // If first attempt fails and meeting might not be ready yet, retry after delay
                 if (retryCount === 0) {
                   console.log(
-                    "[App] Retrying meeting detail fetch after delay...",
+                    "[App] Retrying meeting detail fetch after delay..."
                   );
                   setTimeout(() => fetchMeetingDetails(1), 2000);
                 } else {
                   // After retry fails, show card with partial data from what we know
                   console.log(
-                    "[App] Showing meeting card with partial data after retry failure",
+                    "[App] Showing meeting card with partial data after retry failure"
                   );
                   const partialMeeting: RecentMeetingData = {
                     id: meetingIdToFetch,
@@ -357,11 +388,11 @@ export function App() {
             fetchMeetingDetails();
           } else {
             console.warn(
-              "[App] Recording stopped but no meeting ID available to fetch",
+              "[App] Recording stopped but no meeting ID available to fetch"
             );
           }
         }
-      },
+      }
     );
 
     // Listen for transcript completion to update UI
@@ -371,7 +402,7 @@ export function App() {
           "[App] Transcript complete for meeting:",
           completedMeetingId,
           "title:",
-          title,
+          title
         );
 
         // Track transcript completion
@@ -393,7 +424,7 @@ export function App() {
             return prev;
           });
         });
-      },
+      }
     );
 
     // Listen for post-meeting share ready events
@@ -404,7 +435,7 @@ export function App() {
         startTransition(() => {
           setSharePayload(payload);
         });
-      },
+      }
     );
 
     // Listen for notification clicks to navigate
@@ -414,7 +445,7 @@ export function App() {
           setSelectedMeetingId(data.meetingId);
           setActiveView("meetings");
         }
-      },
+      }
     );
 
     const unsubLogin = window.collabute.auth.onLogin(({ user: authUser }) => {
@@ -432,7 +463,8 @@ export function App() {
     });
 
     const unsubLogout = window.collabute.auth.onLogout(() => {
-      const userId = user?.id;
+      // Use ref to get current user ID (avoids stale closure and dependency issues)
+      const userId = userRef.current?.id;
       setUser(null);
       setIsAuthenticated(false);
       // Track logout event
@@ -459,7 +491,7 @@ export function App() {
       unsubLogout();
       unsubAuthError();
     };
-  }, [user]);
+  }, []); // Run only on mount - user tracking via userRef to avoid re-running initialization - user tracking via userRef to avoid re-running initialization
 
   const handleStartRecording = useCallback(async () => {
     // Simplified - uses system default microphone (no device selection)
@@ -522,7 +554,11 @@ export function App() {
 
   const handleNewChat = useCallback(() => {
     setActiveView("home");
-  }, []);
+    setSelectedFolder(null);
+    setSelectedMeetingId(null);
+    setChatMeetingId(null);
+    clearMessages();
+  }, [clearMessages]);
 
   const handleSelectMeeting = useCallback((id: string) => {
     trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {
@@ -546,7 +582,7 @@ export function App() {
     (message: string, attachments?: File[]) => {
       sendMessage(message, attachments);
     },
-    [sendMessage],
+    [sendMessage]
   );
 
   const handleSelectFolder = useCallback((folder: Folder) => {
@@ -575,7 +611,7 @@ export function App() {
       clearMessages(); // Clear previous messages when switching to a new meeting
       sendMessage("Summarize this meeting"); // Pre-fill with a helpful prompt
     },
-    [clearMessages, sendMessage],
+    [clearMessages, sendMessage]
   );
 
   // Handler for dismissing the recent meeting card
@@ -704,6 +740,7 @@ export function App() {
         onStartRecording={
           recording?.status !== "recording" ? handleStartRecording : undefined
         }
+        onNewConversation={handleNewChat}
         onSelectMeeting={handleViewMeeting}
         onViewAllResults={() => setActiveView("meetings")}
       />
