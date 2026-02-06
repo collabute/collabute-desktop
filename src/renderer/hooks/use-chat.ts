@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect, useRef } from 'react'
 import type { ChatMessage, Artifact, MessagePart } from '../components/chat/types'
 import type { ChatStreamEvent } from '../../shared/types'
 import { getArtifactType } from '../components/chat/artifacts'
-import { convertFilesToDataURLs } from '../lib/file-utils'
+import { convertFilesToDataURLs, shouldInlineAsText, readFileAsText, formatInlinedFileContent } from '../lib/file-utils'
 import { shouldHideArtifact } from '../lib/artifact-filter'
 import { trackEvent } from '../lib/analytics/tracker'
 import { CHAT_EVENTS, AI_CHAT_EVENTS } from '../lib/analytics/events'
@@ -239,21 +239,53 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
 
       setError(null)
 
-      // Convert files to data URLs for display and sending
-      const fileParts = await convertFilesToDataURLs(attachments)
+      // Separate text files (.md, .txt) from binary files (images, PDFs)
+      // Claude API doesn't support text files as attachments — inline them instead
+      const textFiles: File[] = []
+      const binaryFiles: File[] = []
       
-      // Build message parts array (text + files)
-      const messageParts: MessagePart[] = []
-      if (trimmedQuestion) {
-        messageParts.push({ type: 'text', text: trimmedQuestion })
+      if (attachments && attachments.length > 0) {
+        for (const file of attachments) {
+          if (shouldInlineAsText(file)) {
+            textFiles.push(file)
+          } else {
+            binaryFiles.push(file)
+          }
+        }
       }
+
+      // Read text files and append their content to the message
+      let messageWithInlinedFiles = trimmedQuestion
+      if (textFiles.length > 0) {
+        const inlinedContents = await Promise.all(
+          textFiles.map(async (file) => {
+            const content = await readFileAsText(file)
+            return formatInlinedFileContent(file.name, content)
+          })
+        )
+        messageWithInlinedFiles = trimmedQuestion + inlinedContents.join('')
+      }
+
+      // Convert remaining binary files to data URLs
+      const fileParts = await convertFilesToDataURLs(binaryFiles)
+      
+      // Build message parts array (text + binary file parts)
+      // Text files are already inlined in the message text
+      const messageParts: MessagePart[] = []
+      if (messageWithInlinedFiles) {
+        messageParts.push({ type: 'text', text: messageWithInlinedFiles })
+      }
+      // Include text files as file parts for display in the UI only
+      const textFileParts = await convertFilesToDataURLs(textFiles)
+      messageParts.push(...textFileParts)
       messageParts.push(...fileParts)
 
       // Add user message with parts array
+      // Display original question (without inlined file content) for cleaner UI
       const userMessage: ChatMessage = {
         id: `user-${Date.now()}`,
         role: 'user',
-        content: trimmedQuestion, // Legacy field for backward compatibility
+        content: trimmedQuestion, // Display text (without inlined files)
         parts: messageParts.length > 0 ? messageParts : undefined,
         timestamp: Date.now(),
       }
@@ -289,34 +321,39 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
         let result: { success: boolean; error?: string }
 
         if (meetingId) {
-          // Use meeting-specific Q&A API (attachments not supported for Q&A yet)
+          // Use meeting-specific Q&A API
+          // Include inlined text file content so Claude can see it
           console.log('[useChat] Sending question to QA API', { 
             meetingId, 
-            question: trimmedQuestion,
+            question: messageWithInlinedFiles.substring(0, 50),
+            hasInlinedTextFiles: textFiles.length > 0,
           })
           result = await window.collabute.qa.askQuestion(meetingId, {
-            question: trimmedQuestion,
+            question: messageWithInlinedFiles,
           })
         } else {
           // Use general chat API with conversation history
-          // If file parts are present, use file upload endpoint with data URLs
+          // Only binary file parts (images, PDFs) go as attachments
+          // Text files (.md, .txt) are already inlined in the message
           if (fileParts.length > 0) {
-            console.log('[useChat] Sending message with files to Chat API', {
-              message: trimmedQuestion,
+            console.log('[useChat] Sending message with binary files to Chat API', {
+              message: messageWithInlinedFiles.substring(0, 50),
               conversationId: conversationIdRef.current,
-              fileCount: fileParts.length,
+              binaryFileCount: fileParts.length,
+              inlinedTextFileCount: textFiles.length,
             })
             result = await window.collabute.chat.sendMessageWithFiles({
-              message: trimmedQuestion,
+              message: messageWithInlinedFiles,
               conversationId: conversationIdRef.current ?? undefined,
             }, fileParts)
           } else {
             console.log('[useChat] Sending message to Chat API', {
-              message: trimmedQuestion,
+              message: messageWithInlinedFiles.substring(0, 50),
               conversationId: conversationIdRef.current,
+              inlinedTextFileCount: textFiles.length,
             })
             result = await window.collabute.chat.sendMessage({
-              message: trimmedQuestion,
+              message: messageWithInlinedFiles,
               conversationId: conversationIdRef.current ?? undefined,
             })
           }
