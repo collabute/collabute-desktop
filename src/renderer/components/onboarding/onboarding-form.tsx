@@ -16,6 +16,7 @@ const ROLE_OPTIONS = [
 
 interface OnboardingFormProps {
   initialName?: string;
+  organizationName?: string;
   onSubmit: (data: { name: string; companyName: string; role: string }) => void;
   onFieldChange: (field: "name" | "companyName" | "role", value: string) => void;
   isSubmitting?: boolean;
@@ -23,12 +24,13 @@ interface OnboardingFormProps {
 
 export function OnboardingForm({
   initialName = "",
+  organizationName,
   onSubmit,
   onFieldChange,
   isSubmitting = false,
 }: OnboardingFormProps) {
   const [name, setName] = useState(initialName);
-  const [companyName, setCompanyName] = useState("");
+  const [companyName, setCompanyName] = useState(organizationName ?? "");
   const [selectedRole, setSelectedRole] = useState("");
   const [customRole, setCustomRole] = useState("");
   const [touched, setTouched] = useState({
@@ -114,21 +116,27 @@ export function OnboardingForm({
             <label htmlFor="company" className="text-sm font-medium text-foreground">
               Company name
             </label>
-            {touched.companyName && companyName.length > 0 && (
+            {!organizationName && touched.companyName && companyName.length > 0 && (
               <span className="text-xs text-muted-foreground">
                 {companyName.length}/100
               </span>
             )}
           </div>
-          <Input
-            id="company"
-            value={companyName}
-            onChange={(e) => handleCompanyChange(e.target.value)}
-            onBlur={() => setTouched((prev) => ({ ...prev, companyName: true }))}
-            placeholder="Enter your company name"
-            className={cn(companyError && "border-destructive")}
-          />
-          {companyError && (
+          {organizationName ? (
+            <div className="px-3 py-2 bg-neutral-800/50 border border-neutral-700 rounded-md text-sm text-neutral-300">
+              {organizationName}
+            </div>
+          ) : (
+            <Input
+              id="company"
+              value={companyName}
+              onChange={(e) => handleCompanyChange(e.target.value)}
+              onBlur={() => setTouched((prev) => ({ ...prev, companyName: true }))}
+              placeholder="Enter your company name"
+              className={cn(companyError && "border-destructive")}
+            />
+          )}
+          {!organizationName && companyError && (
             <p className="text-xs text-destructive">
               Company name must be at least 2 characters
             </p>
