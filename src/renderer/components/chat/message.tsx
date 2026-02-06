@@ -251,7 +251,11 @@ export function ChatMessage({ message, onCopy, onRetry }: ChatMessageProps) {
 
   // Get file parts from message
   const fileParts = message.parts?.filter((p): p is Extract<MessagePart, { type: 'file' }> => p.type === 'file') ?? []
-  const textContent = message.parts?.find((p): p is Extract<MessagePart, { type: 'text' }> => p.type === 'text')?.text ?? message.content
+  // For user messages, use `content` (clean display text without inlined file content)
+  // For assistant messages, use the text part or content
+  const textContent = isUser
+    ? message.content
+    : (message.parts?.find((p): p is Extract<MessagePart, { type: 'text' }> => p.type === 'text')?.text ?? message.content)
 
   return (
     <Message from={message.role}>

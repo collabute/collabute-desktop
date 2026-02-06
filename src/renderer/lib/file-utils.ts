@@ -113,6 +113,42 @@ export function isTextType(mediaType: string): boolean {
 }
 
 /**
+ * Check if a file should be inlined as text content
+ * Claude API doesn't support .md/.txt as file attachments — read as text instead
+ */
+export function shouldInlineAsText(file: File): boolean {
+  const textMediaTypes = ['text/plain', 'text/markdown', 'text/x-markdown'];
+  const textExtensions = ['.md', '.txt', '.markdown'];
+  
+  if (textMediaTypes.includes(file.type)) return true;
+  
+  // Fallback: check extension (browsers sometimes set empty type for .md)
+  const ext = file.name.toLowerCase().slice(file.name.lastIndexOf('.'));
+  return textExtensions.includes(ext);
+}
+
+/**
+ * Read a text file and return its content as a string
+ */
+export function readFileAsText(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(new Error(`Failed to read file: ${file.name}`));
+    reader.readAsText(file);
+  });
+}
+
+/**
+ * Format inlined text file content for inclusion in a chat message
+ */
+export function formatInlinedFileContent(filename: string, content: string): string {
+  const ext = filename.toLowerCase().slice(filename.lastIndexOf('.'));
+  const label = ext === '.md' || ext === '.markdown' ? 'Markdown' : 'Text';
+  return `\n\n---\n📎 ${label} file: ${filename}\n\n${content}\n---`;
+}
+
+/**
  * Check if a file type is audio
  */
 export function isAudioType(mediaType: string): boolean {
