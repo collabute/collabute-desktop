@@ -157,6 +157,18 @@ export class RecordingService {
           console.log("[RecordingService] Stream reconnected");
         });
 
+        this.streamClient.on("meetingStarted", (data) => {
+          // Sync local timer with backend startedAt timestamp
+          const serverStart = new Date(data.startedAt).getTime();
+          const elapsed = Math.floor((Date.now() - serverStart) / 1000);
+          if (elapsed >= 0) {
+            console.log(
+              `[RecordingService] Syncing timer from backend: ${elapsed}s`,
+            );
+            this.updateState({ elapsedSeconds: elapsed });
+          }
+        });
+
         await this.streamClient.connect({
           serverUrl,
           token,
@@ -551,15 +563,28 @@ export class RecordingService {
   }
 
   private startTimer(): void {
+    // Clear any existing timer before starting a new one
+    if (this.timerInterval) {
+      timerRegistry.clearInterval(this.timerInterval);
+      this.timerInterval = null;
+    }
+
+    console.log("[RecordingService] Starting timer");
     this.timerInterval = timerRegistry.setInterval(() => {
+      const newElapsed = this.state.elapsedSeconds + 1;
       this.updateState({
-        elapsedSeconds: this.state.elapsedSeconds + 1,
+        elapsedSeconds: newElapsed,
       });
+      // Log every 10 seconds to confirm timer is running
+      if (newElapsed % 10 === 0) {
+        console.log(`[RecordingService] Timer: ${newElapsed}s elapsed`);
+      }
     }, 1000);
   }
 
   private stopTimer(): void {
     if (this.timerInterval) {
+      console.log("[RecordingService] Stopping timer");
       timerRegistry.clearInterval(this.timerInterval);
       this.timerInterval = null;
     }

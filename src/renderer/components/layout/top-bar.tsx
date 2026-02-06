@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { ArrowLeft, SidebarSimple, MagnifyingGlass, Bell, Plus } from "@phosphor-icons/react";
+import { ArrowLeftIcon, SidebarSimpleIcon, MagnifyingGlassIcon, BellIcon, PlusIcon } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { InboxDropdown } from "./inbox-dropdown";
 import { SearchDropdown } from "./search-dropdown";
@@ -62,7 +62,7 @@ export function TopBar({
   }, [isSearchFocused]);
 
   return (
-    <header className="h-11 bg-background border-b border-neutral-900 flex items-center shrink-0">
+    <header className="h-11 bg-background border-b border-border flex items-center shrink-0">
       {/* Left section - traffic lights space + navigation */}
       <div className="flex items-center h-full drag-region">
         {/* Traffic lights space (macOS) */}
@@ -74,17 +74,17 @@ export function TopBar({
             <button
               type="button"
               onClick={onBack}
-              className="p-1.5 text-neutral-500 hover:text-neutral-300 hover:bg-neutral-800 rounded transition-colors"
+              className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors"
             >
-              <ArrowLeft size={16} weight="bold" />
+              <ArrowLeftIcon size={16} weight="bold" />
             </button>
           )}
           <button
             type="button"
             onClick={onToggleSidebar}
-            className="p-1.5 text-neutral-500 hover:text-neutral-300 hover:bg-neutral-800 rounded transition-colors"
+            className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors"
           >
-            <SidebarSimple size={16} weight="fill" />
+            <SidebarSimpleIcon size={16} weight="fill" />
           </button>
         </div>
       </div>
@@ -92,7 +92,7 @@ export function TopBar({
       {/* Center - Search */}
       <div className="flex-1 flex justify-center px-4 drag-region">
         <div className="w-full max-w-md relative no-drag">
-          <MagnifyingGlass className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500 z-10" size={16} weight="bold" />
+          <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground z-10" size={16} weight="bold" />
           <input
             ref={searchInputRef}
             type="text"
@@ -104,7 +104,7 @@ export function TopBar({
               setTimeout(() => setIsSearchFocused(false), 150);
             }}
             placeholder={getSearchPlaceholder(activeView)}
-            className="w-full h-8 pl-9 pr-4 rounded-md bg-neutral-900/50 text-sm text-neutral-200 placeholder:text-neutral-500 focus:outline-none focus:bg-neutral-900 focus:ring-1 focus:ring-neutral-700 transition-colors"
+            className="w-full h-8 pl-9 pr-4 rounded-md bg-muted/60 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:bg-card focus:ring-1 focus:ring-ring transition-colors"
           />
           <SearchDropdown
             query={searchQuery}
@@ -131,11 +131,11 @@ export function TopBar({
               className={cn(
                 "p-1.5 rounded transition-colors relative",
                 showInbox
-                  ? "text-accent bg-neutral-800"
-                  : "text-neutral-500 hover:text-neutral-300 hover:bg-neutral-800"
+                  ? "text-accent bg-muted"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted"
               )}
             >
-              <Bell size={16} weight="fill" />
+              <BellIcon size={16} weight="fill" />
               {unreadCount > 0 && (
                 <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-accent text-[10px] font-medium text-white rounded-full flex items-center justify-center">
                   {unreadCount > 9 ? "9+" : unreadCount}
@@ -155,9 +155,9 @@ export function TopBar({
             <button
               type="button"
               onClick={onStartRecording}
-              className="flex items-center gap-1.5 h-8 px-3 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-sm font-medium rounded-md transition-colors"
+            className="flex items-center gap-1.5 h-8 px-3 bg-muted hover:bg-muted/80 text-foreground text-sm font-medium rounded-md transition-colors"
             >
-              <Plus size={16} weight="bold" />
+              <PlusIcon size={16} weight="bold" />
               <span>New</span>
             </button>
           )}

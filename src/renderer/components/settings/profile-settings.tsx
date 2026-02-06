@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { User, Mail, Building2, LogOut, Check } from "lucide-react";
+import { User, Mail, Building2, LogOut, Check, Laptop, Moon, Sun } from "lucide-react";
 import type { AuthUser, PermissionState } from "../../../shared/types";
 import { Button } from "../ui/button";
 import {
@@ -8,6 +8,10 @@ import {
 } from "../ui/card";
 import { Avatar, AvatarFallback } from "../ui/avatar";
 import { Badge } from "../ui/badge";
+import { useTheme, type ThemeMode } from "../../lib/theme/theme-provider";
+import { cn } from "../../lib/utils";
+import { trackEvent } from "../../lib/analytics/tracker";
+import { SETTINGS_EVENTS } from "../../lib/analytics/events";
 
 interface ProfileSettingsProps {
   user: AuthUser | null;
@@ -52,6 +56,7 @@ function PermissionItem({
 export function ProfileSettings({ user }: ProfileSettingsProps) {
   const [permissions, setPermissions] = useState<PermissionState | null>(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const { mode, setMode } = useTheme();
 
   useEffect(() => {
     async function loadPermissions() {
@@ -77,6 +82,42 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
       setIsLoggingOut(false);
     }
   };
+
+  const handleThemeChange = (nextMode: ThemeMode) => {
+    if (nextMode === mode) return;
+    setMode(nextMode);
+    if (nextMode === "light") {
+      trackEvent(SETTINGS_EVENTS.CHANGED_THEME_LIGHT, {});
+    } else if (nextMode === "dark") {
+      trackEvent(SETTINGS_EVENTS.CHANGED_THEME_DARK, {});
+    }
+  };
+
+  const themeOptions: Array<{
+    id: ThemeMode;
+    label: string;
+    description: string;
+    icon: React.ReactNode;
+  }> = [
+    {
+      id: "system",
+      label: "System",
+      description: "Match macOS appearance",
+      icon: <Laptop className="h-4 w-4" />,
+    },
+    {
+      id: "light",
+      label: "Light",
+      description: "Bright and clear",
+      icon: <Sun className="h-4 w-4" />,
+    },
+    {
+      id: "dark",
+      label: "Dark",
+      description: "Dim and focused",
+      icon: <Moon className="h-4 w-4" />,
+    },
+  ];
 
   if (!user) {
     return (
@@ -123,6 +164,53 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
                   </div>
                 )}
               </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Appearance */}
+      <div className="flex flex-col gap-3">
+        <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+          Appearance
+        </h3>
+        <Card className="border-border">
+          <CardContent className="p-4 space-y-4">
+            <div>
+              <div className="text-sm font-medium text-foreground">Theme</div>
+              <div className="text-xs text-muted-foreground">
+                Choose how Collabute looks on this device.
+              </div>
+            </div>
+            <div
+              className="flex items-center gap-1 rounded-lg border border-border bg-muted/40 p-1"
+              role="radiogroup"
+              aria-label="Theme preference"
+            >
+              {themeOptions.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={mode === option.id}
+                  onClick={() => handleThemeChange(option.id)}
+                  className={cn(
+                    "flex-1 rounded-md px-3 py-2 text-left transition-colors",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                    mode === option.id
+                      ? "bg-card text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground hover:bg-background/60"
+                  )}
+                >
+                  <div className="flex items-center gap-2">
+                    {option.icon}
+                    <span className="text-sm font-medium">{option.label}</span>
+                  </div>
+                  <span className="mt-0.5 text-[11px] text-muted-foreground">
+                    {option.description}
+                  </span>
+                </button>
+              ))}
             </div>
           </CardContent>
         </Card>

@@ -1,4 +1,4 @@
-import { StrictMode } from "react";
+import { Component, StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "sonner";
@@ -6,7 +6,78 @@ import { App } from "./App";
 import { initPostHog } from "./lib/posthog";
 import { trackEvent, trackError } from "./lib/analytics/tracker";
 import { APP_EVENTS } from "./lib/analytics/events";
+import { applyInitialTheme, ThemeProvider, useTheme } from "./lib/theme/theme-provider";
 import "./index.css";
+
+// Root error boundary: prevents black screen in packaged app when renderer throws
+class RootErrorBoundary extends Component<
+  { children: ReactNode },
+  { error: Error | null }
+> {
+  state = { error: null as Error | null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  componentDidCatch(error: Error) {
+    console.error("[RootErrorBoundary]", error);
+    trackError(error, { component: "RootErrorBoundary", action: "componentDidCatch" });
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div
+          style={{
+            minHeight: "100vh",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: "1rem",
+            padding: "2rem",
+            background: "#121212",
+            color: "#f5f5f5",
+            fontFamily: "system-ui, sans-serif",
+          }}
+        >
+          <h1 style={{ fontSize: "1.125rem", fontWeight: 600, margin: 0 }}>
+            Something went wrong
+          </h1>
+          <p
+            style={{
+              maxWidth: "28rem",
+              textAlign: "center",
+              fontSize: "0.875rem",
+              color: "#a3a3a3",
+              margin: 0,
+            }}
+          >
+            {this.state.error.message}
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            style={{
+              padding: "0.5rem 1rem",
+              fontSize: "0.875rem",
+              fontWeight: 500,
+              background: "#1e1e1e",
+              color: "#f5f5f5",
+              border: "1px solid #2a2a2a",
+              borderRadius: "0.5rem",
+              cursor: "pointer",
+            }}
+          >
+            Reload app
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 // Global error handler
 window.addEventListener("error", (event) => {
@@ -31,14 +102,25 @@ window.addEventListener("unhandledrejection", (event) => {
   );
 });
 
-// Initialize PostHog analytics early, before React render
-initPostHog();
-
-// Track app launch
-trackEvent(APP_EVENTS.LAUNCHED, {
-  launchType: "normal",
-  timestamp: Date.now(),
-});
+// Bootstrap: never throw so packaged app always mounts React (avoids black screen)
+try {
+  initPostHog();
+} catch (e) {
+  console.warn("[bootstrap] PostHog init failed:", e);
+}
+try {
+  applyInitialTheme();
+} catch (e) {
+  console.warn("[bootstrap] Theme init failed:", e);
+}
+try {
+  trackEvent(APP_EVENTS.LAUNCHED, {
+    launchType: "normal",
+    timestamp: Date.now(),
+  });
+} catch (e) {
+  console.warn("[bootstrap] Launch track failed:", e);
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -57,11 +139,22 @@ if (!container) {
 
 const root = createRoot(container);
 
+function ThemedToaster() {
+  const { resolvedTheme } = useTheme();
+  return (
+    <Toaster position="bottom-right" theme={resolvedTheme} richColors closeButton />
+  );
+}
+
 root.render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <App />
-      <Toaster position="bottom-right" theme="dark" richColors closeButton />
-    </QueryClientProvider>
+    <RootErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider>
+          <App />
+          <ThemedToaster />
+        </ThemeProvider>
+      </QueryClientProvider>
+    </RootErrorBoundary>
   </StrictMode>
 );

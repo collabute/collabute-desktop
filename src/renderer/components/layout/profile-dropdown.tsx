@@ -72,16 +72,16 @@ export function ProfileDropdown({
   return (
     <div
       ref={dropdownRef}
-      className="absolute bottom-full left-0 right-0 mb-2 bg-neutral-900 border border-neutral-800 rounded-lg shadow-xl overflow-hidden text-[13px]"
+      className="absolute bottom-full left-0 right-0 mb-2 bg-popover border border-border rounded-lg shadow-xl overflow-hidden text-[13px]"
     >
       {/* User header */}
       <div className="p-3 flex items-center gap-2.5">
-        <div className="w-9 h-9 rounded-lg bg-neutral-800 flex items-center justify-center">
-          <span className="text-white font-semibold text-sm">{userInitial}</span>
+        <div className="w-9 h-9 rounded-lg bg-muted flex items-center justify-center">
+          <span className="text-foreground font-semibold text-sm">{userInitial}</span>
         </div>
         <div>
-          <p className="font-medium text-white leading-tight">{userName}</p>
-          <p className="text-[11px] text-neutral-500">
+          <p className="font-medium text-foreground leading-tight">{userName}</p>
+          <p className="text-[11px] text-muted-foreground">
             {hasOrganization ? orgName : "Personal workspace"}
           </p>
         </div>
@@ -95,35 +95,35 @@ export function ProfileDropdown({
             onInviteClick?.();
             onClose();
           }}
-          className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-white text-[12px] font-medium rounded-md transition-colors"
+          className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 bg-muted hover:bg-muted/80 text-foreground text-[12px] font-medium rounded-md transition-colors"
         >
           <Users className="w-3.5 h-3.5" />
           Invite teammates
         </button>
       </div>
 
-      <div className="h-px bg-neutral-800" />
+      <div className="h-px bg-border" />
 
       {/* User email */}
       <div className="px-3 py-2">
-        <p className="text-[11px] text-neutral-500">{user?.email}</p>
+        <p className="text-[11px] text-muted-foreground">{user?.email}</p>
       </div>
 
       {/* Organization/Workspace - shown below email */}
       <div className="px-1.5 pb-1.5">
         <button
           type="button"
-          className="w-full flex items-center gap-2 px-2 py-1.5 hover:bg-neutral-800 rounded-md transition-colors"
+          className="w-full flex items-center gap-2 px-2 py-1.5 hover:bg-muted rounded-md transition-colors"
         >
-          <div className="w-5 h-5 rounded bg-neutral-700 flex items-center justify-center">
-            <span className="text-white text-[10px] font-semibold">{orgInitial}</span>
+          <div className="w-5 h-5 rounded bg-muted flex items-center justify-center">
+            <span className="text-foreground text-[10px] font-semibold">{orgInitial}</span>
           </div>
-          <span className="flex-1 text-white text-left">{orgName}</span>
+          <span className="flex-1 text-foreground text-left">{orgName}</span>
           <Check className="w-3.5 h-3.5 text-emerald-400" />
         </button>
       </div>
 
-      <div className="h-px bg-neutral-800" />
+      <div className="h-px bg-border" />
 
       {/* Menu items */}
       <div className="p-1.5">
@@ -139,7 +139,7 @@ export function ProfileDropdown({
         />
       </div>
 
-      <div className="h-px bg-neutral-800" />
+      <div className="h-px bg-border" />
 
       {/* Logout */}
       <div className="p-1.5">
@@ -174,15 +174,15 @@ function MenuItem({
       className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md transition-colors text-[13px] ${
         variant === "danger"
           ? "text-red-400 hover:bg-red-500/10"
-          : "text-neutral-300 hover:bg-neutral-800"
+          : "text-muted-foreground hover:bg-muted"
       }`}
     >
-      <span className="w-4 h-4 text-neutral-500 flex items-center justify-center [&>svg]:w-3.5 [&>svg]:h-3.5">
+      <span className="w-4 h-4 text-muted-foreground flex items-center justify-center [&>svg]:w-3.5 [&>svg]:h-3.5">
         {icon}
       </span>
       <span className="flex-1 text-left">{label}</span>
       {shortcut && (
-        <span className="text-[11px] text-neutral-600">{shortcut}</span>
+        <span className="text-[11px] text-muted-foreground">{shortcut}</span>
       )}
     </button>
   );

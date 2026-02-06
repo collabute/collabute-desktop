@@ -70,7 +70,7 @@ export function MicrophoneSelector({
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         disabled={disabled || isLoading}
-        className="flex h-10 items-center gap-2 rounded-full bg-neutral-800 px-3 text-sm text-neutral-300 transition-colors hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-50"
+        className="flex h-10 items-center gap-2 rounded-full bg-muted px-3 text-sm text-foreground transition-colors hover:bg-muted/80 disabled:cursor-not-allowed disabled:opacity-50"
         aria-label="Select microphone"
         aria-expanded={isOpen}
         aria-haspopup="listbox"
@@ -83,9 +83,9 @@ export function MicrophoneSelector({
       </button>
 
       {isOpen && (
-        <div className="absolute bottom-full left-0 z-50 mb-2 w-64 rounded-lg border border-neutral-700 bg-neutral-900 py-1 shadow-lg">
-          <div className="flex items-center justify-between border-b border-neutral-700 px-3 py-2">
-            <span className="text-xs font-medium text-neutral-400">Microphones</span>
+        <div className="absolute bottom-full left-0 z-50 mb-2 w-64 rounded-lg border border-border bg-popover py-1 shadow-lg">
+          <div className="flex items-center justify-between border-b border-border px-3 py-2">
+            <span className="text-xs font-medium text-muted-foreground">Microphones</span>
             <button
               type="button"
               onClick={fetchDevices}
@@ -101,7 +101,7 @@ export function MicrophoneSelector({
           )}
 
           {devices.length === 0 && !error && !isLoading && (
-            <div className="px-3 py-2 text-xs text-neutral-500">
+            <div className="px-3 py-2 text-xs text-muted-foreground">
               No microphones found
             </div>
           )}
@@ -115,7 +115,7 @@ export function MicrophoneSelector({
                   className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors ${
                     device.id === selectedDeviceId
                       ? 'bg-accent/20 text-accent'
-                      : 'text-neutral-300 hover:bg-neutral-800'
+                      : 'text-foreground hover:bg-muted'
                   }`}
                 >
                   {device.id === selectedDeviceId && <CheckIcon />}

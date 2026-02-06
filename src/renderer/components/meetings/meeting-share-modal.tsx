@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { X, PaperPlaneTilt, CheckCircle, ListChecks } from "@phosphor-icons/react";
+import { XIcon, PaperPlaneTiltIcon, CheckCircleIcon, ListChecksIcon } from "@phosphor-icons/react";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import type { MeetingShareReadyPayload } from "../../../shared/types";
@@ -61,7 +61,7 @@ export function MeetingShareModal({ payload, onClose }: MeetingShareModalProps) 
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-border">
           <div className="flex items-center gap-2">
-            <PaperPlaneTilt className="w-4 h-4 text-primary" weight="fill" />
+            <PaperPlaneTiltIcon className="w-4 h-4 text-primary" weight="fill" />
             <h2 className="text-sm font-semibold text-foreground">
               Share Meeting Summary
             </h2>
@@ -70,7 +70,7 @@ export function MeetingShareModal({ payload, onClose }: MeetingShareModalProps) 
             onClick={handleDismiss}
             className="p-1 text-muted-foreground hover:text-foreground transition-colors rounded"
           >
-            <X className="w-4 h-4" />
+            <XIcon className="w-4 h-4" />
           </button>
         </div>
 
@@ -89,7 +89,7 @@ export function MeetingShareModal({ payload, onClose }: MeetingShareModalProps) 
           {payload.decisions.length > 0 && (
             <div className="space-y-1.5">
               <div className="flex items-center gap-1.5">
-                <CheckCircle className="w-3.5 h-3.5 text-green-500" weight="fill" />
+                <CheckCircleIcon className="w-3.5 h-3.5 text-green-500" weight="fill" />
                 <span className="text-xs font-medium text-muted-foreground">
                   {payload.decisions.length} Decision{payload.decisions.length !== 1 ? "s" : ""}
                 </span>
@@ -108,7 +108,7 @@ export function MeetingShareModal({ payload, onClose }: MeetingShareModalProps) 
           {payload.actionItems.length > 0 && (
             <div className="space-y-1.5">
               <div className="flex items-center gap-1.5">
-                <ListChecks className="w-3.5 h-3.5 text-blue-500" weight="fill" />
+                <ListChecksIcon className="w-3.5 h-3.5 text-blue-500" weight="fill" />
                 <span className="text-xs font-medium text-muted-foreground">
                   {payload.actionItems.length} Action Item{payload.actionItems.length !== 1 ? "s" : ""}
                 </span>

@@ -1,12 +1,12 @@
 import { useState } from "react";
 import {
-  ChatText,
-  CheckCircle,
-  XCircle,
-  PencilSimple,
-  ArrowsClockwise,
-  User,
-  Hash,
+  ChatTextIcon,
+  CheckCircleIcon,
+  XCircleIcon,
+  PencilSimpleIcon,
+  ArrowsClockwiseIcon,
+  UserIcon,
+  HashIcon,
 } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { Badge } from "../ui/badge";
@@ -68,13 +68,13 @@ export function SlackSuggestionCard({
   const isExpired = suggestion.status === "expired";
   const isActioned = isSent || isSkipped || isExpired;
 
-  const RecipientIcon = suggestion.recipientType === "channel" ? Hash : User;
+  const RecipientIcon = suggestion.recipientType === "channel" ? HashIcon : UserIcon;
 
   return (
     <div
       className={cn(
         "border border-border rounded-lg bg-card overflow-hidden transition-all",
-        "hover:border-neutral-700",
+        "hover:border-border",
         isActioned && "opacity-60"
       )}
     >
@@ -88,7 +88,7 @@ export function SlackSuggestionCard({
         <div className="flex items-start gap-3">
           {/* Slack icon */}
           <div className="w-8 h-8 rounded-lg bg-[#4A154B]/10 flex items-center justify-center shrink-0">
-            <ChatText size={16} weight="fill" className="text-[#4A154B]" />
+            <ChatTextIcon size={16} weight="fill" className="text-[#4A154B]" />
           </div>
 
           {/* Content */}
@@ -106,7 +106,7 @@ export function SlackSuggestionCard({
                   className={cn(
                     "text-[10px]",
                     isSent && "text-green-400 bg-green-400/10",
-                    isSkipped && "text-neutral-400 bg-neutral-400/10",
+                    isSkipped && "text-muted-foreground bg-muted/60",
                     isExpired && "text-amber-400 bg-amber-400/10"
                   )}
                 >
@@ -125,11 +125,11 @@ export function SlackSuggestionCard({
             </p>
 
             <div className="flex items-center gap-3 mt-2 flex-wrap">
-              <span className="text-[11px] text-neutral-400 flex items-center gap-1">
-                <RecipientIcon size={11} className="text-neutral-500" />
+              <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+                <RecipientIcon size={11} className="text-muted-foreground" />
                 {suggestion.recipientName}
               </span>
-              <span className="text-[11px] text-neutral-500">
+              <span className="text-[11px] text-muted-foreground">
                 {formatRelativeTime(suggestion.createdAt)}
               </span>
             </div>
@@ -141,26 +141,26 @@ export function SlackSuggestionCard({
       {expanded && !isActioned && (
         <div className="px-4 pb-3 pt-0 border-t border-border">
           <div className="mt-3">
-            <p className="text-[10px] uppercase tracking-wide text-neutral-500 mb-1">
+            <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">
               Message preview
             </p>
-            <p className="text-xs text-neutral-300 bg-neutral-800/50 rounded p-2">
+            <p className="text-xs text-foreground bg-muted/60 rounded p-2">
               {suggestion.message}
             </p>
           </div>
 
           {suggestion.aiReasoning && (
             <div className="mt-3">
-              <p className="text-[10px] uppercase tracking-wide text-neutral-500 mb-1">
+              <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">
                 Why this suggestion
               </p>
-              <p className="text-xs text-neutral-400 italic">
+              <p className="text-xs text-muted-foreground italic">
                 {suggestion.aiReasoning}
               </p>
             </div>
           )}
 
-          <div className="mt-3 text-[11px] text-neutral-500">
+          <div className="mt-3 text-[11px] text-muted-foreground">
             Triggered by: {TRIGGER_LABELS[suggestion.trigger] || suggestion.trigger}
           </div>
         </div>
@@ -168,7 +168,7 @@ export function SlackSuggestionCard({
 
       {/* Actions - only show for pending suggestions */}
       {!isActioned && (
-        <div className="flex items-center gap-2 p-3 border-t border-border bg-neutral-900/50">
+        <div className="flex items-center gap-2 p-3 border-t border-border bg-muted/40">
           <Button
             variant="default"
             size="sm"
@@ -180,9 +180,9 @@ export function SlackSuggestionCard({
             className="flex-1 gap-1.5"
           >
             {sendSuggestion.isPending ? (
-              <ArrowsClockwise size={14} className="animate-spin" />
+              <ArrowsClockwiseIcon size={14} className="animate-spin" />
             ) : (
-              <CheckCircle size={14} weight="fill" />
+              <CheckCircleIcon size={14} weight="fill" />
             )}
             Send
           </Button>
@@ -197,7 +197,7 @@ export function SlackSuggestionCard({
               disabled={isLoading}
               className="gap-1.5"
             >
-              <PencilSimple size={14} />
+              <PencilSimpleIcon size={14} />
               Edit
             </Button>
           )}
@@ -212,9 +212,9 @@ export function SlackSuggestionCard({
             className="gap-1.5 hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
           >
             {skipSuggestion.isPending ? (
-              <ArrowsClockwise size={14} className="animate-spin" />
+              <ArrowsClockwiseIcon size={14} className="animate-spin" />
             ) : (
-              <XCircle size={14} />
+              <XCircleIcon size={14} />
             )}
             Skip
           </Button>

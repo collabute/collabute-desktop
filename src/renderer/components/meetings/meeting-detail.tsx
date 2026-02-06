@@ -300,8 +300,8 @@ export const MeetingDetail = memo(function MeetingDetail({
   if (isLoading) {
     return (
       <div className="flex flex-col items-center justify-center h-full">
-        <Loader2 className="w-6 h-6 animate-spin text-neutral-500" aria-hidden="true" />
-        <p className="mt-3 text-sm text-neutral-500" aria-live="polite">Loading…</p>
+        <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" aria-hidden="true" />
+        <p className="mt-3 text-sm text-muted-foreground" aria-live="polite">Loading…</p>
       </div>
     );
   }
@@ -309,7 +309,7 @@ export const MeetingDetail = memo(function MeetingDetail({
   if (!meeting) {
     return (
       <div className="flex flex-col items-center justify-center h-full">
-        <p className="text-neutral-500">Meeting not found</p>
+        <p className="text-muted-foreground">Meeting not found</p>
       </div>
     );
   }
@@ -357,7 +357,7 @@ export const MeetingDetail = memo(function MeetingDetail({
             {/* Title row with actions */}
             <div className="flex items-start justify-between gap-4">
               <h1 
-                className="text-xl font-semibold text-white leading-tight flex-1 min-w-0"
+                className="text-xl font-semibold text-foreground leading-tight flex-1 min-w-0"
                 style={{ textWrap: "balance" }}
               >
                 {meeting.title ?? "Untitled Meeting"}
@@ -374,8 +374,8 @@ export const MeetingDetail = memo(function MeetingDetail({
                   className={cn(
                     "inline-flex items-center justify-center",
                     "w-7 h-7 rounded-full",
-                    "bg-neutral-800/60 hover:bg-neutral-800",
-                    "text-neutral-400 hover:text-neutral-200",
+                    "bg-muted/60 hover:bg-muted",
+                    "text-muted-foreground hover:text-foreground",
                     "transition-all duration-150",
                     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50",
                     meetingFolderIds.length > 0 && "text-amber-400"
@@ -387,14 +387,14 @@ export const MeetingDetail = memo(function MeetingDetail({
             </div>
 
             {/* Metadata - inline pills */}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-3 text-xs text-neutral-500">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-3 text-xs text-muted-foreground">
               {formattedDate && (
                 <span className="inline-flex items-center gap-1.5">
                   <Calendar className="w-3 h-3" aria-hidden="true" />
                   {formattedDate}
                   {formattedTime && (
                     <>
-                      <span className="text-neutral-700">·</span>
+                      <span className="text-muted-foreground/70">·</span>
                       {formattedTime}
                     </>
                   )}
@@ -501,7 +501,7 @@ export const MeetingDetail = memo(function MeetingDetail({
 
             {/* Transcript section */}
             {hasTranscript && (
-              <section className="pt-4 border-t border-neutral-800/60">
+              <section className="pt-4 border-t border-border/60">
                 <button
                   type="button"
                   onClick={() => {
@@ -515,9 +515,9 @@ export const MeetingDetail = memo(function MeetingDetail({
                   }}
                   className={cn(
                     "inline-flex items-center gap-2 py-1",
-                    "text-sm text-neutral-500 hover:text-neutral-300",
+                    "text-sm text-muted-foreground hover:text-foreground",
                     "transition-colors duration-150",
-                    "focus-visible:outline-none focus-visible:text-neutral-300"
+                    "focus-visible:outline-none focus-visible:text-foreground"
                   )}
                   aria-expanded={showTranscript}
                 >
@@ -541,7 +541,7 @@ export const MeetingDetail = memo(function MeetingDetail({
                       transition={{ duration: 0.2, ease: [0.4, 0, 0.2, 1] }}
                       className="overflow-hidden"
                     >
-                      <div className="mt-3 bg-neutral-900/50 rounded-lg p-4 max-h-72 overflow-y-auto scrollbar-thin scrollbar-track-transparent scrollbar-thumb-neutral-700">
+                      <div className="mt-3 bg-muted/60 rounded-lg p-4 max-h-72 overflow-y-auto">
                         <TranscriptContent transcript={transcript} />
                       </div>
                     </motion.div>
@@ -561,7 +561,7 @@ export const MeetingDetail = memo(function MeetingDetail({
       </div>
 
       {/* Universal input - sticky at bottom */}
-      <footer className="px-6 pb-5 pt-3 border-t border-neutral-800/40">
+      <footer className="px-6 pb-5 pt-3 border-t border-border/40">
         <div className="max-w-2xl mx-auto">
           <UniversalInput
             context="meeting"
@@ -579,22 +579,22 @@ export const MeetingDetail = memo(function MeetingDetail({
 // Markdown components for consistent styling
 const markdownComponents = {
   h1: ({ children }: { children?: React.ReactNode }) => (
-    <h2 className="text-lg font-medium text-white mt-5 mb-2 first:mt-0">
+    <h2 className="text-lg font-medium text-foreground mt-5 mb-2 first:mt-0">
       {children}
     </h2>
   ),
   h2: ({ children }: { children?: React.ReactNode }) => (
-    <h3 className="text-base font-medium text-white mt-4 mb-2">
+    <h3 className="text-base font-medium text-foreground mt-4 mb-2">
       {children}
     </h3>
   ),
   h3: ({ children }: { children?: React.ReactNode }) => (
-    <h4 className="text-sm font-medium text-white mt-3 mb-1.5">
+    <h4 className="text-sm font-medium text-foreground mt-3 mb-1.5">
       {children}
     </h4>
   ),
   p: ({ children }: { children?: React.ReactNode }) => (
-    <p className="text-neutral-300 text-sm leading-relaxed mb-3 last:mb-0">
+    <p className="text-foreground text-sm leading-relaxed mb-3 last:mb-0">
       {children}
     </p>
   ),
@@ -602,18 +602,18 @@ const markdownComponents = {
     <ul className="space-y-1.5 mb-3">{children}</ul>
   ),
   ol: ({ children }: { children?: React.ReactNode }) => (
-    <ol className="list-decimal list-inside space-y-1.5 mb-3 text-neutral-300 text-sm">
+    <ol className="list-decimal list-inside space-y-1.5 mb-3 text-foreground text-sm">
       {children}
     </ol>
   ),
   li: ({ children }: { children?: React.ReactNode }) => (
-    <li className="text-neutral-300 text-sm flex items-start gap-2">
-      <span className="text-neutral-600 mt-1 shrink-0">•</span>
+    <li className="text-foreground text-sm flex items-start gap-2">
+      <span className="text-muted-foreground mt-1 shrink-0">•</span>
       <span className="flex-1">{children}</span>
     </li>
   ),
   strong: ({ children }: { children?: React.ReactNode }) => (
-    <strong className="font-medium text-white">{children}</strong>
+    <strong className="font-medium text-foreground">{children}</strong>
   ),
   a: ({ href, children }: { href?: string; children?: React.ReactNode }) => (
     <a
@@ -631,8 +631,8 @@ const markdownComponents = {
 function ProcessingState({ message }: { message: string }) {
   return (
     <div className="flex items-center gap-3 py-8 justify-center">
-      <Loader2 className="w-5 h-5 animate-spin text-neutral-500" aria-hidden="true" />
-      <p className="text-neutral-500 text-sm" aria-live="polite">{message}</p>
+      <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" aria-hidden="true" />
+      <p className="text-muted-foreground text-sm" aria-live="polite">{message}</p>
     </div>
   );
 }
@@ -640,7 +640,7 @@ function ProcessingState({ message }: { message: string }) {
 function EmptyState({ message }: { message: string }) {
   return (
     <div className="py-8 text-center">
-      <p className="text-neutral-500 text-sm">{message}</p>
+      <p className="text-muted-foreground text-sm">{message}</p>
     </div>
   );
 }
@@ -648,14 +648,14 @@ function EmptyState({ message }: { message: string }) {
 function FailedState({ onRetry }: { onRetry: () => void }) {
   return (
     <div className="flex flex-col items-center py-8 gap-3">
-      <p className="text-neutral-500 text-sm">Summary generation failed.</p>
+      <p className="text-muted-foreground text-sm">Summary generation failed.</p>
       <button
         type="button"
         onClick={onRetry}
         className={cn(
           "inline-flex items-center gap-2 px-3 py-1.5 rounded-md",
-          "text-sm text-neutral-200",
-          "bg-neutral-800 hover:bg-neutral-700",
+          "text-sm text-foreground",
+          "bg-muted hover:bg-muted/80",
           "transition-colors duration-150",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50"
         )}
@@ -702,7 +702,7 @@ function TranscriptContent({
           const [, time, speaker, text] = match;
           return (
             <div key={index} className="flex gap-3">
-              <span className="text-[10px] text-neutral-600 font-mono shrink-0 pt-0.5 tabular-nums">
+              <span className="text-[10px] text-muted-foreground font-mono shrink-0 pt-0.5 tabular-nums">
                 {time}
               </span>
               <div className="min-w-0 flex-1">
@@ -714,13 +714,13 @@ function TranscriptContent({
                 >
                   {speaker}
                 </span>
-                <p className="text-sm text-neutral-300 break-words">{text}</p>
+                <p className="text-sm text-foreground break-words">{text}</p>
               </div>
             </div>
           );
         }
         return (
-          <p key={index} className="text-sm text-neutral-300 break-words">
+          <p key={index} className="text-sm text-foreground break-words">
             {line}
           </p>
         );

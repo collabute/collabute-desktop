@@ -1,15 +1,15 @@
 import { useState } from "react";
 import {
-  TrendUp,
-  TrendDown,
-  Minus,
-  Warning,
-  Lightbulb,
-  ChatText,
-  ChartLine,
-  Smiley,
-  SmileyMeh,
-  SmileySad,
+  TrendUpIcon,
+  TrendDownIcon,
+  MinusIcon,
+  WarningIcon,
+  LightbulbIcon,
+  ChatTextIcon,
+  ChartLineIcon,
+  SmileyIcon,
+  SmileyMehIcon,
+  SmileySadIcon,
 } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
@@ -74,10 +74,10 @@ const TrendIcon = ({
   trend?: "increasing" | "stable" | "decreasing";
 }) => {
   if (trend === "increasing")
-    return <TrendUp className="w-4 h-4 text-green-400" />;
+    return <TrendUpIcon className="w-4 h-4 text-green-400" />;
   if (trend === "decreasing")
-    return <TrendDown className="w-4 h-4 text-red-400" />;
-  return <Minus className="w-4 h-4 text-zinc-500" />;
+    return <TrendDownIcon className="w-4 h-4 text-red-400" />;
+  return <MinusIcon className="w-4 h-4 text-muted-foreground" />;
 };
 
 export function InsightsDashboard({
@@ -91,17 +91,26 @@ export function InsightsDashboard({
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="text-zinc-500">Loading insights...</div>
+        <div className="text-muted-foreground">Loading insights...</div>
       </div>
     );
   }
 
   if (error) {
+    const isAuthError = error.message?.includes("Not authenticated");
+    const isConnectionError = error.message?.includes("Cannot connect");
+
     return (
       <div className="flex flex-col items-center justify-center h-64 gap-4">
-        <Warning className="w-12 h-12 text-red-400" />
-        <p className="text-zinc-300 font-medium">Failed to load insights</p>
-        <p className="text-sm text-zinc-500 text-center max-w-md">
+        <WarningIcon className="w-12 h-12 text-destructive" />
+        <p className="text-foreground font-medium">
+          {isAuthError
+            ? "Authentication required"
+            : isConnectionError
+              ? "Connection failed"
+              : "Failed to load insights"}
+        </p>
+        <p className="text-sm text-muted-foreground text-center max-w-md">
           {error.message || "An error occurred while loading insights"}
         </p>
         {onRefresh && (
@@ -116,9 +125,9 @@ export function InsightsDashboard({
   if (!data) {
     return (
       <div className="flex flex-col items-center justify-center h-64 gap-4">
-        <ChatText className="w-12 h-12 text-zinc-600" />
-        <p className="text-zinc-500">No feedback data yet</p>
-        <p className="text-sm text-zinc-600">
+        <ChatTextIcon className="w-12 h-12 text-muted-foreground" />
+        <p className="text-muted-foreground">No feedback data yet</p>
+        <p className="text-sm text-muted-foreground/70">
           Upload user feedback to see insights
         </p>
       </div>
@@ -140,10 +149,10 @@ export function InsightsDashboard({
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-lg font-semibold text-zinc-100">
+          <h2 className="text-lg font-semibold text-foreground">
             Product Insights
           </h2>
-          <p className="text-sm text-zinc-400 mt-1">
+          <p className="text-sm text-muted-foreground mt-1">
             {data.summary.processedFeedback} of {data.summary.totalFeedback}{" "}
             feedback items analyzed
           </p>
@@ -156,7 +165,7 @@ export function InsightsDashboard({
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2 border-b border-zinc-800 pb-2">
+      <div className="flex gap-2 border-b border-border pb-2">
         {tabs.map((tab) => (
           <button
             key={tab.id}
@@ -165,7 +174,7 @@ export function InsightsDashboard({
               "px-3 py-1.5 text-sm font-medium rounded-md transition-colors",
               activeTab === tab.id
                 ? "bg-accent text-white"
-                : "text-zinc-400 hover:text-zinc-200"
+                : "text-muted-foreground hover:text-foreground"
             )}
           >
             {tab.label}
@@ -209,50 +218,50 @@ function OverviewTab({
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       {/* Summary Stats */}
-      <Card className="p-4 bg-zinc-900 border-zinc-800">
+      <Card className="p-4 bg-card border-border">
         <div className="flex items-center gap-2 mb-3">
-          <ChartLine className="w-5 h-5 text-accent" />
-          <h3 className="font-medium text-zinc-200">Summary</h3>
+          <ChartLineIcon className="w-5 h-5 text-accent" />
+          <h3 className="font-medium text-foreground">Summary</h3>
         </div>
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <div className="text-2xl font-semibold text-zinc-100">
+            <div className="text-2xl font-semibold text-foreground">
               {data.summary.totalFeedback}
             </div>
-            <div className="text-sm text-zinc-500">Total Feedback</div>
+            <div className="text-sm text-muted-foreground">Total Feedback</div>
           </div>
           <div>
-            <div className="text-2xl font-semibold text-zinc-100">
+            <div className="text-2xl font-semibold text-foreground">
               {data.summary.totalInsights}
             </div>
-            <div className="text-sm text-zinc-500">Insights Found</div>
+            <div className="text-sm text-muted-foreground">Insights Found</div>
           </div>
         </div>
       </Card>
 
       {/* Sentiment */}
-      <Card className="p-4 bg-zinc-900 border-zinc-800">
+      <Card className="p-4 bg-card border-border">
         <div className="flex items-center gap-2 mb-3">
-          <Smiley className="w-5 h-5 text-accent" />
-          <h3 className="font-medium text-zinc-200">Sentiment</h3>
+          <SmileyIcon className="w-5 h-5 text-accent" />
+          <h3 className="font-medium text-foreground">Sentiment</h3>
         </div>
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2">
-            <Smiley className="w-5 h-5 text-green-400" />
-            <span className="text-zinc-300">{data.sentiment.positive}</span>
+            <SmileyIcon className="w-5 h-5 text-green-400" />
+            <span className="text-foreground">{data.sentiment.positive}</span>
           </div>
           <div className="flex items-center gap-2">
-            <SmileyMeh className="w-5 h-5 text-yellow-400" />
-            <span className="text-zinc-300">{data.sentiment.neutral}</span>
+            <SmileyMehIcon className="w-5 h-5 text-yellow-400" />
+            <span className="text-foreground">{data.sentiment.neutral}</span>
           </div>
           <div className="flex items-center gap-2">
-            <SmileySad className="w-5 h-5 text-red-400" />
-            <span className="text-zinc-300">{data.sentiment.negative}</span>
+            <SmileySadIcon className="w-5 h-5 text-red-400" />
+            <span className="text-foreground">{data.sentiment.negative}</span>
           </div>
         </div>
         {sentimentTotal > 0 && (
           <div className="mt-3">
-            <div className="h-2 rounded-full bg-zinc-800 overflow-hidden flex">
+            <div className="h-2 rounded-full bg-muted overflow-hidden flex">
               <div
                 className="bg-green-500"
                 style={{
@@ -277,13 +286,13 @@ function OverviewTab({
       </Card>
 
       {/* Top Pain Points */}
-      <Card className="p-4 bg-zinc-900 border-zinc-800">
+      <Card className="p-4 bg-card border-border">
         <button
           onClick={() => setActiveTab("pain-points")}
           className="flex items-center gap-2 mb-3 w-full text-left hover:opacity-80"
         >
-          <Warning className="w-5 h-5 text-orange-400" />
-          <h3 className="font-medium text-zinc-200">Top Pain Points</h3>
+          <WarningIcon className="w-5 h-5 text-orange-400" />
+          <h3 className="font-medium text-foreground">Top Pain Points</h3>
         </button>
         <div className="flex flex-col gap-2">
           {data.painPoints.topItems.slice(0, 3).map((item) => (
@@ -291,11 +300,11 @@ function OverviewTab({
               key={item.id}
               className="flex items-center justify-between text-sm"
             >
-              <span className="text-zinc-300 truncate flex-1">
+              <span className="text-foreground truncate flex-1">
                 {item.title}
               </span>
               <div className="flex items-center gap-2">
-                <span className="text-zinc-500">{item.frequency}x</span>
+                <span className="text-muted-foreground">{item.frequency}x</span>
                 <TrendIcon trend={item.trend} />
               </div>
             </div>
@@ -304,13 +313,13 @@ function OverviewTab({
       </Card>
 
       {/* Top Feature Requests */}
-      <Card className="p-4 bg-zinc-900 border-zinc-800">
+      <Card className="p-4 bg-card border-border">
         <button
           onClick={() => setActiveTab("features")}
           className="flex items-center gap-2 mb-3 w-full text-left hover:opacity-80"
         >
-          <Lightbulb className="w-5 h-5 text-yellow-400" />
-          <h3 className="font-medium text-zinc-200">Top Feature Requests</h3>
+          <LightbulbIcon className="w-5 h-5 text-yellow-400" />
+          <h3 className="font-medium text-foreground">Top Feature Requests</h3>
         </button>
         <div className="flex flex-col gap-2">
           {data.featureRequests.topItems.slice(0, 3).map((item) => (
@@ -318,11 +327,11 @@ function OverviewTab({
               key={item.id}
               className="flex items-center justify-between text-sm"
             >
-              <span className="text-zinc-300 truncate flex-1">
+              <span className="text-foreground truncate flex-1">
                 {item.title}
               </span>
               <div className="flex items-center gap-2">
-                <span className="text-zinc-500">{item.frequency}x</span>
+                <span className="text-muted-foreground">{item.frequency}x</span>
                 <TrendIcon trend={item.trend} />
               </div>
             </div>
@@ -347,8 +356,8 @@ function InsightsListTab({
       {/* Trending */}
       {trending.length > 0 && (
         <div>
-          <h3 className="text-sm font-medium text-zinc-400 mb-3 flex items-center gap-2">
-            <TrendUp className="w-4 h-4 text-green-400" />
+          <h3 className="text-sm font-medium text-muted-foreground mb-3 flex items-center gap-2">
+            <TrendUpIcon className="w-4 h-4 text-green-400" />
             Trending
           </h3>
           <div className="grid gap-3">
@@ -361,7 +370,7 @@ function InsightsListTab({
 
       {/* All Items */}
       <div>
-        <h3 className="text-sm font-medium text-zinc-400 mb-3">
+        <h3 className="text-sm font-medium text-muted-foreground mb-3">
           All {type === "pain_point" ? "Pain Points" : "Feature Requests"}
         </h3>
         <div className="grid gap-3">
@@ -384,32 +393,32 @@ function InsightCard({
   const [expanded, setExpanded] = useState(false);
 
   return (
-    <Card className="p-4 bg-zinc-900 border-zinc-800">
+    <Card className="p-4 bg-card border-border">
       <div className="flex items-start justify-between gap-4">
         <div className="flex-1">
           <div className="flex items-center gap-2">
             {type === "pain_point" ? (
-              <Warning className="w-4 h-4 text-orange-400 flex-shrink-0" />
+              <WarningIcon className="w-4 h-4 text-orange-400 flex-shrink-0" />
             ) : (
-              <Lightbulb className="w-4 h-4 text-yellow-400 flex-shrink-0" />
+              <LightbulbIcon className="w-4 h-4 text-yellow-400 flex-shrink-0" />
             )}
-            <h4 className="font-medium text-zinc-200">{item.title}</h4>
+            <h4 className="font-medium text-foreground">{item.title}</h4>
           </div>
           {item.description && (
-            <p className="text-sm text-zinc-400 mt-1">{item.description}</p>
+            <p className="text-sm text-muted-foreground mt-1">{item.description}</p>
           )}
         </div>
         <div className="flex items-center gap-3 text-sm">
           <div className="text-center">
-            <div className="font-medium text-zinc-200">{item.frequency}</div>
-            <div className="text-xs text-zinc-500">mentions</div>
+            <div className="font-medium text-foreground">{item.frequency}</div>
+            <div className="text-xs text-muted-foreground">mentions</div>
           </div>
           {item.impactScore !== undefined && (
             <div className="text-center">
-              <div className="font-medium text-zinc-200">
+              <div className="font-medium text-foreground">
                 {Math.round(item.impactScore * 100)}%
               </div>
-              <div className="text-xs text-zinc-500">impact</div>
+              <div className="text-xs text-muted-foreground">impact</div>
             </div>
           )}
           <TrendIcon trend={item.trend} />
@@ -432,10 +441,10 @@ function InsightCard({
               {item.sourceQuotes.slice(0, 3).map((quote, i) => (
                 <div
                   key={i}
-                  className="pl-3 border-l-2 border-zinc-700 text-sm text-zinc-400 italic"
+                  className="pl-3 border-l-2 border-border text-sm text-muted-foreground italic"
                 >
                   "{quote.text}"
-                  <span className="text-xs text-zinc-500 ml-2">
+                  <span className="text-xs text-muted-foreground/70 ml-2">
                     — {quote.sourceType}
                   </span>
                 </div>
@@ -463,13 +472,13 @@ function ThemesTab({
     <div className="flex flex-col gap-3">
       {themes.map((theme, i) => (
         <div key={i} className="flex items-center gap-4">
-          <div className="w-32 text-sm text-zinc-300 truncate">{theme.name}</div>
-          <div className="flex-1 h-6 bg-zinc-800 rounded-full overflow-hidden relative">
+          <div className="w-32 text-sm text-foreground truncate">{theme.name}</div>
+          <div className="flex-1 h-6 bg-muted rounded-full overflow-hidden relative">
             <div
               className="h-full bg-accent rounded-full transition-all"
               style={{ width: `${(theme.frequency / maxFrequency) * 100}%` }}
             />
-            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-zinc-400">
+            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
               {theme.frequency} mentions
             </span>
           </div>

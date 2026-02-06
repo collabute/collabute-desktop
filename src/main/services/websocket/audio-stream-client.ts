@@ -4,6 +4,7 @@ import type { AudioChunkWithData } from "../audio/types";
 import type {
   TranscriptSegment,
   AudioChunkPayload,
+  MeetingStartedEvent,
 } from "../../../shared/types";
 import { WS_EVENTS } from "../../../shared/types";
 import { timerRegistry } from "../../utils/timer-registry";
@@ -16,6 +17,7 @@ type AudioStreamEvents = {
   error: [Error];
   transcription: [TranscriptSegment];
   meetingJoined: [{ meetingId: string }];
+  meetingStarted: [MeetingStartedEvent];
 };
 
 interface AudioStreamConfig {
@@ -165,6 +167,15 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
           isFinal: segment.isFinal,
         });
         this.emit("transcription", segment);
+      },
+    );
+
+    // Handle meeting started - sync timer with backend startedAt
+    this.socket.on(
+      WS_EVENTS.SERVER.MEETING_STARTED,
+      (data: MeetingStartedEvent) => {
+        console.log("[AudioStreamClient] Meeting started:", data.meetingId);
+        this.emit("meetingStarted", data);
       },
     );
 

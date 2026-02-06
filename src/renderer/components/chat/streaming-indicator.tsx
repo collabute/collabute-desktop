@@ -10,7 +10,7 @@ export function StreamingIndicator({ className }: StreamingIndicatorProps) {
   if (shouldReduceMotion) {
     return (
       <div className={`flex items-center gap-1 ${className || ""}`}>
-        <span className="text-neutral-400 text-sm">Thinking...</span>
+        <span className="text-muted-foreground text-sm">Thinking...</span>
       </div>
     )
   }
@@ -34,7 +34,7 @@ export function StreamingIndicator({ className }: StreamingIndicatorProps) {
         {[0, 1, 2].map((i) => (
           <motion.div
             key={i}
-            className="h-1.5 w-1.5 rounded-full bg-neutral-500"
+            className="h-1.5 w-1.5 rounded-full bg-muted-foreground"
             animate={{
               scale: [1, 1.2, 1],
               opacity: [0.4, 0.8, 0.4],

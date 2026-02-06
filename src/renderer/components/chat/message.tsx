@@ -1,13 +1,14 @@
 import { memo, useState, type ReactNode } from "react"
 import { motion, AnimatePresence, useReducedMotion, type HTMLMotionProps } from "framer-motion"
 import { Streamdown } from "streamdown"
-import { File as FileIcon, Image as ImageIcon } from "@phosphor-icons/react"
+import { FileIcon, ImageIcon } from "@phosphor-icons/react"
 import { cn } from "../../lib/utils"
 import type { ChatMessage as ChatMessageType, MessagePart } from "./types"
 import { isImageType, isPDFType, getFileTypeDisplayName } from "../../lib/file-utils"
 import { StreamingIndicator } from "./streaming-indicator"
 import { trackEvent } from "../../lib/analytics/tracker"
 import { AI_CHAT_EVENTS } from "../../lib/analytics/events"
+import { useTheme } from "../../lib/theme/theme-provider"
 
 // Message container
 interface MessageProps extends Omit<HTMLMotionProps<"div">, "from"> {
@@ -78,7 +79,7 @@ export function MessageContent({
         "flex w-fit max-w-full min-w-0 flex-col gap-2 overflow-hidden text-sm",
         from === "user"
           ? "rounded-2xl bg-accent px-4 py-3 text-white"
-          : "text-neutral-100",
+          : "text-foreground",
         className
       )}
       {...props}
@@ -98,6 +99,7 @@ interface MessageResponseProps {
 export const MessageResponse = memo(
   ({ children, className, isStreaming }: MessageResponseProps) => {
     const shouldReduceMotion = useReducedMotion()
+    const { resolvedTheme } = useTheme()
 
     return (
       <motion.div
@@ -105,23 +107,24 @@ export const MessageResponse = memo(
         animate={{ opacity: 1 }}
         transition={{ duration: shouldReduceMotion ? 0 : 0.3 }}
         className={cn(
-          "prose prose-invert prose-sm max-w-none",
+          "prose prose-sm max-w-none",
+          resolvedTheme === "dark" && "prose-invert",
           "[&_p]:mb-2 [&_p:last-child]:mb-0",
           "[&_ul]:mb-2 [&_ul]:list-disc [&_ul]:pl-4 [&_ul:last-child]:mb-0",
           "[&_ol]:mb-2 [&_ol]:list-decimal [&_ol]:pl-4 [&_ol:last-child]:mb-0",
           "[&_li]:mb-1",
-          "[&_code]:rounded [&_code]:bg-neutral-800 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:text-xs [&_code]:font-mono [&_code]:text-accent/80",
+          "[&_code]:rounded [&_code]:bg-muted [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:text-xs [&_code]:font-mono [&_code]:text-accent/80",
           "[&_pre]:mb-2 [&_pre]:overflow-hidden [&_pre]:rounded-lg [&_pre:last-child]:mb-0",
           "[&_pre_code]:block [&_pre_code]:p-3 [&_pre_code]:overflow-x-auto",
           "[&_a]:text-accent [&_a]:underline hover:[&_a]:text-accent/80",
           "[&_strong]:font-semibold",
-          "[&_blockquote]:border-l-2 [&_blockquote]:border-neutral-600 [&_blockquote]:pl-3 [&_blockquote]:italic [&_blockquote]:text-neutral-400",
+          "[&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:italic [&_blockquote]:text-muted-foreground",
           // Table styles - scrollable container with proper sizing
-          "[&_table]:mb-2 [&_table]:block [&_table]:w-full [&_table]:overflow-x-auto [&_table]:rounded-lg [&_table]:border [&_table]:border-neutral-700",
-          "[&_thead]:bg-neutral-800/50",
-          "[&_th]:whitespace-nowrap [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:text-xs [&_th]:font-medium [&_th]:text-neutral-300",
-          "[&_td]:whitespace-nowrap [&_td]:px-3 [&_td]:py-2 [&_td]:text-xs [&_td]:text-neutral-400",
-          "[&_tr]:border-b [&_tr]:border-neutral-700/50 [&_tr:last-child]:border-0",
+          "[&_table]:mb-2 [&_table]:block [&_table]:w-full [&_table]:overflow-x-auto [&_table]:rounded-lg [&_table]:border [&_table]:border-border",
+          "[&_thead]:bg-muted/60",
+          "[&_th]:whitespace-nowrap [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:text-xs [&_th]:font-medium [&_th]:text-foreground",
+          "[&_td]:whitespace-nowrap [&_td]:px-3 [&_td]:py-2 [&_td]:text-xs [&_td]:text-muted-foreground",
+          "[&_tr]:border-b [&_tr]:border-border/60 [&_tr:last-child]:border-0",
           className
         )}
       >
@@ -197,7 +200,7 @@ export function MessageAction({
       whileHover={{ scale: 1.05 }}
       whileTap={{ scale: 0.95 }}
       className={cn(
-        "flex h-7 w-7 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-neutral-200",
+        "flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
         className
       )}
       title={label}
@@ -305,14 +308,14 @@ export function ChatMessage({ message, onCopy, onRetry }: ChatMessageProps) {
               initial={{ opacity: 0, scale: 0.8 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ delay: index * 0.05 }}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] text-neutral-500 bg-neutral-800/50 rounded border border-neutral-800 hover:text-neutral-400 hover:border-neutral-700 transition-colors cursor-default"
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] text-muted-foreground bg-muted/60 rounded border border-border hover:text-foreground hover:border-border transition-colors cursor-default"
               title={`${trace.type}: ${trace.title}`}
             >
               {trace.title}
             </motion.span>
           ))}
           {message.traces.length > 4 && (
-            <span className="text-[10px] text-neutral-600 px-1 py-0.5">
+            <span className="text-[10px] text-muted-foreground px-1 py-0.5">
               +{message.traces.length - 4}
             </span>
           )}
@@ -361,7 +364,7 @@ function FilePartPreview({ part }: FilePartPreviewProps) {
       <motion.div
         initial={{ opacity: 0, scale: 0.9 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="relative overflow-hidden rounded-lg border border-white/20"
+        className="relative overflow-hidden rounded-lg border border-border/60"
       >
         <img
           src={part.url}
@@ -382,7 +385,7 @@ function FilePartPreview({ part }: FilePartPreviewProps) {
       <motion.div
         initial={{ opacity: 0, scale: 0.9 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-2"
+        className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/40 px-3 py-2"
       >
         <FileIcon size={20} weight="fill" className="text-red-400 shrink-0" />
         <div className="flex flex-col min-w-0">
@@ -400,12 +403,12 @@ function FilePartPreview({ part }: FilePartPreviewProps) {
     <motion.div
       initial={{ opacity: 0, scale: 0.9 }}
       animate={{ opacity: 1, scale: 1 }}
-      className="flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-2"
+      className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/40 px-3 py-2"
     >
       {isImageType(part.mediaType) ? (
         <ImageIcon size={20} weight="fill" className="text-blue-400 shrink-0" />
       ) : (
-        <FileIcon size={20} weight="fill" className="text-neutral-400 shrink-0" />
+        <FileIcon size={20} weight="fill" className="text-muted-foreground shrink-0" />
       )}
       <div className="flex flex-col min-w-0">
         <span className="text-xs font-medium truncate">

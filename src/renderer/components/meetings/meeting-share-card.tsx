@@ -110,8 +110,8 @@ export const MeetingShareCard = memo(function MeetingShareCard({
       onKeyDown={handleKeyDown}
       className={cn(
         "w-full rounded-xl",
-        "border border-neutral-800/80",
-        "bg-gradient-to-b from-neutral-900/95 to-neutral-950/90",
+        "border border-border/80",
+        "bg-card",
         "backdrop-blur-sm overflow-hidden",
         "shadow-lg shadow-black/10",
         className
@@ -121,14 +121,14 @@ export const MeetingShareCard = memo(function MeetingShareCard({
       <div className="h-px bg-gradient-to-r from-transparent via-amber-500/30 to-transparent" />
 
       {/* Header */}
-      <div className="flex items-center justify-between px-5 py-4 border-b border-neutral-800/50">
+      <div className="flex items-center justify-between px-5 py-4 border-b border-border/60">
         <div className="flex items-center gap-3">
           <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20">
             <SlackIcon className="w-4 h-4 text-amber-400" />
           </div>
           <div>
-            <h3 className="text-sm font-medium text-white">Share to Slack</h3>
-            <p className="text-xs text-neutral-500 mt-0.5">
+            <h3 className="text-sm font-medium text-foreground">Share to Slack</h3>
+            <p className="text-xs text-muted-foreground mt-0.5">
               Send meeting summary to a team member
             </p>
           </div>
@@ -136,7 +136,7 @@ export const MeetingShareCard = memo(function MeetingShareCard({
         <button
           type="button"
           onClick={onDismiss}
-          className="p-1.5 rounded-md text-neutral-500 hover:text-neutral-300 hover:bg-neutral-800/50 transition-colors"
+          className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
           aria-label="Dismiss"
         >
           <CloseIcon className="w-4 h-4" />
@@ -147,12 +147,12 @@ export const MeetingShareCard = memo(function MeetingShareCard({
       <div className="p-5 space-y-4">
         {/* Meeting Title */}
         <div className="flex items-start gap-3">
-          <div className="flex items-center justify-center w-5 h-5 rounded bg-neutral-800/60 mt-0.5 shrink-0">
-            <MeetingIcon className="w-3 h-3 text-neutral-400" />
+          <div className="flex items-center justify-center w-5 h-5 rounded bg-muted/60 mt-0.5 shrink-0">
+            <MeetingIcon className="w-3 h-3 text-muted-foreground" />
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-xs text-neutral-500 mb-0.5">Meeting</p>
-            <p className="text-sm font-medium text-neutral-200 truncate">{meetingTitle}</p>
+            <p className="text-xs text-muted-foreground mb-0.5">Meeting</p>
+            <p className="text-sm font-medium text-foreground truncate">{meetingTitle}</p>
           </div>
         </div>
 
@@ -166,29 +166,29 @@ export const MeetingShareCard = memo(function MeetingShareCard({
             className={cn(
               "w-full text-left",
               "rounded-lg p-3",
-              "bg-neutral-800/30 hover:bg-neutral-800/50",
-              "border border-neutral-700/30 hover:border-neutral-600/40",
+              "bg-muted/40 hover:bg-muted/60",
+              "border border-border/50 hover:border-border",
               "transition-all duration-150",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40",
-              showSummaryPopover && "bg-neutral-800/50 border-neutral-600/40"
+              showSummaryPopover && "bg-muted/60 border-border"
             )}
             aria-expanded={showSummaryPopover}
             aria-label="Toggle summary preview"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <DocumentIcon className="w-3.5 h-3.5 text-neutral-500" />
-                <span className="text-xs font-medium text-neutral-300">Summary</span>
+                <DocumentIcon className="w-3.5 h-3.5 text-muted-foreground" />
+                <span className="text-xs font-medium text-foreground">Summary</span>
               </div>
               <motion.div
                 animate={{ rotate: showSummary ? 180 : 0 }}
                 transition={{ duration: 0.15 }}
               >
-                <ChevronIcon className="w-3.5 h-3.5 text-neutral-500" />
+                <ChevronIcon className="w-3.5 h-3.5 text-muted-foreground" />
               </motion.div>
             </div>
             {!showSummaryPopover && (
-              <p className="mt-2 text-xs text-neutral-500 line-clamp-2 leading-relaxed">
+              <p className="mt-2 text-xs text-muted-foreground line-clamp-2 leading-relaxed">
                 {summary.slice(0, 150)}…
               </p>
             )}
@@ -204,15 +204,15 @@ export const MeetingShareCard = memo(function MeetingShareCard({
                 transition={{ duration: 0.15 }}
                 onMouseEnter={() => setIsHoveringSummary(true)}
                 onMouseLeave={handleSummaryMouseLeave}
-                className="mt-2 rounded-lg border border-neutral-700/50 bg-neutral-900/95 backdrop-blur-md overflow-hidden"
+                className="mt-2 rounded-lg border border-border/60 bg-popover backdrop-blur-md overflow-hidden"
               >
-                <div className="px-3 py-2 border-b border-neutral-800/60 bg-neutral-800/30">
-                  <span className="text-[10px] font-medium text-neutral-400 uppercase tracking-wider">
+                <div className="px-3 py-2 border-b border-border/60 bg-muted/40">
+                  <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
                     Full Summary
                   </span>
                 </div>
-                <div className="px-3 py-3 max-h-48 overflow-y-auto scrollbar-thin scrollbar-track-transparent scrollbar-thumb-neutral-700">
-                  <p className="text-xs text-neutral-300 leading-relaxed whitespace-pre-wrap">
+                <div className="px-3 py-3 max-h-48 overflow-y-auto">
+                  <p className="text-xs text-foreground leading-relaxed whitespace-pre-wrap">
                     {summary}
                   </p>
                 </div>
@@ -223,14 +223,14 @@ export const MeetingShareCard = memo(function MeetingShareCard({
 
         {/* Recipient Selection */}
         <div>
-          <p className="text-xs text-neutral-500 mb-2 flex items-center gap-1.5">
+          <p className="text-xs text-muted-foreground mb-2 flex items-center gap-1.5">
             <UserIcon className="w-3 h-3" />
             Share with
           </p>
           
           {recipients.length === 0 ? (
-            <div className="rounded-lg bg-neutral-800/30 border border-neutral-700/30 p-3">
-              <p className="text-xs text-neutral-500 text-center">
+            <div className="rounded-lg bg-muted/40 border border-border/60 p-3">
+              <p className="text-xs text-muted-foreground text-center">
                 No participants found. Connect your calendar to see meeting attendees.
               </p>
             </div>
@@ -248,7 +248,7 @@ export const MeetingShareCard = memo(function MeetingShareCard({
                     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40",
                     recipient.slackUserId === selectedRecipientId
                       ? "bg-amber-500/10 border border-amber-500/30"
-                      : "bg-neutral-800/30 border border-neutral-700/30 hover:bg-neutral-800/50 hover:border-neutral-600/40",
+                      : "bg-muted/40 border border-border/60 hover:bg-muted/60 hover:border-border",
                     !recipient.slackUserId && "opacity-50 cursor-not-allowed"
                   )}
                 >
@@ -261,8 +261,8 @@ export const MeetingShareCard = memo(function MeetingShareCard({
                         className="w-8 h-8 rounded-full object-cover"
                       />
                     ) : (
-                      <div className="w-8 h-8 rounded-full bg-neutral-700 flex items-center justify-center">
-                        <span className="text-xs font-medium text-neutral-300">
+                      <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center">
+                        <span className="text-xs font-medium text-foreground">
                           {recipient.participantName.charAt(0).toUpperCase()}
                         </span>
                       </div>
@@ -270,7 +270,7 @@ export const MeetingShareCard = memo(function MeetingShareCard({
                     {/* Match indicator */}
                     {recipient.slackUserId && (
                       <div className={cn(
-                        "absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-neutral-900",
+                        "absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-border",
                         recipient.matchConfidence === "high" && "bg-emerald-500",
                         recipient.matchConfidence === "medium" && "bg-amber-500",
                         recipient.matchConfidence === "low" && "bg-orange-500",
@@ -282,11 +282,11 @@ export const MeetingShareCard = memo(function MeetingShareCard({
                   <div className="flex-1 min-w-0 text-left">
                     <p className={cn(
                       "text-sm font-medium truncate",
-                      recipient.slackUserId === selectedRecipientId ? "text-amber-200" : "text-neutral-200"
+                      recipient.slackUserId === selectedRecipientId ? "text-amber-200" : "text-foreground"
                     )}>
                       {recipient.slackUserName || recipient.participantName}
                     </p>
-                    <p className="text-xs text-neutral-500 truncate">
+                    <p className="text-xs text-muted-foreground truncate">
                       {recipient.participantEmail}
                     </p>
                   </div>
@@ -295,10 +295,10 @@ export const MeetingShareCard = memo(function MeetingShareCard({
                   {recipient.slackUserId ? (
                     <SlackIcon className={cn(
                       "w-4 h-4 shrink-0",
-                      recipient.slackUserId === selectedRecipientId ? "text-amber-400" : "text-neutral-500"
+                      recipient.slackUserId === selectedRecipientId ? "text-amber-400" : "text-muted-foreground"
                     )} />
                   ) : (
-                    <span className="text-[10px] text-neutral-500 shrink-0">Not on Slack</span>
+                    <span className="text-[10px] text-muted-foreground shrink-0">Not on Slack</span>
                   )}
                 </button>
               ))}
@@ -308,7 +308,7 @@ export const MeetingShareCard = memo(function MeetingShareCard({
       </div>
 
       {/* Actions */}
-      <div className="flex items-center gap-2 px-5 py-4 border-t border-neutral-800/50 bg-neutral-950/30">
+      <div className="flex items-center gap-2 px-5 py-4 border-t border-border/60 bg-muted/30">
         <button
           type="button"
           onClick={handleGenerateEmail}
@@ -316,11 +316,11 @@ export const MeetingShareCard = memo(function MeetingShareCard({
           className={cn(
             "flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg",
             "text-xs font-medium",
-            "bg-neutral-800/60 hover:bg-neutral-800",
-            "text-neutral-300 hover:text-white",
-            "border border-neutral-700/40 hover:border-neutral-600/60",
+            "bg-muted/60 hover:bg-muted",
+            "text-foreground hover:text-foreground",
+            "border border-border/60 hover:border-border",
             "transition-all duration-150",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-500",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             "disabled:opacity-50 disabled:cursor-not-allowed"
           )}
         >
