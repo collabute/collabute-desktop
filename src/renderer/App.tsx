@@ -31,7 +31,7 @@ import {
 } from "./components/layout";
 import { CreateFolderModal } from "./components/folders";
 import { FolderDetailView } from "./components/folder-items/folder-detail-view";
-import { OnboardingView } from "./components/onboarding";
+import { OnboardingView, PermissionsSetupStep } from "./components/onboarding";
 import { PersonalOnboardingView } from "./components/onboarding/personal-onboarding-view";
 import { useChat, useMeetingInvalidation, usePostHogPageview } from "./hooks";
 import { identifyUser, resetUser } from "./lib/posthog";
@@ -102,6 +102,10 @@ export function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
+  const [needsPermissions, setNeedsPermissions] = useState(false);
+  const [permissionsContext, setPermissionsContext] = useState<
+    "recording" | "initial"
+  >("initial");
   const [authError, setAuthError] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<ActiveView>("home");
   const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(
@@ -210,6 +214,16 @@ export function App() {
             setNeedsPersonalOnboarding(
               freshUser?.needsPersonalOnboarding ?? false
             );
+
+            // Check if required permissions are missing (only if not in onboarding flow)
+            if (!freshUser?.needsOnboarding && !freshUser?.needsPersonalOnboarding) {
+              const permState = await window.collabute.permissions.check();
+              const missingRequired =
+                permState.microphone !== "granted" ||
+                permState.screen !== "granted";
+              setNeedsPermissions(missingRequired);
+            }
+
             // Track login for existing session
             trackEvent(AUTH_EVENTS.LOGGED_IN, {
               userId: freshUser.id,
@@ -494,24 +508,21 @@ export function App() {
   }, []); // Run only on mount - user tracking via userRef to avoid re-running initialization - user tracking via userRef to avoid re-running initialization
 
   const handleStartRecording = useCallback(async () => {
-    // Simplified - uses system default microphone (no device selection)
+    // Check permissions first - redirect to permissions step if missing
     const currentPermissions = await window.collabute.permissions.check();
+    const missingRequired =
+      currentPermissions.microphone !== "granted" ||
+      currentPermissions.screen !== "granted";
 
-    if (currentPermissions.microphone !== "granted") {
-      const micStatus =
-        await window.collabute.permissions.request("microphone");
-      if (micStatus !== "granted") {
-        console.error("Microphone permission denied");
-        trackRecordingAction("STARTED_MANUAL", {
-          errorType: "permission_denied",
-          errorMessage: "Microphone permission denied",
-        });
-        return;
-      }
-    }
-
-    if (currentPermissions.screen !== "granted") {
-      await window.collabute.permissions.request("screen");
+    if (missingRequired) {
+      // Show the permissions setup step instead of inline requests
+      setPermissionsContext("recording");
+      setNeedsPermissions(true);
+      trackRecordingAction("STARTED_MANUAL", {
+        errorType: "permission_missing",
+        errorMessage: "Required permissions not granted - showing setup",
+      });
+      return;
     }
 
     const startTime = Date.now();
@@ -698,6 +709,13 @@ export function App() {
           const freshUser = await window.collabute.auth.getUser();
           setUser(freshUser);
           setNeedsOnboarding(false);
+
+          // Check permissions after onboarding
+          const permState = await window.collabute.permissions.check();
+          const missingRequired =
+            permState.microphone !== "granted" ||
+            permState.screen !== "granted";
+          setNeedsPermissions(missingRequired);
         }}
       />
     );
@@ -713,8 +731,62 @@ export function App() {
           const freshUser = await window.collabute.auth.getUser();
           setUser(freshUser);
           setNeedsPersonalOnboarding(false);
+
+          // Check permissions after personal onboarding
+          const permState = await window.collabute.permissions.check();
+          const missingRequired =
+            permState.microphone !== "granted" ||
+            permState.screen !== "granted";
+          setNeedsPermissions(missingRequired);
         }}
       />
+    );
+  }
+
+  if (needsPermissions) {
+    return (
+      <div className="flex h-screen w-full bg-background">
+        {/* Left side - Permissions setup */}
+        <div className="w-[40%] flex flex-col justify-center px-12 py-8">
+          {/* Progress indicator */}
+          <div className="absolute top-8 left-12">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span className="text-foreground font-medium">Permissions</span>
+              <span className="text-muted-foreground">•</span>
+              <span>Required for recording</span>
+            </div>
+          </div>
+
+          <PermissionsSetupStep
+            context={permissionsContext}
+            onComplete={() => {
+              setNeedsPermissions(false);
+              setPermissionsContext("initial"); // Reset for next time
+            }}
+          />
+        </div>
+
+        {/* Right side - Visual element */}
+        <div className="w-[60%] flex items-center justify-center bg-gradient-to-br from-muted/30 via-background to-background">
+          <div className="relative">
+            <div className="absolute inset-0 flex items-center justify-center">
+              <div className="h-64 w-64 rounded-full bg-gradient-to-br from-accent/20 via-primary/10 to-transparent blur-3xl animate-pulse" />
+            </div>
+            <div className="relative flex flex-col items-center gap-4">
+              <div className="flex h-20 w-20 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
+                <img
+                  src="/logo.png"
+                  alt="Collabute"
+                  className="h-12 w-12 rounded-lg object-contain"
+                />
+              </div>
+              <p className="text-sm text-muted-foreground text-center max-w-[200px]">
+                Grant permissions to start recording your meetings
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
     );
   }
 

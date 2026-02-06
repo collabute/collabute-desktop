@@ -34,7 +34,11 @@ import type {
 } from "../../../shared/types";
 import type { ChatMessage, MessagePart } from "../chat/types";
 import { ArtifactRenderer } from "../chat/artifacts";
-import { isImageType, isPDFType, getFileTypeDisplayName } from "../../lib/file-utils";
+import {
+  isImageType,
+  isPDFType,
+  getFileTypeDisplayName,
+} from "../../lib/file-utils";
 import { shouldHideArtifact } from "../../lib/artifact-filter";
 import {
   RecentMeetingCard,
@@ -56,211 +60,274 @@ interface HomeViewMinimalProps {
   onDismissLastMeeting?: () => void;
   onSuggestionApprove?: (
     id: string,
-    modifications?: SuggestionModifications,
+    modifications?: SuggestionModifications
   ) => Promise<SuggestionApproveResponse>;
   onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   teamMembers?: LinearTeamMember[];
   onOpenSettings?: () => void;
 }
 
-export const HomeViewMinimal = memo(function HomeViewMinimal({
-  user,
-  recording,
-  messages,
-  isLoading,
-  onSendMessage,
-  onStartRecording,
-  onStopRecording,
-  lastCompletedMeeting,
-  onViewMeeting,
-  onAskAboutMeeting,
-  onDismissLastMeeting,
-  onSuggestionApprove,
-  onSuggestionReject,
-  teamMembers,
-  onOpenSettings,
-}: HomeViewMinimalProps) {
-  const [liveTranscript, setLiveTranscript] = useState<TranscriptSegment[]>([]);
-  const [showTranscript, setShowTranscript] = useState(false);
-  const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(
-    null,
-  );
-  const scrollRef = useRef<HTMLDivElement>(null);
-
-  // Use cached calendar events with stale-while-revalidate
-  const { data: upcomingEvents = [] } = useCalendarEvents(24);
-
-  const isRecording = recording?.status === "recording";
-  const isStarting = recording?.status === "starting";
-
-  // Auto-select the first upcoming event when events load
-  useEffect(() => {
-    if (upcomingEvents.length > 0 && !selectedEvent) {
-      setSelectedEvent(upcomingEvents[0]);
-    }
-  }, [upcomingEvents, selectedEvent]);
-
-
-  // Format elapsed time
-  const formatTime = (seconds: number): string => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins}:${secs.toString().padStart(2, "0")}`;
-  };
-
-  // Subscribe to live transcript
-  useEffect(() => {
-    if (!isRecording) {
-      setLiveTranscript([]);
-      setShowTranscript(false);
-      return;
-    }
-
-    // Track transcript started streaming
-    trackEvent(TRANSCRIPT_EVENTS.STARTED_STREAMING, {
-      meetingId: recording?.meetingId,
-      contextType: "meeting",
-    });
-
-    let firstSegment = true;
-    const unsubscribe = window.collabute.transcription.onUpdate(
-      (segment: TranscriptSegment) => {
-        if (firstSegment) {
-          firstSegment = false;
-          trackEvent(TRANSCRIPT_EVENTS.UPDATED_REAL_TIME, {
-            meetingId: recording?.meetingId,
-            contextType: "meeting",
-          });
-        }
-        setLiveTranscript((prev) => {
-          const existingIndex = prev.findIndex((s) => s.id === segment.id);
-          if (existingIndex >= 0) {
-            const updated = [...prev];
-            updated[existingIndex] = segment;
-            return updated;
-          }
-          return [...prev, segment];
-        });
-      },
+export const HomeViewMinimal = memo(
+  function HomeViewMinimal({
+    user,
+    recording,
+    messages,
+    isLoading,
+    onSendMessage,
+    onStartRecording,
+    onStopRecording,
+    lastCompletedMeeting,
+    onViewMeeting,
+    onAskAboutMeeting,
+    onDismissLastMeeting,
+    onSuggestionApprove,
+    onSuggestionReject,
+    teamMembers,
+    onOpenSettings,
+  }: HomeViewMinimalProps) {
+    const [liveTranscript, setLiveTranscript] = useState<TranscriptSegment[]>(
+      []
     );
+    const [showTranscript, setShowTranscript] = useState(false);
+    const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(
+      null
+    );
+    const scrollRef = useRef<HTMLDivElement>(null);
 
-    return () => unsubscribe();
-  }, [isRecording, recording?.meetingId]);
+    // Use cached calendar events with stale-while-revalidate
+    const { data: upcomingEvents = [] } = useCalendarEvents(24);
 
-  // Smart auto-scroll: only scroll if user is near bottom
-  useEffect(() => {
-    if (!scrollRef.current) return;
-    
-    const container = scrollRef.current;
-    const { scrollTop, scrollHeight, clientHeight } = container;
-    const isNearBottom = scrollHeight - scrollTop - clientHeight < 150; // 150px threshold
-    
-    // Only auto-scroll if user is near bottom
-    if (isNearBottom) {
-      // Use requestAnimationFrame to ensure DOM has updated
-      requestAnimationFrame(() => {
-        if (container) {
-          container.scrollTo({
-            top: container.scrollHeight,
-            behavior: "smooth",
-          });
-        }
+    const isRecording = recording?.status === "recording";
+    const isStarting = recording?.status === "starting";
+
+    // Auto-select the first upcoming event when events load
+    useEffect(() => {
+      if (upcomingEvents.length > 0 && !selectedEvent) {
+        setSelectedEvent(upcomingEvents[0]);
+      }
+    }, [upcomingEvents, selectedEvent]);
+
+    // Format elapsed time
+    const formatTime = (seconds: number): string => {
+      const mins = Math.floor(seconds / 60);
+      const secs = seconds % 60;
+      return `${mins}:${secs.toString().padStart(2, "0")}`;
+    };
+
+    // Subscribe to live transcript
+    useEffect(() => {
+      if (!isRecording) {
+        setLiveTranscript([]);
+        setShowTranscript(false);
+        return;
+      }
+
+      // Track transcript started streaming
+      trackEvent(TRANSCRIPT_EVENTS.STARTED_STREAMING, {
+        meetingId: recording?.meetingId,
+        contextType: "meeting",
       });
-    }
-  }, [messages, liveTranscript]);
 
+      let firstSegment = true;
+      const unsubscribe = window.collabute.transcription.onUpdate(
+        (segment: TranscriptSegment) => {
+          if (firstSegment) {
+            firstSegment = false;
+            trackEvent(TRANSCRIPT_EVENTS.UPDATED_REAL_TIME, {
+              meetingId: recording?.meetingId,
+              contextType: "meeting",
+            });
+          }
+          setLiveTranscript((prev) => {
+            const existingIndex = prev.findIndex((s) => s.id === segment.id);
+            if (existingIndex >= 0) {
+              const updated = [...prev];
+              updated[existingIndex] = segment;
+              return updated;
+            }
+            return [...prev, segment];
+          });
+        }
+      );
 
-  const handleStartRecording = useCallback(() => {
-    // Simplified - no mic selection, uses system default
-    onStartRecording();
-  }, [onStartRecording]);
+      return () => unsubscribe();
+    }, [isRecording, recording?.meetingId]);
 
-  const handleSendMessage = useCallback(
-    (message: string, attachments?: File[]) => {
-      onSendMessage(message, attachments);
-    },
-    [onSendMessage],
-  );
+    // Smart auto-scroll: only scroll if user is near bottom
+    useEffect(() => {
+      if (!scrollRef.current) return;
 
+      const container = scrollRef.current;
+      const { scrollTop, scrollHeight, clientHeight } = container;
+      const isNearBottom = scrollHeight - scrollTop - clientHeight < 150; // 150px threshold
 
-  // Starting state
-  if (isStarting) {
-    return (
-      <div className="flex flex-col h-full bg-background">
-        <div className="flex-1 flex flex-col items-center justify-center">
-          <SpinnerGapIcon
-            size={48}
-            weight="bold"
-            className="text-accent animate-spin mb-4"
-          />
-          <p className="text-muted-foreground">Starting recording...</p>
-        </div>
-      </div>
+      // Only auto-scroll if user is near bottom
+      if (isNearBottom) {
+        // Use requestAnimationFrame to ensure DOM has updated
+        requestAnimationFrame(() => {
+          if (container) {
+            container.scrollTo({
+              top: container.scrollHeight,
+              behavior: "smooth",
+            });
+          }
+        });
+      }
+    }, [messages, liveTranscript]);
+
+    const handleStartRecording = useCallback(() => {
+      // Simplified - no mic selection, uses system default
+      onStartRecording();
+    }, [onStartRecording]);
+
+    const handleSendMessage = useCallback(
+      (message: string, attachments?: File[]) => {
+        onSendMessage(message, attachments);
+      },
+      [onSendMessage]
     );
-  }
 
-  // Recording state
-  if (isRecording) {
-    return (
-      <div className="flex flex-col h-full bg-background">
-        {/* Recording header */}
-        <div className="flex items-center justify-between px-6 py-3 border-b border-border">
-          <div className="flex items-center gap-3">
-            <span className="relative flex h-3 w-3">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
-              <span className="relative inline-flex h-3 w-3 rounded-full bg-red-500" />
-            </span>
-            <span className="text-sm font-medium text-foreground tabular-nums">
-              {formatTime(recording?.elapsedSeconds || 0)}
-            </span>
-            {recording?.meetingName && (
-              <span className="text-muted-foreground text-sm">
-                {recording.meetingName}
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                if (!showTranscript) {
-                  trackEvent(TRANSCRIPT_EVENTS.VIEWED_LIVE, {
-                    meetingId: recording?.meetingId,
-                    contextType: "meeting",
-                  });
-                }
-                setShowTranscript(!showTranscript);
-              }}
-              className={cn(
-                "px-3 py-1.5 text-xs rounded-md transition-colors",
-                showTranscript
-                  ? "bg-accent text-white"
-                  : "bg-muted text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {showTranscript ? "Chat" : "Transcript"}
-            </button>
-            <button
-              type="button"
-              onClick={onStopRecording}
-              className="flex items-center gap-2 px-3 py-1.5 bg-red-600 hover:bg-red-500 text-white text-xs rounded-md transition-colors"
-            >
-              <StopIcon size={12} weight="fill" />
-              Stop
-            </button>
+    // Starting state
+    if (isStarting) {
+      return (
+        <div className="flex flex-col h-full bg-background">
+          <div className="flex-1 flex flex-col items-center justify-center">
+            <SpinnerGapIcon
+              size={48}
+              weight="bold"
+              className="text-accent animate-spin mb-4"
+            />
+            <p className="text-muted-foreground">Starting recording...</p>
           </div>
         </div>
+      );
+    }
 
-        {/* Main content area */}
-        <div ref={scrollRef} className="flex-1 overflow-y-auto px-6 py-4">
-          <div className="max-w-2xl mx-auto">
-            {showTranscript ? (
-              <TranscriptView
-                segments={liveTranscript}
-                audioLevel={recording?.audioLevel || 0}
-              />
-            ) : (
+    // Recording state
+    if (isRecording) {
+      return (
+        <div className="flex flex-col h-full bg-background">
+          {/* Recording header */}
+          <div className="flex items-center justify-between px-6 py-3 border-b border-border">
+            <div className="flex items-center gap-3">
+              <span className="relative flex h-3 w-3">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
+                <span className="relative inline-flex h-3 w-3 rounded-full bg-red-500" />
+              </span>
+              <span className="text-sm font-medium text-foreground tabular-nums">
+                {formatTime(recording?.elapsedSeconds || 0)}
+              </span>
+              {recording?.meetingName && (
+                <span className="text-muted-foreground text-sm">
+                  {recording.meetingName}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (!showTranscript) {
+                    trackEvent(TRANSCRIPT_EVENTS.VIEWED_LIVE, {
+                      meetingId: recording?.meetingId,
+                      contextType: "meeting",
+                    });
+                  }
+                  setShowTranscript(!showTranscript);
+                }}
+                className={cn(
+                  "px-3 py-1.5 text-xs rounded-md transition-colors",
+                  showTranscript
+                    ? "bg-accent text-white"
+                    : "bg-muted text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {showTranscript ? "Chat" : "Transcript"}
+              </button>
+              <button
+                type="button"
+                onClick={onStopRecording}
+                className="flex items-center gap-2 px-3 py-1.5 bg-red-600 hover:bg-red-500 text-white text-xs rounded-md transition-colors"
+              >
+                <StopIcon size={12} weight="fill" />
+                Stop
+              </button>
+            </div>
+          </div>
+
+          {/* Main content area */}
+          <div ref={scrollRef} className="flex-1 overflow-y-auto px-6 py-4">
+            <div className="max-w-2xl mx-auto">
+              {showTranscript ? (
+                <TranscriptView
+                  segments={liveTranscript}
+                  audioLevel={recording?.audioLevel || 0}
+                />
+              ) : (
+                <ChatView
+                  messages={messages}
+                  onSuggestionClick={(q) => onSendMessage(q)}
+                  onViewMeeting={onViewMeeting}
+                  onSuggestionApprove={onSuggestionApprove}
+                  onSuggestionReject={onSuggestionReject}
+                  teamMembers={teamMembers}
+                  isRecording={true}
+                  onOpenSettings={onOpenSettings}
+                />
+              )}
+            </div>
+          </div>
+
+          {/* Bottom input */}
+          <EnhancedChatInput
+            recording={recording}
+            isLoading={isLoading}
+            onSend={handleSendMessage}
+            onStartRecording={handleStartRecording}
+            onStopRecording={onStopRecording}
+            contextType="meeting"
+            meetingId={recording?.meetingId || null}
+            showRecording={true}
+            showAttachments={true}
+            showCommands={true}
+            showSuggestions={true}
+            placeholder="Ask about this meeting..."
+            onNavigate={(path, params) => {
+              if (path === "meeting" && params?.id) {
+                onViewMeeting?.(params.id);
+              }
+            }}
+            onAction={(action, _payload) => {
+              if (action === "show-suggestions") {
+                // Could navigate to suggestions view or show modal
+              }
+            }}
+          />
+        </div>
+      );
+    }
+
+    // Idle state - show upcoming events and AI chat
+    return (
+      <div className="flex flex-col h-full bg-background">
+        {/* Main content */}
+        <div ref={scrollRef} className="flex-1 overflow-y-auto">
+          <div className="max-w-2xl mx-auto px-6 py-8 space-y-6">
+            {/* Recent meeting card - shown after a meeting ends */}
+            <AnimatePresence>
+              {lastCompletedMeeting && (
+                <RecentMeetingCard
+                  meeting={lastCompletedMeeting}
+                  onViewDetails={(id) => onViewMeeting?.(id)}
+                  onAskAI={(id) => onAskAboutMeeting?.(id)}
+                  onDismiss={() => onDismissLastMeeting?.()}
+                />
+              )}
+            </AnimatePresence>
+
+            {/* If there are chat messages, show them */}
+            {messages.length > 0 ? (
               <ChatView
                 messages={messages}
                 onSuggestionClick={(q) => onSendMessage(q)}
@@ -268,128 +335,78 @@ export const HomeViewMinimal = memo(function HomeViewMinimal({
                 onSuggestionApprove={onSuggestionApprove}
                 onSuggestionReject={onSuggestionReject}
                 teamMembers={teamMembers}
-                isRecording={true}
+                isRecording={false}
                 onOpenSettings={onOpenSettings}
               />
-            )}
+            ) : selectedEvent && !lastCompletedMeeting ? (
+              // Show upcoming events list or event detail
+              <UpcomingEventsSection
+                selectedEvent={selectedEvent}
+                allEvents={upcomingEvents}
+                onSelectEvent={setSelectedEvent}
+                onStartRecording={handleStartRecording}
+              />
+            ) : !lastCompletedMeeting ? (
+              // Empty state (only if no recent meeting card)
+              <EmptyState user={user} onSuggestionClick={onSendMessage} />
+            ) : null}
           </div>
         </div>
 
-        {/* Bottom input */}
+        {/* Bottom input bar */}
         <EnhancedChatInput
           recording={recording}
           isLoading={isLoading}
           onSend={handleSendMessage}
           onStartRecording={handleStartRecording}
           onStopRecording={onStopRecording}
-          contextType="meeting"
-          meetingId={recording?.meetingId || null}
+          contextType="home"
           showRecording={true}
           showAttachments={true}
           showCommands={true}
           showSuggestions={true}
-          placeholder="Ask about this meeting..."
+          placeholder="Ask anything"
           onNavigate={(path, params) => {
             if (path === "meeting" && params?.id) {
               onViewMeeting?.(params.id);
             }
           }}
-          onAction={(action, _payload) => {
+          onAction={(action, payload) => {
             if (action === "show-suggestions") {
-              // Could navigate to suggestions view or show modal
+              // Could navigate to suggestions view
+            } else if (
+              action === "open-folder" &&
+              payload &&
+              typeof payload === "object" &&
+              "name" in payload
+            ) {
+              // Could open folder by name
             }
           }}
         />
       </div>
     );
+  },
+  (prevProps, nextProps) => {
+    // Custom comparison - only re-render if key props change
+    // Include elapsedSeconds so the recording timer updates every second
+    return (
+      prevProps.user?.id === nextProps.user?.id &&
+      prevProps.recording?.status === nextProps.recording?.status &&
+      prevProps.recording?.meetingId === nextProps.recording?.meetingId &&
+      prevProps.recording?.elapsedSeconds ===
+        nextProps.recording?.elapsedSeconds &&
+      prevProps.messages === nextProps.messages &&
+      prevProps.isLoading === nextProps.isLoading &&
+      prevProps.lastCompletedMeeting?.id ===
+        nextProps.lastCompletedMeeting?.id &&
+      prevProps.lastCompletedMeeting?.status ===
+        nextProps.lastCompletedMeeting?.status &&
+      prevProps.lastCompletedMeeting?.title ===
+        nextProps.lastCompletedMeeting?.title
+    );
   }
-
-  // Idle state - show upcoming events and AI chat
-  return (
-    <div className="flex flex-col h-full bg-background">
-      {/* Main content */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto">
-        <div className="max-w-2xl mx-auto px-6 py-8 space-y-6">
-          {/* Recent meeting card - shown after a meeting ends */}
-          <AnimatePresence>
-            {lastCompletedMeeting && (
-              <RecentMeetingCard
-                meeting={lastCompletedMeeting}
-                onViewDetails={(id) => onViewMeeting?.(id)}
-                onAskAI={(id) => onAskAboutMeeting?.(id)}
-                onDismiss={() => onDismissLastMeeting?.()}
-              />
-            )}
-          </AnimatePresence>
-
-          {/* If there are chat messages, show them */}
-          {messages.length > 0 ? (
-            <ChatView
-              messages={messages}
-              onSuggestionClick={(q) => onSendMessage(q)}
-              onViewMeeting={onViewMeeting}
-              onSuggestionApprove={onSuggestionApprove}
-              onSuggestionReject={onSuggestionReject}
-              teamMembers={teamMembers}
-              isRecording={false}
-              onOpenSettings={onOpenSettings}
-            />
-          ) : selectedEvent && !lastCompletedMeeting ? (
-            // Show upcoming events list or event detail
-            <UpcomingEventsSection
-              selectedEvent={selectedEvent}
-              allEvents={upcomingEvents}
-              onSelectEvent={setSelectedEvent}
-              onStartRecording={handleStartRecording}
-            />
-          ) : !lastCompletedMeeting ? (
-            // Empty state (only if no recent meeting card)
-            <EmptyState user={user} onSuggestionClick={onSendMessage} />
-          ) : null}
-        </div>
-      </div>
-
-      {/* Bottom input bar */}
-      <EnhancedChatInput
-        recording={recording}
-        isLoading={isLoading}
-        onSend={handleSendMessage}
-        onStartRecording={handleStartRecording}
-        onStopRecording={onStopRecording}
-        contextType="home"
-        showRecording={true}
-        showAttachments={true}
-        showCommands={true}
-        showSuggestions={true}
-        placeholder="Ask anything"
-        onNavigate={(path, params) => {
-          if (path === "meeting" && params?.id) {
-            onViewMeeting?.(params.id);
-          }
-        }}
-        onAction={(action, payload) => {
-          if (action === "show-suggestions") {
-            // Could navigate to suggestions view
-          } else if (action === "open-folder" && payload && typeof payload === "object" && "name" in payload) {
-            // Could open folder by name
-          }
-        }}
-      />
-    </div>
-  );
-}, (prevProps, nextProps) => {
-  // Custom comparison - only re-render if key props change
-  // Include elapsedSeconds so the recording timer updates every second
-  return (
-    prevProps.user?.id === nextProps.user?.id &&
-    prevProps.recording?.status === nextProps.recording?.status &&
-    prevProps.recording?.meetingId === nextProps.recording?.meetingId &&
-    prevProps.recording?.elapsedSeconds === nextProps.recording?.elapsedSeconds &&
-    prevProps.messages === nextProps.messages &&
-    prevProps.isLoading === nextProps.isLoading &&
-    prevProps.lastCompletedMeeting?.id === nextProps.lastCompletedMeeting?.id
-  )
-})
+);
 
 // Upcoming Events Section - List view and Detail view
 function UpcomingEventsSection({
@@ -592,7 +609,11 @@ function UpcomingEventsSection({
               onClick={() => setViewingEvent(e)}
               className="p-1 text-muted-foreground hover:text-foreground transition-colors"
             >
-              <CaretDownIcon size={14} weight="bold" className="rotate-[-90deg]" />
+              <CaretDownIcon
+                size={14}
+                weight="bold"
+                className="rotate-[-90deg]"
+              />
             </button>
           </div>
         ))}
@@ -660,7 +681,7 @@ function ChatView({
   onViewMeeting?: (meetingId: string) => void;
   onSuggestionApprove?: (
     id: string,
-    modifications?: SuggestionModifications,
+    modifications?: SuggestionModifications
   ) => Promise<SuggestionApproveResponse>;
   onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   teamMembers?: LinearTeamMember[];
@@ -684,11 +705,7 @@ function ChatView({
       {messages.slice(-100).map((message, index) => (
         <motion.div
           key={message.id}
-          initial={
-            shouldReduceMotion
-              ? { opacity: 1 }
-              : { opacity: 0, y: 5 }
-          }
+          initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 5 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{
             duration: shouldReduceMotion ? 0 : 0.15,
@@ -792,7 +809,7 @@ function TranscriptView({
           <span
             className={cn(
               "text-xs font-medium shrink-0 pt-1 w-16",
-              segment.speaker === "me" ? "text-accent" : "text-emerald-400",
+              segment.speaker === "me" ? "text-accent" : "text-emerald-400"
             )}
           >
             {formatSpeaker(segment.speaker)}
@@ -800,7 +817,7 @@ function TranscriptView({
           <p
             className={cn(
               "text-sm",
-              segment.isFinal ? "text-foreground" : "text-muted-foreground",
+              segment.isFinal ? "text-foreground" : "text-muted-foreground"
             )}
           >
             {segment.text}
@@ -857,7 +874,11 @@ function FilePartBubble({
       {isImageType(part.mediaType) ? (
         <ImageIcon size={18} weight="fill" className="text-blue-300 shrink-0" />
       ) : (
-        <FileIcon size={18} weight="fill" className="text-muted-foreground shrink-0" />
+        <FileIcon
+          size={18}
+          weight="fill"
+          className="text-muted-foreground shrink-0"
+        />
       )}
       <div className="flex flex-col min-w-0">
         <span className="text-xs font-medium truncate">
@@ -884,7 +905,7 @@ function ChatBubble({
   onViewMeeting?: (meetingId: string) => void;
   onSuggestionApprove?: (
     id: string,
-    modifications?: SuggestionModifications,
+    modifications?: SuggestionModifications
   ) => Promise<SuggestionApproveResponse>;
   onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   teamMembers?: LinearTeamMember[];
@@ -895,11 +916,11 @@ function ChatBubble({
   // Get file parts from message
   const fileParts =
     message.parts?.filter(
-      (p): p is Extract<MessagePart, { type: "file" }> => p.type === "file",
+      (p): p is Extract<MessagePart, { type: "file" }> => p.type === "file"
     ) ?? [];
   const textContent =
     message.parts?.find(
-      (p): p is Extract<MessagePart, { type: "text" }> => p.type === "text",
+      (p): p is Extract<MessagePart, { type: "text" }> => p.type === "text"
     )?.text ?? message.content;
 
   // User message - with file attachments
@@ -936,7 +957,7 @@ function ChatBubble({
             ?.filter((artifact) => {
               // Filter out artifacts that should be hidden (defensive measure)
               // Only filter completed artifacts - loading artifacts should still show
-              if (artifact.status === 'complete' && artifact.data) {
+              if (artifact.status === "complete" && artifact.data) {
                 // Check if this completed artifact should be hidden
                 // artifact.data matches ToolResultInfo['result'] structure
                 const shouldHide = shouldHideArtifact(
@@ -954,7 +975,7 @@ function ChatBubble({
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                transition={{ 
+                transition={{
                   duration: 0.15,
                   delay: index * 0.02, // Reduced delay
                 }}
@@ -998,7 +1019,6 @@ function ChatBubble({
   );
 }
 
-
 // Large audio waveform for transcript
 function AudioWaveformLarge({ level }: { level: number }) {
   const bars = Array.from({ length: 12 }, (_, i) => {
@@ -1022,7 +1042,6 @@ function AudioWaveformLarge({ level }: { level: number }) {
     </div>
   );
 }
-
 
 function formatSpeaker(speaker: SpeakerLabel): string {
   if (speaker === "me") return "You";

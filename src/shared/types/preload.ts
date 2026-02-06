@@ -61,6 +61,8 @@ export interface CollabuteAPI {
   permissions: {
     check: () => Promise<PermissionState>;
     request: (type: PermissionType) => Promise<PermissionStatus>;
+    startMonitoring: () => Promise<{ success: boolean }>;
+    stopMonitoring: () => Promise<{ success: boolean }>;
     onChanged: (callback: (state: PermissionState) => void) => UnsubscribeFn;
   };
 

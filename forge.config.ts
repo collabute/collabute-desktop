@@ -8,7 +8,7 @@ import { VitePlugin } from '@electron-forge/plugin-vite'
 import { FusesPlugin } from '@electron-forge/plugin-fuses'
 import { FuseV1Options, FuseVersion } from '@electron/fuses'
 
-// Only enable code signing when Apple credentials are available
+// Only enable notarization when Apple credentials are available
 const hasAppleCredentials = !!(process.env.APPLE_ID && process.env.APPLE_PASSWORD && process.env.APPLE_TEAM_ID)
 
 const config: ForgeConfig = {
@@ -19,9 +19,12 @@ const config: ForgeConfig = {
     appBundleId: 'com.collabute.desktop',
     appCategoryType: 'public.app-category.productivity',
     icon: './assets/icons/app-icon',
-    // Only sign when Apple credentials are available; ad-hoc signing without
-    // a certificate causes "Code Signature Invalid" crashes on arm64
-    osxSign: hasAppleCredentials ? {} : undefined,
+    // Only sign when Apple credentials are available
+    // For development builds, we'll use post-build codesign script
+    osxSign: hasAppleCredentials ? {
+      entitlements: './entitlements.mac.plist',
+      entitlementsInherit: './entitlements.mac.plist',
+    } : undefined,
     osxNotarize: hasAppleCredentials ? {
       appleId: process.env.APPLE_ID!,
       appleIdPassword: process.env.APPLE_PASSWORD!,
