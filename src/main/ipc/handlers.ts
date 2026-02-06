@@ -3061,7 +3061,7 @@ export function registerIpcHandlers(
 
     if (!tokens?.accessToken) {
       console.error("[Insights] Dashboard failed: Not authenticated");
-      return null;
+      throw new Error("Not authenticated. Please sign in again.");
     }
 
     try {
@@ -3075,16 +3075,19 @@ export function registerIpcHandlers(
       if (!response.ok) {
         const errorText = await response.text().catch(() => "");
         console.error(`[Insights] Dashboard failed: ${response.status} - ${errorText}`);
-        return null;
+        throw new Error(`Server error (${response.status}). Please try again later.`);
       }
 
       const data = await response.json();
       console.log("[Insights] Dashboard loaded successfully");
       return data;
     } catch (error) {
+      if (error instanceof Error && error.message.includes("Server error")) {
+        throw error;
+      }
       const errorMessage = error instanceof Error ? error.message : "Unknown error";
       console.error("[Insights] Dashboard error:", errorMessage, error);
-      return null;
+      throw new Error("Cannot connect to server. Check that the gateway is running.");
     }
   });
 
@@ -3242,7 +3245,7 @@ export function registerIpcHandlers(
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
-        return { recommendations: [], total: 0, limit: 20, offset: 0 };
+        throw new Error("Not authenticated. Please sign in again.");
       }
 
       try {
@@ -3263,14 +3266,17 @@ export function registerIpcHandlers(
         if (!response.ok) {
           const errorText = await response.text().catch(() => "");
           console.error(`[Recommendations] List failed: ${response.status} - ${errorText}`);
-          return { recommendations: [], total: 0, limit: 20, offset: 0 };
+          throw new Error(`Server error (${response.status}). Please try again later.`);
         }
 
         return await response.json();
       } catch (error) {
+        if (error instanceof Error && error.message.includes("Server error")) {
+          throw error;
+        }
         const errorMessage = error instanceof Error ? error.message : "Unknown error";
         console.error("[Recommendations] List error:", errorMessage, error);
-        return { recommendations: [], total: 0, limit: 20, offset: 0 };
+        throw new Error("Cannot connect to server. Check that the gateway is running.");
       }
     },
   );

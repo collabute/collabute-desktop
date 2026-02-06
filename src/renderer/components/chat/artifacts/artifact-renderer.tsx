@@ -101,7 +101,7 @@ export function ArtifactRenderer({
 
         if (!meeting || !meeting.id) {
           return (
-            <div className="text-xs text-neutral-400 bg-neutral-800/50 rounded-lg px-3 py-2">
+            <div className="text-xs text-muted-foreground bg-muted/60 rounded-lg px-3 py-2">
               No meeting found.
             </div>
           );

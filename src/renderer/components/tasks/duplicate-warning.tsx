@@ -1,4 +1,4 @@
-import { Warning, ArrowSquareOut, ArrowsClockwise } from "@phosphor-icons/react";
+import { WarningIcon, ArrowSquareOutIcon, ArrowsClockwiseIcon } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import type { DuplicateIndicator } from "../../../shared/types";
@@ -28,7 +28,7 @@ export function DuplicateWarning({
       )}
     >
       <div className="flex items-start gap-2">
-        <Warning
+        <WarningIcon
           size={16}
           weight="fill"
           className="text-amber-500 shrink-0 mt-0.5"
@@ -64,9 +64,9 @@ export function DuplicateWarning({
               )}
             >
               {isTransforming ? (
-                <ArrowsClockwise size={12} className="animate-spin" />
+                <ArrowsClockwiseIcon size={12} className="animate-spin" />
               ) : (
-                <ArrowSquareOut size={12} />
+                <ArrowSquareOutIcon size={12} />
               )}
               Update existing
             </Button>
@@ -78,7 +78,7 @@ export function DuplicateWarning({
                 onCreateAnyway();
               }}
               disabled={isTransforming}
-              className="h-7 text-[11px] text-neutral-500 hover:text-neutral-400"
+              className="h-7 text-[11px] text-muted-foreground hover:text-foreground"
             >
               Create anyway
             </Button>

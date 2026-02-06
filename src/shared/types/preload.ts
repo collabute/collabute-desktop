@@ -104,7 +104,7 @@ export interface CollabuteAPI {
 
   transcription: {
     onUpdate: (callback: (segment: TranscriptSegment) => void) => UnsubscribeFn;
-    onComplete: (callback: (meetingId: string) => void) => UnsubscribeFn;
+    onComplete: (callback: (meetingId: string, title?: string) => void) => UnsubscribeFn;
   };
 
   qa: {

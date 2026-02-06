@@ -35,7 +35,7 @@ export function ToolCallProgress({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: shouldReduceMotion ? 0 : 0.15 }}
-      className={`flex flex-col gap-2 p-3 bg-neutral-900/50 rounded-lg border border-neutral-800/50 min-h-[60px] ${className || ""}`}
+      className={`flex flex-col gap-2 p-3 bg-muted/40 rounded-lg border border-border/60 min-h-[60px] ${className || ""}`}
     >
       <div className="flex items-center gap-2">
         {/* Status icon */}
@@ -63,7 +63,7 @@ export function ToolCallProgress({
         </motion.div>
 
         {/* Label */}
-        <span className="text-sm text-neutral-300 flex-1">{label}</span>
+        <span className="text-sm text-foreground flex-1">{label}</span>
 
         {/* Status badge */}
         {status === "complete" && (
@@ -88,7 +88,7 @@ export function ToolCallProgress({
 
       {/* Progress bar */}
       {status === "loading" && (
-        <div className="h-1 bg-neutral-800 rounded-full overflow-hidden">
+        <div className="h-1 bg-muted rounded-full overflow-hidden">
           {progress !== undefined ? (
             // Determinate progress
             <motion.div

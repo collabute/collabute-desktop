@@ -9,10 +9,10 @@ import {
   Suspense,
 } from "react";
 import {
-  Sparkle,
-  ChatCircle,
-  Calendar,
-  CheckSquare,
+  SparkleIcon,
+  ChatCircleIcon,
+  CalendarIcon,
+  CheckSquareIcon,
 } from "@phosphor-icons/react";
 import type {
   PermissionState,
@@ -77,11 +77,11 @@ const InviteModal = lazy(() =>
     default: module.InviteModal,
   })),
 );
-const InsightsContainerView = lazy(() =>
-  import("./components/insights/insights-container-view").then((module) => ({
-    default: module.InsightsContainerView,
-  })),
-);
+// const InsightsContainerView = lazy(() =>
+//   import("./components/insights/insights-container-view").then((module) => ({
+//     default: module.InsightsContainerView,
+//   })),
+// );
 
 // Feature flag for new minimal UI
 const USE_MINIMAL_UI = true;
@@ -239,8 +239,11 @@ export function App() {
         const previousStatus = prevRecordingStatus.current;
         prevRecordingStatus.current = state.status;
 
-        // Track the meeting ID while recording
-        if (state.status === "recording" && state.meetingId) {
+        // Track the meeting ID while recording OR stopping (before it's cleared)
+        if (
+          (state.status === "recording" || state.status === "stopping") &&
+          state.meetingId
+        ) {
           lastRecordingMeetingId = state.meetingId;
         }
 
@@ -280,41 +283,82 @@ export function App() {
         // When recording stops (transitions from 'recording' or 'stopping' to 'idle'), fetch meeting details
         if (
           (previousStatus === "recording" || previousStatus === "stopping") &&
-          state.status === "idle" &&
-          lastRecordingMeetingId
+          state.status === "idle"
         ) {
+          // Try to get meeting ID from tracked variable (captured before state cleared)
+          // The meetingId is cleared when status becomes "idle", so we rely on lastRecordingMeetingId
           const meetingIdToFetch = lastRecordingMeetingId;
-          lastRecordingMeetingId = null;
 
-          // Fetch details in background for RecentMeetingCard
-          try {
-            console.log(
-              "[App] Recording stopped, fetching meeting details:",
-              meetingIdToFetch,
-            );
-            const meetingDetail =
-              await window.collabute.meetings.getDetail(meetingIdToFetch);
+          if (meetingIdToFetch) {
+            lastRecordingMeetingId = null;
 
-            const recentMeeting: RecentMeetingData = {
-              id: meetingDetail.id,
-              title: meetingDetail.title,
-              status: meetingDetail.status as
-                | "PROCESSING"
-                | "COMPLETED"
-                | "FAILED",
-              actualStart: meetingDetail.actualStart,
-              actualEnd: meetingDetail.actualEnd,
-              participantCount: meetingDetail.participantCount,
-              hasTranscription: meetingDetail.hasTranscription,
+            // Fetch details in background for RecentMeetingCard
+            const fetchMeetingDetails = async (retryCount = 0) => {
+              try {
+                console.log(
+                  `[App] Recording stopped, fetching meeting details (attempt ${retryCount + 1}):`,
+                  meetingIdToFetch,
+                );
+                const meetingDetail =
+                  await window.collabute.meetings.getDetail(meetingIdToFetch);
+
+                const recentMeeting: RecentMeetingData = {
+                  id: meetingDetail.id,
+                  title: meetingDetail.title,
+                  status: meetingDetail.status as
+                    | "PROCESSING"
+                    | "COMPLETED"
+                    | "FAILED",
+                  actualStart: meetingDetail.actualStart,
+                  actualEnd: meetingDetail.actualEnd,
+                  participantCount: meetingDetail.participantCount,
+                  hasTranscription: meetingDetail.hasTranscription,
+                };
+
+                // Use startTransition for non-critical UI update
+                startTransition(() => {
+                  setLastCompletedMeeting(recentMeeting);
+                });
+                console.log("[App] Set last completed meeting:", recentMeeting);
+              } catch (error) {
+                console.error(
+                  "[App] Failed to fetch meeting details:",
+                  error,
+                );
+                // If first attempt fails and meeting might not be ready yet, retry after delay
+                if (retryCount === 0) {
+                  console.log(
+                    "[App] Retrying meeting detail fetch after delay...",
+                  );
+                  setTimeout(() => fetchMeetingDetails(1), 2000);
+                } else {
+                  // After retry fails, show card with partial data from what we know
+                  console.log(
+                    "[App] Showing meeting card with partial data after retry failure",
+                  );
+                  const partialMeeting: RecentMeetingData = {
+                    id: meetingIdToFetch,
+                    title: null,
+                    status: "PROCESSING",
+                    actualStart: state.startTime
+                      ? new Date(state.startTime).toISOString()
+                      : null,
+                    actualEnd: null,
+                    participantCount: 0,
+                    hasTranscription: false,
+                  };
+                  startTransition(() => {
+                    setLastCompletedMeeting(partialMeeting);
+                  });
+                }
+              }
             };
 
-            // Use startTransition for non-critical UI update
-            startTransition(() => {
-              setLastCompletedMeeting(recentMeeting);
-            });
-            console.log("[App] Set last completed meeting:", recentMeeting);
-          } catch (error) {
-            console.error("[App] Failed to fetch meeting details:", error);
+            fetchMeetingDetails();
+          } else {
+            console.warn(
+              "[App] Recording stopped but no meeting ID available to fetch",
+            );
           }
         }
       },
@@ -322,10 +366,12 @@ export function App() {
 
     // Listen for transcript completion to update UI
     const unsubTranscriptComplete = window.collabute.transcription.onComplete(
-      (completedMeetingId) => {
+      (completedMeetingId, title) => {
         console.log(
           "[App] Transcript complete for meeting:",
           completedMeetingId,
+          "title:",
+          title,
         );
 
         // Track transcript completion
@@ -337,7 +383,12 @@ export function App() {
         startTransition(() => {
           setLastCompletedMeeting((prev) => {
             if (prev?.id === completedMeetingId) {
-              return { ...prev, status: "COMPLETED", hasTranscription: true };
+              return {
+                ...prev,
+                status: "COMPLETED",
+                hasTranscription: true,
+                title: title ?? prev.title,
+              };
             }
             return prev;
           });
@@ -459,7 +510,6 @@ export function App() {
       });
     }
   }, []);
-
 
   const handleStopRecording = useCallback(async () => {
     const recordingDuration = recording?.elapsedSeconds;
@@ -638,7 +688,7 @@ export function App() {
   const MeetingsComponent = USE_MINIMAL_UI ? MeetingsViewMinimal : MeetingsView;
 
   return (
-    <div className="flex flex-col h-screen bg-background text-neutral-100">
+    <div className="flex flex-col h-screen bg-background text-foreground">
       {/* Global Top Bar */}
       <TopBar
         activeView={activeView}
@@ -746,6 +796,7 @@ export function App() {
                   <TasksView />
                 </Suspense>
               )}
+              {/* TODO: Re-enable after fixing backend issues
               {activeView === "insights" && (
                 <Suspense
                   fallback={<LoadingFallback message="Loading insights..." />}
@@ -753,6 +804,7 @@ export function App() {
                   <InsightsContainerView />
                 </Suspense>
               )}
+              */}
             </>
           )}
         </main>
@@ -820,7 +872,7 @@ function LoginScreen({ authError }: { authError: string | null }) {
             {/* Features grid */}
             <div className="grid grid-cols-2 gap-4">
               <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
-                <ChatCircle className="h-5 w-5 shrink-0 text-accent mt-0.5" />
+                <ChatCircleIcon className="h-5 w-5 shrink-0 text-accent mt-0.5" />
                 <div className="space-y-0.5">
                   <p className="text-xs font-medium text-foreground">
                     Smart Context
@@ -831,7 +883,7 @@ function LoginScreen({ authError }: { authError: string | null }) {
                 </div>
               </div>
               <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
-                <Calendar className="h-5 w-5 shrink-0 text-accent mt-0.5" />
+                <CalendarIcon className="h-5 w-5 shrink-0 text-accent mt-0.5" />
                 <div className="space-y-0.5">
                   <p className="text-xs font-medium text-foreground">
                     Meetings
@@ -842,7 +894,7 @@ function LoginScreen({ authError }: { authError: string | null }) {
                 </div>
               </div>
               <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
-                <CheckSquare className="h-5 w-5 shrink-0 text-accent mt-0.5" />
+                <CheckSquareIcon className="h-5 w-5 shrink-0 text-accent mt-0.5" />
                 <div className="space-y-0.5">
                   <p className="text-xs font-medium text-foreground">Tasks</p>
                   <p className="text-xs text-muted-foreground">
@@ -851,7 +903,7 @@ function LoginScreen({ authError }: { authError: string | null }) {
                 </div>
               </div>
               <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
-                <Sparkle className="h-5 w-5 shrink-0 text-accent mt-0.5" />
+                <SparkleIcon className="h-5 w-5 shrink-0 text-accent mt-0.5" />
                 <div className="space-y-0.5">
                   <p className="text-xs font-medium text-foreground">
                     AI Assistant
@@ -903,7 +955,7 @@ function LoginScreen({ authError }: { authError: string | null }) {
             {/* Icon grid */}
             <div className="relative grid grid-cols-3 gap-8 p-12">
               <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
-                <ChatCircle className="h-8 w-8 text-muted-foreground" />
+                <ChatCircleIcon className="h-8 w-8 text-muted-foreground" />
               </div>
               <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
                 <img
@@ -913,16 +965,16 @@ function LoginScreen({ authError }: { authError: string | null }) {
                 />
               </div>
               <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
-                <Calendar className="h-8 w-8 text-muted-foreground" />
+                <CalendarIcon className="h-8 w-8 text-muted-foreground" />
               </div>
               <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
-                <CheckSquare className="h-8 w-8 text-muted-foreground" />
+                <CheckSquareIcon className="h-8 w-8 text-muted-foreground" />
               </div>
               <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
-                <Sparkle className="h-8 w-8 text-accent" weight="fill" />
+                <SparkleIcon className="h-8 w-8 text-accent" weight="fill" />
               </div>
               <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
-                <ChatCircle className="h-8 w-8 text-muted-foreground" />
+                <ChatCircleIcon className="h-8 w-8 text-muted-foreground" />
               </div>
             </div>
           </div>

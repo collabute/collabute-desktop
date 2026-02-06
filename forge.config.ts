@@ -1,11 +1,15 @@
 import type { ForgeConfig } from '@electron-forge/shared-types'
 import { MakerSquirrel } from '@electron-forge/maker-squirrel'
+import { MakerDMG } from '@electron-forge/maker-dmg'
 import { MakerZIP } from '@electron-forge/maker-zip'
 import { MakerDeb } from '@electron-forge/maker-deb'
 import { MakerRpm } from '@electron-forge/maker-rpm'
 import { VitePlugin } from '@electron-forge/plugin-vite'
 import { FusesPlugin } from '@electron-forge/plugin-fuses'
 import { FuseV1Options, FuseVersion } from '@electron/fuses'
+
+// Only enable code signing when Apple credentials are available
+const hasAppleCredentials = !!(process.env.APPLE_ID && process.env.APPLE_PASSWORD && process.env.APPLE_TEAM_ID)
 
 const config: ForgeConfig = {
   packagerConfig: {
@@ -15,11 +19,13 @@ const config: ForgeConfig = {
     appBundleId: 'com.collabute.desktop',
     appCategoryType: 'public.app-category.productivity',
     icon: './assets/icons/app-icon',
-    osxSign: {},
-    osxNotarize: (process.env.APPLE_ID && process.env.APPLE_PASSWORD && process.env.APPLE_TEAM_ID) ? {
-      appleId: process.env.APPLE_ID,
-      appleIdPassword: process.env.APPLE_PASSWORD,
-      teamId: process.env.APPLE_TEAM_ID,
+    // Only sign when Apple credentials are available; ad-hoc signing without
+    // a certificate causes "Code Signature Invalid" crashes on arm64
+    osxSign: hasAppleCredentials ? {} : undefined,
+    osxNotarize: hasAppleCredentials ? {
+      appleId: process.env.APPLE_ID!,
+      appleIdPassword: process.env.APPLE_PASSWORD!,
+      teamId: process.env.APPLE_TEAM_ID!,
     } : undefined,
     extraResource: [
       './assets',
@@ -44,6 +50,7 @@ const config: ForgeConfig = {
       name: 'Collabute',
       setupIcon: './assets/icons/app-icon.ico',
     }),
+    new MakerDMG({}, ['darwin']),
     new MakerZIP({}, ['darwin']),
     new MakerRpm({
       options: {
@@ -85,7 +92,9 @@ const config: ForgeConfig = {
       [FuseV1Options.EnableCookieEncryption]: true,
       [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
       [FuseV1Options.EnableNodeCliInspectArguments]: false,
-      [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true,
+      // ASAR integrity validation requires a proper Apple Developer certificate;
+      // enable only when credentials are available to avoid runtime crashes
+      [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: hasAppleCredentials,
       [FuseV1Options.OnlyLoadAppFromAsar]: true,
     }),
   ],

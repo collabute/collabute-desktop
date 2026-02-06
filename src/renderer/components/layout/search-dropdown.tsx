@@ -1,5 +1,5 @@
 import { useEffect, useRef, useMemo, type RefObject } from "react";
-import { MagnifyingGlass, Clock } from "@phosphor-icons/react";
+import { MagnifyingGlassIcon, ClockIcon } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { DateBadge } from "../ui/date-badge";
 import { useMeetings } from "../../hooks";
@@ -132,7 +132,7 @@ export function SearchDropdown({
   return (
     <div
       ref={dropdownRef}
-      className="absolute top-full left-0 right-0 mt-1 bg-neutral-900 border border-neutral-800 rounded-lg shadow-xl z-50 overflow-hidden"
+      className="absolute top-full left-0 right-0 mt-1 bg-card border border-border rounded-lg shadow-xl z-50 overflow-hidden"
     >
       {isLoading ? (
         <LoadingSkeleton />
@@ -151,7 +151,7 @@ export function SearchDropdown({
           </div>
 
           {hasMore && (
-            <div className="border-t border-neutral-800 p-2">
+            <div className="border-t border-border p-2">
               <button
                 type="button"
                 onClick={handleViewAll}
@@ -187,18 +187,18 @@ function SearchResultItem({
       onClick={onClick}
       className={cn(
         "w-full flex items-center gap-3 px-3 py-2",
-        "text-left hover:bg-neutral-800/50 transition-colors",
-        "focus:outline-none focus:bg-neutral-800/50"
+        "text-left hover:bg-muted/60 transition-colors",
+        "focus:outline-none focus:bg-muted/60"
       )}
     >
       {meetingDate && <DateBadge date={meetingDate} className="w-8 h-8" />}
       <div className="flex-1 min-w-0">
-        <p className="text-sm text-neutral-200 truncate">
+        <p className="text-sm text-foreground truncate">
           {meeting.title ?? "Untitled Meeting"}
         </p>
         {timeAgo && (
-          <p className="text-[11px] text-neutral-500 flex items-center gap-1">
-            <Clock size={10} weight="bold" />
+          <p className="text-[11px] text-muted-foreground flex items-center gap-1">
+            <ClockIcon size={10} weight="bold" />
             {timeAgo}
           </p>
         )}
@@ -212,10 +212,10 @@ function LoadingSkeleton() {
     <div className="py-2 px-3 space-y-2">
       {[1, 2, 3].map((i) => (
         <div key={i} className="flex items-center gap-3 animate-pulse">
-          <div className="w-8 h-8 rounded bg-neutral-800" />
+          <div className="w-8 h-8 rounded bg-muted" />
           <div className="flex-1 space-y-1.5">
-            <div className="h-3.5 bg-neutral-800 rounded w-3/4" />
-            <div className="h-2.5 bg-neutral-800 rounded w-1/4" />
+            <div className="h-3.5 bg-muted rounded w-3/4" />
+            <div className="h-2.5 bg-muted rounded w-1/4" />
           </div>
         </div>
       ))}
@@ -226,11 +226,11 @@ function LoadingSkeleton() {
 function EmptyState({ query }: { query: string }) {
   return (
     <div className="flex flex-col items-center justify-center py-8 px-4">
-      <div className="w-10 h-10 rounded-full bg-neutral-800 flex items-center justify-center mb-2">
-        <MagnifyingGlass size={18} weight="bold" className="text-neutral-600" />
+      <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center mb-2">
+        <MagnifyingGlassIcon size={18} weight="bold" className="text-muted-foreground" />
       </div>
-      <p className="text-sm text-neutral-400 text-center">No meetings found</p>
-      <p className="text-xs text-neutral-500 text-center mt-0.5">
+      <p className="text-sm text-muted-foreground text-center">No meetings found</p>
+      <p className="text-xs text-muted-foreground text-center mt-0.5">
         No results for "{query}"
       </p>
     </div>

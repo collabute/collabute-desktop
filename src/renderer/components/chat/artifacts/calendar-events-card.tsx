@@ -45,13 +45,13 @@ export function CalendarEventsCard({ events }: CalendarEventsCardProps) {
         initial={{ opacity: 0, y: 10, scale: 0.95 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.3, ease: 'easeOut' }}
-        className="bg-neutral-900/80 rounded-xl p-4 border border-neutral-800"
+        className="bg-card rounded-xl p-4 border border-border"
       >
-        <div className="flex items-center gap-2 text-xs text-neutral-500 mb-2">
+        <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
           <Calendar className="w-3.5 h-3.5" />
           <span>Upcoming Events</span>
         </div>
-        <p className="text-sm text-neutral-400">No upcoming events found.</p>
+        <p className="text-sm text-muted-foreground">No upcoming events found.</p>
       </motion.div>
     );
   }
@@ -61,12 +61,12 @@ export function CalendarEventsCard({ events }: CalendarEventsCardProps) {
       initial={{ opacity: 0, y: 10, scale: 0.95 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.3, ease: 'easeOut' }}
-      className="bg-neutral-900/80 rounded-xl p-4 border border-neutral-800"
+      className="bg-card rounded-xl p-4 border border-border"
     >
-      <div className="flex items-center gap-2 text-xs text-neutral-500 mb-3">
+      <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
         <Calendar className="w-3.5 h-3.5" />
         <span>Upcoming Events</span>
-        <span className="ml-auto bg-neutral-800 px-1.5 py-0.5 rounded text-neutral-400">
+        <span className="ml-auto bg-muted px-1.5 py-0.5 rounded text-muted-foreground">
           {events.length}
         </span>
       </div>
@@ -78,15 +78,15 @@ export function CalendarEventsCard({ events }: CalendarEventsCardProps) {
             initial={{ opacity: 0, x: -10 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.2, delay: index * 0.05 }}
-            className="flex items-start justify-between gap-3 p-2 rounded-lg hover:bg-neutral-800/50 transition-colors"
+            className="flex items-start justify-between gap-3 p-2 rounded-lg hover:bg-muted/60 transition-colors"
           >
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-white truncate">{event.title}</p>
-              <p className="text-xs text-neutral-400 mt-0.5">
+              <p className="text-sm font-medium text-foreground truncate">{event.title}</p>
+              <p className="text-xs text-muted-foreground mt-0.5">
                 {formatEventTime(event.startTime, event.endTime)}
               </p>
               {event.attendees?.length > 0 && (
-                <div className="flex items-center gap-1 mt-1 text-xs text-neutral-500">
+                <div className="flex items-center gap-1 mt-1 text-xs text-muted-foreground">
                   <Users className="w-3 h-3" />
                   <span>{event.attendees.length} attendee{event.attendees.length !== 1 ? 's' : ''}</span>
                 </div>

@@ -189,9 +189,9 @@ const collabuteAPI = {
         ipcRenderer.removeListener(IPC_CHANNELS.TRANSCRIPTION_UPDATE, handler);
     },
 
-    onComplete: (callback: (meetingId: string) => void): UnsubscribeFn => {
-      const handler = (_: Electron.IpcRendererEvent, meetingId: string) =>
-        callback(meetingId);
+    onComplete: (callback: (meetingId: string, title?: string) => void): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, meetingId: string, title?: string) =>
+        callback(meetingId, title);
       ipcRenderer.on(IPC_CHANNELS.TRANSCRIPTION_COMPLETE, handler);
       return () =>
         ipcRenderer.removeListener(

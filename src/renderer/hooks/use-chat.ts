@@ -28,12 +28,13 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
   const conversationIdRef = useRef<string | null>(null)
   const hasTrackedStreamingRef = useRef<Set<string>>(new Set())
 
-  console.log('[useChat] Hook initialized with meetingId:', meetingId, 'conversationId:', conversationIdRef.current)
-
   // Reset conversation when meetingId changes (switching between meeting Q&A and general chat)
   useEffect(() => {
     conversationIdRef.current = null
-    console.log('[useChat] Meeting context changed, conversation reset')
+    // Only log on actual meetingId changes, not every render
+    if (process.env.NODE_ENV === 'development') {
+      console.log('[useChat] Meeting context changed, conversation reset. meetingId:', meetingId)
+    }
   }, [meetingId])
 
   // Helper to handle stream events (shared between QA and Chat)
@@ -198,23 +199,15 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
 
   // Subscribe to Q&A stream events (for meeting-specific Q&A)
   useEffect(() => {
-    console.log('[useChat] Setting up QA stream subscription')
     // QAStreamEvent is compatible with ChatStreamEvent for chunk/done/error
     const unsubscribe = window.collabute.qa.onStream(handleStreamEvent as (event: { type: string; content?: string; error?: string }) => void)
-    return () => {
-      console.log('[useChat] Cleaning up QA stream subscription')
-      unsubscribe()
-    }
+    return () => unsubscribe()
   }, [handleStreamEvent])
 
   // Subscribe to general chat stream events (includes tool_call/tool_result)
   useEffect(() => {
-    console.log('[useChat] Setting up Chat stream subscription')
     const unsubscribe = window.collabute.chat.onStream(handleStreamEvent)
-    return () => {
-      console.log('[useChat] Cleaning up Chat stream subscription')
-      unsubscribe()
-    }
+    return () => unsubscribe()
   }, [handleStreamEvent])
 
   const sendMessage = useCallback(
