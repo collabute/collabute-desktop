@@ -7,7 +7,6 @@ import {
   FolderIcon,
   CaretDownIcon,
   CaretRightIcon,
-  LightbulbIcon,
   PlusCircleIcon,
 } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";

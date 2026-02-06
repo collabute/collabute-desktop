@@ -20,7 +20,7 @@ interface MeetingShareCardProps {
  * Shows recipients matched from calendar participants to Slack users.
  */
 export const MeetingShareCard = memo(function MeetingShareCard({
-  meetingId,
+  meetingId: _meetingId,
   meetingTitle,
   summary,
   recipients,
