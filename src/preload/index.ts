@@ -68,6 +68,12 @@ const collabuteAPI = {
     request: (type: PermissionType): Promise<PermissionStatus> =>
       ipcRenderer.invoke(IPC_CHANNELS.PERMISSIONS_REQUEST, type),
 
+    startMonitoring: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.PERMISSIONS_START_MONITORING),
+
+    stopMonitoring: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.PERMISSIONS_STOP_MONITORING),
+
     onChanged: (callback: (state: PermissionState) => void): UnsubscribeFn => {
       const handler = (_: Electron.IpcRendererEvent, state: PermissionState) =>
         callback(state);

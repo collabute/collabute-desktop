@@ -27,7 +27,8 @@ import { ipcBroadcaster } from "./utils/ipc-broadcaster";
 import { mainProcessMonitor } from "./utils/performance-monitor";
 
 const debugElectron =
-  process.env.DEBUG_ELECTRON === "1" || process.argv.includes("--debug-electron");
+  process.env.DEBUG_ELECTRON === "1" ||
+  process.argv.includes("--debug-electron");
 
 app.commandLine.appendSwitch("disable-gpu-sandbox");
 app.commandLine.appendSwitch("ignore-gpu-blocklist");
@@ -99,7 +100,7 @@ class CollabuteApp {
       if (this.mainWindow) {
         this.mainWindow.webContents.send(
           IPC_CHANNELS.CALENDAR_EVENT_REMINDER,
-          reminder,
+          reminder
         );
       }
     });
@@ -113,7 +114,7 @@ class CollabuteApp {
       ) {
         this.notificationService.showTranscriptReady(
           event.meetingId,
-          event.title,
+          event.title
         );
 
         // Broadcast to renderer for UI updates (include AI-generated title)
@@ -121,7 +122,7 @@ class CollabuteApp {
           this.mainWindow.webContents.send(
             IPC_CHANNELS.TRANSCRIPTION_COMPLETE,
             event.meetingId,
-            event.title,
+            event.title
           );
         }
       }
@@ -132,7 +133,7 @@ class CollabuteApp {
       if (this.mainWindow) {
         this.mainWindow.webContents.send(
           IPC_CHANNELS.SLACK_SUGGESTION_READY,
-          event,
+          event
         );
       }
     });
@@ -142,7 +143,7 @@ class CollabuteApp {
       if (this.mainWindow) {
         this.mainWindow.webContents.send(
           IPC_CHANNELS.MEETING_SHARE_READY,
-          event,
+          event
         );
       }
     });
@@ -161,10 +162,10 @@ class CollabuteApp {
 
   private async connectUserNotifications(
     userId: string,
-    token: string,
+    token: string
   ): Promise<void> {
     try {
-      const wsUrl = process.env.COLLABUTE_WS_URL ?? "http://localhost:3001";
+      const wsUrl = this.storageService.getResolvedWsUrl();
       await this.userNotificationClient.connect({
         serverUrl: wsUrl,
         token,
@@ -179,7 +180,7 @@ class CollabuteApp {
     const tokens = this.authService.getTokens();
     if (!tokens?.accessToken) return;
 
-    const gatewayUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const gatewayUrl = this.storageService.getResolvedApiUrl();
     try {
       await fetch(`${gatewayUrl}/api/calendar/sync`, {
         method: "POST",
@@ -231,7 +232,7 @@ class CollabuteApp {
     app.on("before-quit", () => this.onBeforeQuit());
 
     const launchUrl = process.argv.find((arg) =>
-      arg.startsWith("collabute://"),
+      arg.startsWith("collabute://")
     );
     if (launchUrl) {
       app.whenReady().then(() => this.handleDeepLink(launchUrl));
@@ -272,7 +273,7 @@ class CollabuteApp {
       return;
     }
 
-    const gatewayUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const gatewayUrl = this.storageService.getResolvedApiUrl();
 
     try {
       const response = await fetch(`${gatewayUrl}/api/google-oauth/callback`, {
@@ -290,7 +291,7 @@ class CollabuteApp {
         if (this.mainWindow) {
           this.mainWindow.webContents.send(
             IPC_CHANNELS.GOOGLE_CALENDAR_CALLBACK,
-            { success: true },
+            { success: true }
           );
           this.mainWindow.show();
           this.mainWindow.focus();
@@ -301,17 +302,20 @@ class CollabuteApp {
         if (this.mainWindow) {
           this.mainWindow.webContents.send(
             IPC_CHANNELS.GOOGLE_CALENDAR_CALLBACK,
-            { success: false, error },
+            { success: false, error }
           );
         }
       }
     } catch (error) {
       console.error("[App] Google OAuth callback error:", error);
       if (this.mainWindow) {
-        this.mainWindow.webContents.send(IPC_CHANNELS.GOOGLE_CALENDAR_CALLBACK, {
-          success: false,
-          error: error instanceof Error ? error.message : "Unknown error",
-        });
+        this.mainWindow.webContents.send(
+          IPC_CHANNELS.GOOGLE_CALENDAR_CALLBACK,
+          {
+            success: false,
+            error: error instanceof Error ? error.message : "Unknown error",
+          }
+        );
       }
     }
   }
@@ -324,7 +328,7 @@ class CollabuteApp {
       this.storageService,
       this.recordingService,
       this.authService,
-      this.notificationService,
+      this.notificationService
     );
 
     // Register custom protocol handler so the renderer can be served via collabute-app://
@@ -335,7 +339,7 @@ class CollabuteApp {
         app.getAppPath(),
         ".vite",
         "renderer",
-        MAIN_WINDOW_VITE_NAME,
+        MAIN_WINDOW_VITE_NAME
       );
       console.log("[Collabute] Renderer base for protocol:", rendererBase);
 
@@ -353,7 +357,9 @@ class CollabuteApp {
           pathname = path.posix.join(pathname, "index.html");
         }
 
-        const normalizedPath = path.normalize(pathname).replace(/^([/\\])+/, "");
+        const normalizedPath = path
+          .normalize(pathname)
+          .replace(/^([/\\])+/, "");
         const resolvedPath = path.resolve(rendererBase, normalizedPath);
         const rendererBaseResolved = path.resolve(rendererBase);
 
@@ -364,7 +370,7 @@ class CollabuteApp {
         ) {
           console.warn(
             "[Collabute] Protocol blocked path traversal:",
-            requestUrl.pathname,
+            requestUrl.pathname
           );
           return new Response("Not found", { status: 404 });
         }
@@ -373,7 +379,7 @@ class CollabuteApp {
           "[Collabute] Protocol serving:",
           requestUrl.pathname,
           "→",
-          resolvedPath,
+          resolvedPath
         );
         return net.fetch(pathToFileURL(resolvedPath).toString());
       });
@@ -450,12 +456,9 @@ class CollabuteApp {
           ".vite",
           "renderer",
           MAIN_WINDOW_VITE_NAME,
-          "index.html",
+          "index.html"
         )
-      : path.join(
-          __dirname,
-          `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`,
-        );
+      : path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`);
 
     console.log("[Collabute] isProd:", isProd);
     console.log("[Collabute] Preload path:", preloadPath);
@@ -492,7 +495,7 @@ class CollabuteApp {
           errorDescription,
           validatedURL,
         });
-      },
+      }
     );
 
     this.mainWindow.webContents.on("render-process-gone", (_event, details) => {
@@ -513,10 +516,8 @@ class CollabuteApp {
       "console-message",
       (_event, level, message, line, sourceId) => {
         const levelTag = ["VERBOSE", "INFO", "WARN", "ERROR"][level] ?? "LOG";
-        console.log(
-          `[Renderer:${levelTag}] ${message} (${sourceId}:${line})`,
-        );
-      },
+        console.log(`[Renderer:${levelTag}] ${message} (${sourceId}:${line})`);
+      }
     );
 
     if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
@@ -604,7 +605,7 @@ class CollabuteApp {
       const write = (level: string, args: unknown[]) => {
         const line = `[${new Date().toISOString()}] [${level}] ${args
           .map((arg) =>
-            typeof arg === "string" ? arg : JSON.stringify(arg, null, 2),
+            typeof arg === "string" ? arg : JSON.stringify(arg, null, 2)
           )
           .join(" ")}\n`;
         this.logStream?.write(line);
@@ -659,7 +660,7 @@ class CollabuteApp {
       this.createMainWindow();
       return;
     }
-    
+
     // If main window exists but is hidden, show it
     if (this.mainWindow && !this.mainWindow.isVisible()) {
       this.mainWindow.show();
@@ -683,7 +684,7 @@ class CollabuteApp {
   private onBeforeQuit(): void {
     // Mark that we're quitting - this allows window close to proceed on macOS
     this.isQuitting = true;
-    
+
     // Cleanup all services and resources
     this.recordingService.destroy();
     this.authService.destroy();

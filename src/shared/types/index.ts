@@ -70,6 +70,7 @@ export interface CaptureConfig {
 export interface RecordingStartOptions {
   title?: string;
   serverUrl?: string;
+  wsUrl?: string;
   token?: string;
   enableStreaming?: boolean;
   captureConfig?: CaptureConfig;
@@ -368,6 +369,8 @@ export const IPC_CHANNELS = {
   PERMISSIONS_CHECK: "permissions:check",
   PERMISSIONS_REQUEST: "permissions:request",
   PERMISSIONS_CHANGED: "permissions:changed",
+  PERMISSIONS_START_MONITORING: "permissions:start-monitoring",
+  PERMISSIONS_STOP_MONITORING: "permissions:stop-monitoring",
 
   // Tray
   TRAY_STATE_CHANGED: "tray:state-changed",

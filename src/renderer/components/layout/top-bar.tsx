@@ -17,6 +17,7 @@ interface TopBarProps {
   searchQuery: string;
   onSearchChange: (query: string) => void;
   onStartRecording?: () => void;
+  onNewConversation?: () => void;
   onSelectMeeting: (meetingId: string) => void;
   onViewAllResults: () => void;
 }
@@ -41,6 +42,7 @@ export function TopBar({
   searchQuery,
   onSearchChange,
   onStartRecording,
+  onNewConversation,
   onSelectMeeting,
   onViewAllResults,
 }: TopBarProps) {
@@ -151,10 +153,14 @@ export function TopBar({
           </div>
 
           {/* Quick action button */}
-          {onStartRecording && (
+          {(onNewConversation || onStartRecording) && (
             <button
               type="button"
-              onClick={onStartRecording}
+              onClick={
+                activeView === "home" && onNewConversation
+                  ? onNewConversation
+                  : onStartRecording
+              }
             className="flex items-center gap-1.5 h-8 px-3 bg-muted hover:bg-muted/80 text-foreground text-sm font-medium rounded-md transition-colors"
             >
               <PlusIcon size={16} weight="bold" />
