@@ -32,7 +32,6 @@ import {
 import { CreateFolderModal } from "./components/folders";
 import { FolderDetailView } from "./components/folder-items/folder-detail-view";
 import { OnboardingView, PermissionsSetupStep } from "./components/onboarding";
-import { PersonalOnboardingView } from "./components/onboarding/personal-onboarding-view";
 import { useChat, useMeetingInvalidation, usePostHogPageview } from "./hooks";
 import { identifyUser, resetUser } from "./lib/posthog";
 import { trackEvent } from "./lib/analytics/tracker";
@@ -726,9 +725,10 @@ export function App() {
 
   if (needsPersonalOnboarding) {
     return (
-      <PersonalOnboardingView
+      <OnboardingView
         userName={user?.name ?? undefined}
         organizationName={user?.organizationName ?? undefined}
+        isPersonalOnboarding
         onComplete={async () => {
           await window.collabute.auth.validateSession();
           const freshUser = await window.collabute.auth.getUser();

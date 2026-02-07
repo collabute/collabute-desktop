@@ -9,14 +9,21 @@ type OnboardingStep = "profile" | "integrations";
 
 interface OnboardingViewProps {
   userName?: string;
+  organizationName?: string;
+  isPersonalOnboarding?: boolean;
   onComplete: () => void;
 }
 
-export function OnboardingView({ userName, onComplete }: OnboardingViewProps) {
+export function OnboardingView({
+  userName,
+  organizationName,
+  isPersonalOnboarding = false,
+  onComplete,
+}: OnboardingViewProps) {
   const [step, setStep] = useState<OnboardingStep>("profile");
   const [formData, setFormData] = useState({
     name: userName ?? "",
-    companyName: "",
+    companyName: organizationName ?? "",
     role: "",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -39,13 +46,23 @@ export function OnboardingView({ userName, onComplete }: OnboardingViewProps) {
     setError(null);
 
     try {
-      const result = await window.collabute.onboarding.complete(data);
+      const result = isPersonalOnboarding
+        ? await window.collabute.onboarding.completePersonal({
+            name: data.name,
+            role: data.role,
+          })
+        : await window.collabute.onboarding.complete(data);
 
       if (result.success) {
-        setStep("integrations");
+        if (isPersonalOnboarding) {
+          // Personal onboarding skips integrations step
+          await window.collabute.auth.validateSession();
+          onComplete();
+        } else {
+          setStep("integrations");
+        }
       } else {
         const errorMsg = result.error ?? "Failed to complete onboarding";
-        // Provide more specific error messages
         if (errorMsg.includes("network") || errorMsg.includes("fetch")) {
           setError("Connection failed. Please check your internet connection and try again.");
         } else if (errorMsg.includes("validation") || errorMsg.includes("invalid")) {
@@ -97,11 +114,17 @@ export function OnboardingView({ userName, onComplete }: OnboardingViewProps) {
         {/* Progress indicator */}
         <div className="absolute top-8 left-12">
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span className="text-foreground font-medium">
-              Step {step === "profile" ? "1" : "2"} of 2
-            </span>
-            <span className="text-muted-foreground">•</span>
-            <span>{step === "profile" ? "Profile" : "Integrations"}</span>
+            {isPersonalOnboarding ? (
+              <span className="text-foreground font-medium">Profile Setup</span>
+            ) : (
+              <>
+                <span className="text-foreground font-medium">
+                  Step {step === "profile" ? "1" : "2"} of 2
+                </span>
+                <span className="text-muted-foreground">•</span>
+                <span>{step === "profile" ? "Profile" : "Integrations"}</span>
+              </>
+            )}
           </div>
         </div>
 
@@ -109,11 +132,12 @@ export function OnboardingView({ userName, onComplete }: OnboardingViewProps) {
           <div className="max-w-md mx-auto w-full">
             <div className="mb-8">
               <h1 className="text-2xl font-semibold text-foreground mb-2">
-                Welcome to Collabute
+                Welcome to {organizationName ?? "Collabute"}
               </h1>
               <p className="text-sm text-muted-foreground">
-                Let's set up your workspace. This helps us personalize your
-                experience.
+                {isPersonalOnboarding
+                  ? "You've been invited to join the team. Let's set up your profile."
+                  : "Let's set up your workspace. This helps us personalize your experience."}
               </p>
             </div>
 
@@ -125,6 +149,7 @@ export function OnboardingView({ userName, onComplete }: OnboardingViewProps) {
 
             <OnboardingForm
               initialName={userName ?? ""}
+              organizationName={isPersonalOnboarding ? organizationName : undefined}
               onSubmit={handleSubmit}
               onFieldChange={handleFieldChange}
               isSubmitting={isSubmitting}
