@@ -20,6 +20,7 @@ import type {
   IntegrationStatus,
   CalendarEvent,
   CalendarEventReminder,
+  UpdateStatus,
   NotificationSettings,
   MeetingListQuery,
   MeetingListResponse,
@@ -170,6 +171,14 @@ export interface CollabuteAPI {
   app: {
     getVersion: () => Promise<string>;
     quit: () => void;
+  };
+
+  updates: {
+    check: () => Promise<UpdateStatus>;
+    download: () => Promise<{ success: boolean }>;
+    install: () => Promise<{ success: boolean }>;
+    getStatus: () => Promise<UpdateStatus>;
+    onStatusChanged: (callback: (status: UpdateStatus) => void) => UnsubscribeFn;
   };
 
   integrations: {

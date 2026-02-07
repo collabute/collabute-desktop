@@ -823,13 +823,7 @@ class CollabuteApp {
     if (status.status === "not-available") {
       await updaterService.showNoUpdateDialog();
     } else if (status.status === "available") {
-      // The updater will emit events and show dialogs
-      const shouldDownload = await updaterService.showUpdateAvailableDialog({
-        version: status.version ?? "unknown",
-      } as never);
-      if (shouldDownload) {
-        await updaterService.downloadUpdate();
-      }
+      await updaterService.downloadUpdate();
     }
   }
 
