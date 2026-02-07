@@ -32,7 +32,10 @@ function formatRelativeTime(dateStr: string): string {
   return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-function formatDuration(startStr: string | null, endStr: string | null): string {
+function formatDuration(
+  startStr: string | null,
+  endStr: string | null
+): string {
   if (!startStr || !endStr) return "";
 
   const start = new Date(startStr);
@@ -53,11 +56,15 @@ export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
 
   // TanStack Query hooks - no props needed
   const { data: folders = [] } = useFolders();
-  const { data: meetingFolderIds = [] } = useItemFolderIds("meeting", meeting.id);
+  const { data: meetingFolderIds = [] } = useItemFolderIds(
+    "meeting",
+    meeting.id
+  );
   const toggleFolder = useToggleItemFolder();
 
   const duration = formatDuration(meeting.actualStart, meeting.actualEnd);
-  const meetingDate = meeting.actualStart || meeting.scheduledStart || meeting.createdAt;
+  const meetingDate =
+    meeting.actualStart || meeting.scheduledStart || meeting.createdAt;
   const timeAgo = meeting.actualEnd
     ? formatRelativeTime(meeting.actualEnd)
     : meeting.createdAt
@@ -83,6 +90,9 @@ export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
       isSelected,
     });
   };
+
+  const firstFolder = folders.find((f) => meetingFolderIds.includes(f.id));
+  const isInFolder = meetingFolderIds.length > 0;
 
   return (
     <div className="relative group">
@@ -123,12 +133,17 @@ export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
             onClick={handleMenuClick}
             className={cn(
               "p-1 rounded transition-opacity shrink-0",
-              meetingFolderIds.length > 0
-                ? "text-amber-400 opacity-100"
-                : "text-muted-foreground/70 hover:text-foreground opacity-0 group-hover:opacity-100"
+              isInFolder
+                ? "opacity-100"
+                : "text-accent hover:text-accent/90 opacity-0 group-hover:opacity-100"
             )}
+            style={
+              isInFolder && firstFolder
+                ? { color: firstFolder.color }
+                : undefined
+            }
           >
-            <FolderIcon size={14} weight="fill" />
+            <FolderIcon size={14} weight={isInFolder ? "fill" : "regular"} />
           </button>
         </div>
       </button>

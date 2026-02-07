@@ -388,7 +388,7 @@ export function registerIpcHandlers(
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.QA_ASK,
-    async (event, meetingId: string, request: QARequest) => {
+    async (event, meetingId: string, request: QARequest, sessionId?: string) => {
       const serverUrl =
         storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
@@ -408,7 +408,7 @@ export function registerIpcHandlers(
           meetingId,
           request,
           (streamEvent: QAStreamEvent) => {
-            sender.send(IPC_CHANNELS.QA_STREAM, streamEvent);
+            sender.send(IPC_CHANNELS.QA_STREAM, { ...streamEvent, sessionId });
           },
         );
         return { success: true };
@@ -422,10 +422,54 @@ export function registerIpcHandlers(
     },
   );
 
+  // Q&A handler with file attachments (using data URLs)
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.QA_ASK_WITH_FILES,
+    async (
+      event,
+      meetingId: string,
+      request: QARequest,
+      fileParts: Array<{ type: 'file'; mediaType: string; url: string; filename?: string }>,
+      sessionId?: string,
+    ) => {
+      const serverUrl =
+        storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      const qaClient = new QAClient({
+        baseUrl: serverUrl,
+        token: tokens.accessToken,
+      });
+      const sender = event.sender;
+
+      try {
+        await qaClient.askQuestionWithFiles(
+          meetingId,
+          request,
+          fileParts,
+          (streamEvent: QAStreamEvent) => {
+            sender.send(IPC_CHANNELS.QA_STREAM, { ...streamEvent, sessionId });
+          },
+        );
+        return { success: true };
+      } catch (error) {
+        console.error("[QA] Error with files:", error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
+      }
+    },
+  );
+
   // General Chat handler (context-aware AI chat)
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.CHAT_SEND,
-    async (event, request: ChatRequest) => {
+    async (event, request: ChatRequest, sessionId?: string) => {
       const serverUrl =
         storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
@@ -444,7 +488,7 @@ export function registerIpcHandlers(
         await chatClient.sendMessage(
           request,
           (streamEvent: ChatStreamEvent) => {
-            sender.send(IPC_CHANNELS.CHAT_STREAM, streamEvent);
+            sender.send(IPC_CHANNELS.CHAT_STREAM, { ...streamEvent, sessionId });
           },
         );
         return { success: true };
@@ -465,6 +509,7 @@ export function registerIpcHandlers(
       event,
       request: ChatRequest,
       fileParts: Array<{ type: 'file'; mediaType: string; url: string; filename?: string }>,
+      sessionId?: string,
     ) => {
       const serverUrl =
         storageService.getResolvedApiUrl();
@@ -487,7 +532,7 @@ export function registerIpcHandlers(
           request,
           fileParts,
           (streamEvent: ChatStreamEvent) => {
-            sender.send(IPC_CHANNELS.CHAT_STREAM, streamEvent);
+            sender.send(IPC_CHANNELS.CHAT_STREAM, { ...streamEvent, sessionId });
           },
         );
         return { success: true };

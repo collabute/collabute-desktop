@@ -114,6 +114,13 @@ export interface CollabuteAPI {
     askQuestion: (
       meetingId: string,
       request: QARequest,
+      sessionId?: string,
+    ) => Promise<{ success: boolean; error?: string }>;
+    askQuestionWithFiles: (
+      meetingId: string,
+      request: QARequest,
+      fileParts: Array<{ type: 'file'; mediaType: string; url: string; filename?: string }>,
+      sessionId?: string,
     ) => Promise<{ success: boolean; error?: string }>;
     onStream: (callback: (event: QAStreamEvent) => void) => UnsubscribeFn;
   };
@@ -121,10 +128,12 @@ export interface CollabuteAPI {
   chat: {
     sendMessage: (
       request: ChatRequest,
+      sessionId?: string,
     ) => Promise<{ success: boolean; error?: string }>;
     sendMessageWithFiles: (
       request: ChatRequest,
       fileParts: Array<{ type: 'file'; mediaType: string; url: string; filename?: string }>,
+      sessionId?: string,
     ) => Promise<{ success: boolean; error?: string }>;
     onStream: (callback: (event: ChatStreamEvent) => void) => UnsubscribeFn;
   };

@@ -82,7 +82,7 @@ export function TopBar({
   }, [isSearchFocused]);
 
   return (
-    <header className="h-11 bg-background border-b border-border flex items-center shrink-0">
+    <header className="h-11 shrink-0 bg-background border-b border-border flex items-center">
       {/* Left section - traffic lights space + navigation */}
       <div className="flex items-center h-full drag-region">
         {/* Traffic lights space (macOS) */}

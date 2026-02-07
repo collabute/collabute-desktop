@@ -43,7 +43,7 @@ export function ChatView({ messages, isLoading, className }: ChatViewProps) {
   }
 
   return (
-    <div ref={scrollRef} className={cn("space-y-4 overflow-y-auto", className)}>
+    <div ref={scrollRef} className={cn("space-y-12 overflow-y-auto", className)}>
       {messages.map((message, index) => (
         <ChatBubble key={message.id} message={message} index={index} />
       ))}
@@ -95,10 +95,10 @@ function ChatBubble({ message, index = 0 }: { message: ChatMessage; index?: numb
     >
       <div
         className={cn(
-          "max-w-[85%] rounded-2xl px-4 py-3",
+          "max-w-[85%] px-4 py-3",
           isUser
-            ? "bg-accent text-white"
-            : "bg-card text-foreground"
+            ? "rounded-[var(--radius)] bg-accent text-white"
+            : "rounded-2xl bg-card text-foreground"
         )}
       >
         {isUser ? (

@@ -799,7 +799,7 @@ export function App() {
   const MeetingsComponent = USE_MINIMAL_UI ? MeetingsViewMinimal : MeetingsView;
 
   return (
-    <div className="flex flex-col h-screen bg-background text-foreground">
+    <div className="flex flex-col h-screen min-h-0 bg-background text-foreground">
       {/* Global Top Bar */}
       <TopBar
         activeView={activeView}

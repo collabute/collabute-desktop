@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useMemo } from "react";
-import { Loader2, Calendar, Clock, FolderIcon } from "lucide-react";
+import { Loader2, Calendar, Clock, Folder } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { DateBadge } from "../ui/date-badge";
 import { FolderPicker } from "../folders";
@@ -51,43 +51,48 @@ export function MeetingsViewMinimal({
   }, [searchQuery]);
 
   // Filter and categorize meetings
-  const { recentMeetings, upcomingMeetings, totalRecent, totalUpcoming } = useMemo(() => {
-    let filtered = allMeetings;
+  const { recentMeetings, upcomingMeetings, totalRecent, totalUpcoming } =
+    useMemo(() => {
+      let filtered = allMeetings;
 
-    // Apply search filter
-    if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase();
-      filtered = filtered.filter(
-        (m) =>
-          m.title?.toLowerCase().includes(query) ||
-          m.id.toLowerCase().includes(query)
-      );
-    }
+      // Apply search filter
+      if (searchQuery.trim()) {
+        const query = searchQuery.toLowerCase();
+        filtered = filtered.filter(
+          (m) =>
+            m.title?.toLowerCase().includes(query) ||
+            m.id.toLowerCase().includes(query)
+        );
+      }
 
-    // Split into recent and upcoming
-    const recent = filtered
-      .filter((m) => RECENT_STATUSES.includes(m.status))
-      .sort((a, b) => {
-        const dateA = new Date(a.actualEnd || a.actualStart || a.createdAt).getTime();
-        const dateB = new Date(b.actualEnd || b.actualStart || b.createdAt).getTime();
-        return dateB - dateA; // Most recent first
-      });
+      // Split into recent and upcoming
+      const recent = filtered
+        .filter((m) => RECENT_STATUSES.includes(m.status))
+        .sort((a, b) => {
+          const dateA = new Date(
+            a.actualEnd || a.actualStart || a.createdAt
+          ).getTime();
+          const dateB = new Date(
+            b.actualEnd || b.actualStart || b.createdAt
+          ).getTime();
+          return dateB - dateA; // Most recent first
+        });
 
-    const upcoming = filtered
-      .filter((m) => UPCOMING_STATUSES.includes(m.status))
-      .sort((a, b) => {
-        const dateA = new Date(a.scheduledStart || a.createdAt).getTime();
-        const dateB = new Date(b.scheduledStart || b.createdAt).getTime();
-        return dateA - dateB; // Soonest first
-      });
+      const upcoming = filtered
+        .filter((m) => UPCOMING_STATUSES.includes(m.status))
+        .sort((a, b) => {
+          const dateA = new Date(a.scheduledStart || a.createdAt).getTime();
+          const dateB = new Date(b.scheduledStart || b.createdAt).getTime();
+          return dateA - dateB; // Soonest first
+        });
 
-    return {
-      recentMeetings: recent.slice(0, recentLimit),
-      upcomingMeetings: upcoming.slice(0, upcomingLimit),
-      totalRecent: recent.length,
-      totalUpcoming: upcoming.length,
-    };
-  }, [allMeetings, searchQuery, recentLimit, upcomingLimit]);
+      return {
+        recentMeetings: recent.slice(0, recentLimit),
+        upcomingMeetings: upcoming.slice(0, upcomingLimit),
+        totalRecent: recent.length,
+        totalUpcoming: upcoming.length,
+      };
+    }, [allMeetings, searchQuery, recentLimit, upcomingLimit]);
 
   const hasMoreRecent = recentLimit < totalRecent;
   const hasMoreUpcoming = upcomingLimit < totalUpcoming;
@@ -108,7 +113,9 @@ export function MeetingsViewMinimal({
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-16">
             <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
-            <p className="mt-3 text-sm text-muted-foreground">Loading meetings...</p>
+            <p className="mt-3 text-sm text-muted-foreground">
+              Loading meetings...
+            </p>
           </div>
         ) : totalCount === 0 ? (
           <EmptyState searchQuery={searchQuery} />
@@ -198,12 +205,16 @@ function MeetingCardMinimal({
   const folderButtonRef = useRef<HTMLButtonElement>(null);
 
   const { data: folders = [] } = useFolders();
-  const { data: meetingFolderIds = [] } = useItemFolderIds("meeting", meeting.id);
+  const { data: meetingFolderIds = [] } = useItemFolderIds(
+    "meeting",
+    meeting.id
+  );
   const toggleFolder = useToggleItemFolder();
   const prefetchMeeting = usePrefetchMeeting();
 
   const duration = formatDuration(meeting.actualStart, meeting.actualEnd);
-  const meetingDate = meeting.actualStart || meeting.scheduledStart || meeting.createdAt;
+  const meetingDate =
+    meeting.actualStart || meeting.scheduledStart || meeting.createdAt;
   const timeAgo = meeting.actualEnd
     ? formatRelativeTime(meeting.actualEnd)
     : meeting.createdAt
@@ -223,6 +234,9 @@ function MeetingCardMinimal({
       isSelected,
     });
   };
+
+  const firstFolder = folders.find((f) => meetingFolderIds.includes(f.id));
+  const isInFolder = meetingFolderIds.length > 0;
 
   return (
     <div className="relative group">
@@ -263,12 +277,25 @@ function MeetingCardMinimal({
             onClick={handleFolderClick}
             className={cn(
               "p-1 rounded transition-opacity shrink-0",
-              meetingFolderIds.length > 0
-                ? "text-amber-400 opacity-100"
-                : "text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100"
+              isInFolder
+                ? "opacity-100"
+                : "text-accent hover:text-accent/90 opacity-0 group-hover:opacity-100"
             )}
+            style={
+              isInFolder && firstFolder
+                ? { color: firstFolder.color }
+                : undefined
+            }
           >
-            <FolderIcon className="w-3.5 h-3.5" />
+            {isInFolder ? (
+              <Folder
+                className="w-3.5 h-3.5"
+                fill="currentColor"
+                strokeWidth={0}
+              />
+            ) : (
+              <Folder className="w-3.5 h-3.5" />
+            )}
           </button>
         </div>
       </button>
@@ -296,7 +323,9 @@ function EmptyState({ searchQuery }: { searchQuery: string }) {
         <Calendar className="w-8 h-8 text-muted-foreground" />
       </div>
       <h3 className="text-lg font-medium text-foreground mb-1">No meetings</h3>
-      <p className="text-sm text-muted-foreground text-center max-w-sm">{message}</p>
+      <p className="text-sm text-muted-foreground text-center max-w-sm">
+        {message}
+      </p>
     </div>
   );
 }

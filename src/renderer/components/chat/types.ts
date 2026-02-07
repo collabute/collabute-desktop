@@ -76,6 +76,7 @@ export interface Artifact {
   type: ArtifactType;
   status: ArtifactStatus;
   toolName: string;
+  defaultExpanded?: boolean;
   data?:
     | CalendarEventArtifactData[]
     | MeetingArtifactData[]

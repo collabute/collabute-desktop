@@ -1,0 +1,65 @@
+import { useState, type ReactNode } from "react"
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
+import { ChevronRight, type LucideIcon } from "lucide-react"
+import { cn } from "../../../lib/utils"
+
+interface CollapsibleToolCallProps {
+  label: string
+  icon: LucideIcon
+  iconClassName?: string
+  children: ReactNode
+  defaultExpanded?: boolean
+  className?: string
+}
+
+export function CollapsibleToolCall({
+  label,
+  icon: Icon,
+  iconClassName,
+  children,
+  defaultExpanded = false,
+  className,
+}: CollapsibleToolCallProps) {
+  const [isExpanded, setIsExpanded] = useState(defaultExpanded)
+  const shouldReduceMotion = useReducedMotion()
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: shouldReduceMotion ? 0 : 0.15 }}
+      className={cn("w-full", className)}
+    >
+      <button
+        type="button"
+        aria-expanded={isExpanded}
+        onClick={() => setIsExpanded((prev) => !prev)}
+        className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
+      >
+        <Icon className={cn("h-3.5 w-3.5", iconClassName)} />
+        <span className="flex-1 truncate">{label}</span>
+        <motion.div
+          animate={{ rotate: isExpanded ? 90 : 0 }}
+          transition={{ duration: shouldReduceMotion ? 0 : 0.15 }}
+          className="text-muted-foreground"
+        >
+          <ChevronRight className="h-3.5 w-3.5" />
+        </motion.div>
+      </button>
+
+      <AnimatePresence>
+        {isExpanded && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.2 }}
+            className="overflow-hidden pt-2"
+          >
+            {children}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.div>
+  )
+}

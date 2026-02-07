@@ -665,7 +665,7 @@ function ChatView({
   const shouldReduceMotion = useReducedMotion();
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-12">
       {/* Limit to last 100 messages for performance (virtual scrolling) */}
       {messages.slice(-100).map((message, index) => (
         <motion.div
@@ -916,7 +916,29 @@ function ChatBubble({
   return (
     <Message from="assistant">
       <div className="space-y-2">
-        {/* Artifacts rendered first */}
+        {/* Text content */}
+        {(message.content || message.isStreaming) && (
+          <MessageContent from="assistant" isStreaming={message.isStreaming}>
+            {message.content ? (
+              <MessageResponse isStreaming={message.isStreaming}>
+                {message.content}
+              </MessageResponse>
+            ) : (
+              <StreamingIndicator />
+            )}
+            {message.error && (
+              <motion.div
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="flex items-center gap-2 text-red-400 text-xs mt-2"
+              >
+                <span>{message.error}</span>
+              </motion.div>
+            )}
+          </MessageContent>
+        )}
+
+        {/* Artifacts rendered after text */}
         <AnimatePresence mode="wait">
           {message.artifacts
             ?.filter((artifact) => {
@@ -944,7 +966,6 @@ function ChatBubble({
                   duration: 0.15,
                   delay: index * 0.02, // Reduced delay
                 }}
-                style={{ minHeight: "60px" }} // Reserve space
               >
                 <ArtifactRenderer
                   artifact={artifact}
@@ -957,28 +978,6 @@ function ChatBubble({
               </motion.div>
             ))}
         </AnimatePresence>
-
-        {/* Text content */}
-        {(message.content || message.isStreaming) && (
-          <MessageContent from="assistant" isStreaming={message.isStreaming}>
-            {message.content ? (
-              <MessageResponse isStreaming={message.isStreaming}>
-                {message.content}
-              </MessageResponse>
-            ) : (
-              <StreamingIndicator />
-            )}
-            {message.error && (
-              <motion.div
-                initial={{ opacity: 0, y: -4 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="flex items-center gap-2 text-red-400 text-xs mt-2"
-              >
-                <span>{message.error}</span>
-              </motion.div>
-            )}
-          </MessageContent>
-        )}
       </div>
     </Message>
   );

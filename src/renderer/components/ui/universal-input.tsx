@@ -199,7 +199,7 @@ function RightSection({
         type="button"
         onClick={onSubmit}
         disabled={isLoading}
-        className="flex items-center justify-center w-8 h-8 rounded-full bg-amber-600 text-white hover:bg-amber-500 disabled:opacity-50 transition-colors"
+        className="flex items-center justify-center w-8 h-8 rounded-full bg-accent text-white hover:bg-accent/90 disabled:opacity-50 transition-colors"
       >
         {isLoading ? <LoadingSpinner /> : <SendIcon className="w-4 h-4" />}
       </button>

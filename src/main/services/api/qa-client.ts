@@ -1,4 +1,5 @@
 import type {
+  ChatMessagePart,
   QARequest,
   QAStatusResponse,
   QAStreamEvent,
@@ -10,6 +11,14 @@ interface QAClientConfig {
 }
 
 export type QAStreamCallback = (event: QAStreamEvent) => void;
+
+// File part type following Vercel AI SDK conventions
+export interface FilePart {
+  type: "file";
+  mediaType: string;
+  url: string; // data URL (base64 encoded)
+  filename?: string;
+}
 
 export class QAClient {
   private config: QAClientConfig;
@@ -93,6 +102,77 @@ export class QAClient {
     });
 
     // Return cleanup function
+    return () => {
+      console.log("[QAClient] Aborting stream");
+      controller.abort();
+    };
+  }
+
+  /**
+   * Ask a question with file attachments using JSON parts array
+   * Files are sent as data URLs in the parts array (Vercel AI SDK format)
+   * Returns a cleanup function to abort the stream
+   */
+  async askQuestionWithFiles(
+    meetingId: string,
+    request: QARequest,
+    fileParts: FilePart[],
+    onEvent: QAStreamCallback,
+  ): Promise<() => void> {
+    const controller = new AbortController();
+    const url = `${this.config.baseUrl}/api/meetings/${meetingId}/qa/stream`;
+
+    console.log("[QAClient] Asking question with files:", {
+      url,
+      meetingId,
+      question: request.question?.substring(0, 50),
+      fileCount: fileParts.length,
+    });
+
+    const parts: ChatMessagePart[] = [];
+
+    if (request.parts && request.parts.length > 0) {
+      parts.push(...request.parts);
+    } else if (request.question && request.question.trim()) {
+      parts.push({ type: "text", text: request.question });
+    }
+
+    parts.push(...fileParts);
+
+    const body: QARequest = {
+      ...request,
+      parts,
+    };
+
+    const response = await fetch(url, {
+      method: "POST",
+      headers: this.headers,
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+
+    console.log("[QAClient] Question response:", response.status, response.statusText);
+
+    if (!response.ok) {
+      if (response.status === 429) {
+        const data = await response.json();
+        console.warn("[QAClient] Rate limited:", data);
+        throw new QARateLimitError(data.message, data.retryAfter);
+      }
+      const errorText = await response.text().catch(() => "");
+      console.error("[QAClient] Question request failed:", response.status, errorText);
+      throw new Error(`Q&A request failed: ${response.statusText}`);
+    }
+
+    console.log("[QAClient] Starting to process SSE stream...");
+    this.processStream(response, onEvent).catch((error) => {
+      console.error("[QAClient] Stream processing error:", error);
+      onEvent({
+        type: "error",
+        error: error instanceof Error ? error.message : "Stream processing error",
+      });
+    });
+
     return () => {
       console.log("[QAClient] Aborting stream");
       controller.abort();
