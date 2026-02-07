@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef, memo } from "react";
 import { Loader2, FileText, RefreshCw, Clock, Users, Calendar, LayoutDashboard } from "lucide-react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import { Streamdown } from "streamdown";
+import { code } from "@streamdown/code";
 import { cn } from "../../lib/utils";
 import { EnhancedChatInput } from "../chat/enhanced-input/enhanced-chat-input";
 import { FolderPicker } from "../folders";
@@ -584,13 +584,10 @@ export const MeetingDetail = memo(function MeetingDetail({
                   <FailedState onRetry={handleRegenerateSummary} />
                 ) : displayBrief ? (
                   <>
-                    <article className="prose prose-invert prose-neutral max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed">
-                      <ReactMarkdown
-                        remarkPlugins={[remarkGfm]}
-                        components={markdownComponents}
-                      >
+                    <article className="prose prose-invert prose-neutral prose-sm max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed">
+                      <Streamdown mode="static" plugins={{ code }} linkSafety={{ enabled: true }}>
                         {displayBrief}
-                      </ReactMarkdown>
+                      </Streamdown>
                     </article>
 
                     {connections.length > 0 && (
@@ -675,57 +672,6 @@ export const MeetingDetail = memo(function MeetingDetail({
 }, (prevProps, nextProps) => {
   return prevProps.meetingId === nextProps.meetingId;
 });
-
-// Markdown components for consistent styling
-const markdownComponents = {
-  h1: ({ children }: { children?: React.ReactNode }) => (
-    <h2 className="text-lg font-medium text-foreground mt-5 mb-2 first:mt-0">
-      {children}
-    </h2>
-  ),
-  h2: ({ children }: { children?: React.ReactNode }) => (
-    <h3 className="text-base font-medium text-foreground mt-4 mb-2">
-      {children}
-    </h3>
-  ),
-  h3: ({ children }: { children?: React.ReactNode }) => (
-    <h4 className="text-sm font-medium text-foreground mt-3 mb-1.5">
-      {children}
-    </h4>
-  ),
-  p: ({ children }: { children?: React.ReactNode }) => (
-    <p className="text-foreground text-sm leading-relaxed mb-3 last:mb-0">
-      {children}
-    </p>
-  ),
-  ul: ({ children }: { children?: React.ReactNode }) => (
-    <ul className="space-y-1.5 mb-3">{children}</ul>
-  ),
-  ol: ({ children }: { children?: React.ReactNode }) => (
-    <ol className="list-decimal list-inside space-y-1.5 mb-3 text-foreground text-sm">
-      {children}
-    </ol>
-  ),
-  li: ({ children }: { children?: React.ReactNode }) => (
-    <li className="text-foreground text-sm flex items-start gap-2">
-      <span className="text-muted-foreground mt-1 shrink-0">•</span>
-      <span className="flex-1">{children}</span>
-    </li>
-  ),
-  strong: ({ children }: { children?: React.ReactNode }) => (
-    <strong className="font-medium text-foreground">{children}</strong>
-  ),
-  a: ({ href, children }: { href?: string; children?: React.ReactNode }) => (
-    <a
-      href={href}
-      className="text-amber-400 hover:text-amber-300 underline underline-offset-2 transition-colors"
-      target="_blank"
-      rel="noopener noreferrer"
-    >
-      {children}
-    </a>
-  ),
-};
 
 // Helper components
 function ProcessingState({ message }: { message: string }) {

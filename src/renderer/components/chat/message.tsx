@@ -1,6 +1,7 @@
 import { memo, useState, type ReactNode } from "react"
 import { motion, AnimatePresence, useReducedMotion, type HTMLMotionProps } from "framer-motion"
 import { Streamdown } from "streamdown"
+import { code } from "@streamdown/code"
 import { FileIcon, ImageIcon } from "@phosphor-icons/react"
 import { cn } from "../../lib/utils"
 import type { ChatMessage as ChatMessageType, MessagePart } from "./types"
@@ -109,26 +110,16 @@ export const MessageResponse = memo(
         className={cn(
           "prose prose-sm max-w-none",
           resolvedTheme === "dark" && "prose-invert",
-          "[&_p]:mb-2 [&_p:last-child]:mb-0",
-          "[&_ul]:mb-2 [&_ul]:list-disc [&_ul]:pl-4 [&_ul:last-child]:mb-0",
-          "[&_ol]:mb-2 [&_ol]:list-decimal [&_ol]:pl-4 [&_ol:last-child]:mb-0",
-          "[&_li]:mb-1",
-          "[&_code]:rounded [&_code]:bg-muted [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:text-xs [&_code]:font-mono [&_code]:text-accent/80",
-          "[&_pre]:mb-2 [&_pre]:overflow-hidden [&_pre]:rounded-lg [&_pre:last-child]:mb-0",
-          "[&_pre_code]:block [&_pre_code]:p-3 [&_pre_code]:overflow-x-auto",
-          "[&_a]:text-accent [&_a]:underline hover:[&_a]:text-accent/80",
-          "[&_strong]:font-semibold",
-          "[&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:italic [&_blockquote]:text-muted-foreground",
-          // Table styles - scrollable container with proper sizing
-          "[&_table]:mb-2 [&_table]:block [&_table]:w-full [&_table]:overflow-x-auto [&_table]:rounded-lg [&_table]:border [&_table]:border-border",
-          "[&_thead]:bg-muted/60",
-          "[&_th]:whitespace-nowrap [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:text-xs [&_th]:font-medium [&_th]:text-foreground",
-          "[&_td]:whitespace-nowrap [&_td]:px-3 [&_td]:py-2 [&_td]:text-xs [&_td]:text-muted-foreground",
-          "[&_tr]:border-b [&_tr]:border-border/60 [&_tr:last-child]:border-0",
           className
         )}
       >
-        <Streamdown parseIncompleteMarkdown={isStreaming}>
+        <Streamdown
+          parseIncompleteMarkdown={isStreaming}
+          plugins={{ code }}
+          caret="block"
+          isAnimating={isStreaming}
+          linkSafety={{ enabled: true }}
+        >
           {children}
         </Streamdown>
       </motion.div>

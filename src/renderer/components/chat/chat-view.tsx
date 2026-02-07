@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Streamdown } from "streamdown";
+import { code } from "@streamdown/code";
 import { FileIcon, ImageIcon } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import type { ChatMessage, MessagePart } from "./types";
@@ -121,25 +122,15 @@ function ChatBubble({ message, index = 0 }: { message: ChatMessage; index?: numb
             className={cn(
               "prose prose-sm max-w-none text-foreground",
               resolvedTheme === "dark" && "prose-invert",
-              "[&_p]:text-sm [&_p]:mb-2 [&_p:last-child]:mb-0",
-              "[&_ul]:list-disc [&_ul]:list-inside [&_ul]:text-sm [&_ul]:space-y-1 [&_ul]:mb-2",
-              "[&_ol]:list-decimal [&_ol]:list-inside [&_ol]:text-sm [&_ol]:space-y-1 [&_ol]:mb-2",
-              "[&_li]:text-foreground",
-              "[&_strong]:font-semibold [&_strong]:text-foreground",
-              "[&_code]:bg-muted [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:text-xs [&_code]:text-accent/80",
-              "[&_pre]:bg-muted [&_pre]:p-3 [&_pre]:rounded-lg [&_pre]:overflow-x-auto [&_pre]:text-xs [&_pre]:mb-2",
-              "[&_a]:text-accent hover:[&_a]:underline",
-              // Table styles - horizontal scroll wrapper
-              "[&_table]:block [&_table]:overflow-x-auto [&_table]:whitespace-nowrap [&_table]:mb-3 [&_table]:text-xs",
-              "[&_table]:border [&_table]:border-border [&_table]:rounded-lg",
-              "[&_thead]:bg-muted/60",
-              "[&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:font-medium [&_th]:text-foreground [&_th]:border-b [&_th]:border-border",
-              "[&_td]:px-3 [&_td]:py-2 [&_td]:border-b [&_td]:border-border/70",
-              "[&_tr:last-child_td]:border-b-0",
-              "[&_tbody_tr:hover]:bg-muted/60"
             )}
           >
-            <Streamdown parseIncompleteMarkdown={message.isStreaming}>
+            <Streamdown
+              parseIncompleteMarkdown={message.isStreaming}
+              plugins={{ code }}
+              caret="block"
+              isAnimating={message.isStreaming}
+              linkSafety={{ enabled: true }}
+            >
               {message.content}
             </Streamdown>
           </div>

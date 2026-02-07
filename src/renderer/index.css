@@ -127,6 +127,82 @@
   .no-drag {
     -webkit-app-region: no-drag;
   }
+
+  /* Streamdown markdown element styles */
+  [data-streamdown="paragraph"] {
+    @apply text-sm mb-2 leading-relaxed;
+  }
+  [data-streamdown="paragraph"]:last-child {
+    @apply mb-0;
+  }
+
+  [data-streamdown="unordered-list"] {
+    @apply list-disc pl-4 mb-2 text-sm;
+  }
+  [data-streamdown="ordered-list"] {
+    @apply list-decimal pl-4 mb-2 text-sm;
+  }
+  [data-streamdown="list-item"] {
+    @apply mb-1 text-foreground;
+  }
+
+  [data-streamdown="strong"] {
+    @apply font-semibold text-foreground;
+  }
+
+  [data-streamdown="inline-code"] {
+    @apply rounded bg-muted px-1.5 py-0.5 text-xs font-mono;
+    color: color-mix(in srgb, var(--accent) 80%, transparent);
+  }
+
+  [data-streamdown="code-block"] {
+    @apply mb-2 overflow-hidden rounded-lg;
+  }
+  [data-streamdown="code-block"]:last-child {
+    @apply mb-0;
+  }
+
+  [data-streamdown="blockquote"] {
+    @apply border-l-2 border-border pl-3 italic text-muted-foreground;
+  }
+
+  [data-streamdown="link"] {
+    @apply text-accent underline underline-offset-2 transition-colors;
+  }
+  [data-streamdown="link"]:hover {
+    color: color-mix(in srgb, var(--accent) 80%, transparent);
+  }
+
+  [data-streamdown="heading-1"] {
+    @apply text-lg font-medium text-foreground mt-5 mb-2;
+  }
+  [data-streamdown="heading-1"]:first-child {
+    @apply mt-0;
+  }
+  [data-streamdown="heading-2"] {
+    @apply text-base font-medium text-foreground mt-4 mb-2;
+  }
+  [data-streamdown="heading-3"] {
+    @apply text-sm font-medium text-foreground mt-3 mb-1.5;
+  }
+
+  /* Table styles */
+  [data-streamdown="table-wrapper"] {
+    @apply mb-2 block w-full overflow-x-auto rounded-lg border border-border;
+  }
+  [data-streamdown="table-header"] {
+    background-color: color-mix(in srgb, var(--muted) 60%, transparent);
+  }
+  [data-streamdown="table-header-cell"] {
+    @apply whitespace-nowrap px-3 py-2 text-left text-xs font-medium text-foreground;
+  }
+  [data-streamdown="table-cell"] {
+    @apply whitespace-nowrap px-3 py-2 text-xs text-muted-foreground;
+  }
+  [data-streamdown="table-row"] {
+    @apply border-b last:border-0;
+    border-color: color-mix(in srgb, var(--border) 60%, transparent);
+  }
 }
 
 @layer utilities {
