@@ -70,6 +70,7 @@ export interface CaptureConfig {
 export interface RecordingStartOptions {
   title?: string;
   serverUrl?: string;
+  wsUrl?: string;
   token?: string;
   enableStreaming?: boolean;
   captureConfig?: CaptureConfig;
@@ -166,11 +167,18 @@ export interface MeetingListQuery {
   status?: MeetingStatus;
 }
 
+export interface MeetingTopic {
+  id: string;
+  name: string;
+  description: string;
+}
+
 export interface MeetingDetail extends MeetingListItem {
   brief: string | null;
   participants: MeetingParticipant[];
   qualityScore: 'productive' | 'moderate' | 'needs-attention' | null;
   qualitySignals: QualitySignal[] | null;
+  topics?: MeetingTopic[];
 }
 
 export interface QualitySignal {
@@ -361,6 +369,8 @@ export const IPC_CHANNELS = {
   PERMISSIONS_CHECK: "permissions:check",
   PERMISSIONS_REQUEST: "permissions:request",
   PERMISSIONS_CHANGED: "permissions:changed",
+  PERMISSIONS_START_MONITORING: "permissions:start-monitoring",
+  PERMISSIONS_STOP_MONITORING: "permissions:stop-monitoring",
 
   // Tray
   TRAY_STATE_CHANGED: "tray:state-changed",
@@ -553,6 +563,7 @@ export const WS_EVENTS = {
   },
   SERVER: {
     MEETING_JOINED: "meeting:joined",
+    MEETING_STARTED: "meeting:started",
     TRANSCRIPT_REALTIME: "transcript:realtime",
     CALENDAR_EVENT_REMINDER: "calendar:event-reminder",
     MEETING_STATUS_CHANGED: "meeting:status-changed",
@@ -583,6 +594,12 @@ export interface TaskUpdatedEvent {
   taskId: string;
   externalKey: string;
   action: "created" | "updated" | "completed";
+}
+
+export interface MeetingStartedEvent {
+  meetingId: string;
+  title: string | null;
+  startedAt: string;
 }
 
 export interface MeetingStatusChangedEvent {

@@ -65,7 +65,7 @@ export function RecentMeetingCard({
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: -20, scale: 0.95 }}
       transition={{ duration: 0.3, ease: 'easeOut' }}
-      className="bg-gradient-to-br from-neutral-900 to-neutral-900/80 rounded-xl border border-neutral-800 overflow-hidden"
+      className="bg-card rounded-xl border border-border overflow-hidden"
     >
       {/* Header */}
       <div className="flex items-start justify-between p-4 pb-3">
@@ -73,10 +73,10 @@ export function RecentMeetingCard({
           {/* Date Badge */}
           <DateBadge date={meetingDate} />
           <div>
-            <p className="text-sm font-medium text-white">
+            <p className="text-sm font-medium text-foreground">
               {meeting.title || 'Untitled Meeting'}
             </p>
-            <div className="flex items-center gap-2 mt-1 text-xs text-neutral-500">
+            <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
               <span className={cn(
                 "flex items-center gap-1",
                 isProcessing && "text-accent",
@@ -99,14 +99,14 @@ export function RecentMeetingCard({
         <button
           type="button"
           onClick={onDismiss}
-          className="p-1.5 text-neutral-500 hover:text-neutral-300 hover:bg-neutral-800 rounded-lg transition-colors"
+          className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg transition-colors"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
       {/* Stats */}
-      <div className="flex items-center gap-4 px-4 pb-3 text-xs text-neutral-400">
+      <div className="flex items-center gap-4 px-4 pb-3 text-xs text-muted-foreground">
         {duration && (
           <span className="flex items-center gap-1">
             <Clock className="w-3.5 h-3.5" />
@@ -122,17 +122,17 @@ export function RecentMeetingCard({
       </div>
 
       {/* Actions */}
-      <div className="flex border-t border-neutral-800">
+      <div className="flex border-t border-border">
         <button
           type="button"
           onClick={() => onViewDetails(meeting.id)}
-          className="flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm text-neutral-300 hover:bg-neutral-800/50 transition-colors"
+          className="flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm text-muted-foreground hover:bg-muted/60 transition-colors"
         >
           <span>View Details</span>
           <ChevronRight className="w-4 h-4" />
         </button>
 
-        <div className="w-px bg-neutral-800" />
+        <div className="w-px bg-border" />
 
         <button
           type="button"
@@ -141,7 +141,7 @@ export function RecentMeetingCard({
           className={cn(
             "flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm transition-colors",
             isProcessing
-              ? "text-neutral-600 cursor-not-allowed"
+              ? "text-muted-foreground/60 cursor-not-allowed"
               : "text-accent hover:bg-accent/10"
           )}
         >

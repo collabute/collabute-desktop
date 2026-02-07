@@ -107,8 +107,8 @@ export function MeetingsViewMinimal({
       <div className="flex-1 overflow-y-auto px-6 py-6">
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-16">
-            <Loader2 className="w-8 h-8 animate-spin text-neutral-500" />
-            <p className="mt-3 text-sm text-neutral-500">Loading meetings...</p>
+            <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+            <p className="mt-3 text-sm text-muted-foreground">Loading meetings...</p>
           </div>
         ) : totalCount === 0 ? (
           <EmptyState searchQuery={searchQuery} />
@@ -117,7 +117,7 @@ export function MeetingsViewMinimal({
             {/* Upcoming Meetings Section */}
             {upcomingMeetings.length > 0 && (
               <section>
-                <h2 className="text-xs font-medium text-neutral-500 uppercase tracking-wider mb-3">
+                <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">
                   Upcoming
                 </h2>
                 <div className="space-y-1">
@@ -139,7 +139,7 @@ export function MeetingsViewMinimal({
                   <button
                     type="button"
                     onClick={handleLoadMoreUpcoming}
-                    className="mt-3 w-full py-2 text-sm text-neutral-500 hover:text-neutral-300 transition-colors"
+                    className="mt-3 w-full py-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
                   >
                     Load more ({totalUpcoming - upcomingLimit} remaining)
                   </button>
@@ -150,7 +150,7 @@ export function MeetingsViewMinimal({
             {/* Recent Meetings Section */}
             {recentMeetings.length > 0 && (
               <section>
-                <h2 className="text-xs font-medium text-neutral-500 uppercase tracking-wider mb-3">
+                <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">
                   Recent
                 </h2>
                 <div className="space-y-1">
@@ -172,7 +172,7 @@ export function MeetingsViewMinimal({
                   <button
                     type="button"
                     onClick={handleLoadMoreRecent}
-                    className="mt-3 w-full py-2 text-sm text-neutral-500 hover:text-neutral-300 transition-colors"
+                    className="mt-3 w-full py-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
                   >
                     Load more ({totalRecent - recentLimit} remaining)
                   </button>
@@ -232,8 +232,8 @@ function MeetingCardMinimal({
         onMouseEnter={() => prefetchMeeting(meeting.id)}
         className={cn(
           "w-full text-left px-3 py-2.5 rounded-lg",
-          "hover:bg-neutral-800/50 transition-colors",
-          "focus:outline-none focus:ring-1 focus:ring-neutral-700"
+          "hover:bg-muted/60 transition-colors",
+          "focus:outline-none focus:ring-1 focus:ring-ring"
         )}
       >
         <div className="flex items-center gap-3">
@@ -242,10 +242,10 @@ function MeetingCardMinimal({
 
           {/* Content */}
           <div className="flex-1 min-w-0">
-            <h3 className="text-[13px] font-medium text-neutral-200 truncate">
+            <h3 className="text-[13px] font-medium text-foreground truncate">
               {meeting.title ?? "Untitled Meeting"}
             </h3>
-            <div className="flex items-center gap-2 mt-0.5 text-[11px] text-neutral-500">
+            <div className="flex items-center gap-2 mt-0.5 text-[11px] text-muted-foreground">
               {timeAgo && <span>{timeAgo}</span>}
               {duration && (
                 <span className="flex items-center gap-1">
@@ -265,7 +265,7 @@ function MeetingCardMinimal({
               "p-1 rounded transition-opacity shrink-0",
               meetingFolderIds.length > 0
                 ? "text-amber-400 opacity-100"
-                : "text-neutral-600 hover:text-neutral-400 opacity-0 group-hover:opacity-100"
+                : "text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100"
             )}
           >
             <FolderIcon className="w-3.5 h-3.5" />
@@ -292,11 +292,11 @@ function EmptyState({ searchQuery }: { searchQuery: string }) {
 
   return (
     <div className="flex flex-col items-center justify-center py-16">
-      <div className="w-16 h-16 rounded-full bg-neutral-900 flex items-center justify-center mb-4">
-        <Calendar className="w-8 h-8 text-neutral-600" />
+      <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-4">
+        <Calendar className="w-8 h-8 text-muted-foreground" />
       </div>
-      <h3 className="text-lg font-medium text-white mb-1">No meetings</h3>
-      <p className="text-sm text-neutral-500 text-center max-w-sm">{message}</p>
+      <h3 className="text-lg font-medium text-foreground mb-1">No meetings</h3>
+      <p className="text-sm text-muted-foreground text-center max-w-sm">{message}</p>
     </div>
   );
 }

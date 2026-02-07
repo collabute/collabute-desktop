@@ -3,14 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta
-      http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.workos.com https://*.workos.com https://*.posthog.com ws://localhost:* wss://localhost:* http://localhost:*; img-src 'self' data: blob: https://*.workos.com https://*.googleusercontent.com https://cdn.workos.com https://lh3.googleusercontent.com https://*.posthog.com; font-src 'self' data:;"
-    />
+    <!-- CSP is enforced via the main process (session headers) instead of a meta tag.
+         Meta tag CSP with 'self' breaks module script loading from file:// protocol
+         in the packaged app because file:// has a null origin. -->
     <title>Collabute</title>
   </head>
-  <body>
-    <div id="root"></div>
+  <body style="margin: 0; background: #121212;">
+    <div id="root">
+      <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;color:#f5f5f5;font-family:system-ui,sans-serif;font-size:1rem;">Loading Collabute…</div>
+    </div>
     <script type="module" src="/src/renderer/index.tsx"></script>
   </body>
 </html>

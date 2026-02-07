@@ -1,5 +1,5 @@
 import { useState, useRef } from "react";
-import { Sparkle, Info } from "@phosphor-icons/react";
+import { SparkleIcon, InfoIcon } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import type { ConfidenceFactors } from "../../../shared/types";
 
@@ -54,11 +54,11 @@ export function ConfidenceBreakdown({
           e.stopPropagation();
           setIsOpen(!isOpen);
         }}
-        className="text-[10px] text-neutral-500 flex items-center gap-1 hover:text-neutral-400 transition-colors"
+        className="text-[10px] text-muted-foreground flex items-center gap-1 hover:text-foreground transition-colors"
       >
-        <Sparkle size={10} weight="fill" />
+        <SparkleIcon size={10} weight="fill" />
         {Math.round(confidence * 100)}% confidence
-        {factors && <Info size={10} className="opacity-50" />}
+        {factors && <InfoIcon size={10} className="opacity-50" />}
       </button>
 
       {isOpen && factors && (
@@ -66,16 +66,16 @@ export function ConfidenceBreakdown({
           className={cn(
             "absolute left-0 top-full mt-2 z-50",
             "w-64 p-3 rounded-lg",
-            "border border-neutral-700 bg-neutral-900/95 backdrop-blur-sm",
-            "shadow-xl shadow-black/30",
+            "border border-border bg-popover backdrop-blur-sm",
+            "shadow-xl shadow-black/10",
             "animate-in fade-in-0 zoom-in-95 duration-150"
           )}
           onMouseEnter={() => setIsOpen(true)}
           onMouseLeave={() => setIsOpen(false)}
         >
           <div className="flex items-center gap-2 mb-3">
-            <Sparkle size={14} weight="fill" className="text-primary" />
-            <span className="text-xs font-medium text-neutral-200">
+            <SparkleIcon size={14} weight="fill" className="text-primary" />
+            <span className="text-xs font-medium text-foreground">
               Confidence Breakdown
             </span>
           </div>
@@ -91,7 +91,7 @@ export function ConfidenceBreakdown({
                 return (
                   <div key={key} className="group">
                     <div className="flex items-center justify-between mb-1">
-                      <span className="text-[10px] text-neutral-400 group-hover:text-neutral-300 transition-colors">
+                      <span className="text-[10px] text-muted-foreground group-hover:text-foreground transition-colors">
                         {FACTOR_LABELS[key]}
                       </span>
                       <span
@@ -103,7 +103,7 @@ export function ConfidenceBreakdown({
                         {percentage}%
                       </span>
                     </div>
-                    <div className="h-1.5 bg-neutral-800 rounded-full overflow-hidden">
+                    <div className="h-1.5 bg-muted rounded-full overflow-hidden">
                       <div
                         className={cn(
                           "h-full rounded-full transition-all duration-300",
@@ -112,7 +112,7 @@ export function ConfidenceBreakdown({
                         style={{ width: `${percentage}%` }}
                       />
                     </div>
-                    <p className="text-[9px] text-neutral-600 mt-0.5 hidden group-hover:block">
+                    <p className="text-[9px] text-muted-foreground mt-0.5 hidden group-hover:block">
                       {FACTOR_DESCRIPTIONS[key]}
                     </p>
                   </div>
@@ -121,9 +121,9 @@ export function ConfidenceBreakdown({
             )}
           </div>
 
-          <div className="mt-3 pt-2 border-t border-neutral-800">
+          <div className="mt-3 pt-2 border-t border-border">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] text-neutral-400">Overall</span>
+              <span className="text-[10px] text-muted-foreground">Overall</span>
               <span
                 className={cn(
                   "text-xs font-semibold",

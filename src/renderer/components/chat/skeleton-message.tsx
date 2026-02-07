@@ -19,7 +19,7 @@ export function SkeletonMessage({
       transition={{ duration: shouldReduceMotion ? 0 : 0.2 }}
       className={`flex justify-start ${className || ""}`}
     >
-      <div className="max-w-[85%] bg-neutral-900 rounded-2xl px-4 py-3 space-y-2">
+      <div className="max-w-[85%] bg-card rounded-2xl px-4 py-3 space-y-2">
         {/* Shimmer effect */}
         {showShimmer && !shouldReduceMotion && (
           <motion.div
@@ -39,7 +39,7 @@ export function SkeletonMessage({
         {/* Skeleton lines */}
         <div className="space-y-2 relative">
           <motion.div
-            className="h-4 bg-neutral-800 rounded"
+            className="h-4 bg-muted rounded"
             initial={{ width: "80%" }}
             animate={shouldReduceMotion ? {} : {
               width: ["80%", "85%", "80%"],
@@ -51,7 +51,7 @@ export function SkeletonMessage({
             }}
           />
           <motion.div
-            className="h-4 bg-neutral-800 rounded"
+            className="h-4 bg-muted rounded"
             initial={{ width: "60%" }}
             animate={shouldReduceMotion ? {} : {
               width: ["60%", "65%", "60%"],
@@ -64,7 +64,7 @@ export function SkeletonMessage({
             }}
           />
           <motion.div
-            className="h-4 bg-neutral-800 rounded"
+            className="h-4 bg-muted rounded"
             initial={{ width: "70%" }}
             animate={shouldReduceMotion ? {} : {
               width: ["70%", "75%", "70%"],
@@ -95,18 +95,18 @@ export function SkeletonArtifact({ className }: SkeletonArtifactProps) {
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.95 }}
       transition={{ duration: shouldReduceMotion ? 0 : 0.2 }}
-      className={`bg-neutral-900/50 rounded-lg border border-neutral-800/50 p-4 ${className || ""}`}
+      className={`bg-muted/40 rounded-lg border border-border/60 p-4 ${className || ""}`}
     >
       <div className="space-y-3">
         {/* Header skeleton */}
         <div className="flex items-center gap-2">
-          <div className="w-4 h-4 bg-neutral-800 rounded" />
-          <div className="h-4 bg-neutral-800 rounded flex-1 max-w-[200px]" />
+          <div className="w-4 h-4 bg-muted rounded" />
+          <div className="h-4 bg-muted rounded flex-1 max-w-[200px]" />
         </div>
         {/* Content skeleton */}
         <div className="space-y-2">
-          <div className="h-3 bg-neutral-800 rounded w-full" />
-          <div className="h-3 bg-neutral-800 rounded w-3/4" />
+          <div className="h-3 bg-muted rounded w-full" />
+          <div className="h-3 bg-muted rounded w-3/4" />
         </div>
       </div>
     </motion.div>

@@ -6,6 +6,13 @@ import { convertFilesToDataURLs, shouldInlineAsText, readFileAsText, formatInlin
 import { shouldHideArtifact } from '../lib/artifact-filter'
 import { trackEvent } from '../lib/analytics/tracker'
 import { CHAT_EVENTS, AI_CHAT_EVENTS } from '../lib/analytics/events'
+import {
+  clearConversationContext,
+  getConversationContextKey,
+  getConversationIdForContext,
+  updateConversationIdFromEvent,
+  type ConversationContextMap,
+} from './conversation-context'
 
 interface UseChatOptions {
   meetingId: string | null
@@ -26,18 +33,101 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
   const [error, setError] = useState<string | null>(null)
   const currentAssistantIdRef = useRef<string | null>(null)
   const conversationIdRef = useRef<string | null>(null)
+  const conversationIdByContextRef = useRef<ConversationContextMap>({ home: null })
+  const currentContextKeyRef = useRef<string>(getConversationContextKey(meetingId))
+  const activeConversationContextRef = useRef<string | null>(null)
   const hasTrackedStreamingRef = useRef<Set<string>>(new Set())
 
-  console.log('[useChat] Hook initialized with meetingId:', meetingId, 'conversationId:', conversationIdRef.current)
-
-  // Reset conversation when meetingId changes (switching between meeting Q&A and general chat)
+  // Sync conversation context when meetingId changes
   useEffect(() => {
-    conversationIdRef.current = null
-    console.log('[useChat] Meeting context changed, conversation reset')
+    const contextKey = getConversationContextKey(meetingId)
+    currentContextKeyRef.current = contextKey
+    conversationIdRef.current = getConversationIdForContext(
+      conversationIdByContextRef.current,
+      contextKey
+    )
+    // Only log on actual meetingId changes, not every render
+    if (process.env.NODE_ENV === 'development') {
+      console.log('[useChat] Meeting context changed, conversation context:', {
+        meetingId,
+        contextKey,
+        conversationId: conversationIdRef.current,
+      })
+    }
   }, [meetingId])
 
   // Helper to handle stream events (shared between QA and Chat)
   const handleStreamEvent = useCallback((event: ChatStreamEvent) => {
+    if (event.type === 'done') {
+      const contextKey =
+        activeConversationContextRef.current ?? currentContextKeyRef.current
+      const updated = updateConversationIdFromEvent(
+        conversationIdByContextRef.current,
+        contextKey,
+        event.content
+      )
+
+      if (updated !== conversationIdByContextRef.current) {
+        conversationIdByContextRef.current = updated
+        if (contextKey === currentContextKeyRef.current) {
+          conversationIdRef.current = getConversationIdForContext(updated, contextKey)
+        }
+        if (process.env.NODE_ENV === 'development') {
+          console.log('[useChat] Stream completed, conversationId:', event.content)
+        }
+      } else if (process.env.NODE_ENV === 'development') {
+        console.log('[useChat] Stream completed')
+      }
+
+      const assistantId = currentAssistantIdRef.current
+      if (assistantId) {
+        setMessages((prev) => {
+          const assistantMsg = prev.find((m) => m.id === assistantId)
+          trackEvent(AI_CHAT_EVENTS.RESPONSE_COMPLETED, {
+            meetingId: meetingId ?? undefined,
+            contextType: meetingId ? "meeting" : "home",
+            responseLength: assistantMsg?.content?.length ?? 0,
+          })
+          hasTrackedStreamingRef.current.delete(assistantId)
+          return prev.map((msg) =>
+            msg.id === assistantId ? { ...msg, isStreaming: false } : msg
+          )
+        })
+      }
+
+      setIsLoading(false)
+      currentAssistantIdRef.current = null
+      activeConversationContextRef.current = null
+      return
+    }
+
+    if (event.type === 'error') {
+      console.error('[useChat] Stream error:', event.error)
+      trackEvent(AI_CHAT_EVENTS.RESPONSE_FAILED, {
+        meetingId: meetingId ?? undefined,
+        contextType: meetingId ? "meeting" : "home",
+        errorType: "stream_error",
+        errorMessage: event.error ?? "Unknown error",
+      })
+
+      const assistantId = currentAssistantIdRef.current
+      if (assistantId) {
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg.id === assistantId
+              ? { ...msg, isStreaming: false, error: event.error }
+              : msg
+          )
+        )
+      }
+
+      setError(event.error ?? 'An error occurred')
+      setIsLoading(false)
+      currentAssistantIdRef.current = null
+      activeConversationContextRef.current = null
+      return
+    }
+
     const assistantId = currentAssistantIdRef.current
     if (!assistantId) {
       console.warn('[useChat] No assistantId set, ignoring stream event')
@@ -149,72 +239,20 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
         }
         break
 
-      case 'done':
-        // Store conversationId from done event for follow-up messages
-        if (event.content && event.content.startsWith('conv_')) {
-          conversationIdRef.current = event.content
-          console.log('[useChat] Stream completed, conversationId:', event.content)
-        } else {
-          console.log('[useChat] Stream completed')
-        }
-        // Track response completed
-        setMessages((prev) => {
-          const assistantMsg = prev.find((m) => m.id === assistantId);
-          trackEvent(AI_CHAT_EVENTS.RESPONSE_COMPLETED, {
-            meetingId: meetingId ?? undefined,
-            contextType: meetingId ? "meeting" : "home",
-            responseLength: assistantMsg?.content?.length ?? 0,
-          });
-          hasTrackedStreamingRef.current.delete(assistantId);
-          return prev.map((msg) =>
-            msg.id === assistantId ? { ...msg, isStreaming: false } : msg
-          );
-        });
-        setIsLoading(false)
-        currentAssistantIdRef.current = null
-        break
-
-      case 'error':
-        console.error('[useChat] Stream error:', event.error)
-        trackEvent(AI_CHAT_EVENTS.RESPONSE_FAILED, {
-          meetingId: meetingId ?? undefined,
-          contextType: meetingId ? "meeting" : "home",
-          errorType: "stream_error",
-          errorMessage: event.error ?? "Unknown error",
-        });
-        setMessages((prev) =>
-          prev.map((msg) =>
-            msg.id === assistantId
-              ? { ...msg, isStreaming: false, error: event.error }
-              : msg
-          )
-        )
-        setError(event.error ?? 'An error occurred')
-        setIsLoading(false)
-        currentAssistantIdRef.current = null
-        break
     }
   }, [])
 
   // Subscribe to Q&A stream events (for meeting-specific Q&A)
   useEffect(() => {
-    console.log('[useChat] Setting up QA stream subscription')
     // QAStreamEvent is compatible with ChatStreamEvent for chunk/done/error
     const unsubscribe = window.collabute.qa.onStream(handleStreamEvent as (event: { type: string; content?: string; error?: string }) => void)
-    return () => {
-      console.log('[useChat] Cleaning up QA stream subscription')
-      unsubscribe()
-    }
+    return () => unsubscribe()
   }, [handleStreamEvent])
 
   // Subscribe to general chat stream events (includes tool_call/tool_result)
   useEffect(() => {
-    console.log('[useChat] Setting up Chat stream subscription')
     const unsubscribe = window.collabute.chat.onStream(handleStreamEvent)
-    return () => {
-      console.log('[useChat] Cleaning up Chat stream subscription')
-      unsubscribe()
-    }
+    return () => unsubscribe()
   }, [handleStreamEvent])
 
   const sendMessage = useCallback(
@@ -303,6 +341,14 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
       currentAssistantIdRef.current = assistantMessage.id
       setMessages((prev) => [...prev, userMessage, assistantMessage])
       setIsLoading(true)
+
+      const contextKey = getConversationContextKey(meetingId)
+      const conversationId = getConversationIdForContext(
+        conversationIdByContextRef.current,
+        contextKey
+      )
+      conversationIdRef.current = conversationId
+      activeConversationContextRef.current = contextKey
 
       // Track message sent
       trackEvent(CHAT_EVENTS.MESSAGE_SENT, {
@@ -396,12 +442,17 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
   )
 
   const clearMessages = useCallback(() => {
+    const contextKey = getConversationContextKey(meetingId)
+    conversationIdByContextRef.current = clearConversationContext(
+      conversationIdByContextRef.current,
+      contextKey
+    )
     setMessages([])
     setError(null)
     currentAssistantIdRef.current = null
     conversationIdRef.current = null
     console.log('[useChat] Messages and conversation cleared')
-  }, [])
+  }, [meetingId])
 
   const clearError = useCallback(() => {
     setError(null)

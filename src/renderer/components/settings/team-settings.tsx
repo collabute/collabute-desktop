@@ -28,7 +28,7 @@ function MemberAvatar({ name, image }: { name: string | null; image: string | nu
     .slice(0, 2);
 
   return (
-    <div className="w-8 h-8 rounded-full bg-neutral-700 flex items-center justify-center text-xs font-medium text-white">
+    <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-xs font-medium text-foreground">
       {initials}
     </div>
   );
@@ -84,8 +84,8 @@ export function TeamSettings() {
     <div className="space-y-8">
       {/* Invite section */}
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-white">Invite teammates</h2>
-        <p className="text-xs text-neutral-400">
+        <h2 className="text-sm font-semibold text-foreground">Invite teammates</h2>
+        <p className="text-xs text-muted-foreground">
           Send an email invitation to add new members to your organization.
         </p>
         <form onSubmit={handleInvite} className="flex gap-2">
@@ -123,34 +123,34 @@ export function TeamSettings() {
       {/* Members list */}
       <section className="space-y-3">
         <div className="flex items-center gap-2">
-          <Users className="w-4 h-4 text-neutral-400" />
-          <h2 className="text-sm font-semibold text-white">
+          <Users className="w-4 h-4 text-muted-foreground" />
+          <h2 className="text-sm font-semibold text-foreground">
             Members ({members.length})
           </h2>
         </div>
 
         {membersLoading ? (
-          <p className="text-xs text-neutral-500">Loading members...</p>
+          <p className="text-xs text-muted-foreground">Loading members...</p>
         ) : members.length === 0 ? (
-          <p className="text-xs text-neutral-500">No members found.</p>
+          <p className="text-xs text-muted-foreground">No members found.</p>
         ) : (
           <div className="space-y-1">
             {members.map((m) => (
               <div
                 key={m.id}
-                className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-neutral-800/50"
+                className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/60"
               >
                 <MemberAvatar name={m.name} image={m.image} />
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-white truncate">
+                  <p className="text-sm font-medium text-foreground truncate">
                     {m.name ?? m.email}
                   </p>
-                  <p className="text-xs text-neutral-400 truncate">
+                  <p className="text-xs text-muted-foreground truncate">
                     {m.email}
                     {m.jobTitle && ` · ${m.jobTitle}`}
                   </p>
                 </div>
-                <span className="text-xs text-neutral-500 capitalize">
+                <span className="text-xs text-muted-foreground capitalize">
                   {m.role}
                 </span>
               </div>
@@ -163,29 +163,29 @@ export function TeamSettings() {
       {(invitations.length > 0 || invitationsLoading) && (
         <section className="space-y-3">
           <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-neutral-400" />
-            <h2 className="text-sm font-semibold text-white">
+            <Clock className="w-4 h-4 text-muted-foreground" />
+            <h2 className="text-sm font-semibold text-foreground">
               Pending invitations ({invitations.length})
             </h2>
           </div>
 
           {invitationsLoading ? (
-            <p className="text-xs text-neutral-500">Loading invitations...</p>
+            <p className="text-xs text-muted-foreground">Loading invitations...</p>
           ) : (
             <div className="space-y-1">
               {invitations.map((inv) => (
                 <div
                   key={inv.id}
-                  className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-neutral-800/50"
+                  className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/60"
                 >
-                  <div className="w-8 h-8 rounded-full bg-neutral-700/50 border border-dashed border-neutral-600 flex items-center justify-center">
-                    <Send className="w-3.5 h-3.5 text-neutral-500" />
+                  <div className="w-8 h-8 rounded-full bg-muted/60 border border-dashed border-border flex items-center justify-center">
+                    <Send className="w-3.5 h-3.5 text-muted-foreground" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm text-neutral-300 truncate">
+                    <p className="text-sm text-foreground truncate">
                       {inv.email}
                     </p>
-                    <p className="text-xs text-neutral-500">
+                    <p className="text-xs text-muted-foreground">
                       Invited {formatDate(inv.createdAt)}
                       {inv.inviterName && ` by ${inv.inviterName}`}
                     </p>
@@ -195,7 +195,7 @@ export function TeamSettings() {
                     size="sm"
                     onClick={() => revokeInvitation.mutate(inv.id)}
                     disabled={revokeInvitation.isPending}
-                    className="text-neutral-500 hover:text-red-400"
+                    className="text-muted-foreground hover:text-red-400"
                   >
                     <X className="w-3.5 h-3.5" />
                   </Button>
