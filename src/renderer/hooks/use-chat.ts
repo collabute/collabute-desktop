@@ -33,6 +33,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const currentAssistantIdRef = useRef<string | null>(null)
+  const currentSessionIdRef = useRef<string | null>(null)
   const conversationIdRef = useRef<string | null>(null)
   const conversationIdByContextRef = useRef<ConversationContextMap>({ home: null })
   const currentContextKeyRef = useRef<string>(getConversationContextKey(meetingId))
@@ -59,6 +60,13 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
 
   // Helper to handle stream events (shared between QA and Chat)
   const handleStreamEvent = useCallback((event: ChatStreamEvent) => {
+    // Filter by sessionId - only process events for our session
+    const currentSessionId = currentSessionIdRef.current
+    if (event.sessionId && currentSessionId && event.sessionId !== currentSessionId) {
+      // Event is for a different session, ignore silently
+      return
+    }
+
     if (event.type === 'done') {
       const contextKey =
         activeConversationContextRef.current ?? currentContextKeyRef.current
@@ -98,6 +106,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
 
       setIsLoading(false)
       currentAssistantIdRef.current = null
+      currentSessionIdRef.current = null
       activeConversationContextRef.current = null
       return
     }
@@ -125,13 +134,14 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
       setError(event.error ?? 'An error occurred')
       setIsLoading(false)
       currentAssistantIdRef.current = null
+      currentSessionIdRef.current = null
       activeConversationContextRef.current = null
       return
     }
 
     const assistantId = currentAssistantIdRef.current
     if (!assistantId) {
-      console.warn('[useChat] No assistantId set, ignoring stream event')
+      // No active request from this hook, ignore
       return
     }
 
@@ -178,6 +188,11 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
             }
 
             const result = toolResult.result;
+            const defaultExpanded =
+              typeof result === 'object' &&
+              result !== null &&
+              'openByDefault' in result &&
+              (result as { openByDefault?: boolean }).openByDefault === true;
             const shouldHide = shouldHideArtifact(existingArtifact.toolName, result);
 
             if (shouldHide) {
@@ -208,6 +223,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
                             ...a,
                             status: 'complete' as const,
                             data: toolResult.result,
+                            defaultExpanded,
                             type:
                               (toolResult.result?.type as Artifact['type']) || a.type,
                           }
@@ -349,9 +365,11 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
       }
 
       currentAssistantIdRef.current = assistantMessage.id
+      currentSessionIdRef.current = crypto.randomUUID()
       setMessages((prev) => [...prev, userMessage, assistantMessage])
       setIsLoading(true)
 
+      const sessionId = currentSessionIdRef.current
       const contextKey = getConversationContextKey(meetingId)
       const conversationId = getConversationIdForContext(
         conversationIdByContextRef.current,
@@ -387,7 +405,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
           result = await window.collabute.qa.askQuestion(meetingId, {
             question: trimmedQuestion,
             context: attachmentContext || undefined,
-          })
+          }, sessionId)
         } else {
           // Use general chat API with conversation history
           // Only binary file parts (images, PDFs) go as attachments
@@ -407,7 +425,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
               message: messageForApi,
               parts: requestParts,
               conversationId: conversationIdRef.current ?? undefined,
-            }, fileParts)
+            }, fileParts, sessionId)
           } else {
             console.log('[useChat] Sending message to Chat API', {
               message: messageForApi.substring(0, 50),
@@ -418,7 +436,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
               message: messageForApi,
               parts: requestParts,
               conversationId: conversationIdRef.current ?? undefined,
-            })
+            }, sessionId)
           }
         }
 
@@ -436,6 +454,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
           setError(result.error ?? 'Failed to get response')
           setIsLoading(false)
           currentAssistantIdRef.current = null
+          currentSessionIdRef.current = null
         } else {
           console.log('[useChat] API call successful, waiting for stream events')
         }
@@ -453,6 +472,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
         setError(errorMessage)
         setIsLoading(false)
         currentAssistantIdRef.current = null
+        currentSessionIdRef.current = null
       }
     },
     [meetingId, isLoading]
@@ -467,6 +487,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
     setMessages([])
     setError(null)
     currentAssistantIdRef.current = null
+    currentSessionIdRef.current = null
     conversationIdRef.current = null
     console.log('[useChat] Messages and conversation cleared')
   }, [meetingId])

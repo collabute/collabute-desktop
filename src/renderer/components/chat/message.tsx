@@ -78,7 +78,7 @@ export function MessageContent({
       className={cn(
         "flex w-fit max-w-full min-w-0 flex-col gap-2 overflow-hidden text-sm",
         from === "user"
-          ? "rounded-2xl bg-accent px-4 py-3 text-white"
+          ? "rounded-[var(--radius)] bg-accent px-4 py-3 text-white"
           : "text-foreground",
         className
       )}

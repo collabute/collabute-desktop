@@ -292,6 +292,7 @@ export interface QARequest {
   question: string;
   contextMinutes?: number;
   context?: string; // Additional context like meeting brief/summary
+  parts?: ChatMessagePart[];
 }
 
 export interface QAStatusResponse {
@@ -304,6 +305,7 @@ export type QAStreamEventType = "chunk" | "done" | "error";
 
 export interface QAStreamEvent {
   type: QAStreamEventType;
+  sessionId?: string;
   content?: string;
   error?: string;
 }
@@ -321,6 +323,7 @@ export interface ToolResultInfo {
   id: string;
   result: {
     type: string;
+    openByDefault?: boolean;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     [key: string]: any;
   };
@@ -328,6 +331,7 @@ export interface ToolResultInfo {
 
 export interface ChatStreamEvent {
   type: ChatStreamEventType;
+  sessionId?: string;
   content?: string;
   error?: string;
   toolCall?: ToolCallInfo;
@@ -395,6 +399,7 @@ export const IPC_CHANNELS = {
 
   // Q&A
   QA_ASK: "qa:ask",
+  QA_ASK_WITH_FILES: "qa:ask-with-files",
   QA_STREAM: "qa:stream",
   QA_STATUS: "qa:status",
 

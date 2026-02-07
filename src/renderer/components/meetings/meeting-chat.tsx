@@ -31,10 +31,17 @@ export function MeetingChat({
   const [isLoading, setIsLoading] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const currentAssistantIdRef = useRef<string | null>(null);
+  const currentSessionIdRef = useRef<string | null>(null);
 
   // Subscribe to Q&A stream events
   useEffect(() => {
     const unsubscribe = window.collabute.qa.onStream((event) => {
+      // Filter by sessionId - only process events for our session
+      const currentSessionId = currentSessionIdRef.current;
+      if (event.sessionId && currentSessionId && event.sessionId !== currentSessionId) {
+        return;
+      }
+
       const assistantId = currentAssistantIdRef.current;
       if (!assistantId) return;
 
@@ -59,6 +66,7 @@ export function MeetingChat({
           );
           setIsLoading(false);
           currentAssistantIdRef.current = null;
+          currentSessionIdRef.current = null;
           break;
 
         case "error":
@@ -71,6 +79,7 @@ export function MeetingChat({
           );
           setIsLoading(false);
           currentAssistantIdRef.current = null;
+          currentSessionIdRef.current = null;
           break;
       }
     });
@@ -103,14 +112,17 @@ export function MeetingChat({
       };
 
       currentAssistantIdRef.current = assistantMessage.id;
+      currentSessionIdRef.current = crypto.randomUUID();
       setMessages((prev) => [...prev, userMessage, assistantMessage]);
       setIsLoading(true);
+
+      const sessionId = currentSessionIdRef.current;
 
       try {
         const result = await window.collabute.qa.askQuestion(meetingId, {
           question: trimmed,
           context: context,
-        });
+        }, sessionId);
 
         if (!result.success) {
           setMessages((prev) =>
@@ -122,6 +134,7 @@ export function MeetingChat({
           );
           setIsLoading(false);
           currentAssistantIdRef.current = null;
+          currentSessionIdRef.current = null;
         }
       } catch (err) {
         const errorMessage =
@@ -135,6 +148,7 @@ export function MeetingChat({
         );
         setIsLoading(false);
         currentAssistantIdRef.current = null;
+        currentSessionIdRef.current = null;
       }
     },
     [isLoading, meetingId, context]

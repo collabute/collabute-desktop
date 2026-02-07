@@ -214,8 +214,23 @@ const collabuteAPI = {
     askQuestion: (
       meetingId: string,
       request: QARequest,
+      sessionId?: string,
     ): Promise<{ success: boolean; error?: string }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.QA_ASK, meetingId, request),
+      ipcRenderer.invoke(IPC_CHANNELS.QA_ASK, meetingId, request, sessionId),
+
+    askQuestionWithFiles: async (
+      meetingId: string,
+      request: QARequest,
+      fileParts: Array<{ type: 'file'; mediaType: string; url: string; filename?: string }>,
+      sessionId?: string,
+    ): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.QA_ASK_WITH_FILES,
+        meetingId,
+        request,
+        fileParts,
+        sessionId,
+      ),
 
     onStream: (callback: (event: QAStreamEvent) => void): UnsubscribeFn => {
       const handler = (_: Electron.IpcRendererEvent, event: QAStreamEvent) =>
@@ -228,12 +243,14 @@ const collabuteAPI = {
   chat: {
     sendMessage: (
       request: ChatRequest,
+      sessionId?: string,
     ): Promise<{ success: boolean; error?: string }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.CHAT_SEND, request),
+      ipcRenderer.invoke(IPC_CHANNELS.CHAT_SEND, request, sessionId),
 
     sendMessageWithFiles: async (
       request: ChatRequest,
       fileParts: Array<{ type: 'file'; mediaType: string; url: string; filename?: string }>,
+      sessionId?: string,
     ): Promise<{ success: boolean; error?: string }> => {
       // FileParts are already data URLs from the useChat hook
       // Pass them directly to the IPC handler
@@ -241,6 +258,7 @@ const collabuteAPI = {
         IPC_CHANNELS.CHAT_SEND_WITH_FILES,
         request,
         fileParts,
+        sessionId,
       );
     },
 

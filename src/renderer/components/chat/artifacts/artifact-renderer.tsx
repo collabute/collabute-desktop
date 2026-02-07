@@ -1,4 +1,3 @@
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import type {
   Artifact,
   CalendarEventArtifactData,
@@ -18,6 +17,8 @@ import { MeetingsCard } from "./meetings-card";
 import { MeetingSummaryCard } from "./meeting-summary-card";
 import { TaskSuggestionsCard } from "./task-suggestions-card";
 import { ConnectPromptCard } from "./connect-prompt-card";
+import { CollapsibleToolCall } from "./collapsible-tool-call";
+import { getToolIcon, getToolLabel } from "./types";
 
 interface ArtifactRendererProps {
   artifact: Artifact;
@@ -39,29 +40,30 @@ export function ArtifactRenderer({
   teamMembers,
   onConnectIntegration,
 }: ArtifactRendererProps) {
-  const shouldReduceMotion = useReducedMotion()
+  const toolLabel = getToolLabel(artifact.toolName)
+  const toolIcon = getToolIcon(artifact.toolName)
 
   // Loading state
   if (artifact.status === "loading") {
     return (
-      <AnimatePresence mode="wait">
-        <LoadingArtifact toolName={artifact.toolName} status="loading" />
-      </AnimatePresence>
-    );
+      <LoadingArtifact toolName={artifact.toolName} status="loading" />
+    )
   }
 
   // Error state
   if (artifact.status === "error") {
     return (
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: shouldReduceMotion ? 0 : 0.2 }}
-        className="text-xs text-red-400 bg-red-900/20 rounded-lg px-3 py-2"
+      <CollapsibleToolCall
+        label={`${toolLabel} (failed)`}
+        icon={toolIcon.icon}
+        iconClassName={toolIcon.className}
+        defaultExpanded={artifact.defaultExpanded}
       >
-        Failed to load: {artifact.error || "Unknown error"}
-      </motion.div>
-    );
+        <div className="rounded-lg border border-border bg-red-900/20 px-3 py-2 text-xs text-red-400">
+          Failed to load: {artifact.error || "Unknown error"}
+        </div>
+      </CollapsibleToolCall>
+    )
   }
 
   // Complete state - render based on type with smooth reveal animation
@@ -75,7 +77,7 @@ export function ArtifactRenderer({
         const events = Array.isArray(resultData)
           ? resultData
           : resultData?.events || [];
-        return <CalendarEventsCard events={events} />;
+        return <CalendarEventsCard events={events} />
       }
 
       case "meetings": {
@@ -86,7 +88,7 @@ export function ArtifactRenderer({
         const meetings = Array.isArray(resultData)
           ? resultData
           : resultData?.meetings || [];
-        return <MeetingsCard meetings={meetings} onViewMeeting={onViewMeeting} />;
+        return <MeetingsCard meetings={meetings} onViewMeeting={onViewMeeting} />
       }
 
       case "meeting_summary": {
@@ -104,12 +106,12 @@ export function ArtifactRenderer({
             <div className="text-xs text-muted-foreground bg-muted/60 rounded-lg px-3 py-2">
               No meeting found.
             </div>
-          );
+          )
         }
 
         return (
           <MeetingSummaryCard meeting={meeting} onViewMeeting={onViewMeeting} />
-        );
+        )
       }
 
       case "task_suggestions": {
@@ -135,7 +137,7 @@ export function ArtifactRenderer({
             onApprove={onSuggestionApprove}
             onReject={onSuggestionReject}
           />
-        );
+        )
       }
 
       case "connect_prompt": {
@@ -155,7 +157,7 @@ export function ArtifactRenderer({
           !("notConnected" in resultData) ||
           !resultData.notConnected
         ) {
-          return null;
+          return null
         }
 
         // Handle both old and new formats
@@ -172,25 +174,26 @@ export function ArtifactRenderer({
                 : undefined
             }
           />
-        );
+        )
       }
 
       default:
-        return null;
+        return null
     }
-  };
+  }
+
+  const completeContent = renderCompleteArtifact()
+
+  if (!completeContent) return null
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{
-        duration: shouldReduceMotion ? 0 : 0.2,
-        ease: "easeOut",
-      }}
-      style={{ minHeight: "60px" }} // Reserve space to prevent layout shift
+    <CollapsibleToolCall
+      label={toolLabel}
+      icon={toolIcon.icon}
+      iconClassName={toolIcon.className}
+      defaultExpanded={artifact.defaultExpanded}
     >
-      {renderCompleteArtifact()}
-    </motion.div>
-  );
+      {completeContent}
+    </CollapsibleToolCall>
+  )
 }

@@ -1,9 +1,9 @@
 import { useEffect, useState, useCallback, useRef, memo } from "react";
-import { Loader2, FileText, RefreshCw, Clock, Users, Calendar } from "lucide-react";
+import { Loader2, FileText, RefreshCw, Clock, Users, Calendar, LayoutDashboard } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "../../lib/utils";
-import { UniversalInput } from "../ui/universal-input";
+import { EnhancedChatInput } from "../chat/enhanced-input/enhanced-chat-input";
 import { FolderPicker } from "../folders";
 import { MessageResponse, Message, MessageContent } from "../chat/message";
 import { StreamingIndicator } from "../chat/streaming-indicator";
@@ -22,6 +22,15 @@ import {
 import type { QAStreamEvent, MeetingTranscriptResponse } from "../../../shared/types";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { SUMMARY_EVENTS, AI_PROCESSING_EVENTS } from "../../lib/analytics/events";
+import {
+  convertFilesToDataURLs,
+  readFileAsText,
+  shouldInlineAsText,
+} from "../../lib/file-utils";
+import {
+  buildAttachmentContext,
+  buildAttachmentMessage,
+} from "../../lib/chat-attachments";
 
 interface MeetingDetailProps {
   meetingId: string;
@@ -59,7 +68,7 @@ export const MeetingDetail = memo(function MeetingDetail({
 
   // Local UI state
   const [showFolderPicker, setShowFolderPicker] = useState(false);
-  const [showTranscript, setShowTranscript] = useState(false);
+  const [activeTab, setActiveTab] = useState<"overview" | "transcript">("overview");
   const [showShareCard, setShowShareCard] = useState(true);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [isChatLoading, setIsChatLoading] = useState(false);
@@ -67,6 +76,7 @@ export const MeetingDetail = memo(function MeetingDetail({
   const [localBrief, setLocalBrief] = useState<string | null>(null);
   const folderButtonRef = useRef<HTMLButtonElement>(null);
   const currentAssistantIdRef = useRef<string | null>(null);
+  const currentSessionIdRef = useRef<string | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
 
   // Folder hooks
@@ -74,9 +84,10 @@ export const MeetingDetail = memo(function MeetingDetail({
   const { data: meetingFolderIds = [] } = useItemFolderIds("meeting", meetingId);
   const toggleFolder = useToggleItemFolder();
 
-  // Reset local brief when meeting changes
+  // Reset local state when meeting changes
   useEffect(() => {
     setLocalBrief(null);
+    setActiveTab("overview");
   }, [meetingId]);
 
   // Track summary viewed when meeting loads
@@ -93,6 +104,12 @@ export const MeetingDetail = memo(function MeetingDetail({
   // Subscribe to Q&A stream
   useEffect(() => {
     const unsubscribe = window.collabute.qa.onStream((event: QAStreamEvent) => {
+      // Filter by sessionId - only process events for our session
+      const currentSessionId = currentSessionIdRef.current;
+      if (event.sessionId && currentSessionId && event.sessionId !== currentSessionId) {
+        return;
+      }
+
       const assistantId = currentAssistantIdRef.current;
       if (!assistantId) return;
 
@@ -116,6 +133,7 @@ export const MeetingDetail = memo(function MeetingDetail({
           );
           setIsChatLoading(false);
           currentAssistantIdRef.current = null;
+          currentSessionIdRef.current = null;
           break;
         case "error":
           setChatMessages((prev) =>
@@ -127,6 +145,7 @@ export const MeetingDetail = memo(function MeetingDetail({
           );
           setIsChatLoading(false);
           currentAssistantIdRef.current = null;
+          currentSessionIdRef.current = null;
           break;
       }
     });
@@ -134,13 +153,60 @@ export const MeetingDetail = memo(function MeetingDetail({
   }, []);
 
   const handleSend = useCallback(
-    async (message: string) => {
+    async (message: string, attachments?: File[]) => {
       if (isChatLoading || !meeting) return;
+
+      const trimmedMessage = message.trim();
+      if (!trimmedMessage && (!attachments || attachments.length === 0)) {
+        return;
+      }
+
+      const textFiles: File[] = [];
+      const binaryFiles: File[] = [];
+
+      if (attachments && attachments.length > 0) {
+        for (const file of attachments) {
+          if (shouldInlineAsText(file)) {
+            textFiles.push(file);
+          } else {
+            binaryFiles.push(file);
+          }
+        }
+      }
+
+      const textFileContents: Array<{ name: string; content: string }> = [];
+      if (textFiles.length > 0) {
+        const readResults = await Promise.allSettled(
+          textFiles.map(async (file) => {
+            const content = await readFileAsText(file);
+            return { name: file.name, content };
+          }),
+        );
+
+        for (const result of readResults) {
+          if (result.status === "fulfilled") {
+            textFileContents.push(result.value);
+          } else {
+            console.error("[MeetingDetail] Failed to read text file:", result.reason);
+          }
+        }
+      }
+
+      const attachmentContext = buildAttachmentContext(textFileContents);
+      const messageForApi = buildAttachmentMessage(
+        trimmedMessage,
+        attachmentContext,
+        2000,
+      );
+
+      if (!messageForApi.trim()) {
+        return;
+      }
 
       const userMessage: ChatMessage = {
         id: `user-${Date.now()}`,
         role: "user",
-        content: message,
+        content: trimmedMessage,
       };
 
       const assistantMessage: ChatMessage = {
@@ -151,8 +217,11 @@ export const MeetingDetail = memo(function MeetingDetail({
       };
 
       currentAssistantIdRef.current = assistantMessage.id;
+      currentSessionIdRef.current = crypto.randomUUID();
       setChatMessages((prev) => [...prev, userMessage, assistantMessage]);
       setIsChatLoading(true);
+
+      const sessionId = currentSessionIdRef.current;
 
       // Scroll to bottom
       setTimeout(() => {
@@ -163,10 +232,22 @@ export const MeetingDetail = memo(function MeetingDetail({
       }, 100);
 
       try {
-        const result = await window.collabute.qa.askQuestion(meetingId, {
-          question: message,
+        const fileParts = binaryFiles.length > 0
+          ? await convertFilesToDataURLs(binaryFiles)
+          : [];
+        const request = {
+          question: messageForApi,
           context: meeting.brief || undefined,
-        });
+        };
+
+        const result = fileParts.length > 0
+          ? await window.collabute.qa.askQuestionWithFiles(
+              meetingId,
+              request,
+              fileParts,
+              sessionId,
+            )
+          : await window.collabute.qa.askQuestion(meetingId, request, sessionId);
 
         if (!result.success) {
           setChatMessages((prev) =>
@@ -178,6 +259,7 @@ export const MeetingDetail = memo(function MeetingDetail({
           );
           setIsChatLoading(false);
           currentAssistantIdRef.current = null;
+          currentSessionIdRef.current = null;
         }
       } catch (err) {
         const errorMessage = err instanceof Error ? err.message : "Unknown error";
@@ -190,6 +272,7 @@ export const MeetingDetail = memo(function MeetingDetail({
         );
         setIsChatLoading(false);
         currentAssistantIdRef.current = null;
+        currentSessionIdRef.current = null;
       }
     },
     [isChatLoading, meeting, meetingId]
@@ -375,13 +458,27 @@ export const MeetingDetail = memo(function MeetingDetail({
                     "inline-flex items-center justify-center",
                     "w-7 h-7 rounded-full",
                     "bg-muted/60 hover:bg-muted",
-                    "text-muted-foreground hover:text-foreground",
                     "transition-all duration-150",
-                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50",
-                    meetingFolderIds.length > 0 && "text-amber-400"
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
+                    meetingFolderIds.length > 0
+                      ? "text-foreground"
+                      : "text-accent hover:text-accent/90"
                   )}
+                  style={
+                    meetingFolderIds.length > 0
+                      ? {
+                          color:
+                            folders.find((f) => meetingFolderIds.includes(f.id))
+                              ?.color ?? undefined,
+                        }
+                      : undefined
+                  }
                 >
-                  <FolderIcon className="w-3.5 h-3.5" />
+                  {meetingFolderIds.length > 0 ? (
+                    <FolderIcon className="w-3.5 h-3.5" />
+                  ) : (
+                    <FolderIconOutline className="w-3.5 h-3.5" />
+                  )}
                 </button>
               </div>
             </div>
@@ -431,128 +528,126 @@ export const MeetingDetail = memo(function MeetingDetail({
             anchorRef={folderButtonRef}
           />
 
-          {/* Main content - Brief or processing state */}
-          <main className="space-y-5">
-            {meeting.status === "PROCESSING" ? (
-              <ProcessingState message="Generating brief…" />
-            ) : isRegenerating ? (
-              <ProcessingState message="Regenerating summary…" />
-            ) : displayBrief === "Summary generation failed." ? (
-              <FailedState onRetry={handleRegenerateSummary} />
-            ) : displayBrief ? (
-              <>
-                {/* Brief content - elegant markdown rendering */}
-                <article className="prose prose-invert prose-neutral max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed">
-                  <ReactMarkdown
-                    remarkPlugins={[remarkGfm]}
-                    components={markdownComponents}
-                  >
-                    {displayBrief}
-                  </ReactMarkdown>
-                </article>
-
-                {/* Connections */}
-                {connections.length > 0 && (
-                  <div className="pt-2">
-                    <ConnectionPill
-                      connections={connections}
-                      onNavigate={(_id, _type) => {
-                        // Navigation will be wired later
-                      }}
-                    />
-                  </div>
-                )}
-
-                {/* Share Card - Full-width card for sharing to Slack/Email */}
-                <AnimatePresence>
-                  {showShareCard && (slackMatches.length > 0 || participantEmails.length > 0) && (
-                    <motion.div
-                      initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-                      transition={{ duration: 0.2 }}
-                      className="pt-5"
-                    >
-                      <MeetingShareCard
-                        meetingId={meetingId}
-                        meetingTitle={meeting.title ?? "Untitled Meeting"}
-                        summary={displayBrief}
-                        recipients={slackMatches.length > 0 ? slackMatches : participantEmails.map(email => ({
-                          participantEmail: email,
-                          participantName: meeting.participants.find(p => p.email === email)?.displayName ?? email.split("@")[0],
-                          slackUserId: null,
-                          slackUserName: null,
-                          slackAvatarUrl: null,
-                          matchConfidence: "none" as const,
-                        }))}
-                        onShare={handleShare}
-                        onGenerateEmail={handleGenerateEmail}
-                        onDismiss={handleShareDismiss}
-                      />
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </>
-            ) : hasTranscript ? (
-              <EmptyState message="Brief will be generated shortly…" />
-            ) : (
-              <EmptyState message="No brief available for this meeting." />
-            )}
-
-            {/* Transcript section */}
+          {/* Tab bar */}
+          <div className="flex border-b border-border/60 mb-5 -mx-6 px-6" role="tablist">
+            <button
+              type="button"
+              onClick={() => setActiveTab("overview")}
+              className={cn(
+                "flex items-center gap-2 px-4 py-3 text-sm font-medium transition-colors border-b-2 -mb-px",
+                activeTab === "overview"
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              )}
+              aria-selected={activeTab === "overview"}
+              role="tab"
+            >
+              <LayoutDashboard className="w-4 h-4" aria-hidden="true" />
+              Overview
+            </button>
             {hasTranscript && (
-              <section className="pt-4 border-t border-border/60">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!showTranscript) {
-                      trackEvent("Transcript_Viewed", {
-                        meetingId,
-                        contextType: "meeting",
-                      });
-                    }
-                    setShowTranscript(!showTranscript);
-                  }}
-                  className={cn(
-                    "inline-flex items-center gap-2 py-1",
-                    "text-sm text-muted-foreground hover:text-foreground",
-                    "transition-colors duration-150",
-                    "focus-visible:outline-none focus-visible:text-foreground"
-                  )}
-                  aria-expanded={showTranscript}
-                >
-                  <FileText className="w-4 h-4" aria-hidden="true" />
-                  {showTranscript ? "Hide Transcript" : "View Transcript"}
-                  <motion.span
-                    animate={{ rotate: showTranscript ? 180 : 0 }}
-                    transition={{ duration: 0.15 }}
-                    aria-hidden="true"
-                  >
-                    <ChevronDownIcon className="w-3.5 h-3.5" />
-                  </motion.span>
-                </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeTab !== "transcript") {
+                    trackEvent("Transcript_Viewed", {
+                      meetingId,
+                      contextType: "meeting",
+                    });
+                  }
+                  setActiveTab("transcript");
+                }}
+                className={cn(
+                  "flex items-center gap-2 px-4 py-3 text-sm font-medium transition-colors border-b-2 -mb-px",
+                  activeTab === "transcript"
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                )}
+                aria-selected={activeTab === "transcript"}
+                role="tab"
+              >
+                <FileText className="w-4 h-4" aria-hidden="true" />
+                Transcript
+              </button>
+            )}
+          </div>
 
-                <AnimatePresence>
-                  {showTranscript && transcript && (
-                    <motion.div
-                      initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: "auto" }}
-                      exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-                      transition={{ duration: 0.2, ease: [0.4, 0, 0.2, 1] }}
-                      className="overflow-hidden"
-                    >
-                      <div className="mt-3 bg-muted/60 rounded-lg p-4 max-h-72 overflow-y-auto">
-                        <TranscriptContent transcript={transcript} />
+          {/* Main content - Tab panels */}
+          <main className="space-y-5" role="tabpanel">
+            {activeTab === "overview" && (
+              <>
+                {meeting.status === "PROCESSING" ? (
+                  <ProcessingState message="Generating brief…" />
+                ) : isRegenerating ? (
+                  <ProcessingState message="Regenerating summary…" />
+                ) : displayBrief === "Summary generation failed." ? (
+                  <FailedState onRetry={handleRegenerateSummary} />
+                ) : displayBrief ? (
+                  <>
+                    <article className="prose prose-invert prose-neutral max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed">
+                      <ReactMarkdown
+                        remarkPlugins={[remarkGfm]}
+                        components={markdownComponents}
+                      >
+                        {displayBrief}
+                      </ReactMarkdown>
+                    </article>
+
+                    {connections.length > 0 && (
+                      <div className="pt-2">
+                        <ConnectionPill
+                          connections={connections}
+                          onNavigate={(_id, _type) => {}}
+                        />
                       </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </section>
+                    )}
+
+                    <AnimatePresence>
+                      {showShareCard && (slackMatches.length > 0 || participantEmails.length > 0) && (
+                        <motion.div
+                          initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                          transition={{ duration: 0.2 }}
+                          className="pt-5"
+                        >
+                          <MeetingShareCard
+                            meetingId={meetingId}
+                            meetingTitle={meeting.title ?? "Untitled Meeting"}
+                            summary={displayBrief}
+                            recipients={slackMatches.length > 0 ? slackMatches : participantEmails.map(email => ({
+                              participantEmail: email,
+                              participantName: meeting.participants.find(p => p.email === email)?.displayName ?? email.split("@")[0],
+                              slackUserId: null,
+                              slackUserName: null,
+                              slackAvatarUrl: null,
+                              matchConfidence: "none" as const,
+                            }))}
+                            onShare={handleShare}
+                            onGenerateEmail={handleGenerateEmail}
+                            onDismiss={handleShareDismiss}
+                          />
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </>
+                ) : hasTranscript ? (
+                  <EmptyState message="Brief will be generated shortly…" />
+                ) : (
+                  <EmptyState message="No brief available for this meeting." />
+                )}
+              </>
             )}
 
-            {/* Chat messages */}
+            {activeTab === "transcript" && transcript && (
+              <div className="overflow-y-auto max-h-[calc(100vh-320px)]">
+                <TranscriptContent transcript={transcript} />
+              </div>
+            )}
+
+            {/* Chat messages - visible for both tabs */}
             {chatMessages.length > 0 && (
-              <section className="pt-4">
+              <section className="pt-4 border-t border-border/60">
                 <ChatMessagesList messages={chatMessages} />
               </section>
             )}
@@ -561,14 +656,19 @@ export const MeetingDetail = memo(function MeetingDetail({
       </div>
 
       {/* Universal input - sticky at bottom */}
-      <footer className="px-6 pb-5 pt-3 border-t border-border/40">
-        <div className="max-w-2xl mx-auto">
-          <UniversalInput
-            context="meeting"
-            isLoading={isChatLoading}
-            onSend={handleSend}
-          />
-        </div>
+      <footer>
+        <EnhancedChatInput
+          className="mx-auto max-w-2xl"
+          isLoading={isChatLoading}
+          onSend={handleSend}
+          contextType="meeting"
+          meetingId={meetingId}
+          showRecording={false}
+          showAttachments={true}
+          showCommands={true}
+          showSuggestions={true}
+          placeholder="Ask about this meeting..."
+        />
       </footer>
     </div>
   );
@@ -686,41 +786,134 @@ function MeetingQualityIndicator({
   );
 }
 
-// Transcript content component
+/** Formats seconds to MM:SS or H:MM:SS for longer meetings */
+function formatTimestamp(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = Math.floor(seconds % 60);
+  if (h > 0) {
+    return `${h}:${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
+  }
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+/** Parses [HH:MM:SS] or [MM:SS] from fullText and returns clean MM:SS */
+function parseTimestamp(raw: string): string {
+  const parts = raw.split(":").map((p) => parseInt(p, 10));
+  if (parts.length === 3) {
+    const [h, m, s] = parts;
+    if (h > 0) return `${h}:${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
+    return `${m}:${s.toString().padStart(2, "0")}`;
+  }
+  if (parts.length === 2) {
+    const [m, s] = parts;
+    return `${m}:${s.toString().padStart(2, "0")}`;
+  }
+  return raw;
+}
+
+const SPEAKER_COLORS = [
+  "text-amber-400",
+  "text-emerald-400",
+  "text-blue-400",
+  "text-violet-400",
+  "text-rose-400",
+  "text-cyan-400",
+] as const;
+
+function getSpeakerColor(speakerLabel: string | null, speakerIndex: number): string {
+  const label = (speakerLabel ?? "").toLowerCase();
+  if (label === "you") return "text-amber-400";
+  return SPEAKER_COLORS[speakerIndex % SPEAKER_COLORS.length];
+}
+
+// Transcript content component - uses segments when available, falls back to fullText parsing
 function TranscriptContent({
   transcript,
 }: {
   transcript: MeetingTranscriptResponse;
 }) {
+  const hasSegments = transcript.segments && transcript.segments.length > 0;
+
+  if (hasSegments) {
+    const uniqueSpeakers = Array.from(
+      new Map(
+        transcript.segments!
+          .map((s) => s.speakerLabel ?? "Speaker")
+          .filter(Boolean)
+          .map((l, i) => [l, i])
+      ).keys()
+    );
+    const speakerToIndex = new Map(uniqueSpeakers.map((s, i) => [s.toLowerCase(), i]));
+
+    return (
+      <div className="space-y-4">
+        {transcript.wordCount != null && transcript.durationSeconds != null && (
+          <div className="flex gap-4 text-xs text-muted-foreground mb-4 pb-3 border-b border-border/40">
+            <span>{transcript.wordCount} words</span>
+            <span>{formatTimestamp(transcript.durationSeconds)}</span>
+          </div>
+        )}
+        <div className="space-y-3">
+          {transcript.segments!.map((seg) => {
+            const label = seg.speakerLabel ?? "Speaker";
+            const idx = speakerToIndex.get(label.toLowerCase()) ?? 0;
+            const colorClass = getSpeakerColor(seg.speakerLabel, idx);
+            return (
+              <div key={seg.id} className="py-1">
+                <div className="flex items-baseline justify-between gap-4 mb-1">
+                  <span className={cn("text-xs font-semibold shrink-0", colorClass)}>
+                    {label}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground font-mono shrink-0 tabular-nums">
+                    {formatTimestamp(seg.startTime)}
+                  </span>
+                </div>
+                <p className="text-sm text-muted-foreground/90 leading-relaxed break-words">
+                  {seg.text}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  // Fallback: parse fullText
   const lines = transcript.fullText.split("\n").filter((line) => line.trim());
+  const seenSpeakers = new Map<string, number>();
+  const getColor = (speaker: string) => {
+    const key = speaker.toLowerCase();
+    if (key === "you") return "text-amber-400";
+    if (!seenSpeakers.has(key)) seenSpeakers.set(key, seenSpeakers.size);
+    return SPEAKER_COLORS[seenSpeakers.get(key)! % SPEAKER_COLORS.length];
+  };
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-3">
       {lines.map((line, index) => {
-        const match = line.match(/^\[([^\]]+)\]\s+(\w+):\s*(.*)$/);
+        const match = line.match(/^\[([^\]]+)\]\s+(\w+(?:\s+\d+)?):\s*(.*)$/);
         if (match) {
-          const [, time, speaker, text] = match;
+          const [, rawTime, speaker, text] = match;
           return (
-            <div key={index} className="flex gap-3">
-              <span className="text-[10px] text-muted-foreground font-mono shrink-0 pt-0.5 tabular-nums">
-                {time}
-              </span>
-              <div className="min-w-0 flex-1">
-                <span
-                  className={cn(
-                    "text-xs font-medium",
-                    speaker === "You" ? "text-amber-400" : "text-emerald-400"
-                  )}
-                >
+            <div key={index} className="py-1">
+              <div className="flex items-baseline justify-between gap-4 mb-1">
+                <span className={cn("text-xs font-semibold shrink-0", getColor(speaker))}>
                   {speaker}
                 </span>
-                <p className="text-sm text-foreground break-words">{text}</p>
+                <span className="text-[11px] text-muted-foreground font-mono shrink-0 tabular-nums">
+                  {parseTimestamp(rawTime)}
+                </span>
               </div>
+              <p className="text-sm text-muted-foreground/90 leading-relaxed break-words">
+                {text}
+              </p>
             </div>
           );
         }
         return (
-          <p key={index} className="text-sm text-foreground break-words">
+          <p key={index} className="text-sm text-muted-foreground/90 leading-relaxed break-words py-1">
             {line}
           </p>
         );
@@ -734,7 +927,7 @@ function ChatMessagesList({ messages }: { messages: ChatMessage[] }) {
   const shouldReduceMotion = useReducedMotion();
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-12">
       {messages.map((msg, index) => (
         <motion.div
           key={msg.id}
@@ -749,7 +942,6 @@ function ChatMessagesList({ messages }: { messages: ChatMessage[] }) {
             delay: index * 0.02,
             ease: [0.4, 0, 0.2, 1],
           }}
-          layout
           className={cn(
             "flex",
             msg.role === "user" ? "justify-end" : "justify-start"
@@ -791,7 +983,7 @@ function ChatMessagesList({ messages }: { messages: ChatMessage[] }) {
   );
 }
 
-// Icons
+// Icons - filled (in folder) vs outline (not in folder)
 function FolderIcon({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -800,10 +992,10 @@ function FolderIcon({ className }: { className?: string }) {
   );
 }
 
-function ChevronDownIcon({ className }: { className?: string }) {
+function FolderIconOutline({ className }: { className?: string }) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <polyline points="6 9 12 15 18 9" />
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
     </svg>
   );
 }
