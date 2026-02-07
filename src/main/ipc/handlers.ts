@@ -44,6 +44,7 @@ import { QAClient } from "../services/api/qa-client";
 import { ChatClient } from "../services/api/chat-client";
 import { OAuthCallbackServer } from "../services/oauth-callback-server";
 import { ipcHandlerRegistry } from "../utils/ipc-handler-registry";
+import { updaterService } from "../services/updater";
 
 export function registerIpcHandlers(
   permissionsService: PermissionsService,
@@ -136,6 +137,25 @@ export function registerIpcHandlers(
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.APP_QUIT, () => {
     app.quit();
+  });
+
+  // Update handlers
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UPDATE_CHECK, async () => {
+    return updaterService.checkForUpdates(false);
+  });
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UPDATE_DOWNLOAD, async () => {
+    await updaterService.downloadUpdate();
+    return { success: true };
+  });
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UPDATE_INSTALL, () => {
+    updaterService.quitAndInstall();
+    return { success: true };
+  });
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UPDATE_STATUS, () => {
+    return updaterService.getStatus();
   });
 
   // Recording handlers

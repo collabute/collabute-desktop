@@ -337,7 +337,12 @@ export interface ChatStreamEvent {
 export interface ChatRequest {
   message: string;
   conversationId?: string;
+  parts?: ChatMessagePart[];
 }
+
+export type ChatMessagePart =
+  | { type: "text"; text: string }
+  | { type: "file"; mediaType: string; url: string; filename?: string };
 
 export const IPC_CHANNELS = {
   // Meeting lifecycle
@@ -419,6 +424,13 @@ export const IPC_CHANNELS = {
   // App
   APP_VERSION: "app:version",
   APP_QUIT: "app:quit",
+
+  // Updates
+  UPDATE_CHECK: "update:check",
+  UPDATE_DOWNLOAD: "update:download",
+  UPDATE_INSTALL: "update:install",
+  UPDATE_STATUS: "update:status",
+  UPDATE_STATUS_CHANGED: "update:status-changed",
 
   // Integrations
   INTEGRATION_CONNECT: "integration:connect",

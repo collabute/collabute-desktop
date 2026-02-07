@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef, useCallback, memo } from "react";
 import {
   MicrophoneIcon,
-  StopIcon,
   SpinnerGapIcon,
   CalendarIcon,
   UsersIcon,
@@ -107,13 +106,6 @@ export const HomeViewMinimal = memo(
       }
     }, [upcomingEvents, selectedEvent]);
 
-    // Format elapsed time
-    const formatTime = (seconds: number): string => {
-      const mins = Math.floor(seconds / 60);
-      const secs = seconds % 60;
-      return `${mins}:${secs.toString().padStart(2, "0")}`;
-    };
-
     // Subscribe to live transcript
     useEffect(() => {
       if (!isRecording) {
@@ -207,58 +199,31 @@ export const HomeViewMinimal = memo(
     if (isRecording) {
       return (
         <div className="flex flex-col h-full bg-background">
-          {/* Recording header */}
-          <div className="flex items-center justify-between px-6 py-3 border-b border-border">
-            <div className="flex items-center gap-3">
-              <span className="relative flex h-3 w-3">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
-                <span className="relative inline-flex h-3 w-3 rounded-full bg-red-500" />
-              </span>
-              <span className="text-sm font-medium text-foreground tabular-nums">
-                {formatTime(recording?.elapsedSeconds || 0)}
-              </span>
-              {recording?.meetingName && (
-                <span className="text-muted-foreground text-sm">
-                  {recording.meetingName}
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  if (!showTranscript) {
-                    trackEvent(TRANSCRIPT_EVENTS.VIEWED_LIVE, {
-                      meetingId: recording?.meetingId,
-                      contextType: "meeting",
-                    });
-                  }
-                  setShowTranscript(!showTranscript);
-                }}
-                className={cn(
-                  "px-3 py-1.5 text-xs rounded-md transition-colors",
-                  showTranscript
-                    ? "bg-accent text-white"
-                    : "bg-muted text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {showTranscript ? "Chat" : "Transcript"}
-              </button>
-              <button
-                type="button"
-                onClick={onStopRecording}
-                className="flex items-center gap-2 px-3 py-1.5 bg-red-600 hover:bg-red-500 text-white text-xs rounded-md transition-colors"
-              >
-                <StopIcon size={12} weight="fill" />
-                Stop
-              </button>
-            </div>
-          </div>
-
           {/* Main content area */}
           <div ref={scrollRef} className="flex-1 overflow-y-auto px-6 py-4">
             <div className="max-w-2xl mx-auto">
+              <div className="flex justify-end pb-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!showTranscript) {
+                      trackEvent(TRANSCRIPT_EVENTS.VIEWED_LIVE, {
+                        meetingId: recording?.meetingId,
+                        contextType: "meeting",
+                      });
+                    }
+                    setShowTranscript(!showTranscript);
+                  }}
+                  className={cn(
+                    "px-3 py-1.5 text-xs rounded-md transition-colors",
+                    showTranscript
+                      ? "bg-accent text-white"
+                      : "bg-muted text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {showTranscript ? "Chat" : "Transcript"}
+                </button>
+              </div>
               {showTranscript ? (
                 <TranscriptView
                   segments={liveTranscript}

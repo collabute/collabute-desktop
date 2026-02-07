@@ -1,10 +1,20 @@
 import { useState, useRef, useEffect } from "react";
-import { ArrowLeftIcon, SidebarSimpleIcon, MagnifyingGlassIcon, BellIcon, PlusIcon } from "@phosphor-icons/react";
+import {
+  ArrowLeftIcon,
+  SidebarSimpleIcon,
+  MagnifyingGlassIcon,
+  BellIcon,
+  PlusIcon,
+  RecordIcon,
+  StopIcon,
+} from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { InboxDropdown } from "./inbox-dropdown";
 import { SearchDropdown } from "./search-dropdown";
 import { MemoryPopover } from "../memory";
 import { trackSearchAction } from "../../lib/analytics/helpers";
+import { formatRecordingDuration } from "../../lib/recording-format";
+import type { RecordingState } from "../../../shared/types";
 
 type ActiveView = "home" | "meetings" | "tasks" | "insights" | "settings";
 
@@ -16,7 +26,9 @@ interface TopBarProps {
   isSidebarCollapsed: boolean;
   searchQuery: string;
   onSearchChange: (query: string) => void;
+  recording?: RecordingState | null;
   onStartRecording?: () => void;
+  onStopRecording?: () => void;
   onNewConversation?: () => void;
   onSelectMeeting: (meetingId: string) => void;
   onViewAllResults: () => void;
@@ -41,7 +53,9 @@ export function TopBar({
   isSidebarCollapsed: _isSidebarCollapsed,
   searchQuery,
   onSearchChange,
+  recording,
   onStartRecording,
+  onStopRecording,
   onNewConversation,
   onSelectMeeting,
   onViewAllResults,
@@ -53,6 +67,10 @@ export function TopBar({
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const isSearchOpen = isSearchFocused && searchQuery.trim().length > 0;
+  const isRecording = recording?.status === "recording";
+  const recordingDuration = formatRecordingDuration(
+    recording?.elapsedSeconds ?? 0
+  );
 
   // Track search opened
   useEffect(() => {
@@ -94,7 +112,11 @@ export function TopBar({
       {/* Center - Search */}
       <div className="flex-1 flex justify-center px-4 drag-region">
         <div className="w-full max-w-md relative no-drag">
-          <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground z-10" size={16} weight="bold" />
+          <MagnifyingGlassIcon
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground z-10"
+            size={16}
+            weight="bold"
+          />
           <input
             ref={searchInputRef}
             type="text"
@@ -152,23 +174,95 @@ export function TopBar({
             />
           </div>
 
-          {/* Quick action button */}
-          {(onNewConversation || onStartRecording) && (
-            <button
-              type="button"
-              onClick={
-                activeView === "home" && onNewConversation
-                  ? onNewConversation
-                  : onStartRecording
-              }
-            className="flex items-center gap-1.5 h-8 px-3 bg-muted hover:bg-muted/80 text-foreground text-sm font-medium rounded-md transition-colors"
-            >
-              <PlusIcon size={16} weight="bold" />
-              <span>New</span>
-            </button>
+          {/* Recording indicator */}
+          {isRecording && (
+            <div className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-muted/70 text-xs text-muted-foreground">
+              <LiveWaveform />
+              <span className="tabular-nums text-foreground/90">
+                {recordingDuration}
+              </span>
+              {recording?.meetingName && (
+                <span className="max-w-[160px] truncate">
+                  {recording.meetingName}
+                </span>
+              )}
+              {onStopRecording && (
+                <div className="relative group/tooltip no-drag">
+                  <button
+                    type="button"
+                    onClick={onStopRecording}
+                    title="Stop recording"
+                    aria-label="Stop recording"
+                    className="p-1 rounded-full text-red-500 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                  >
+                    <StopIcon size={12} weight="fill" />
+                  </button>
+                  <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 text-[10px] font-medium text-popover-foreground bg-popover border border-border rounded shadow-lg whitespace-nowrap opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity z-50">
+                    Stop recording
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Quick action buttons */}
+          {onNewConversation && (
+            <div className="relative group/tooltip no-drag">
+              <button
+                type="button"
+                onClick={onNewConversation}
+                title="Start a new chat"
+                aria-label="Start a new chat"
+                className="p-1.5 rounded transition-colors text-muted-foreground hover:text-foreground hover:bg-muted"
+              >
+                <PlusIcon size={16} weight="bold" />
+              </button>
+              <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 text-[10px] font-medium text-popover-foreground bg-popover border border-border rounded shadow-lg whitespace-nowrap opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity z-50">
+                Start a new chat
+              </span>
+            </div>
+          )}
+          {onStartRecording && (
+            <div className="relative group/tooltip no-drag">
+              <button
+                type="button"
+                onClick={onStartRecording}
+                disabled={isRecording}
+                title="Start a new meeting"
+                aria-label="Start a new meeting"
+                className={cn(
+                  "p-1.5 rounded transition-colors",
+                  isRecording
+                    ? "text-muted-foreground cursor-not-allowed"
+                    : "text-red-500 hover:text-red-400 hover:bg-red-500/10"
+                )}
+              >
+                <RecordIcon size={16} weight="fill" />
+              </button>
+              <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 text-[10px] font-medium text-popover-foreground bg-popover border border-border rounded shadow-lg whitespace-nowrap opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity z-50">
+                Start a new meeting
+              </span>
+            </div>
           )}
         </div>
       </div>
     </header>
+  );
+}
+
+function LiveWaveform() {
+  return (
+    <span className="flex items-end gap-0.5 h-3">
+      {["0ms", "120ms", "240ms"].map((delay, index) => (
+        <span
+          key={`wave-${index}`}
+          className="w-0.5 bg-accent/80 rounded-full animate-pulse"
+          style={{
+            height: `${6 + index * 3}px`,
+            animationDelay: delay,
+          }}
+        />
+      ))}
+    </span>
   );
 }
