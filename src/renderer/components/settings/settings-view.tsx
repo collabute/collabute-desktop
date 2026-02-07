@@ -57,12 +57,12 @@ export function SettingsView({ user, onBack: _onBack, initialTab = "profile" }: 
   return (
     <div className="flex flex-col h-full bg-background">
       {/* Header */}
-      <div className="flex items-center gap-4 px-6 py-4 border-b border-neutral-800">
-        <h1 className="text-xl font-semibold text-white">Settings</h1>
+      <div className="flex items-center gap-4 px-6 py-4 border-b border-border">
+        <h1 className="text-xl font-semibold text-foreground">Settings</h1>
       </div>
 
       {/* Tab navigation */}
-      <div className="flex gap-1 px-6 py-3 border-b border-neutral-800">
+      <div className="flex gap-1 px-6 py-3 border-b border-border">
         {tabs.map((tab) => (
           <button
             key={tab.id}
@@ -83,8 +83,8 @@ export function SettingsView({ user, onBack: _onBack, initialTab = "profile" }: 
             className={cn(
               "flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors",
               activeTab === tab.id
-                ? "bg-neutral-800 text-white"
-                : "text-neutral-400 hover:text-white hover:bg-neutral-800/50"
+                ? "bg-muted text-foreground"
+                : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
             )}
           >
             {tab.icon}

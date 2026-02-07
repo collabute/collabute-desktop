@@ -12,12 +12,19 @@ export class IpcBroadcaster {
 
   /**
    * Broadcast to all windows immediately
+   * Note: We don't check isVisible() here because critical state updates
+   * (like recording timer) should be sent even when window is hidden/minimized
    */
   broadcast(channel: string, ...args: unknown[]): void {
     const windows = BrowserWindow.getAllWindows();
     windows.forEach((win) => {
-      if (win && !win.isDestroyed() && win.isVisible()) {
-        win.webContents.send(channel, ...args);
+      if (win && !win.isDestroyed()) {
+        try {
+          win.webContents.send(channel, ...args);
+        } catch (error) {
+          // Window might be closing, ignore send errors
+          console.warn(`[IpcBroadcaster] Failed to send to window: ${error}`);
+        }
       }
     });
   }

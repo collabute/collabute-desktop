@@ -35,7 +35,7 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
     if (isDev) {
       return path.join(app.getAppPath(), 'native', 'CollabuteAudio', '.build', 'release', 'collabute-audio')
     }
-    return path.join(process.resourcesPath, 'bin', 'collabute-audio')
+    return path.join(process.resourcesPath, 'collabute-audio')
   }
 
   async start(config: CaptureConfig = DEFAULT_CAPTURE_CONFIG): Promise<void> {

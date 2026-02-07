@@ -1,6 +1,17 @@
-import { app, BrowserWindow, screen, shell, nativeImage } from "electron";
+import {
+  app,
+  BrowserWindow,
+  screen,
+  shell,
+  nativeImage,
+  session,
+  protocol,
+  net,
+} from "electron";
+import { pathToFileURL } from "node:url";
 import started from "electron-squirrel-startup";
 import path from "node:path";
+import fs from "node:fs";
 import { registerIpcHandlers } from "./ipc/handlers";
 import { PermissionsService } from "./services/permissions";
 import { StorageService } from "./services/storage";
@@ -15,9 +26,31 @@ import { timerRegistry } from "./utils/timer-registry";
 import { ipcBroadcaster } from "./utils/ipc-broadcaster";
 import { mainProcessMonitor } from "./utils/performance-monitor";
 
+const debugElectron =
+  process.env.DEBUG_ELECTRON === "1" ||
+  process.argv.includes("--debug-electron");
+
 app.commandLine.appendSwitch("disable-gpu-sandbox");
 app.commandLine.appendSwitch("ignore-gpu-blocklist");
 app.commandLine.appendSwitch("disable-software-rasterizer");
+if (debugElectron) {
+  app.commandLine.appendSwitch("enable-logging");
+}
+
+// Register custom protocol BEFORE app.ready so the renderer can load via a proper
+// origin instead of file:// (which breaks ES module scripts in packaged Electron apps).
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: "collabute-app",
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      stream: true,
+    },
+  },
+]);
 
 if (started) {
   app.quit();
@@ -36,6 +69,7 @@ class CollabuteApp {
   private notificationService: NotificationService;
   private userNotificationClient: UserNotificationClient;
   private isQuitting = false;
+  private logStream: fs.WriteStream | null = null;
 
   constructor() {
     this.permissionsService = new PermissionsService();
@@ -66,7 +100,7 @@ class CollabuteApp {
       if (this.mainWindow) {
         this.mainWindow.webContents.send(
           IPC_CHANNELS.CALENDAR_EVENT_REMINDER,
-          reminder,
+          reminder
         );
       }
     });
@@ -80,14 +114,15 @@ class CollabuteApp {
       ) {
         this.notificationService.showTranscriptReady(
           event.meetingId,
-          event.title,
+          event.title
         );
 
-        // Broadcast to renderer for UI updates
+        // Broadcast to renderer for UI updates (include AI-generated title)
         if (this.mainWindow) {
           this.mainWindow.webContents.send(
             IPC_CHANNELS.TRANSCRIPTION_COMPLETE,
             event.meetingId,
+            event.title
           );
         }
       }
@@ -98,7 +133,7 @@ class CollabuteApp {
       if (this.mainWindow) {
         this.mainWindow.webContents.send(
           IPC_CHANNELS.SLACK_SUGGESTION_READY,
-          event,
+          event
         );
       }
     });
@@ -108,7 +143,7 @@ class CollabuteApp {
       if (this.mainWindow) {
         this.mainWindow.webContents.send(
           IPC_CHANNELS.MEETING_SHARE_READY,
-          event,
+          event
         );
       }
     });
@@ -127,10 +162,10 @@ class CollabuteApp {
 
   private async connectUserNotifications(
     userId: string,
-    token: string,
+    token: string
   ): Promise<void> {
     try {
-      const wsUrl = process.env.COLLABUTE_WS_URL ?? "http://localhost:3001";
+      const wsUrl = this.storageService.getResolvedWsUrl();
       await this.userNotificationClient.connect({
         serverUrl: wsUrl,
         token,
@@ -145,7 +180,7 @@ class CollabuteApp {
     const tokens = this.authService.getTokens();
     if (!tokens?.accessToken) return;
 
-    const gatewayUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const gatewayUrl = this.storageService.getResolvedApiUrl();
     try {
       await fetch(`${gatewayUrl}/api/calendar/sync`, {
         method: "POST",
@@ -197,7 +232,7 @@ class CollabuteApp {
     app.on("before-quit", () => this.onBeforeQuit());
 
     const launchUrl = process.argv.find((arg) =>
-      arg.startsWith("collabute://"),
+      arg.startsWith("collabute://")
     );
     if (launchUrl) {
       app.whenReady().then(() => this.handleDeepLink(launchUrl));
@@ -238,7 +273,7 @@ class CollabuteApp {
       return;
     }
 
-    const gatewayUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const gatewayUrl = this.storageService.getResolvedApiUrl();
 
     try {
       const response = await fetch(`${gatewayUrl}/api/google-oauth/callback`, {
@@ -256,7 +291,7 @@ class CollabuteApp {
         if (this.mainWindow) {
           this.mainWindow.webContents.send(
             IPC_CHANNELS.GOOGLE_CALENDAR_CALLBACK,
-            { success: true },
+            { success: true }
           );
           this.mainWindow.show();
           this.mainWindow.focus();
@@ -267,29 +302,108 @@ class CollabuteApp {
         if (this.mainWindow) {
           this.mainWindow.webContents.send(
             IPC_CHANNELS.GOOGLE_CALENDAR_CALLBACK,
-            { success: false, error },
+            { success: false, error }
           );
         }
       }
     } catch (error) {
       console.error("[App] Google OAuth callback error:", error);
       if (this.mainWindow) {
-        this.mainWindow.webContents.send(IPC_CHANNELS.GOOGLE_CALENDAR_CALLBACK, {
-          success: false,
-          error: error instanceof Error ? error.message : "Unknown error",
-        });
+        this.mainWindow.webContents.send(
+          IPC_CHANNELS.GOOGLE_CALENDAR_CALLBACK,
+          {
+            success: false,
+            error: error instanceof Error ? error.message : "Unknown error",
+          }
+        );
       }
     }
   }
 
   private async onReady(): Promise<void> {
+    this.setupLogging();
+
     registerIpcHandlers(
       this.permissionsService,
       this.storageService,
       this.recordingService,
       this.authService,
-      this.notificationService,
+      this.notificationService
     );
+
+    // Register custom protocol handler so the renderer can be served via collabute-app://
+    // instead of file://. This gives the page a real origin so ES module scripts,
+    // CSP 'self', and fetch() all work correctly in the packaged app.
+    if (!MAIN_WINDOW_VITE_DEV_SERVER_URL) {
+      const rendererBase = path.join(
+        app.getAppPath(),
+        ".vite",
+        "renderer",
+        MAIN_WINDOW_VITE_NAME
+      );
+      console.log("[Collabute] Renderer base for protocol:", rendererBase);
+
+      protocol.handle("collabute-app", (request) => {
+        const requestUrl = new URL(request.url);
+        // Resolve the requested pathname relative to the renderer directory
+        let pathname = decodeURIComponent(requestUrl.pathname);
+        if (pathname.startsWith("/")) {
+          pathname = pathname.slice(1);
+        }
+        if (pathname.startsWith("./")) {
+          pathname = pathname.slice(2);
+        }
+        if (!pathname || pathname.endsWith("/")) {
+          pathname = path.posix.join(pathname, "index.html");
+        }
+
+        const normalizedPath = path
+          .normalize(pathname)
+          .replace(/^([/\\])+/, "");
+        const resolvedPath = path.resolve(rendererBase, normalizedPath);
+        const rendererBaseResolved = path.resolve(rendererBase);
+
+        if (
+          normalizedPath.split(path.sep).includes("..") ||
+          (resolvedPath !== rendererBaseResolved &&
+            !resolvedPath.startsWith(rendererBaseResolved + path.sep))
+        ) {
+          console.warn(
+            "[Collabute] Protocol blocked path traversal:",
+            requestUrl.pathname
+          );
+          return new Response("Not found", { status: 404 });
+        }
+
+        console.log(
+          "[Collabute] Protocol serving:",
+          requestUrl.pathname,
+          "→",
+          resolvedPath
+        );
+        return net.fetch(pathToFileURL(resolvedPath).toString());
+      });
+    }
+
+    // Set CSP via session headers (works for custom protocol, not just HTTP)
+    session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+      callback({
+        responseHeaders: {
+          ...details.responseHeaders,
+          "Content-Security-Policy": [
+            [
+              "default-src 'self' data:",
+              // In dev, Vite's React plugin injects an inline HMR preamble script
+              `script-src 'self' 'unsafe-eval'${MAIN_WINDOW_VITE_DEV_SERVER_URL ? " 'unsafe-inline'" : ""}`,
+              "style-src 'self' 'unsafe-inline'",
+              "connect-src 'self' https://api.workos.com https://*.workos.com https://*.posthog.com ws://localhost:* wss://localhost:* http://localhost:* https://*.up.railway.app",
+              "img-src 'self' data: blob: https://*.workos.com https://*.googleusercontent.com https://cdn.workos.com https://lh3.googleusercontent.com https://*.posthog.com",
+              "font-src 'self' data:",
+            ].join("; "),
+          ],
+        },
+      });
+    });
 
     // Set dock icon
     if (process.platform === "darwin" && app.dock) {
@@ -331,6 +445,27 @@ class CollabuteApp {
     const windowWidth = 1200;
     const windowHeight = 800;
 
+    // In production, resolve paths from app root so they work reliably inside asar
+    const isProd = !MAIN_WINDOW_VITE_DEV_SERVER_URL;
+    const preloadPath = isProd
+      ? path.join(app.getAppPath(), ".vite", "build", "preload.js")
+      : path.join(__dirname, "preload.js");
+    const rendererPath = isProd
+      ? path.join(
+          app.getAppPath(),
+          ".vite",
+          "renderer",
+          MAIN_WINDOW_VITE_NAME,
+          "index.html"
+        )
+      : path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`);
+
+    console.log("[Collabute] isProd:", isProd);
+    console.log("[Collabute] Preload path:", preloadPath);
+    console.log("[Collabute] Renderer path:", rendererPath);
+    console.log("[Collabute] __dirname:", __dirname);
+    console.log("[Collabute] app.getAppPath():", app.getAppPath());
+
     this.mainWindow = new BrowserWindow({
       width: windowWidth,
       height: windowHeight,
@@ -344,19 +479,53 @@ class CollabuteApp {
       backgroundColor: "#00000000",
       show: false,
       webPreferences: {
-        preload: path.join(__dirname, "preload.js"),
+        preload: preloadPath,
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
       },
     });
 
+    // Diagnostic: log renderer load failures
+    this.mainWindow.webContents.on(
+      "did-fail-load",
+      (_event, errorCode, errorDescription, validatedURL) => {
+        console.error("[Collabute] did-fail-load:", {
+          errorCode,
+          errorDescription,
+          validatedURL,
+        });
+      }
+    );
+
+    this.mainWindow.webContents.on("render-process-gone", (_event, details) => {
+      console.error("[Collabute] render-process-gone:", details);
+    });
+
+    this.mainWindow.webContents.on("unresponsive", () => {
+      console.warn("[Collabute] renderer unresponsive");
+    });
+
+    // Diagnostic: confirm when page finishes loading
+    this.mainWindow.webContents.on("did-finish-load", () => {
+      console.log("[Collabute] did-finish-load: renderer loaded successfully");
+    });
+
+    // Forward renderer console messages to main process stdout for debugging packaged apps
+    this.mainWindow.webContents.on(
+      "console-message",
+      (_event, level, message, line, sourceId) => {
+        const levelTag = ["VERBOSE", "INFO", "WARN", "ERROR"][level] ?? "LOG";
+        console.log(`[Renderer:${levelTag}] ${message} (${sourceId}:${line})`);
+      }
+    );
+
     if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
       this.mainWindow.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
     } else {
-      this.mainWindow.loadFile(
-        path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`),
-      );
+      // Use custom protocol instead of loadFile so ES module scripts work.
+      // file:// has a null origin which breaks <script type="module"> in Chromium.
+      this.mainWindow.loadURL("collabute-app://./index.html");
     }
 
     this.mainWindow.once("ready-to-show", () => {
@@ -420,8 +589,48 @@ class CollabuteApp {
       }
     });
 
-    if (process.env.NODE_ENV === "development") {
-      this.mainWindow.webContents.openDevTools();
+    if (process.env.NODE_ENV === "development" || debugElectron) {
+      this.mainWindow.webContents.openDevTools({ mode: "detach" });
+    }
+  }
+
+  private setupLogging(): void {
+    try {
+      const logsDir = path.join(app.getPath("userData"), "logs");
+      fs.mkdirSync(logsDir, { recursive: true });
+      const logFile = path.join(logsDir, "main.log");
+      this.logStream = fs.createWriteStream(logFile, { flags: "a" });
+      console.log("[Collabute] Log file:", logFile);
+
+      const write = (level: string, args: unknown[]) => {
+        const line = `[${new Date().toISOString()}] [${level}] ${args
+          .map((arg) =>
+            typeof arg === "string" ? arg : JSON.stringify(arg, null, 2)
+          )
+          .join(" ")}\n`;
+        this.logStream?.write(line);
+      };
+
+      const orig = {
+        log: console.log,
+        warn: console.warn,
+        error: console.error,
+      };
+
+      console.log = (...args: unknown[]) => {
+        write("INFO", args);
+        orig.log(...args);
+      };
+      console.warn = (...args: unknown[]) => {
+        write("WARN", args);
+        orig.warn(...args);
+      };
+      console.error = (...args: unknown[]) => {
+        write("ERROR", args);
+        orig.error(...args);
+      };
+    } catch (error) {
+      console.error("[Collabute] Failed to initialize logging:", error);
     }
   }
 
@@ -451,7 +660,7 @@ class CollabuteApp {
       this.createMainWindow();
       return;
     }
-    
+
     // If main window exists but is hidden, show it
     if (this.mainWindow && !this.mainWindow.isVisible()) {
       this.mainWindow.show();
@@ -475,7 +684,7 @@ class CollabuteApp {
   private onBeforeQuit(): void {
     // Mark that we're quitting - this allows window close to proceed on macOS
     this.isQuitting = true;
-    
+
     // Cleanup all services and resources
     this.recordingService.destroy();
     this.authService.destroy();

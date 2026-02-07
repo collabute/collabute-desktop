@@ -52,16 +52,26 @@ export class AuthService extends EventEmitter<AuthEvents> {
   private refreshTimerType: "interval" | "timeout" | null = null;
   private isRefreshing = false;
   // Cache validateSession results to prevent excessive calls
+  // 60 second cache - validateSession is expensive (network call to gateway)
+  // Only needs to run on startup and navigation changes, not frequently
   private lastValidationTime: number = 0;
   private lastValidationResult: boolean | null = null;
-  private validationCacheMs: number = 5000; // Cache for 5 seconds
+  private validationCacheMs: number = 60000; // Cache for 60 seconds
 
   constructor(storageService: StorageService) {
     super();
     this.storageService = storageService;
     this.config = {
-      apiUrl: process.env.COLLABUTE_API_URL ?? "http://localhost:8080",
+      apiUrl: storageService.getResolvedApiUrl(),
     };
+  }
+
+  /** Persist API/WS base URLs so next launch (e.g. from Dock) uses them when env is not set. */
+  private persistBaseUrls(): void {
+    this.storageService.setApiBaseUrl(this.config.apiUrl);
+    if (process.env.COLLABUTE_WS_URL) {
+      this.storageService.setWsBaseUrl(process.env.COLLABUTE_WS_URL);
+    }
   }
 
   async login(): Promise<void> {
@@ -98,7 +108,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
       if (!token) {
         this.handleAuthError(
           "no_token",
-          "No token received from authentication",
+          "No token received from authentication"
         );
         return;
       }
@@ -126,6 +136,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
 
       if (user) {
         this.storageService.setUser(user);
+        this.persistBaseUrls();
         this.emit("authenticated", { user, tokens, googleConnected });
         this.broadcastAuthSuccess(user, tokens, googleConnected);
         this.startRefreshTimer();
@@ -137,7 +148,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
       console.error("[Auth] Failed to parse callback:", parseError);
       this.handleAuthError(
         "parse_error",
-        "Failed to parse authentication callback",
+        "Failed to parse authentication callback"
       );
     }
   }
@@ -176,31 +187,37 @@ export class AuthService extends EventEmitter<AuthEvents> {
 
       if (!response.ok) {
         // Session invalid - clear all auth data
-      if (response.status === 401) {
-        this.handleSessionExpired();
-      } else {
-        // Other errors also mean session is invalid
-        this.storageService.clearAll();
-        this.stopRefreshTimer();
-      }
-      this.lastValidationTime = Date.now();
-      this.lastValidationResult = false;
-      return false;
+        if (response.status === 401) {
+          this.handleSessionExpired();
+        } else {
+          // Other errors also mean session is invalid
+          this.storageService.clearAll();
+          this.stopRefreshTimer();
+        }
+        this.lastValidationTime = Date.now();
+        this.lastValidationResult = false;
+        return false;
       }
 
       const data = (await response.json()) as SessionResponse;
-      
+
       // Verify we got valid user data
       if (!data.user || !data.user.id) {
-        console.error("[Auth] Invalid user data received from session endpoint");
+        console.error(
+          "[Auth] Invalid user data received from session endpoint"
+        );
         this.handleSessionExpired();
         return false;
       }
 
-      // Session is valid - update user data and emit authenticated event
+      // Session is valid - update user data
+      // NOTE: Do NOT broadcast AUTH_LOGIN here - that should only happen on actual login
+      // (from handleAuthCallback). Broadcasting here causes an infinite loop:
+      // validateSession -> broadcast AUTH_LOGIN -> onLogin sets user ->
+      // useEffect re-runs -> initialize() -> validateSession again
       this.storageService.setUser(data.user);
+      this.persistBaseUrls();
       this.emit("authenticated", { user: data.user, tokens });
-      this.broadcastAuthSuccess(data.user, tokens);
       this.startRefreshTimer();
       this.lastValidationTime = now;
       this.lastValidationResult = true;
@@ -241,7 +258,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
           headers: {
             Authorization: `Bearer ${tokens.accessToken}`,
           },
-        },
+        }
       );
 
       if (!response.ok) {
@@ -272,6 +289,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
       }
 
       this.storageService.setUser(data.user);
+      this.persistBaseUrls();
       return true;
     } catch (error) {
       console.error("[Auth] Session refresh failed:", error);
@@ -293,7 +311,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({ refreshToken }),
-        },
+        }
       );
 
       if (!response.ok) {
@@ -322,6 +340,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
         this.storageService.setUser(data.user);
       }
 
+      this.persistBaseUrls();
       this.emit("sessionRefreshed", { tokens: newTokens });
       console.log("[Auth] Token refreshed successfully");
       return true;
@@ -386,7 +405,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
     this.stopRefreshTimer();
     this.handleAuthError(
       "session_expired",
-      "Your session has expired. Please log in again.",
+      "Your session has expired. Please log in again."
     );
     this.broadcastLogout();
   }
@@ -438,7 +457,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
   private broadcastAuthSuccess(
     user: AuthUser,
     tokens: AuthTokens,
-    googleConnected?: boolean,
+    googleConnected?: boolean
   ): void {
     const windows = BrowserWindow.getAllWindows();
     windows.forEach((win) => {

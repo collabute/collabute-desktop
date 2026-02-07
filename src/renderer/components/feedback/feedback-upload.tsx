@@ -1,11 +1,11 @@
 import { useState, useCallback } from "react";
 import {
-  Upload,
-  File,
-  X,
-  Spinner,
-  CheckCircle,
-  Warning,
+  UploadIcon,
+  FileIcon,
+  XIcon,
+  SpinnerIcon,
+  CheckCircleIcon,
+  WarningIcon,
 } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
@@ -117,15 +117,15 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
   return (
     <div className="flex flex-col gap-6 p-6">
       <div>
-        <h2 className="text-lg font-semibold text-zinc-100">Upload Feedback</h2>
-        <p className="text-sm text-zinc-400 mt-1">
+        <h2 className="text-lg font-semibold text-foreground">Upload Feedback</h2>
+        <p className="text-sm text-muted-foreground mt-1">
           Add user interviews, surveys, or support tickets to analyze
         </p>
       </div>
 
       {/* Source Type */}
       <div className="flex flex-col gap-2">
-        <label className="text-sm font-medium text-zinc-300">
+        <label className="text-sm font-medium text-foreground">
           Feedback Type
         </label>
         <div className="flex gap-2 flex-wrap">
@@ -137,7 +137,7 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
                 "px-3 py-1.5 rounded-md text-sm font-medium transition-colors",
                 sourceType === type.value
                   ? "bg-accent text-white"
-                  : "bg-zinc-800 text-zinc-400 hover:bg-zinc-700"
+                  : "bg-muted text-muted-foreground hover:bg-muted/80"
               )}
             >
               {type.label}
@@ -148,30 +148,30 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
 
       {/* Title */}
       <div className="flex flex-col gap-2">
-        <label className="text-sm font-medium text-zinc-300">Title</label>
+        <label className="text-sm font-medium text-foreground">Title</label>
         <Input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="e.g., User interview with John from Acme Corp"
-          className="bg-zinc-900 border-zinc-700"
+          className="bg-background border-border"
         />
       </div>
 
       {/* Content */}
       <div className="flex flex-col gap-2">
-        <label className="text-sm font-medium text-zinc-300">Content</label>
+        <label className="text-sm font-medium text-foreground">Content</label>
         <textarea
           value={content}
           onChange={(e) => setContent(e.target.value)}
           placeholder="Paste the interview transcript, survey response, or ticket content..."
           rows={8}
-          className="w-full rounded-md bg-zinc-900 border border-zinc-700 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-accent focus:border-transparent resize-none"
+          className="w-full rounded-md bg-background border border-border px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-accent focus:border-transparent resize-none"
         />
       </div>
 
       {/* File Upload */}
       <div className="flex flex-col gap-2">
-        <label className="text-sm font-medium text-zinc-300">
+        <label className="text-sm font-medium text-foreground">
           Attachments (optional)
         </label>
         <div
@@ -180,17 +180,17 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
             "border-2 border-dashed rounded-lg p-6 text-center cursor-pointer transition-colors",
             isDragActive
               ? "border-accent bg-accent/10"
-              : "border-zinc-700 hover:border-zinc-600"
+              : "border-border hover:border-muted-foreground"
           )}
         >
           <input {...getInputProps()} />
-          <Upload className="w-8 h-8 mx-auto mb-2 text-zinc-500" />
-          <p className="text-sm text-zinc-400">
+          <UploadIcon className="w-8 h-8 mx-auto mb-2 text-muted-foreground" />
+          <p className="text-sm text-muted-foreground">
             {isDragActive
               ? "Drop files here..."
               : "Drag & drop files, or click to select"}
           </p>
-          <p className="text-xs text-zinc-500 mt-1">
+          <p className="text-xs text-muted-foreground/70 mt-1">
             Supports audio, PDF, Word, and text files (max 50MB)
           </p>
         </div>
@@ -201,20 +201,20 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
             {files.map((f, index) => (
               <div
                 key={index}
-                className="flex items-center gap-3 p-2 rounded-md bg-zinc-800"
+                className="flex items-center gap-3 p-2 rounded-md bg-muted"
               >
-                <File className="w-4 h-4 text-zinc-400" />
-                <span className="text-sm text-zinc-300 flex-1 truncate">
+                <FileIcon className="w-4 h-4 text-muted-foreground" />
+                <span className="text-sm text-foreground flex-1 truncate">
                   {f.file.name}
                 </span>
-                <span className="text-xs text-zinc-500">
+                <span className="text-xs text-muted-foreground">
                   {(f.file.size / 1024 / 1024).toFixed(1)} MB
                 </span>
                 <button
                   onClick={() => removeFile(index)}
-                  className="p-1 hover:bg-zinc-700 rounded"
+                  className="p-1 hover:bg-muted/80 rounded"
                 >
-                  <X className="w-4 h-4 text-zinc-500" />
+                  <XIcon className="w-4 h-4 text-muted-foreground" />
                 </button>
               </div>
             ))}
@@ -224,17 +224,17 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
 
       {/* Error Message */}
       {errorMessage && (
-        <div className="flex items-center gap-2 p-3 rounded-md bg-red-900/20 border border-red-800">
-          <Warning className="w-4 h-4 text-red-400" />
-          <span className="text-sm text-red-400">{errorMessage}</span>
+        <div className="flex items-center gap-2 p-3 rounded-md bg-destructive/10 border border-destructive/30">
+          <WarningIcon className="w-4 h-4 text-destructive" />
+          <span className="text-sm text-destructive">{errorMessage}</span>
         </div>
       )}
 
       {/* Success Message */}
       {uploadStatus === "success" && (
-        <div className="flex items-center gap-2 p-3 rounded-md bg-green-900/20 border border-green-800">
-          <CheckCircle className="w-4 h-4 text-green-400" />
-          <span className="text-sm text-green-400">
+        <div className="flex items-center gap-2 p-3 rounded-md bg-green-500/10 border border-green-500/30">
+          <CheckCircleIcon className="w-4 h-4 text-green-600 dark:text-green-400" />
+          <span className="text-sm text-green-600 dark:text-green-400">
             Feedback uploaded successfully! Processing will begin shortly.
           </span>
         </div>
@@ -249,7 +249,7 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
         >
           {uploadMutation.isPending ? (
             <>
-              <Spinner className="w-4 h-4 mr-2 animate-spin" />
+              <SpinnerIcon className="w-4 h-4 mr-2 animate-spin" />
               Uploading...
             </>
           ) : (

@@ -1,9 +1,9 @@
 import { useState } from "react";
 import {
-  Sparkle,
-  ListChecks,
-  ArrowsClockwise,
-  CheckCircle,
+  SparkleIcon,
+  ListChecksIcon,
+  ArrowsClockwiseIcon,
+  CheckCircleIcon,
 } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
@@ -27,9 +27,9 @@ import { trackTicketAction } from "../../lib/analytics/helpers";
 type TabId = "suggestions" | "tasks";
 type TaskFilter = "all" | NormalizedTaskStatus;
 
-const TABS: { id: TabId; label: string; icon: typeof Sparkle }[] = [
-  { id: "suggestions", label: "Suggestions", icon: Sparkle },
-  { id: "tasks", label: "Tasks", icon: ListChecks },
+const TABS: { id: TabId; label: string; icon: typeof SparkleIcon }[] = [
+  { id: "suggestions", label: "Suggestions", icon: SparkleIcon },
+  { id: "tasks", label: "Tasks", icon: ListChecksIcon },
 ];
 
 const TASK_FILTERS: { value: TaskFilter; label: string }[] = [
@@ -150,7 +150,7 @@ export function TasksView() {
               disabled={syncTasks.isPending}
               className="gap-1.5"
             >
-              <ArrowsClockwise
+              <ArrowsClockwiseIcon
                 size={14}
                 className={cn(syncTasks.isPending && "animate-spin")}
               />
@@ -170,8 +170,8 @@ export function TasksView() {
                 className={cn(
                   "px-3 py-1 text-xs rounded-full transition-colors",
                   taskFilter === filter.value
-                    ? "bg-neutral-700 text-white"
-                    : "text-neutral-400 hover:bg-neutral-800"
+                    ? "bg-muted text-foreground"
+                    : "text-muted-foreground hover:bg-muted"
                 )}
               >
                 {filter.label}
@@ -189,7 +189,7 @@ export function TasksView() {
               <LoadingState message="Loading suggestions..." />
             ) : suggestions.length === 0 ? (
               <EmptyState
-                icon={Sparkle}
+                icon={SparkleIcon}
                 title="No pending suggestions"
                 description="AI suggestions from your meetings will appear here for review"
               />
@@ -210,7 +210,7 @@ export function TasksView() {
             <NotConnectedState />
           ) : Array.isArray(tasks) && tasks.length === 0 ? (
             <EmptyState
-              icon={ListChecks}
+              icon={ListChecksIcon}
               title="No tasks found"
               description={
                 taskFilter !== "all"
@@ -233,7 +233,7 @@ export function TasksView() {
 function LoadingState({ message }: { message: string }) {
   return (
     <div className="flex flex-col items-center justify-center py-16">
-      <ArrowsClockwise size={24} className="text-muted-foreground animate-spin" />
+      <ArrowsClockwiseIcon size={24} className="text-muted-foreground animate-spin" />
       <p className="text-sm text-muted-foreground mt-3">{message}</p>
     </div>
   );
@@ -244,7 +244,7 @@ function EmptyState({
   title,
   description,
 }: {
-  icon: typeof Sparkle;
+  icon: typeof SparkleIcon;
   title: string;
   description: string;
 }) {
@@ -264,7 +264,7 @@ function EmptyState({
 const TRIAGE_TIERS: { tier: TriageTier; label: string; color: string }[] = [
   { tier: "critical", label: "Critical", color: "text-red-400" },
   { tier: "should-do", label: "Should Do", color: "text-amber-400" },
-  { tier: "nice-to-have", label: "Nice to Have", color: "text-neutral-400" },
+  { tier: "nice-to-have", label: "Nice to Have", color: "text-muted-foreground" },
 ];
 
 function TriagedSuggestionsList({
@@ -369,14 +369,14 @@ function NotConnectedState() {
   return (
     <div className="flex flex-col items-center justify-center py-16">
       <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3">
-        <ListChecks size={24} className="text-muted-foreground" />
+        <ListChecksIcon size={24} className="text-muted-foreground" />
       </div>
       <h3 className="text-sm font-medium text-foreground">Connect Linear</h3>
       <p className="text-xs text-muted-foreground text-center mt-1 max-w-sm">
         Connect your Linear workspace in Settings to sync and view your tasks
       </p>
       <Button variant="default" size="sm" className="mt-4 gap-1.5">
-        <CheckCircle size={14} weight="fill" />
+        <CheckCircleIcon size={14} weight="fill" />
         Go to Settings
       </Button>
     </div>

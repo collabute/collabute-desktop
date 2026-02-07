@@ -84,7 +84,7 @@ export function PersonalOnboardingView({
             <label className="block text-sm font-medium text-muted-foreground mb-1.5">
               Organization
             </label>
-            <div className="px-3 py-2 bg-neutral-800/50 border border-neutral-700 rounded-md text-sm text-neutral-300">
+            <div className="px-3 py-2 bg-muted/60 border border-border rounded-md text-sm text-foreground">
               {organizationName}
             </div>
           </div>

@@ -12,7 +12,8 @@ import { MeetingApiClient, MeetingApiError } from "./api/meeting-api-client";
 import { timerRegistry } from "../utils/timer-registry";
 import { ipcBroadcaster } from "../utils/ipc-broadcaster";
 import { Worker } from "worker_threads";
-import path from "node:path";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- used for worker path in startAudioWorker()
+import * as path from "node:path";
 
 export type ChunkHandler = (chunk: AudioChunkWithData) => void;
 
@@ -20,6 +21,7 @@ export interface RecordingOptions {
   title?: string;
   captureConfig?: Partial<CaptureConfig>;
   serverUrl?: string;
+  wsUrl?: string;
   token?: string;
   enableStreaming?: boolean;
 }
@@ -66,7 +68,7 @@ export class RecordingService {
    * 4. Start audio capture
    */
   async start(
-    options: RecordingOptions = {},
+    options: RecordingOptions = {}
   ): Promise<{ success: boolean; meetingId?: string; error?: string }> {
     if (this.state.status === "recording") {
       return { success: false, error: "Already recording" };
@@ -77,7 +79,10 @@ export class RecordingService {
       try {
         await this.initializeAudioWorker();
       } catch (error) {
-        console.warn("[RecordingService] Failed to initialize audio worker, falling back to sync processing:", error);
+        console.warn(
+          "[RecordingService] Failed to initialize audio worker, falling back to sync processing:",
+          error
+        );
         this.useWorkerThreads = false;
       }
     }
@@ -86,6 +91,7 @@ export class RecordingService {
       title = `Meeting ${new Date().toLocaleString()}`,
       captureConfig,
       serverUrl,
+      wsUrl,
       token,
       enableStreaming = true,
     } = options;
@@ -118,7 +124,7 @@ export class RecordingService {
 
         console.log(
           "[RecordingService] Meeting created:",
-          JSON.stringify(meeting, null, 2),
+          JSON.stringify(meeting, null, 2)
         );
         console.log("[RecordingService] Meeting ID:", meeting.id);
 
@@ -157,8 +163,21 @@ export class RecordingService {
           console.log("[RecordingService] Stream reconnected");
         });
 
+        this.streamClient.on("meetingStarted", (data) => {
+          // Sync local timer with backend startedAt timestamp
+          const serverStart = new Date(data.startedAt).getTime();
+          const elapsed = Math.floor((Date.now() - serverStart) / 1000);
+          if (elapsed >= 0) {
+            console.log(
+              `[RecordingService] Syncing timer from backend: ${elapsed}s`
+            );
+            this.updateState({ elapsedSeconds: elapsed });
+          }
+        });
+
         await this.streamClient.connect({
           serverUrl,
+          wsBaseUrl: wsUrl,
           token,
           meetingId: meeting.id,
         });
@@ -186,12 +205,12 @@ export class RecordingService {
         console.log(
           "[RecordingService] Audio capture status:",
           status.status,
-          status.isCapturing,
+          status.isCapturing
         );
         if (status.error) {
           console.warn(
             "[RecordingService] Audio capture errors:",
-            status.error,
+            status.error
           );
         }
       });
@@ -336,8 +355,7 @@ export class RecordingService {
     } else {
       // Fallback to synchronous processing
       rmsLevel = this.calculateRmsLevel(chunkWithData.data);
-      this.updateState({ audioLevel: rmsLevel });
-      this.broadcastAudioLevel(rmsLevel);
+      this.updateAudioLevel(rmsLevel);
     }
 
     const sequenceNum = this.streamClient?.getSequenceNumber() ?? 0;
@@ -374,11 +392,7 @@ export class RecordingService {
 
   private broadcastAudioLevel(level: number): void {
     // Debounce audio level broadcasts (100ms) - frequent updates
-    ipcBroadcaster.broadcastDebounced(
-      IPC_CHANNELS.AUDIO_LEVEL,
-      100,
-      level,
-    );
+    ipcBroadcaster.broadcastDebounced(IPC_CHANNELS.AUDIO_LEVEL, 100, level);
   }
 
   /**
@@ -432,8 +446,7 @@ export class RecordingService {
 
       worker.on("message", (result: { type: string; rmsLevel?: number; error?: string }) => {
         if (result.type === "result" && result.rmsLevel !== undefined) {
-          this.updateState({ audioLevel: result.rmsLevel });
-          this.broadcastAudioLevel(result.rmsLevel);
+          this.updateAudioLevel(result.rmsLevel);
         } else if (result.type === "error") {
           console.error("[RecordingService] Audio worker error:", result.error);
           // Fallback to sync processing on error
@@ -474,8 +487,7 @@ export class RecordingService {
     if (!this.audioWorker) {
       // Fallback to sync if worker not available
       const rmsLevel = this.calculateRmsLevel(buffer);
-      this.updateState({ audioLevel: rmsLevel });
-      this.broadcastAudioLevel(rmsLevel);
+      this.updateAudioLevel(rmsLevel);
       return;
     }
 
@@ -495,10 +507,10 @@ export class RecordingService {
         const bufferCopy = buffer.slice();
         transferableBuffer = bufferCopy.buffer.slice(
           bufferCopy.byteOffset,
-          bufferCopy.byteOffset + bufferCopy.byteLength,
+          bufferCopy.byteOffset + bufferCopy.byteLength
         );
       }
-      
+
       this.audioWorker.postMessage(
         {
           type: "process",
@@ -506,14 +518,16 @@ export class RecordingService {
           byteOffset: buffer.byteOffset,
           length: buffer.length,
         },
-        [transferableBuffer], // Transfer ownership for zero-copy
+        [transferableBuffer] // Transfer ownership for zero-copy
       );
     } catch (error) {
       // If transfer fails, fallback to sync processing
-      console.warn("[RecordingService] Failed to transfer buffer to worker, using sync:", error);
+      console.warn(
+        "[RecordingService] Failed to transfer buffer to worker, using sync:",
+        error
+      );
       const rmsLevel = this.calculateRmsLevel(buffer);
-      this.updateState({ audioLevel: rmsLevel });
-      this.broadcastAudioLevel(rmsLevel);
+      this.updateAudioLevel(rmsLevel);
     }
   }
 
@@ -524,7 +538,7 @@ export class RecordingService {
     const floatArray = new Float32Array(
       buffer.buffer,
       buffer.byteOffset,
-      buffer.length / 4,
+      buffer.length / 4
     );
     let sum = 0;
     for (let i = 0; i < floatArray.length; i++) {
@@ -551,31 +565,52 @@ export class RecordingService {
   }
 
   private startTimer(): void {
+    // Clear any existing timer before starting a new one
+    if (this.timerInterval) {
+      timerRegistry.clearInterval(this.timerInterval);
+      this.timerInterval = null;
+    }
+
+    console.log("[RecordingService] Starting timer");
     this.timerInterval = timerRegistry.setInterval(() => {
+      const newElapsed = this.state.elapsedSeconds + 1;
       this.updateState({
-        elapsedSeconds: this.state.elapsedSeconds + 1,
+        elapsedSeconds: newElapsed,
       });
+      // Log every 10 seconds to confirm timer is running
+      if (newElapsed % 10 === 0) {
+        console.log(`[RecordingService] Timer: ${newElapsed}s elapsed`);
+      }
     }, 1000);
   }
 
   private stopTimer(): void {
     if (this.timerInterval) {
+      console.log("[RecordingService] Stopping timer");
       timerRegistry.clearInterval(this.timerInterval);
       this.timerInterval = null;
     }
   }
 
-  private updateState(partial: Partial<RecordingState>): void {
+  private updateState(
+    partial: Partial<RecordingState>,
+    broadcast = true
+  ): void {
     this.state = { ...this.state, ...partial };
-    this.broadcastState();
+    if (broadcast) {
+      this.broadcastState();
+    }
+  }
+
+  /** Update audio level without full state broadcast (uses dedicated channel) */
+  private updateAudioLevel(level: number): void {
+    this.state.audioLevel = level;
+    this.broadcastAudioLevel(level);
   }
 
   private broadcastState(): void {
     // Broadcast state changes immediately (critical updates)
-    ipcBroadcaster.broadcast(
-      IPC_CHANNELS.RECORDING_STATE_CHANGED,
-      this.state,
-    );
+    ipcBroadcaster.broadcast(IPC_CHANNELS.RECORDING_STATE_CHANGED, this.state);
   }
 
   private broadcastAudioChunk(chunkWithData: AudioChunkWithData): void {
