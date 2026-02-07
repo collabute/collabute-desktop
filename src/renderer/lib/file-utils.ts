@@ -113,6 +113,12 @@ export function isTextType(mediaType: string): boolean {
 }
 
 /**
+ * Max characters for inlined text file content
+ * ~100K chars keeps well within Claude's context window while allowing meaningful documents
+ */
+const MAX_INLINE_TEXT_CHARS = 100_000;
+
+/**
  * Check if a file should be inlined as text content
  * Claude API doesn't support .md/.txt as file attachments — read as text instead
  */
@@ -141,11 +147,18 @@ export function readFileAsText(file: File): Promise<string> {
 
 /**
  * Format inlined text file content for inclusion in a chat message
+ * Truncates content exceeding MAX_INLINE_TEXT_CHARS to avoid blowing the context window
  */
 export function formatInlinedFileContent(filename: string, content: string): string {
   const ext = filename.toLowerCase().slice(filename.lastIndexOf('.'));
   const label = ext === '.md' || ext === '.markdown' ? 'Markdown' : 'Text';
-  return `\n\n---\n📎 ${label} file: ${filename}\n\n${content}\n---`;
+  
+  const truncated = content.length > MAX_INLINE_TEXT_CHARS;
+  const safeContent = truncated
+    ? content.slice(0, MAX_INLINE_TEXT_CHARS) + '\n\n[... content truncated — file too large to include in full]'
+    : content;
+  
+  return `\n\n---\n${label} file: ${filename}\n\n${safeContent}\n---`;
 }
 
 /**

@@ -295,26 +295,37 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
       // Read text files and append their content to the message
       let messageWithInlinedFiles = trimmedQuestion
       if (textFiles.length > 0) {
-        const inlinedContents = await Promise.all(
+        const readResults = await Promise.allSettled(
           textFiles.map(async (file) => {
             const content = await readFileAsText(file)
             return formatInlinedFileContent(file.name, content)
           })
         )
-        messageWithInlinedFiles = trimmedQuestion + inlinedContents.join('')
+        const inlinedContents: string[] = []
+        for (const result of readResults) {
+          if (result.status === 'fulfilled') {
+            inlinedContents.push(result.value)
+          } else {
+            console.error('[useChat] Failed to read text file:', result.reason)
+          }
+        }
+        if (inlinedContents.length > 0) {
+          messageWithInlinedFiles = trimmedQuestion + inlinedContents.join('')
+        }
       }
 
-      // Convert remaining binary files to data URLs
-      const fileParts = await convertFilesToDataURLs(binaryFiles)
+      // Convert binary files to data URLs for API, text files to data URLs for UI display only
+      const [fileParts, textFileParts] = await Promise.all([
+        convertFilesToDataURLs(binaryFiles),
+        convertFilesToDataURLs(textFiles),
+      ])
       
-      // Build message parts array (text + binary file parts)
-      // Text files are already inlined in the message text
+      // Build message parts array (text + all file parts for display)
+      // Text files are already inlined in the message text for Claude
       const messageParts: MessagePart[] = []
       if (messageWithInlinedFiles) {
         messageParts.push({ type: 'text', text: messageWithInlinedFiles })
       }
-      // Include text files as file parts for display in the UI only
-      const textFileParts = await convertFilesToDataURLs(textFiles)
       messageParts.push(...textFileParts)
       messageParts.push(...fileParts)
 
