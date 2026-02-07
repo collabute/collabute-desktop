@@ -3,6 +3,7 @@ import { FileText, Calendar, Users, ChevronRight, Loader2 } from 'lucide-react';
 import { Streamdown } from 'streamdown';
 import type { MeetingSummaryArtifactData } from '../types';
 import { cn } from '../../../lib/utils';
+import { useTheme } from '../../../lib/theme/theme-provider';
 
 interface MeetingSummaryCardProps {
   meeting: MeetingSummaryArtifactData;
@@ -13,11 +14,12 @@ const STATUS_STYLES: Record<string, { bg: string; text: string; label: string }>
   COMPLETED: { bg: 'bg-emerald-600/20', text: 'text-emerald-400', label: 'Completed' },
   PROCESSING: { bg: 'bg-accent/20', text: 'text-accent', label: 'Processing' },
   IN_PROGRESS: { bg: 'bg-accent/20', text: 'text-accent', label: 'In Progress' },
-  SCHEDULED: { bg: 'bg-neutral-600/20', text: 'text-neutral-400', label: 'Scheduled' },
+  SCHEDULED: { bg: 'bg-muted/60', text: 'text-muted-foreground', label: 'Scheduled' },
   FAILED: { bg: 'bg-red-600/20', text: 'text-red-400', label: 'Failed' },
 };
 
 export function MeetingSummaryCard({ meeting, onViewMeeting }: MeetingSummaryCardProps) {
+  const { resolvedTheme } = useTheme();
   const formatDate = (): string => {
     const date = meeting.actualStart || meeting.scheduledStart || meeting.createdAt;
     if (!date) return 'Unknown date';
@@ -55,10 +57,10 @@ export function MeetingSummaryCard({ meeting, onViewMeeting }: MeetingSummaryCar
       initial={{ opacity: 0, y: 10, scale: 0.95 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.3, ease: 'easeOut' }}
-      className="bg-neutral-900/80 rounded-xl p-4 border border-neutral-800"
+      className="bg-card rounded-xl p-4 border border-border"
     >
       {/* Header */}
-      <div className="flex items-center gap-2 text-xs text-neutral-500 mb-3">
+      <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
         <FileText className="w-3.5 h-3.5" />
         <span>Meeting Summary</span>
       </div>
@@ -66,7 +68,7 @@ export function MeetingSummaryCard({ meeting, onViewMeeting }: MeetingSummaryCar
       {/* Meeting Info */}
       <div className="mb-4">
         <div className="flex items-center gap-2 mb-2">
-          <h3 className="text-sm font-medium text-white">
+          <h3 className="text-sm font-medium text-foreground">
             {meeting.title || 'Untitled Meeting'}
           </h3>
           <span
@@ -80,7 +82,7 @@ export function MeetingSummaryCard({ meeting, onViewMeeting }: MeetingSummaryCar
           </span>
         </div>
 
-        <div className="flex items-center gap-4 text-xs text-neutral-500">
+        <div className="flex items-center gap-4 text-xs text-muted-foreground">
           <span className="flex items-center gap-1">
             <Calendar className="w-3 h-3" />
             {formatDate()}
@@ -103,22 +105,23 @@ export function MeetingSummaryCard({ meeting, onViewMeeting }: MeetingSummaryCar
       ) : meeting.brief ? (
         <div
           className={cn(
-            "bg-neutral-800/50 rounded-lg p-3",
-            "prose prose-sm prose-invert max-w-none text-neutral-300",
+            "bg-muted/60 rounded-lg p-3",
+            "prose prose-sm max-w-none text-foreground",
+            resolvedTheme === 'dark' && "prose-invert",
             "[&_p]:text-sm [&_p]:mb-2 [&_p:last-child]:mb-0 [&_p]:leading-relaxed",
             "[&_ul]:list-disc [&_ul]:pl-4 [&_ul]:mb-2 [&_ul]:text-sm",
             "[&_ol]:list-decimal [&_ol]:pl-4 [&_ol]:mb-2 [&_ol]:text-sm",
-            "[&_li]:mb-1 [&_li]:text-neutral-300",
-            "[&_strong]:font-semibold [&_strong]:text-white",
-            "[&_h1]:text-base [&_h1]:font-semibold [&_h1]:text-white [&_h1]:mb-2",
-            "[&_h2]:text-sm [&_h2]:font-semibold [&_h2]:text-white [&_h2]:mb-2",
-            "[&_h3]:text-sm [&_h3]:font-medium [&_h3]:text-neutral-200 [&_h3]:mb-1"
+            "[&_li]:mb-1 [&_li]:text-foreground",
+            "[&_strong]:font-semibold [&_strong]:text-foreground",
+            "[&_h1]:text-base [&_h1]:font-semibold [&_h1]:text-foreground [&_h1]:mb-2",
+            "[&_h2]:text-sm [&_h2]:font-semibold [&_h2]:text-foreground [&_h2]:mb-2",
+            "[&_h3]:text-sm [&_h3]:font-medium [&_h3]:text-foreground [&_h3]:mb-1"
           )}
         >
           <Streamdown>{meeting.brief}</Streamdown>
         </div>
       ) : (
-        <div className="text-sm text-neutral-500 bg-neutral-800/50 rounded-lg p-3">
+        <div className="text-sm text-muted-foreground bg-muted/60 rounded-lg p-3">
           No summary available for this meeting.
         </div>
       )}
@@ -130,7 +133,7 @@ export function MeetingSummaryCard({ meeting, onViewMeeting }: MeetingSummaryCar
           whileHover={{ scale: 1.01 }}
           whileTap={{ scale: 0.99 }}
           onClick={() => onViewMeeting(meeting.id)}
-          className="w-full mt-3 flex items-center justify-center gap-2 py-2 rounded-lg bg-neutral-800 hover:bg-neutral-700 transition-colors text-sm text-neutral-300"
+          className="w-full mt-3 flex items-center justify-center gap-2 py-2 rounded-lg bg-muted hover:bg-muted/80 transition-colors text-sm text-foreground"
         >
           <span>View Full Meeting</span>
           <ChevronRight className="w-4 h-4" />

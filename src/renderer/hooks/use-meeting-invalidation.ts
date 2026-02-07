@@ -28,7 +28,7 @@ export function useMeetingInvalidation() {
 
     // Listen for transcript completion
     const unsubTranscript = window.collabute.transcription.onComplete(
-      (completedMeetingId) => {
+      (completedMeetingId, _title) => {
         // Invalidate the specific meeting's data
         queryClient.invalidateQueries({
           queryKey: meetingKeys.detail(completedMeetingId),

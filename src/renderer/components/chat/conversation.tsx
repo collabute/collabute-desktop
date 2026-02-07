@@ -86,7 +86,7 @@ function ScrollToBottomButton({ onClick }: ScrollToBottomButtonProps) {
         stiffness: 400,
         damping: 25,
       }}
-      className="absolute bottom-4 left-1/2 -translate-x-1/2 flex h-8 w-8 items-center justify-center rounded-full border border-neutral-700 bg-neutral-900 text-neutral-400 shadow-lg transition-colors hover:bg-neutral-800 hover:text-neutral-200"
+      className="absolute bottom-4 left-1/2 -translate-x-1/2 flex h-8 w-8 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-lg transition-colors hover:bg-muted hover:text-foreground"
       aria-label="Scroll to bottom"
     >
       <motion.svg
@@ -166,8 +166,8 @@ export function ConversationEmptyState({
             transition={{ delay: 0.2 }}
             className="space-y-1"
           >
-            <h3 className="font-medium text-neutral-200">{title}</h3>
-            <p className="text-sm text-neutral-500">{description}</p>
+            <h3 className="font-medium text-foreground">{title}</h3>
+            <p className="text-sm text-muted-foreground">{description}</p>
           </motion.div>
         </>
       )}

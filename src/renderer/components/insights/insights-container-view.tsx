@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Upload, ChartBar, Lightbulb } from "@phosphor-icons/react";
+import { UploadIcon, ChartBarIcon, LightbulbIcon } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { FeedbackUpload } from "../feedback/feedback-upload";
 import { InsightsDashboard } from "../feedback/insights-dashboard";
@@ -49,10 +49,10 @@ export function InsightsContainerView() {
     await generateMutation.mutateAsync();
   };
 
-  const tabs: { id: TabId; label: string; icon: typeof Upload }[] = [
-    { id: "upload", label: "Upload Feedback", icon: Upload },
-    { id: "dashboard", label: "Dashboard", icon: ChartBar },
-    { id: "recommendations", label: "Recommendations", icon: Lightbulb },
+  const tabs: { id: TabId; label: string; icon: typeof UploadIcon }[] = [
+    { id: "upload", label: "Upload Feedback", icon: UploadIcon },
+    { id: "dashboard", label: "Dashboard", icon: ChartBarIcon },
+    { id: "recommendations", label: "Recommendations", icon: LightbulbIcon },
   ];
 
   return (

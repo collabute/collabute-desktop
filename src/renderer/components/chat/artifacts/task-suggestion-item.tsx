@@ -21,7 +21,7 @@ interface TaskSuggestionItemProps {
 }
 
 const PRIORITY_STYLES: Record<NormalizedTaskPriority, { bg: string; text: string }> = {
-  NONE: { bg: 'bg-neutral-700', text: 'text-neutral-300' },
+  NONE: { bg: 'bg-muted', text: 'text-muted-foreground' },
   LOW: { bg: 'bg-sky-900/50', text: 'text-sky-400' },
   MEDIUM: { bg: 'bg-accent/10', text: 'text-accent' },
   HIGH: { bg: 'bg-orange-900/50', text: 'text-orange-400' },
@@ -139,7 +139,7 @@ export function TaskSuggestionItem({
         className="flex items-center gap-3 px-3 py-2.5 bg-emerald-900/20 border border-emerald-800/50 rounded-lg"
       >
         <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-        <span className="text-sm text-neutral-200 truncate flex-1">
+        <span className="text-sm text-foreground truncate flex-1">
           {suggestion.suggestedTitle || suggestion.title}
         </span>
         {approvalResult?.externalTaskKey && (
@@ -167,13 +167,13 @@ export function TaskSuggestionItem({
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 0.6 }}
-        className="flex items-center gap-3 px-3 py-2.5 bg-neutral-900/50 border border-neutral-800/50 rounded-lg"
+        className="flex items-center gap-3 px-3 py-2.5 bg-muted/40 border border-border/60 rounded-lg"
       >
-        <X className="w-4 h-4 text-neutral-500 shrink-0" />
-        <span className="text-sm text-neutral-500 line-through truncate flex-1">
+        <X className="w-4 h-4 text-muted-foreground shrink-0" />
+        <span className="text-sm text-muted-foreground line-through truncate flex-1">
           {suggestion.suggestedTitle || suggestion.title}
         </span>
-        <span className="text-xs text-neutral-600">Dismissed</span>
+        <span className="text-xs text-muted-foreground">Dismissed</span>
       </motion.div>
     );
   }
@@ -189,7 +189,7 @@ export function TaskSuggestionItem({
         <div className="flex items-start gap-2 mb-2">
           <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
           <div className="flex-1 min-w-0">
-            <p className="text-sm text-neutral-200 truncate">
+            <p className="text-sm text-foreground truncate">
               {suggestion.suggestedTitle || suggestion.title}
             </p>
             <p className="text-xs text-red-400 mt-1">{error}</p>
@@ -215,10 +215,10 @@ export function TaskSuggestionItem({
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        className="flex items-center gap-3 px-3 py-3 bg-neutral-900/80 border border-neutral-800 rounded-lg"
+        className="flex items-center gap-3 px-3 py-3 bg-card border border-border rounded-lg"
       >
         <Loader2 className="w-4 h-4 text-accent animate-spin shrink-0" />
-        <span className="text-sm text-neutral-400">Creating task...</span>
+        <span className="text-sm text-muted-foreground">Creating task...</span>
       </motion.div>
     );
   }
@@ -229,38 +229,38 @@ export function TaskSuggestionItem({
       <motion.div
         initial={{ opacity: 0, height: 0 }}
         animate={{ opacity: 1, height: 'auto' }}
-        className="px-3 py-3 bg-neutral-900/80 border border-neutral-700 rounded-lg space-y-3"
+        className="px-3 py-3 bg-card border border-border rounded-lg space-y-3"
       >
         {/* Title */}
         <div>
-          <label className="block text-xs text-neutral-500 mb-1">Title</label>
+          <label className="block text-xs text-muted-foreground mb-1">Title</label>
           <input
             type="text"
             value={editTitle}
             onChange={(e) => setEditTitle(e.target.value)}
-            className="w-full px-2.5 py-1.5 text-sm bg-neutral-800 border border-neutral-700 rounded text-neutral-200 focus:outline-none focus:border-accent"
+            className="w-full px-2.5 py-1.5 text-sm bg-muted border border-border rounded text-foreground focus:outline-none focus:border-accent"
           />
         </div>
 
         {/* Description */}
         <div>
-          <label className="block text-xs text-neutral-500 mb-1">Description</label>
+          <label className="block text-xs text-muted-foreground mb-1">Description</label>
           <textarea
             value={editDescription}
             onChange={(e) => setEditDescription(e.target.value)}
             rows={2}
-            className="w-full px-2.5 py-1.5 text-sm bg-neutral-800 border border-neutral-700 rounded text-neutral-200 focus:outline-none focus:border-amber-600 resize-none"
+            className="w-full px-2.5 py-1.5 text-sm bg-muted border border-border rounded text-foreground focus:outline-none focus:border-amber-600 resize-none"
           />
         </div>
 
         {/* Priority & Due Date row */}
         <div className="flex gap-3">
           <div className="flex-1">
-            <label className="block text-xs text-neutral-500 mb-1">Priority</label>
+            <label className="block text-xs text-muted-foreground mb-1">Priority</label>
             <select
               value={editPriority}
               onChange={(e) => setEditPriority(e.target.value as NormalizedTaskPriority)}
-              className="w-full px-2.5 py-1.5 text-sm bg-neutral-800 border border-neutral-700 rounded text-neutral-200 focus:outline-none focus:border-accent"
+              className="w-full px-2.5 py-1.5 text-sm bg-muted border border-border rounded text-foreground focus:outline-none focus:border-accent"
             >
               {PRIORITY_OPTIONS.map((p) => (
                 <option key={p} value={p}>{p}</option>
@@ -268,12 +268,12 @@ export function TaskSuggestionItem({
             </select>
           </div>
           <div className="flex-1">
-            <label className="block text-xs text-neutral-500 mb-1">Due Date</label>
+            <label className="block text-xs text-muted-foreground mb-1">Due Date</label>
             <input
               type="date"
               value={editDueDate ? editDueDate.split('T')[0] : ''}
               onChange={(e) => setEditDueDate(e.target.value ? `${e.target.value}T00:00:00Z` : '')}
-              className="w-full px-2.5 py-1.5 text-sm bg-neutral-800 border border-neutral-700 rounded text-neutral-200 focus:outline-none focus:border-accent"
+              className="w-full px-2.5 py-1.5 text-sm bg-muted border border-border rounded text-foreground focus:outline-none focus:border-accent"
             />
           </div>
         </div>
@@ -281,11 +281,11 @@ export function TaskSuggestionItem({
         {/* Assignee */}
         {teamMembers && teamMembers.length > 0 && (
           <div>
-            <label className="block text-xs text-neutral-500 mb-1">Assignee</label>
+            <label className="block text-xs text-muted-foreground mb-1">Assignee</label>
             <select
               value={editAssigneeId || ''}
               onChange={(e) => setEditAssigneeId(e.target.value || null)}
-              className="w-full px-2.5 py-1.5 text-sm bg-neutral-800 border border-neutral-700 rounded text-neutral-200 focus:outline-none focus:border-accent"
+              className="w-full px-2.5 py-1.5 text-sm bg-muted border border-border rounded text-foreground focus:outline-none focus:border-accent"
             >
               <option value="">Unassigned</option>
               {teamMembers.filter(m => m.active).map((member) => (
@@ -302,7 +302,7 @@ export function TaskSuggestionItem({
           <button
             type="button"
             onClick={() => setState('pending')}
-            className="px-3 py-1.5 text-xs font-medium text-neutral-400 hover:text-neutral-200 transition-colors"
+            className="px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
           >
             Cancel
           </button>
@@ -323,11 +323,11 @@ export function TaskSuggestionItem({
     <motion.div
       initial={{ opacity: 0, x: -10 }}
       animate={{ opacity: 1, x: 0 }}
-      className="px-3 py-3 bg-neutral-900/80 border border-neutral-800 rounded-lg hover:border-neutral-700 transition-colors"
+      className="px-3 py-3 bg-card border border-border rounded-lg hover:border-ring/30 transition-colors"
     >
       {/* Header: Title + Priority */}
       <div className="flex items-start gap-2 mb-1.5">
-        <p className="text-sm font-medium text-neutral-200 flex-1">
+        <p className="text-sm font-medium text-foreground flex-1">
           {suggestion.suggestedTitle || suggestion.title}
         </p>
         <span
@@ -343,13 +343,13 @@ export function TaskSuggestionItem({
 
       {/* Description */}
       {(suggestion.suggestedDescription || suggestion.description) && (
-        <p className="text-xs text-neutral-400 mb-2 line-clamp-2">
+        <p className="text-xs text-muted-foreground mb-2 line-clamp-2">
           {suggestion.suggestedDescription || suggestion.description}
         </p>
       )}
 
       {/* Meta: Due date, Confidence, Source */}
-      <div className="flex items-center gap-3 text-[11px] text-neutral-500 mb-3">
+      <div className="flex items-center gap-3 text-[11px] text-muted-foreground mb-3">
         {suggestion.suggestedDueDate && (
           <span>Due: {formatDate(suggestion.suggestedDueDate)}</span>
         )}
@@ -358,7 +358,7 @@ export function TaskSuggestionItem({
 
       {/* Source context */}
       {suggestion.sourceContext && (
-        <p className="text-[11px] text-neutral-600 italic mb-3 line-clamp-1">
+        <p className="text-[11px] text-muted-foreground italic mb-3 line-clamp-1">
           "{suggestion.sourceContext}"
         </p>
       )}
@@ -375,7 +375,7 @@ export function TaskSuggestionItem({
         <button
           type="button"
           onClick={() => setState('editing')}
-          className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-neutral-300 hover:text-white bg-neutral-800 hover:bg-neutral-700 rounded transition-colors"
+          className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-foreground bg-muted hover:bg-muted/80 rounded transition-colors"
         >
           <Pencil className="w-3 h-3" />
           Edit
@@ -383,7 +383,7 @@ export function TaskSuggestionItem({
         <button
           type="button"
           onClick={handleReject}
-          className="px-3 py-1.5 text-xs font-medium text-neutral-500 hover:text-neutral-300 transition-colors"
+          className="px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
         >
           Reject
         </button>

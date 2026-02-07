@@ -51,6 +51,12 @@ function formatSpeaker(
   // Handle "unknown" or any other format
   if (speaker === "unknown") return "Speaker";
 
+  // Handle malformed speaker values that contain meeting ID and timestamp (e.g., "29504994:34")
+  // These appear to be segment IDs incorrectly used as speaker labels
+  if (speaker.includes(":") && /^\d+:\d+$/.test(speaker)) {
+    return "Speaker";
+  }
+
   return speaker || "Speaker";
 }
 

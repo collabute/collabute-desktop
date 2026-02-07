@@ -4,6 +4,7 @@ import type { AudioChunkWithData } from "../audio/types";
 import type {
   TranscriptSegment,
   AudioChunkPayload,
+  MeetingStartedEvent,
 } from "../../../shared/types";
 import { WS_EVENTS } from "../../../shared/types";
 import { timerRegistry } from "../../utils/timer-registry";
@@ -16,10 +17,13 @@ type AudioStreamEvents = {
   error: [Error];
   transcription: [TranscriptSegment];
   meetingJoined: [{ meetingId: string }];
+  meetingStarted: [MeetingStartedEvent];
 };
 
 interface AudioStreamConfig {
   serverUrl: string;
+  /** Base URL for WebSocket (meeting service). If not set, uses env or default. */
+  wsBaseUrl?: string;
   token: string;
   meetingId: string;
 }
@@ -32,9 +36,10 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
   private reconnectAttempts = 0;
   private maxReconnectAttempts = 5;
   private isDestroyed = false;
-  
+
   // Batching and backpressure handling
-  private chunkQueue: Array<{ payload: AudioChunkPayload; timestamp: number }> = [];
+  private chunkQueue: Array<{ payload: AudioChunkPayload; timestamp: number }> =
+    [];
   private maxQueueSize = 100; // Drop old chunks if queue is full
   private batchSize = 5; // Send chunks in batches of 5
   private batchTimer: NodeJS.Timeout | null = null;
@@ -58,8 +63,10 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
 
       // Connect to WebSocket server with /ws namespace
       // WebSocket connects directly to meeting service (Socket.IO doesn't proxy well)
-      // Use COLLABUTE_WS_URL env var or default to meeting service on port 3001
-      const wsBaseUrl = process.env.COLLABUTE_WS_URL ?? "http://localhost:3001";
+      const wsBaseUrl =
+        config.wsBaseUrl ??
+        process.env.COLLABUTE_WS_URL ??
+        "http://localhost:3001";
       const wsUrl = `${wsBaseUrl}/ws`;
 
       console.log("[AudioStreamClient] Connecting to:", wsUrl);
@@ -94,35 +101,44 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
         }
       });
 
-      this.socket.on("connect_error", (error: Error & { type?: string; description?: string; context?: unknown }) => {
-        clearTimeout(timeout);
-        this.reconnectAttempts++;
+      this.socket.on(
+        "connect_error",
+        (
+          error: Error & {
+            type?: string;
+            description?: string;
+            context?: unknown;
+          }
+        ) => {
+          clearTimeout(timeout);
+          this.reconnectAttempts++;
 
-        console.error("[AudioStreamClient] Connection error:", {
-          message: error.message,
-          type: error.type,
-          description: error.description,
-          context: error.context,
-          attempt: this.reconnectAttempts,
-          maxAttempts: this.maxReconnectAttempts,
-        });
+          console.error("[AudioStreamClient] Connection error:", {
+            message: error.message,
+            type: error.type,
+            description: error.description,
+            context: error.context,
+            attempt: this.reconnectAttempts,
+            maxAttempts: this.maxReconnectAttempts,
+          });
 
-        if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-          const errorMsg = `Connection failed after ${this.maxReconnectAttempts} attempts: ${error.message}`;
-          console.error("[AudioStreamClient]", errorMsg);
-          this.emit("error", new Error(errorMsg));
-          // Cleanup on max reconnect attempts reached
-          this.cleanup();
-          reject(error);
+          if (this.reconnectAttempts >= this.maxReconnectAttempts) {
+            const errorMsg = `Connection failed after ${this.maxReconnectAttempts} attempts: ${error.message}`;
+            console.error("[AudioStreamClient]", errorMsg);
+            this.emit("error", new Error(errorMsg));
+            // Cleanup on max reconnect attempts reached
+            this.cleanup();
+            reject(error);
+          }
         }
-      });
+      );
 
       // Handle reconnection events
       this.socket.io.on("reconnect_attempt", (attemptNumber) => {
         this.emit("reconnecting", attemptNumber);
         console.log(
           "[AudioStreamClient] Reconnecting, attempt:",
-          attemptNumber,
+          attemptNumber
         );
       });
 
@@ -132,7 +148,7 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
         console.log(
           "[AudioStreamClient] Reconnected after",
           attemptNumber,
-          "attempts",
+          "attempts"
         );
         // Rejoin meeting room after reconnect
         this.joinMeeting();
@@ -151,7 +167,7 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
       (data: { meetingId: string }) => {
         this.emit("meetingJoined", data);
         console.log("[AudioStreamClient] Joined meeting:", data.meetingId);
-      },
+      }
     );
 
     // Handle realtime transcript - single unified event from backend
@@ -165,7 +181,16 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
           isFinal: segment.isFinal,
         });
         this.emit("transcription", segment);
-      },
+      }
+    );
+
+    // Handle meeting started - sync timer with backend startedAt
+    this.socket.on(
+      WS_EVENTS.SERVER.MEETING_STARTED,
+      (data: MeetingStartedEvent) => {
+        console.log("[AudioStreamClient] Meeting started:", data.meetingId);
+        this.emit("meetingStarted", data);
+      }
     );
 
     // Handle errors
@@ -211,7 +236,7 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
     if (this.chunkQueue.length > this.maxQueueSize) {
       const dropped = this.chunkQueue.shift();
       console.warn(
-        `[AudioStreamClient] Queue full, dropped chunk ${dropped?.payload.sequenceNumber}`,
+        `[AudioStreamClient] Queue full, dropped chunk ${dropped?.payload.sequenceNumber}`
       );
     }
 
@@ -228,7 +253,11 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
    * Maintains exact same format - sends individual events, just batched in time
    */
   private flushBatch(): void {
-    if (this.isDestroyed || !this.socket?.connected || this.chunkQueue.length === 0) {
+    if (
+      this.isDestroyed ||
+      !this.socket?.connected ||
+      this.chunkQueue.length === 0
+    ) {
       this.batchTimer = null;
       return;
     }
@@ -303,18 +332,18 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
 
   private cleanup(): void {
     if (this.isDestroyed) return;
-    
+
     // Clear batch timer
     if (this.batchTimer) {
       timerRegistry.clearTimeout(this.batchTimer);
       this.batchTimer = null;
     }
-    
+
     // Flush remaining chunks before cleanup
     if (this.chunkQueue.length > 0 && this.socket?.connected) {
       this.flushBatch();
     }
-    
+
     this.socket?.removeAllListeners();
     this.socket = null;
     this.config = null;

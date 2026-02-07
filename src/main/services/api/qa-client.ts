@@ -83,8 +83,14 @@ export class QAClient {
     }
 
     console.log("[QAClient] Starting to process SSE stream...");
-    // Process SSE stream
-    this.processStream(response, onEvent);
+    // Don't await - let it process in background, but ensure it starts immediately
+    this.processStream(response, onEvent).catch((error) => {
+      console.error("[QAClient] Stream processing error:", error);
+      onEvent({
+        type: "error",
+        error: error instanceof Error ? error.message : "Stream processing error",
+      });
+    });
 
     // Return cleanup function
     return () => {
@@ -128,12 +134,17 @@ export class QAClient {
         // Keep the last incomplete line in buffer
         buffer = lines.pop() ?? "";
 
+        // Process all complete lines immediately
         for (const line of lines) {
+          if (line.trim() === "") continue; // Skip empty lines
+          
           if (line.startsWith("data: ")) {
             try {
               const event = JSON.parse(line.slice(6)) as QAStreamEvent;
               chunkCount++;
-              console.log("[QAClient] Stream event #" + chunkCount + ":", event.type);
+              console.log("[QAClient] Stream event #" + chunkCount + ":", event.type, event.type === "chunk" ? `(content length: ${event.content?.length ?? 0})` : "");
+              
+              // Send event immediately - don't wait
               onEvent(event);
 
               if (event.type === "done" || event.type === "error") {
@@ -144,6 +155,12 @@ export class QAClient {
               console.warn("[QAClient] Failed to parse SSE line:", line, parseError);
               // Skip invalid JSON lines
             }
+          } else if (line.startsWith(":")) {
+            // SSE comment line, ignore
+            continue;
+          } else if (line.trim() !== "") {
+            // Log unexpected lines for debugging
+            console.warn("[QAClient] Unexpected SSE line:", line.substring(0, 100));
           }
         }
       }

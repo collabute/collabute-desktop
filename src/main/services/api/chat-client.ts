@@ -73,7 +73,14 @@ export class ChatClient {
     }
 
     console.log("[ChatClient] Starting to process SSE stream...");
-    this.processStream(response, onEvent);
+    // Don't await - let it process in background, but ensure it starts immediately
+    this.processStream(response, onEvent).catch((error) => {
+      console.error("[ChatClient] Stream processing error:", error);
+      onEvent({
+        type: "error",
+        error: error instanceof Error ? error.message : "Stream processing error",
+      });
+    });
 
     return () => {
       console.log("[ChatClient] Aborting stream");
@@ -144,7 +151,14 @@ export class ChatClient {
 
     if (onEvent) {
       console.log("[ChatClient] Starting to process SSE stream...");
-      this.processStream(response, onEvent);
+      // Don't await - let it process in background, but ensure it starts immediately
+      this.processStream(response, onEvent).catch((error) => {
+        console.error("[ChatClient] Stream processing error:", error);
+        onEvent({
+          type: "error",
+          error: error instanceof Error ? error.message : "Stream processing error",
+        });
+      });
     }
 
     return () => {
@@ -187,12 +201,17 @@ export class ChatClient {
 
         buffer = lines.pop() ?? "";
 
+        // Process all complete lines immediately
         for (const line of lines) {
+          if (line.trim() === "") continue; // Skip empty lines
+          
           if (line.startsWith("data: ")) {
             try {
               const event = JSON.parse(line.slice(6)) as ChatStreamEvent;
               chunkCount++;
-              console.log("[ChatClient] Stream event #" + chunkCount + ":", event.type);
+              console.log("[ChatClient] Stream event #" + chunkCount + ":", event.type, event.type === "chunk" ? `(content length: ${event.content?.length ?? 0})` : "");
+              
+              // Send event immediately - don't wait
               onEvent(event);
 
               if (event.type === "done" || event.type === "error") {
@@ -202,6 +221,12 @@ export class ChatClient {
             } catch (parseError) {
               console.warn("[ChatClient] Failed to parse SSE line:", line, parseError);
             }
+          } else if (line.startsWith(":")) {
+            // SSE comment line, ignore
+            continue;
+          } else if (line.trim() !== "") {
+            // Log unexpected lines for debugging
+            console.warn("[ChatClient] Unexpected SSE line:", line.substring(0, 100));
           }
         }
       }
