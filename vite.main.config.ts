@@ -13,6 +13,7 @@ export default defineConfig({
     // Inject environment variables at build time
     'process.env.COLLABUTE_API_URL': JSON.stringify(process.env.COLLABUTE_API_URL),
     'process.env.COLLABUTE_WS_URL': JSON.stringify(process.env.COLLABUTE_WS_URL),
+    'process.env.COLLABUTE_UPDATE_URL': JSON.stringify(process.env.COLLABUTE_UPDATE_URL),
   },
   build: {
     rollupOptions: {
