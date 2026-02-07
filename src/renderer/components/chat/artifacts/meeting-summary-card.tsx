@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import { FileText, Calendar, Users, ChevronRight, Loader2 } from 'lucide-react';
 import { Streamdown } from 'streamdown';
+import { code } from '@streamdown/code';
 import type { MeetingSummaryArtifactData } from '../types';
 import { cn } from '../../../lib/utils';
 import { useTheme } from '../../../lib/theme/theme-provider';
@@ -108,17 +109,11 @@ export function MeetingSummaryCard({ meeting, onViewMeeting }: MeetingSummaryCar
             "bg-muted/60 rounded-lg p-3",
             "prose prose-sm max-w-none text-foreground",
             resolvedTheme === 'dark' && "prose-invert",
-            "[&_p]:text-sm [&_p]:mb-2 [&_p:last-child]:mb-0 [&_p]:leading-relaxed",
-            "[&_ul]:list-disc [&_ul]:pl-4 [&_ul]:mb-2 [&_ul]:text-sm",
-            "[&_ol]:list-decimal [&_ol]:pl-4 [&_ol]:mb-2 [&_ol]:text-sm",
-            "[&_li]:mb-1 [&_li]:text-foreground",
-            "[&_strong]:font-semibold [&_strong]:text-foreground",
-            "[&_h1]:text-base [&_h1]:font-semibold [&_h1]:text-foreground [&_h1]:mb-2",
-            "[&_h2]:text-sm [&_h2]:font-semibold [&_h2]:text-foreground [&_h2]:mb-2",
-            "[&_h3]:text-sm [&_h3]:font-medium [&_h3]:text-foreground [&_h3]:mb-1"
           )}
         >
-          <Streamdown>{meeting.brief}</Streamdown>
+          <Streamdown mode="static" plugins={{ code }} linkSafety={{ enabled: true }}>
+            {meeting.brief}
+          </Streamdown>
         </div>
       ) : (
         <div className="text-sm text-muted-foreground bg-muted/60 rounded-lg p-3">
