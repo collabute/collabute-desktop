@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { ArrowLeft } from "@phosphor-icons/react";
+import { ArrowLeftIcon } from "@phosphor-icons/react";
 import { Button } from "../ui/button";
 import { OnboardingForm } from "./onboarding-form";
 import { OnboardingGraph } from "./onboarding-graph";
@@ -153,7 +153,7 @@ export function OnboardingView({ userName, onComplete }: OnboardingViewProps) {
               onClick={() => setStep("profile")}
               className="mb-4 -ml-2"
             >
-              <ArrowLeft className="h-4 w-4 mr-1.5" />
+              <ArrowLeftIcon className="h-4 w-4 mr-1.5" />
               Back
             </Button>
             <IntegrationsSetupStep

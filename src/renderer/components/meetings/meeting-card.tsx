@@ -1,5 +1,5 @@
 import { useState, useRef } from "react";
-import { Clock, Folder as FolderIcon } from "@phosphor-icons/react";
+import { ClockIcon, FolderIcon } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { DateBadge } from "../ui/date-badge";
 import { FolderPicker } from "../folders";
@@ -91,8 +91,8 @@ export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
         onClick={onClick}
         className={cn(
           "w-full text-left px-3 py-2.5 rounded-lg",
-          "hover:bg-neutral-800/50 transition-colors",
-          "focus:outline-none focus:ring-1 focus:ring-neutral-700"
+          "hover:bg-muted/60 transition-colors",
+          "focus:outline-none focus:ring-1 focus:ring-ring"
         )}
       >
         <div className="flex items-center gap-3">
@@ -101,15 +101,15 @@ export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
 
           {/* Content */}
           <div className="flex-1 min-w-0">
-            <h3 className="text-[13px] font-medium text-neutral-200 truncate">
+            <h3 className="text-[13px] font-medium text-foreground truncate">
               {meeting.title ?? "Untitled Meeting"}
             </h3>
 
-            <div className="flex items-center gap-2 mt-0.5 text-[11px] text-neutral-500">
+            <div className="flex items-center gap-2 mt-0.5 text-[11px] text-muted-foreground">
               {timeAgo && <span>{timeAgo}</span>}
               {duration && (
                 <span className="flex items-center gap-1">
-                  <Clock size={12} weight="fill" />
+                  <ClockIcon size={12} weight="fill" />
                   {duration}
                 </span>
               )}
@@ -125,7 +125,7 @@ export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
               "p-1 rounded transition-opacity shrink-0",
               meetingFolderIds.length > 0
                 ? "text-amber-400 opacity-100"
-                : "text-neutral-600 hover:text-neutral-400 opacity-0 group-hover:opacity-100"
+                : "text-muted-foreground/70 hover:text-foreground opacity-0 group-hover:opacity-100"
             )}
           >
             <FolderIcon size={14} weight="fill" />

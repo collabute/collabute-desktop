@@ -1,13 +1,22 @@
-import { dialog, shell, systemPreferences, Notification } from "electron";
+import {
+  dialog,
+  shell,
+  systemPreferences,
+  Notification,
+  BrowserWindow,
+} from "electron";
 import type {
   PermissionState,
   PermissionStatus,
   PermissionType,
 } from "../../shared/types";
+import { IPC_CHANNELS } from "../../shared/types";
 
 type MediaAccessType = "microphone" | "camera" | "screen";
 
 export class PermissionsService {
+  private monitoringInterval: ReturnType<typeof setInterval> | null = null;
+  private lastState: PermissionState | null = null;
   async checkAll(): Promise<PermissionState> {
     const [microphone, screen, camera, notifications] = await Promise.all([
       this.checkPermission("microphone"),
@@ -45,11 +54,14 @@ export class PermissionsService {
   }
 
   async requestPermission(type: PermissionType): Promise<PermissionStatus> {
+    console.log("[Permissions] Requesting permission for:", type);
+
     if (type === "notifications") {
       return this.requestNotifications();
     }
 
     if (process.platform !== "darwin") {
+      console.log("[Permissions] Not on macOS, returning granted");
       return "granted";
     }
 
@@ -62,11 +74,14 @@ export class PermissionsService {
     }
 
     try {
+      console.log("[Permissions] Calling askForMediaAccess for:", type);
       const granted = await systemPreferences.askForMediaAccess(
         type as "microphone" | "camera",
       );
+      console.log("[Permissions] askForMediaAccess result:", granted);
       return granted ? "granted" : "denied";
-    } catch {
+    } catch (error) {
+      console.error("[Permissions] Error in askForMediaAccess:", error);
       return "denied";
     }
   }
@@ -217,5 +232,63 @@ export class PermissionsService {
       allGranted: missing.length === 0,
       missing,
     };
+  }
+
+  /**
+   * Start monitoring permission changes.
+   * Polls every 2 seconds and broadcasts changes via IPC.
+   */
+  startMonitoring(): void {
+    if (this.monitoringInterval) {
+      return; // Already monitoring
+    }
+
+    this.monitoringInterval = setInterval(async () => {
+      const currentState = await this.checkAll();
+
+      // Check if state changed
+      if (this.hasStateChanged(currentState)) {
+        this.lastState = currentState;
+        this.broadcastPermissionChange(currentState);
+      }
+    }, 2000);
+  }
+
+  /**
+   * Stop monitoring permission changes.
+   */
+  stopMonitoring(): void {
+    if (this.monitoringInterval) {
+      clearInterval(this.monitoringInterval);
+      this.monitoringInterval = null;
+    }
+  }
+
+  /**
+   * Check if permission state has changed from last known state.
+   */
+  private hasStateChanged(currentState: PermissionState): boolean {
+    if (!this.lastState) {
+      this.lastState = currentState;
+      return false;
+    }
+
+    return (
+      this.lastState.microphone !== currentState.microphone ||
+      this.lastState.screen !== currentState.screen ||
+      this.lastState.camera !== currentState.camera ||
+      this.lastState.notifications !== currentState.notifications ||
+      this.lastState.accessibility !== currentState.accessibility
+    );
+  }
+
+  /**
+   * Broadcast permission change to all renderer windows.
+   */
+  private broadcastPermissionChange(state: PermissionState): void {
+    const windows = BrowserWindow.getAllWindows();
+    for (const win of windows) {
+      win.webContents.send(IPC_CHANNELS.PERMISSIONS_CHANGED, state);
+    }
   }
 }

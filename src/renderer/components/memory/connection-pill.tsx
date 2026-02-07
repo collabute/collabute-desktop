@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { VideoCamera, Scales } from '@phosphor-icons/react';
+import { VideoCameraIcon, ScalesIcon } from '@phosphor-icons/react';
 import type { MeetingConnection } from '../../../shared/types';
 import { cn } from '../../lib/utils';
 
 const TYPE_ICONS = {
-  meeting: VideoCamera,
-  decision: Scales,
+  meeting: VideoCameraIcon,
+  decision: ScalesIcon,
 } as const;
 
 interface ConnectionPillProps {
@@ -25,9 +25,9 @@ export function ConnectionPill({ connections, onNavigate }: ConnectionPillProps)
       onMouseEnter={() => setIsExpanded(true)}
       onMouseLeave={() => setIsExpanded(false)}
       className={cn(
-        'inline-flex flex-col rounded-none border border-neutral-900',
-        'bg-neutral-900 overflow-hidden transition-colors',
-        isExpanded && 'bg-neutral-800',
+        'inline-flex flex-col rounded-none border border-border',
+        'bg-popover overflow-hidden transition-colors',
+        isExpanded && 'bg-muted',
       )}
     >
       <div className="flex items-center gap-1.5 px-2.5 py-1.5 cursor-default">
@@ -36,7 +36,7 @@ export function ConnectionPill({ connections, onNavigate }: ConnectionPillProps)
           transition={{ duration: 3, repeat: Infinity }}
           className="w-1.5 h-1.5 rounded-full bg-blue-500"
         />
-        <span className="text-[11px] text-neutral-500">
+        <span className="text-[11px] text-muted-foreground">
           {connections.length} connection{connections.length !== 1 ? 's' : ''}
         </span>
       </div>
@@ -52,7 +52,7 @@ export function ConnectionPill({ connections, onNavigate }: ConnectionPillProps)
           >
             <div className="px-2.5 pb-2 space-y-0.5">
               {connections.map((conn, i) => {
-                const Icon = TYPE_ICONS[conn.type] ?? VideoCamera;
+                const Icon = TYPE_ICONS[conn.type] ?? VideoCameraIcon;
                 const date = conn.date
                   ? new Date(conn.date).toLocaleDateString('en-US', {
                       month: 'short',
@@ -69,19 +69,19 @@ export function ConnectionPill({ connections, onNavigate }: ConnectionPillProps)
                     onClick={() => onNavigate?.(conn.id, conn.type)}
                     className={cn(
                       'flex items-center gap-2 w-full rounded-none px-1.5 py-1',
-                      'hover:bg-neutral-800 transition-colors text-left',
+                      'hover:bg-muted transition-colors text-left',
                     )}
                   >
                     <Icon
                       size={12}
                       weight="bold"
-                      className="text-neutral-500 shrink-0"
+                      className="text-muted-foreground shrink-0"
                     />
-                    <span className="text-[11px] text-neutral-400 truncate flex-1">
+                    <span className="text-[11px] text-muted-foreground truncate flex-1">
                       {conn.title}
                     </span>
                     {date && (
-                      <span className="text-[10px] text-neutral-600 shrink-0">
+                      <span className="text-[10px] text-muted-foreground shrink-0">
                         {date}
                       </span>
                     )}

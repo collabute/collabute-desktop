@@ -1,4 +1,4 @@
-import { ArrowSquareOut } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { Badge } from "../ui/badge";
 import type { ExternalTask } from "../../../shared/types";
@@ -9,7 +9,7 @@ interface ExternalTaskCardProps {
 }
 
 const STATUS_STYLES: Record<string, { label: string; class: string }> = {
-  BACKLOG: { label: "Backlog", class: "bg-neutral-500/10 text-neutral-400" },
+  BACKLOG: { label: "Backlog", class: "bg-muted/60 text-muted-foreground" },
   TODO: { label: "To Do", class: "bg-blue-500/10 text-blue-400" },
   IN_PROGRESS: { label: "In Progress", class: "bg-amber-500/10 text-amber-400" },
   IN_REVIEW: { label: "In Review", class: "bg-purple-500/10 text-purple-400" },
@@ -22,7 +22,7 @@ const PRIORITY_STYLES: Record<string, { label: string; class: string }> = {
   HIGH: { label: "High", class: "text-orange-400" },
   MEDIUM: { label: "Medium", class: "text-amber-400" },
   LOW: { label: "Low", class: "text-green-400" },
-  NONE: { label: "None", class: "text-neutral-500" },
+  NONE: { label: "None", class: "text-muted-foreground" },
 };
 
 function formatRelativeTime(dateStr: string): string {
@@ -54,7 +54,7 @@ export function ExternalTaskCard({ task, onClick }: ExternalTaskCardProps) {
     <div
       className={cn(
         "border border-border rounded-lg bg-card overflow-hidden transition-all",
-        "hover:border-neutral-700",
+        "hover:border-ring/30",
         onClick && "cursor-pointer"
       )}
       onClick={onClick}
@@ -87,7 +87,7 @@ export function ExternalTaskCard({ task, onClick }: ExternalTaskCardProps) {
               </p>
             )}
 
-            <div className="flex items-center gap-3 mt-2 text-[11px] text-neutral-500">
+            <div className="flex items-center gap-3 mt-2 text-[11px] text-muted-foreground">
               {task.dueDate && (
                 <span>
                   Due {new Date(task.dueDate).toLocaleDateString("en-US", {
@@ -104,10 +104,10 @@ export function ExternalTaskCard({ task, onClick }: ExternalTaskCardProps) {
           <button
             type="button"
             onClick={handleOpenExternal}
-            className="p-2 rounded-lg text-neutral-500 hover:text-primary hover:bg-primary/10 transition-colors shrink-0"
+            className="p-2 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors shrink-0"
             title={`Open in ${task.providerType}`}
           >
-            <ArrowSquareOut size={16} />
+            <ArrowSquareOutIcon size={16} />
           </button>
         </div>
       </div>

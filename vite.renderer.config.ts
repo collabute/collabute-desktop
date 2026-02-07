@@ -1,9 +1,27 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'node:path'
 
+/**
+ * Strips the `crossorigin` attribute from <script> and <link> tags in the built HTML.
+ * When Electron loads pages via loadFile (file:// protocol), the crossorigin attribute
+ * triggers CORS mode which silently fails because file:// has a null origin.
+ * This causes all scripts/styles to fail loading → black screen in the packaged app.
+ */
+function removeCrossOrigin(): Plugin {
+  return {
+    name: 'remove-crossorigin',
+    enforce: 'post',
+    transformIndexHtml(html) {
+      return html.replace(/ crossorigin/g, '')
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react()],
+  // Relative base so script/style URLs work when loading via loadFile (packaged DMG)
+  base: './',
+  plugins: [react(), removeCrossOrigin()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'src'),
@@ -15,36 +33,6 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main_window: path.resolve(__dirname, 'index.html'),
-      },
-      output: {
-        // Split vendor chunks for better caching
-        manualChunks: (id) => {
-          // Split node_modules into separate chunks
-          if (id.includes('node_modules')) {
-            // React and React DOM
-            if (id.includes('react') || id.includes('react-dom')) {
-              return 'vendor-react';
-            }
-            // Socket.IO and WebSocket libraries
-            if (id.includes('socket.io') || id.includes('engine.io')) {
-              return 'vendor-websocket';
-            }
-            // UI libraries
-            if (id.includes('@phosphor-icons') || id.includes('lucide-react') || id.includes('framer-motion')) {
-              return 'vendor-ui';
-            }
-            // Analytics
-            if (id.includes('posthog')) {
-              return 'vendor-analytics';
-            }
-            // Markdown rendering
-            if (id.includes('react-markdown') || id.includes('remark') || id.includes('rehype')) {
-              return 'vendor-markdown';
-            }
-            // Other vendor code
-            return 'vendor';
-          }
-        },
       },
     },
     // Enable minification

@@ -47,7 +47,7 @@ import { ipcHandlerRegistry } from "../utils/ipc-handler-registry";
 
 export function registerIpcHandlers(
   permissionsService: PermissionsService,
-  _storageService: StorageService,
+  storageService: StorageService,
   recordingService: RecordingService,
   authService: AuthService,
   notificationService: NotificationService,
@@ -63,7 +63,26 @@ export function registerIpcHandlers(
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.PERMISSIONS_REQUEST,
     async (_, type: PermissionType) => {
-      return permissionsService.requestPermission(type);
+      console.log("[IPC] PERMISSIONS_REQUEST received for type:", type);
+      const result = await permissionsService.requestPermission(type);
+      console.log("[IPC] PERMISSIONS_REQUEST result:", result);
+      return result;
+    },
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.PERMISSIONS_START_MONITORING,
+    () => {
+      permissionsService.startMonitoring();
+      return { success: true };
+    },
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.PERMISSIONS_STOP_MONITORING,
+    () => {
+      permissionsService.stopMonitoring();
+      return { success: true };
     },
   );
 
@@ -124,9 +143,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.RECORDING_START,
     async (_, options?: RecordingStartOptions) => {
       const serverUrl =
-        options?.serverUrl ??
-        process.env.COLLABUTE_API_URL ??
-        "http://localhost:8080";
+        options?.serverUrl ?? storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
       const token = options?.token ?? tokens?.accessToken ?? "test-token";
       const enableStreaming = options?.enableStreaming ?? true;
@@ -135,6 +152,7 @@ export function registerIpcHandlers(
         title: options?.title,
         captureConfig: options?.captureConfig,
         serverUrl,
+        wsUrl: options?.wsUrl ?? storageService.getResolvedWsUrl(),
         token,
         enableStreaming,
       });
@@ -175,7 +193,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.MEETINGS_LIST,
     async (_, query?: MeetingListQuery): Promise<MeetingListResponse> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -214,7 +232,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.MEETINGS_GET_DETAIL,
     async (_, meetingId: string): Promise<MeetingDetail | null> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -248,7 +266,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.MEETINGS_GET_TRANSCRIPT,
     async (_, meetingId: string): Promise<MeetingTranscriptResponse | null> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -288,7 +306,7 @@ export function registerIpcHandlers(
       meetingId: string,
     ): Promise<{ success: boolean; summary: string } | null> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -324,7 +342,7 @@ export function registerIpcHandlers(
 
   // Q&A handlers
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.QA_STATUS, async (_, meetingId: string) => {
-    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const serverUrl = storageService.getResolvedApiUrl();
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
@@ -352,7 +370,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.QA_ASK,
     async (event, meetingId: string, request: QARequest) => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -389,7 +407,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.CHAT_SEND,
     async (event, request: ChatRequest) => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -429,7 +447,7 @@ export function registerIpcHandlers(
       fileParts: Array<{ type: 'file'; mediaType: string; url: string; filename?: string }>,
     ) => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -519,7 +537,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.CALENDAR_EVENTS,
     async (_, hoursAhead?: number) => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -553,7 +571,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.CALENDAR_DISMISS_EVENT,
     async (_, eventId: string) => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -602,7 +620,7 @@ export function registerIpcHandlers(
 
   // Widget token handler
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.WIDGET_TOKEN, async () => {
-    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const serverUrl = storageService.getResolvedApiUrl();
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
@@ -665,7 +683,7 @@ export function registerIpcHandlers(
 
   // Folders handlers
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.FOLDERS_LIST, async (): Promise<Folder[]> => {
-    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const serverUrl = storageService.getResolvedApiUrl();
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
@@ -696,7 +714,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.FOLDERS_CREATE,
     async (_, data: CreateFolderRequest): Promise<Folder | null> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -734,7 +752,7 @@ export function registerIpcHandlers(
       data: UpdateFolderRequest,
     ): Promise<Folder | null> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -768,7 +786,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.FOLDERS_DELETE,
     async (_, folderId: string): Promise<{ success: boolean }> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -799,7 +817,7 @@ export function registerIpcHandlers(
       items: FolderItem[],
     ): Promise<{ added: number }> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -841,7 +859,7 @@ export function registerIpcHandlers(
       itemId: string,
     ): Promise<{ success: boolean }> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -875,7 +893,7 @@ export function registerIpcHandlers(
       itemId: string,
     ): Promise<string[]> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -910,7 +928,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.FOLDERS_GET_ITEMS,
     async (_, folderId: string): Promise<GetFolderItemsResponse | null> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -945,7 +963,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.GOOGLE_CALENDAR_CONNECT,
     async (): Promise<GoogleCalendarConnectResult> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1052,7 +1070,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.GOOGLE_CALENDAR_STATUS,
     async (): Promise<GoogleCalendarStatus> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1082,7 +1100,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.GOOGLE_CALENDAR_DISCONNECT,
     async (): Promise<{ success: boolean }> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1119,7 +1137,7 @@ export function registerIpcHandlers(
       options?: { unreadOnly?: boolean; limit?: number; offset?: number },
     ): Promise<InboxNotification[]> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1159,7 +1177,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.INBOX_UNREAD_COUNT,
     async (): Promise<number> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1190,7 +1208,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.INBOX_MARK_READ,
     async (_, notificationIds: string[]): Promise<{ updated: number }> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1223,7 +1241,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.INBOX_MARK_ALL_READ,
     async (): Promise<{ updated: number }> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1254,7 +1272,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.INBOX_DELETE,
     async (_, notificationId: string): Promise<{ success: boolean }> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1291,7 +1309,7 @@ export function registerIpcHandlers(
       options?: { status?: SuggestionStatus; meetingId?: string },
     ): Promise<TaskSuggestion[]> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1334,7 +1352,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.SUGGESTIONS_PENDING_COUNT,
     async (): Promise<number> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1372,7 +1390,7 @@ export function registerIpcHandlers(
       modifications?: SuggestionModifications,
     ): Promise<SuggestionApproveResponse> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1419,7 +1437,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.SUGGESTIONS_REJECT,
     async (_, suggestionId: string): Promise<{ success: boolean }> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1449,7 +1467,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.SUGGESTIONS_GET,
     async (_, suggestionId: string): Promise<TaskSuggestion | null> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1486,7 +1504,7 @@ export function registerIpcHandlers(
       targetExternalTaskKey: string,
     ): Promise<TaskSuggestion | null> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1534,7 +1552,7 @@ export function registerIpcHandlers(
       options?: { status?: string; providerType?: TaskProviderType },
     ): Promise<ExternalTask[]> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1573,7 +1591,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.EXTERNAL_TASKS_GET,
     async (_, taskId: string): Promise<ExternalTask | null> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1606,7 +1624,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.EXTERNAL_TASKS_SYNC,
     async (): Promise<{ success: boolean }> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1643,7 +1661,7 @@ export function registerIpcHandlers(
   // ============================================
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LINEAR_STATUS, async () => {
-    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const serverUrl = storageService.getResolvedApiUrl();
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
@@ -1683,7 +1701,7 @@ export function registerIpcHandlers(
   });
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LINEAR_CONNECT, async () => {
-    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const serverUrl = storageService.getResolvedApiUrl();
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
@@ -1751,7 +1769,7 @@ export function registerIpcHandlers(
   });
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LINEAR_DISCONNECT, async () => {
-    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const serverUrl = storageService.getResolvedApiUrl();
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
@@ -1774,7 +1792,7 @@ export function registerIpcHandlers(
   });
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LINEAR_TEAMS, async () => {
-    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const serverUrl = storageService.getResolvedApiUrl();
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
@@ -1815,7 +1833,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.LINEAR_SET_DEFAULT_TEAM,
     async (_, teamId: string): Promise<{ success: boolean }> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1851,7 +1869,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.LINEAR_TEAM_MEMBERS,
     async (): Promise<LinearTeamMember[]> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1883,7 +1901,7 @@ export function registerIpcHandlers(
   // ============================================
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.SLACK_STATUS, async () => {
-    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const serverUrl = storageService.getResolvedApiUrl();
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
@@ -1922,7 +1940,7 @@ export function registerIpcHandlers(
   });
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.SLACK_CONNECT, async () => {
-    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const serverUrl = storageService.getResolvedApiUrl();
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
@@ -1999,7 +2017,7 @@ export function registerIpcHandlers(
   });
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.SLACK_DISCONNECT, async () => {
-    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const serverUrl = storageService.getResolvedApiUrl();
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
@@ -2022,7 +2040,7 @@ export function registerIpcHandlers(
   });
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.SLACK_CHANNELS, async () => {
-    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const serverUrl = storageService.getResolvedApiUrl();
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
@@ -2052,7 +2070,7 @@ export function registerIpcHandlers(
   // ============================================
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.SLACK_MONITORS_LIST, async () => {
-    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const serverUrl = storageService.getResolvedApiUrl();
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
@@ -2077,7 +2095,7 @@ export function registerIpcHandlers(
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SLACK_MONITORS_CREATE,
     async (_, input: { channelId: string; channelName?: string; filterKeywords?: string[] }) => {
-      const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -2109,7 +2127,7 @@ export function registerIpcHandlers(
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SLACK_MONITORS_UPDATE,
     async (_, id: string, input: { isActive?: boolean; filterKeywords?: string[]; monitorThreads?: boolean }) => {
-      const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -2141,7 +2159,7 @@ export function registerIpcHandlers(
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SLACK_MONITORS_DELETE,
     async (_, id: string) => {
-      const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -2174,7 +2192,7 @@ export function registerIpcHandlers(
       _,
       options?: { status?: string; contextType?: string; contextId?: string; limit?: number; offset?: number },
     ) => {
-      const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -2213,7 +2231,7 @@ export function registerIpcHandlers(
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SLACK_SUGGESTIONS_GET,
     async (_, suggestionId: string) => {
-      const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -2245,7 +2263,7 @@ export function registerIpcHandlers(
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SLACK_SUGGESTIONS_SEND,
     async (_, suggestionId: string) => {
-      const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -2279,7 +2297,7 @@ export function registerIpcHandlers(
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SLACK_SUGGESTIONS_SKIP,
     async (_, suggestionId: string) => {
-      const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -2316,7 +2334,7 @@ export function registerIpcHandlers(
       suggestionId: string,
       edits: { message?: string; recipientId?: string; recipientName?: string; recipientType?: "user" | "channel" },
     ) => {
-      const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -2349,7 +2367,7 @@ export function registerIpcHandlers(
   );
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.SLACK_SUGGESTIONS_PENDING_COUNT, async () => {
-    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const serverUrl = storageService.getResolvedApiUrl();
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
@@ -2401,7 +2419,7 @@ export function registerIpcHandlers(
       error?: string;
     }> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -2467,7 +2485,7 @@ export function registerIpcHandlers(
       error?: string;
     }> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -2530,7 +2548,7 @@ export function registerIpcHandlers(
       data: { name: string; role: string },
     ): Promise<{ success: boolean; error?: string }> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -2590,7 +2608,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.ONBOARDING_SKIP,
     async (): Promise<{ success: boolean; error?: string }> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -2642,7 +2660,7 @@ export function registerIpcHandlers(
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.TEAM_LIST_MEMBERS, async () => {
     const serverUrl =
-      process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      storageService.getResolvedApiUrl();
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
@@ -2666,7 +2684,7 @@ export function registerIpcHandlers(
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.TEAM_LIST_INVITATIONS, async () => {
     const serverUrl =
-      process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      storageService.getResolvedApiUrl();
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
@@ -2692,7 +2710,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.TEAM_SEND_INVITATION,
     async (_, email: string) => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -2733,7 +2751,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.TEAM_REVOKE_INVITATION,
     async (_, invitationId: string) => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -2767,7 +2785,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.MEETING_SHARE_TO_SLACK,
     async (_, meetingId: string): Promise<{ success: boolean }> => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -2812,7 +2830,7 @@ export function registerIpcHandlers(
       if (!tokens) return null;
 
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
 
       const [profileRes, healthRes] = await Promise.all([
         fetch(`${serverUrl}/api/insights/memory/profile`, {
@@ -2896,7 +2914,7 @@ export function registerIpcHandlers(
       },
     ) => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -2955,7 +2973,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.FEEDBACK_LIST,
     async (_, filters?: { page?: number; limit?: number; sourceType?: string }) => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -2994,7 +3012,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.FEEDBACK_GET,
     async (_, id: string) => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -3024,7 +3042,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.FEEDBACK_SEARCH,
     async (_, query: string) => {
       const serverUrl =
-        process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+        storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -3056,12 +3074,12 @@ export function registerIpcHandlers(
   // ============================================
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.INSIGHTS_DASHBOARD, async () => {
-    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const serverUrl = storageService.getResolvedApiUrl();
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
       console.error("[Insights] Dashboard failed: Not authenticated");
-      return null;
+      throw new Error("Not authenticated. Please sign in again.");
     }
 
     try {
@@ -3075,23 +3093,26 @@ export function registerIpcHandlers(
       if (!response.ok) {
         const errorText = await response.text().catch(() => "");
         console.error(`[Insights] Dashboard failed: ${response.status} - ${errorText}`);
-        return null;
+        throw new Error(`Server error (${response.status}). Please try again later.`);
       }
 
       const data = await response.json();
       console.log("[Insights] Dashboard loaded successfully");
       return data;
     } catch (error) {
+      if (error instanceof Error && error.message.includes("Server error")) {
+        throw error;
+      }
       const errorMessage = error instanceof Error ? error.message : "Unknown error";
       console.error("[Insights] Dashboard error:", errorMessage, error);
-      return null;
+      throw new Error("Cannot connect to server. Check that the gateway is running.");
     }
   });
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.INSIGHTS_PAIN_POINTS,
     async (_, options?: { page?: number; limit?: number }) => {
-      const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -3136,7 +3157,7 @@ export function registerIpcHandlers(
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.INSIGHTS_FEATURE_REQUESTS,
     async (_, options?: { page?: number; limit?: number }) => {
-      const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -3179,7 +3200,7 @@ export function registerIpcHandlers(
   );
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.INSIGHTS_DETAIL, async (_, id: string) => {
-    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const serverUrl = storageService.getResolvedApiUrl();
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
@@ -3205,7 +3226,7 @@ export function registerIpcHandlers(
   });
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.INSIGHTS_TRENDS, async (_, timeRange?: string) => {
-    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const serverUrl = storageService.getResolvedApiUrl();
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
@@ -3238,11 +3259,11 @@ export function registerIpcHandlers(
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.RECOMMENDATIONS_LIST,
     async (_, filters?: { status?: string; priority?: string }) => {
-      const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
-        return { recommendations: [], total: 0, limit: 20, offset: 0 };
+        throw new Error("Not authenticated. Please sign in again.");
       }
 
       try {
@@ -3263,20 +3284,23 @@ export function registerIpcHandlers(
         if (!response.ok) {
           const errorText = await response.text().catch(() => "");
           console.error(`[Recommendations] List failed: ${response.status} - ${errorText}`);
-          return { recommendations: [], total: 0, limit: 20, offset: 0 };
+          throw new Error(`Server error (${response.status}). Please try again later.`);
         }
 
         return await response.json();
       } catch (error) {
+        if (error instanceof Error && error.message.includes("Server error")) {
+          throw error;
+        }
         const errorMessage = error instanceof Error ? error.message : "Unknown error";
         console.error("[Recommendations] List error:", errorMessage, error);
-        return { recommendations: [], total: 0, limit: 20, offset: 0 };
+        throw new Error("Cannot connect to server. Check that the gateway is running.");
       }
     },
   );
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.RECOMMENDATIONS_GENERATE, async () => {
-    const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+    const serverUrl = storageService.getResolvedApiUrl();
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
@@ -3316,7 +3340,7 @@ export function registerIpcHandlers(
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.RECOMMENDATIONS_APPROVE,
     async (_, id: string, options?: { createTask?: boolean; taskTitle?: string; taskDescription?: string }) => {
-      const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -3353,7 +3377,7 @@ export function registerIpcHandlers(
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.RECOMMENDATIONS_REJECT,
     async (_, id: string, reason?: string) => {
-      const serverUrl = process.env.COLLABUTE_API_URL ?? "http://localhost:8080";
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {

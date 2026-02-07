@@ -45,11 +45,7 @@ export function useRecommendations(filters?: {
   return useQuery({
     queryKey: recommendationsKeys.list(filters),
     queryFn: async () => {
-      const result = await window.collabute.recommendations.list(filters);
-      if (!result) {
-        throw new Error("Failed to load recommendations");
-      }
-      return result as RecommendationsListResponse;
+      return (await window.collabute.recommendations.list(filters)) as RecommendationsListResponse;
     },
     retry: 1,
   });
@@ -63,11 +59,7 @@ export function useGenerateRecommendations() {
 
   return useMutation({
     mutationFn: async () => {
-      const result = await window.collabute.recommendations.generate();
-      if (!result || !Array.isArray(result)) {
-        throw new Error("Failed to generate recommendations");
-      }
-      return result;
+      return await window.collabute.recommendations.generate();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: recommendationsKeys.all });

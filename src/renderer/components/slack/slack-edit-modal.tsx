@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { X, PaperPlaneTilt, ArrowsClockwise } from "@phosphor-icons/react";
+import { XIcon, PaperPlaneTiltIcon, ArrowsClockwiseIcon } from "@phosphor-icons/react";
 import { Button } from "../ui/button";
 import type { SlackSuggestion } from "../../../shared/types";
 import { useEditSlackSuggestion } from "../../hooks/use-slack-queries";
@@ -48,7 +48,7 @@ export function SlackEditModal({ suggestion, onClose }: SlackEditModalProps) {
             onClick={onClose}
             className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
           >
-            <X size={16} />
+            <XIcon size={16} />
           </button>
         </div>
 
@@ -83,9 +83,9 @@ export function SlackEditModal({ suggestion, onClose }: SlackEditModalProps) {
             className="gap-1.5"
           >
             {editSuggestion.isPending ? (
-              <ArrowsClockwise size={14} className="animate-spin" />
+              <ArrowsClockwiseIcon size={14} className="animate-spin" />
             ) : (
-              <PaperPlaneTilt size={14} weight="fill" />
+              <PaperPlaneTiltIcon size={14} weight="fill" />
             )}
             {hasChanges ? "Send Edited" : "Send"}
           </Button>

@@ -58,11 +58,7 @@ export function useInsightsDashboard() {
   return useQuery({
     queryKey: insightsKeys.dashboard(),
     queryFn: async () => {
-      const result = await window.collabute.insights.dashboard();
-      if (!result) {
-        throw new Error("Failed to load insights dashboard");
-      }
-      return result as DashboardData;
+      return (await window.collabute.insights.dashboard()) as DashboardData;
     },
     retry: 1,
   });

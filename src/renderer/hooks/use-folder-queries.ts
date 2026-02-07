@@ -11,11 +11,12 @@ import type {
 } from "../../shared/types";
 
 // Query keys
+const folderKeyRoot = ["folders"] as const;
 export const folderKeys = {
-  all: ["folders"] as const,
-  list: () => [...folderKeys.all, "list"] as const,
+  all: folderKeyRoot,
+  list: () => [...folderKeyRoot, "list"] as const,
   itemFolders: (itemType: FolderItemType, itemId: string) =>
-    [...folderKeys.all, "item", itemType, itemId] as const,
+    [...folderKeyRoot, "item", itemType, itemId] as const,
 };
 
 /** Fetch all folders */
@@ -214,7 +215,7 @@ export function useToggleItemFolder() {
 
 /** Query key for folder items */
 const folderItemsKey = (folderId: string) =>
-  [...folderKeys.all, "items", folderId] as const;
+  [...folderKeyRoot, "items", folderId] as const;
 
 /** Fetch items in a folder */
 export function useFolderItems(folderId: string) {

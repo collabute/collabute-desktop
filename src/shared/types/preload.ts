@@ -61,6 +61,8 @@ export interface CollabuteAPI {
   permissions: {
     check: () => Promise<PermissionState>;
     request: (type: PermissionType) => Promise<PermissionStatus>;
+    startMonitoring: () => Promise<{ success: boolean }>;
+    stopMonitoring: () => Promise<{ success: boolean }>;
     onChanged: (callback: (state: PermissionState) => void) => UnsubscribeFn;
   };
 
@@ -104,7 +106,7 @@ export interface CollabuteAPI {
 
   transcription: {
     onUpdate: (callback: (segment: TranscriptSegment) => void) => UnsubscribeFn;
-    onComplete: (callback: (meetingId: string) => void) => UnsubscribeFn;
+    onComplete: (callback: (meetingId: string, title?: string) => void) => UnsubscribeFn;
   };
 
   qa: {
