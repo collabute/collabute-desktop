@@ -13,6 +13,7 @@ import { Avatar, AvatarFallback } from "../ui/avatar";
 import { cn } from "../../lib/utils";
 import { useFolders } from "../../hooks/use-folder-queries";
 import { usePendingSuggestionCount } from "../../hooks/use-suggestion-queries";
+import { useUpdateStatus } from "../../hooks/use-update-status";
 import type { AuthUser, Folder } from "../../../shared/types";
 
 type ActiveView = "home" | "meetings" | "tasks" | "insights" | "settings";
@@ -40,10 +41,16 @@ export function Sidebar({
   aiCredits = 247,
 }: SidebarProps) {
   const [foldersExpanded, setFoldersExpanded] = useState(true);
+  const { status: updateStatus, download, install } = useUpdateStatus();
 
   // TanStack Query - no props needed
   const { data: folders = [], isLoading: foldersLoading } = useFolders();
   const { data: pendingCount = 0 } = usePendingSuggestionCount();
+
+  const showUpdateBanner = ["available", "downloading", "downloaded"].includes(
+    updateStatus.status,
+  );
+  const updateProgress = Math.min(100, Math.max(0, updateStatus.progress ?? 0));
 
   const getTotalCount = (folder: Folder): number => {
     return folder.counts.meetings + folder.counts.tasks + folder.counts.events;
@@ -182,6 +189,58 @@ export function Sidebar({
       </div>
 
       {/* User Profile & Settings */}
+      {showUpdateBanner && (
+        <div className="px-3 py-2 border-t border-sidebar-border">
+          <div className="bg-sidebar-accent rounded-lg p-3 space-y-2">
+            <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+              Update
+            </div>
+            {updateStatus.status === "available" && (
+              <>
+                <p className="text-sm font-medium text-sidebar-foreground">
+                  Version {updateStatus.version ?? "new"} available
+                </p>
+                <button
+                  onClick={download}
+                  className="w-full flex items-center justify-center px-3 py-1.5 rounded-lg text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+                >
+                  Download update
+                </button>
+              </>
+            )}
+            {updateStatus.status === "downloading" && (
+              <>
+                <p className="text-sm font-medium text-sidebar-foreground">
+                  Downloading update...
+                </p>
+                <div className="h-1.5 bg-sidebar-border rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-primary rounded-full transition-all"
+                    style={{ width: `${updateProgress}%` }}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {updateProgress.toFixed(0)}% complete
+                </p>
+              </>
+            )}
+            {updateStatus.status === "downloaded" && (
+              <>
+                <p className="text-sm font-medium text-sidebar-foreground">
+                  Update ready to install
+                </p>
+                <button
+                  onClick={install}
+                  className="w-full flex items-center justify-center px-3 py-1.5 rounded-lg text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+                >
+                  Restart now
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className="p-4 border-t border-sidebar-border space-y-3">
         <div className="flex items-center gap-2">
           <Avatar className="w-8 h-8">

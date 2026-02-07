@@ -1,20 +1,7 @@
 import { autoUpdater, UpdateInfo, ProgressInfo } from "electron-updater";
 import { app, BrowserWindow, dialog } from "electron";
 import { EventEmitter } from "events";
-
-export interface UpdateStatus {
-  status:
-    | "idle"
-    | "checking"
-    | "available"
-    | "not-available"
-    | "downloading"
-    | "downloaded"
-    | "error";
-  version?: string;
-  progress?: number;
-  error?: string;
-}
+import type { UpdateStatus } from "../../shared/types";
 
 /**
  * Service for managing application updates via electron-updater.

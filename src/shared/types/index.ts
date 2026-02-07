@@ -53,6 +53,20 @@ export interface RecordingState {
   audioLevel: number;
 }
 
+export interface UpdateStatus {
+  status:
+    | "idle"
+    | "checking"
+    | "available"
+    | "not-available"
+    | "downloading"
+    | "downloaded"
+    | "error";
+  version?: string;
+  progress?: number;
+  error?: string;
+}
+
 export interface RecordingConfig {
   sampleRate: number;
   channels: number;

@@ -22,6 +22,7 @@ import type {
   IntegrationStatus,
   CalendarEvent,
   CalendarEventReminder,
+  UpdateStatus,
   NotificationSettings,
   MeetingListQuery,
   MeetingListResponse,
@@ -353,6 +354,32 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.APP_VERSION),
 
     quit: (): void => ipcRenderer.send(IPC_CHANNELS.APP_QUIT),
+  },
+
+  updates: {
+    check: (): Promise<UpdateStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.UPDATE_CHECK),
+
+    download: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.UPDATE_DOWNLOAD),
+
+    install: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.UPDATE_INSTALL),
+
+    getStatus: (): Promise<UpdateStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.UPDATE_STATUS),
+
+    onStatusChanged: (
+      callback: (status: UpdateStatus) => void,
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        status: UpdateStatus,
+      ) => callback(status);
+      ipcRenderer.on(IPC_CHANNELS.UPDATE_STATUS_CHANGED, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.UPDATE_STATUS_CHANGED, handler);
+    },
   },
 
   integrations: {
