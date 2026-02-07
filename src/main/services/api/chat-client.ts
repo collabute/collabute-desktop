@@ -1,13 +1,8 @@
-import type { ChatStreamEvent } from "../../../shared/types";
+import type { ChatStreamEvent, ChatRequest, ChatMessagePart } from "../../../shared/types";
 
 interface ChatClientConfig {
   baseUrl: string;
   token: string;
-}
-
-export interface ChatRequest {
-  message: string;
-  conversationId?: string;
 }
 
 // File part type following Vercel AI SDK conventions
@@ -16,11 +11,6 @@ export interface FilePart {
   mediaType: string;
   url: string; // data URL (base64 encoded)
   filename?: string;
-}
-
-// Request with message parts (text + files)
-export interface ChatRequestWithParts extends ChatRequest {
-  parts?: Array<{ type: 'text'; text: string } | FilePart>;
 }
 
 export type ChatStreamCallback = (event: ChatStreamEvent) => void;
@@ -108,11 +98,12 @@ export class ChatClient {
       fileCount: fileParts.length,
     });
 
-    // Build parts array with text and file parts
-    const parts: Array<{ type: 'text'; text: string } | FilePart> = [];
+    // Build parts array with request parts + file parts
+    const parts: ChatMessagePart[] = [];
     
-    // Add text message as first part if present
-    if (request.message && request.message.trim()) {
+    if (request.parts && request.parts.length > 0) {
+      parts.push(...request.parts);
+    } else if (request.message && request.message.trim()) {
       parts.push({ type: 'text', text: request.message });
     }
     

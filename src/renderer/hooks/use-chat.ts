@@ -1,8 +1,9 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
 import type { ChatMessage, Artifact, MessagePart } from '../components/chat/types'
-import type { ChatStreamEvent } from '../../shared/types'
+import type { ChatStreamEvent, ChatMessagePart } from '../../shared/types'
 import { getArtifactType } from '../components/chat/artifacts'
-import { convertFilesToDataURLs, shouldInlineAsText, readFileAsText, formatInlinedFileContent } from '../lib/file-utils'
+import { convertFilesToDataURLs, shouldInlineAsText, readFileAsText } from '../lib/file-utils'
+import { buildAttachmentContext, buildAttachmentMessage } from '../lib/chat-attachments'
 import { shouldHideArtifact } from '../lib/artifact-filter'
 import { trackEvent } from '../lib/analytics/tracker'
 import { CHAT_EVENTS, AI_CHAT_EVENTS } from '../lib/analytics/events'
@@ -292,27 +293,29 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
         }
       }
 
-      // Read text files and append their content to the message
-      let messageWithInlinedFiles = trimmedQuestion
+      const textFileContents: Array<{ name: string; content: string }> = []
       if (textFiles.length > 0) {
         const readResults = await Promise.allSettled(
           textFiles.map(async (file) => {
             const content = await readFileAsText(file)
-            return formatInlinedFileContent(file.name, content)
+            return { name: file.name, content }
           })
         )
-        const inlinedContents: string[] = []
         for (const result of readResults) {
           if (result.status === 'fulfilled') {
-            inlinedContents.push(result.value)
+            textFileContents.push(result.value)
           } else {
             console.error('[useChat] Failed to read text file:', result.reason)
           }
         }
-        if (inlinedContents.length > 0) {
-          messageWithInlinedFiles = trimmedQuestion + inlinedContents.join('')
-        }
       }
+
+      const attachmentContext = buildAttachmentContext(textFileContents)
+      const messageForApi = buildAttachmentMessage(
+        trimmedQuestion,
+        attachmentContext,
+        2000
+      )
 
       // Convert binary files to data URLs for API, text files to data URLs for UI display only
       const [fileParts, textFileParts] = await Promise.all([
@@ -320,12 +323,8 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
         convertFilesToDataURLs(textFiles),
       ])
       
-      // Build message parts array (text + all file parts for display)
-      // Text files are already inlined in the message text for Claude
+      // Build message parts array for UI display (file parts only)
       const messageParts: MessagePart[] = []
-      if (messageWithInlinedFiles) {
-        messageParts.push({ type: 'text', text: messageWithInlinedFiles })
-      }
       messageParts.push(...textFileParts)
       messageParts.push(...fileParts)
 
@@ -382,35 +381,42 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
           // Include inlined text file content so Claude can see it
           console.log('[useChat] Sending question to QA API', { 
             meetingId, 
-            question: messageWithInlinedFiles.substring(0, 50),
-            hasInlinedTextFiles: textFiles.length > 0,
+            question: trimmedQuestion.substring(0, 50),
+            hasTextFileContext: attachmentContext.length > 0,
           })
           result = await window.collabute.qa.askQuestion(meetingId, {
-            question: messageWithInlinedFiles,
+            question: trimmedQuestion,
+            context: attachmentContext || undefined,
           })
         } else {
           // Use general chat API with conversation history
           // Only binary file parts (images, PDFs) go as attachments
-          // Text files (.md, .txt) are already inlined in the message
-          if (fileParts.length > 0) {
+          // Text files (.md, .txt) are sent as text parts
+          const requestParts: ChatMessagePart[] | undefined = attachmentContext
+            ? [{ type: 'text', text: attachmentContext }]
+            : undefined
+
+          if (fileParts.length > 0 || requestParts) {
             console.log('[useChat] Sending message with binary files to Chat API', {
-              message: messageWithInlinedFiles.substring(0, 50),
+              message: messageForApi.substring(0, 50),
               conversationId: conversationIdRef.current,
               binaryFileCount: fileParts.length,
-              inlinedTextFileCount: textFiles.length,
+              textFileCount: textFiles.length,
             })
             result = await window.collabute.chat.sendMessageWithFiles({
-              message: messageWithInlinedFiles,
+              message: messageForApi,
+              parts: requestParts,
               conversationId: conversationIdRef.current ?? undefined,
             }, fileParts)
           } else {
             console.log('[useChat] Sending message to Chat API', {
-              message: messageWithInlinedFiles.substring(0, 50),
+              message: messageForApi.substring(0, 50),
               conversationId: conversationIdRef.current,
-              inlinedTextFileCount: textFiles.length,
+              textFileCount: textFiles.length,
             })
             result = await window.collabute.chat.sendMessage({
-              message: messageWithInlinedFiles,
+              message: messageForApi,
+              parts: requestParts,
               conversationId: conversationIdRef.current ?? undefined,
             })
           }

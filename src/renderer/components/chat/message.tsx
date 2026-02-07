@@ -267,7 +267,7 @@ export function ChatMessage({ message, onCopy, onRetry }: ChatMessageProps) {
           <div className="flex flex-col gap-2">
             {/* Render file attachments first */}
             {fileParts.length > 0 && (
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-3">
                 {fileParts.map((part, index) => (
                   <FilePartPreview key={index} part={part} />
                 ))}
@@ -362,68 +362,67 @@ interface FilePartPreviewProps {
 function FilePartPreview({ part }: FilePartPreviewProps) {
   const isImage = isImageType(part.mediaType)
   const isPDF = isPDFType(part.mediaType)
-
-  if (isImage) {
-    return (
-      <motion.div
-        initial={{ opacity: 0, scale: 0.9 }}
-        animate={{ opacity: 1, scale: 1 }}
-        className="relative overflow-hidden rounded-lg border border-border/60"
-      >
-        <img
-          src={part.url}
-          alt={part.filename ?? 'Image attachment'}
-          className="max-w-[200px] max-h-[200px] object-cover"
-        />
-        {part.filename && (
-          <div className="absolute bottom-0 left-0 right-0 bg-black/60 px-2 py-1 text-[10px] truncate">
-            {part.filename}
-          </div>
-        )}
-      </motion.div>
-    )
-  }
-
-  if (isPDF) {
-    return (
-      <motion.div
-        initial={{ opacity: 0, scale: 0.9 }}
-        animate={{ opacity: 1, scale: 1 }}
-        className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/40 px-3 py-2"
-      >
-        <FileIcon size={20} weight="fill" className="text-red-400 shrink-0" />
-        <div className="flex flex-col min-w-0">
-          <span className="text-xs font-medium truncate">
-            {part.filename ?? 'PDF Document'}
-          </span>
-          <span className="text-[10px] opacity-70">PDF</span>
-        </div>
-      </motion.div>
-    )
-  }
-
-  // Generic file preview
+  const fileSize = getFileSizeLabel(part.url)
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.9 }}
       animate={{ opacity: 1, scale: 1 }}
-      className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/40 px-3 py-2"
+      className="flex max-w-[280px] items-center gap-3 rounded-lg border border-border/60 bg-muted/40 px-3 py-2 shadow-sm transition-colors hover:border-border hover:bg-muted/60"
     >
-      {isImageType(part.mediaType) ? (
-        <ImageIcon size={20} weight="fill" className="text-blue-400 shrink-0" />
-      ) : (
-        <FileIcon size={20} weight="fill" className="text-muted-foreground shrink-0" />
-      )}
-      <div className="flex flex-col min-w-0">
-        <span className="text-xs font-medium truncate">
-          {part.filename ?? 'File'}
+      <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-md border border-border/70 bg-background/40 shrink-0">
+        {isImage ? (
+          <img
+            src={part.url}
+            alt={part.filename ?? "Image attachment"}
+            className="h-full w-full object-cover"
+          />
+        ) : isPDF ? (
+          <FileIcon size={20} weight="fill" className="text-red-400" />
+        ) : (
+          <FileIcon size={20} weight="fill" className="text-muted-foreground" />
+        )}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="text-xs font-medium text-foreground truncate">
+          {part.filename ?? "File"}
         </span>
-        <span className="text-[10px] opacity-70">
-          {getFileTypeDisplayName(part.mediaType)}
-        </span>
+        <div className="mt-1 flex items-center gap-2 text-[10px] text-muted-foreground">
+          <span className="rounded bg-muted/70 px-1.5 py-0.5">
+            {getFileLabel(part)}
+          </span>
+          {fileSize && (
+            <span className="rounded bg-muted/50 px-1.5 py-0.5">
+              {fileSize}
+            </span>
+          )}
+        </div>
       </div>
     </motion.div>
   )
+}
+
+function getFileLabel(part: Extract<MessagePart, { type: "file" }>): string {
+  if (isPDFType(part.mediaType)) return "PDF"
+  if (isImageType(part.mediaType)) return "IMG"
+
+  const extension = part.filename?.split(".").pop()?.toLowerCase()
+  if (extension === "md" || extension === "markdown") return "MD"
+  if (extension === "txt") return "TXT"
+
+  return getFileTypeDisplayName(part.mediaType).toUpperCase()
+}
+
+function getFileSizeLabel(dataUrl: string): string | null {
+  const match = dataUrl.match(/^data:.*;base64,(.+)$/)
+  if (!match) return null
+
+  const base64Length = match[1]?.length ?? 0
+  if (base64Length === 0) return null
+
+  const bytes = Math.max(0, Math.floor((base64Length * 3) / 4))
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 

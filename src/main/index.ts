@@ -7,6 +7,7 @@ import {
   session,
   protocol,
   net,
+  Menu,
 } from "electron";
 import { pathToFileURL } from "node:url";
 import started from "electron-squirrel-startup";
@@ -20,6 +21,7 @@ import { AuthService } from "./services/auth";
 import { NotificationService } from "./services/notification.service";
 import { UserNotificationClient } from "./services/websocket/user-notification-client";
 import { TrayManager } from "./tray/tray-manager";
+import { updaterService } from "./services/updater";
 import { IPC_CHANNELS } from "../shared/types";
 import { ipcHandlerRegistry } from "./utils/ipc-handler-registry";
 import { timerRegistry } from "./utils/timer-registry";
@@ -429,6 +431,12 @@ class CollabuteApp {
     // Start performance monitoring
     mainProcessMonitor.startMonitoring(60000); // Monitor every minute
 
+    // Set up application menu with Check for Updates
+    this.setupApplicationMenu();
+
+    // Initialize auto-updater (check silently on startup)
+    this.initializeUpdater();
+
     this.trayManager = new TrayManager(() => this.toggleMainWindow());
     this.createMainWindow();
 
@@ -678,6 +686,150 @@ class CollabuteApp {
     if (this.mainWindow) {
       ipcHandlerRegistry.cleanupWindow(this.mainWindow.id);
       ipcBroadcaster.cleanup();
+    }
+  }
+
+  private setupApplicationMenu(): void {
+    const isMac = process.platform === "darwin";
+
+    const template: Electron.MenuItemConstructorOptions[] = [
+      // App menu (macOS only)
+      ...(isMac
+        ? [
+            {
+              label: app.name,
+              submenu: [
+                { role: "about" as const },
+                { type: "separator" as const },
+                {
+                  label: "Check for Updates...",
+                  click: () => this.checkForUpdatesManual(),
+                },
+                { type: "separator" as const },
+                { role: "services" as const },
+                { type: "separator" as const },
+                { role: "hide" as const },
+                { role: "hideOthers" as const },
+                { role: "unhide" as const },
+                { type: "separator" as const },
+                { role: "quit" as const },
+              ],
+            },
+          ]
+        : []),
+      // Edit menu
+      {
+        label: "Edit",
+        submenu: [
+          { role: "undo" },
+          { role: "redo" },
+          { type: "separator" },
+          { role: "cut" },
+          { role: "copy" },
+          { role: "paste" },
+          ...(isMac
+            ? [
+                { role: "pasteAndMatchStyle" as const },
+                { role: "delete" as const },
+                { role: "selectAll" as const },
+              ]
+            : [
+                { role: "delete" as const },
+                { type: "separator" as const },
+                { role: "selectAll" as const },
+              ]),
+        ],
+      },
+      // View menu
+      {
+        label: "View",
+        submenu: [
+          { role: "reload" },
+          { role: "forceReload" },
+          { role: "toggleDevTools" },
+          { type: "separator" },
+          { role: "resetZoom" },
+          { role: "zoomIn" },
+          { role: "zoomOut" },
+          { type: "separator" },
+          { role: "togglefullscreen" },
+        ],
+      },
+      // Window menu
+      {
+        label: "Window",
+        submenu: [
+          { role: "minimize" },
+          { role: "zoom" },
+          ...(isMac
+            ? [
+                { type: "separator" as const },
+                { role: "front" as const },
+                { type: "separator" as const },
+                { role: "window" as const },
+              ]
+            : [{ role: "close" as const }]),
+        ],
+      },
+      // Help menu (non-Mac platforms get Check for Updates here)
+      {
+        role: "help",
+        submenu: [
+          {
+            label: "Learn More",
+            click: () => shell.openExternal("https://collabute.com"),
+          },
+          ...(!isMac
+            ? [
+                { type: "separator" as const },
+                {
+                  label: "Check for Updates...",
+                  click: () => this.checkForUpdatesManual(),
+                },
+              ]
+            : []),
+        ],
+      },
+    ];
+
+    const menu = Menu.buildFromTemplate(template);
+    Menu.setApplicationMenu(menu);
+  }
+
+  private initializeUpdater(): void {
+    // Set main window for dialogs when available
+    if (this.mainWindow) {
+      updaterService.setMainWindow(this.mainWindow);
+    }
+
+    // Listen for status changes to broadcast to renderer
+    updaterService.on("status-changed", (status) => {
+      if (this.mainWindow) {
+        this.mainWindow.webContents.send(IPC_CHANNELS.UPDATE_STATUS_CHANGED, status);
+      }
+    });
+
+    // Check for updates silently on startup (after a short delay)
+    setTimeout(() => {
+      updaterService.checkForUpdates(true).catch((err) => {
+        console.error("[App] Startup update check failed:", err);
+      });
+    }, 5000);
+  }
+
+  private async checkForUpdatesManual(): Promise<void> {
+    const status = await updaterService.checkForUpdates(false);
+
+    if (status.status === "not-available") {
+      await updaterService.showNoUpdateDialog();
+    } else if (status.status === "available") {
+      // The updater will emit events and show dialogs
+      const shouldDownload = await updaterService.showUpdateAvailableDialog({
+        version: status.version ?? "unknown",
+      } as never);
+      if (shouldDownload) {
+        await updaterService.downloadUpdate();
+      }
     }
   }
 

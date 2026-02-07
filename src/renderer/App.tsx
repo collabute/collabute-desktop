@@ -216,7 +216,10 @@ export function App() {
             );
 
             // Check if required permissions are missing (only if not in onboarding flow)
-            if (!freshUser?.needsOnboarding && !freshUser?.needsPersonalOnboarding) {
+            if (
+              !freshUser?.needsOnboarding &&
+              !freshUser?.needsPersonalOnboarding
+            ) {
               const permState = await window.collabute.permissions.check();
               const missingRequired =
                 permState.microphone !== "granted" ||
@@ -809,9 +812,11 @@ export function App() {
           // Update search query immediately for input responsiveness
           setGlobalSearchQuery(query);
         }}
+        recording={recording}
         onStartRecording={
           recording?.status !== "recording" ? handleStartRecording : undefined
         }
+        onStopRecording={handleStopRecording}
         onNewConversation={handleNewChat}
         onSelectMeeting={handleViewMeeting}
         onViewAllResults={() => setActiveView("meetings")}

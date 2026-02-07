@@ -21,10 +21,11 @@ const config: ForgeConfig = {
     icon: './assets/icons/app-icon',
     // Only sign when Apple credentials are available
     // For development builds, we'll use post-build codesign script
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     osxSign: hasAppleCredentials ? {
       entitlements: './entitlements.mac.plist',
       entitlementsInherit: './entitlements.mac.plist',
-    } : undefined,
+    } as any : undefined,
     osxNotarize: hasAppleCredentials ? {
       appleId: process.env.APPLE_ID!,
       appleIdPassword: process.env.APPLE_PASSWORD!,

@@ -6,6 +6,12 @@
 
 set -e
 
+# Load release configuration (R2 credentials, update URL)
+if [ -f .env.release ]; then
+  export $(grep -v '^#' .env.release | xargs)
+  echo "📦 Loaded .env.release configuration"
+fi
+
 # Function to restore .env on exit (success or failure)
 restore_env() {
   if [ -n "$ENV_BACKUP" ] && [ -f "$ENV_BACKUP" ]; then
@@ -24,6 +30,7 @@ case $ENVIRONMENT in
   dev)
     export COLLABUTE_API_URL="https://collabute-gateway-dev.up.railway.app"
     export COLLABUTE_WS_URL="https://collabute-meeting-service-dev.up.railway.app"
+    export COLLABUTE_UPDATE_URL="${COLLABUTE_UPDATE_URL:-}"
     export VITE_POSTHOG_API_KEY="${VITE_POSTHOG_API_KEY:-phc_vwVfxLQmovEAV2b6HqVomFrLb57Oz2m4Sp9GdQM3zMw}"
     export VITE_POSTHOG_HOST="${VITE_POSTHOG_HOST:-https://us.i.posthog.com}"
     BUILD_SUFFIX="Dev"
@@ -38,6 +45,7 @@ case $ENVIRONMENT in
   production)
     export COLLABUTE_API_URL="https://api.collabute.com"
     export COLLABUTE_WS_URL="https://ws.collabute.com"
+    export COLLABUTE_UPDATE_URL="${COLLABUTE_UPDATE_URL:-https://releases.collabute.com}"
     export VITE_POSTHOG_API_KEY="${VITE_POSTHOG_API_KEY:-phc_vwVfxLQmovEAV2b6HqVomFrLb57Oz2m4Sp9GdQM3zMw}"
     export VITE_POSTHOG_HOST="${VITE_POSTHOG_HOST:-https://us.i.posthog.com}"
     BUILD_SUFFIX="Production"
@@ -59,6 +67,7 @@ esac
 echo "📝 Configuration:"
 echo "   API URL: $COLLABUTE_API_URL"
 echo "   WS URL:  $COLLABUTE_WS_URL"
+echo "   Update URL: ${COLLABUTE_UPDATE_URL:-not configured}"
 echo "   PostHog: ${VITE_POSTHOG_HOST:-disabled} (key ${VITE_POSTHOG_API_KEY:+set})"
 echo ""
 
@@ -176,8 +185,39 @@ else
   ls -lh "out/make/zip/darwin/arm64/Collabute-macOS-arm64-${BUILD_SUFFIX}.zip" 2>/dev/null || true
 fi
 
+# Generate latest-mac.yml for auto-updates
+echo "📝 Generating latest-mac.yml for auto-updates..."
+VERSION=$(node -p "require('./package.json').version")
+ZIP_PATH="out/make/zip/darwin/arm64/Collabute-macOS-arm64-${BUILD_SUFFIX}.zip"
+
+if [ -f "$ZIP_PATH" ]; then
+  ZIP_SIZE=$(stat -f%z "$ZIP_PATH" 2>/dev/null || stat -c%s "$ZIP_PATH" 2>/dev/null)
+  ZIP_SHA512=$(shasum -a 512 "$ZIP_PATH" | cut -d ' ' -f 1)
+  
+  cat > "out/make/latest-mac.yml" << EOF
+version: ${VERSION}
+files:
+  - url: Collabute-macOS-arm64-${BUILD_SUFFIX}.zip
+    sha512: ${ZIP_SHA512}
+    size: ${ZIP_SIZE}
+path: Collabute-macOS-arm64-${BUILD_SUFFIX}.zip
+sha512: ${ZIP_SHA512}
+releaseDate: $(date -u +"%Y-%m-%dT%H:%M:%S.000Z")
+EOF
+  
+  echo "✅ Generated out/make/latest-mac.yml"
+  cat out/make/latest-mac.yml
+else
+  echo "⚠️  ZIP file not found, skipping latest-mac.yml generation"
+fi
+
 echo ""
 echo "✅ Build complete!"
+echo ""
+echo "📦 Files to upload to your release server (Cloudflare R2):"
+echo "   1. out/make/zip/darwin/arm64/Collabute-macOS-arm64-${BUILD_SUFFIX}.zip"
+echo "   2. out/make/latest-mac.yml"
+echo "   3. out/make/Collabute-macOS-arm64-${BUILD_SUFFIX}.dmg (for manual downloads)"
 echo ""
 echo "ℹ️  Note: Recipients may need to run the following after mounting/extracting:"
 echo "   xattr -cr Collabute.app"
