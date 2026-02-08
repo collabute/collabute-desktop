@@ -173,6 +173,11 @@ export interface CollabuteAPI {
     quit: () => void;
   };
 
+  network: {
+    getStatus: () => Promise<boolean>;
+    onStatusChange: (callback: (isOnline: boolean) => void) => UnsubscribeFn;
+  };
+
   updates: {
     check: () => Promise<UpdateStatus>;
     download: () => Promise<{ success: boolean }>;

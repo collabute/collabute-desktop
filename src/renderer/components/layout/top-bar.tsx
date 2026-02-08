@@ -142,8 +142,8 @@ export function TopBar({
       </div>
 
       {/* Right section - Actions */}
-      <div className="flex items-center gap-1 pr-3 drag-region">
-        <div className="no-drag flex items-center gap-1">
+      <div className="flex items-center gap-1 pr-3 drag-region relative" style={{ overflow: 'visible' }}>
+        <div className="no-drag flex items-center gap-1 relative" style={{ overflow: 'visible' }}>
           <MemoryPopover />
 
           {/* Inbox button */}
@@ -176,18 +176,13 @@ export function TopBar({
 
           {/* Recording indicator */}
           {isRecording && (
-            <div className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-muted/70 text-xs text-muted-foreground">
+            <div className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-muted/70 text-xs text-muted-foreground relative">
               <LiveWaveform />
               <span className="tabular-nums text-foreground/90">
                 {recordingDuration}
               </span>
-              {recording?.meetingName && (
-                <span className="max-w-[160px] truncate">
-                  {recording.meetingName}
-                </span>
-              )}
               {onStopRecording && (
-                <div className="relative group/tooltip no-drag">
+                <div className="relative group/tooltip no-drag" style={{ zIndex: 1000 }}>
                   <button
                     type="button"
                     onClick={onStopRecording}
@@ -197,7 +192,7 @@ export function TopBar({
                   >
                     <StopIcon size={12} weight="fill" />
                   </button>
-                  <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 text-[10px] font-medium text-popover-foreground bg-popover border border-border rounded shadow-lg whitespace-nowrap opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity z-50">
+                  <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 text-[10px] font-medium text-popover-foreground bg-popover border border-border rounded shadow-lg whitespace-nowrap opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity" style={{ zIndex: 1001 }}>
                     Stop recording
                   </span>
                 </div>
@@ -223,7 +218,7 @@ export function TopBar({
             </div>
           )}
           {onStartRecording && (
-            <div className="relative group/tooltip no-drag">
+            <div className="relative group/tooltip no-drag" style={{ zIndex: 1000 }}>
               <button
                 type="button"
                 onClick={onStartRecording}
@@ -239,7 +234,7 @@ export function TopBar({
               >
                 <RecordIcon size={16} weight="fill" />
               </button>
-              <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 text-[10px] font-medium text-popover-foreground bg-popover border border-border rounded shadow-lg whitespace-nowrap opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity z-50">
+              <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 text-[10px] font-medium text-popover-foreground bg-popover border border-border rounded shadow-lg whitespace-nowrap opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity" style={{ zIndex: 1001 }}>
                 Start a new meeting
               </span>
             </div>

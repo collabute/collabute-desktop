@@ -28,11 +28,17 @@ import {
   HomeView,
   HomeViewMinimal,
   TopBar,
+  ConnectionStatusBanner,
 } from "./components/layout";
 import { CreateFolderModal } from "./components/folders";
 import { FolderDetailView } from "./components/folder-items/folder-detail-view";
 import { OnboardingView, PermissionsSetupStep } from "./components/onboarding";
-import { useChat, useMeetingInvalidation, usePostHogPageview } from "./hooks";
+import {
+  useChat,
+  useMeetingInvalidation,
+  usePostHogPageview,
+  useNetworkStatus,
+} from "./hooks";
 import { identifyUser, resetUser } from "./lib/posthog";
 import { trackEvent } from "./lib/analytics/tracker";
 import { trackRecordingAction } from "./lib/analytics/helpers";
@@ -143,6 +149,8 @@ export function App() {
     sendMessage,
     clearMessages,
   } = useChat({ meetingId });
+
+  const { isOnline } = useNetworkStatus();
 
   // Keep meeting cache in sync with recording/transcript events
   useMeetingInvalidation();
@@ -565,6 +573,20 @@ export function App() {
     await window.collabute.recording.stop();
   }, [recording]);
 
+  // Tray menu: Start meeting / Stop recording
+  useEffect(() => {
+    const unsubStart = window.collabute.tray.onStartRecording(() => {
+      handleStartRecording();
+    });
+    const unsubStop = window.collabute.tray.onStopRecording(() => {
+      handleStopRecording();
+    });
+    return () => {
+      unsubStart();
+      unsubStop();
+    };
+  }, [handleStartRecording, handleStopRecording]);
+
   const handleNewChat = useCallback(() => {
     setActiveView("home");
     setSelectedFolder(null);
@@ -800,6 +822,7 @@ export function App() {
 
   return (
     <div className="flex flex-col h-screen min-h-0 bg-background text-foreground">
+      <ConnectionStatusBanner isOnline={isOnline} />
       {/* Global Top Bar */}
       <TopBar
         activeView={activeView}

@@ -7,6 +7,7 @@ import { initPostHog } from "./lib/posthog";
 import { trackEvent, trackError } from "./lib/analytics/tracker";
 import { APP_EVENTS } from "./lib/analytics/events";
 import { applyInitialTheme, ThemeProvider, useTheme } from "./lib/theme/theme-provider";
+import { NetworkOfflineError } from "./lib/api";
 import "./index.css";
 
 // Root error boundary: prevents black screen in packaged app when renderer throws
@@ -126,7 +127,13 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 1000 * 60, // 1 minute
-      retry: 1,
+      networkMode: "online",
+      retry: (failureCount, error) => {
+        if (error instanceof NetworkOfflineError) {
+          return false;
+        }
+        return failureCount < 1;
+      },
     },
   },
 });

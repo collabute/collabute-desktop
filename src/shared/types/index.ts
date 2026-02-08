@@ -444,6 +444,10 @@ export const IPC_CHANNELS = {
   APP_VERSION: "app:version",
   APP_QUIT: "app:quit",
 
+  // Network
+  NETWORK_STATUS: "network:status",
+  NETWORK_GET_STATUS: "network:get-status",
+
   // Updates
   UPDATE_CHECK: "update:check",
   UPDATE_DOWNLOAD: "update:download",
