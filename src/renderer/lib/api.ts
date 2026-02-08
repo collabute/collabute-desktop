@@ -4,6 +4,13 @@
 
 import { trackError, trackPerformance } from "./analytics/tracker";
 
+export class NetworkOfflineError extends Error {
+  constructor() {
+    super("Offline");
+    this.name = "NetworkOfflineError";
+  }
+}
+
 const getApiUrl = (): string => {
   return import.meta.env.VITE_API_URL ?? "http://localhost:8080";
 };
@@ -26,6 +33,17 @@ export async function apiFetch(
 ): Promise<Response> {
   const { requireAuth = true, headers = {}, ...fetchOptions } = options;
   const url = `${getApiUrl()}${endpoint}`;
+
+  if (!navigator.onLine) {
+    const error = new NetworkOfflineError();
+    trackError(error, {
+      component: "api",
+      action: "fetch",
+      endpoint,
+      errorType: "offline",
+    });
+    throw error;
+  }
 
   const requestHeaders: Record<string, string> = {
     "Content-Type": "application/json",
@@ -86,7 +104,14 @@ export async function apiFetch(
       status: "error",
     });
     
-    if (error instanceof Error) {
+    if (error instanceof NetworkOfflineError) {
+      trackError(error, {
+        component: "api",
+        action: "fetch",
+        endpoint,
+        errorType: "offline",
+      });
+    } else if (error instanceof Error) {
       if (error.message.includes("Failed to fetch") || error.message.includes("network")) {
         trackError(error, {
           component: "api",
@@ -160,6 +185,17 @@ export async function apiUpload<T>(
 ): Promise<T> {
   const url = `${getApiUrl()}${endpoint}`;
   const token = await getAuthToken();
+
+  if (!navigator.onLine) {
+    const error = new NetworkOfflineError();
+    trackError(error, {
+      component: "api",
+      action: "upload",
+      endpoint,
+      errorType: "offline",
+    });
+    throw error;
+  }
 
   if (!token) {
     const error = new Error("Not authenticated");

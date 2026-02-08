@@ -20,6 +20,7 @@ import { RecordingService } from "./services/recording";
 import { AuthService } from "./services/auth";
 import { NotificationService } from "./services/notification.service";
 import { UserNotificationClient } from "./services/websocket/user-notification-client";
+import { NetworkMonitor } from "./services/network-monitor";
 import { TrayManager } from "./tray/tray-manager";
 import { updaterService } from "./services/updater";
 import { IPC_CHANNELS } from "../shared/types";
@@ -70,6 +71,7 @@ class CollabuteApp {
   private authService: AuthService;
   private notificationService: NotificationService;
   private userNotificationClient: UserNotificationClient;
+  private networkMonitor: NetworkMonitor;
   private isQuitting = false;
   private logStream: fs.WriteStream | null = null;
 
@@ -80,6 +82,24 @@ class CollabuteApp {
     this.authService = new AuthService(this.storageService);
     this.notificationService = new NotificationService(this.storageService);
     this.userNotificationClient = new UserNotificationClient();
+    this.networkMonitor = new NetworkMonitor();
+
+    process.on("unhandledRejection", (reason) => {
+      const error =
+        reason instanceof Error ? reason : new Error(String(reason));
+      const message = error.message.toLowerCase();
+      const isNetworkError =
+        message.includes("failed to fetch") ||
+        message.includes("network") ||
+        message.includes("connection");
+
+      if (isNetworkError) {
+        console.warn("[Main] Suppressed network rejection:", error.message);
+        return;
+      }
+
+      console.error("[Main] Unhandled promise rejection:", error);
+    });
 
     this.notificationService.on("notification-clicked", (data) => {
       if (data.type === "meeting-reminder" && data.meetingUrl) {
@@ -159,6 +179,14 @@ class CollabuteApp {
 
     this.authService.on("logout", () => {
       void this.userNotificationClient.disconnect();
+    });
+
+    this.networkMonitor.on("online", () => {
+      const user = this.authService.getCurrentUser();
+      const tokens = this.authService.getTokens();
+      if (user?.id && tokens?.accessToken) {
+        void this.connectUserNotifications(user.id, tokens.accessToken);
+      }
     });
   }
 
@@ -330,7 +358,14 @@ class CollabuteApp {
       this.storageService,
       this.recordingService,
       this.authService,
-      this.notificationService
+      this.notificationService,
+      this.networkMonitor
+    );
+
+    this.networkMonitor.start();
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.NETWORK_GET_STATUS,
+      () => this.networkMonitor.isOnline()
     );
 
     // Register custom protocol handler so the renderer can be served via collabute-app://

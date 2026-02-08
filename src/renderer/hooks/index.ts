@@ -128,3 +128,6 @@ export {
 
 // PostHog analytics
 export { usePostHogPageview } from "./use-posthog-pageview";
+
+// Network status
+export { useNetworkStatus } from "./use-network-status";

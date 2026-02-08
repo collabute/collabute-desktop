@@ -356,6 +356,19 @@ const collabuteAPI = {
     quit: (): void => ipcRenderer.send(IPC_CHANNELS.APP_QUIT),
   },
 
+  network: {
+    getStatus: (): Promise<boolean> =>
+      ipcRenderer.invoke(IPC_CHANNELS.NETWORK_GET_STATUS),
+
+    onStatusChange: (callback: (isOnline: boolean) => void): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, isOnline: boolean) =>
+        callback(isOnline);
+      ipcRenderer.on(IPC_CHANNELS.NETWORK_STATUS, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.NETWORK_STATUS, handler);
+    },
+  },
+
   updates: {
     check: (): Promise<UpdateStatus> =>
       ipcRenderer.invoke(IPC_CHANNELS.UPDATE_CHECK),

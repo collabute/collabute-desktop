@@ -40,6 +40,7 @@ import type { StorageService } from "../services/storage";
 import type { RecordingService } from "../services/recording";
 import type { AuthService } from "../services/auth";
 import type { NotificationService } from "../services/notification.service";
+import type { NetworkMonitor } from "../services/network-monitor";
 import { QAClient } from "../services/api/qa-client";
 import { ChatClient } from "../services/api/chat-client";
 import { OAuthCallbackServer } from "../services/oauth-callback-server";
@@ -52,7 +53,18 @@ export function registerIpcHandlers(
   recordingService: RecordingService,
   authService: AuthService,
   notificationService: NotificationService,
+  networkMonitor: NetworkMonitor,
 ): void {
+  const isOffline = () => !networkMonitor.isOnline();
+  const warnOffline = (label: string) => {
+    console.warn(`[IPC] Offline: ${label}`);
+  };
+  const ensureOnlineOrThrow = (label: string) => {
+    if (!networkMonitor.isOnline()) {
+      warnOffline(label);
+      throw new Error("Offline");
+    }
+  };
   // Permission handlers
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.PERMISSIONS_CHECK,
@@ -220,6 +232,17 @@ export function registerIpcHandlers(
         return { meetings: [], total: 0, page: 1, limit: 20, totalPages: 0 };
       }
 
+      if (isOffline()) {
+        warnOffline("MEETINGS_LIST");
+        return {
+          meetings: [],
+          total: 0,
+          page: query?.page ?? 1,
+          limit: query?.limit ?? 20,
+          totalPages: 0,
+        };
+      }
+
       try {
         const params = new URLSearchParams();
         if (query?.page) params.set("page", query.page.toString());
@@ -259,6 +282,11 @@ export function registerIpcHandlers(
         return null;
       }
 
+      if (isOffline()) {
+        warnOffline("MEETINGS_GET_DETAIL");
+        return null;
+      }
+
       try {
         const response = await fetch(
           `${serverUrl}/api/meetings/${meetingId}`,
@@ -290,6 +318,11 @@ export function registerIpcHandlers(
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
+        return null;
+      }
+
+      if (isOffline()) {
+        warnOffline("MEETINGS_GET_TRANSCRIPT");
         return null;
       }
 
@@ -333,6 +366,11 @@ export function registerIpcHandlers(
         return null;
       }
 
+      if (isOffline()) {
+        warnOffline("MEETINGS_REGENERATE_SUMMARY");
+        return { success: false, summary: "" };
+      }
+
       try {
         const response = await fetch(
           `${serverUrl}/api/meetings/${meetingId}/regenerate-summary`,
@@ -373,6 +411,15 @@ export function registerIpcHandlers(
       };
     }
 
+    if (isOffline()) {
+      warnOffline("QA_STATUS");
+      return {
+        available: false,
+        rateLimitRemaining: 0,
+        transcriptAvailable: false,
+      };
+    }
+
     const qaClient = new QAClient({
       baseUrl: serverUrl,
       token: tokens.accessToken,
@@ -395,6 +442,11 @@ export function registerIpcHandlers(
 
       if (!tokens?.accessToken) {
         return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("QA_ASK");
+        return { success: false, error: "Offline" };
       }
 
       const qaClient = new QAClient({
@@ -440,6 +492,11 @@ export function registerIpcHandlers(
         return { success: false, error: "Not authenticated" };
       }
 
+      if (isOffline()) {
+        warnOffline("QA_ASK_WITH_FILES");
+        return { success: false, error: "Offline" };
+      }
+
       const qaClient = new QAClient({
         baseUrl: serverUrl,
         token: tokens.accessToken,
@@ -476,6 +533,11 @@ export function registerIpcHandlers(
 
       if (!tokens?.accessToken) {
         return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("CHAT_SEND");
+        return { success: false, error: "Offline" };
       }
 
       const chatClient = new ChatClient({
@@ -517,6 +579,11 @@ export function registerIpcHandlers(
 
       if (!tokens?.accessToken) {
         return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("CHAT_SEND_WITH_FILES");
+        return { success: false, error: "Offline" };
       }
 
       const chatClient = new ChatClient({
@@ -609,6 +676,11 @@ export function registerIpcHandlers(
         return [];
       }
 
+      if (isOffline()) {
+        warnOffline("CALENDAR_EVENTS");
+        return [];
+      }
+
       try {
         const response = await fetch(
           `${serverUrl}/api/calendar/events?hoursAhead=${hoursAhead ?? 24}`,
@@ -641,6 +713,11 @@ export function registerIpcHandlers(
 
       if (!tokens?.accessToken) {
         return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("CALENDAR_DISMISS_EVENT");
+        return { success: false, error: "Offline" };
       }
 
       try {
@@ -693,6 +770,15 @@ export function registerIpcHandlers(
         success: false,
         error: "Not authenticated",
         code: "NOT_AUTHENTICATED",
+      };
+    }
+
+    if (isOffline()) {
+      warnOffline("WIDGET_TOKEN");
+      return {
+        success: false,
+        error: "Offline",
+        code: "NETWORK_ERROR",
       };
     }
 
@@ -755,6 +841,11 @@ export function registerIpcHandlers(
       return [];
     }
 
+    if (isOffline()) {
+      warnOffline("FOLDERS_LIST");
+      return [];
+    }
+
     try {
       const response = await fetch(`${serverUrl}/api/folders`, {
         headers: {
@@ -785,6 +876,8 @@ export function registerIpcHandlers(
       if (!tokens?.accessToken) {
         throw new Error("Not authenticated");
       }
+
+      ensureOnlineOrThrow("FOLDERS_CREATE");
 
       try {
         const response = await fetch(`${serverUrl}/api/folders`, {
@@ -824,6 +917,8 @@ export function registerIpcHandlers(
         throw new Error("Not authenticated");
       }
 
+      ensureOnlineOrThrow("FOLDERS_UPDATE");
+
       try {
         const response = await fetch(`${serverUrl}/api/folders/${folderId}`, {
           method: "PATCH",
@@ -858,6 +953,11 @@ export function registerIpcHandlers(
         return { success: false };
       }
 
+      if (isOffline()) {
+        warnOffline("FOLDERS_DELETE");
+        return { success: false };
+      }
+
       try {
         const response = await fetch(`${serverUrl}/api/folders/${folderId}`, {
           method: "DELETE",
@@ -888,6 +988,8 @@ export function registerIpcHandlers(
       if (!tokens?.accessToken) {
         throw new Error("Not authenticated");
       }
+
+      ensureOnlineOrThrow("FOLDERS_ADD_ITEMS");
 
       try {
         const response = await fetch(
@@ -931,6 +1033,11 @@ export function registerIpcHandlers(
         return { success: false };
       }
 
+      if (isOffline()) {
+        warnOffline("FOLDERS_REMOVE_ITEM");
+        return { success: false };
+      }
+
       try {
         const response = await fetch(
           `${serverUrl}/api/folders/${folderId}/items/${itemId}?type=${itemType}`,
@@ -962,6 +1069,11 @@ export function registerIpcHandlers(
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
+        return [];
+      }
+
+      if (isOffline()) {
+        warnOffline("FOLDERS_GET_ITEM_FOLDERS");
         return [];
       }
 
@@ -1000,6 +1112,11 @@ export function registerIpcHandlers(
         return null;
       }
 
+      if (isOffline()) {
+        warnOffline("FOLDERS_GET_ITEMS");
+        return null;
+      }
+
       try {
         const response = await fetch(
           `${serverUrl}/api/folders/${folderId}/items`,
@@ -1033,6 +1150,11 @@ export function registerIpcHandlers(
 
       if (!tokens?.accessToken) {
         return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("GOOGLE_CALENDAR_CONNECT");
+        return { success: false, error: "Offline" };
       }
 
       const oauthServer = new OAuthCallbackServer();
@@ -1142,6 +1264,11 @@ export function registerIpcHandlers(
         return { connected: false };
       }
 
+      if (isOffline()) {
+        warnOffline("GOOGLE_CALENDAR_STATUS");
+        return { connected: false };
+      }
+
       try {
         const response = await fetch(`${serverUrl}/api/google-oauth/status`, {
           headers: {
@@ -1169,6 +1296,11 @@ export function registerIpcHandlers(
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
+        return { success: false };
+      }
+
+      if (isOffline()) {
+        warnOffline("GOOGLE_CALENDAR_DISCONNECT");
         return { success: false };
       }
 
@@ -1206,6 +1338,11 @@ export function registerIpcHandlers(
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
+        return [];
+      }
+
+      if (isOffline()) {
+        warnOffline("INBOX_LIST");
         return [];
       }
 
@@ -1249,6 +1386,11 @@ export function registerIpcHandlers(
         return 0;
       }
 
+      if (isOffline()) {
+        warnOffline("INBOX_UNREAD_COUNT");
+        return 0;
+      }
+
       try {
         const response = await fetch(`${serverUrl}/api/inbox/unread-count`, {
           headers: {
@@ -1277,6 +1419,11 @@ export function registerIpcHandlers(
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
+        return { updated: 0 };
+      }
+
+      if (isOffline()) {
+        warnOffline("INBOX_MARK_READ");
         return { updated: 0 };
       }
 
@@ -1313,6 +1460,11 @@ export function registerIpcHandlers(
         return { updated: 0 };
       }
 
+      if (isOffline()) {
+        warnOffline("INBOX_MARK_ALL_READ");
+        return { updated: 0 };
+      }
+
       try {
         const response = await fetch(`${serverUrl}/api/inbox/mark-all-read`, {
           method: "POST",
@@ -1341,6 +1493,11 @@ export function registerIpcHandlers(
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
+        return { success: false };
+      }
+
+      if (isOffline()) {
+        warnOffline("INBOX_DELETE");
         return { success: false };
       }
 
@@ -1378,6 +1535,11 @@ export function registerIpcHandlers(
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
+        return [];
+      }
+
+      if (isOffline()) {
+        warnOffline("SUGGESTIONS_LIST");
         return [];
       }
 
@@ -1424,6 +1586,11 @@ export function registerIpcHandlers(
         return 0;
       }
 
+      if (isOffline()) {
+        warnOffline("SUGGESTIONS_PENDING_COUNT");
+        return 0;
+      }
+
       try {
         const response = await fetch(
           `${serverUrl}/api/suggestions/pending-count`,
@@ -1460,6 +1627,11 @@ export function registerIpcHandlers(
 
       if (!tokens?.accessToken) {
         return { result: { success: false, error: "Not authenticated" } };
+      }
+
+      if (isOffline()) {
+        warnOffline("SUGGESTIONS_APPROVE");
+        return { result: { success: false, error: "Offline" } };
       }
 
       try {
@@ -1509,6 +1681,11 @@ export function registerIpcHandlers(
         return { success: false };
       }
 
+      if (isOffline()) {
+        warnOffline("SUGGESTIONS_REJECT");
+        return { success: false };
+      }
+
       try {
         const response = await fetch(
           `${serverUrl}/api/suggestions/${suggestionId}/reject`,
@@ -1536,6 +1713,11 @@ export function registerIpcHandlers(
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
+        return null;
+      }
+
+      if (isOffline()) {
+        warnOffline("SUGGESTIONS_GET");
         return null;
       }
 
@@ -1573,6 +1755,11 @@ export function registerIpcHandlers(
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
+        return null;
+      }
+
+      if (isOffline()) {
+        warnOffline("SUGGESTIONS_TRANSFORM");
         return null;
       }
 
@@ -1624,6 +1811,11 @@ export function registerIpcHandlers(
         return [];
       }
 
+      if (isOffline()) {
+        warnOffline("EXTERNAL_TASKS_LIST");
+        return [];
+      }
+
       try {
         const params = new URLSearchParams();
         if (options?.status) params.set("status", options.status);
@@ -1663,6 +1855,11 @@ export function registerIpcHandlers(
         return null;
       }
 
+      if (isOffline()) {
+        warnOffline("EXTERNAL_TASKS_GET");
+        return null;
+      }
+
       try {
         const response = await fetch(
           `${serverUrl}/api/external-tasks/${taskId}`,
@@ -1693,6 +1890,11 @@ export function registerIpcHandlers(
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
+        return { success: false };
+      }
+
+      if (isOffline()) {
+        warnOffline("EXTERNAL_TASKS_SYNC");
         return { success: false };
       }
 
@@ -1730,6 +1932,11 @@ export function registerIpcHandlers(
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
+      return { connected: false, teamId: null, teamName: null, lastSyncedAt: null };
+    }
+
+    if (isOffline()) {
+      warnOffline("LINEAR_STATUS");
       return { connected: false, teamId: null, teamName: null, lastSyncedAt: null };
     }
 
@@ -1771,6 +1978,11 @@ export function registerIpcHandlers(
 
     if (!tokens?.accessToken) {
       return { success: false, error: "Not authenticated" };
+    }
+
+    if (isOffline()) {
+      warnOffline("LINEAR_CONNECT");
+      return { success: false, error: "Offline" };
     }
 
     try {
@@ -1841,6 +2053,11 @@ export function registerIpcHandlers(
       return { success: false };
     }
 
+    if (isOffline()) {
+      warnOffline("LINEAR_DISCONNECT");
+      return { success: false };
+    }
+
     try {
       const response = await fetch(`${serverUrl}/api/linear/disconnect`, {
         method: "POST",
@@ -1861,6 +2078,11 @@ export function registerIpcHandlers(
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
+      return [];
+    }
+
+    if (isOffline()) {
+      warnOffline("LINEAR_TEAMS");
       return [];
     }
 
@@ -1905,6 +2127,11 @@ export function registerIpcHandlers(
         return { success: false };
       }
 
+      if (isOffline()) {
+        warnOffline("LINEAR_SET_DEFAULT_TEAM");
+        return { success: false };
+      }
+
       try {
         const response = await fetch(`${serverUrl}/api/linear/teams/default`, {
           method: "POST",
@@ -1941,6 +2168,11 @@ export function registerIpcHandlers(
         return [];
       }
 
+      if (isOffline()) {
+        warnOffline("LINEAR_TEAM_MEMBERS");
+        return [];
+      }
+
       try {
         const response = await fetch(`${serverUrl}/api/linear/team-members`, {
           headers: {
@@ -1970,6 +2202,11 @@ export function registerIpcHandlers(
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
+      return { connected: false, workspaceName: null, workspaceId: null, installedAt: null };
+    }
+
+    if (isOffline()) {
+      warnOffline("SLACK_STATUS");
       return { connected: false, workspaceName: null, workspaceId: null, installedAt: null };
     }
 
@@ -2010,6 +2247,11 @@ export function registerIpcHandlers(
 
     if (!tokens?.accessToken) {
       return { success: false, error: "Not authenticated" };
+    }
+
+    if (isOffline()) {
+      warnOffline("SLACK_CONNECT");
+      return { success: false, error: "Offline" };
     }
 
     try {
@@ -2089,6 +2331,11 @@ export function registerIpcHandlers(
       return { success: false };
     }
 
+    if (isOffline()) {
+      warnOffline("SLACK_DISCONNECT");
+      return { success: false };
+    }
+
     try {
       const response = await fetch(`${serverUrl}/api/slack/disconnect`, {
         method: "POST",
@@ -2109,6 +2356,11 @@ export function registerIpcHandlers(
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
+      return [];
+    }
+
+    if (isOffline()) {
+      warnOffline("SLACK_CHANNELS");
       return [];
     }
 
@@ -2142,6 +2394,11 @@ export function registerIpcHandlers(
       return [];
     }
 
+    if (isOffline()) {
+      warnOffline("SLACK_MONITORS_LIST");
+      return [];
+    }
+
     try {
       const response = await fetch(`${serverUrl}/api/slack/channel-monitors`, {
         headers: {
@@ -2165,6 +2422,11 @@ export function registerIpcHandlers(
 
       if (!tokens?.accessToken) {
         return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("SLACK_MONITORS_CREATE");
+        return { success: false, error: "Offline" };
       }
 
       try {
@@ -2199,6 +2461,11 @@ export function registerIpcHandlers(
         return { success: false, error: "Not authenticated" };
       }
 
+      if (isOffline()) {
+        warnOffline("SLACK_MONITORS_UPDATE");
+        return { success: false, error: "Offline" };
+      }
+
       try {
         const response = await fetch(`${serverUrl}/api/slack/channel-monitors/${id}`, {
           method: "PATCH",
@@ -2228,6 +2495,11 @@ export function registerIpcHandlers(
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
+        return { success: false };
+      }
+
+      if (isOffline()) {
+        warnOffline("SLACK_MONITORS_DELETE");
         return { success: false };
       }
 
@@ -2261,6 +2533,11 @@ export function registerIpcHandlers(
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
+        return { suggestions: [], total: 0, limit: 20, offset: 0 };
+      }
+
+      if (isOffline()) {
+        warnOffline("SLACK_SUGGESTIONS_LIST");
         return { suggestions: [], total: 0, limit: 20, offset: 0 };
       }
 
@@ -2303,6 +2580,11 @@ export function registerIpcHandlers(
         return null;
       }
 
+      if (isOffline()) {
+        warnOffline("SLACK_SUGGESTIONS_GET");
+        return null;
+      }
+
       try {
         const response = await fetch(
           `${serverUrl}/api/slack/suggestions/${suggestionId}`,
@@ -2333,6 +2615,11 @@ export function registerIpcHandlers(
 
       if (!tokens?.accessToken) {
         return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("SLACK_SUGGESTIONS_SEND");
+        return { success: false, error: "Offline" };
       }
 
       try {
@@ -2367,6 +2654,11 @@ export function registerIpcHandlers(
 
       if (!tokens?.accessToken) {
         return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("SLACK_SUGGESTIONS_SKIP");
+        return { success: false, error: "Offline" };
       }
 
       try {
@@ -2406,6 +2698,11 @@ export function registerIpcHandlers(
         return { success: false, error: "Not authenticated" };
       }
 
+      if (isOffline()) {
+        warnOffline("SLACK_SUGGESTIONS_EDIT");
+        return { success: false, error: "Offline" };
+      }
+
       try {
         const response = await fetch(
           `${serverUrl}/api/slack/suggestions/${suggestionId}/edit`,
@@ -2436,6 +2733,11 @@ export function registerIpcHandlers(
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
+      return 0;
+    }
+
+    if (isOffline()) {
+      warnOffline("SLACK_SUGGESTIONS_PENDING_COUNT");
       return 0;
     }
 
@@ -2489,6 +2791,11 @@ export function registerIpcHandlers(
 
       if (!tokens?.accessToken) {
         return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("SLACK_MATCH_PARTICIPANTS");
+        return { success: false, error: "Offline" };
       }
 
       try {
@@ -2557,6 +2864,11 @@ export function registerIpcHandlers(
         return { success: false, error: "Not authenticated" };
       }
 
+      if (isOffline()) {
+        warnOffline("ONBOARDING_COMPLETE");
+        return { success: false, error: "Offline" };
+      }
+
       try {
         const response = await fetch(`${serverUrl}/api/onboarding/complete`, {
           method: "POST",
@@ -2620,6 +2932,11 @@ export function registerIpcHandlers(
         return { success: false, error: "Not authenticated" };
       }
 
+      if (isOffline()) {
+        warnOffline("ONBOARDING_COMPLETE_PERSONAL");
+        return { success: false, error: "Offline" };
+      }
+
       try {
         const response = await fetch(
           `${serverUrl}/api/onboarding/complete-personal`,
@@ -2680,6 +2997,11 @@ export function registerIpcHandlers(
         return { success: false, error: "Not authenticated" };
       }
 
+      if (isOffline()) {
+        warnOffline("ONBOARDING_SKIP");
+        return { success: false, error: "Offline" };
+      }
+
       try {
         const response = await fetch(`${serverUrl}/api/onboarding/skip`, {
           method: "POST",
@@ -2732,6 +3054,11 @@ export function registerIpcHandlers(
       return [];
     }
 
+    if (isOffline()) {
+      warnOffline("TEAM_LIST_MEMBERS");
+      return [];
+    }
+
     try {
       const response = await fetch(`${serverUrl}/api/team/members`, {
         headers: {
@@ -2753,6 +3080,11 @@ export function registerIpcHandlers(
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
+      return [];
+    }
+
+    if (isOffline()) {
+      warnOffline("TEAM_LIST_INVITATIONS");
       return [];
     }
 
@@ -2780,6 +3112,11 @@ export function registerIpcHandlers(
 
       if (!tokens?.accessToken) {
         return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("TEAM_SEND_INVITATION");
+        return { success: false, error: "Offline" };
       }
 
       try {
@@ -2823,6 +3160,11 @@ export function registerIpcHandlers(
         return { success: false };
       }
 
+      if (isOffline()) {
+        warnOffline("TEAM_REVOKE_INVITATION");
+        return { success: false };
+      }
+
       try {
         const response = await fetch(
           `${serverUrl}/api/team/invitations/${invitationId}`,
@@ -2854,6 +3196,11 @@ export function registerIpcHandlers(
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
+        return { success: false };
+      }
+
+      if (isOffline()) {
+        warnOffline("MEETING_SHARE_TO_SLACK");
         return { success: false };
       }
 
@@ -2896,6 +3243,11 @@ export function registerIpcHandlers(
 
       const serverUrl =
         storageService.getResolvedApiUrl();
+
+      if (isOffline()) {
+        warnOffline("MEMORY_GET_ORG_SUMMARY");
+        return null;
+      }
 
       const [profileRes, healthRes] = await Promise.all([
         fetch(`${serverUrl}/api/insights/memory/profile`, {
@@ -2987,6 +3339,11 @@ export function registerIpcHandlers(
         return { success: false, error: "Not authenticated" };
       }
 
+      if (isOffline()) {
+        warnOffline("FEEDBACK_UPLOAD");
+        return { success: false, error: "Offline" };
+      }
+
       try {
         const formData = new FormData();
         formData.append("sourceType", data.sourceType);
@@ -3045,6 +3402,11 @@ export function registerIpcHandlers(
         return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
       }
 
+      if (isOffline()) {
+        warnOffline("FEEDBACK_LIST");
+        return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+      }
+
       try {
         const params = new URLSearchParams();
         if (filters?.page) params.set("page", filters.page.toString());
@@ -3084,6 +3446,11 @@ export function registerIpcHandlers(
         return null;
       }
 
+      if (isOffline()) {
+        warnOffline("FEEDBACK_GET");
+        return null;
+      }
+
       try {
         const response = await fetch(`${serverUrl}/api/feedback/${id}`, {
           headers: {
@@ -3111,6 +3478,11 @@ export function registerIpcHandlers(
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
+        return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+      }
+
+      if (isOffline()) {
+        warnOffline("FEEDBACK_SEARCH");
         return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
       }
 
@@ -3147,6 +3519,8 @@ export function registerIpcHandlers(
       throw new Error("Not authenticated. Please sign in again.");
     }
 
+    ensureOnlineOrThrow("INSIGHTS_DASHBOARD");
+
     try {
       console.log(`[Insights] Fetching dashboard from ${serverUrl}/api/product-insights/dashboard`);
       const response = await fetch(`${serverUrl}/api/product-insights/dashboard`, {
@@ -3181,6 +3555,11 @@ export function registerIpcHandlers(
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
+        return { insights: [], total: 0, limit: 20, offset: 0 };
+      }
+
+      if (isOffline()) {
+        warnOffline("INSIGHTS_PAIN_POINTS");
         return { insights: [], total: 0, limit: 20, offset: 0 };
       }
 
@@ -3229,6 +3608,11 @@ export function registerIpcHandlers(
         return { insights: [], total: 0, limit: 20, offset: 0 };
       }
 
+      if (isOffline()) {
+        warnOffline("INSIGHTS_FEATURE_REQUESTS");
+        return { insights: [], total: 0, limit: 20, offset: 0 };
+      }
+
       try {
         const params = new URLSearchParams();
         // Convert page to offset (page 1 = offset 0, page 2 = offset limit, etc.)
@@ -3272,6 +3656,11 @@ export function registerIpcHandlers(
       return null;
     }
 
+    if (isOffline()) {
+      warnOffline("INSIGHTS_DETAIL");
+      return null;
+    }
+
     try {
       const response = await fetch(`${serverUrl}/api/product-insights/${id}`, {
         headers: {
@@ -3295,6 +3684,11 @@ export function registerIpcHandlers(
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
+      return null;
+    }
+
+    if (isOffline()) {
+      warnOffline("INSIGHTS_TRENDS");
       return null;
     }
 
@@ -3330,6 +3724,8 @@ export function registerIpcHandlers(
       if (!tokens?.accessToken) {
         throw new Error("Not authenticated. Please sign in again.");
       }
+
+      ensureOnlineOrThrow("RECOMMENDATIONS_LIST");
 
       try {
         const params = new URLSearchParams();
@@ -3373,6 +3769,8 @@ export function registerIpcHandlers(
       throw new Error("Not authenticated");
     }
 
+    ensureOnlineOrThrow("RECOMMENDATIONS_GENERATE");
+
     try {
       console.log(`[Recommendations] Generating recommendations at ${serverUrl}/api/build-recommendations/generate`);
       const response = await fetch(`${serverUrl}/api/build-recommendations/generate`, {
@@ -3413,6 +3811,8 @@ export function registerIpcHandlers(
         throw new Error("Not authenticated");
       }
 
+      ensureOnlineOrThrow("RECOMMENDATIONS_APPROVE");
+
       try {
         const response = await fetch(`${serverUrl}/api/build-recommendations/${id}/approve`, {
           method: "POST",
@@ -3449,6 +3849,8 @@ export function registerIpcHandlers(
         console.error("[Recommendations] Reject failed: Not authenticated");
         throw new Error("Not authenticated");
       }
+
+      ensureOnlineOrThrow("RECOMMENDATIONS_REJECT");
 
       try {
         const response = await fetch(`${serverUrl}/api/build-recommendations/${id}/reject`, {
