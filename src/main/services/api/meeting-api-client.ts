@@ -1,11 +1,17 @@
 import type {
   Meeting,
+  MeetingSource,
   CreateMeetingRequest,
   StartMeetingResponse,
   EndMeetingResponse,
   AddParticipantRequest,
   Participant,
 } from "../../../shared/types";
+
+interface QuickStartRequest {
+  title?: string;
+  source?: MeetingSource;
+}
 
 interface ApiClientConfig {
   baseUrl: string;
@@ -65,7 +71,6 @@ export class MeetingApiClient {
     }
 
     const json = await response.json();
-    console.log(`[MeetingApiClient] Response:`, JSON.stringify(json, null, 2));
 
     // Backend wraps responses in { success: boolean, data: T }
     if (
@@ -99,6 +104,14 @@ export class MeetingApiClient {
         method: "POST",
       },
     );
+  }
+
+  /** Create + start in one call (saves a full HTTP round-trip) */
+  async quickStart(request: QuickStartRequest): Promise<Meeting> {
+    return this.request<Meeting>("/api/meetings/quick-start", {
+      method: "POST",
+      body: JSON.stringify(request),
+    });
   }
 
   async endMeeting(meetingId: string): Promise<EndMeetingResponse> {

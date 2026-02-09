@@ -38,6 +38,25 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
     return path.join(process.resourcesPath, 'collabute-audio')
   }
 
+  /** Spawn the native binary and wait for ready without starting capture */
+  async warmup(): Promise<void> {
+    if (this.isDestroyed) {
+      throw new Error('AudioBridge has been destroyed')
+    }
+    if (this.isRunning || this.process) return
+
+    const binaryPath = this.getBinaryPath()
+    console.log('[AudioBridge] Warming up with binary:', binaryPath)
+
+    this.process = spawn(binaryPath, [], {
+      stdio: ['pipe', 'pipe', 'pipe'],
+    })
+
+    this.setupProcessHandlers()
+    await this.waitForReady()
+    console.log('[AudioBridge] Process warmed up and ready')
+  }
+
   async start(config: CaptureConfig = DEFAULT_CAPTURE_CONFIG): Promise<void> {
     if (this.isDestroyed) {
       throw new Error('AudioBridge has been destroyed')
@@ -46,19 +65,21 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
       throw new Error('Audio capture already running')
     }
 
-    const binaryPath = this.getBinaryPath()
-    console.log('[AudioBridge] Starting with binary:', binaryPath)
-    console.log('[AudioBridge] Config:', JSON.stringify(config, null, 2))
+    // If not pre-warmed, do full spawn + ready flow
+    if (!this.process) {
+      const binaryPath = this.getBinaryPath()
+      console.log('[AudioBridge] Starting with binary:', binaryPath)
 
-    this.process = spawn(binaryPath, [], {
-      stdio: ['pipe', 'pipe', 'pipe'],
-    })
+      this.process = spawn(binaryPath, [], {
+        stdio: ['pipe', 'pipe', 'pipe'],
+      })
 
-    this.setupProcessHandlers()
-    this.isRunning = true
+      this.setupProcessHandlers()
+      await this.waitForReady()
+    }
 
-    await this.waitForReady()
     console.log('[AudioBridge] Process ready, sending start command')
+    this.isRunning = true
     this.sendCommand({ action: 'start', config })
   }
 

@@ -1,71 +1,82 @@
-import type { ForgeConfig } from '@electron-forge/shared-types'
-import { MakerSquirrel } from '@electron-forge/maker-squirrel'
-import { MakerDMG } from '@electron-forge/maker-dmg'
-import { MakerZIP } from '@electron-forge/maker-zip'
-import { MakerDeb } from '@electron-forge/maker-deb'
-import { MakerRpm } from '@electron-forge/maker-rpm'
-import { VitePlugin } from '@electron-forge/plugin-vite'
-import { FusesPlugin } from '@electron-forge/plugin-fuses'
-import { FuseV1Options, FuseVersion } from '@electron/fuses'
+import type { ForgeConfig } from "@electron-forge/shared-types";
+import { MakerSquirrel } from "@electron-forge/maker-squirrel";
+import { MakerDMG } from "@electron-forge/maker-dmg";
+import { MakerZIP } from "@electron-forge/maker-zip";
+import { MakerDeb } from "@electron-forge/maker-deb";
+import { MakerRpm } from "@electron-forge/maker-rpm";
+import { VitePlugin } from "@electron-forge/plugin-vite";
+import { FusesPlugin } from "@electron-forge/plugin-fuses";
+import { FuseV1Options, FuseVersion } from "@electron/fuses";
 
 // Only enable notarization when Apple credentials are available
-const hasAppleCredentials = !!(process.env.APPLE_ID && process.env.APPLE_PASSWORD && process.env.APPLE_TEAM_ID)
+const hasAppleCredentials = !!(
+  process.env.APPLE_ID &&
+  process.env.APPLE_PASSWORD &&
+  process.env.APPLE_TEAM_ID
+);
 
 const config: ForgeConfig = {
   packagerConfig: {
     asar: true,
-    name: 'Collabute',
-    executableName: 'collabute',
-    appBundleId: 'com.collabute.desktop',
-    appCategoryType: 'public.app-category.productivity',
-    icon: './assets/icons/app-icon',
+    name: "Collabute",
+    executableName: "collabute",
+    appBundleId: "com.collabute.desktop",
+    appCategoryType: "public.app-category.productivity",
+    icon: "./assets/icons/app-icon",
     // Only sign when Apple credentials are available
     // For development builds, we'll use post-build codesign script
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    osxSign: hasAppleCredentials ? {
-      entitlements: './entitlements.mac.plist',
-      entitlementsInherit: './entitlements.mac.plist',
-    } as any : undefined,
-    osxNotarize: hasAppleCredentials ? {
-      appleId: process.env.APPLE_ID!,
-      appleIdPassword: process.env.APPLE_PASSWORD!,
-      teamId: process.env.APPLE_TEAM_ID!,
-    } : undefined,
+    osxSign: hasAppleCredentials
+      ? {
+          optionsForFile: () => ({
+            entitlements: "./entitlements.mac.plist",
+          }),
+        }
+      : undefined,
+    osxNotarize: hasAppleCredentials
+      ? {
+          appleId: process.env.APPLE_ID!,
+          appleIdPassword: process.env.APPLE_PASSWORD!,
+          teamId: process.env.APPLE_TEAM_ID!,
+        }
+      : undefined,
     extraResource: [
-      './assets',
-      './native/CollabuteAudio/.build/release/collabute-audio',
+      "./assets",
+      "./native/CollabuteAudio/.build/release/collabute-audio",
     ],
     protocols: [
       {
-        name: 'Collabute',
-        schemes: ['collabute'],
+        name: "Collabute",
+        schemes: ["collabute"],
       },
     ],
     extendInfo: {
-      NSMicrophoneUsageDescription: 'Collabute needs microphone access to record your voice during meetings.',
-      NSScreenCaptureUsageDescription: 'Collabute needs screen recording permission to capture meeting audio from your system.',
-      NSCalendarsUsageDescription: 'Collabute needs calendar access to detect and sync your upcoming meetings.',
+      NSMicrophoneUsageDescription:
+        "Collabute needs microphone access to record your voice during meetings.",
+      NSScreenCaptureUsageDescription:
+        "Collabute needs screen recording permission to capture meeting audio from your system.",
+      NSCalendarsUsageDescription:
+        "Collabute needs calendar access to detect and sync your upcoming meetings.",
       LSUIElement: false,
     },
   },
   rebuildConfig: {},
   makers: [
     new MakerSquirrel({
-      name: 'Collabute',
-      setupIcon: './assets/icons/app-icon.ico',
+      name: "Collabute",
+      setupIcon: "./assets/icons/app-icon.ico",
     }),
-    new MakerDMG({}, ['darwin']),
-    new MakerZIP({}, ['darwin']),
+    new MakerDMG({}, ["darwin"]),
+    new MakerZIP({}, ["darwin"]),
     new MakerRpm({
       options: {
-        icon: './assets/icons/app-icon.png',
+        icon: "./assets/icons/app-icon.png",
       },
     }),
     new MakerDeb({
       options: {
-        icon: './assets/icons/app-icon.png',
-        maintainer: 'Collabute',
-        homepage: 'https://collabute.com',
+        icon: "./assets/icons/app-icon.png",
+        maintainer: "Collabute",
+        homepage: "https://collabute.com",
       },
     }),
   ],
@@ -73,20 +84,20 @@ const config: ForgeConfig = {
     new VitePlugin({
       build: [
         {
-          entry: 'src/main/index.ts',
-          config: 'vite.main.config.ts',
-          target: 'main',
+          entry: "src/main/index.ts",
+          config: "vite.main.config.ts",
+          target: "main",
         },
         {
-          entry: 'src/preload/index.ts',
-          config: 'vite.preload.config.ts',
-          target: 'preload',
+          entry: "src/preload/index.ts",
+          config: "vite.preload.config.ts",
+          target: "preload",
         },
       ],
       renderer: [
         {
-          name: 'main_window',
-          config: 'vite.renderer.config.ts',
+          name: "main_window",
+          config: "vite.renderer.config.ts",
         },
       ],
     }),
@@ -98,10 +109,11 @@ const config: ForgeConfig = {
       [FuseV1Options.EnableNodeCliInspectArguments]: false,
       // ASAR integrity validation requires a proper Apple Developer certificate;
       // enable only when credentials are available to avoid runtime crashes
-      [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: hasAppleCredentials,
+      [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]:
+        hasAppleCredentials,
       [FuseV1Options.OnlyLoadAppFromAsar]: true,
     }),
   ],
-}
+};
 
-export default config
+export default config;

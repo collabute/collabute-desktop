@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from "react"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
-import { ChevronRight, type LucideIcon } from "lucide-react"
+import { CaretRightIcon, type Icon as PhosphorIcon } from "@phosphor-icons/react"
 import { cn } from "../../../lib/utils"
 
 interface CollapsibleToolCallProps {
   label: string
-  icon: LucideIcon
+  icon: PhosphorIcon
   iconClassName?: string
   children: ReactNode
   defaultExpanded?: boolean
@@ -43,7 +43,7 @@ export function CollapsibleToolCall({
           transition={{ duration: shouldReduceMotion ? 0 : 0.15 }}
           className="text-muted-foreground"
         >
-          <ChevronRight className="h-3.5 w-3.5" />
+          <CaretRightIcon weight="fill" className="h-3.5 w-3.5" />
         </motion.div>
       </button>
 

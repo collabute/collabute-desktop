@@ -34,6 +34,17 @@ export default defineConfig({
       input: {
         main_window: path.resolve(__dirname, 'index.html'),
       },
+      onwarn(warning, warn) {
+        // Suppress eval warning from @protobufjs/inquire - this is a known issue
+        // with protobufjs that uses eval for dynamic require, which is safe in Electron
+        if (
+          warning.code === 'EVAL' &&
+          warning.id?.includes('@protobufjs/inquire')
+        ) {
+          return
+        }
+        warn(warning)
+      },
     },
     // Enable minification
     minify: 'terser',

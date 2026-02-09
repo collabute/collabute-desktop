@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, memo } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo, memo } from "react";
 import {
   MicrophoneIcon,
   SpinnerGapIcon,
@@ -25,7 +25,6 @@ import type {
   AuthUser,
   RecordingState,
   TranscriptSegment,
-  SpeakerLabel,
   CalendarEvent,
   SuggestionModifications,
   SuggestionApproveResponse,
@@ -44,6 +43,7 @@ import {
   type RecentMeetingData,
 } from "../chat/recent-meeting-card";
 import { EnhancedChatInput } from "../chat/enhanced-input/enhanced-chat-input";
+import { createSpeakerColorMap, formatSpeaker as formatSpeakerLabel } from "../../lib/speaker-colors";
 
 interface HomeViewMinimalProps {
   user: AuthUser | null;
@@ -758,6 +758,8 @@ function TranscriptView({
   segments: TranscriptSegment[];
   audioLevel: number;
 }) {
+  const colorMapper = useMemo(() => createSpeakerColorMap(), []);
+
   if (segments.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-12">
@@ -769,26 +771,30 @@ function TranscriptView({
 
   return (
     <div className="space-y-3">
-      {segments.map((segment) => (
-        <div key={segment.id} className="flex gap-3">
-          <span
-            className={cn(
-              "text-xs font-medium shrink-0 pt-1 w-16",
-              segment.speaker === "me" ? "text-accent" : "text-emerald-400"
-            )}
-          >
-            {formatSpeaker(segment.speaker)}
-          </span>
-          <p
-            className={cn(
-              "text-sm",
-              segment.isFinal ? "text-foreground" : "text-muted-foreground"
-            )}
-          >
-            {segment.text}
-          </p>
-        </div>
-      ))}
+      {segments.map((segment) => {
+        const speaker = formatSpeakerLabel(segment.speaker);
+        const colorClass = colorMapper.getColor(speaker);
+        return (
+          <div key={segment.id} className="flex gap-3">
+            <span
+              className={cn(
+                "text-xs font-medium shrink-0 pt-1 w-16",
+                colorClass,
+              )}
+            >
+              {speaker}
+            </span>
+            <p
+              className={cn(
+                "text-sm",
+                segment.isFinal ? "text-foreground" : "text-muted-foreground",
+              )}
+            >
+              {segment.text}
+            </p>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -1007,17 +1013,3 @@ function AudioWaveformLarge({ level }: { level: number }) {
   );
 }
 
-function formatSpeaker(speaker: SpeakerLabel): string {
-  if (speaker === "me") return "You";
-  if (speaker === "unknown") return "Speaker";
-  if (speaker.startsWith("them-")) {
-    const num = speaker.replace("them-", "");
-    return `Speaker ${parseInt(num) + 1}`;
-  }
-  // Handle malformed speaker values that contain meeting ID and timestamp (e.g., "29504994:34")
-  // These appear to be segment IDs incorrectly used as speaker labels
-  if (speaker.includes(":") && /^\d+:\d+$/.test(speaker)) {
-    return "Speaker";
-  }
-  return speaker;
-}

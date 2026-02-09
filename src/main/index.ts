@@ -28,6 +28,7 @@ import { ipcHandlerRegistry } from "./utils/ipc-handler-registry";
 import { timerRegistry } from "./utils/timer-registry";
 import { ipcBroadcaster } from "./utils/ipc-broadcaster";
 import { mainProcessMonitor } from "./utils/performance-monitor";
+import { posthogLogger } from "./services/posthog-logger";
 
 const debugElectron =
   process.env.DEBUG_ELECTRON === "1" ||
@@ -84,6 +85,7 @@ class CollabuteApp {
     this.userNotificationClient = new UserNotificationClient();
     this.networkMonitor = new NetworkMonitor();
 
+    // Global error handlers for main process
     process.on("unhandledRejection", (reason) => {
       const error =
         reason instanceof Error ? reason : new Error(String(reason));
@@ -99,6 +101,20 @@ class CollabuteApp {
       }
 
       console.error("[Main] Unhandled promise rejection:", error);
+      // Capture in PostHog for error tracking (if initialized)
+      posthogLogger.captureException(error, "error", {
+        component: "main",
+        action: "unhandled_promise_rejection",
+      });
+    });
+
+    process.on("uncaughtException", (error) => {
+      console.error("[Main] Uncaught exception:", error);
+      // Capture fatal error in PostHog (if initialized)
+      posthogLogger.captureFatalError(error, {
+        component: "main",
+        action: "uncaught_exception",
+      });
     });
 
     this.notificationService.on("notification-clicked", (data) => {
@@ -353,6 +369,9 @@ class CollabuteApp {
   private async onReady(): Promise<void> {
     this.setupLogging();
 
+    // Initialize PostHog logger for OpenTelemetry logs
+    posthogLogger.initialize();
+
     registerIpcHandlers(
       this.permissionsService,
       this.storageService,
@@ -433,9 +452,10 @@ class CollabuteApp {
               // In dev, Vite's React plugin injects an inline HMR preamble script
               `script-src 'self' 'unsafe-eval'${MAIN_WINDOW_VITE_DEV_SERVER_URL ? " 'unsafe-inline'" : ""}`,
               "style-src 'self' 'unsafe-inline'",
-              "connect-src 'self' https://api.workos.com https://*.workos.com https://*.posthog.com ws://localhost:* wss://localhost:* http://localhost:* https://*.up.railway.app",
-              "img-src 'self' data: blob: https://*.workos.com https://*.googleusercontent.com https://cdn.workos.com https://lh3.googleusercontent.com https://*.posthog.com",
-              "font-src 'self' data:",
+              "connect-src 'self' https://api.workos.com https://*.workos.com https://*.posthog.com https://us.i.posthog.com wss://*.posthog.com ws://localhost:* wss://localhost:* http://localhost:* https://*.up.railway.app",
+              "img-src 'self' data: blob: https://*.workos.com https://*.workoscdn.com https://workoscdn.com https://*.googleusercontent.com https://cdn.workos.com https://lh3.googleusercontent.com https://*.posthog.com",
+              "font-src 'self' data: https://*.posthog.com",
+              "worker-src 'self' blob:",
             ].join("; "),
           ],
         },
@@ -879,6 +899,8 @@ class CollabuteApp {
     ipcBroadcaster.cleanup();
     // Stop performance monitoring
     mainProcessMonitor.stopMonitoring();
+    // Shutdown PostHog logger
+    void posthogLogger.shutdown();
   }
 
   getMainWindow(): BrowserWindow | null {

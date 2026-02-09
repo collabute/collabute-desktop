@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, memo } from "react";
-import { X } from "lucide-react";
+import { useEffect, useRef, useState, useMemo, memo } from "react";
+import { XIcon } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import type { RecordingState, TranscriptSegment } from "../../../shared/types";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { FLOAT_EVENTS } from "../../lib/analytics/events";
 import { useThrottledAudioLevel } from "../../hooks/use-throttled-audio-level";
+import { createSpeakerColorMap, formatSpeaker } from "../../lib/speaker-colors";
 
 interface RecordingIndicatorProps {
   recording: RecordingState | null;
@@ -17,48 +18,6 @@ interface DisplaySegment {
   text: string;
   timestamp: number;
   isFinal: boolean;
-}
-
-function formatSpeaker(
-  speaker: string,
-  source: "system" | "microphone"
-): string {
-  // Microphone source is always "You"
-  if (source === "microphone") return "You";
-
-  // Handle various speaker label formats
-  if (speaker === "me" || speaker === "0" || speaker === "speaker_0") {
-    return "You";
-  }
-
-  // Handle "them-X" format (e.g., "them-0", "them-1")
-  if (speaker.startsWith("them-")) {
-    const num = parseInt(speaker.replace("them-", ""), 10);
-    return `Speaker ${num + 1}`;
-  }
-
-  // Handle "speaker_X" format from Deepgram
-  if (speaker.startsWith("speaker_")) {
-    const num = parseInt(speaker.replace("speaker_", ""), 10);
-    return num === 0 ? "You" : `Speaker ${num}`;
-  }
-
-  // Handle pure numeric format (Deepgram diarization)
-  const numericSpeaker = parseInt(speaker, 10);
-  if (!isNaN(numericSpeaker)) {
-    return numericSpeaker === 0 ? "You" : `Speaker ${numericSpeaker}`;
-  }
-
-  // Handle "unknown" or any other format
-  if (speaker === "unknown") return "Speaker";
-
-  // Handle malformed speaker values that contain meeting ID and timestamp (e.g., "29504994:34")
-  // These appear to be segment IDs incorrectly used as speaker labels
-  if (speaker.includes(":") && /^\d+:\d+$/.test(speaker)) {
-    return "Speaker";
-  }
-
-  return speaker || "Speaker";
 }
 
 function formatTimestamp(seconds: number): string {
@@ -81,6 +40,7 @@ export const RecordingIndicator = memo(function RecordingIndicator({ recording, 
   const overlayRef = useRef<HTMLDivElement>(null);
 
   const isRecording = recording?.status === "recording";
+  const colorMapper = useMemo(() => createSpeakerColorMap(), []);
 
   // Track float button displayed
   useEffect(() => {
@@ -304,7 +264,7 @@ export const RecordingIndicator = memo(function RecordingIndicator({ recording, 
               onClick={() => setIsOverlayOpen(false)}
               className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
             >
-              <X className="w-4 h-4" />
+              <XIcon weight="fill" className="w-4 h-4" />
             </button>
           </div>
 
@@ -321,7 +281,11 @@ export const RecordingIndicator = memo(function RecordingIndicator({ recording, 
             ) : (
               <div className="space-y-3">
                 {segments.map((segment) => (
-                  <TranscriptEntry key={segment.id} segment={segment} />
+                  <TranscriptEntry
+                    key={segment.id}
+                    segment={segment}
+                    speakerColor={colorMapper.getColor(segment.speaker)}
+                  />
                 ))}
               </div>
             )}
@@ -369,18 +333,11 @@ function AudioLevelBars({ level }: { level: number }) {
   );
 }
 
-function TranscriptEntry({ segment }: { segment: DisplaySegment }) {
-  const isYou = segment.speaker === "You";
-
+function TranscriptEntry({ segment, speakerColor }: { segment: DisplaySegment; speakerColor: string }) {
   return (
     <div className={cn("flex flex-col gap-0.5", !segment.isFinal && "opacity-70")}>
       <div className="flex items-center gap-2">
-        <span
-          className={cn(
-            "text-xs font-medium",
-            isYou ? "text-primary" : "text-amber-400"
-          )}
-        >
+        <span className={cn("text-xs font-medium", speakerColor)}>
           {segment.speaker}
         </span>
         <span className="text-xs text-muted-foreground">

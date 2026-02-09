@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { Link2, Calendar, Mail, MessageSquare } from "lucide-react";
+import { LinkIcon, CalendarIcon, EnvelopeIcon, ChatIcon } from "@phosphor-icons/react";
 import type { IntegrationType } from "../types";
 
 interface ConnectPromptCardProps {
@@ -11,25 +11,25 @@ interface ConnectPromptCardProps {
 
 const INTEGRATION_CONFIG: Record<
   IntegrationType,
-  { icon: typeof Link2; color: string; bgColor: string }
+  { icon: typeof LinkIcon; color: string; bgColor: string }
 > = {
   linear: {
-    icon: Link2,
+    icon: LinkIcon,
     color: "text-accent",
     bgColor: "bg-accent/10",
   },
   google: {
-    icon: Calendar,
+    icon: CalendarIcon,
     color: "text-blue-400",
     bgColor: "bg-blue-500/10",
   },
   gmail: {
-    icon: Mail,
+    icon: EnvelopeIcon,
     color: "text-red-400",
     bgColor: "bg-red-500/10",
   },
   slack: {
-    icon: MessageSquare,
+    icon: ChatIcon,
     color: "text-green-400",
     bgColor: "bg-green-500/10",
   },
@@ -53,7 +53,7 @@ export function ConnectPromptCard({
     >
       <div className="flex items-start gap-3">
         <div className={`${config.bgColor} p-2 rounded-lg shrink-0`}>
-          <Icon className={`w-5 h-5 ${config.color}`} />
+          <Icon weight="fill" className={`w-5 h-5 ${config.color}`} />
         </div>
         <div className="flex-1 min-w-0">
           <p className="text-sm font-medium text-foreground">{message}</p>

@@ -349,6 +349,7 @@ export const LINEAR_EVENTS = {
   TICKET_UPDATED: "Linear_Ticket_Updated",
   PROJECT_SELECTED: "Linear_Project_Selected",
   TEAM_SELECTED: "Linear_Team_Selected",
+  DISCONNECTED: "Linear_Disconnected",
 } as const;
 
 export const SLACK_EVENTS = {

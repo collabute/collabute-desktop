@@ -1,14 +1,14 @@
 import { useState } from "react";
 import {
-  Home,
-  Plus,
-  Settings,
-  MessageSquare,
-  Video,
-  Folder as FolderIcon,
-  ChevronRight,
-  ListTodo,
-} from "lucide-react";
+  HouseIcon,
+  PlusIcon,
+  GearIcon,
+  ChatIcon,
+  VideoIcon,
+  FolderIcon,
+  CaretRightIcon,
+  ListChecksIcon,
+} from "@phosphor-icons/react";
 import { Avatar, AvatarFallback } from "../ui/avatar";
 import { cn } from "../../lib/utils";
 import { useFolders } from "../../hooks/use-folder-queries";
@@ -22,7 +22,9 @@ interface SidebarProps {
   user: AuthUser | null;
   activeView: ActiveView;
   onViewChange: (view: ActiveView) => void;
-  onSettingsClick: (tab?: "profile" | "integrations" | "team") => void;
+  onSettingsClick: (
+    tab?: "profile" | "integrations" | "team" | "organization" | "about",
+  ) => void;
   onNewChat: () => void;
   onCreateFolder?: () => void;
   onSelectFolder?: (folder: Folder) => void;
@@ -85,7 +87,7 @@ export function Sidebar({
               : "text-muted-foreground hover:bg-sidebar-accent",
           )}
         >
-          <Home className="w-4 h-4" />
+          <HouseIcon weight="fill" className="w-4 h-4" />
           Home
           {activeView === "home" && (
             <div className="ml-auto w-1.5 h-1.5 rounded-full bg-primary" />
@@ -100,7 +102,7 @@ export function Sidebar({
               : "text-muted-foreground hover:bg-sidebar-accent",
           )}
         >
-          <Video className="w-4 h-4" />
+          <VideoIcon weight="fill" className="w-4 h-4" />
           Meetings
           {activeView === "meetings" && (
             <div className="ml-auto w-1.5 h-1.5 rounded-full bg-primary" />
@@ -115,7 +117,7 @@ export function Sidebar({
               : "text-muted-foreground hover:bg-sidebar-accent",
           )}
         >
-          <ListTodo className="w-4 h-4" />
+          <ListChecksIcon weight="fill" className="w-4 h-4" />
           Tasks
           {pendingCount > 0 && (
             <span className="ml-auto px-1.5 py-0.5 text-[10px] rounded-full bg-primary text-primary-foreground font-medium">
@@ -138,7 +140,8 @@ export function Sidebar({
           className="w-full flex items-center justify-between px-3 py-1.5 text-xs font-medium text-muted-foreground uppercase tracking-wide hover:text-foreground transition-colors"
         >
           <span>Folders</span>
-          <ChevronRight
+          <CaretRightIcon
+            weight="fill"
             className={cn(
               "w-3 h-3 transition-transform",
               foldersExpanded && "rotate-90"
@@ -164,10 +167,9 @@ export function Sidebar({
                 >
                   <div className="flex items-center gap-2">
                     <FolderIcon
+                      weight="fill"
                       className="w-4 h-4"
                       style={{ color: folder.color }}
-                      fill={folder.color}
-                      fillOpacity={0.2}
                     />
                     <span className="truncate">{folder.name}</span>
                   </div>
@@ -181,7 +183,7 @@ export function Sidebar({
               onClick={onCreateFolder}
               className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
             >
-              <Plus className="w-3 h-3" />
+              <PlusIcon weight="fill" className="w-3 h-3" />
               Add Folder
             </button>
           </div>
@@ -264,14 +266,14 @@ export function Sidebar({
           onClick={() => onSettingsClick()}
           className="w-full flex items-center gap-2 px-2 py-1.5 text-sm text-muted-foreground hover:text-foreground hover:bg-sidebar-accent rounded-lg transition-colors"
         >
-          <Settings className="w-4 h-4" />
+          <GearIcon weight="fill" className="w-4 h-4" />
           Settings
         </button>
 
         {/* AI Credits */}
         <div className="bg-sidebar-accent rounded-lg p-3">
           <div className="flex items-center gap-2 mb-1">
-            <MessageSquare className="w-4 h-4 text-muted-foreground" />
+            <ChatIcon weight="fill" className="w-4 h-4 text-muted-foreground" />
             <span className="text-xs text-muted-foreground">AI Credits</span>
           </div>
           <div className="text-2xl font-semibold text-foreground">

@@ -1,37 +1,38 @@
-import { memo, useState, type ReactNode } from "react"
-import { motion, AnimatePresence, useReducedMotion, type HTMLMotionProps } from "framer-motion"
-import { Streamdown } from "streamdown"
-import { code } from "@streamdown/code"
-import { FileIcon, ImageIcon } from "@phosphor-icons/react"
-import { cn } from "../../lib/utils"
-import type { ChatMessage as ChatMessageType, MessagePart } from "./types"
-import { isImageType, isPDFType, getFileTypeDisplayName } from "../../lib/file-utils"
-import { StreamingIndicator } from "./streaming-indicator"
-import { trackEvent } from "../../lib/analytics/tracker"
-import { AI_CHAT_EVENTS } from "../../lib/analytics/events"
-import { useTheme } from "../../lib/theme/theme-provider"
+import { memo, useState, type ReactNode } from "react";
+import {
+  motion,
+  AnimatePresence,
+  useReducedMotion,
+  type HTMLMotionProps,
+} from "framer-motion";
+import { Streamdown } from "streamdown";
+import { code } from "@streamdown/code";
+import { FileIcon } from "@phosphor-icons/react";
+import { cn } from "../../lib/utils";
+import type { ChatMessage as ChatMessageType, MessagePart } from "./types";
+import {
+  isImageType,
+  isPDFType,
+  getFileTypeDisplayName,
+} from "../../lib/file-utils";
+import { StreamingIndicator } from "./streaming-indicator";
+import { trackEvent } from "../../lib/analytics/tracker";
+import { AI_CHAT_EVENTS } from "../../lib/analytics/events";
+import { useTheme } from "../../lib/theme/theme-provider";
 
 // Message container
 interface MessageProps extends Omit<HTMLMotionProps<"div">, "from"> {
-  from: "user" | "assistant"
+  from: "user" | "assistant";
 }
 
 export function Message({ className, from, ...props }: MessageProps) {
-  const shouldReduceMotion = useReducedMotion()
+  const shouldReduceMotion = useReducedMotion();
 
   return (
     <motion.div
-      initial={
-        shouldReduceMotion
-          ? { opacity: 1 }
-          : { opacity: 0, y: 5 }
-      }
+      initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 5 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={
-        shouldReduceMotion
-          ? { opacity: 0 }
-          : { opacity: 0 }
-      }
+      exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0 }}
       transition={{ duration: shouldReduceMotion ? 0 : 0.15, ease: "easeOut" }}
       className={cn(
         "group flex w-full max-w-[95%] flex-col gap-2",
@@ -40,13 +41,13 @@ export function Message({ className, from, ...props }: MessageProps) {
       )}
       {...props}
     />
-  )
+  );
 }
 
 // Message content wrapper
 interface MessageContentProps extends Omit<HTMLMotionProps<"div">, "from"> {
-  from: "user" | "assistant"
-  isStreaming?: boolean
+  from: "user" | "assistant";
+  isStreaming?: boolean;
 }
 
 export function MessageContent({
@@ -56,7 +57,7 @@ export function MessageContent({
   isStreaming,
   ...props
 }: MessageContentProps) {
-  const shouldReduceMotion = useReducedMotion()
+  const shouldReduceMotion = useReducedMotion();
 
   return (
     <motion.div
@@ -87,24 +88,26 @@ export function MessageContent({
     >
       {children}
     </motion.div>
-  )
+  );
 }
 
 // Markdown response renderer using Streamdown for AI streaming
 interface MessageResponseProps {
-  children: string
-  className?: string
-  isStreaming?: boolean
+  children: string;
+  className?: string;
+  isStreaming?: boolean;
 }
 
 export const MessageResponse = memo(
   ({ children, className, isStreaming }: MessageResponseProps) => {
-    const shouldReduceMotion = useReducedMotion()
-    const { resolvedTheme } = useTheme()
+    const shouldReduceMotion = useReducedMotion();
+    const { resolvedTheme } = useTheme();
 
     return (
       <motion.div
-        initial={isStreaming && !shouldReduceMotion ? { opacity: 0 } : { opacity: 1 }}
+        initial={
+          isStreaming && !shouldReduceMotion ? { opacity: 0 } : { opacity: 1 }
+        }
         animate={{ opacity: 1 }}
         transition={{ duration: shouldReduceMotion ? 0 : 0.3 }}
         className={cn(
@@ -123,18 +126,18 @@ export const MessageResponse = memo(
           {children}
         </Streamdown>
       </motion.div>
-    )
+    );
   },
   (prevProps, nextProps) =>
     prevProps.children === nextProps.children &&
     prevProps.isStreaming === nextProps.isStreaming
-)
+);
 
-MessageResponse.displayName = "MessageResponse"
+MessageResponse.displayName = "MessageResponse";
 
 // Message actions container
 interface MessageActionsProps extends Omit<HTMLMotionProps<"div">, "children"> {
-  children?: ReactNode
+  children?: ReactNode;
 }
 
 export function MessageActions({
@@ -147,24 +150,23 @@ export function MessageActions({
       initial={{ opacity: 0, y: 4 }}
       whileHover={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.15 }}
-      className={cn(
-        "flex items-center gap-1",
-        className
-      )}
+      className={cn("flex items-center gap-1", className)}
       {...props}
     >
       {children}
     </motion.div>
-  )
+  );
 }
 
 // Message action button
-interface MessageActionProps
-  extends Omit<HTMLMotionProps<"button">, "onClick"> {
-  label: string
-  icon: ReactNode
-  isCopy?: boolean
-  onClick?: () => void
+interface MessageActionProps extends Omit<
+  HTMLMotionProps<"button">,
+  "onClick"
+> {
+  label: string;
+  icon: ReactNode;
+  isCopy?: boolean;
+  onClick?: () => void;
 }
 
 export function MessageAction({
@@ -175,15 +177,15 @@ export function MessageAction({
   onClick,
   ...props
 }: MessageActionProps) {
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useState(false);
 
   const handleClick = () => {
     if (isCopy) {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
     }
-    onClick?.()
-  }
+    onClick?.();
+  };
 
   return (
     <motion.button
@@ -228,28 +230,33 @@ export function MessageAction({
       </AnimatePresence>
       <span className="sr-only">{label}</span>
     </motion.button>
-  )
+  );
 }
 
 // Full chat message component
 interface ChatMessageProps {
-  message: ChatMessageType
-  onCopy?: (content: string) => void
-  onRetry?: () => void
+  message: ChatMessageType;
+  onCopy?: (content: string) => void;
+  onRetry?: () => void;
 }
 
 export function ChatMessage({ message, onCopy, onRetry }: ChatMessageProps) {
-  const isUser = message.role === "user"
-  const isStreaming = message.isStreaming
-  const hasError = !!message.error
+  const isUser = message.role === "user";
+  const isStreaming = message.isStreaming;
+  const hasError = !!message.error;
 
   // Get file parts from message
-  const fileParts = message.parts?.filter((p): p is Extract<MessagePart, { type: 'file' }> => p.type === 'file') ?? []
+  const fileParts =
+    message.parts?.filter(
+      (p): p is Extract<MessagePart, { type: "file" }> => p.type === "file"
+    ) ?? [];
   // For user messages, use `content` (clean display text without inlined file content)
   // For assistant messages, use the text part or content
   const textContent = isUser
     ? message.content
-    : (message.parts?.find((p): p is Extract<MessagePart, { type: 'text' }> => p.type === 'text')?.text ?? message.content)
+    : (message.parts?.find(
+        (p): p is Extract<MessagePart, { type: "text" }> => p.type === "text"
+      )?.text ?? message.content);
 
   return (
     <Message from={message.role}>
@@ -290,32 +297,35 @@ export function ChatMessage({ message, onCopy, onRetry }: ChatMessageProps) {
         )}
       </MessageContent>
 
-      {message.role === "assistant" && message.traces && message.traces.length > 0 && !message.isStreaming && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.1 }}
-          className="mt-1.5 flex flex-wrap gap-1"
-        >
-          {message.traces.slice(0, 4).map((trace, index) => (
-            <motion.span
-              key={trace.id}
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: index * 0.05 }}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] text-muted-foreground bg-muted/60 rounded border border-border hover:text-foreground hover:border-border transition-colors cursor-default"
-              title={`${trace.type}: ${trace.title}`}
-            >
-              {trace.title}
-            </motion.span>
-          ))}
-          {message.traces.length > 4 && (
-            <span className="text-[10px] text-muted-foreground px-1 py-0.5">
-              +{message.traces.length - 4}
-            </span>
-          )}
-        </motion.div>
-      )}
+      {message.role === "assistant" &&
+        message.traces &&
+        message.traces.length > 0 &&
+        !message.isStreaming && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.1 }}
+            className="mt-1.5 flex flex-wrap gap-1"
+          >
+            {message.traces.slice(0, 4).map((trace, index) => (
+              <motion.span
+                key={trace.id}
+                initial={{ opacity: 0, scale: 0.8 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ delay: index * 0.05 }}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] text-muted-foreground bg-muted/60 rounded border border-border hover:text-foreground hover:border-border transition-colors cursor-default"
+                title={`${trace.type}: ${trace.title}`}
+              >
+                {trace.title}
+              </motion.span>
+            ))}
+            {message.traces.length > 4 && (
+              <span className="text-[10px] text-muted-foreground px-1 py-0.5">
+                +{message.traces.length - 4}
+              </span>
+            )}
+          </motion.div>
+        )}
 
       {!isUser && !isStreaming && message.content && (
         <MessageActions>
@@ -342,18 +352,18 @@ export function ChatMessage({ message, onCopy, onRetry }: ChatMessageProps) {
         </MessageActions>
       )}
     </Message>
-  )
+  );
 }
 
 // File part preview component for user messages
 interface FilePartPreviewProps {
-  part: Extract<MessagePart, { type: 'file' }>
+  part: Extract<MessagePart, { type: "file" }>;
 }
 
 function FilePartPreview({ part }: FilePartPreviewProps) {
-  const isImage = isImageType(part.mediaType)
-  const isPDF = isPDFType(part.mediaType)
-  const fileSize = getFileSizeLabel(part.url)
+  const isImage = isImageType(part.mediaType);
+  const isPDF = isPDFType(part.mediaType);
+  const fileSize = getFileSizeLabel(part.url);
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.9 }}
@@ -389,59 +399,76 @@ function FilePartPreview({ part }: FilePartPreviewProps) {
         </div>
       </div>
     </motion.div>
-  )
+  );
 }
 
 function getFileLabel(part: Extract<MessagePart, { type: "file" }>): string {
-  if (isPDFType(part.mediaType)) return "PDF"
-  if (isImageType(part.mediaType)) return "IMG"
+  if (isPDFType(part.mediaType)) return "PDF";
+  if (isImageType(part.mediaType)) return "IMG";
 
-  const extension = part.filename?.split(".").pop()?.toLowerCase()
-  if (extension === "md" || extension === "markdown") return "MD"
-  if (extension === "txt") return "TXT"
+  const extension = part.filename?.split(".").pop()?.toLowerCase();
+  if (extension === "md" || extension === "markdown") return "MD";
+  if (extension === "txt") return "TXT";
 
-  return getFileTypeDisplayName(part.mediaType).toUpperCase()
+  return getFileTypeDisplayName(part.mediaType).toUpperCase();
 }
 
 function getFileSizeLabel(dataUrl: string): string | null {
-  const match = dataUrl.match(/^data:.*;base64,(.+)$/)
-  if (!match) return null
+  const match = dataUrl.match(/^data:.*;base64,(.+)$/);
+  if (!match) return null;
 
-  const base64Length = match[1]?.length ?? 0
-  if (base64Length === 0) return null
+  const base64Length = match[1]?.length ?? 0;
+  if (base64Length === 0) return null;
 
-  const bytes = Math.max(0, Math.floor((base64Length * 3) / 4))
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  const bytes = Math.max(0, Math.floor((base64Length * 3) / 4));
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
-
 
 // Icons
 function CopyIcon() {
   return (
-    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <svg
+      className="h-4 w-4"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+    >
       <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
       <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
     </svg>
-  )
+  );
 }
 
 function RetryIcon() {
   return (
-    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <svg
+      className="h-4 w-4"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+    >
       <polyline points="23 4 23 10 17 10" />
       <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
     </svg>
-  )
+  );
 }
 
 function ErrorIcon() {
   return (
-    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <svg
+      className="h-4 w-4"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+    >
       <circle cx="12" cy="12" r="10" />
       <line x1="12" y1="8" x2="12" y2="12" />
       <line x1="12" y1="16" x2="12.01" y2="16" />
     </svg>
-  )
+  );
 }

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Check, Plus, Folder as FolderIcon } from "lucide-react";
+import { CheckIcon, PlusIcon, FolderIcon } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import type { Folder } from "../../../shared/types";
 
@@ -100,13 +100,14 @@ export function FolderPicker({
                       : "border-muted-foreground/30"
                   )}
                 >
-                  {isSelected && <Check className="w-3 h-3 text-primary-foreground" />}
+                  {isSelected && (
+                    <CheckIcon className="w-3 h-3 text-primary-foreground" />
+                  )}
                 </div>
                 <FolderIcon
+                  weight="fill"
                   className="w-4 h-4"
                   style={{ color: folder.color }}
-                  fill={folder.color}
-                  fillOpacity={0.2}
                 />
                 <span className="truncate flex-1 text-left">{folder.name}</span>
               </button>
@@ -124,7 +125,7 @@ export function FolderPicker({
             }}
             className="w-full flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
           >
-            <Plus className="w-4 h-4" />
+            <PlusIcon weight="fill" className="w-4 h-4" />
             New folder
           </button>
         </>
@@ -157,10 +158,9 @@ export function FolderTags({
           className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium bg-muted hover:bg-muted/80 transition-colors group"
         >
           <FolderIcon
+            weight="fill"
             className="w-3 h-3"
             style={{ color: folder.color }}
-            fill={folder.color}
-            fillOpacity={0.2}
           />
           {folder.name}
           <button
@@ -175,7 +175,7 @@ export function FolderTags({
         onClick={onAddToFolder}
         className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
       >
-        <Plus className="w-3 h-3" />
+        <PlusIcon weight="fill" className="w-3 h-3" />
         Add to folder
       </button>
     </div>

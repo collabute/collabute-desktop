@@ -65,7 +65,9 @@ export class UpdaterService extends EventEmitter {
     });
 
     autoUpdater.on("download-progress", (progress: ProgressInfo) => {
-      console.log(`[Updater] Download progress: ${progress.percent.toFixed(1)}%`);
+      console.log(
+        `[Updater] Download progress: ${progress.percent.toFixed(1)}%`
+      );
       this.updateStatus({
         status: "downloading",
         progress: progress.percent,
@@ -101,15 +103,18 @@ export class UpdaterService extends EventEmitter {
   private async promptInstall(info: UpdateInfo): Promise<void> {
     const window = this.mainWindow ?? BrowserWindow.getFocusedWindow();
 
-    const { response } = await dialog.showMessageBox(window ?? undefined as never, {
-      type: "info",
-      title: "Update Ready",
-      message: `Version ${info.version} has been downloaded.`,
-      detail: "The update will be installed when you restart Collabute.",
-      buttons: ["Restart Now", "Later"],
-      defaultId: 0,
-      cancelId: 1,
-    });
+    const { response } = await dialog.showMessageBox(
+      window ?? (undefined as never),
+      {
+        type: "info",
+        title: "Update Ready",
+        message: `Version ${info.version} has been downloaded.`,
+        detail: "The update will be installed when you restart Collabute.",
+        buttons: ["Restart Now", "Later"],
+        defaultId: 0,
+        cancelId: 1,
+      }
+    );
 
     if (response === 0) {
       this.quitAndInstall();
@@ -131,29 +136,71 @@ export class UpdaterService extends EventEmitter {
 
     if (!updateUrl) {
       console.log("[Updater] No update URL configured, skipping check");
-      return { status: "idle", error: "Update URL not configured" };
-    }
-
-    try {
-      console.log("[Updater] Checking for updates at:", updateUrl);
-      await autoUpdater.checkForUpdates();
+      this.updateStatus({ status: "idle", error: "Update URL not configured" });
       return this.status;
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : "Unknown error";
-      console.error("[Updater] Check failed:", errorMessage);
-
-      if (!silent) {
-        const window = this.mainWindow ?? BrowserWindow.getFocusedWindow();
-        await dialog.showMessageBox(window ?? undefined as never, {
-          type: "error",
-          title: "Update Check Failed",
-          message: "Could not check for updates.",
-          detail: errorMessage,
-        });
-      }
-
-      return { status: "error", error: errorMessage };
     }
+
+    if (!app.isPackaged) {
+      const message = "Updates are disabled in development builds";
+      console.log(`[Updater] ${message}`);
+      this.updateStatus({ status: "not-available", error: message });
+      return this.status;
+    }
+
+    console.log("[Updater] Checking for updates at:", updateUrl);
+
+    return new Promise((resolve) => {
+      let isResolved = false;
+
+      const cleanup = () => {
+        autoUpdater.removeListener("update-available", onAvailable);
+        autoUpdater.removeListener("update-not-available", onNotAvailable);
+        autoUpdater.removeListener("error", onError);
+      };
+
+      const resolveStatus = (nextStatus: UpdateStatus) => {
+        if (isResolved) return;
+        isResolved = true;
+        cleanup();
+        resolve(nextStatus);
+      };
+
+      const handleError = async (error: Error) => {
+        const errorMessage =
+          error instanceof Error ? error.message : "Unknown error";
+        console.error("[Updater] Check failed:", errorMessage);
+        this.updateStatus({ status: "error", error: errorMessage });
+
+        if (!silent) {
+          const window = this.mainWindow ?? BrowserWindow.getFocusedWindow();
+          await dialog.showMessageBox(window ?? (undefined as never), {
+            type: "error",
+            title: "Update Check Failed",
+            message: "Could not check for updates.",
+            detail: errorMessage,
+          });
+        }
+
+        resolveStatus(this.status);
+      };
+
+      const onAvailable = () => resolveStatus(this.status);
+      const onNotAvailable = () => resolveStatus(this.status);
+      const onError = (error: Error) => {
+        void handleError(error);
+      };
+
+      autoUpdater.once("update-available", onAvailable);
+      autoUpdater.once("update-not-available", onNotAvailable);
+      autoUpdater.once("error", onError);
+
+      autoUpdater.checkForUpdates().catch((error) => {
+        if (isResolved) return;
+        const normalizedError =
+          error instanceof Error ? error : new Error("Unknown error");
+        void handleError(normalizedError);
+      });
+    });
   }
 
   /**
@@ -191,7 +238,7 @@ export class UpdaterService extends EventEmitter {
    */
   async showNoUpdateDialog(): Promise<void> {
     const window = this.mainWindow ?? BrowserWindow.getFocusedWindow();
-    await dialog.showMessageBox(window ?? undefined as never, {
+    await dialog.showMessageBox(window ?? (undefined as never), {
       type: "info",
       title: "No Updates Available",
       message: "You're running the latest version.",
@@ -204,15 +251,18 @@ export class UpdaterService extends EventEmitter {
    */
   async showUpdateAvailableDialog(info: UpdateInfo): Promise<boolean> {
     const window = this.mainWindow ?? BrowserWindow.getFocusedWindow();
-    const { response } = await dialog.showMessageBox(window ?? undefined as never, {
-      type: "info",
-      title: "Update Available",
-      message: `Version ${info.version} is available.`,
-      detail: `Current version: ${this.getCurrentVersion()}\n\nWould you like to download it now?`,
-      buttons: ["Download", "Later"],
-      defaultId: 0,
-      cancelId: 1,
-    });
+    const { response } = await dialog.showMessageBox(
+      window ?? (undefined as never),
+      {
+        type: "info",
+        title: "Update Available",
+        message: `Version ${info.version} is available.`,
+        detail: `Current version: ${this.getCurrentVersion()}\n\nWould you like to download it now?`,
+        buttons: ["Download", "Later"],
+        defaultId: 0,
+        cancelId: 1,
+      }
+    );
 
     return response === 0;
   }

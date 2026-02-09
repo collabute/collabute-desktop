@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from "react";
-import { X } from "lucide-react";
+import { XIcon } from "@phosphor-icons/react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { useCreateFolder } from "../../hooks/use-folder-queries";
@@ -99,7 +99,7 @@ export function CreateFolderModal({ isOpen, onClose }: CreateFolderModalProps) {
             onClick={onClose}
             className="p-1 text-muted-foreground hover:text-foreground transition-colors rounded"
           >
-            <X className="w-4 h-4" />
+            <XIcon weight="fill" className="w-4 h-4" />
           </button>
         </div>
 

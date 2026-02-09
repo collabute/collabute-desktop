@@ -1,18 +1,20 @@
 import { useRef, useEffect } from "react";
 import {
-  Settings,
-  HelpCircle,
-  LogOut,
-  Check,
-  Users,
-} from "lucide-react";
+  GearIcon,
+  QuestionIcon,
+  SignOutIcon,
+  CheckIcon,
+  UsersIcon,
+} from "@phosphor-icons/react";
 import type { AuthUser } from "../../../shared/types";
 
 interface ProfileDropdownProps {
   user: AuthUser | null;
   isOpen: boolean;
   onClose: () => void;
-  onSettingsClick: (tab?: "profile" | "integrations" | "team") => void;
+  onSettingsClick: (
+    tab?: "profile" | "integrations" | "team" | "organization" | "about"
+  ) => void;
   onInviteClick?: () => void;
   onLogout: () => void;
 }
@@ -29,7 +31,10 @@ export function ProfileDropdown({
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(e.target as Node)
+      ) {
         onClose();
       }
     };
@@ -63,7 +68,7 @@ export function ProfileDropdown({
 
   const userName = user?.name || "User";
   const userInitial = userName[0]?.toUpperCase() || "U";
-  
+
   // Organization info - if user has organizationId, they're in an org
   const hasOrganization = !!user?.organizationId;
   const orgName = user?.organizationName || "Personal workspace";
@@ -77,10 +82,14 @@ export function ProfileDropdown({
       {/* User header */}
       <div className="p-3 flex items-center gap-2.5">
         <div className="w-9 h-9 rounded-lg bg-muted flex items-center justify-center">
-          <span className="text-foreground font-semibold text-sm">{userInitial}</span>
+          <span className="text-foreground font-semibold text-sm">
+            {userInitial}
+          </span>
         </div>
         <div>
-          <p className="font-medium text-foreground leading-tight">{userName}</p>
+          <p className="font-medium text-foreground leading-tight">
+            {userName}
+          </p>
           <p className="text-[11px] text-muted-foreground">
             {hasOrganization ? orgName : "Personal workspace"}
           </p>
@@ -97,7 +106,7 @@ export function ProfileDropdown({
           }}
           className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 bg-muted hover:bg-muted/80 text-foreground text-[12px] font-medium rounded-md transition-colors"
         >
-          <Users className="w-3.5 h-3.5" />
+          <UsersIcon weight="fill" className="w-3.5 h-3.5" />
           Invite teammates
         </button>
       </div>
@@ -116,10 +125,12 @@ export function ProfileDropdown({
           className="w-full flex items-center gap-2 px-2 py-1.5 hover:bg-muted rounded-md transition-colors"
         >
           <div className="w-5 h-5 rounded bg-muted flex items-center justify-center">
-            <span className="text-foreground text-[10px] font-semibold">{orgInitial}</span>
+            <span className="text-foreground text-[10px] font-semibold">
+              {orgInitial}
+            </span>
           </div>
           <span className="flex-1 text-foreground text-left">{orgName}</span>
-          <Check className="w-3.5 h-3.5 text-emerald-400" />
+          <CheckIcon className="w-3.5 h-3.5 text-emerald-400" />
         </button>
       </div>
 
@@ -127,9 +138,9 @@ export function ProfileDropdown({
 
       {/* Menu items */}
       <div className="p-1.5">
-        <MenuItem icon={<HelpCircle />} label="Help Center" />
+        <MenuItem icon={<QuestionIcon weight="fill" />} label="Help Center" />
         <MenuItem
-          icon={<Settings />}
+          icon={<GearIcon weight="fill" />}
           label="Settings"
           shortcut="⌘ ,"
           onClick={() => {
@@ -144,7 +155,7 @@ export function ProfileDropdown({
       {/* Logout */}
       <div className="p-1.5">
         <MenuItem
-          icon={<LogOut />}
+          icon={<SignOutIcon weight="fill" />}
           label="Log out"
           onClick={onLogout}
           variant="danger"

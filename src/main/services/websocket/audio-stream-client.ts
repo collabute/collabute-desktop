@@ -53,6 +53,8 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
       return;
     }
 
+    // Config is set synchronously before async socket work begins.
+    // This ensures sendChunk() can buffer payloads while connect() is in progress.
     this.config = config;
     this.sequenceNumber = 0;
 
@@ -72,7 +74,7 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
       console.log("[AudioStreamClient] Connecting to:", wsUrl);
 
       this.socket = io(wsUrl, {
-        transports: ["websocket", "polling"],
+        transports: ["websocket"],
         auth: { token: config.token },
         reconnection: true,
         reconnectionAttempts: this.maxReconnectAttempts,
@@ -86,6 +88,10 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
         this.reconnectAttempts = 0;
         this.joinMeeting();
         this.emit("connected");
+        // Flush any chunks buffered while connecting
+        if (this.chunkQueue.length > 0) {
+          this.flushBatch();
+        }
         resolve();
       });
 
@@ -208,15 +214,13 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
   }
 
   sendChunk(chunkWithData: AudioChunkWithData): void {
-    if (!this.socket?.connected || !this.config || this.isDestroyed) {
-      console.warn("[AudioStreamClient] Not connected, dropping chunk");
+    if (!this.config || this.isDestroyed) {
       return;
     }
 
     const sequenceNumber = this.sequenceNumber++;
     const { chunk, data } = chunkWithData;
 
-    // Payload aligned with backend AudioChunkSchema - EXACT SAME FORMAT
     const payload: AudioChunkPayload = {
       meetingId: this.config.meetingId,
       sequenceNumber,
@@ -229,10 +233,9 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
       data: data.toString("base64"),
     };
 
-    // Add to queue for batching
+    // Queue for batching — chunks are buffered even before socket connects
     this.chunkQueue.push({ payload, timestamp: Date.now() });
 
-    // Enforce queue size limit - drop oldest chunks if queue is full
     if (this.chunkQueue.length > this.maxQueueSize) {
       const dropped = this.chunkQueue.shift();
       console.warn(
@@ -240,8 +243,8 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
       );
     }
 
-    // Start batch timer if not already running
-    if (!this.batchTimer) {
+    // Only start flush timer when connected
+    if (this.socket?.connected && !this.batchTimer) {
       this.batchTimer = timerRegistry.setTimeout(() => {
         this.flushBatch();
       }, this.batchInterval);
