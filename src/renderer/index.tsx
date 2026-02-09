@@ -3,8 +3,8 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "sonner";
 import { App } from "./App";
-import { initPostHog } from "./lib/posthog";
-import { trackEvent, trackError } from "./lib/analytics/tracker";
+import { initPostHog, shutdownPostHog } from "./lib/posthog";
+import { trackEvent, trackFatalError } from "./lib/analytics/tracker";
 import { APP_EVENTS } from "./lib/analytics/events";
 import { applyInitialTheme, ThemeProvider, useTheme } from "./lib/theme/theme-provider";
 import { NetworkOfflineError } from "./lib/api";
@@ -23,7 +23,8 @@ class RootErrorBoundary extends Component<
 
   componentDidCatch(error: Error) {
     console.error("[RootErrorBoundary]", error);
-    trackError(error, { component: "RootErrorBoundary", action: "componentDidCatch" });
+    // Use fatal severity for errors that crash the React tree
+    trackFatalError(error, { component: "RootErrorBoundary", action: "componentDidCatch" });
   }
 
   render() {
@@ -80,9 +81,9 @@ class RootErrorBoundary extends Component<
   }
 }
 
-// Global error handler
+// Global error handler - captures unhandled errors with fatal severity
 window.addEventListener("error", (event) => {
-  trackError(event.error || new Error(event.message), {
+  trackFatalError(event.error || new Error(event.message), {
     component: "global",
     action: "unhandled_error",
     filename: event.filename,
@@ -91,8 +92,9 @@ window.addEventListener("error", (event) => {
   });
 });
 
+// Unhandled promise rejections - also fatal since they indicate unhandled async errors
 window.addEventListener("unhandledrejection", (event) => {
-  trackError(
+  trackFatalError(
     event.reason instanceof Error
       ? event.reason
       : new Error(String(event.reason)),
@@ -101,6 +103,11 @@ window.addEventListener("unhandledrejection", (event) => {
       action: "unhandled_promise_rejection",
     }
   );
+});
+
+// Flush pending PostHog events before the renderer unloads
+window.addEventListener("beforeunload", () => {
+  shutdownPostHog();
 });
 
 // Bootstrap: never throw so packaged app always mounts React (avoids black screen)

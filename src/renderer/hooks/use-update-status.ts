@@ -15,11 +15,13 @@ export function useUpdateStatus() {
       }
     });
 
-    const unsubscribe = window.collabute.updates.onStatusChanged((nextStatus) => {
-      if (isMounted) {
-        setStatus(nextStatus);
+    const unsubscribe = window.collabute.updates.onStatusChanged(
+      (nextStatus) => {
+        if (isMounted) {
+          setStatus(nextStatus);
+        }
       }
-    });
+    );
 
     return () => {
       isMounted = false;
@@ -27,14 +29,10 @@ export function useUpdateStatus() {
     };
   }, []);
 
-  const download = useCallback(
-    () => window.collabute.updates.download(),
-    [],
-  );
-  const install = useCallback(
-    () => window.collabute.updates.install(),
-    [],
-  );
+  const download = useCallback(() => window.collabute.updates.download(), []);
+  const install = useCallback(() => window.collabute.updates.install(), []);
 
-  return { status, download, install };
+  const check = useCallback(() => window.collabute.updates.check(), []);
+
+  return { status, check, download, install };
 }

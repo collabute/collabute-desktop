@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
-import { Check, Loader2, ArrowRight } from "lucide-react";
+import { CheckIcon, SpinnerIcon, ArrowRightIcon } from "@phosphor-icons/react";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import {
@@ -8,10 +8,7 @@ import {
   useLinearTeams,
   useSetLinearDefaultTeam,
 } from "../../hooks/use-external-task-queries";
-import {
-  useSlackStatus,
-  useConnectSlack,
-} from "../../hooks/use-slack-queries";
+import { useSlackStatus, useConnectSlack } from "../../hooks/use-slack-queries";
 import { SlackChannelPicker } from "../slack/slack-channel-picker";
 
 type ConnectionState = "loading" | "connected" | "disconnected" | "error";
@@ -21,7 +18,10 @@ interface IntegrationsSetupStepProps {
   onSkip: () => void;
 }
 
-export function IntegrationsSetupStep({ onComplete, onSkip }: IntegrationsSetupStepProps) {
+export function IntegrationsSetupStep({
+  onComplete,
+  onSkip,
+}: IntegrationsSetupStepProps) {
   // Google Calendar state
   const [googleState, setGoogleState] = useState<ConnectionState>("loading");
   const [connectedEmail, setConnectedEmail] = useState<string | null>(null);
@@ -30,7 +30,9 @@ export function IntegrationsSetupStep({ onComplete, onSkip }: IntegrationsSetupS
   // Linear integration
   const { data: linearStatus, isLoading: linearLoading } = useLinearStatus();
   const connectLinear = useConnectLinear();
-  const { data: linearTeams, isLoading: teamsLoading } = useLinearTeams();
+  const { data: linearTeams, isLoading: teamsLoading } = useLinearTeams(
+    linearStatus?.connected ?? false
+  );
   const setDefaultTeam = useSetLinearDefaultTeam();
 
   // Slack integration
@@ -114,7 +116,9 @@ export function IntegrationsSetupStep({ onComplete, onSkip }: IntegrationsSetupS
     setSlackConnectionState("opening");
     connectSlack.mutate();
     setTimeout(() => {
-      setSlackConnectionState((prev) => (prev === "opening" ? "waiting" : prev));
+      setSlackConnectionState((prev) =>
+        prev === "opening" ? "waiting" : prev
+      );
     }, 1000);
   };
 
@@ -125,7 +129,9 @@ export function IntegrationsSetupStep({ onComplete, onSkip }: IntegrationsSetupS
           Connect your tools
         </h2>
         <p className="text-sm text-muted-foreground">
-          Connect your accounts to sync calendar events, email context, and task management for better meeting insights. You can skip any of these and set them up later.
+          Connect your accounts to sync calendar events, email context, and task
+          management for better meeting insights. You can skip any of these and
+          set them up later.
         </p>
       </div>
 
@@ -155,7 +161,7 @@ export function IntegrationsSetupStep({ onComplete, onSkip }: IntegrationsSetupS
                 variant="secondary"
                 className="bg-primary/15 text-primary border-0 gap-1 text-xs"
               >
-                <Check className="h-3 w-3" />
+                <CheckIcon />
                 Connected
               </Badge>
             )}
@@ -175,7 +181,7 @@ export function IntegrationsSetupStep({ onComplete, onSkip }: IntegrationsSetupS
           >
             {isConnectingGoogle || googleState === "loading" ? (
               <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                <SpinnerIcon className="h-3.5 w-3.5 animate-spin mr-1.5" />
                 Connecting...
               </>
             ) : (
@@ -202,7 +208,7 @@ export function IntegrationsSetupStep({ onComplete, onSkip }: IntegrationsSetupS
                 variant="secondary"
                 className="bg-primary/15 text-primary border-0 gap-1 text-xs"
               >
-                <Check className="h-3 w-3" />
+                <CheckIcon />
                 Connected
               </Badge>
             )}
@@ -224,7 +230,7 @@ export function IntegrationsSetupStep({ onComplete, onSkip }: IntegrationsSetupS
           >
             {connectLinear.isPending || linearLoading ? (
               <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                <SpinnerIcon className="h-3.5 w-3.5 animate-spin mr-1.5" />
                 Connecting...
               </>
             ) : (
@@ -238,11 +244,12 @@ export function IntegrationsSetupStep({ onComplete, onSkip }: IntegrationsSetupS
       {showTeamSelector && (
         <div className="ml-11 pt-2 pb-1">
           <label className="text-xs font-medium text-muted-foreground mb-2 block">
-            Select a team to sync <span className="text-muted-foreground/60">(optional)</span>
+            Select a team to sync{" "}
+            <span className="text-muted-foreground/60">(optional)</span>
           </label>
           {teamsLoading ? (
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <SpinnerIcon className="h-3.5 w-3.5 animate-spin" />
               Loading teams...
             </div>
           ) : linearTeams && linearTeams.length > 0 ? (
@@ -256,7 +263,7 @@ export function IntegrationsSetupStep({ onComplete, onSkip }: IntegrationsSetupS
                   disabled={setDefaultTeam.isPending}
                 >
                   {setDefaultTeam.isPending ? (
-                    <Loader2 className="h-3 w-3 animate-spin mr-1" />
+                    <SpinnerIcon className="h-3 w-3 animate-spin mr-1" />
                   ) : null}
                   {team.name} ({team.key})
                 </Button>
@@ -287,7 +294,7 @@ export function IntegrationsSetupStep({ onComplete, onSkip }: IntegrationsSetupS
                 variant="secondary"
                 className="bg-primary/15 text-primary border-0 gap-1 text-xs"
               >
-                <Check className="h-3 w-3" />
+                <CheckIcon />
                 Connected
               </Badge>
             )}
@@ -301,13 +308,19 @@ export function IntegrationsSetupStep({ onComplete, onSkip }: IntegrationsSetupS
         {!slackStatus?.connected && (
           <Button
             onClick={handleConnectSlack}
-            disabled={connectSlack.isPending || slackLoading || slackConnectionState !== "idle"}
+            disabled={
+              connectSlack.isPending ||
+              slackLoading ||
+              slackConnectionState !== "idle"
+            }
             size="sm"
             className="shrink-0"
           >
-            {connectSlack.isPending || slackLoading || slackConnectionState !== "idle" ? (
+            {connectSlack.isPending ||
+            slackLoading ||
+            slackConnectionState !== "idle" ? (
               <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                <SpinnerIcon className="h-3.5 w-3.5 animate-spin mr-1.5" />
                 {slackConnectionState === "opening"
                   ? "Opening..."
                   : slackConnectionState === "waiting"
@@ -324,11 +337,12 @@ export function IntegrationsSetupStep({ onComplete, onSkip }: IntegrationsSetupS
       {showSlackChannels && slackStatus?.connected && (
         <div className="ml-11 pt-2 pb-1">
           <label className="text-xs font-medium text-muted-foreground mb-2 block">
-            Choose channels to monitor <span className="text-muted-foreground/60">(optional)</span>
+            Choose channels to monitor{" "}
+            <span className="text-muted-foreground/60">(optional)</span>
           </label>
           <p className="text-xs text-muted-foreground mb-2">
-            Collabute will watch these channels for tasks, decisions, and
-            action items. You can skip this and set it up later.
+            Collabute will watch these channels for tasks, decisions, and action
+            items. You can skip this and set it up later.
           </p>
           <SlackChannelPicker />
         </div>
@@ -354,7 +368,7 @@ export function IntegrationsSetupStep({ onComplete, onSkip }: IntegrationsSetupS
         </Button>
         <Button onClick={onComplete}>
           Continue
-          <ArrowRight className="h-4 w-4 ml-1.5" />
+          <ArrowRightIcon className="h-4 w-4 ml-1.5" />
         </Button>
       </div>
     </div>

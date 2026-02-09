@@ -104,10 +104,7 @@ export function useDisconnectLinear() {
   return useMutation({
     mutationFn: () => window.collabute.linear.disconnect(),
     onSuccess: () => {
-      trackEvent(INTEGRATION_EVENTS.FAILED_AUTH, {
-        integrationType: "linear",
-        action: "disconnect",
-      });
+      trackEvent(LINEAR_EVENTS.DISCONNECTED, {});
       // Reset status and clear tasks
       queryClient.invalidateQueries({ queryKey: linearKeys.status() });
       queryClient.invalidateQueries({ queryKey: linearKeys.teams() });
@@ -116,11 +113,12 @@ export function useDisconnectLinear() {
   });
 }
 
-/** Get Linear teams */
-export function useLinearTeams() {
+/** Get Linear teams — only fetches when connected */
+export function useLinearTeams(isConnected: boolean) {
   return useQuery({
     queryKey: linearKeys.teams(),
     queryFn: () => window.collabute.linear.getTeams(),
+    enabled: isConnected,
   });
 }
 

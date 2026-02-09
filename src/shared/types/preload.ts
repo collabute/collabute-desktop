@@ -54,6 +54,9 @@ import type {
   TeamInvitation,
   OrgMemorySummary,
   MeetingConnection,
+  OrgSettings,
+  ActivityLogEntry,
+  IntegrationSettings,
 } from "./index";
 
 type UnsubscribeFn = () => void;
@@ -356,6 +359,30 @@ export interface CollabuteAPI {
       error?: string;
     }>;
     revokeInvitation: (invitationId: string) => Promise<{ success: boolean }>;
+    approveInvitation: (invitationId: string) => Promise<{
+      success: boolean;
+      invitation?: TeamInvitation;
+      error?: string;
+    }>;
+    rejectInvitation: (invitationId: string) => Promise<{ success: boolean }>;
+    updateMemberRole: (memberId: string, role: string) => Promise<{ success: boolean }>;
+    removeMember: (memberId: string) => Promise<{ success: boolean }>;
+  };
+
+  org: {
+    getSettings: () => Promise<OrgSettings | null>;
+    updateSettings: (updates: Partial<OrgSettings>) => Promise<OrgSettings | null>;
+    getMyPermissions: () => Promise<{
+      role: string | null;
+      permissions: string[];
+      organizationId: string | null;
+    }>;
+    getActivityLog: (options?: {
+      limit?: number;
+      offset?: number;
+      resourceType?: string;
+    }) => Promise<ActivityLogEntry[]>;
+    listIntegrationSettings: () => Promise<IntegrationSettings[]>;
   };
 
   meetingShare: {
@@ -410,6 +437,20 @@ export interface CollabuteAPI {
 
   shell: {
     openExternal: (url: string) => Promise<{ success: boolean }>;
+  };
+
+  posthog: {
+    /** Set session context for linking main process logs with session replay */
+    setSessionContext: (
+      sessionId: string | null,
+      distinctId: string | null,
+    ) => Promise<{ success: boolean }>;
+    /** Log a message to PostHog from renderer (via main process OpenTelemetry) */
+    log: (
+      level: "trace" | "debug" | "info" | "warn" | "error" | "fatal",
+      message: string,
+      context?: Record<string, unknown>,
+    ) => Promise<{ success: boolean }>;
   };
 
   slack: {

@@ -46,6 +46,7 @@ import { ChatClient } from "../services/api/chat-client";
 import { OAuthCallbackServer } from "../services/oauth-callback-server";
 import { ipcHandlerRegistry } from "../utils/ipc-handler-registry";
 import { updaterService } from "../services/updater";
+import { posthogLogger } from "../services/posthog-logger";
 
 export function registerIpcHandlers(
   permissionsService: PermissionsService,
@@ -1987,7 +1988,7 @@ export function registerIpcHandlers(
 
     try {
       // Get OAuth URL from the API (returns JSON with url)
-      const response = await fetch(`${serverUrl}/api/linear/auth-url`, {
+      const response = await fetch(`${serverUrl}/api/linear/oauth/url`, {
         headers: {
           Authorization: `Bearer ${tokens.accessToken}`,
         },
@@ -3184,6 +3185,329 @@ export function registerIpcHandlers(
     },
   );
 
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TEAM_APPROVE_INVITATION,
+    async (_, invitationId: string) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("TEAM_APPROVE_INVITATION");
+        return { success: false, error: "Offline" };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/team/invitations/${invitationId}/approve`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          return { success: false, error: error.message || "Failed to approve" };
+        }
+
+        return { success: true, invitation: await response.json() };
+      } catch (error) {
+        console.error("[Team] Error approving invitation:", error);
+        return { success: false, error: "Network error" };
+      }
+    },
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TEAM_REJECT_INVITATION,
+    async (_, invitationId: string) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("TEAM_REJECT_INVITATION");
+        return { success: false, error: "Offline" };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/team/invitations/${invitationId}/reject`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        return { success: response.ok };
+      } catch (error) {
+        console.error("[Team] Error rejecting invitation:", error);
+        return { success: false };
+      }
+    },
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TEAM_UPDATE_MEMBER_ROLE,
+    async (_, memberId: string, role: string) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("TEAM_UPDATE_MEMBER_ROLE");
+        return { success: false, error: "Offline" };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/team/members/${memberId}/role`,
+          {
+            method: "PATCH",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ role }),
+          },
+        );
+
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          return { success: false, error: error.message || "Failed to update role" };
+        }
+
+        return { success: true, member: await response.json() };
+      } catch (error) {
+        console.error("[Team] Error updating member role:", error);
+        return { success: false, error: "Network error" };
+      }
+    },
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TEAM_REMOVE_MEMBER,
+    async (_, memberId: string) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("TEAM_REMOVE_MEMBER");
+        return { success: false, error: "Offline" };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/team/members/${memberId}`,
+          {
+            method: "DELETE",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          return { success: false, error: error.message || "Failed to remove member" };
+        }
+
+        return { success: true };
+      } catch (error) {
+        console.error("[Team] Error removing member:", error);
+        return { success: false, error: "Network error" };
+      }
+    },
+  );
+
+  // ============================================
+  // Organization Settings handlers
+  // ============================================
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.ORG_GET_SETTINGS, async () => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return null;
+    }
+
+    if (isOffline()) {
+      warnOffline("ORG_GET_SETTINGS");
+      return null;
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}/api/team/settings`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (!response.ok) return null;
+      return await response.json();
+    } catch (error) {
+      console.error("[Org] Error getting settings:", error);
+      return null;
+    }
+  });
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.ORG_UPDATE_SETTINGS,
+    async (_, updates: Record<string, unknown>) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("ORG_UPDATE_SETTINGS");
+        return { success: false, error: "Offline" };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/team/settings`, {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(updates),
+        });
+
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          return { success: false, error: error.message || "Failed to update settings" };
+        }
+
+        return { success: true, settings: await response.json() };
+      } catch (error) {
+        console.error("[Org] Error updating settings:", error);
+        return { success: false, error: "Network error" };
+      }
+    },
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.ORG_GET_ACTIVITY_LOG,
+    async (_, options?: { limit?: number; offset?: number; resourceType?: string }) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return [];
+      }
+
+      if (isOffline()) {
+        warnOffline("ORG_GET_ACTIVITY_LOG");
+        return [];
+      }
+
+      try {
+        const params = new URLSearchParams();
+        if (options?.limit) params.set("limit", String(options.limit));
+        if (options?.offset) params.set("offset", String(options.offset));
+        if (options?.resourceType) params.set("resourceType", options.resourceType);
+
+        const response = await fetch(
+          `${serverUrl}/api/team/activity?${params.toString()}`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        if (!response.ok) return [];
+        return await response.json();
+      } catch (error) {
+        console.error("[Org] Error getting activity log:", error);
+        return [];
+      }
+    },
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.ORG_LIST_INTEGRATION_SETTINGS,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return [];
+      }
+
+      if (isOffline()) {
+        warnOffline("ORG_LIST_INTEGRATION_SETTINGS");
+        return [];
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/team/integrations`, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) return [];
+        return await response.json();
+      } catch (error) {
+        console.error("[Org] Error listing integration settings:", error);
+        return [];
+      }
+    },
+  );
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.ORG_GET_MY_PERMISSIONS, async () => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return { role: null, permissions: [], organizationId: null };
+    }
+
+    if (isOffline()) {
+      warnOffline("ORG_GET_MY_PERMISSIONS");
+      return { role: null, permissions: [], organizationId: null };
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}/api/team/my-permissions`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (!response.ok) {
+        return { role: null, permissions: [], organizationId: null };
+      }
+      return await response.json();
+    } catch (error) {
+      console.error("[Org] Error getting permissions:", error);
+      return { role: null, permissions: [], organizationId: null };
+    }
+  });
+
   // ============================================
   // Meeting Share handlers
   // ============================================
@@ -3875,6 +4199,49 @@ export function registerIpcHandlers(
         console.error("[Recommendations] Reject error:", errorMessage, error);
         throw error;
       }
+    },
+  );
+
+  // ─── PostHog Analytics ──────────────────────────────────────────
+  // Set session context from renderer to link main process logs with session replay
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.POSTHOG_SET_SESSION_CONTEXT,
+    (_, sessionId: string | null, distinctId: string | null) => {
+      posthogLogger.setSessionContext(sessionId, distinctId);
+      return { success: true };
+    },
+  );
+
+  // Log from renderer to main process PostHog logger
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.POSTHOG_LOG,
+    (
+      _,
+      level: "trace" | "debug" | "info" | "warn" | "error" | "fatal",
+      message: string,
+      context?: Record<string, unknown>,
+    ) => {
+      switch (level) {
+        case "trace":
+          posthogLogger.trace(message, context);
+          break;
+        case "debug":
+          posthogLogger.debug(message, context);
+          break;
+        case "info":
+          posthogLogger.info(message, context);
+          break;
+        case "warn":
+          posthogLogger.warn(message, context);
+          break;
+        case "error":
+          posthogLogger.error(message, context);
+          break;
+        case "fatal":
+          posthogLogger.fatal(message, context);
+          break;
+      }
+      return { success: true };
     },
   );
 }

@@ -1,5 +1,10 @@
 import { useEffect, useState, useRef, useMemo } from "react";
-import { Loader2, Calendar, Clock, Folder } from "lucide-react";
+import {
+  SpinnerIcon,
+  CalendarIcon,
+  ClockIcon,
+  FolderIcon,
+} from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { DateBadge } from "../ui/date-badge";
 import { FolderPicker } from "../folders";
@@ -112,7 +117,7 @@ export function MeetingsViewMinimal({
       <div className="flex-1 overflow-y-auto px-6 py-6">
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-16">
-            <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+            <SpinnerIcon className="w-8 h-8 animate-spin text-muted-foreground" />
             <p className="mt-3 text-sm text-muted-foreground">
               Loading meetings...
             </p>
@@ -263,7 +268,7 @@ function MeetingCardMinimal({
               {timeAgo && <span>{timeAgo}</span>}
               {duration && (
                 <span className="flex items-center gap-1">
-                  <Clock className="w-3 h-3" />
+                  <ClockIcon weight="fill" className="w-3 h-3" />
                   {duration}
                 </span>
               )}
@@ -288,13 +293,9 @@ function MeetingCardMinimal({
             }
           >
             {isInFolder ? (
-              <Folder
-                className="w-3.5 h-3.5"
-                fill="currentColor"
-                strokeWidth={0}
-              />
+              <FolderIcon weight="fill" className="w-3.5 h-3.5" />
             ) : (
-              <Folder className="w-3.5 h-3.5" />
+              <FolderIcon className="w-3.5 h-3.5" />
             )}
           </button>
         </div>
@@ -320,7 +321,7 @@ function EmptyState({ searchQuery }: { searchQuery: string }) {
   return (
     <div className="flex flex-col items-center justify-center py-16">
       <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-4">
-        <Calendar className="w-8 h-8 text-muted-foreground" />
+        <CalendarIcon weight="fill" className="w-8 h-8 text-muted-foreground" />
       </div>
       <h3 className="text-lg font-medium text-foreground mb-1">No meetings</h3>
       <p className="text-sm text-muted-foreground text-center max-w-sm">

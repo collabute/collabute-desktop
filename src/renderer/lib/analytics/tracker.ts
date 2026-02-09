@@ -2,7 +2,7 @@
  * Core analytics tracking functions
  */
 
-import { captureEvent } from "../posthog";
+import { captureEvent, captureException, type ErrorContext, type ErrorSeverity } from "../posthog";
 import { ERROR_EVENTS, PERFORMANCE_EVENTS } from "./events";
 import type {
   BaseEventProperties,
@@ -82,21 +82,47 @@ export function trackUserAction(
 }
 
 /**
- * Track an error event
+ * Track an error event using PostHog's native exception tracking
+ * This provides better stack trace parsing and session replay integration
  */
 export function trackError(
   error: Error | string,
   context?: Partial<ErrorEventProperties>,
+  severity: ErrorSeverity = "error",
 ): void {
-  const errorMessage = typeof error === "string" ? error : error.message;
-  const errorStack = typeof error === "string" ? undefined : error.stack;
-
+  const errorObj = typeof error === "string" ? new Error(error) : error;
+  
+  // Use PostHog's native exception capture for better integration
+  captureException(errorObj, severity, context as ErrorContext);
+  
+  // Also track as a custom event for backwards compatibility with existing dashboards
   trackEvent(ERROR_EVENTS.OCCURRED, {
-    errorType: typeof error === "string" ? "Unknown" : error.constructor.name,
-    errorMessage,
-    errorStack,
+    errorType: errorObj.constructor.name,
+    errorMessage: errorObj.message,
+    errorStack: errorObj.stack,
+    severity,
     ...context,
   });
+}
+
+/**
+ * Track a fatal/crash-level error
+ */
+export function trackFatalError(
+  error: Error,
+  context?: Partial<ErrorEventProperties>,
+): void {
+  trackError(error, context, "fatal");
+}
+
+/**
+ * Track a warning (non-blocking issue)
+ */
+export function trackWarning(
+  message: string,
+  context?: Partial<ErrorEventProperties>,
+): void {
+  trackError(message, context, "warning");
 }
 
 /**

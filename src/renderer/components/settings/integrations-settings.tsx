@@ -1,8 +1,19 @@
 import { useEffect, useState, useCallback } from "react";
-import { Loader2, Check, X, RefreshCw } from "lucide-react";
+import {
+  SpinnerIcon,
+  CheckIcon,
+  XIcon,
+  ArrowsCounterClockwiseIcon,
+} from "@phosphor-icons/react";
 import { Card, CardContent } from "../ui/card";
 import { Button } from "../ui/button";
-import { Badge } from "../ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../ui/select";
 import {
   useLinearStatus,
   useConnectLinear,
@@ -17,9 +28,102 @@ import {
 } from "../../hooks/use-slack-queries";
 import { SlackChannelPicker } from "../slack/slack-channel-picker";
 import { trackEvent } from "../../lib/analytics/tracker";
-import { INTEGRATION_EVENTS, LINEAR_EVENTS, SLACK_EVENTS } from "../../lib/analytics/events";
+import {
+  INTEGRATION_EVENTS,
+  LINEAR_EVENTS,
+  SLACK_EVENTS,
+} from "../../lib/analytics/events";
 
 type ConnectionState = "loading" | "connected" | "disconnected" | "error";
+
+type IntegrationButtonProps = {
+  isConnected: boolean;
+  isLoading: boolean;
+  isActionPending: boolean;
+  onConnect: () => void;
+  onDisconnect: () => void;
+};
+
+/** Single button that shows Connect / Connected (green) / Disconnect? (red on hover) */
+function IntegrationButton({
+  isConnected,
+  isLoading,
+  isActionPending,
+  onConnect,
+  onDisconnect,
+}: IntegrationButtonProps) {
+  const [isHovered, setIsHovered] = useState(false);
+
+  if (isLoading) {
+    return (
+      <SpinnerIcon
+        weight="fill"
+        className="h-4 w-4 animate-spin text-muted-foreground"
+      />
+    );
+  }
+
+  if (!isConnected) {
+    return (
+      <Button
+        variant="default"
+        size="sm"
+        onClick={onConnect}
+        disabled={isActionPending}
+      >
+        {isActionPending ? (
+          <>
+            <SpinnerIcon
+              weight="fill"
+              className="h-3.5 w-3.5 animate-spin mr-1.5"
+            />
+            Connecting
+          </>
+        ) : (
+          "Connect"
+        )}
+      </Button>
+    );
+  }
+
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      onClick={onDisconnect}
+      disabled={isActionPending}
+      className={`min-w-[120px] justify-center transition-colors ${
+        isActionPending
+          ? ""
+          : isHovered
+            ? "border-destructive/50 bg-destructive/10 text-destructive"
+            : "border-green-500/30 bg-green-500/10 text-green-600"
+      }`}
+    >
+      {isActionPending ? (
+        <>
+          <SpinnerIcon
+            weight="fill"
+            className="h-3.5 w-3.5 animate-spin mr-1.5"
+          />
+          Disconnecting
+        </>
+      ) : isHovered ? (
+        <>
+          <XIcon />
+          Disconnect?
+        </>
+      ) : (
+        <>
+          <CheckIcon />
+          Connected
+        </>
+      )}
+    </Button>
+  );
+}
 
 export function IntegrationsSettings() {
   // Google Calendar state
@@ -31,19 +135,30 @@ export function IntegrationsSettings() {
   const [isDisconnecting, setIsDisconnecting] = useState(false);
 
   // Linear integration
-  const { data: linearStatus, isLoading: linearLoading, refetch: refetchLinear } = useLinearStatus();
+  const {
+    data: linearStatus,
+    isLoading: linearLoading,
+    refetch: refetchLinear,
+  } = useLinearStatus();
   const connectLinear = useConnectLinear();
   const disconnectLinear = useDisconnectLinear();
-  const { data: linearTeams, isLoading: teamsLoading } = useLinearTeams();
+  const linearConnected = linearStatus?.connected ?? false;
+  const {
+    data: linearTeams,
+    isLoading: teamsLoading,
+    isError: teamsError,
+    refetch: refetchTeams,
+  } = useLinearTeams(linearConnected);
   const setDefaultTeam = useSetLinearDefaultTeam();
 
   // Slack integration
-  const { data: slackStatus, isLoading: slackLoading, refetch: refetchSlack } = useSlackStatus();
+  const {
+    data: slackStatus,
+    isLoading: slackLoading,
+    refetch: refetchSlack,
+  } = useSlackStatus();
   const connectSlack = useConnectSlack();
   const disconnectSlack = useDisconnectSlack();
-
-  // Show team selector when connected but no team selected
-  const showTeamSelector = linearStatus?.connected && !linearStatus?.teamId;
 
   const checkStatus = useCallback(async () => {
     try {
@@ -153,7 +268,7 @@ export function IntegrationsSettings() {
   if (connectionState === "loading") {
     return (
       <div className="flex items-center justify-center py-12">
-        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+        <SpinnerIcon className="h-5 w-5 animate-spin text-muted-foreground" />
       </div>
     );
   }
@@ -163,7 +278,7 @@ export function IntegrationsSettings() {
       {/* Section Header */}
       <div className="flex items-center justify-between">
         <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-          Connected Services
+          Integrations
         </h3>
         <button
           type="button"
@@ -175,7 +290,7 @@ export function IntegrationsSettings() {
           className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
           title="Refresh status"
         >
-          <RefreshCw className="h-3 w-3" />
+          <ArrowsCounterClockwiseIcon weight="fill" className="h-3 w-3" />
           Refresh
         </button>
       </div>
@@ -183,7 +298,7 @@ export function IntegrationsSettings() {
       {/* Error Message */}
       {errorMessage && (
         <div className="flex items-center gap-2 px-3 py-2 text-sm text-destructive bg-destructive/10 rounded-lg border border-destructive/20">
-          <X className="h-4 w-4 shrink-0" />
+          <XIcon weight="fill" className="h-4 w-4 shrink-0" />
           {errorMessage}
         </div>
       )}
@@ -213,20 +328,9 @@ export function IntegrationsSettings() {
 
               {/* Info */}
               <div className="flex flex-col gap-0.5">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium text-foreground">
-                    Google
-                  </span>
-                  {connectionState === "connected" && (
-                    <Badge
-                      variant="secondary"
-                      className="bg-primary/15 text-primary border-0 gap-1"
-                    >
-                      <Check className="h-3 w-3" />
-                      Connected
-                    </Badge>
-                  )}
-                </div>
+                <span className="text-sm font-medium text-foreground">
+                  Google
+                </span>
                 <span className="text-xs text-muted-foreground">
                   {connectionState === "connected"
                     ? `Calendar & Gmail (${connectedEmail})`
@@ -235,41 +339,13 @@ export function IntegrationsSettings() {
               </div>
             </div>
 
-            {/* Action */}
-            {connectionState === "connected" ? (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleDisconnect}
-                disabled={isDisconnecting}
-                className="hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
-              >
-                {isDisconnecting ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
-                    Disconnecting
-                  </>
-                ) : (
-                  "Disconnect"
-                )}
-              </Button>
-            ) : (
-              <Button
-                variant="default"
-                size="sm"
-                onClick={handleConnect}
-                disabled={isConnecting}
-              >
-                {isConnecting ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
-                    Connecting
-                  </>
-                ) : (
-                  "Connect"
-                )}
-              </Button>
-            )}
+            <IntegrationButton
+              isConnected={connectionState === "connected"}
+              isLoading={false}
+              isActionPending={isConnecting || isDisconnecting}
+              onConnect={handleConnect}
+              onDisconnect={handleDisconnect}
+            />
           </div>
         </CardContent>
       </Card>
@@ -290,20 +366,9 @@ export function IntegrationsSettings() {
 
               {/* Info */}
               <div className="flex flex-col gap-0.5">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium text-foreground">
-                    Linear
-                  </span>
-                  {linearStatus?.connected && (
-                    <Badge
-                      variant="secondary"
-                      className="bg-primary/15 text-primary border-0 gap-1"
-                    >
-                      <Check className="h-3 w-3" />
-                      Connected
-                    </Badge>
-                  )}
-                </div>
+                <span className="text-sm font-medium text-foreground">
+                  Linear
+                </span>
                 <span className="text-xs text-muted-foreground">
                   {linearStatus?.connected && linearStatus.teamName
                     ? `Team: ${linearStatus.teamName}`
@@ -314,33 +379,18 @@ export function IntegrationsSettings() {
               </div>
             </div>
 
-            {/* Action */}
-            {linearLoading ? (
-              <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-            ) : linearStatus?.connected ? (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  disconnectLinear.mutate();
-                }}
-                disabled={disconnectLinear.isPending}
-                className="hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
-              >
-                {disconnectLinear.isPending ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
-                    Disconnecting
-                  </>
-                ) : (
-                  "Disconnect"
-                )}
-              </Button>
+            {linearConnected && !linearStatus?.teamId ? (
+              <span className="text-xs font-medium text-amber-600 bg-amber-500/10 border border-amber-500/30 px-3 py-1.5 rounded-md">
+                Select team below
+              </span>
             ) : (
-              <Button
-                variant="default"
-                size="sm"
-                onClick={() => {
+              <IntegrationButton
+                isConnected={linearConnected}
+                isLoading={linearLoading}
+                isActionPending={
+                  connectLinear.isPending || disconnectLinear.isPending
+                }
+                onConnect={() => {
                   trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
                     integrationType: "linear",
                   });
@@ -349,58 +399,63 @@ export function IntegrationsSettings() {
                   });
                   connectLinear.mutate();
                 }}
-                disabled={connectLinear.isPending}
-              >
-                {connectLinear.isPending ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
-                    Connecting
-                  </>
-                ) : (
-                  "Connect"
-                )}
-              </Button>
+                onDisconnect={() => {
+                  disconnectLinear.mutate();
+                }}
+              />
             )}
           </div>
 
-          {/* Team selector - shown when connected but no team selected */}
-          {showTeamSelector && (
+          {/* Team selector - always visible when connected */}
+          {linearConnected && (
             <div className="border-t border-border px-4 py-3">
               <label className="text-xs font-medium text-muted-foreground mb-2 block">
-                Select a team to sync
+                Default team
               </label>
               {teamsLoading ? (
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <SpinnerIcon className="h-3.5 w-3.5 animate-spin" />
                   Loading teams...
                 </div>
-              ) : linearTeams && linearTeams.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {linearTeams.map((team) => (
-                    <Button
-                      key={team.id}
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        trackEvent(LINEAR_EVENTS.TEAM_SELECTED, {
-                          teamId: team.id,
-                          teamName: team.name,
-                        });
-                        setDefaultTeam.mutate(team.id);
-                      }}
-                      disabled={setDefaultTeam.isPending}
-                      className="text-xs"
-                    >
-                      {setDefaultTeam.isPending ? (
-                        <Loader2 className="h-3 w-3 animate-spin mr-1" />
-                      ) : null}
-                      {team.name} ({team.key})
-                    </Button>
-                  ))}
+              ) : teamsError ? (
+                <div className="flex items-center gap-2 text-xs text-destructive">
+                  <XIcon className="h-3.5 w-3.5" />
+                  <span>Failed to load teams</span>
+                  <button
+                    type="button"
+                    onClick={() => refetchTeams()}
+                    className="underline hover:no-underline"
+                  >
+                    Retry
+                  </button>
                 </div>
+              ) : linearTeams && linearTeams.length > 0 ? (
+                <Select
+                  value={linearStatus?.teamId ?? undefined}
+                  onValueChange={(teamId) => {
+                    const team = linearTeams.find((t) => t.id === teamId);
+                    trackEvent(LINEAR_EVENTS.TEAM_SELECTED, {
+                      teamId,
+                      teamName: team?.name,
+                    });
+                    setDefaultTeam.mutate(teamId);
+                  }}
+                  disabled={setDefaultTeam.isPending}
+                >
+                  <SelectTrigger className="w-full max-w-xs">
+                    <SelectValue placeholder="Select a team..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {linearTeams.map((team) => (
+                      <SelectItem key={team.id} value={team.id}>
+                        {team.name} ({team.key})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               ) : (
                 <span className="text-xs text-muted-foreground">
-                  No teams found
+                  No teams found in your Linear workspace
                 </span>
               )}
             </div>
@@ -424,20 +479,9 @@ export function IntegrationsSettings() {
 
               {/* Info */}
               <div className="flex flex-col gap-0.5">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium text-foreground">
-                    Slack
-                  </span>
-                  {slackStatus?.connected && (
-                    <Badge
-                      variant="secondary"
-                      className="bg-primary/15 text-primary border-0 gap-1"
-                    >
-                      <Check className="h-3 w-3" />
-                      Connected
-                    </Badge>
-                  )}
-                </div>
+                <span className="text-sm font-medium text-foreground">
+                  Slack
+                </span>
                 <span className="text-xs text-muted-foreground">
                   {slackStatus?.connected && slackStatus.workspaceName
                     ? `Workspace: ${slackStatus.workspaceName}`
@@ -446,54 +490,26 @@ export function IntegrationsSettings() {
               </div>
             </div>
 
-            {/* Action */}
-            {slackLoading ? (
-              <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-            ) : slackStatus?.connected ? (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  trackEvent(SLACK_EVENTS.DISCONNECTED, {});
-                  disconnectSlack.mutate();
-                }}
-                disabled={disconnectSlack.isPending}
-                className="hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
-              >
-                {disconnectSlack.isPending ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
-                    Disconnecting
-                  </>
-                ) : (
-                  "Disconnect"
-                )}
-              </Button>
-            ) : (
-              <Button
-                variant="default"
-                size="sm"
-                onClick={() => {
-                  trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
-                    integrationType: "slack",
-                  });
-                  trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
-                    integrationType: "slack",
-                  });
-                  connectSlack.mutate();
-                }}
-                disabled={connectSlack.isPending}
-              >
-                {connectSlack.isPending ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
-                    Connecting
-                  </>
-                ) : (
-                  "Connect"
-                )}
-              </Button>
-            )}
+            <IntegrationButton
+              isConnected={slackStatus?.connected ?? false}
+              isLoading={slackLoading}
+              isActionPending={
+                connectSlack.isPending || disconnectSlack.isPending
+              }
+              onConnect={() => {
+                trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
+                  integrationType: "slack",
+                });
+                trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
+                  integrationType: "slack",
+                });
+                connectSlack.mutate();
+              }}
+              onDisconnect={() => {
+                trackEvent(SLACK_EVENTS.DISCONNECTED, {});
+                disconnectSlack.mutate();
+              }}
+            />
           </div>
 
           {/* Channel picker - shown when Slack is connected */}
@@ -510,7 +526,8 @@ export function IntegrationsSettings() {
 
       {/* Info text */}
       <p className="text-xs text-muted-foreground">
-        Connect your accounts to sync calendar events, email context, and task management for better meeting insights.
+        Connect your accounts to sync calendar events, email context, and task
+        management for better meeting insights.
       </p>
     </div>
   );

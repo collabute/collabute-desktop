@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion"
-import { ChevronDown, ChevronUp, Brain } from "lucide-react"
+import { CaretDownIcon, CaretUpIcon, BrainIcon } from "@phosphor-icons/react"
 
 interface ThinkingStep {
   id: string
@@ -48,7 +48,7 @@ export function ThinkingSteps({
             ease: "linear",
           }}
         >
-          <Brain className="w-4 h-4 text-accent" />
+          <BrainIcon weight="fill" className="w-4 h-4 text-accent" />
         </motion.div>
         <span className="text-xs text-muted-foreground flex-1">
           {isThinking ? "AI is thinking..." : "Thinking steps"}
@@ -58,9 +58,9 @@ export function ThinkingSteps({
           transition={{ duration: shouldReduceMotion ? 0 : 0.2 }}
         >
           {isExpanded ? (
-            <ChevronUp className="w-3 h-3 text-muted-foreground" />
+            <CaretUpIcon weight="fill" className="w-3 h-3 text-muted-foreground" />
           ) : (
-            <ChevronDown className="w-3 h-3 text-muted-foreground" />
+            <CaretDownIcon weight="fill" className="w-3 h-3 text-muted-foreground" />
           )}
         </motion.div>
       </button>

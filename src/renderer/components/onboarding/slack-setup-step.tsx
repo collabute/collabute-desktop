@@ -1,5 +1,10 @@
 import { useState, useEffect } from "react";
-import { Check, Loader2, MessageSquare, ArrowRight } from "lucide-react";
+import {
+  CheckIcon,
+  SpinnerIcon,
+  ChatIcon,
+  ArrowRightIcon,
+} from "@phosphor-icons/react";
 import { Button } from "../ui/button";
 import { Card, CardContent } from "../ui/card";
 import {
@@ -75,7 +80,9 @@ export function SlackSetupStep({ onComplete, onSkip }: SlackSetupStepProps) {
                   : "Not connected"}
               </span>
             </div>
-            {isConnected && <Check className="h-5 w-5 text-primary ml-auto" />}
+            {isConnected && (
+              <CheckIcon />
+            )}
           </div>
 
           {!isConnected && (
@@ -86,7 +93,9 @@ export function SlackSetupStep({ onComplete, onSkip }: SlackSetupStepProps) {
             >
               {connectSlack.isPending || connectionState !== "idle" ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  <SpinnerIcon
+                    className="h-4 w-4 animate-spin mr-2"
+                  />
                   {connectionState === "opening"
                     ? "Opening browser..."
                     : connectionState === "waiting"
@@ -95,7 +104,7 @@ export function SlackSetupStep({ onComplete, onSkip }: SlackSetupStepProps) {
                 </>
               ) : (
                 <>
-                  <MessageSquare className="h-4 w-4 mr-2" />
+                  <ChatIcon  className="h-4 w-4 mr-2" />
                   Connect Slack
                 </>
               )}
@@ -105,7 +114,8 @@ export function SlackSetupStep({ onComplete, onSkip }: SlackSetupStepProps) {
           {showChannels && (
             <div className="mt-4 pt-4 border-t border-border">
               <label className="text-xs font-medium text-muted-foreground mb-2 block">
-                Choose channels to monitor <span className="text-muted-foreground/60">(optional)</span>
+                Choose channels to monitor{" "}
+                <span className="text-muted-foreground/60">(optional)</span>
               </label>
               <p className="text-xs text-muted-foreground mb-3">
                 Collabute will watch these channels for tasks, decisions, and
@@ -137,7 +147,7 @@ export function SlackSetupStep({ onComplete, onSkip }: SlackSetupStepProps) {
         </Button>
         <Button onClick={onComplete}>
           Continue
-          <ArrowRight className="h-4 w-4 ml-1.5" />
+          <ArrowRightIcon  className="h-4 w-4 ml-1.5" />
         </Button>
       </div>
     </div>

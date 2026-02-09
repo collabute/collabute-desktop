@@ -272,6 +272,106 @@ export interface AuthUser {
   organizationName: string | null;
   needsOnboarding?: boolean;
   needsPersonalOnboarding?: boolean;
+  /** User role in the organization */
+  role?: string;
+  /** Effective permissions for the user */
+  permissions?: string[];
+}
+
+// Organization permissions (mirrored from gateway)
+export const OrgPermission = {
+  // Organization profile management
+  ORG_VIEW: 'org:view',
+  ORG_UPDATE: 'org:update',
+  ORG_DELETE: 'org:delete',
+
+  // Member management
+  MEMBER_VIEW: 'member:view',
+  MEMBER_INVITE: 'member:invite',
+  MEMBER_REMOVE: 'member:remove',
+  MEMBER_ROLE_UPDATE: 'member:role_update',
+
+  // Integration management
+  INTEGRATION_VIEW: 'integration:view',
+  INTEGRATION_CONNECT: 'integration:connect',
+  INTEGRATION_DISCONNECT: 'integration:disconnect',
+  INTEGRATION_CONFIGURE: 'integration:configure',
+
+  // Meeting management
+  MEETING_VIEW: 'meeting:view',
+  MEETING_CREATE: 'meeting:create',
+  MEETING_DELETE: 'meeting:delete',
+  MEETING_EXPORT: 'meeting:export',
+  MEETING_SHARE: 'meeting:share',
+
+  // Task management
+  TASK_VIEW: 'task:view',
+  TASK_CREATE: 'task:create',
+  TASK_DELETE: 'task:delete',
+  TASK_SYNC: 'task:sync',
+
+  // Activity/audit log
+  ACTIVITY_VIEW: 'activity:view',
+
+  // Policies management
+  POLICY_VIEW: 'policy:view',
+  POLICY_UPDATE: 'policy:update',
+} as const;
+
+export type OrgPermissionValue = (typeof OrgPermission)[keyof typeof OrgPermission];
+
+/**
+ * Check if user has a specific permission
+ */
+export function hasPermission(user: AuthUser | null, permission: OrgPermissionValue): boolean {
+  if (!user?.permissions) return false;
+  return user.permissions.includes(permission);
+}
+
+/**
+ * Check if user is admin or owner
+ */
+export function isAdminOrOwner(user: AuthUser | null): boolean {
+  if (!user?.role) return false;
+  return user.role === 'admin' || user.role === 'owner';
+}
+
+// Organization Settings Types
+export interface OrgSettings {
+  id: string;
+  organizationId: string;
+  displayName: string | null;
+  timezone: string | null;
+  allowMemberInvites: boolean;
+  requireAdminApproval: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface IntegrationSettings {
+  id: string;
+  organizationId: string;
+  integrationType: string;
+  enabled: boolean;
+  allowedRoles: string[];
+  config: Record<string, unknown>;
+  installedBy: string | null;
+  installedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ActivityLogEntry {
+  id: string;
+  organizationId: string;
+  actorId: string | null;
+  actorName: string | null;
+  actorEmail: string | null;
+  action: string;
+  resourceType: string;
+  resourceId: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
 }
 
 // Team Management Types
@@ -558,6 +658,18 @@ export const IPC_CHANNELS = {
   TEAM_LIST_INVITATIONS: "team:list-invitations",
   TEAM_SEND_INVITATION: "team:send-invitation",
   TEAM_REVOKE_INVITATION: "team:revoke-invitation",
+  TEAM_UPDATE_MEMBER_ROLE: "team:update-member-role",
+  TEAM_REMOVE_MEMBER: "team:remove-member",
+  TEAM_APPROVE_INVITATION: "team:approve-invitation",
+  TEAM_REJECT_INVITATION: "team:reject-invitation",
+
+  // Organization Settings
+  ORG_GET_SETTINGS: "org:get-settings",
+  ORG_UPDATE_SETTINGS: "org:update-settings",
+  ORG_GET_ACTIVITY_LOG: "org:get-activity-log",
+  ORG_LIST_INTEGRATION_SETTINGS: "org:list-integration-settings",
+  ORG_UPDATE_INTEGRATION_SETTINGS: "org:update-integration-settings",
+  ORG_GET_MY_PERMISSIONS: "org:get-my-permissions",
 
   // Meeting Share (post-meeting auto-share)
   MEETING_SHARE_READY: "meeting:share-ready",
@@ -582,6 +694,10 @@ export const IPC_CHANNELS = {
   RECOMMENDATIONS_GENERATE: "recommendations:generate",
   RECOMMENDATIONS_APPROVE: "recommendations:approve",
   RECOMMENDATIONS_REJECT: "recommendations:reject",
+
+  // PostHog Analytics (session linking)
+  POSTHOG_SET_SESSION_CONTEXT: "posthog:set-session-context",
+  POSTHOG_LOG: "posthog:log",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

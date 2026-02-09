@@ -1,6 +1,4 @@
 import { useEffect, useState } from "react";
-import { onlineManager } from "@tanstack/react-query";
-
 type NetworkStatus = {
   isOnline: boolean;
 };
@@ -12,7 +10,6 @@ export function useNetworkStatus(): NetworkStatus {
     const updateStatus = (status: boolean) => {
       setIsOnline((current) => {
         if (current === status) return current;
-        onlineManager.setOnline(status);
         return status;
       });
     };

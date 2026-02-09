@@ -1,5 +1,9 @@
 import { useEffect, useState, useCallback } from "react";
-import { Loader2, Calendar, ChevronDown } from "lucide-react";
+import {
+  SpinnerIcon,
+  CalendarIcon,
+  CaretDownIcon,
+} from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { MeetingCard } from "./meeting-card";
 import type {
@@ -87,7 +91,7 @@ export function MeetingsView({ onSelectMeeting }: MeetingsViewProps) {
             )}
           >
             {selectedFilterLabel}
-            <ChevronDown className="w-4 h-4" />
+            <CaretDownIcon weight="fill" className="w-4 h-4" />
           </button>
 
           {showFilterMenu && (
@@ -119,7 +123,7 @@ export function MeetingsView({ onSelectMeeting }: MeetingsViewProps) {
       <div className="flex-1 overflow-y-auto p-6">
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-16">
-            <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+            <SpinnerIcon className="w-8 h-8 animate-spin text-muted-foreground" />
             <p className="mt-3 text-sm text-muted-foreground">
               Loading meetings...
             </p>
@@ -184,7 +188,7 @@ function EmptyState({ statusFilter }: { statusFilter: StatusFilter }) {
   return (
     <div className="flex flex-col items-center justify-center py-16">
       <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-4">
-        <Calendar className="w-8 h-8 text-muted-foreground" />
+        <CalendarIcon weight="fill" className="w-8 h-8 text-muted-foreground" />
       </div>
       <h3 className="text-lg font-medium text-foreground mb-1">No meetings</h3>
       <p className="text-sm text-muted-foreground text-center max-w-sm">

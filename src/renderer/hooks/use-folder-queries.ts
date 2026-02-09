@@ -10,6 +10,8 @@ import type {
   FolderItemType,
 } from "../../shared/types";
 
+const THIRTY_MINUTES = 30 * 60 * 1000;
+
 // Query keys
 const folderKeyRoot = ["folders"] as const;
 export const folderKeys = {
@@ -24,6 +26,7 @@ export function useFolders() {
   return useQuery({
     queryKey: folderKeys.list(),
     queryFn: () => window.collabute.folders.list(),
+    staleTime: THIRTY_MINUTES,
   });
 }
 
@@ -33,6 +36,7 @@ export function useItemFolderIds(itemType: FolderItemType, itemId: string) {
     queryKey: folderKeys.itemFolders(itemType, itemId),
     queryFn: () => window.collabute.folders.getItemFolders(itemType, itemId),
     enabled: Boolean(itemId),
+    staleTime: THIRTY_MINUTES,
   });
 }
 
@@ -223,5 +227,6 @@ export function useFolderItems(folderId: string) {
     queryKey: folderItemsKey(folderId),
     queryFn: () => window.collabute.folders.getItems(folderId),
     enabled: Boolean(folderId),
+    staleTime: THIRTY_MINUTES,
   });
 }

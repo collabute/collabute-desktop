@@ -12,3 +12,27 @@ export { Avatar, AvatarImage, AvatarFallback, AvatarGroup } from "./avatar";
 export { Badge, badgeVariants } from "./badge";
 export { UniversalInput } from "./universal-input";
 export { Switch } from "./switch";
+export {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "./dropdown-menu";
+export {
+  Select,
+  SelectGroup,
+  SelectValue,
+  SelectTrigger,
+  SelectContent,
+  SelectItem,
+} from "./select";
+export {
+  Dialog,
+  DialogTrigger,
+  DialogContent,
+  DialogHeader,
+  DialogFooter,
+  DialogTitle,
+  DialogDescription,
+} from "./dialog";

@@ -736,7 +736,7 @@ function SubmitButton({ disabled, status }: SubmitButtonProps) {
             exit={{ scale: 0 }}
             transition={{ duration: 0.15 }}
           >
-            <PaperPlaneTiltIcon size={18} weight="fill" />
+            <PaperPlaneTiltIcon  />
           </motion.div>
         )}
       </AnimatePresence>

@@ -1,5 +1,5 @@
 import { motion, useReducedMotion } from "framer-motion"
-import { CheckCircle2, XCircle, Loader2 } from "lucide-react"
+import { CheckCircleIcon, XCircleIcon, SpinnerIcon } from "@phosphor-icons/react"
 import { cn } from "../../lib/utils"
 import { getToolIcon, getToolLabel } from "./artifacts/types"
 
@@ -19,7 +19,7 @@ export function ToolCallProgress({
   const label = getToolLabel(toolName)
   const toolIcon = getToolIcon(toolName)
   const ToolIcon = toolIcon.icon
-  const StatusIcon = status === "complete" ? CheckCircle2 : status === "error" ? XCircle : Loader2
+  const StatusIcon = status === "complete" ? CheckCircleIcon : status === "error" ? XCircleIcon : SpinnerIcon
 
   return (
     <motion.div

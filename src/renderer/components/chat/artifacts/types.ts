@@ -1,4 +1,4 @@
-import { Calendar, Video, Mail, MessageSquare, ListTodo, Sparkles, type LucideIcon } from "lucide-react"
+import { CalendarIcon, VideoIcon, EnvelopeIcon, ChatIcon, ListChecksIcon, SparkleIcon, type Icon as PhosphorIcon } from "@phosphor-icons/react"
 import type { ArtifactType } from "../types"
 
 // Tool name to human-readable label mapping
@@ -31,32 +31,32 @@ export const TOOL_LABELS: Record<string, string> = {
 }
 
 interface ToolIconConfig {
-  icon: LucideIcon
+  icon: PhosphorIcon
   className: string
 }
 
 const TOOL_ICONS: Record<string, ToolIconConfig> = {
-  getUpcomingEvents: { icon: Calendar, className: "text-blue-400" },
-  getCalendarEventsForDate: { icon: Calendar, className: "text-blue-400" },
-  getRecentMeetings: { icon: Video, className: "text-sky-400" },
-  searchMeetings: { icon: Video, className: "text-sky-400" },
-  getMeetingSummary: { icon: Video, className: "text-sky-400" },
-  getTaskSuggestions: { icon: ListTodo, className: "text-accent" },
-  getMeetingTaskSuggestions: { icon: ListTodo, className: "text-accent" },
-  searchEmails: { icon: Mail, className: "text-red-400" },
-  getProjectStatus: { icon: ListTodo, className: "text-accent" },
-  getMyTasks: { icon: ListTodo, className: "text-accent" },
-  getRecentActivity: { icon: ListTodo, className: "text-accent" },
-  getOverdueTasks: { icon: ListTodo, className: "text-accent" },
-  searchTasks: { icon: ListTodo, className: "text-accent" },
-  getSlackConversations: { icon: MessageSquare, className: "text-green-400" },
-  searchSlackMessages: { icon: MessageSquare, className: "text-green-400" },
-  listSlackChannels: { icon: MessageSquare, className: "text-green-400" },
-  getSlackChannelInfo: { icon: MessageSquare, className: "text-green-400" },
-  listSlackUsers: { icon: MessageSquare, className: "text-green-400" },
-  getSlackUserInfo: { icon: MessageSquare, className: "text-green-400" },
-  getSlackThreadReplies: { icon: MessageSquare, className: "text-green-400" },
-  sendSlackMessage: { icon: MessageSquare, className: "text-green-400" },
+  getUpcomingEvents: { icon: CalendarIcon, className: "text-blue-400" },
+  getCalendarEventsForDate: { icon: CalendarIcon, className: "text-blue-400" },
+  getRecentMeetings: { icon: VideoIcon, className: "text-sky-400" },
+  searchMeetings: { icon: VideoIcon, className: "text-sky-400" },
+  getMeetingSummary: { icon: VideoIcon, className: "text-sky-400" },
+  getTaskSuggestions: { icon: ListChecksIcon, className: "text-accent" },
+  getMeetingTaskSuggestions: { icon: ListChecksIcon, className: "text-accent" },
+  searchEmails: { icon: EnvelopeIcon, className: "text-red-400" },
+  getProjectStatus: { icon: ListChecksIcon, className: "text-accent" },
+  getMyTasks: { icon: ListChecksIcon, className: "text-accent" },
+  getRecentActivity: { icon: ListChecksIcon, className: "text-accent" },
+  getOverdueTasks: { icon: ListChecksIcon, className: "text-accent" },
+  searchTasks: { icon: ListChecksIcon, className: "text-accent" },
+  getSlackConversations: { icon: ChatIcon, className: "text-green-400" },
+  searchSlackMessages: { icon: ChatIcon, className: "text-green-400" },
+  listSlackChannels: { icon: ChatIcon, className: "text-green-400" },
+  getSlackChannelInfo: { icon: ChatIcon, className: "text-green-400" },
+  listSlackUsers: { icon: ChatIcon, className: "text-green-400" },
+  getSlackUserInfo: { icon: ChatIcon, className: "text-green-400" },
+  getSlackThreadReplies: { icon: ChatIcon, className: "text-green-400" },
+  sendSlackMessage: { icon: ChatIcon, className: "text-green-400" },
 }
 
 // Tool name to artifact type mapping
@@ -99,5 +99,5 @@ export function getArtifactType(toolName: string): ArtifactType {
 }
 
 export function getToolIcon(toolName: string): ToolIconConfig {
-  return TOOL_ICONS[toolName] || { icon: Sparkles, className: "text-muted-foreground" }
+  return TOOL_ICONS[toolName] || { icon: SparkleIcon, className: "text-muted-foreground" }
 }

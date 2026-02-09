@@ -1,11 +1,20 @@
 import { useEffect, useState, useCallback } from "react";
-import { User, Mail, Building2, LogOut, Check, Laptop, Moon, Sun, RefreshCw, ExternalLink } from "lucide-react";
-import type { AuthUser, PermissionState, PermissionStatus } from "../../../shared/types";
-import { Button } from "../ui/button";
 import {
-  Card,
-  CardContent,
-} from "../ui/card";
+  SignOutIcon,
+  CheckIcon,
+  LaptopIcon,
+  MoonIcon,
+  SunIcon,
+  ArrowsCounterClockwiseIcon,
+  ArrowSquareOutIcon,
+} from "@phosphor-icons/react";
+import type {
+  AuthUser,
+  PermissionState,
+  PermissionStatus,
+} from "../../../shared/types";
+import { Button } from "../ui/button";
+import { Card, CardContent } from "../ui/card";
 import { Avatar, AvatarFallback } from "../ui/avatar";
 import { Badge } from "../ui/badge";
 import { useTheme, type ThemeMode } from "../../lib/theme/theme-provider";
@@ -46,7 +55,7 @@ function PermissionItem({
           variant="secondary"
           className="bg-primary/15 text-primary border-0 gap-1"
         >
-          <Check className="h-3 w-3" />
+          <CheckIcon className="h-3 w-3" />
           Granted
         </Badge>
       ) : isDenied ? (
@@ -57,8 +66,15 @@ function PermissionItem({
           Denied
         </Badge>
       ) : (
-        <Button variant="outline" size="sm" onClick={onRequest} className="gap-1.5">
-          {opensSystemPrefs && <ExternalLink className="h-3 w-3" />}
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onRequest}
+          className="gap-1.5"
+        >
+          {opensSystemPrefs && (
+            <ArrowSquareOutIcon weight="fill" className="h-3 w-3" />
+          )}
           {opensSystemPrefs ? "Open Preferences" : "Enable"}
         </Button>
       )}
@@ -101,7 +117,7 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
   }, [loadPermissions]);
 
   const handleRequestPermission = async (
-    type: "microphone" | "screen" | "notifications",
+    type: "microphone" | "screen" | "notifications"
   ) => {
     await window.collabute.permissions.request(type);
     const perms = await window.collabute.permissions.check();
@@ -137,19 +153,19 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
       id: "system",
       label: "System",
       description: "Match macOS appearance",
-      icon: <Laptop className="h-4 w-4" />,
+      icon: <LaptopIcon weight="fill" className="h-4 w-4" />,
     },
     {
       id: "light",
       label: "Light",
       description: "Bright and clear",
-      icon: <Sun className="h-4 w-4" />,
+      icon: <SunIcon weight="fill" className="h-4 w-4" />,
     },
     {
       id: "dark",
       label: "Dark",
       description: "Dim and focused",
-      icon: <Moon className="h-4 w-4" />,
+      icon: <MoonIcon weight="fill" className="h-4 w-4" />,
     },
   ];
 
@@ -164,7 +180,7 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
   return (
     <div className="flex flex-col gap-6">
       {/* User Info */}
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3 ">
         <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
           Account
         </h3>
@@ -176,27 +192,17 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
                   {user.name?.[0]?.toUpperCase() || user.email[0].toUpperCase()}
                 </AvatarFallback>
               </Avatar>
-              <div className="flex flex-col gap-1.5">
+              <div className="flex flex-col gap-1">
                 <div className="flex items-center gap-2">
-                  <User className="h-3.5 w-3.5 text-muted-foreground" />
                   <span className="text-sm font-medium text-foreground">
                     {user.name || "No name set"}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Mail className="h-3.5 w-3.5 text-muted-foreground" />
                   <span className="text-sm text-muted-foreground">
                     {user.email}
                   </span>
                 </div>
-                {user.organizationId && (
-                  <div className="flex items-center gap-2">
-                    <Building2 className="h-3.5 w-3.5 text-muted-foreground" />
-                    <span className="text-xs text-muted-foreground">
-                      Organization connected
-                    </span>
-                  </div>
-                )}
               </div>
             </div>
           </CardContent>
@@ -261,7 +267,10 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
             disabled={isRefreshing}
             className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
           >
-            <RefreshCw className={cn("h-3 w-3", isRefreshing && "animate-spin")} />
+            <ArrowsCounterClockwiseIcon
+              weight="fill"
+              className={cn("h-3 w-3", isRefreshing && "animate-spin")}
+            />
             Refresh
           </button>
         </div>
@@ -296,7 +305,8 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
         </Card>
         {permissions?.screen !== "granted" && (
           <p className="text-xs text-muted-foreground">
-            Screen Recording requires manual toggle in System Preferences. Click refresh after enabling.
+            Screen Recording requires manual toggle in System Preferences. Click
+            refresh after enabling.
           </p>
         )}
       </div>
@@ -309,7 +319,7 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
           disabled={isLoggingOut}
           className="w-full gap-2 hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
         >
-          <LogOut className="h-4 w-4" />
+          <SignOutIcon weight="fill" className="h-4 w-4" />
           {isLoggingOut ? "Signing out..." : "Sign out"}
         </Button>
       </div>

@@ -23,7 +23,9 @@ interface SidebarMinimalProps {
   user: AuthUser | null;
   activeView: ActiveView;
   onViewChange: (view: ActiveView) => void;
-  onSettingsClick: (tab?: "profile" | "integrations" | "team") => void;
+  onSettingsClick: (
+    tab?: "profile" | "integrations" | "team" | "organization" | "about"
+  ) => void;
   onInviteClick?: () => void;
   onNewChat?: () => void;
   onCreateFolder?: () => void;
@@ -81,7 +83,12 @@ export function SidebarMinimal({
     return () => window.removeEventListener("focus", handleFocus);
   }, []);
 
-  const navItems: { id: ActiveView; icon: typeof HouseIcon; label: string; badge?: number }[] = [
+  const navItems: {
+    id: ActiveView;
+    icon: typeof HouseIcon;
+    label: string;
+    badge?: number;
+  }[] = [
     { id: "home", icon: HouseIcon, label: "Home" },
     { id: "meetings", icon: VideoCameraIcon, label: "Meetings" },
     { id: "tasks", icon: ListChecksIcon, label: "Tasks", badge: pendingCount },
@@ -93,7 +100,11 @@ export function SidebarMinimal({
   };
 
   // Integration badges - only show when NOT connected
-  const missingIntegrations: Array<{ name: string; logo: string; onClick: () => void }> = [];
+  const missingIntegrations: Array<{
+    name: string;
+    logo: string;
+    onClick: () => void;
+  }> = [];
   if (!calendarConnected) {
     missingIntegrations.push({
       name: "Calendar",
@@ -176,9 +187,15 @@ export function SidebarMinimal({
           <div className="flex-1 overflow-y-auto space-y-0.5">
             {folders.length === 0 ? (
               <div className="flex flex-col items-center py-4 text-center px-2">
-                <FolderIcon size={32} weight="fill" className="text-muted-foreground/60 mb-2" />
+                <FolderIcon
+                  size={32}
+                  weight="fill"
+                  className="text-muted-foreground/60 mb-2"
+                />
                 <p className="text-[11px] text-muted-foreground mb-3 leading-relaxed">
-                  Use folders to organize<br />your meetings.
+                  Use folders to organize
+                  <br />
+                  your meetings.
                 </p>
                 <button
                   type="button"
@@ -206,7 +223,9 @@ export function SidebarMinimal({
                     weight="fill"
                     style={{ color: folder.color }}
                   />
-                  <span className="flex-1 truncate text-left">{folder.name}</span>
+                  <span className="flex-1 truncate text-left">
+                    {folder.name}
+                  </span>
                   <span className="text-[11px] text-muted-foreground/70">
                     {getTotalCount(folder)}
                   </span>
@@ -268,7 +287,11 @@ export function SidebarMinimal({
           <span className="flex-1 text-left text-foreground font-medium truncate">
             {user?.name || "User"}
           </span>
-          <CaretDownIcon size={14} weight="bold" className="text-muted-foreground" />
+          <CaretDownIcon
+            size={14}
+            weight="bold"
+            className="text-muted-foreground"
+          />
         </button>
 
         <ProfileDropdown

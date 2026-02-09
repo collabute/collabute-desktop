@@ -789,6 +789,25 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.SHELL_OPEN_EXTERNAL, url),
   },
 
+  posthog: {
+    setSessionContext: (
+      sessionId: string | null,
+      distinctId: string | null,
+    ): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.POSTHOG_SET_SESSION_CONTEXT,
+        sessionId,
+        distinctId,
+      ),
+
+    log: (
+      level: "trace" | "debug" | "info" | "warn" | "error" | "fatal",
+      message: string,
+      context?: Record<string, unknown>,
+    ): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.POSTHOG_LOG, level, message, context),
+  },
+
   onboarding: {
     complete: (data: {
       name: string;
@@ -821,6 +840,33 @@ const collabuteAPI = {
 
     revokeInvitation: (invitationId: string) =>
       ipcRenderer.invoke(IPC_CHANNELS.TEAM_REVOKE_INVITATION, invitationId),
+
+    approveInvitation: (invitationId: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEAM_APPROVE_INVITATION, invitationId),
+
+    rejectInvitation: (invitationId: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEAM_REJECT_INVITATION, invitationId),
+
+    updateMemberRole: (memberId: string, role: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEAM_UPDATE_MEMBER_ROLE, memberId, role),
+
+    removeMember: (memberId: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEAM_REMOVE_MEMBER, memberId),
+  },
+
+  org: {
+    getSettings: () => ipcRenderer.invoke(IPC_CHANNELS.ORG_GET_SETTINGS),
+
+    updateSettings: (updates: Record<string, unknown>) =>
+      ipcRenderer.invoke(IPC_CHANNELS.ORG_UPDATE_SETTINGS, updates),
+
+    getActivityLog: (options?: { limit?: number; offset?: number; resourceType?: string }) =>
+      ipcRenderer.invoke(IPC_CHANNELS.ORG_GET_ACTIVITY_LOG, options),
+
+    listIntegrationSettings: () =>
+      ipcRenderer.invoke(IPC_CHANNELS.ORG_LIST_INTEGRATION_SETTINGS),
+
+    getMyPermissions: () => ipcRenderer.invoke(IPC_CHANNELS.ORG_GET_MY_PERMISSIONS),
   },
 
   meetingShare: {

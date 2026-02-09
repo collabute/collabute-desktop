@@ -6,3 +6,4 @@ export { HomeViewMinimal } from "./home-view-minimal";
 export { TopBar } from "./top-bar";
 export { InboxDropdown } from "./inbox-dropdown";
 export { ConnectionStatusBanner } from "./connection-status-banner";
+export { OfflineOverlay } from "./offline-overlay";

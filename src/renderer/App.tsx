@@ -29,6 +29,7 @@ import {
   HomeViewMinimal,
   TopBar,
   ConnectionStatusBanner,
+  OfflineOverlay,
 } from "./components/layout";
 import { CreateFolderModal } from "./components/folders";
 import { FolderDetailView } from "./components/folder-items/folder-detail-view";
@@ -37,7 +38,8 @@ import {
   useChat,
   useMeetingInvalidation,
   usePostHogPageview,
-  useNetworkStatus,
+  usePostHogSessionSync,
+  useConnectivity,
 } from "./hooks";
 import { identifyUser, resetUser } from "./lib/posthog";
 import { trackEvent } from "./lib/analytics/tracker";
@@ -49,7 +51,10 @@ import {
   DASHBOARD_EVENTS,
   MEETING_LIBRARY_EVENTS,
 } from "./lib/analytics/events";
+import { useQueryClient } from "@tanstack/react-query";
 import { performanceMetrics } from "./lib/performance/metrics";
+import { ORG_QUERY_KEYS } from "./hooks/use-org-settings";
+import { cn } from "./lib/utils";
 
 // Lazy load heavy views for code splitting
 const SettingsView = lazy(() =>
@@ -94,6 +99,8 @@ const USE_MINIMAL_UI = true;
 type ActiveView = "home" | "meetings" | "tasks" | "insights" | "settings";
 
 export function App() {
+  const queryClient = useQueryClient();
+
   // Track app-level performance
   useEffect(() => {
     performanceMetrics.markRenderStart("App");
@@ -101,7 +108,7 @@ export function App() {
       performanceMetrics.markRenderEnd("App");
     };
   }, []);
-  const [_permissions, setPermissions] = useState<PermissionState | null>(null);
+  const [permissions, setPermissions] = useState<PermissionState | null>(null);
   const [recording, setRecording] = useState<RecordingState | null>(null);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -130,7 +137,7 @@ export function App() {
   const [_sharePayload, setSharePayload] =
     useState<MeetingShareReadyPayload | null>(null);
   const [settingsTab, setSettingsTab] = useState<
-    "profile" | "integrations" | "team"
+    "profile" | "integrations" | "team" | "organization" | "about"
   >("profile");
   const prevRecordingStatus = useRef<string | null>(null);
   const recordingStateRef = useRef<RecordingState | null>(null);
@@ -150,7 +157,7 @@ export function App() {
     clearMessages,
   } = useChat({ meetingId });
 
-  const { isOnline } = useNetworkStatus();
+  const { isConnected } = useConnectivity();
 
   // Keep meeting cache in sync with recording/transcript events
   useMeetingInvalidation();
@@ -195,6 +202,9 @@ export function App() {
     }
   }, [user, isAuthenticated]);
 
+  // Sync PostHog session context to main process for log linking
+  usePostHogSessionSync(isAuthenticated);
+
   useEffect(() => {
     // Track session start
     trackEvent(SESSION_EVENTS.STARTED, {
@@ -233,6 +243,13 @@ export function App() {
                 permState.screen !== "granted";
               setNeedsPermissions(missingRequired);
             }
+
+            // Prefetch org permissions so settings tab renders instantly
+            queryClient.prefetchQuery({
+              queryKey: ORG_QUERY_KEYS.orgPermissions,
+              queryFn: () => window.collabute.org.getMyPermissions(),
+              staleTime: 5 * 60 * 1000,
+            });
 
             // Track login for existing session
             trackEvent(AUTH_EVENTS.LOGGED_IN, {
@@ -332,6 +349,18 @@ export function App() {
               meetingId: state.meetingId ?? undefined,
             });
           }
+        }
+
+        // Navigate to meeting detail when recording starts (fallback for tray-initiated recordings)
+        if (
+          state.status === "recording" &&
+          state.meetingId &&
+          previousStatus !== "recording"
+        ) {
+          startTransition(() => {
+            setSelectedMeetingId(state.meetingId!);
+            setActiveView("meetings");
+          });
         }
 
         setRecording(state);
@@ -502,6 +531,12 @@ export function App() {
       setAuthError(error.message);
     });
 
+    // Keep permissions state current via monitoring
+    window.collabute.permissions.startMonitoring();
+    const unsubPermissions = window.collabute.permissions.onChanged((state) => {
+      setPermissions(state);
+    });
+
     return () => {
       // Track session end
       trackEvent(SESSION_EVENTS.ENDED, {
@@ -514,18 +549,18 @@ export function App() {
       unsubLogin();
       unsubLogout();
       unsubAuthError();
+      unsubPermissions();
+      window.collabute.permissions.stopMonitoring();
     };
-  }, []); // Run only on mount - user tracking via userRef to avoid re-running initialization - user tracking via userRef to avoid re-running initialization
+  }, []); // Run only on mount - user tracking via userRef to avoid re-running initialization
 
   const handleStartRecording = useCallback(async () => {
-    // Check permissions first - redirect to permissions step if missing
-    const currentPermissions = await window.collabute.permissions.check();
+    // Use cached permissions (updated every 2s by monitoring service)
     const missingRequired =
-      currentPermissions.microphone !== "granted" ||
-      currentPermissions.screen !== "granted";
+      permissions?.microphone !== "granted" ||
+      permissions?.screen !== "granted";
 
     if (missingRequired) {
-      // Show the permissions setup step instead of inline requests
       setPermissionsContext("recording");
       setNeedsPermissions(true);
       trackRecordingAction("STARTED_MANUAL", {
@@ -541,11 +576,14 @@ export function App() {
       captureConfig: {
         captureSystemAudio: true,
         captureMicrophone: true,
-        // No microphoneDeviceId - uses system default
       },
     });
 
     if (result.success) {
+      if (result.meetingId) {
+        setSelectedMeetingId(result.meetingId);
+        setActiveView("meetings");
+      }
       trackRecordingAction("STARTED_MANUAL", {
         meetingId: result.meetingId,
         audioSource: "both",
@@ -562,7 +600,7 @@ export function App() {
         errorMessage: result.error,
       });
     }
-  }, []);
+  }, [permissions]);
 
   const handleStopRecording = useCallback(async () => {
     const recordingDuration = recording?.elapsedSeconds;
@@ -716,16 +754,29 @@ export function App() {
     </div>
   );
 
+  const withOfflineOverlay = (content: React.ReactNode) => (
+    <div
+      className={cn(
+        "relative h-screen w-full",
+        !isConnected && "pointer-events-none select-none"
+      )}
+      aria-hidden={!isConnected}
+    >
+      {content}
+      <OfflineOverlay isVisible={!isConnected} />
+    </div>
+  );
+
   if (loading) {
-    return <LoadingFallback message="Initializing..." />;
+    return withOfflineOverlay(<LoadingFallback message="Initializing..." />);
   }
 
   if (!isAuthenticated) {
-    return <LoginScreen authError={authError} />;
+    return withOfflineOverlay(<LoginScreen authError={authError} />);
   }
 
   if (needsOnboarding) {
-    return (
+    return withOfflineOverlay(
       <OnboardingView
         userName={user?.name ?? undefined}
         onComplete={async () => {
@@ -746,7 +797,7 @@ export function App() {
   }
 
   if (needsPersonalOnboarding) {
-    return (
+    return withOfflineOverlay(
       <OnboardingView
         userName={user?.name ?? undefined}
         organizationName={user?.organizationName ?? undefined}
@@ -769,7 +820,7 @@ export function App() {
   }
 
   if (needsPermissions) {
-    return (
+    return withOfflineOverlay(
       <div className="flex h-screen w-full bg-background">
         {/* Left side - Permissions setup */}
         <div className="w-[40%] flex flex-col justify-center px-12 py-8">
@@ -822,129 +873,149 @@ export function App() {
 
   return (
     <div className="flex flex-col h-screen min-h-0 bg-background text-foreground">
-      <ConnectionStatusBanner isOnline={isOnline} />
-      {/* Global Top Bar */}
-      <TopBar
-        activeView={activeView}
-        canGoBack={canGoBack}
-        onBack={handleGlobalBack}
-        onToggleSidebar={handleToggleSidebar}
-        isSidebarCollapsed={isSidebarCollapsed}
-        searchQuery={globalSearchQuery}
-        onSearchChange={(query) => {
-          // Update search query immediately for input responsiveness
-          setGlobalSearchQuery(query);
-        }}
-        recording={recording}
-        onStartRecording={
-          recording?.status !== "recording" ? handleStartRecording : undefined
-        }
-        onStopRecording={handleStopRecording}
-        onNewConversation={handleNewChat}
-        onSelectMeeting={handleViewMeeting}
-        onViewAllResults={() => setActiveView("meetings")}
-      />
-
-      {/* Main content area with sidebar */}
-      <div className="flex flex-1 overflow-hidden">
-        {!isSidebarCollapsed && (
-          <SidebarComponent
-            user={user}
-            activeView={activeView}
-            onViewChange={handleViewChange}
-            onSettingsClick={(tab) => {
-              if (tab) {
-                setSettingsTab(tab);
-              }
-              setActiveView("settings");
-            }}
-            onInviteClick={() => setIsInviteModalOpen(true)}
-            onNewChat={handleNewChat}
-            onCreateFolder={() => setIsCreateFolderOpen(true)}
-            onSelectFolder={handleSelectFolder}
-            selectedFolderId={selectedFolder?.id}
-          />
+      <ConnectionStatusBanner isOnline={isConnected} />
+      <div
+        className={cn(
+          "flex flex-col min-h-0 flex-1",
+          !isConnected && "pointer-events-none select-none"
         )}
+        aria-hidden={!isConnected}
+      >
+        {/* Global Top Bar */}
+        <TopBar
+          activeView={activeView}
+          canGoBack={canGoBack}
+          onBack={handleGlobalBack}
+          onToggleSidebar={handleToggleSidebar}
+          isSidebarCollapsed={isSidebarCollapsed}
+          searchQuery={globalSearchQuery}
+          onSearchChange={(query) => {
+            // Update search query immediately for input responsiveness
+            setGlobalSearchQuery(query);
+          }}
+          recording={recording}
+          onStartRecording={
+            recording?.status !== "recording" ? handleStartRecording : undefined
+          }
+          onStopRecording={handleStopRecording}
+          onNewConversation={handleNewChat}
+          onSelectMeeting={handleViewMeeting}
+          onViewAllResults={() => setActiveView("meetings")}
+        />
 
-        <main className="flex-1 flex flex-col overflow-hidden relative">
-          {activeView === "settings" ? (
-            <Suspense
-              fallback={<LoadingFallback message="Loading settings..." />}
-            >
-              <SettingsView
-                user={user}
-                onBack={() => setActiveView("home")}
-                initialTab={settingsTab}
-              />
-            </Suspense>
-          ) : selectedFolder ? (
-            selectedMeetingId ? (
-              <Suspense
-                fallback={<LoadingFallback message="Loading meeting..." />}
-              >
-                <MeetingDetail meetingId={selectedMeetingId} />
-              </Suspense>
-            ) : (
-              <FolderDetailView
-                folder={selectedFolder}
-                onBack={handleBackFromFolder}
-                onSelectMeeting={handleSelectMeetingFromFolder}
-              />
-            )
-          ) : (
-            <>
-              {activeView === "home" && (
-                <HomeComponent
-                  user={user}
-                  recording={recording}
-                  messages={messages}
-                  isLoading={isChatLoading}
-                  onSendMessage={handleSendMessage}
-                  onStartRecording={handleStartRecording}
-                  onStopRecording={handleStopRecording}
-                  lastCompletedMeeting={lastCompletedMeeting}
-                  onViewMeeting={handleViewMeeting}
-                  onAskAboutMeeting={handleAskAboutMeeting}
-                  onDismissLastMeeting={handleDismissLastMeeting}
-                  onOpenSettings={() => setActiveView("settings")}
-                />
-              )}
-              {activeView === "meetings" &&
-                (selectedMeetingId ? (
-                  <Suspense
-                    fallback={<LoadingFallback message="Loading meeting..." />}
-                  >
-                    <MeetingDetail meetingId={selectedMeetingId} />
-                  </Suspense>
-                ) : (
-                  <Suspense
-                    fallback={<LoadingFallback message="Loading meetings..." />}
-                  >
-                    <MeetingsComponent
-                      onSelectMeeting={handleSelectMeeting}
-                      searchQuery={deferredSearchQuery}
-                    />
-                  </Suspense>
-                ))}
-              {activeView === "tasks" && (
-                <Suspense
-                  fallback={<LoadingFallback message="Loading tasks..." />}
-                >
-                  <TasksView />
-                </Suspense>
-              )}
-              {/* TODO: Re-enable after fixing backend issues
-              {activeView === "insights" && (
-                <Suspense
-                  fallback={<LoadingFallback message="Loading insights..." />}
-                >
-                  <InsightsContainerView />
-                </Suspense>
-              )}
-              */}
-            </>
+        {/* Main content area with sidebar */}
+        <div className="flex flex-1 overflow-hidden">
+          {!isSidebarCollapsed && (
+            <SidebarComponent
+              user={user}
+              activeView={activeView}
+              onViewChange={handleViewChange}
+              onSettingsClick={(tab) => {
+                if (tab) {
+                  setSettingsTab(tab);
+                }
+                setActiveView("settings");
+              }}
+              onInviteClick={() => setIsInviteModalOpen(true)}
+              onNewChat={handleNewChat}
+              onCreateFolder={() => setIsCreateFolderOpen(true)}
+              onSelectFolder={handleSelectFolder}
+              selectedFolderId={selectedFolder?.id}
+            />
           )}
-        </main>
+
+          <main className="flex-1 flex flex-col overflow-hidden relative">
+            {activeView === "settings" ? (
+              <Suspense
+                fallback={<LoadingFallback message="Loading settings..." />}
+              >
+                <SettingsView
+                  user={user}
+                  onBack={() => setActiveView("home")}
+                  initialTab={settingsTab}
+                />
+              </Suspense>
+            ) : selectedFolder ? (
+              selectedMeetingId ? (
+                <Suspense
+                  fallback={<LoadingFallback message="Loading meeting..." />}
+                >
+                  <MeetingDetail
+                    meetingId={selectedMeetingId}
+                    isLiveRecording={recording?.status === "recording" && recording?.meetingId === selectedMeetingId}
+                    userName={user?.name}
+                  />
+                </Suspense>
+              ) : (
+                <FolderDetailView
+                  folder={selectedFolder}
+                  onBack={handleBackFromFolder}
+                  onSelectMeeting={handleSelectMeetingFromFolder}
+                />
+              )
+            ) : (
+              <>
+                {activeView === "home" && (
+                  <HomeComponent
+                    user={user}
+                    recording={recording}
+                    messages={messages}
+                    isLoading={isChatLoading}
+                    onSendMessage={handleSendMessage}
+                    onStartRecording={handleStartRecording}
+                    onStopRecording={handleStopRecording}
+                    lastCompletedMeeting={lastCompletedMeeting}
+                    onViewMeeting={handleViewMeeting}
+                    onAskAboutMeeting={handleAskAboutMeeting}
+                    onDismissLastMeeting={handleDismissLastMeeting}
+                    onOpenSettings={() => setActiveView("settings")}
+                  />
+                )}
+                {activeView === "meetings" &&
+                  (selectedMeetingId ? (
+                    <Suspense
+                      fallback={
+                        <LoadingFallback message="Loading meeting..." />
+                      }
+                    >
+                      <MeetingDetail
+                        meetingId={selectedMeetingId}
+                        isLiveRecording={recording?.status === "recording" && recording?.meetingId === selectedMeetingId}
+                        userName={user?.name}
+                      />
+                    </Suspense>
+                  ) : (
+                    <Suspense
+                      fallback={
+                        <LoadingFallback message="Loading meetings..." />
+                      }
+                    >
+                      <MeetingsComponent
+                        onSelectMeeting={handleSelectMeeting}
+                        searchQuery={deferredSearchQuery}
+                      />
+                    </Suspense>
+                  ))}
+                {activeView === "tasks" && (
+                  <Suspense
+                    fallback={<LoadingFallback message="Loading tasks..." />}
+                  >
+                    <TasksView />
+                  </Suspense>
+                )}
+                {/* TODO: Re-enable after fixing backend issues
+                {activeView === "insights" && (
+                  <Suspense
+                    fallback={<LoadingFallback message="Loading insights..." />}
+                  >
+                    <InsightsContainerView />
+                  </Suspense>
+                )}
+                */}
+              </>
+            )}
+          </main>
+        </div>
       </div>
 
       <CreateFolderModal
@@ -959,6 +1030,7 @@ export function App() {
           />
         </Suspense>
       )}
+      <OfflineOverlay isVisible={!isConnected} />
     </div>
   );
 }

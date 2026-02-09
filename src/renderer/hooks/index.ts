@@ -1,5 +1,11 @@
 // Query key factories
-export { meetingKeys, calendarKeys, feedbackKeys, insightsKeys, recommendationsKeys } from "./query-keys";
+export {
+  meetingKeys,
+  calendarKeys,
+  feedbackKeys,
+  insightsKeys,
+  recommendationsKeys,
+} from "./query-keys";
 
 // Meeting queries
 export {
@@ -80,7 +86,11 @@ export {
 } from "./use-team-queries";
 
 // Memory queries
-export { memoryKeys, useOrgMemory, useMeetingConnections } from './use-org-memory';
+export {
+  memoryKeys,
+  useOrgMemory,
+  useMeetingConnections,
+} from "./use-org-memory";
 
 // Slack queries
 export {
@@ -128,6 +138,8 @@ export {
 
 // PostHog analytics
 export { usePostHogPageview } from "./use-posthog-pageview";
+export { usePostHogSessionSync } from "./use-posthog-session-sync";
 
 // Network status
 export { useNetworkStatus } from "./use-network-status";
+export { useConnectivity } from "./use-connectivity";
