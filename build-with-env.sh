@@ -31,6 +31,7 @@ case $ENVIRONMENT in
     export COLLABUTE_API_URL="https://collabute-gateway-dev.up.railway.app"
     export COLLABUTE_WS_URL="https://collabute-meeting-service-dev.up.railway.app"
     export COLLABUTE_UPDATE_URL="${COLLABUTE_UPDATE_URL:-}"
+    export VITE_API_URL="$COLLABUTE_API_URL"
     export VITE_POSTHOG_API_KEY="${VITE_POSTHOG_API_KEY:-phc_vwVfxLQmovEAV2b6HqVomFrLb57Oz2m4Sp9GdQM3zMw}"
     export VITE_POSTHOG_HOST="${VITE_POSTHOG_HOST:-https://us.i.posthog.com}"
     BUILD_SUFFIX="Dev"
@@ -38,6 +39,7 @@ case $ENVIRONMENT in
   uat)
     export COLLABUTE_API_URL="https://collabute-gateway-uat.up.railway.app"
     export COLLABUTE_WS_URL="https://collabute-meeting-service-uat.up.railway.app"
+    export VITE_API_URL="$COLLABUTE_API_URL"
     export VITE_POSTHOG_API_KEY="${VITE_POSTHOG_API_KEY:-phc_vwVfxLQmovEAV2b6HqVomFrLb57Oz2m4Sp9GdQM3zMw}"
     export VITE_POSTHOG_HOST="${VITE_POSTHOG_HOST:-https://us.i.posthog.com}"
     BUILD_SUFFIX="UAT"
@@ -46,6 +48,7 @@ case $ENVIRONMENT in
     export COLLABUTE_API_URL="https://api.collabute.com"
     export COLLABUTE_WS_URL="https://ws.collabute.com"
     export COLLABUTE_UPDATE_URL="${COLLABUTE_UPDATE_URL:-https://releases.collabute.com}"
+    export VITE_API_URL="$COLLABUTE_API_URL"
     export VITE_POSTHOG_API_KEY="${VITE_POSTHOG_API_KEY:-phc_vwVfxLQmovEAV2b6HqVomFrLb57Oz2m4Sp9GdQM3zMw}"
     export VITE_POSTHOG_HOST="${VITE_POSTHOG_HOST:-https://us.i.posthog.com}"
     BUILD_SUFFIX="Production"
@@ -53,6 +56,7 @@ case $ENVIRONMENT in
   local)
     export COLLABUTE_API_URL="http://localhost:8080"
     export COLLABUTE_WS_URL="http://localhost:3001"
+    export VITE_API_URL="$COLLABUTE_API_URL"
     export VITE_POSTHOG_API_KEY="${VITE_POSTHOG_API_KEY:-phc_vwVfxLQmovEAV2b6HqVomFrLb57Oz2m4Sp9GdQM3zMw}"
     export VITE_POSTHOG_HOST="${VITE_POSTHOG_HOST:-https://us.i.posthog.com}"
     BUILD_SUFFIX="Local"

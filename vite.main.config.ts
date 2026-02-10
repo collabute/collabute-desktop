@@ -14,14 +14,23 @@ export default defineConfig(({ mode }) => {
     },
     define: {
       // Inject environment variables at build time
-      "process.env.COLLABUTE_API_URL": JSON.stringify(env.COLLABUTE_API_URL),
-      "process.env.COLLABUTE_WS_URL": JSON.stringify(env.COLLABUTE_WS_URL),
+      // Fallback to process.env when .env is moved (e.g. dev/uat/production builds)
+      "process.env.COLLABUTE_API_URL": JSON.stringify(
+        env.COLLABUTE_API_URL ?? process.env.COLLABUTE_API_URL
+      ),
+      "process.env.COLLABUTE_WS_URL": JSON.stringify(
+        env.COLLABUTE_WS_URL ?? process.env.COLLABUTE_WS_URL
+      ),
       "process.env.COLLABUTE_UPDATE_URL": JSON.stringify(
-        env.COLLABUTE_UPDATE_URL
+        env.COLLABUTE_UPDATE_URL ?? process.env.COLLABUTE_UPDATE_URL
       ),
       // PostHog for main process logging
-      "process.env.POSTHOG_API_KEY": JSON.stringify(env.POSTHOG_API_KEY),
-      "process.env.POSTHOG_HOST": JSON.stringify(env.POSTHOG_HOST),
+      "process.env.POSTHOG_API_KEY": JSON.stringify(
+        env.POSTHOG_API_KEY ?? process.env.POSTHOG_API_KEY
+      ),
+      "process.env.POSTHOG_HOST": JSON.stringify(
+        env.POSTHOG_HOST ?? process.env.POSTHOG_HOST
+      ),
     },
     build: {
       rollupOptions: {
