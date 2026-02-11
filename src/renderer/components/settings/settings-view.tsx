@@ -1,6 +1,12 @@
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { UserIcon, PlugIcon, UsersIcon, BuildingsIcon, InfoIcon } from "@phosphor-icons/react";
+import {
+  UserIcon,
+  PlugIcon,
+  UsersIcon,
+  BuildingsIcon,
+  InfoIcon,
+} from "@phosphor-icons/react";
 import type { AuthUser } from "../../../shared/types";
 import { OrgPermission } from "../../../shared/types";
 import { ProfileSettings } from "./profile-settings";
@@ -8,7 +14,8 @@ import { IntegrationsSettings } from "./integrations-settings";
 import { TeamSettings } from "./team-settings";
 import { OrganizationSettings } from "./organization-settings";
 import { AboutSettings } from "./about-settings";
-import { cn } from "../../lib/utils";
+import { Tabs, type TabItem } from "../ui/tabs";
+import { BackButton } from "../ui/back-button";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { SETTINGS_EVENTS } from "../../lib/analytics/events";
 import { useMyPermissions, ORG_QUERY_KEYS } from "../../hooks/use-org-settings";
@@ -17,19 +24,13 @@ import { slackKeys } from "../../hooks/use-slack-queries";
 
 type TabId = "profile" | "integrations" | "team" | "organization" | "about";
 
-interface Tab {
-  id: TabId;
-  label: string;
-  icon: React.ReactNode;
-}
-
 interface SettingsViewProps {
   user: AuthUser | null;
   onBack: () => void;
   initialTab?: TabId;
 }
 
-export function SettingsView({ user, onBack: _onBack, initialTab = "profile" }: SettingsViewProps) {
+export function SettingsView({ user, onBack, initialTab = "profile" }: SettingsViewProps) {
   const [activeTab, setActiveTab] = useState<TabId>(initialTab);
   const queryClient = useQueryClient();
   const { data: permissions } = useMyPermissions();
@@ -67,7 +68,7 @@ export function SettingsView({ user, onBack: _onBack, initialTab = "profile" }: 
     });
   }, [canViewOrg, queryClient]);
 
-  const tabs = useMemo<Tab[]>(
+  const tabs = useMemo<TabItem<TabId>[]>(
     () =>
       [
         { id: "profile", label: "Profile", icon: <UserIcon className="h-4 w-4" /> },
@@ -81,7 +82,7 @@ export function SettingsView({ user, onBack: _onBack, initialTab = "profile" }: 
           : null,
         { id: "integrations", label: "Integrations", icon: <PlugIcon className="h-4 w-4" /> },
         { id: "about", label: "About", icon: <InfoIcon className="h-4 w-4" /> },
-      ].filter(Boolean) as Tab[],
+      ].filter(Boolean) as TabItem<TabId>[],
     [canViewOrg],
   );
   
@@ -111,47 +112,42 @@ export function SettingsView({ user, onBack: _onBack, initialTab = "profile" }: 
     }
   }, [activeTab]);
 
+  const handleTabChange = useCallback(
+    (tabId: TabId) => {
+      if (activeTab === tabId) return;
+      if (tabId === "profile") trackEvent(SETTINGS_EVENTS.TAB_VIEWED_GENERAL, {});
+      else if (tabId === "integrations") trackEvent(SETTINGS_EVENTS.TAB_VIEWED_INTEGRATIONS, {});
+      else if (tabId === "team") trackEvent(SETTINGS_EVENTS.TAB_VIEWED_TEAM, {});
+      setActiveTab(tabId);
+    },
+    [activeTab],
+  );
+
   return (
     <div className="flex flex-col h-full bg-background">
       {/* Header */}
-      <div className="flex items-center gap-4 px-6 py-4 border-b border-border">
+      <div className="flex items-center gap-3 px-6 py-4 border-b border-border">
+        <BackButton onClick={onBack} aria-label="Back to home" />
         <h1 className="text-xl font-semibold text-foreground">Settings</h1>
       </div>
 
       {/* Tab navigation */}
-      <div className="flex gap-1 px-6 py-3 border-b border-border">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => {
-              if (activeTab !== tab.id) {
-                // Track tab switch
-                if (tab.id === "profile") {
-                  trackEvent(SETTINGS_EVENTS.TAB_VIEWED_GENERAL, {});
-                } else if (tab.id === "integrations") {
-                  trackEvent(SETTINGS_EVENTS.TAB_VIEWED_INTEGRATIONS, {});
-                } else if (tab.id === "team") {
-                  trackEvent(SETTINGS_EVENTS.TAB_VIEWED_TEAM, {});
-                }
-              }
-              setActiveTab(tab.id);
-            }}
-            className={cn(
-              "flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors",
-              activeTab === tab.id
-                ? "bg-muted text-foreground"
-                : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
-            )}
-          >
-            {tab.icon}
-            {tab.label}
-          </button>
-        ))}
+      <div className="px-6 py-3 border-b border-border">
+        <Tabs
+          tabs={tabs}
+          activeTab={activeTab}
+          onChange={handleTabChange}
+          ariaLabel="Settings sections"
+        />
       </div>
 
       {/* Content */}
-      <div className="flex-1 overflow-y-auto">
+      <div
+        className="flex-1 overflow-y-auto"
+        role="tabpanel"
+        id={`settings-panel-${activeTab}`}
+        aria-labelledby={`settings-tab-${activeTab}`}
+      >
         <div className="max-w-2xl p-6">
           {activeTab === "profile" && <ProfileSettings user={user} />}
           {activeTab === "team" && <TeamSettings />}

@@ -1,7 +1,19 @@
-import { ArrowSquareOutIcon } from "@phosphor-icons/react";
+import { useState } from "react";
+import {
+  ArrowSquareOutIcon,
+  SparkleIcon,
+  UserIcon,
+} from "@phosphor-icons/react";
+import { AnimatePresence } from "framer-motion";
 import { cn } from "../../lib/utils";
 import { Badge } from "../ui/badge";
-import type { ExternalTask } from "../../../shared/types";
+import { Avatar, AvatarImage, AvatarFallback } from "../ui/avatar";
+import { AutoAssignRow } from "./auto-assign-row";
+import {
+  useAutoAssignSuggestions,
+  useAssignTask,
+} from "../../hooks/use-external-task-queries";
+import type { ExternalTask, AssigneeSuggestion } from "../../../shared/types";
 
 interface ExternalTaskCardProps {
   task: ExternalTask;
@@ -25,6 +37,17 @@ const PRIORITY_STYLES: Record<string, { label: string; class: string }> = {
   NONE: { label: "None", class: "text-muted-foreground" },
 };
 
+/** Extract initials from a name (e.g., "John Doe" -> "JD") */
+function getInitials(name: string): string {
+  return name
+    .split(" ")
+    .map((n) => n[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+}
+
 function formatRelativeTime(dateStr: string): string {
   const date = new Date(dateStr);
   const now = new Date();
@@ -42,8 +65,40 @@ function formatRelativeTime(dateStr: string): string {
 }
 
 export function ExternalTaskCard({ task, onClick }: ExternalTaskCardProps) {
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [assignedId, setAssignedId] = useState<string | null>(null);
+  const [assignedName, setAssignedName] = useState<string | null>(null);
+  const [aiAssigned, setAiAssigned] = useState(false);
+
   const statusStyle = STATUS_STYLES[task.status] || STATUS_STYLES.BACKLOG;
   const priorityStyle = PRIORITY_STYLES[task.priority] || PRIORITY_STYLES.NONE;
+
+  const { data: suggestions, isFetching, refetch } = useAutoAssignSuggestions(task.id);
+  const assignMutation = useAssignTask();
+
+  // Show auto-assign button only when task is unassigned and not yet assigned via this UI
+  const showAutoAssignButton = !task.assigneeUserId && !assignedId;
+
+  // Resolve display assignee: local AI-assigned state takes priority over backend data
+  const displayAssigneeName = assignedName ?? task.assigneeName;
+  const displayAssigneeAvatar = task.assigneeAvatarUrl;
+  const hasAssignee = Boolean(assignedId || task.assigneeUserId);
+
+  const handleAutoAssign = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setShowSuggestions(true);
+    refetch();
+  };
+
+  const handleSelectAssignee = (suggestion: AssigneeSuggestion) => {
+    setAssignedId(suggestion.memberExternalId);
+    setAssignedName(suggestion.memberName);
+    setAiAssigned(true);
+    assignMutation.mutate({
+      taskId: task.id,
+      assigneeExternalId: suggestion.memberExternalId,
+    });
+  };
 
   const handleOpenExternal = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -75,6 +130,12 @@ export function ExternalTaskCard({ task, onClick }: ExternalTaskCardProps) {
                   {priorityStyle.label}
                 </span>
               )}
+              {aiAssigned && (
+                <Badge variant="outline" className="text-[10px] gap-1 text-primary bg-primary/10 border-primary/20">
+                  <SparkleIcon size={10} weight="fill" />
+                  AI Assigned
+                </Badge>
+              )}
             </div>
 
             <h3 className="font-medium text-sm text-foreground line-clamp-2">
@@ -88,6 +149,20 @@ export function ExternalTaskCard({ task, onClick }: ExternalTaskCardProps) {
             )}
 
             <div className="flex items-center gap-3 mt-2 text-[11px] text-muted-foreground">
+              {/* Assignee display */}
+              {hasAssignee && displayAssigneeName && (
+                <span className="flex items-center gap-1.5">
+                  {displayAssigneeAvatar ? (
+                    <Avatar size="sm">
+                      <AvatarImage src={displayAssigneeAvatar} />
+                      <AvatarFallback>{getInitials(displayAssigneeName)}</AvatarFallback>
+                    </Avatar>
+                  ) : (
+                    <UserIcon size={12} className="text-muted-foreground" />
+                  )}
+                  <span className="truncate max-w-[120px]">{displayAssigneeName}</span>
+                </span>
+              )}
               {task.dueDate && (
                 <span>
                   Due {new Date(task.dueDate).toLocaleDateString("en-US", {
@@ -100,16 +175,49 @@ export function ExternalTaskCard({ task, onClick }: ExternalTaskCardProps) {
             </div>
           </div>
 
-          {/* Open in Linear */}
-          <button
-            type="button"
-            onClick={handleOpenExternal}
-            className="p-2 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors shrink-0"
-            title={`Open in ${task.providerType}`}
-          >
-            <ArrowSquareOutIcon size={16} />
-          </button>
+          {/* Actions */}
+          <div className="flex items-center gap-1 shrink-0">
+            {showAutoAssignButton && (
+              <button
+                type="button"
+                onClick={handleAutoAssign}
+                disabled={isFetching}
+                className={cn(
+                  "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors",
+                  "text-muted-foreground hover:text-primary hover:bg-primary/10",
+                  "border border-transparent hover:border-primary/20",
+                  isFetching && "animate-pulse",
+                )}
+                title="Auto-assign with AI"
+              >
+                <SparkleIcon size={14} weight="fill" />
+                Auto Assign
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleOpenExternal}
+              className="p-2 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
+              title={`Open in ${task.providerType}`}
+            >
+              <ArrowSquareOutIcon size={16} />
+            </button>
+          </div>
         </div>
+
+        {/* Auto-assign suggestions row */}
+        <AnimatePresence>
+          {showSuggestions && (
+            <AutoAssignRow
+              suggestions={suggestions ?? []}
+              isLoading={isFetching}
+              assignedId={assignedId}
+              assignedName={assignedName}
+              isAssigning={assignMutation.isPending}
+              onSelect={handleSelectAssignee}
+            />
+          )}
+        </AnimatePresence>
       </div>
     </div>
   );

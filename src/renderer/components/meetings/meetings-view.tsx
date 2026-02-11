@@ -5,6 +5,7 @@ import {
   CaretDownIcon,
 } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
+import { EmptyState } from "../ui/empty-state";
 import { MeetingCard } from "./meeting-card";
 import type {
   MeetingListItem,
@@ -129,7 +130,7 @@ export function MeetingsView({ onSelectMeeting }: MeetingsViewProps) {
             </p>
           </div>
         ) : meetings.length === 0 ? (
-          <EmptyState statusFilter={statusFilter} />
+          <MeetingsEmptyState statusFilter={statusFilter} />
         ) : (
           <div className="space-y-3 max-w-3xl mx-auto">
             {meetings.map((meeting) => (
@@ -179,21 +180,17 @@ export function MeetingsView({ onSelectMeeting }: MeetingsViewProps) {
   );
 }
 
-function EmptyState({ statusFilter }: { statusFilter: StatusFilter }) {
-  const message =
+function MeetingsEmptyState({ statusFilter }: { statusFilter: StatusFilter }) {
+  const description =
     statusFilter === "all"
       ? "No meetings yet. Start a recording to create your first meeting."
       : `No ${statusFilter.toLowerCase().replace("_", " ")} meetings.`;
 
   return (
-    <div className="flex flex-col items-center justify-center py-16">
-      <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-4">
-        <CalendarIcon weight="fill" className="w-8 h-8 text-muted-foreground" />
-      </div>
-      <h3 className="text-lg font-medium text-foreground mb-1">No meetings</h3>
-      <p className="text-sm text-muted-foreground text-center max-w-sm">
-        {message}
-      </p>
-    </div>
+    <EmptyState
+      icon={CalendarIcon}
+      title="No meetings"
+      description={description}
+    />
   );
 }

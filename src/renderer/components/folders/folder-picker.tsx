@@ -75,7 +75,7 @@ export function FolderPicker({
       className="fixed z-50 w-52 bg-popover border border-border rounded-lg shadow-lg py-1"
       style={{ top: position.top, left: position.left }}
     >
-      <div className="px-3 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+      <div className="px-3 py-2 text-label">
         Add to folder
       </div>
       <div className="max-h-48 overflow-y-auto">

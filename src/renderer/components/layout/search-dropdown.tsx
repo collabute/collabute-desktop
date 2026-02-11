@@ -2,6 +2,7 @@ import { useEffect, useRef, useMemo, type RefObject } from "react";
 import { MagnifyingGlassIcon, ClockIcon } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { DateBadge } from "../ui/date-badge";
+import { EmptyState } from "../ui/empty-state";
 import { useMeetings } from "../../hooks";
 import type { MeetingListItem } from "../../../shared/types";
 import { trackSearchAction } from "../../lib/analytics/helpers";
@@ -137,7 +138,7 @@ export function SearchDropdown({
       {isLoading ? (
         <LoadingSkeleton />
       ) : displayedResults.length === 0 ? (
-        <EmptyState query={query} />
+        <SearchEmptyState query={query} />
       ) : (
         <>
           <div className="py-1">
@@ -223,17 +224,14 @@ function LoadingSkeleton() {
   );
 }
 
-function EmptyState({ query }: { query: string }) {
+function SearchEmptyState({ query }: { query: string }) {
   return (
-    <div className="flex flex-col items-center justify-center py-8 px-4">
-      <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center mb-2">
-        <MagnifyingGlassIcon size={18} weight="bold" className="text-muted-foreground" />
-      </div>
-      <p className="text-sm text-muted-foreground text-center">No meetings found</p>
-      <p className="text-xs text-muted-foreground text-center mt-0.5">
-        No results for "{query}"
-      </p>
-    </div>
+    <EmptyState
+      icon={MagnifyingGlassIcon}
+      title="No meetings found"
+      description={`No results for "${query}"`}
+      variant="compact"
+    />
   );
 }
 

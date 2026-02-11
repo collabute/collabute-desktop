@@ -44,6 +44,7 @@ import type {
   SuggestionApproveResponse,
   ExternalTask,
   TaskProviderType,
+  AssigneeSuggestion,
   LinearIntegrationStatus,
   LinearTeam,
   LinearTeamMember,
@@ -657,6 +658,15 @@ const collabuteAPI = {
 
     sync: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_SYNC),
+
+    autoAssign: (taskId: string): Promise<AssigneeSuggestion[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_AUTO_ASSIGN, taskId),
+
+    update: (
+      taskId: string,
+      updates: Record<string, unknown>,
+    ): Promise<ExternalTask | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_UPDATE, taskId, updates),
   },
 
   linear: {

@@ -611,6 +611,8 @@ export const IPC_CHANNELS = {
   EXTERNAL_TASKS_LIST: "external-tasks:list",
   EXTERNAL_TASKS_GET: "external-tasks:get",
   EXTERNAL_TASKS_SYNC: "external-tasks:sync",
+  EXTERNAL_TASKS_AUTO_ASSIGN: "external-tasks:auto-assign",
+  EXTERNAL_TASKS_UPDATE: "external-tasks:update",
 
   // Linear Integration
   LINEAR_STATUS: "linear:status",
@@ -1114,6 +1116,8 @@ export interface ExternalTask {
   status: NormalizedTaskStatus;
   priority: NormalizedTaskPriority;
   assigneeUserId: string | null;
+  assigneeName: string | null;
+  assigneeAvatarUrl: string | null;
   dueDate: string | null;
   lastSyncedAt: string;
   createdAt: string;
@@ -1122,6 +1126,20 @@ export interface ExternalTask {
 export interface ExternalTasksListResponse {
   tasks: ExternalTask[];
   total: number;
+}
+
+export interface AssigneeSuggestion {
+  memberExternalId: string;
+  memberName: string;
+  memberAvatarUrl: string | null;
+  memberEmail: string;
+  confidence: number;
+  reason: string;
+  signals: string[];
+}
+
+export interface AutoAssignResponse {
+  suggestions: AssigneeSuggestion[];
 }
 
 // Linear Integration Status

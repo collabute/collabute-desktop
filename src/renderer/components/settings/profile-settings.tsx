@@ -53,7 +53,7 @@ function PermissionItem({
       {isGranted ? (
         <Badge
           variant="secondary"
-          className="bg-primary/15 text-primary border-0 gap-1"
+          className="bg-success/15 text-success border-0 gap-1"
         >
           <CheckIcon className="h-3 w-3" />
           Granted
@@ -180,8 +180,8 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
   return (
     <div className="flex flex-col gap-6">
       {/* User Info */}
-      <div className="flex flex-col gap-3 ">
-        <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+      <div className="flex flex-col gap-3">
+        <h3 className="text-label">
           Account
         </h3>
         <Card className="border-border">
@@ -211,7 +211,7 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
 
       {/* Appearance */}
       <div className="flex flex-col gap-3">
-        <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+        <h3 className="text-label">
           Appearance
         </h3>
         <Card className="border-border">
@@ -259,20 +259,23 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
       {/* Permissions */}
       <div className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
-          <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+          <h3 className="text-label">
             Permissions
           </h3>
-          <button
+          <Button
+            variant="ghost"
+            size="xs"
             onClick={handleRefreshPermissions}
             disabled={isRefreshing}
-            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
+            className="gap-1.5 text-muted-foreground"
+            aria-label="Refresh permission status"
           >
             <ArrowsCounterClockwiseIcon
               weight="fill"
               className={cn("h-3 w-3", isRefreshing && "animate-spin")}
             />
             Refresh
-          </button>
+          </Button>
         </div>
         <Card className="border-border">
           <CardContent className="p-0 divide-y divide-border">
@@ -312,7 +315,7 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
       </div>
 
       {/* Logout */}
-      <div className="pt-4">
+      <div className="pt-2 mt-2">
         <Button
           variant="outline"
           onClick={handleLogout}

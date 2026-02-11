@@ -7,6 +7,7 @@ import {
 } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { DateBadge } from "../ui/date-badge";
+import { EmptyState } from "../ui/empty-state";
 import { FolderPicker } from "../folders";
 import {
   useFolders,
@@ -123,13 +124,13 @@ export function MeetingsViewMinimal({
             </p>
           </div>
         ) : totalCount === 0 ? (
-          <EmptyState searchQuery={searchQuery} />
+          <MeetingsEmptyState searchQuery={searchQuery} />
         ) : (
           <div className="max-w-3xl mx-auto space-y-8">
             {/* Upcoming Meetings Section */}
             {upcomingMeetings.length > 0 && (
               <section>
-                <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">
+                <h2 className="text-label mb-3">
                   Upcoming
                 </h2>
                 <div className="space-y-1">
@@ -162,7 +163,7 @@ export function MeetingsViewMinimal({
             {/* Recent Meetings Section */}
             {recentMeetings.length > 0 && (
               <section>
-                <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">
+                <h2 className="text-label mb-3">
                   Recent
                 </h2>
                 <div className="space-y-1">
@@ -313,21 +314,17 @@ function MeetingCardMinimal({
   );
 }
 
-function EmptyState({ searchQuery }: { searchQuery: string }) {
-  const message = searchQuery.trim()
+function MeetingsEmptyState({ searchQuery }: { searchQuery: string }) {
+  const description = searchQuery.trim()
     ? `No meetings found for "${searchQuery}"`
     : "No meetings yet. Start a recording to create your first meeting.";
 
   return (
-    <div className="flex flex-col items-center justify-center py-16">
-      <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-4">
-        <CalendarIcon weight="fill" className="w-8 h-8 text-muted-foreground" />
-      </div>
-      <h3 className="text-lg font-medium text-foreground mb-1">No meetings</h3>
-      <p className="text-sm text-muted-foreground text-center max-w-sm">
-        {message}
-      </p>
-    </div>
+    <EmptyState
+      icon={CalendarIcon}
+      title="No meetings"
+      description={description}
+    />
   );
 }
 

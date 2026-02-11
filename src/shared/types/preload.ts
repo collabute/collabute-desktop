@@ -39,6 +39,7 @@ import type {
   SuggestionApproveResponse,
   ExternalTask,
   TaskProviderType,
+  AssigneeSuggestion,
   LinearTeamMember,
   LinearIntegrationStatus,
   LinearTeam,
@@ -321,6 +322,11 @@ export interface CollabuteAPI {
     }) => Promise<ExternalTask[]>;
     get: (taskId: string) => Promise<ExternalTask | null>;
     sync: () => Promise<{ success: boolean }>;
+    autoAssign: (taskId: string) => Promise<AssigneeSuggestion[]>;
+    update: (
+      taskId: string,
+      updates: Record<string, unknown>,
+    ) => Promise<ExternalTask | null>;
   };
 
   linear: {

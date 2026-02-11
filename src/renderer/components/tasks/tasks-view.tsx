@@ -1,12 +1,15 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   SparkleIcon,
   ListChecksIcon,
   ArrowsClockwiseIcon,
   CheckCircleIcon,
+  WarningCircleIcon,
 } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
+import { Tabs, type TabItem } from "../ui/tabs";
+import { EmptyState } from "../ui/empty-state";
 import { SuggestionCard } from "./suggestion-card";
 import { ExternalTaskCard } from "./external-task-card";
 import {
@@ -23,14 +26,10 @@ import {
 } from "../../hooks/use-external-task-queries";
 import type { NormalizedTaskStatus, TriageTier, TaskSuggestion } from "../../../shared/types";
 import { trackTicketAction } from "../../lib/analytics/helpers";
+import { toast } from "../../lib/toast";
 
 type TabId = "suggestions" | "tasks";
 type TaskFilter = "all" | NormalizedTaskStatus;
-
-const TABS: { id: TabId; label: string; icon: typeof SparkleIcon }[] = [
-  { id: "suggestions", label: "Suggestions", icon: SparkleIcon },
-  { id: "tasks", label: "Tasks", icon: ListChecksIcon },
-];
 
 const TASK_FILTERS: { value: TaskFilter; label: string }[] = [
   { value: "all", label: "All" },
@@ -57,7 +56,13 @@ export function TasksView() {
   const transformMutation = useTransformSuggestion();
 
   // Tasks
-  const { data: tasks = [], isLoading: tasksLoading } = useExternalTasks(
+  const {
+    data: tasks = [],
+    isLoading: tasksLoading,
+    isError: tasksError,
+    error: tasksErrorDetail,
+    refetch: refetchTasks,
+  } = useExternalTasks(
     taskFilter !== "all" ? { status: taskFilter } : undefined
   );
   const syncTasks = useSyncExternalTasks();
@@ -68,6 +73,7 @@ export function TasksView() {
     const suggestion = suggestions.find((s) => s.id === id);
     try {
       const result = await approveMutation.mutateAsync(id);
+      toast.success("Task created");
       // Track ticket creation after successful approval
       if (result?.result?.externalTaskId) {
         trackTicketAction("CREATED_LINEAR", {
@@ -87,6 +93,7 @@ export function TasksView() {
     const _suggestion = suggestions.find((s) => s.id === id);
     try {
       await rejectMutation.mutateAsync(id);
+      toast.success("Suggestion dismissed");
       // Tracking already done in SuggestionCard onClick
     } finally {
       setRejectingId(null);
@@ -109,37 +116,41 @@ export function TasksView() {
   };
 
   const handleSync = () => {
-    syncTasks.mutate();
+    syncTasks.mutate(undefined, {
+      onSuccess: () => toast.success("Tasks synced"),
+      onError: (err) =>
+        toast.error(err instanceof Error ? err.message : "Sync failed"),
+    });
   };
+
+  const tabs = useMemo<TabItem<TabId>[]>(
+    () => [
+      {
+        id: "suggestions",
+        label: "Suggestions",
+        icon: <SparkleIcon size={16} weight="regular" />,
+        badge: pendingCount > 0 ? pendingCount : undefined,
+      },
+      {
+        id: "tasks",
+        label: "Tasks",
+        icon: <ListChecksIcon size={16} weight="regular" />,
+      },
+    ],
+    [pendingCount]
+  );
 
   return (
     <div className="flex flex-col h-full">
       {/* Header with tabs */}
       <div className="border-b border-border">
         <div className="flex items-center justify-between px-6 py-3">
-          <div className="flex items-center gap-1">
-            {TABS.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={cn(
-                  "flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors",
-                  activeTab === tab.id
-                    ? "bg-primary/15 text-primary"
-                    : "text-muted-foreground hover:bg-muted"
-                )}
-              >
-                <tab.icon size={16} weight={activeTab === tab.id ? "fill" : "regular"} />
-                {tab.label}
-                {tab.id === "suggestions" && pendingCount > 0 && (
-                  <span className="ml-1 px-1.5 py-0.5 text-[10px] rounded-full bg-primary text-primary-foreground">
-                    {pendingCount}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
+          <Tabs
+            tabs={tabs}
+            activeTab={activeTab}
+            onChange={setActiveTab}
+            ariaLabel="Tasks sections"
+          />
 
           {/* Actions */}
           {activeTab === "tasks" && linearStatus?.connected && (
@@ -188,7 +199,7 @@ export function TasksView() {
             suggestionsLoading ? (
               <LoadingState message="Loading suggestions..." />
             ) : suggestions.length === 0 ? (
-              <EmptyState
+              <TasksEmptyState
                 icon={SparkleIcon}
                 title="No pending suggestions"
                 description="AI suggestions from your meetings will appear here for review"
@@ -208,8 +219,13 @@ export function TasksView() {
             <LoadingState message="Loading tasks..." />
           ) : !linearStatus?.connected ? (
             <NotConnectedState />
-          ) : Array.isArray(tasks) && tasks.length === 0 ? (
-            <EmptyState
+          ) : tasksError ? (
+            <TasksErrorState
+              message={tasksErrorDetail instanceof Error ? tasksErrorDetail.message : "Failed to load tasks"}
+              onRetry={() => refetchTasks()}
+            />
+          ) : tasks.length === 0 ? (
+            <TasksEmptyState
               icon={ListChecksIcon}
               title="No tasks found"
               description={
@@ -219,7 +235,6 @@ export function TasksView() {
               }
             />
           ) : (
-            Array.isArray(tasks) &&
             tasks.map((task) => (
               <ExternalTaskCard key={task.id} task={task} />
             ))
@@ -239,7 +254,7 @@ function LoadingState({ message }: { message: string }) {
   );
 }
 
-function EmptyState({
+function TasksEmptyState({
   icon: Icon,
   title,
   description,
@@ -249,15 +264,11 @@ function EmptyState({
   description: string;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center py-16">
-      <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3">
-        <Icon size={24} className="text-muted-foreground" />
-      </div>
-      <h3 className="text-sm font-medium text-foreground">{title}</h3>
-      <p className="text-xs text-muted-foreground text-center mt-1 max-w-sm">
-        {description}
-      </p>
-    </div>
+    <EmptyState
+      icon={Icon}
+      title={title}
+      description={description}
+    />
   );
 }
 
@@ -362,6 +373,30 @@ function TriagedSuggestionsList({
         />
       ))}
     </>
+  );
+}
+
+function TasksErrorState({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center py-16">
+      <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mb-3">
+        <WarningCircleIcon size={24} className="text-destructive" />
+      </div>
+      <h3 className="text-sm font-medium text-foreground">Failed to load tasks</h3>
+      <p className="text-xs text-muted-foreground text-center mt-1 max-w-sm">
+        {message}
+      </p>
+      <Button variant="outline" size="sm" onClick={onRetry} className="mt-4 gap-1.5">
+        <ArrowsClockwiseIcon size={14} />
+        Retry
+      </Button>
+    </div>
   );
 }
 

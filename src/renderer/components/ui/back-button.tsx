@@ -1,0 +1,47 @@
+import { ArrowLeftIcon } from "@phosphor-icons/react";
+import { cn } from "../../lib/utils";
+
+interface BackButtonProps {
+  onClick: () => void;
+  "aria-label"?: string;
+  label?: string;
+  size?: "sm" | "default";
+  className?: string;
+}
+
+export function BackButton({
+  onClick,
+  "aria-label": ariaLabel = "Back",
+  label,
+  size = "default",
+  className,
+}: BackButtonProps) {
+  const iconClass = size === "sm" ? "w-4 h-4" : "w-5 h-5";
+  const paddingClass = size === "sm" ? "p-1.5" : "p-1";
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={ariaLabel}
+      className={cn(
+        "hover:bg-muted rounded-lg transition-colors",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        paddingClass,
+        className
+      )}
+    >
+      {label ? (
+        <span className="flex items-center gap-2 text-muted-foreground hover:text-foreground">
+          <ArrowLeftIcon weight="fill" className={cn(iconClass, "shrink-0")} />
+          <span className="text-sm">{label}</span>
+        </span>
+      ) : (
+        <ArrowLeftIcon
+          weight="fill"
+          className={cn(iconClass, "text-muted-foreground")}
+        />
+      )}
+    </button>
+  );
+}

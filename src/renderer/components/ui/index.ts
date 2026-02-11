@@ -1,3 +1,4 @@
+export { EmptyState } from "./empty-state";
 export { Button, buttonVariants } from "./button";
 export {
   Card,
@@ -36,3 +37,5 @@ export {
   DialogTitle,
   DialogDescription,
 } from "./dialog";
+export { Tabs, type TabItem } from "./tabs";
+export { BackButton } from "./back-button";
