@@ -11,6 +11,8 @@ import {
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
 import { cn } from "../../lib/utils";
+import { EmptyState } from "../ui/empty-state";
+import { Tabs } from "../ui/tabs";
 import { EnhancedChatInput } from "../chat/enhanced-input/enhanced-chat-input";
 import { FolderPicker } from "../folders";
 import { MessageResponse, Message, MessageContent } from "../chat/message";
@@ -657,58 +659,48 @@ export const MeetingDetail = memo(
             />
 
             {/* Tab bar */}
-            <div
-              className="flex border-b border-border/60 mb-5 -mx-6 px-6"
-              role="tablist"
-            >
-              <button
-                type="button"
-                onClick={() => setActiveTab("overview")}
-                className={cn(
-                  "flex items-center gap-2 px-4 py-3 text-sm font-medium transition-colors border-b-2 -mb-px",
-                  activeTab === "overview"
-                    ? "border-primary text-foreground"
-                    : "border-transparent text-muted-foreground hover:text-foreground"
-                )}
-                aria-selected={activeTab === "overview"}
-                role="tab"
-              >
-                <SquaresFourIcon
-                  weight="fill"
-                  className="w-4 h-4"
-                  aria-hidden="true"
-                />
-                Overview
-              </button>
-              {(hasTranscript || isLiveRecording) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (activeTab !== "transcript") {
-                      trackEvent("Transcript_Viewed", {
-                        meetingId,
-                        contextType: "meeting",
-                      });
-                    }
-                    setActiveTab("transcript");
-                  }}
-                  className={cn(
-                    "flex items-center gap-2 px-4 py-3 text-sm font-medium transition-colors border-b-2 -mb-px",
-                    activeTab === "transcript"
-                      ? "border-primary text-foreground"
-                      : "border-transparent text-muted-foreground hover:text-foreground"
-                  )}
-                  aria-selected={activeTab === "transcript"}
-                  role="tab"
-                >
-                  <FileTextIcon
-                    weight="fill"
-                    className="w-4 h-4"
-                    aria-hidden="true"
-                  />
-                  Transcript
-                </button>
-              )}
+            <div className="mb-5 -mx-6 px-6">
+              <Tabs
+                tabs={[
+                  {
+                    id: "overview",
+                    label: "Overview",
+                    icon: (
+                      <SquaresFourIcon
+                        weight="fill"
+                        className="w-4 h-4"
+                        aria-hidden="true"
+                      />
+                    ),
+                  },
+                  ...(hasTranscript || isLiveRecording
+                    ? [
+                        {
+                          id: "transcript" as const,
+                          label: "Transcript",
+                          icon: (
+                            <FileTextIcon
+                              weight="fill"
+                              className="w-4 h-4"
+                              aria-hidden="true"
+                            />
+                          ),
+                        },
+                      ]
+                    : []),
+                ]}
+                activeTab={activeTab}
+                onChange={(tabId) => {
+                  if (tabId === "transcript" && activeTab !== "transcript") {
+                    trackEvent("Transcript_Viewed", {
+                      meetingId,
+                      contextType: "meeting",
+                    });
+                  }
+                  setActiveTab(tabId);
+                }}
+                ariaLabel="Meeting sections"
+              />
             </div>
 
             {/* Main content - Tab panels */}
@@ -791,9 +783,15 @@ export const MeetingDetail = memo(
                       </AnimatePresence>
                     </>
                   ) : hasTranscript ? (
-                    <EmptyState message="Brief will be generated shortly…" />
+                    <EmptyState
+                      description="Brief will be generated shortly…"
+                      variant="minimal"
+                    />
                   ) : (
-                    <EmptyState message="No brief available for this meeting." />
+                    <EmptyState
+                      description="No brief available for this meeting."
+                      variant="minimal"
+                    />
                   )}
                 </>
               )}
@@ -812,7 +810,10 @@ export const MeetingDetail = memo(
                     ) : transcript ? (
                       <TranscriptContent transcript={transcript} />
                     ) : (
-                      <EmptyState message="Transcript not available yet." />
+                      <EmptyState
+                        description="Transcript not available yet."
+                        variant="minimal"
+                      />
                     )}
                   </div>
                   {/* Bottom fade gradient — keeps transcript visible but fades near chat input */}
@@ -870,14 +871,6 @@ function ProcessingState({ message }: { message: string }) {
       <p className="text-muted-foreground text-sm" aria-live="polite">
         {message}
       </p>
-    </div>
-  );
-}
-
-function EmptyState({ message }: { message: string }) {
-  return (
-    <div className="py-8 text-center">
-      <p className="text-muted-foreground text-sm">{message}</p>
     </div>
   );
 }
@@ -1052,7 +1045,7 @@ interface SavedSpeakerBlock {
 
 /** Groups consecutive saved-transcript segments by speaker */
 function groupSavedSegments(
-  segments: MeetingTranscriptResponse["segments"],
+  segments: MeetingTranscriptResponse["segments"]
 ): SavedSpeakerBlock[] {
   const colorMapper = createSpeakerColorMap();
   const blocks: SavedSpeakerBlock[] = [];
@@ -1078,9 +1071,7 @@ function groupSavedSegments(
 }
 
 /** Groups consecutive fullText-parsed lines by speaker */
-function groupParsedLines(
-  lines: string[],
-): SavedSpeakerBlock[] {
+function groupParsedLines(lines: string[]): SavedSpeakerBlock[] {
   const colorMapper = createSpeakerColorMap();
   const blocks: SavedSpeakerBlock[] = [];
 
@@ -1097,9 +1088,10 @@ function groupParsedLines(
     } else {
       // Convert parsed MM:SS back to seconds for startTime
       const timeParts = parsedTime.split(":").map(Number);
-      const seconds = timeParts.length === 3
-        ? timeParts[0] * 3600 + timeParts[1] * 60 + timeParts[2]
-        : timeParts[0] * 60 + timeParts[1];
+      const seconds =
+        timeParts.length === 3
+          ? timeParts[0] * 3600 + timeParts[1] * 60 + timeParts[2]
+          : timeParts[0] * 60 + timeParts[1];
 
       blocks.push({
         speaker,
@@ -1129,12 +1121,14 @@ function TranscriptContent({
 
   return (
     <div className="space-y-4">
-      {hasSegments && transcript.wordCount != null && transcript.durationSeconds != null && (
-        <div className="flex gap-4 text-xs text-muted-foreground mb-4 pb-3 border-b border-border/40">
-          <span>{transcript.wordCount} words</span>
-          <span>{formatTimestamp(transcript.durationSeconds)}</span>
-        </div>
-      )}
+      {hasSegments &&
+        transcript.wordCount != null &&
+        transcript.durationSeconds != null && (
+          <div className="flex gap-4 text-xs text-muted-foreground mb-4 pb-3 border-b border-border/40">
+            <span>{transcript.wordCount} words</span>
+            <span>{formatTimestamp(transcript.durationSeconds)}</span>
+          </div>
+        )}
       <div className="space-y-4">
         {blocks.map((block) => (
           <div key={block.firstSegId} className="flex gap-3">
@@ -1142,7 +1136,7 @@ function TranscriptContent({
             <div
               className={cn(
                 "w-0.5 shrink-0 rounded-full mt-1",
-                block.colorClass.replace("text-", "bg-"),
+                block.colorClass.replace("text-", "bg-")
               )}
               style={{ minHeight: 20 }}
             />

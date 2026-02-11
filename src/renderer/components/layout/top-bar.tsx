@@ -1,6 +1,5 @@
 import { useState, useRef, useEffect } from "react";
 import {
-  ArrowLeftIcon,
   SidebarSimpleIcon,
   MagnifyingGlassIcon,
   BellIcon,
@@ -9,6 +8,7 @@ import {
   StopIcon,
 } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
+import { BackButton } from "../ui/back-button";
 import { InboxDropdown } from "./inbox-dropdown";
 import { SearchDropdown } from "./search-dropdown";
 import { MemoryPopover } from "../memory";
@@ -91,13 +91,7 @@ export function TopBar({
         {/* Navigation buttons */}
         <div className="flex items-center gap-0.5 pr-3 no-drag">
           {canGoBack && (
-            <button
-              type="button"
-              onClick={onBack}
-              className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors"
-            >
-              <ArrowLeftIcon size={16} weight="bold" />
-            </button>
+            <BackButton onClick={onBack} size="sm" aria-label="Back" />
           )}
           <button
             type="button"
@@ -188,7 +182,7 @@ export function TopBar({
                     onClick={onStopRecording}
                     title="Stop recording"
                     aria-label="Stop recording"
-                    className="p-1 rounded-full text-red-500 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                    className="p-1 rounded-full text-destructive hover:text-destructive/90 hover:bg-destructive/10 transition-colors"
                   >
                     <StopIcon size={12} weight="fill" />
                   </button>
@@ -229,7 +223,7 @@ export function TopBar({
                   "p-1.5 rounded transition-colors",
                   isRecording
                     ? "text-muted-foreground cursor-not-allowed"
-                    : "text-red-500 hover:text-red-400 hover:bg-red-500/10"
+                    : "text-recording hover:text-recording/90 hover:bg-recording/10"
                 )}
               >
                 <RecordIcon size={16} weight="fill" />

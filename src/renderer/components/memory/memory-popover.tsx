@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { BrainIcon, XIcon, ArrowUpIcon, ArrowDownIcon, MinusIcon } from '@phosphor-icons/react';
 import { useOrgMemory } from '../../hooks';
 import { cn } from '../../lib/utils';
+import { EmptyState } from '../ui/empty-state';
 
 const TREND_ICONS = {
   up: ArrowUpIcon,
@@ -82,7 +83,12 @@ export function MemoryPopover() {
             {isLoading ? (
               <PopoverSkeleton />
             ) : !hasMemory ? (
-              <EmptyState />
+              <EmptyState
+            icon={BrainIcon}
+            title="Memory builds as you use Collabute"
+            description="Meetings, decisions, and feedback train the system"
+            variant="compact"
+          />
             ) : (
               <PopoverContent memory={memory} />
             )}
@@ -156,8 +162,8 @@ function PopoverContent({ memory }: { memory: NonNullable<ReturnType<typeof useO
                     <TrendIcon
                       size={10}
                       className={cn(
-                        topic.trend === 'up' && 'text-green-500',
-                        topic.trend === 'down' && 'text-red-500',
+                        topic.trend === 'up' && 'text-success',
+                        topic.trend === 'down' && 'text-destructive',
                         topic.trend === 'stable' && 'text-muted-foreground',
                       )}
                     />
@@ -218,19 +224,6 @@ function PopoverSkeleton() {
   );
 }
 
-function EmptyState() {
-  return (
-    <div className="px-3 py-6 text-center">
-      <BrainIcon size={24} className="text-muted-foreground mx-auto mb-2" />
-      <p className="text-[12px] text-muted-foreground">
-        Memory builds as you use Collabute
-      </p>
-      <p className="text-[10px] text-muted-foreground mt-1">
-        Meetings, decisions, and feedback train the system
-      </p>
-    </div>
-  );
-}
 
 function formatTimeAgo(dateStr: string): string {
   try {

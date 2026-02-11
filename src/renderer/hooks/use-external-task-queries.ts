@@ -13,6 +13,8 @@ export const externalTaskKeys = {
   list: (filters?: { status?: string; providerType?: TaskProviderType }) =>
     [...externalTaskKeys.all, "list", filters] as const,
   detail: (id: string) => [...externalTaskKeys.all, "detail", id] as const,
+  autoAssign: (taskId: string) =>
+    [...externalTaskKeys.all, "auto-assign", taskId] as const,
 };
 
 export const linearKeys = {
@@ -30,6 +32,8 @@ export function useExternalTasks(options?: {
   return useQuery({
     queryKey: externalTaskKeys.list(options),
     queryFn: () => window.collabute.externalTasks.list(options),
+    retry: 2,
+    staleTime: 30_000, // 30 seconds
   });
 }
 
@@ -44,6 +48,7 @@ export function useExternalTask(taskId: string) {
     queryKey: externalTaskKeys.detail(taskId),
     queryFn: () => window.collabute.externalTasks.get(taskId),
     enabled: Boolean(taskId),
+    retry: 1,
   });
 }
 
@@ -141,5 +146,38 @@ export function useLinearTeamMembers() {
     queryKey: linearKeys.teamMembers(),
     queryFn: () => window.collabute.linear.getTeamMembers(),
     staleTime: 5 * 60 * 1000, // 5 minutes
+  });
+}
+
+/** Fetch AI auto-assign suggestions for a task (on-demand) */
+export function useAutoAssignSuggestions(taskId: string) {
+  return useQuery({
+    queryKey: externalTaskKeys.autoAssign(taskId),
+    queryFn: () => window.collabute.externalTasks.autoAssign(taskId),
+    enabled: false, // Only fetch on refetch()
+    staleTime: 10 * 60 * 1000, // 10 minutes — survives tab switches
+    gcTime: 30 * 60 * 1000, // 30 minutes
+  });
+}
+
+/** Assign a task (update assignee in provider) */
+export function useAssignTask() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      taskId,
+      assigneeExternalId,
+    }: {
+      taskId: string;
+      assigneeExternalId: string;
+    }) =>
+      window.collabute.externalTasks.update(taskId, { assigneeExternalId }),
+    onSuccess: (_, { taskId }) => {
+      queryClient.invalidateQueries({ queryKey: externalTaskKeys.all });
+      queryClient.invalidateQueries({
+        queryKey: externalTaskKeys.detail(taskId),
+      });
+    },
   });
 }

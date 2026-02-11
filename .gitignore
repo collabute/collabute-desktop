@@ -114,6 +114,14 @@ Thumbs.db
 # Env files
 .env.local
 .env.*.local
+.env.release
+
+# Apple signing/certificates (never commit)
+certs/
+*.csr
+*.cer
+*.pem
+*.p12
 
 # Debug
 *.dSYM/

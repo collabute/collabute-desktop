@@ -68,7 +68,7 @@ export function AboutSettings() {
       case "downloaded":
         return {
           label: "Ready to install",
-          className: "bg-emerald-500/15 text-emerald-400 border-0",
+          className: "bg-success/15 text-success border-0",
           icon: <CheckCircleIcon className="h-3 w-3" />,
         };
       case "error":
@@ -108,7 +108,7 @@ export function AboutSettings() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
-        <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+        <h3 className="text-label">
           App
         </h3>
         <Card className="border-border">
@@ -133,7 +133,7 @@ export function AboutSettings() {
       </div>
 
       <div className="flex flex-col gap-3">
-        <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+        <h3 className="text-label">
           Updates
         </h3>
         <Card className="border-border">

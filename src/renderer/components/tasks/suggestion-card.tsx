@@ -156,6 +156,15 @@ export function SuggestionCard({
                   {suggestion.suggestedPriority}
                 </Badge>
               )}
+              {suggestion.suggestedAssigneeLinearId && (
+                <Badge
+                  variant="outline"
+                  className="text-[10px] gap-1 text-primary bg-primary/10 border-primary/20"
+                >
+                  <SparkleIcon size={10} weight="fill" />
+                  Auto Assign
+                </Badge>
+              )}
               <ConfidenceBreakdown
                 confidence={suggestion.confidence}
                 factors={suggestion.confidenceFactors}
@@ -178,6 +187,12 @@ export function SuggestionCard({
                 <span className="text-[11px] text-muted-foreground flex items-center gap-1">
                   <UserIcon size={11} className="text-muted-foreground" />
                   {suggestion.suggestedAssigneeName}
+                  {suggestion.suggestedAssigneeLinearId && (
+                    <span className="inline-flex items-center gap-0.5 ml-1 px-1.5 py-0 rounded text-[9px] font-medium text-primary bg-primary/10">
+                      <SparkleIcon size={8} weight="fill" />
+                      Auto Assign
+                    </span>
+                  )}
                 </span>
               )}
               {suggestion.suggestedDueDate && (

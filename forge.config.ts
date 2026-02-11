@@ -8,11 +8,13 @@ import { VitePlugin } from "@electron-forge/plugin-vite";
 import { FusesPlugin } from "@electron-forge/plugin-fuses";
 import { FuseV1Options, FuseVersion } from "@electron/fuses";
 
+const appleTeamId = process.env.APPLE_TEAM_ID ?? "T5BZXCGCW8";
+
 // Only enable notarization when Apple credentials are available
 const hasAppleCredentials = !!(
   process.env.APPLE_ID &&
   process.env.APPLE_PASSWORD &&
-  process.env.APPLE_TEAM_ID
+  appleTeamId
 );
 
 const config: ForgeConfig = {
@@ -36,7 +38,7 @@ const config: ForgeConfig = {
       ? {
           appleId: process.env.APPLE_ID!,
           appleIdPassword: process.env.APPLE_PASSWORD!,
-          teamId: process.env.APPLE_TEAM_ID!,
+          teamId: appleTeamId,
         }
       : undefined,
     extraResource: [

@@ -7,6 +7,7 @@ import {
   FloppyDiskIcon,
   ShieldCheckIcon,
 } from "@phosphor-icons/react";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { Button } from "../ui/button";
 import { Card, CardContent } from "../ui/card";
 import { Input } from "../ui/input";
@@ -27,6 +28,7 @@ import {
 import { OrgPermission, type OrgSettings } from "../../../shared/types";
 import { PermissionNotice } from "./permission-notice";
 import { cn } from "../../lib/utils";
+import { toast } from "../../lib/toast";
 
 const TIMEZONES = [
   "UTC",
@@ -59,7 +61,90 @@ function formatActorName(actorName: string | null, actorEmail: string | null) {
   return "System";
 }
 
+/* ─────────────────────────────────────────────────────────
+ * ANIMATION STORYBOARD
+ *
+ *    0ms   page contents fade in, y 8 → 0
+ *  150ms   (no stagger — settings is compact; single entrance)
+ * ───────────────────────────────────────────────────────── */
+
+const SPRING = {
+  saveButton: { type: "spring" as const, stiffness: 400, damping: 25 },
+  pageEntrance: { type: "spring" as const, stiffness: 300, damping: 30 },
+};
+
+function OrganizationSettingsSkeleton() {
+  return (
+    <div className="flex flex-col gap-6 animate-pulse">
+      <div className="flex items-center justify-between">
+        <div className="h-6 w-48 bg-muted rounded" />
+        <div className="h-8 w-28 bg-muted rounded" />
+      </div>
+      <div className="flex flex-col gap-4">
+        <div className="flex items-center gap-2">
+          <div className="h-4 w-4 bg-muted rounded" />
+          <div className="h-4 w-24 bg-muted rounded" />
+        </div>
+        <div className="border border-border rounded-lg p-4 space-y-4">
+          <div className="space-y-2">
+            <div className="h-3 w-20 bg-muted rounded" />
+            <div className="h-9 w-full bg-muted rounded" />
+          </div>
+          <div className="space-y-2">
+            <div className="h-3 w-16 bg-muted rounded" />
+            <div className="h-9 w-full bg-muted rounded" />
+          </div>
+        </div>
+      </div>
+      <div className="flex flex-col gap-4">
+        <div className="flex items-center gap-2">
+          <div className="h-4 w-4 bg-muted rounded" />
+          <div className="h-4 w-16 bg-muted rounded" />
+        </div>
+        <div className="border border-border rounded-lg p-4 space-y-6">
+          <div className="flex justify-between gap-4">
+            <div className="flex-1 space-y-2">
+              <div className="h-4 w-40 bg-muted rounded" />
+              <div className="h-3 w-full bg-muted rounded" />
+              <div className="h-3 w-[75%] bg-muted rounded" />
+            </div>
+            <div className="h-6 w-11 bg-muted rounded shrink-0" />
+          </div>
+          <div className="flex justify-between gap-4">
+            <div className="flex-1 space-y-2">
+              <div className="h-4 w-36 bg-muted rounded" />
+              <div className="h-3 w-full bg-muted rounded" />
+              <div className="h-3 w-4/5 bg-muted rounded" />
+            </div>
+            <div className="h-6 w-11 bg-muted rounded shrink-0" />
+          </div>
+        </div>
+      </div>
+      <div className="flex flex-col gap-4">
+        <div className="flex items-center gap-2">
+          <div className="h-4 w-4 bg-muted rounded" />
+          <div className="h-4 w-24 bg-muted rounded" />
+        </div>
+        <div className="border border-border rounded-lg p-4">
+          <div className="space-y-3">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="flex flex-col gap-1 py-3">
+                <div className="flex justify-between">
+                  <div className="h-3 w-24 bg-muted rounded" />
+                  <div className="h-3 w-20 bg-muted rounded" />
+                </div>
+                <div className="h-3 w-32 bg-muted rounded" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function OrganizationSettings() {
+  const shouldReduceMotion = useReducedMotion();
   const { data: settings, isLoading: settingsLoading } = useOrgSettings();
   const updateSettings = useUpdateOrgSettings();
   const { data: permissions } = useMyPermissions();
@@ -117,10 +202,12 @@ export function OrganizationSettings() {
       {
         onSuccess: () => {
           setSaveState("saved");
+          toast.success("Settings saved");
           savedTimerRef.current = setTimeout(() => setSaveState("idle"), 1500);
         },
-        onError: () => {
+        onError: (err) => {
           setSaveState("idle");
+          toast.error(err instanceof Error ? err.message : "Failed to save settings");
         },
       }
     );
@@ -130,11 +217,7 @@ export function OrganizationSettings() {
   useEffect(() => () => clearTimeout(savedTimerRef.current), []);
 
   if (settingsLoading) {
-    return (
-      <p className="text-xs text-muted-foreground">
-        Loading organization settings...
-      </p>
-    );
+    return <OrganizationSettingsSkeleton />;
   }
 
   if (!draft) {
@@ -145,58 +228,71 @@ export function OrganizationSettings() {
     );
   }
 
+  const sectionHeading = "text-label";
+
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-foreground">
-          Organization Settings
+    <motion.div
+      className="flex flex-col gap-6"
+      initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={shouldReduceMotion ? { duration: 0 } : SPRING.pageEntrance}
+    >
+      <div className="flex items-center justify-between gap-4">
+        <h2 className={sectionHeading}>
+          Organization
         </h2>
         <Button
           size="sm"
           onClick={handleSave}
           disabled={!canEditOrg || saveState !== "idle" || !isDirty}
           className={cn(
-            "relative min-w-[110px] overflow-hidden transition-all duration-300",
+            "relative min-w-[110px] overflow-hidden",
             saveState !== "idle" && "disabled:opacity-100",
             saveState === "saved" &&
-              "bg-green-600 hover:bg-green-600 border-green-600 text-white"
+              "bg-success hover:bg-success border-success text-success-foreground"
           )}
         >
-          <span
-            className={cn(
-              "flex items-center gap-1.5 transition-all duration-200",
-              saveState !== "idle" && "opacity-0 scale-95"
+          <AnimatePresence mode="wait">
+            {saveState === "idle" && (
+              <motion.span
+                key="idle"
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                transition={SPRING.saveButton}
+                className="absolute inset-0 flex items-center justify-center gap-1.5"
+              >
+                <FloppyDiskIcon />
+                Save changes
+              </motion.span>
             )}
-          >
-            <FloppyDiskIcon />
-            Save changes
-          </span>
-
-          {/* Saving spinner */}
-          <span
-            className={cn(
-              "absolute inset-0 flex items-center justify-center gap-1.5 transition-all duration-200",
-              saveState === "saving"
-                ? "opacity-100 scale-100"
-                : "opacity-0 scale-95 pointer-events-none"
+            {saveState === "saving" && (
+              <motion.span
+                key="saving"
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                transition={SPRING.saveButton}
+                className="absolute inset-0 flex items-center justify-center gap-1.5"
+              >
+                <CircleNotchIcon className="animate-spin" />
+                Saving...
+              </motion.span>
             )}
-          >
-            <CircleNotchIcon className="animate-spin" />
-            Saving...
-          </span>
-
-          {/* Success checkmark */}
-          <span
-            className={cn(
-              "absolute inset-0 flex items-center justify-center gap-1.5 transition-all duration-200",
-              saveState === "saved"
-                ? "opacity-100 scale-100"
-                : "opacity-0 scale-95 pointer-events-none"
+            {saveState === "saved" && (
+              <motion.span
+                key="saved"
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                transition={SPRING.saveButton}
+                className="absolute inset-0 flex items-center justify-center gap-1.5"
+              >
+                <CheckIcon />
+                Saved
+              </motion.span>
             )}
-          >
-            <CheckIcon />
-            Saved
-          </span>
+          </AnimatePresence>
         </Button>
       </div>
       {/* Org Profile */}
@@ -206,7 +302,7 @@ export function OrganizationSettings() {
             weight="fill"
             className="h-4 w-4 text-muted-foreground"
           />
-          <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+          <h3 className={sectionHeading}>
             Organization Profile
           </h3>
         </div>
@@ -260,8 +356,11 @@ export function OrganizationSettings() {
       {/* Policies */}
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-2">
-          <ShieldCheckIcon className="h-4 w-4 text-muted-foreground" />
-          <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+          <ShieldCheckIcon
+            weight="fill"
+            className="h-4 w-4 text-muted-foreground"
+          />
+          <h3 className={sectionHeading}>
             Policies
           </h3>
         </div>
@@ -314,7 +413,7 @@ export function OrganizationSettings() {
               />
             </div>
             {!draft.allowMemberInvites && draft.requireAdminApproval && (
-              <p className="text-xs text-amber-500">
+              <p className="text-xs text-warning">
                 "Require admin approval" has no effect when member invites are
                 disabled.
               </p>
@@ -332,7 +431,7 @@ export function OrganizationSettings() {
               weight="fill"
               className="h-4 w-4 text-muted-foreground"
             />
-            <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+            <h3 className={sectionHeading}>
               Activity Log
             </h3>
           </div>
@@ -343,9 +442,15 @@ export function OrganizationSettings() {
                   Loading activity...
                 </p>
               ) : activityLog.length === 0 ? (
-                <p className="px-4 py-3 text-xs text-muted-foreground">
-                  No recent activity.
-                </p>
+                <div className="px-4 py-8 text-center">
+                  <p className="text-sm font-medium text-foreground mb-1">
+                    No recent activity
+                  </p>
+                  <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                    Activity will appear here when members join, invite others,
+                    or change settings.
+                  </p>
+                </div>
               ) : (
                 <div className="divide-y divide-border">
                   {activityLog.map((entry) => (
@@ -354,10 +459,10 @@ export function OrganizationSettings() {
                       className="flex flex-col gap-1 px-4 py-3 text-xs"
                     >
                       <div className="flex items-center justify-between gap-4">
-                        <span className="text-foreground">
+                        <span className="font-medium text-foreground">
                           {entry.action.replaceAll("_", " ")}
                         </span>
-                        <span className="text-muted-foreground">
+                        <span className="text-muted-foreground shrink-0">
                           {formatTimestamp(entry.createdAt)}
                         </span>
                       </div>
@@ -365,9 +470,7 @@ export function OrganizationSettings() {
                         <span>
                           {formatActorName(entry.actorName, entry.actorEmail)}
                         </span>
-                        <span
-                          className={cn("text-[10px] uppercase tracking-wide")}
-                        >
+                        <span className="text-[10px] uppercase tracking-wide">
                           {entry.resourceType}
                         </span>
                       </div>
@@ -382,7 +485,7 @@ export function OrganizationSettings() {
                     size="sm"
                     onClick={() => setActivityLimit((prev) => prev + 20)}
                   >
-                    Load more
+                    Load 20 more
                   </Button>
                 </div>
               )}
@@ -390,6 +493,6 @@ export function OrganizationSettings() {
           </Card>
         </div>
       )}
-    </div>
+    </motion.div>
   );
 }

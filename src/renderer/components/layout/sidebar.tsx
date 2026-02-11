@@ -75,7 +75,7 @@ export function Sidebar({
 
       {/* Main Navigation */}
       <nav className="px-3 py-2 space-y-1">
-        <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide px-3 mb-2">
+        <div className="text-label px-3 mb-2">
           Main
         </div>
         <button
@@ -137,7 +137,7 @@ export function Sidebar({
       <div className="px-3 py-2 border-t border-sidebar-border">
         <button
           onClick={() => setFoldersExpanded(!foldersExpanded)}
-          className="w-full flex items-center justify-between px-3 py-1.5 text-xs font-medium text-muted-foreground uppercase tracking-wide hover:text-foreground transition-colors"
+          className="w-full flex items-center justify-between px-3 py-1.5 text-label hover:text-foreground transition-colors"
         >
           <span>Folders</span>
           <CaretRightIcon
@@ -194,7 +194,7 @@ export function Sidebar({
       {showUpdateBanner && (
         <div className="px-3 py-2 border-t border-sidebar-border">
           <div className="bg-sidebar-accent rounded-lg p-3 space-y-2">
-            <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+            <div className="text-label">
               Update
             </div>
             {updateStatus.status === "available" && (

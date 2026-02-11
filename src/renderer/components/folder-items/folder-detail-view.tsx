@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  ArrowLeftIcon,
   CalendarIcon,
   CheckSquareIcon,
   VideoIcon,
@@ -8,6 +7,8 @@ import {
   FolderIcon,
 } from "@phosphor-icons/react";
 import { useFolderItems } from "../../hooks/use-folder-queries";
+import { EmptyState } from "../ui/empty-state";
+import { BackButton } from "../ui/back-button";
 import { MeetingCard } from "../meetings/meeting-card";
 import type {
   Folder,
@@ -101,7 +102,7 @@ export function FolderDetailView({
 
       <div className="flex-1 overflow-y-auto p-6">
         {filteredItems.length === 0 ? (
-          <EmptyState filter={filter} />
+          <FolderEmptyState filter={filter} />
         ) : (
           <div className="space-y-3 max-w-3xl mx-auto">
             {filteredItems.map((item: FolderContentItem) => (
@@ -135,15 +136,7 @@ function FolderHeader({
     <div className="border-b border-border">
       <div className="flex items-center justify-between px-6 py-4">
         <div className="flex items-center gap-3">
-          <button
-            onClick={onBack}
-            className="p-1 hover:bg-muted rounded-lg transition-colors"
-          >
-            <ArrowLeftIcon
-              weight="fill"
-              className="w-5 h-5 text-muted-foreground"
-            />
-          </button>
+          <BackButton onClick={onBack} />
           <div className="flex items-center gap-2">
             <FolderIcon
               weight="fill"
@@ -324,7 +317,7 @@ function PriorityBadge({ priority }: { priority: string }) {
   );
 }
 
-function EmptyState({ filter }: { filter: ItemTypeFilter }) {
+function FolderEmptyState({ filter }: { filter: ItemTypeFilter }) {
   const messages: Record<string, string> = {
     all: "No items in this folder yet.",
     meeting: "No meetings in this folder.",
@@ -333,14 +326,10 @@ function EmptyState({ filter }: { filter: ItemTypeFilter }) {
   };
 
   return (
-    <div className="flex flex-col items-center justify-center py-16">
-      <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-4">
-        <FolderIcon weight="fill" className="w-8 h-8 text-muted-foreground" />
-      </div>
-      <h3 className="text-lg font-medium text-foreground mb-1">Empty folder</h3>
-      <p className="text-sm text-muted-foreground text-center max-w-sm">
-        {messages[filter]}
-      </p>
-    </div>
+    <EmptyState
+      icon={FolderIcon}
+      title="Empty folder"
+      description={messages[filter]}
+    />
   );
 }

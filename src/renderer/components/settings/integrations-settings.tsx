@@ -5,6 +5,7 @@ import {
   XIcon,
   ArrowsCounterClockwiseIcon,
 } from "@phosphor-icons/react";
+import { cn } from "../../lib/utils";
 import { Card, CardContent } from "../ui/card";
 import { Button } from "../ui/button";
 import {
@@ -94,13 +95,15 @@ function IntegrationButton({
       onMouseLeave={() => setIsHovered(false)}
       onClick={onDisconnect}
       disabled={isActionPending}
-      className={`min-w-[120px] justify-center transition-colors ${
+      aria-label={isHovered ? "Disconnect integration" : "Connected"}
+      className={cn(
+        "min-w-[120px] justify-center transition-colors",
         isActionPending
           ? ""
           : isHovered
             ? "border-destructive/50 bg-destructive/10 text-destructive"
-            : "border-green-500/30 bg-green-500/10 text-green-600"
-      }`}
+            : "border-success/30 bg-success/10 text-success"
+      )}
     >
       {isActionPending ? (
         <>
@@ -267,8 +270,11 @@ export function IntegrationsSettings() {
 
   if (connectionState === "loading") {
     return (
-      <div className="flex items-center justify-center py-12">
-        <SpinnerIcon className="h-5 w-5 animate-spin text-muted-foreground" />
+      <div className="flex flex-col gap-6">
+        <div className="flex items-center gap-2 py-4 text-muted-foreground">
+          <SpinnerIcon className="h-4 w-4 animate-spin shrink-0" />
+          <span className="text-sm">Loading integration status...</span>
+        </div>
       </div>
     );
   }
@@ -277,22 +283,24 @@ export function IntegrationsSettings() {
     <div className="flex flex-col gap-6">
       {/* Section Header */}
       <div className="flex items-center justify-between">
-        <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+        <h3 className="text-label">
           Integrations
         </h3>
-        <button
+        <Button
+          variant="ghost"
+          size="xs"
           type="button"
           onClick={() => {
             checkStatus();
             refetchLinear();
             refetchSlack();
           }}
-          className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
-          title="Refresh status"
+          className="gap-1.5 text-muted-foreground"
+          aria-label="Refresh integration status"
         >
           <ArrowsCounterClockwiseIcon weight="fill" className="h-3 w-3" />
           Refresh
-        </button>
+        </Button>
       </div>
 
       {/* Error Message */}
@@ -308,16 +316,16 @@ export function IntegrationsSettings() {
         <CardContent className="p-0">
           <div className="flex items-center justify-between p-4">
             <div className="flex items-center gap-4">
-              {/* Logos - overlapping with white circular backgrounds */}
+              {/* Logos - white bg in dark mode, dark bg in light mode for contrast */}
               <div className="flex items-center">
-                <div className="h-10 w-10 rounded-full bg-white flex items-center justify-center shadow-sm">
+                <div className="h-10 w-10 rounded-full bg-neutral-800 dark:bg-white flex items-center justify-center shadow-sm border border-border">
                   <img
                     src="/google-calendar-logo.png"
                     alt="Google Calendar"
                     className="h-6 w-6 object-contain"
                   />
                 </div>
-                <div className="h-10 w-10 rounded-full bg-white flex items-center justify-center shadow-sm -ml-5">
+                <div className="h-10 w-10 rounded-full bg-neutral-800 dark:bg-white flex items-center justify-center shadow-sm border border-border -ml-5">
                   <img
                     src="/gmail-logo.webp"
                     alt="Gmail"
@@ -356,7 +364,7 @@ export function IntegrationsSettings() {
           <div className="flex items-center justify-between p-4">
             <div className="flex items-center gap-4">
               {/* Linear Logo */}
-              <div className="h-10 w-10 rounded-full bg-white flex items-center justify-center shadow-sm">
+              <div className="h-10 w-10 rounded-full bg-neutral-800 dark:bg-white flex items-center justify-center shadow-sm border border-border">
                 <img
                   src="/linear-icon.png"
                   alt="Linear"
@@ -380,7 +388,7 @@ export function IntegrationsSettings() {
             </div>
 
             {linearConnected && !linearStatus?.teamId ? (
-              <span className="text-xs font-medium text-amber-600 bg-amber-500/10 border border-amber-500/30 px-3 py-1.5 rounded-md">
+              <span className="text-xs font-medium text-warning bg-warning/10 border border-warning/30 px-3 py-1.5 rounded-md">
                 Select team below
               </span>
             ) : (
@@ -469,7 +477,7 @@ export function IntegrationsSettings() {
           <div className="flex items-center justify-between p-4">
             <div className="flex items-center gap-4">
               {/* Slack Logo */}
-              <div className="h-10 w-10 rounded-full bg-white flex items-center justify-center shadow-sm">
+              <div className="h-10 w-10 rounded-full bg-neutral-800 dark:bg-white flex items-center justify-center shadow-sm border border-border">
                 <img
                   src="/slack-logo.png"
                   alt="Slack"

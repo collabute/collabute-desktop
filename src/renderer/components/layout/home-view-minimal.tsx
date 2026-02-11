@@ -5,7 +5,6 @@ import {
   CalendarIcon,
   UsersIcon,
   CaretDownIcon,
-  CaretUpIcon,
   SparkleIcon,
   ArrowSquareOutIcon,
   FolderPlusIcon,
@@ -18,6 +17,7 @@ import { cn } from "../../lib/utils";
 import { StreamingIndicator } from "../chat/streaming-indicator";
 import { Message, MessageContent, MessageResponse } from "../chat/message";
 import { DateBadge } from "../ui/date-badge";
+import { BackButton } from "../ui/back-button";
 import { useCalendarEvents } from "../../hooks";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { TRANSCRIPT_EVENTS } from "../../lib/analytics/events";
@@ -303,11 +303,11 @@ export const HomeViewMinimal = memo(
                 isRecording={false}
                 onOpenSettings={onOpenSettings}
               />
-            ) : selectedEvent && !lastCompletedMeeting ? (
-              // Show upcoming events list or event detail
-              <UpcomingEventsSection
+            ) : upcomingEvents.length > 0 && !lastCompletedMeeting ? (
+              // Collapsible "Your schedule" - progressive disclosure
+              <CollapsibleScheduleSection
+                events={upcomingEvents}
                 selectedEvent={selectedEvent}
-                allEvents={upcomingEvents}
                 onSelectEvent={setSelectedEvent}
                 onStartRecording={handleStartRecording}
               />
@@ -373,6 +373,55 @@ export const HomeViewMinimal = memo(
   }
 );
 
+// Collapsible schedule section - progressive disclosure per plan
+function CollapsibleScheduleSection({
+  events,
+  selectedEvent,
+  onSelectEvent,
+  onStartRecording,
+}: {
+  events: CalendarEvent[];
+  selectedEvent: CalendarEvent | null;
+  onSelectEvent: (event: CalendarEvent | null) => void;
+  onStartRecording: () => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+
+  if (events.length === 0) return null;
+  if (!selectedEvent) return null;
+
+  return (
+    <div className="border border-border rounded-lg overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setExpanded((e) => !e)}
+        className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-muted/50 transition-colors"
+      >
+        <span className="text-sm font-medium text-foreground">
+          Your schedule
+        </span>
+        <span className="text-xs text-muted-foreground">
+          {events.length} {events.length === 1 ? "event" : "events"}
+        </span>
+        <CaretDownIcon
+          weight="bold"
+          className={cn("w-4 h-4 text-muted-foreground transition-transform", expanded && "rotate-180")}
+        />
+      </button>
+      {expanded && (
+        <div className="border-t border-border px-4 py-4">
+          <UpcomingEventsSection
+            selectedEvent={selectedEvent}
+            allEvents={events}
+            onSelectEvent={onSelectEvent}
+            onStartRecording={onStartRecording}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Upcoming Events Section - List view and Detail view
 function UpcomingEventsSection({
   selectedEvent: _selectedEvent,
@@ -414,14 +463,11 @@ function UpcomingEventsSection({
     return (
       <div className="space-y-6">
         {/* Back button */}
-        <button
-          type="button"
+        <BackButton
           onClick={() => setViewingEvent(null)}
-          className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors"
-        >
-          <CaretUpIcon size={16} weight="bold" className="rotate-[-90deg]" />
-          <span className="text-sm">Back</span>
-        </button>
+          label="Back"
+          aria-label="Back to calendar"
+        />
 
         {/* Title */}
         <h1 className="text-2xl font-semibold text-foreground">
@@ -603,11 +649,10 @@ function EmptyState({
   const suggestions = [
     "What's on my schedule?",
     "Show my recent meetings",
-    "Summarize my last meeting",
   ];
 
   return (
-    <div className="flex flex-col items-center justify-center py-16">
+    <div className="flex flex-col items-center justify-center py-12">
       <h1 className="text-2xl font-medium text-foreground mb-2">
         {greeting}, {firstName}
       </h1>
@@ -711,8 +756,6 @@ function ChatEmptyState({
   const generalSuggestions = [
     "What's on my schedule today?",
     "Show my recent meetings",
-    "Summarize my last meeting",
-    "What do I have tomorrow?",
   ];
 
   const suggestions = isRecording ? meetingSuggestions : generalSuggestions;

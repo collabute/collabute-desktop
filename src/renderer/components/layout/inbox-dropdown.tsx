@@ -9,6 +9,7 @@ import {
   ArrowsClockwiseIcon,
 } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
+import { EmptyState } from "../ui/empty-state";
 import {
   useInboxNotifications,
   useMarkNotificationsRead,
@@ -111,7 +112,11 @@ export function InboxDropdown({ isOpen, onClose, anchorRef }: InboxDropdownProps
         {isLoading ? (
           <LoadingState />
         ) : notifications.length === 0 ? (
-          <EmptyState />
+          <EmptyState
+            icon={BellIcon}
+            title="No notifications yet"
+            description="You'll be notified when your meetings are processed"
+          />
         ) : (
           <div className="divide-y divide-border">
             {notifications.map((notification) => (
@@ -149,21 +154,6 @@ function LoadingState() {
   );
 }
 
-function EmptyState() {
-  return (
-    <div className="flex flex-col items-center justify-center py-12 px-4">
-      <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3">
-        <BellIcon size={24} weight="fill" className="text-muted-foreground" />
-      </div>
-      <p className="text-sm text-muted-foreground text-center">
-        No notifications yet
-      </p>
-      <p className="text-xs text-muted-foreground text-center mt-1">
-        You'll be notified when your meetings are processed
-      </p>
-    </div>
-  );
-}
 
 function NotificationItem({
   notification,

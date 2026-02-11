@@ -19,8 +19,15 @@
     --muted-foreground: #a3a3a3;
     --accent: #3a9ddd;
     --accent-foreground: #ffffff;
+    /* Semantic colors: accent=primary CTAs only; destructive=stop/remove; success=completion; recording=record indicator */
     --destructive: #ef4444;
     --destructive-foreground: #f5f5f5;
+    --recording: #ef4444;
+    --recording-foreground: #f5f5f5;
+    --success: #22c55e;
+    --success-foreground: #f5f5f5;
+    --warning: #f59e0b;
+    --warning-foreground: #121212;
     --border: #2a2a2a;
     --input: #2a2a2a;
     --ring: #3a9ddd;
@@ -55,6 +62,12 @@
     --accent-foreground: #ffffff;
     --destructive: #dc2626;
     --destructive-foreground: #ffffff;
+    --recording: #dc2626;
+    --recording-foreground: #ffffff;
+    --success: #16a34a;
+    --success-foreground: #ffffff;
+    --warning: #d97706;
+    --warning-foreground: #ffffff;
     --border: #e2e8f0;
     --input: #e2e8f0;
     --ring: #3a9ddd;
@@ -120,6 +133,20 @@
 }
 
 @layer components {
+  /* Type scale - 4 tiers: label, body, heading, title */
+  .text-label {
+    @apply text-[11px] font-medium text-muted-foreground uppercase tracking-wide;
+  }
+  .text-body {
+    @apply text-sm;
+  }
+  .text-heading {
+    @apply text-base font-medium;
+  }
+  .text-title {
+    @apply text-lg font-semibold;
+  }
+
   .drag-region {
     -webkit-app-region: drag;
   }

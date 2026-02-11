@@ -10,6 +10,8 @@ import {
   PlusCircleIcon,
 } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
+import { EmptyState } from "../ui/empty-state";
+import { Avatar, AvatarFallback } from "../ui/avatar";
 import { useFolders } from "../../hooks/use-folder-queries";
 import { usePendingSuggestionCount } from "../../hooks/use-suggestion-queries";
 import { useLinearStatus } from "../../hooks/use-external-task-queries";
@@ -186,25 +188,15 @@ export function SidebarMinimal({
         {foldersExpanded && (
           <div className="flex-1 overflow-y-auto space-y-0.5">
             {folders.length === 0 ? (
-              <div className="flex flex-col items-center py-4 text-center px-2">
-                <FolderIcon
-                  size={32}
-                  weight="fill"
-                  className="text-muted-foreground/60 mb-2"
-                />
-                <p className="text-[11px] text-muted-foreground mb-3 leading-relaxed">
-                  Use folders to organize
-                  <br />
-                  your meetings.
-                </p>
-                <button
-                  type="button"
-                  onClick={onCreateFolder}
-                  className="px-3 py-1.5 bg-muted hover:bg-muted/80 text-foreground text-[12px] font-medium rounded-md transition-colors"
-                >
-                  New folder
-                </button>
-              </div>
+              <EmptyState
+                icon={FolderIcon}
+                title="Use folders to organize your meetings."
+                action={{
+                  label: "New folder",
+                  onClick: onCreateFolder ?? (() => {}),
+                }}
+                variant="compact"
+              />
             ) : (
               folders.map((folder) => (
                 <button
@@ -281,9 +273,16 @@ export function SidebarMinimal({
           onClick={() => setShowProfileDropdown(!showProfileDropdown)}
           className="w-full flex items-center gap-2.5 px-2 py-1.5 hover:bg-muted rounded-md transition-colors"
         >
-          <div className="w-6 h-6 rounded-md bg-muted flex items-center justify-center shrink-0">
-            <span className="text-foreground font-semibold text-[10px]">C</span>
-          </div>
+          <Avatar size="sm" className="shrink-0 rounded-md">
+            <AvatarFallback className="bg-muted text-foreground font-semibold text-[10px] rounded-md">
+              {(user?.name ?? user?.email ?? "?")
+                .split(/\s+/)
+                .map((n) => n[0])
+                .join("")
+                .toUpperCase()
+                .slice(0, 2) || "?"}
+            </AvatarFallback>
+          </Avatar>
           <span className="flex-1 text-left text-foreground font-medium truncate">
             {user?.name || "User"}
           </span>

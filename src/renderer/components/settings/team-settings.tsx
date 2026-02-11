@@ -31,6 +31,7 @@ import { useMyPermissions } from "../../hooks/use-org-settings";
 import { OrgPermission } from "../../../shared/types";
 import type { AuthUser, TeamMember } from "../../../shared/types";
 import { PermissionNotice } from "./permission-notice";
+import { toast } from "../../lib/toast";
 
 function MemberAvatar({ name, image }: { name: string | null; image: string | null }) {
   if (image) {
@@ -125,13 +126,13 @@ export function TeamSettings() {
       onSuccess: (result) => {
         if (result.success) {
           const isPendingApproval = result.invitation?.status === "pending_approval";
-          setInviteSuccessMessage(
-            isPendingApproval
-              ? "Invite request submitted — awaiting admin approval."
-              : "Invitation sent!",
-          );
+          const msg = isPendingApproval
+            ? "Invite request submitted — awaiting admin approval."
+            : "Invitation sent!";
+          setInviteSuccessMessage(msg);
           setInviteSuccess(true);
           setInviteEmail("");
+          toast.success(msg);
           setTimeout(() => setInviteSuccess(false), 4000);
         } else {
           setInviteError(result.error ?? "Failed to send invitation");
@@ -145,12 +146,14 @@ export function TeamSettings() {
     });
   };
 
+  const sectionHeading = "text-label";
+
   return (
-    <div className="space-y-8">
+    <div className="flex flex-col gap-6">
       {/* Invite section */}
       {canInvite ? (
-        <section className="space-y-3">
-          <h2 className="text-sm font-semibold text-foreground">Invite teammates</h2>
+        <section className="flex flex-col gap-3">
+          <h2 className={sectionHeading}>Invite teammates</h2>
           <p className="text-xs text-muted-foreground">
             Send an email invitation to add new members to your organization.
           </p>
@@ -182,14 +185,14 @@ export function TeamSettings() {
             <p className="text-xs text-destructive">{inviteError}</p>
           )}
           {inviteSuccess && (
-            <p className="text-xs text-green-500">
+            <p className="text-xs text-success">
               {inviteSuccessMessage}
             </p>
           )}
         </section>
       ) : (
-        <section className="space-y-3">
-          <h2 className="text-sm font-semibold text-foreground">Invite teammates</h2>
+        <section className="flex flex-col gap-3">
+          <h2 className={sectionHeading}>Invite teammates</h2>
           <p className="text-xs text-muted-foreground">
             Contact an admin to invite new members to your organization.
           </p>
@@ -197,10 +200,10 @@ export function TeamSettings() {
       )}
 
       {/* Members list */}
-      <section className="space-y-3">
+      <section className="flex flex-col gap-3">
         <div className="flex items-center gap-2">
           <UsersIcon weight="fill" className="w-4 h-4 text-muted-foreground" />
-          <h2 className="text-sm font-semibold text-foreground">
+          <h2 className={sectionHeading}>
             Members ({members.length})
           </h2>
         </div>
@@ -287,10 +290,10 @@ export function TeamSettings() {
 
       {/* Pending approval requests (admin/owner only) */}
       {!invitationsLoading && pendingApprovals.length > 0 && (
-        <section className="space-y-3">
+        <section className="flex flex-col gap-3">
           <div className="flex items-center gap-2">
-            <HourglassIcon weight="fill" className="w-4 h-4 text-amber-500" />
-            <h2 className="text-sm font-semibold text-foreground">
+            <HourglassIcon weight="fill" className="w-4 h-4 text-warning" />
+            <h2 className={sectionHeading}>
               Awaiting approval ({pendingApprovals.length})
             </h2>
           </div>
@@ -300,8 +303,8 @@ export function TeamSettings() {
                 key={inv.id}
                 className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/60"
               >
-                <div className="w-8 h-8 rounded-full bg-amber-500/10 border border-dashed border-amber-500/30 flex items-center justify-center">
-                  <HourglassIcon weight="fill" className="w-3.5 h-3.5 text-amber-500" />
+                <div className="w-8 h-8 rounded-full bg-warning/10 border border-dashed border-warning/30 flex items-center justify-center">
+                  <HourglassIcon weight="fill" className="w-3.5 h-3.5 text-warning" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm text-foreground truncate">
@@ -319,7 +322,7 @@ export function TeamSettings() {
                       size="sm"
                       onClick={() => approveInvitation.mutate(inv.id)}
                       disabled={approveInvitation.isPending || rejectInvitation.isPending}
-                      className="text-green-500 hover:text-green-400 hover:bg-green-500/10"
+                      className="text-success hover:text-success/90 hover:bg-success/10"
                     >
                       <CheckIcon weight="bold" className="w-3.5 h-3.5 mr-1" />
                       Approve
@@ -329,7 +332,7 @@ export function TeamSettings() {
                       size="sm"
                       onClick={() => rejectInvitation.mutate(inv.id)}
                       disabled={approveInvitation.isPending || rejectInvitation.isPending}
-                      className="text-muted-foreground hover:text-red-400"
+                      className="text-muted-foreground hover:text-destructive"
                     >
                       <XIcon weight="fill" className="w-3.5 h-3.5" />
                     </Button>
@@ -343,10 +346,10 @@ export function TeamSettings() {
 
       {/* Pending invitations (already sent via WorkOS) */}
       {(sentInvitations.length > 0 || invitationsLoading) && (
-        <section className="space-y-3">
+        <section className="flex flex-col gap-3">
           <div className="flex items-center gap-2">
             <ClockIcon weight="fill" className="w-4 h-4 text-muted-foreground" />
-            <h2 className="text-sm font-semibold text-foreground">
+            <h2 className={sectionHeading}>
               Pending invitations ({sentInvitations.length})
             </h2>
           </div>
@@ -378,7 +381,7 @@ export function TeamSettings() {
                       size="sm"
                       onClick={() => revokeInvitation.mutate(inv.id)}
                       disabled={revokeInvitation.isPending}
-                      className="text-muted-foreground hover:text-red-400"
+                      className="text-muted-foreground hover:text-destructive"
                     >
                       <XIcon weight="fill" className="w-3.5 h-3.5" />
                     </Button>
@@ -408,6 +411,7 @@ export function TeamSettings() {
               onClick={() => {
                 if (!memberToRemove) return;
                 removeMember.mutate(memberToRemove.id, {
+                  onSuccess: () => toast.success("Member removed"),
                   onSettled: () => setMemberToRemove(null),
                 });
               }}

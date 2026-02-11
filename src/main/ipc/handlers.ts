@@ -34,6 +34,8 @@ import type {
   ExternalTasksListResponse,
   TaskProviderType,
   LinearTeamMember,
+  AutoAssignResponse,
+  AssigneeSuggestion,
 } from "../../shared/types";
 import type { PermissionsService } from "../services/permissions";
 import type { StorageService } from "../services/storage";
@@ -1798,6 +1800,16 @@ export function registerIpcHandlers(
   // External Tasks handlers (Linear, Jira, etc.)
   // ============================================
 
+  /** Extract a human-readable message from an API error response body */
+  const parseErrorMessage = (body: string): string | null => {
+    try {
+      const parsed = JSON.parse(body) as { message?: string };
+      return parsed.message ?? null;
+    } catch {
+      return null;
+    }
+  };
+
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.EXTERNAL_TASKS_LIST,
     async (
@@ -1817,31 +1829,27 @@ export function registerIpcHandlers(
         return [];
       }
 
-      try {
-        const params = new URLSearchParams();
-        if (options?.status) params.set("status", options.status);
-        if (options?.providerType) params.set("providerType", options.providerType);
+      const params = new URLSearchParams();
+      if (options?.status) params.set("status", options.status);
+      if (options?.providerType) params.set("providerType", options.providerType);
 
-        const url = `${serverUrl}/api/external-tasks?${params.toString()}`;
+      const url = `${serverUrl}/api/external-tasks?${params.toString()}`;
 
-        const response = await fetch(url, {
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-        });
+      const response = await fetch(url, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
 
-        if (!response.ok) {
-          const errorText = await response.text();
-          console.error("[ExternalTasks] Error response:", errorText);
-          return [];
-        }
-
-        const data = (await response.json()) as ExternalTasksListResponse;
-        return data.tasks ?? [];
-      } catch (error) {
-        console.error("[ExternalTasks] Error fetching list:", error);
-        return [];
+      if (!response.ok) {
+        const errorBody = await response.text().catch(() => "");
+        const message = parseErrorMessage(errorBody) ?? `Failed to fetch tasks (${response.status})`;
+        console.error("[ExternalTasks] Error response:", message);
+        throw new Error(message);
       }
+
+      const data = (await response.json()) as ExternalTasksListResponse;
+      return data.tasks ?? [];
     },
   );
 
@@ -1861,25 +1869,23 @@ export function registerIpcHandlers(
         return null;
       }
 
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/external-tasks/${taskId}`,
-          {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
+      const response = await fetch(
+        `${serverUrl}/api/external-tasks/${taskId}`,
+        {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
           },
-        );
+        },
+      );
 
-        if (!response.ok) {
-          return null;
-        }
-
-        return (await response.json()) as ExternalTask;
-      } catch (error) {
-        console.error("[ExternalTasks] Error fetching:", error);
-        return null;
+      if (!response.ok) {
+        if (response.status === 404) return null;
+        const errorBody = await response.text().catch(() => "");
+        const message = parseErrorMessage(errorBody) ?? `Failed to fetch task (${response.status})`;
+        throw new Error(message);
       }
+
+      return (await response.json()) as ExternalTask;
     },
   );
 
@@ -1891,36 +1897,119 @@ export function registerIpcHandlers(
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
-        return { success: false };
+        throw new Error("Not authenticated");
       }
 
       if (isOffline()) {
         warnOffline("EXTERNAL_TASKS_SYNC");
-        return { success: false };
+        throw new Error("Cannot sync while offline");
       }
 
-      try {
-        const response = await fetch(`${serverUrl}/api/external-tasks/sync`, {
+      const response = await fetch(`${serverUrl}/api/external-tasks/sync`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+        body: JSON.stringify({ providerType: "LINEAR" }),
+      });
+
+      if (!response.ok) {
+        const errorBody = await response.text().catch(() => "");
+        const message = parseErrorMessage(errorBody) ?? `Sync failed (${response.status})`;
+        console.error("[ExternalTasks] Sync error:", message);
+        throw new Error(message);
+      }
+
+      const data = await response.json();
+
+      // Backend now returns { status: 'queued' } — treat as success
+      if (data?.status === "queued") {
+        return { success: true };
+      }
+
+      return { success: true };
+    },
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.EXTERNAL_TASKS_AUTO_ASSIGN,
+    async (_, taskId: string): Promise<AssigneeSuggestion[]> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return [];
+      }
+
+      if (isOffline()) {
+        warnOffline("EXTERNAL_TASKS_AUTO_ASSIGN");
+        return [];
+      }
+
+      const response = await fetch(
+        `${serverUrl}/api/external-tasks/${taskId}/auto-assign`,
+        {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${tokens.accessToken}`,
           },
-          body: JSON.stringify({ providerType: "linear" }),
-        });
+        },
+      );
 
-        if (!response.ok) {
-          const errorText = await response.text();
-          console.error("[ExternalTasks] Sync error response:", errorText);
-          return { success: false };
-        }
-
-        await response.json();
-        return { success: true };
-      } catch (error) {
-        console.error("[ExternalTasks] Error syncing:", error);
-        return { success: false };
+      if (!response.ok) {
+        const errorBody = await response.text().catch(() => "");
+        const message = parseErrorMessage(errorBody) ?? `Auto-assign failed (${response.status})`;
+        console.error("[ExternalTasks] Auto-assign error:", message);
+        throw new Error(message);
       }
+
+      const data = (await response.json()) as AutoAssignResponse;
+      return data.suggestions ?? [];
+    },
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.EXTERNAL_TASKS_UPDATE,
+    async (
+      _,
+      taskId: string,
+      updates: Record<string, unknown>,
+    ): Promise<ExternalTask | null> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("EXTERNAL_TASKS_UPDATE");
+        throw new Error("Cannot update while offline");
+      }
+
+      const response = await fetch(
+        `${serverUrl}/api/external-tasks/${taskId}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+          body: JSON.stringify(updates),
+        },
+      );
+
+      if (!response.ok) {
+        const errorBody = await response.text().catch(() => "");
+        const message = parseErrorMessage(errorBody) ?? `Failed to update task (${response.status})`;
+        console.error("[ExternalTasks] Update error:", message);
+        throw new Error(message);
+      }
+
+      const data = (await response.json()) as { task: ExternalTask };
+      return data.task ?? null;
     },
   );
 
