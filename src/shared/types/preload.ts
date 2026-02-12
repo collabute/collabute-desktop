@@ -40,6 +40,7 @@ import type {
   ExternalTask,
   TaskProviderType,
   AssigneeSuggestion,
+  IntegrationsStatusSnapshot,
   LinearTeamMember,
   LinearIntegrationStatus,
   LinearTeam,
@@ -198,6 +199,7 @@ export interface CollabuteAPI {
       provider: IntegrationProvider,
     ) => Promise<{ success: boolean; error?: string }>;
     getStatus: (provider: IntegrationProvider) => Promise<IntegrationStatus>;
+    getAllStatuses: () => Promise<IntegrationsStatusSnapshot>;
     onCallback: (
       callback: (data: {
         provider: string;
@@ -327,6 +329,7 @@ export interface CollabuteAPI {
       taskId: string,
       updates: Record<string, unknown>,
     ) => Promise<ExternalTask | null>;
+    getSyncStatus: () => Promise<{ inProgress: boolean }>;
   };
 
   linear: {

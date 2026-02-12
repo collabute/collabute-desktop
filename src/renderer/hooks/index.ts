@@ -74,6 +74,7 @@ export {
   useLinearTeams,
   useSetLinearDefaultTeam,
   useLinearTeamMembers,
+  useExternalTasksSyncStatus,
 } from "./use-external-task-queries";
 
 // Team queries
@@ -107,6 +108,13 @@ export {
   useSkipSlackSuggestion,
   useEditSlackSuggestion,
 } from "./use-slack-queries";
+
+// Unified integrations status
+export {
+  integrationsStatusKeys,
+  fetchIntegrationsStatus,
+  useIntegrationsStatus,
+} from "./use-integrations-status";
 
 // Slack participant matching
 export { useSlackParticipantMatch } from "./use-slack-participant-match";

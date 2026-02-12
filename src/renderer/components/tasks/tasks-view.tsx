@@ -23,7 +23,9 @@ import {
   useExternalTasks,
   useSyncExternalTasks,
   useLinearStatus,
+  useExternalTasksSyncStatus,
 } from "../../hooks/use-external-task-queries";
+import { TasksSyncingSkeleton } from "./task-card-skeleton";
 import type { NormalizedTaskStatus, TriageTier, TaskSuggestion } from "../../../shared/types";
 import { trackTicketAction } from "../../lib/analytics/helpers";
 import { toast } from "../../lib/toast";
@@ -40,7 +42,11 @@ const TASK_FILTERS: { value: TaskFilter; label: string }[] = [
   { value: "DONE", label: "Done" },
 ];
 
-export function TasksView() {
+type TasksViewProps = {
+  onSettingsClick?: (tab?: "profile" | "integrations" | "team" | "organization" | "about") => void;
+};
+
+export function TasksView({ onSettingsClick }: TasksViewProps) {
   const [activeTab, setActiveTab] = useState<TabId>("suggestions");
   const [taskFilter, setTaskFilter] = useState<TaskFilter>("all");
   const [approvingId, setApprovingId] = useState<string | null>(null);
@@ -55,7 +61,11 @@ export function TasksView() {
   const rejectMutation = useRejectSuggestion();
   const transformMutation = useTransformSuggestion();
 
-  // Tasks
+  // Linear status first — used to skip tasks fetch when not connected
+  const { data: linearStatus, isLoading: linearStatusLoading } = useLinearStatus();
+  const isLinearConnected = linearStatus?.connected ?? false;
+
+  // Tasks — only fetch when Linear is connected (avoids slow timeout when not connected)
   const {
     data: tasks = [],
     isLoading: tasksLoading,
@@ -63,10 +73,14 @@ export function TasksView() {
     error: tasksErrorDetail,
     refetch: refetchTasks,
   } = useExternalTasks(
-    taskFilter !== "all" ? { status: taskFilter } : undefined
+    taskFilter !== "all" ? { status: taskFilter } : undefined,
+    isLinearConnected
   );
   const syncTasks = useSyncExternalTasks();
-  const { data: linearStatus } = useLinearStatus();
+  const { data: syncStatus } = useExternalTasksSyncStatus(
+    linearStatus?.connected ?? false,
+  );
+  const isSyncing = syncTasks.isPending || (syncStatus?.inProgress ?? false);
 
   const handleApprove = async (id: string) => {
     setApprovingId(id);
@@ -158,14 +172,14 @@ export function TasksView() {
               variant="outline"
               size="sm"
               onClick={handleSync}
-              disabled={syncTasks.isPending}
+              disabled={isSyncing}
               className="gap-1.5"
             >
               <ArrowsClockwiseIcon
                 size={14}
-                className={cn(syncTasks.isPending && "animate-spin")}
+                className={cn(isSyncing && "animate-spin")}
               />
-              Sync
+              {isSyncing ? "Syncing..." : "Sync"}
             </Button>
           )}
         </div>
@@ -215,25 +229,37 @@ export function TasksView() {
                 transformingId={transformingId}
               />
             )
+          ) : !isLinearConnected ? (
+            linearStatusLoading ? (
+              <LoadingState message="Checking Linear connection..." />
+            ) : (
+              <NotConnectedState onSettingsClick={onSettingsClick} />
+            )
           ) : tasksLoading ? (
-            <LoadingState message="Loading tasks..." />
-          ) : !linearStatus?.connected ? (
-            <NotConnectedState />
+            isSyncing ? (
+              <TasksSyncingSkeleton />
+            ) : (
+              <LoadingState message="Loading tasks..." />
+            )
           ) : tasksError ? (
             <TasksErrorState
               message={tasksErrorDetail instanceof Error ? tasksErrorDetail.message : "Failed to load tasks"}
               onRetry={() => refetchTasks()}
             />
           ) : tasks.length === 0 ? (
-            <TasksEmptyState
-              icon={ListChecksIcon}
-              title="No tasks found"
-              description={
-                taskFilter !== "all"
-                  ? `No ${taskFilter.toLowerCase().replace("_", " ")} tasks`
-                  : "Tasks from Linear will appear here after syncing"
-              }
-            />
+            isSyncing ? (
+              <TasksSyncingSkeleton />
+            ) : (
+              <TasksEmptyState
+                icon={ListChecksIcon}
+                title="No tasks found"
+                description={
+                  taskFilter !== "all"
+                    ? `No ${taskFilter.toLowerCase().replace("_", " ")} tasks`
+                    : "Tasks from Linear will appear here after syncing"
+                }
+              />
+            )
           ) : (
             tasks.map((task) => (
               <ExternalTaskCard key={task.id} task={task} />
@@ -400,7 +426,11 @@ function TasksErrorState({
   );
 }
 
-function NotConnectedState() {
+function NotConnectedState({
+  onSettingsClick,
+}: {
+  onSettingsClick?: (tab?: "profile" | "integrations" | "team" | "organization" | "about") => void;
+}) {
   return (
     <div className="flex flex-col items-center justify-center py-16">
       <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3">
@@ -410,7 +440,12 @@ function NotConnectedState() {
       <p className="text-xs text-muted-foreground text-center mt-1 max-w-sm">
         Connect your Linear workspace in Settings to sync and view your tasks
       </p>
-      <Button variant="default" size="sm" className="mt-4 gap-1.5">
+      <Button
+        variant="default"
+        size="sm"
+        className="mt-4 gap-1.5"
+        onClick={() => onSettingsClick?.("integrations")}
+      >
         <CheckCircleIcon size={14} weight="fill" />
         Go to Settings
       </Button>

@@ -613,6 +613,7 @@ export const IPC_CHANNELS = {
   EXTERNAL_TASKS_SYNC: "external-tasks:sync",
   EXTERNAL_TASKS_AUTO_ASSIGN: "external-tasks:auto-assign",
   EXTERNAL_TASKS_UPDATE: "external-tasks:update",
+  EXTERNAL_TASKS_SYNC_STATUS: "external-tasks:sync-status",
 
   // Linear Integration
   LINEAR_STATUS: "linear:status",
@@ -626,6 +627,7 @@ export const IPC_CHANNELS = {
   SLACK_STATUS: "slack:status",
   SLACK_CONNECT: "slack:connect",
   SLACK_DISCONNECT: "slack:disconnect",
+  INTEGRATIONS_ALL_STATUS: "integrations:all-status",
   SLACK_CHANNELS: "slack:channels",
   SLACK_CALLBACK: "slack:callback",
 
@@ -1163,6 +1165,12 @@ export interface SlackIntegrationStatus {
   workspaceName: string | null;
   workspaceId: string | null;
   installedAt: string | null;
+}
+
+export interface IntegrationsStatusSnapshot {
+  google: GoogleCalendarStatus;
+  linear: LinearIntegrationStatus;
+  slack: SlackIntegrationStatus;
 }
 
 export interface SlackWorkspaceInfo {

@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import {
   SpinnerIcon,
   CheckIcon,
@@ -16,18 +16,19 @@ import {
   SelectValue,
 } from "../ui/select";
 import {
-  useLinearStatus,
   useConnectLinear,
   useDisconnectLinear,
   useLinearTeams,
   useSetLinearDefaultTeam,
+  useSyncExternalTasks,
 } from "../../hooks/use-external-task-queries";
+import { toast } from "../../lib/toast";
 import {
-  useSlackStatus,
   useConnectSlack,
   useDisconnectSlack,
 } from "../../hooks/use-slack-queries";
 import { useMyPermissions } from "../../hooks/use-org-settings";
+import { useIntegrationsStatus } from "../../hooks/use-integrations-status";
 import { SlackChannelPicker } from "../slack/slack-channel-picker";
 import { trackEvent } from "../../lib/analytics/tracker";
 import {
@@ -35,9 +36,6 @@ import {
   LINEAR_EVENTS,
   SLACK_EVENTS,
 } from "../../lib/analytics/events";
-import { toast } from "../../lib/toast";
-
-type ConnectionState = "loading" | "connected" | "disconnected" | "error";
 
 type IntegrationButtonProps = {
   isConnected: boolean;
@@ -146,38 +144,46 @@ function IntegrationButton({
 }
 
 export function IntegrationsSettings() {
-  // Google Calendar state
-  const [connectionState, setConnectionState] =
-    useState<ConnectionState>("loading");
-  const [connectedEmail, setConnectedEmail] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isDisconnecting, setIsDisconnecting] = useState(false);
+  const [shouldLoadLinearTeams, setShouldLoadLinearTeams] = useState(false);
+
+  const {
+    data: integrationsStatus,
+    isLoading: integrationsLoading,
+    refetch: refetchIntegrationsStatus,
+  } = useIntegrationsStatus();
+
+  const googleStatus = integrationsStatus?.google ?? { connected: false };
+  const linearStatus = integrationsStatus?.linear ?? {
+    connected: false,
+    teamId: null,
+    teamName: null,
+    lastSyncedAt: null,
+  };
+  const slackStatus = integrationsStatus?.slack ?? {
+    connected: false,
+    workspaceName: null,
+    workspaceId: null,
+    installedAt: null,
+  };
+  const linearConnected = linearStatus.connected;
 
   // Linear integration
-  const {
-    data: linearStatus,
-    isLoading: linearLoading,
-    refetch: refetchLinear,
-  } = useLinearStatus();
   const connectLinear = useConnectLinear();
   const disconnectLinear = useDisconnectLinear();
-  const linearConnected = linearStatus?.connected ?? false;
+  const syncTasks = useSyncExternalTasks();
   const [isConnectingLinear, setIsConnectingLinear] = useState(false);
   const {
     data: linearTeams,
     isLoading: teamsLoading,
     isError: teamsError,
     refetch: refetchTeams,
-  } = useLinearTeams(linearConnected);
+  } = useLinearTeams(linearConnected && shouldLoadLinearTeams);
   const setDefaultTeam = useSetLinearDefaultTeam();
 
   // Slack integration
-  const {
-    data: slackStatus,
-    isLoading: slackLoading,
-    refetch: refetchSlack,
-  } = useSlackStatus();
   const connectSlack = useConnectSlack();
   const disconnectSlack = useDisconnectSlack();
   const [isConnectingSlack, setIsConnectingSlack] = useState(false);
@@ -188,53 +194,39 @@ export function IntegrationsSettings() {
   const canConnectOrgIntegrations =
     permissions?.role === "admin" || permissions?.role === "owner";
 
-  const checkStatus = useCallback(async () => {
-    try {
-      const status = await window.collabute.googleCalendar.getStatus();
-      if (status.connected) {
-        setConnectionState("connected");
-        setConnectedEmail(status.email ?? null);
-      } else {
-        setConnectionState("disconnected");
-        setConnectedEmail(null);
-      }
-      setErrorMessage(null);
-    } catch (error) {
-      console.error("[Integrations] Error checking status:", error);
-      setConnectionState("error");
-      setErrorMessage("Failed to check connection status");
+  useEffect(() => {
+    if (linearConnected && !linearStatus.teamId) {
+      setShouldLoadLinearTeams(true);
     }
-  }, []);
+    if (!linearConnected) {
+      setShouldLoadLinearTeams(false);
+    }
+  }, [linearConnected, linearStatus.teamId]);
 
   useEffect(() => {
-    checkStatus();
-
     const unsubscribe = window.collabute.googleCalendar.onCallback((result) => {
-      if (result.success) {
-        setConnectionState("connected");
-        setConnectedEmail(result.email ?? null);
-        setErrorMessage(null);
-      } else {
+      if (!result.success) {
         setErrorMessage(result.error ?? "Connection failed");
       }
       setIsConnecting(false);
+      void refetchIntegrationsStatus();
     });
 
     return () => {
       unsubscribe();
     };
-  }, [checkStatus]);
+  }, [refetchIntegrationsStatus]);
 
   useEffect(() => {
     const handleFocus = () => {
       setTimeout(() => {
-        checkStatus();
+        void refetchIntegrationsStatus();
       }, 500);
     };
 
     window.addEventListener("focus", handleFocus);
     return () => window.removeEventListener("focus", handleFocus);
-  }, [checkStatus]);
+  }, [refetchIntegrationsStatus]);
 
   const handleConnect = async () => {
     setIsConnecting(true);
@@ -246,8 +238,6 @@ export function IntegrationsSettings() {
     try {
       const result = await window.collabute.googleCalendar.connect();
       if (result.success) {
-        setConnectionState("connected");
-        setConnectedEmail(result.email ?? null);
         trackEvent(INTEGRATION_EVENTS.CONNECTED_GOOGLE_CALENDAR, {
           email: result.email,
         });
@@ -270,6 +260,7 @@ export function IntegrationsSettings() {
       });
     } finally {
       setIsConnecting(false);
+      void refetchIntegrationsStatus();
     }
   };
 
@@ -280,8 +271,7 @@ export function IntegrationsSettings() {
     try {
       const result = await window.collabute.googleCalendar.disconnect();
       if (result.success) {
-        setConnectionState("disconnected");
-        setConnectedEmail(null);
+        void refetchIntegrationsStatus();
       } else {
         setErrorMessage("Failed to disconnect");
       }
@@ -293,7 +283,7 @@ export function IntegrationsSettings() {
     }
   };
 
-  if (connectionState === "loading") {
+  if (integrationsLoading) {
     return (
       <div className="flex flex-col gap-6">
         <div className="flex items-center gap-2 py-4 text-muted-foreground">
@@ -318,8 +308,10 @@ export function IntegrationsSettings() {
           disabled={isRefreshing}
           onClick={async () => {
             setIsRefreshing(true);
-            await checkStatus();
-            await Promise.all([refetchLinear(), refetchSlack()]);
+            await Promise.all([
+              refetchIntegrationsStatus(),
+              shouldLoadLinearTeams ? refetchTeams() : Promise.resolve(),
+            ]);
             setIsRefreshing(false);
           }}
           className="gap-1.5 text-muted-foreground"
@@ -370,15 +362,15 @@ export function IntegrationsSettings() {
                   Google
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  {connectionState === "connected"
-                    ? `Calendar & Gmail (${connectedEmail})`
+                  {googleStatus.connected
+                    ? `Calendar & Gmail (${googleStatus.email ?? "connected"})`
                     : "Calendar events and email context"}
                 </span>
               </div>
             </div>
 
             <IntegrationButton
-              isConnected={connectionState === "connected"}
+              isConnected={googleStatus.connected}
               isLoading={false}
               isActionPending={isConnecting || isDisconnecting}
               onConnect={handleConnect}
@@ -429,7 +421,7 @@ export function IntegrationsSettings() {
             ) : (
               <IntegrationButton
                 isConnected={linearConnected}
-                isLoading={linearLoading}
+                isLoading={false}
                 isActionPending={
                   isConnectingLinear || disconnectLinear.isPending
                 }
@@ -442,13 +434,22 @@ export function IntegrationsSettings() {
                   });
                   setIsConnectingLinear(true);
                   connectLinear.mutate(undefined, {
+                    onSuccess: () => {
+                      toast.success("Linear connected — syncing your tasks...");
+                      syncTasks.mutate();
+                      void refetchIntegrationsStatus();
+                    },
                     onError: (err) =>
                       toast.error(err instanceof Error ? err.message : "Failed to connect Linear"),
                   });
                   setTimeout(() => setIsConnectingLinear(false), 2500);
                 }}
                 onDisconnect={() => {
-                  disconnectLinear.mutate();
+                  disconnectLinear.mutate(undefined, {
+                    onSuccess: () => {
+                      void refetchIntegrationsStatus();
+                    },
+                  });
                 }}
                 connectDisabled={!canConnectOrgIntegrations}
                 connectDisabledReason="Ask your admin to connect"
@@ -463,7 +464,22 @@ export function IntegrationsSettings() {
               <label className="text-xs font-medium text-muted-foreground mb-2 block">
                 Default team
               </label>
-              {teamsLoading ? (
+              {!shouldLoadLinearTeams && linearStatus.teamId ? (
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="text-muted-foreground">
+                    Current: {linearStatus.teamName ?? "Selected team"}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    type="button"
+                    onClick={() => setShouldLoadLinearTeams(true)}
+                    className="h-6 px-2"
+                  >
+                    Change
+                  </Button>
+                </div>
+              ) : teamsLoading ? (
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <SpinnerIcon className="animate-spin" />
                   Loading teams...
@@ -483,13 +499,22 @@ export function IntegrationsSettings() {
               ) : linearTeams && linearTeams.length > 0 ? (
                 <Select
                   value={linearStatus?.teamId ?? undefined}
+                  onOpenChange={(open) => {
+                    if (open) {
+                      setShouldLoadLinearTeams(true);
+                    }
+                  }}
                   onValueChange={(teamId) => {
                     const team = linearTeams.find((t) => t.id === teamId);
                     trackEvent(LINEAR_EVENTS.TEAM_SELECTED, {
                       teamId,
                       teamName: team?.name,
                     });
-                    setDefaultTeam.mutate(teamId);
+                    setDefaultTeam.mutate(teamId, {
+                      onSuccess: () => {
+                        void refetchIntegrationsStatus();
+                      },
+                    });
                   }}
                   disabled={setDefaultTeam.isPending}
                 >
@@ -543,7 +568,7 @@ export function IntegrationsSettings() {
 
             <IntegrationButton
               isConnected={slackStatus?.connected ?? false}
-              isLoading={slackLoading}
+              isLoading={false}
               isActionPending={
                 isConnectingSlack || disconnectSlack.isPending
               }
@@ -556,6 +581,9 @@ export function IntegrationsSettings() {
                 });
                 setIsConnectingSlack(true);
                 connectSlack.mutate(undefined, {
+                  onSuccess: () => {
+                    void refetchIntegrationsStatus();
+                  },
                   onError: (err) =>
                     toast.error(err instanceof Error ? err.message : "Failed to connect Slack"),
                 });
@@ -563,7 +591,11 @@ export function IntegrationsSettings() {
               }}
               onDisconnect={() => {
                 trackEvent(SLACK_EVENTS.DISCONNECTED, {});
-                disconnectSlack.mutate();
+                disconnectSlack.mutate(undefined, {
+                  onSuccess: () => {
+                    void refetchIntegrationsStatus();
+                  },
+                });
               }}
               connectDisabled={!canConnectOrgIntegrations}
               connectDisabledReason="Ask your admin to connect"

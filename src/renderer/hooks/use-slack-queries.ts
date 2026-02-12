@@ -28,6 +28,8 @@ export function useSlackStatus() {
   return useQuery({
     queryKey: slackKeys.status(),
     queryFn: () => window.collabute.slack.getStatus(),
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
   });
 }
 

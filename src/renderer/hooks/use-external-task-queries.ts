@@ -15,6 +15,7 @@ export const externalTaskKeys = {
   detail: (id: string) => [...externalTaskKeys.all, "detail", id] as const,
   autoAssign: (taskId: string) =>
     [...externalTaskKeys.all, "auto-assign", taskId] as const,
+  syncStatus: () => [...externalTaskKeys.all, "sync-status"] as const,
 };
 
 export const linearKeys = {
@@ -25,13 +26,17 @@ export const linearKeys = {
 };
 
 /** Fetch external tasks with optional filters */
-export function useExternalTasks(options?: {
-  status?: string;
-  providerType?: TaskProviderType;
-}) {
+export function useExternalTasks(
+  options?: {
+    status?: string;
+    providerType?: TaskProviderType;
+  },
+  enabled = true
+) {
   return useQuery({
     queryKey: externalTaskKeys.list(options),
     queryFn: () => window.collabute.externalTasks.list(options),
+    enabled,
     retry: 2,
     staleTime: 30_000, // 30 seconds
   });
@@ -76,6 +81,8 @@ export function useLinearStatus() {
   return useQuery({
     queryKey: linearKeys.status(),
     queryFn: () => window.collabute.linear.getStatus(),
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
   });
 }
 
@@ -178,6 +185,37 @@ export function useAssignTask() {
       queryClient.invalidateQueries({
         queryKey: externalTaskKeys.detail(taskId),
       });
+    },
+  });
+}
+
+/** Poll sync status — refetches tasks when sync completes */
+export function useExternalTasksSyncStatus(enabled = true) {
+  const queryClient = useQueryClient();
+
+  return useQuery({
+    queryKey: externalTaskKeys.syncStatus(),
+    queryFn: () => window.collabute.externalTasks.getSyncStatus(),
+    enabled,
+    refetchInterval: (query) => {
+      // Poll every 5s while sync is in progress, otherwise every 30s
+      const inProgress = query.state.data?.inProgress;
+      return inProgress ? 5_000 : 30_000;
+    },
+    select: (data) => {
+      // When sync transitions from in-progress to done, refetch tasks
+      return data;
+    },
+    structuralSharing: (prev, next) => {
+      const wasInProgress = (prev as { inProgress: boolean } | undefined)?.inProgress;
+      const isNowDone = !(next as { inProgress: boolean }).inProgress;
+
+      if (wasInProgress && isNowDone) {
+        // Sync just completed — refetch task list
+        queryClient.invalidateQueries({ queryKey: externalTaskKeys.list() });
+      }
+
+      return next;
     },
   });
 }
