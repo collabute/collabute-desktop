@@ -19,8 +19,10 @@ import { BackButton } from "../ui/back-button";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { SETTINGS_EVENTS } from "../../lib/analytics/events";
 import { useMyPermissions, ORG_QUERY_KEYS } from "../../hooks/use-org-settings";
-import { linearKeys } from "../../hooks/use-external-task-queries";
-import { slackKeys } from "../../hooks/use-slack-queries";
+import {
+  fetchIntegrationsStatus,
+  integrationsStatusKeys,
+} from "../../hooks/use-integrations-status";
 
 type TabId = "profile" | "integrations" | "team" | "organization" | "about";
 
@@ -39,16 +41,9 @@ export function SettingsView({ user, onBack, initialTab = "profile" }: SettingsV
   // Prefetch integration statuses on mount so clicking "Integrations" tab is instant
   useEffect(() => {
     queryClient.prefetchQuery({
-      queryKey: linearKeys.status(),
-      queryFn: () => window.collabute.linear.getStatus(),
-    });
-    queryClient.prefetchQuery({
-      queryKey: linearKeys.teams(),
-      queryFn: () => window.collabute.linear.getTeams(),
-    });
-    queryClient.prefetchQuery({
-      queryKey: slackKeys.status(),
-      queryFn: () => window.collabute.slack.getStatus(),
+      queryKey: integrationsStatusKeys.snapshot(),
+      queryFn: fetchIntegrationsStatus,
+      staleTime: 60 * 1000,
     });
   }, [queryClient]);
 

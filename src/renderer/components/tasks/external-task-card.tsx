@@ -148,12 +148,12 @@ export function ExternalTaskCard({ task, onClick }: ExternalTaskCardProps) {
               </p>
             )}
 
-            <div className="flex items-center gap-3 mt-2 text-[11px] text-muted-foreground">
+            <div className="flex items-center gap-3 mt-3 text-[11px] text-muted-foreground">
               {/* Assignee display */}
               {hasAssignee && displayAssigneeName && (
                 <span className="flex items-center gap-1.5">
                   {displayAssigneeAvatar ? (
-                    <Avatar size="sm">
+                    <Avatar size="xs">
                       <AvatarImage src={displayAssigneeAvatar} />
                       <AvatarFallback>{getInitials(displayAssigneeName)}</AvatarFallback>
                     </Avatar>

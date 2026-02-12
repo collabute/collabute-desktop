@@ -1000,7 +1000,12 @@ export function App() {
                   <Suspense
                     fallback={<LoadingFallback message="Loading tasks..." />}
                   >
-                    <TasksView />
+                    <TasksView
+                      onSettingsClick={(tab) => {
+                        if (tab) setSettingsTab(tab);
+                        setActiveView("settings");
+                      }}
+                    />
                   </Suspense>
                 )}
                 {/* TODO: Re-enable after fixing backend issues

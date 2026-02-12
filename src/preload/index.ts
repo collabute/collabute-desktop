@@ -45,6 +45,7 @@ import type {
   ExternalTask,
   TaskProviderType,
   AssigneeSuggestion,
+  IntegrationsStatusSnapshot,
   LinearIntegrationStatus,
   LinearTeam,
   LinearTeamMember,
@@ -410,6 +411,9 @@ const collabuteAPI = {
     getStatus: (provider: IntegrationProvider): Promise<IntegrationStatus> =>
       ipcRenderer.invoke(IPC_CHANNELS.INTEGRATION_STATUS, provider),
 
+    getAllStatuses: (): Promise<IntegrationsStatusSnapshot> =>
+      ipcRenderer.invoke(IPC_CHANNELS.INTEGRATIONS_ALL_STATUS),
+
     onCallback: (
       callback: (data: {
         provider: string;
@@ -667,6 +671,9 @@ const collabuteAPI = {
       updates: Record<string, unknown>,
     ): Promise<ExternalTask | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_UPDATE, taskId, updates),
+
+    getSyncStatus: (): Promise<{ inProgress: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_SYNC_STATUS),
   },
 
   linear: {

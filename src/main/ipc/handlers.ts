@@ -1938,7 +1938,7 @@ export function registerIpcHandlers(
           "Content-Type": "application/json",
           Authorization: `Bearer ${tokens.accessToken}`,
         },
-        body: JSON.stringify({ providerType: "LINEAR" }),
+        body: JSON.stringify({ providerType: "LINEAR", fullSync: true }),
       });
 
       if (!response.ok) {
@@ -2040,9 +2040,130 @@ export function registerIpcHandlers(
     },
   );
 
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.EXTERNAL_TASKS_SYNC_STATUS,
+    async (): Promise<{ inProgress: boolean }> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { inProgress: false };
+      }
+
+      if (isOffline()) {
+        return { inProgress: false };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/external-tasks/sync-status`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          return { inProgress: false };
+        }
+
+        return (await response.json()) as { inProgress: boolean };
+      } catch {
+        return { inProgress: false };
+      }
+    },
+  );
+
   // ============================================
   // Linear Integration handlers
   // ============================================
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.INTEGRATIONS_ALL_STATUS,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      const disconnectedStatus = {
+        google: { connected: false } as GoogleCalendarStatus,
+        linear: {
+          connected: false,
+          teamId: null as string | null,
+          teamName: null as string | null,
+          lastSyncedAt: null as string | null,
+        },
+        slack: {
+          connected: false,
+          workspaceName: null as string | null,
+          workspaceId: null as string | null,
+          installedAt: null as string | null,
+        },
+      };
+
+      if (!tokens?.accessToken) {
+        return disconnectedStatus;
+      }
+
+      if (isOffline()) {
+        warnOffline("INTEGRATIONS_ALL_STATUS");
+        return disconnectedStatus;
+      }
+
+      const headers = {
+        Authorization: `Bearer ${tokens.accessToken}`,
+      };
+
+      try {
+        const [googleResult, linearResult, slackResult] = await Promise.allSettled([
+          fetch(`${serverUrl}/api/google-oauth/status`, { headers }),
+          fetch(`${serverUrl}/api/linear/status`, { headers }),
+          fetch(`${serverUrl}/api/slack/status`, { headers }),
+        ]);
+
+        const google = { ...disconnectedStatus.google };
+        const linear = { ...disconnectedStatus.linear };
+        const slack = { ...disconnectedStatus.slack };
+
+        if (googleResult.status === "fulfilled" && googleResult.value.ok) {
+          const googleData = await googleResult.value.json() as GoogleCalendarStatus;
+          google.connected = googleData.connected;
+          google.email = googleData.email;
+        }
+
+        if (linearResult.status === "fulfilled" && linearResult.value.ok) {
+          const linearData = await linearResult.value.json() as {
+            isConnected: boolean;
+            defaultTeamId?: string;
+            defaultTeamName?: string;
+            installedAt?: string;
+          };
+          linear.connected = linearData.isConnected;
+          linear.teamId = linearData.defaultTeamId ?? null;
+          linear.teamName = linearData.defaultTeamName ?? null;
+          linear.lastSyncedAt = linearData.installedAt ?? null;
+        }
+
+        if (slackResult.status === "fulfilled" && slackResult.value.ok) {
+          const slackData = await slackResult.value.json() as {
+            connected: boolean;
+            workspaceName?: string;
+            workspaceId?: string;
+            installedAt?: string;
+          };
+          slack.connected = slackData.connected ?? false;
+          slack.workspaceName = slackData.workspaceName ?? null;
+          slack.workspaceId = slackData.workspaceId ?? null;
+          slack.installedAt = slackData.installedAt ?? null;
+        }
+
+        return { google, linear, slack };
+      } catch (error) {
+        console.error("[Integrations] Error fetching all statuses:", error);
+        return disconnectedStatus;
+      }
+    },
+  );
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LINEAR_STATUS, async () => {
     const serverUrl = storageService.getResolvedApiUrl();

@@ -7,6 +7,7 @@ import {
   useConnectLinear,
   useLinearTeams,
   useSetLinearDefaultTeam,
+  useSyncExternalTasks,
 } from "../../hooks/use-external-task-queries";
 import { useSlackStatus, useConnectSlack } from "../../hooks/use-slack-queries";
 import { SlackChannelPicker } from "../slack/slack-channel-picker";
@@ -32,6 +33,7 @@ export function IntegrationsSetupStep({
   // Linear integration
   const { data: linearStatus, isLoading: linearLoading } = useLinearStatus();
   const connectLinear = useConnectLinear();
+  const syncTasks = useSyncExternalTasks();
   const { data: linearTeams, isLoading: teamsLoading } = useLinearTeams(
     linearStatus?.connected ?? false
   );
@@ -236,6 +238,10 @@ export function IntegrationsSetupStep({
               onClick={() => {
                 setIsConnectingLinear(true);
                 connectLinear.mutate(undefined, {
+                  onSuccess: () => {
+                    toast.success("Linear connected — syncing your tasks...");
+                    syncTasks.mutate();
+                  },
                   onError: (err) =>
                     toast.error(err instanceof Error ? err.message : "Failed to connect Linear"),
                 });
