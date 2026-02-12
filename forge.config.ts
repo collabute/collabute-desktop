@@ -44,6 +44,7 @@ const config: ForgeConfig = {
     extraResource: [
       "./assets",
       "./native/CollabuteAudio/.build/release/collabute-audio",
+      "./app-update.yml",
     ],
     protocols: [
       {

@@ -14,6 +14,8 @@ import {
 } from "../../hooks/use-slack-queries";
 import { useQueryClient } from "@tanstack/react-query";
 import { SlackChannelPicker } from "../slack/slack-channel-picker";
+import { toast } from "../../lib/toast";
+import { useMyPermissions } from "../../hooks/use-org-settings";
 
 interface SlackSetupStepProps {
   onComplete: () => void;
@@ -25,9 +27,11 @@ export function SlackSetupStep({ onComplete, onSkip }: SlackSetupStepProps) {
   const queryClient = useQueryClient();
   const connectSlack = useConnectSlack();
   const [showChannels, setShowChannels] = useState(false);
-  const [connectionState, setConnectionState] = useState<
-    "idle" | "opening" | "waiting"
-  >("idle");
+  const [isConnecting, setIsConnecting] = useState(false);
+
+  const { data: permissions } = useMyPermissions();
+  const canConnectOrgIntegrations =
+    permissions?.role === "admin" || permissions?.role === "owner";
 
   const isConnected = slackStatus?.connected ?? false;
 
@@ -35,19 +39,18 @@ export function SlackSetupStep({ onComplete, onSkip }: SlackSetupStepProps) {
   useEffect(() => {
     if (isConnected && !showChannels) {
       setShowChannels(true);
-      setConnectionState("idle");
       // Refetch to ensure we have latest data
       queryClient.refetchQueries({ queryKey: slackKeys.status() });
     }
   }, [isConnected, showChannels, queryClient]);
 
   const handleConnect = () => {
-    setConnectionState("opening");
-    connectSlack.mutate();
-    // After a short delay, assume browser opened
-    setTimeout(() => {
-      setConnectionState((prev) => (prev === "opening" ? "waiting" : prev));
-    }, 1000);
+    setIsConnecting(true);
+    connectSlack.mutate(undefined, {
+      onError: (err) =>
+        toast.error(err instanceof Error ? err.message : "Failed to connect Slack"),
+    });
+    setTimeout(() => setIsConnecting(false), 2500);
   };
 
   return (
@@ -85,31 +88,30 @@ export function SlackSetupStep({ onComplete, onSkip }: SlackSetupStepProps) {
             )}
           </div>
 
-          {!isConnected && (
-            <Button
-              onClick={handleConnect}
-              disabled={connectSlack.isPending || isLoading}
-              className="w-full"
-            >
-              {connectSlack.isPending || connectionState !== "idle" ? (
-                <>
-                  <SpinnerIcon
-                    className="h-4 w-4 animate-spin mr-2"
-                  />
-                  {connectionState === "opening"
-                    ? "Opening browser..."
-                    : connectionState === "waiting"
-                      ? "Waiting for connection..."
-                      : "Connecting..."}
-                </>
-              ) : (
-                <>
-                  <ChatIcon  className="h-4 w-4 mr-2" />
-                  Connect Slack
-                </>
-              )}
-            </Button>
-          )}
+          {!isConnected &&
+            (canConnectOrgIntegrations ? (
+              <Button
+                onClick={handleConnect}
+                disabled={isConnecting || isLoading}
+                className="w-full"
+              >
+                {isConnecting || isLoading ? (
+                  <>
+                    <SpinnerIcon className="animate-spin mr-2" />
+                    Connecting...
+                  </>
+                ) : (
+                  <>
+                    <ChatIcon className="h-4 w-4 mr-2" />
+                    Connect Slack
+                  </>
+                )}
+              </Button>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Ask your admin to connect Slack for your organization.
+              </p>
+            ))}
 
           {showChannels && (
             <div className="mt-4 pt-4 border-t border-border">

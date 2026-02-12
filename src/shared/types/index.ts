@@ -1116,6 +1116,7 @@ export interface ExternalTask {
   status: NormalizedTaskStatus;
   priority: NormalizedTaskPriority;
   assigneeUserId: string | null;
+  assigneeExternalId: string | null;
   assigneeName: string | null;
   assigneeAvatarUrl: string | null;
   dueDate: string | null;
