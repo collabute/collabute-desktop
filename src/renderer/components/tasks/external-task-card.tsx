@@ -77,12 +77,12 @@ export function ExternalTaskCard({ task, onClick }: ExternalTaskCardProps) {
   const assignMutation = useAssignTask();
 
   // Show auto-assign button only when task is unassigned and not yet assigned via this UI
-  const showAutoAssignButton = !task.assigneeUserId && !assignedId;
+  const showAutoAssignButton = !task.assigneeExternalId && !assignedId;
 
   // Resolve display assignee: local AI-assigned state takes priority over backend data
   const displayAssigneeName = assignedName ?? task.assigneeName;
   const displayAssigneeAvatar = task.assigneeAvatarUrl;
-  const hasAssignee = Boolean(assignedId || task.assigneeUserId);
+  const hasAssignee = Boolean(assignedId || task.assigneeExternalId);
 
   const handleAutoAssign = (e: React.MouseEvent) => {
     e.stopPropagation();

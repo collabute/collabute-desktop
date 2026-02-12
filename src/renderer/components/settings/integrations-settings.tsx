@@ -27,6 +27,7 @@ import {
   useConnectSlack,
   useDisconnectSlack,
 } from "../../hooks/use-slack-queries";
+import { useMyPermissions } from "../../hooks/use-org-settings";
 import { SlackChannelPicker } from "../slack/slack-channel-picker";
 import { trackEvent } from "../../lib/analytics/tracker";
 import {
@@ -34,6 +35,7 @@ import {
   LINEAR_EVENTS,
   SLACK_EVENTS,
 } from "../../lib/analytics/events";
+import { toast } from "../../lib/toast";
 
 type ConnectionState = "loading" | "connected" | "disconnected" | "error";
 
@@ -43,6 +45,11 @@ type IntegrationButtonProps = {
   isActionPending: boolean;
   onConnect: () => void;
   onDisconnect: () => void;
+  /** When true, Connect is disabled and reason is shown (e.g. members for org integrations) */
+  connectDisabled?: boolean;
+  connectDisabledReason?: string;
+  /** When true, Disconnect is hidden (e.g. members cannot disconnect org integrations) */
+  disconnectDisabled?: boolean;
 };
 
 /** Single button that shows Connect / Connected (green) / Disconnect? (red on hover) */
@@ -52,19 +59,26 @@ function IntegrationButton({
   isActionPending,
   onConnect,
   onDisconnect,
+  connectDisabled,
+  connectDisabledReason,
+  disconnectDisabled,
 }: IntegrationButtonProps) {
   const [isHovered, setIsHovered] = useState(false);
 
   if (isLoading) {
     return (
-      <SpinnerIcon
-        weight="fill"
-        className="h-4 w-4 animate-spin text-muted-foreground"
-      />
+      <SpinnerIcon className="animate-spin text-muted-foreground" />
     );
   }
 
   if (!isConnected) {
+    if (connectDisabled && connectDisabledReason) {
+      return (
+        <span className="text-xs text-muted-foreground">
+          {connectDisabledReason}
+        </span>
+      );
+    }
     return (
       <Button
         variant="default"
@@ -74,16 +88,22 @@ function IntegrationButton({
       >
         {isActionPending ? (
           <>
-            <SpinnerIcon
-              weight="fill"
-              className="h-3.5 w-3.5 animate-spin mr-1.5"
-            />
+            <SpinnerIcon className="animate-spin mr-1.5" />
             Connecting
           </>
         ) : (
           "Connect"
         )}
       </Button>
+    );
+  }
+
+  if (disconnectDisabled) {
+    return (
+      <span className="flex items-center gap-1.5 text-xs text-success">
+        <CheckIcon className="h-3.5 w-3.5" />
+        Connected
+      </span>
     );
   }
 
@@ -107,10 +127,7 @@ function IntegrationButton({
     >
       {isActionPending ? (
         <>
-          <SpinnerIcon
-            weight="fill"
-            className="h-3.5 w-3.5 animate-spin mr-1.5"
-          />
+          <SpinnerIcon className="animate-spin mr-1.5" />
           Disconnecting
         </>
       ) : isHovered ? (
@@ -146,6 +163,7 @@ export function IntegrationsSettings() {
   const connectLinear = useConnectLinear();
   const disconnectLinear = useDisconnectLinear();
   const linearConnected = linearStatus?.connected ?? false;
+  const [isConnectingLinear, setIsConnectingLinear] = useState(false);
   const {
     data: linearTeams,
     isLoading: teamsLoading,
@@ -162,6 +180,13 @@ export function IntegrationsSettings() {
   } = useSlackStatus();
   const connectSlack = useConnectSlack();
   const disconnectSlack = useDisconnectSlack();
+  const [isConnectingSlack, setIsConnectingSlack] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  // Org integrations (Slack, Linear) — only admins/owners can connect
+  const { data: permissions } = useMyPermissions();
+  const canConnectOrgIntegrations =
+    permissions?.role === "admin" || permissions?.role === "owner";
 
   const checkStatus = useCallback(async () => {
     try {
@@ -272,7 +297,7 @@ export function IntegrationsSettings() {
     return (
       <div className="flex flex-col gap-6">
         <div className="flex items-center gap-2 py-4 text-muted-foreground">
-          <SpinnerIcon className="h-4 w-4 animate-spin shrink-0" />
+          <SpinnerIcon className="animate-spin shrink-0" />
           <span className="text-sm">Loading integration status...</span>
         </div>
       </div>
@@ -290,15 +315,20 @@ export function IntegrationsSettings() {
           variant="ghost"
           size="xs"
           type="button"
-          onClick={() => {
-            checkStatus();
-            refetchLinear();
-            refetchSlack();
+          disabled={isRefreshing}
+          onClick={async () => {
+            setIsRefreshing(true);
+            await checkStatus();
+            await Promise.all([refetchLinear(), refetchSlack()]);
+            setIsRefreshing(false);
           }}
           className="gap-1.5 text-muted-foreground"
           aria-label="Refresh integration status"
         >
-          <ArrowsCounterClockwiseIcon weight="fill" className="h-3 w-3" />
+          <ArrowsCounterClockwiseIcon
+            weight="fill"
+            className={cn("h-3 w-3", isRefreshing && "animate-spin")}
+          />
           Refresh
         </Button>
       </div>
@@ -366,9 +396,14 @@ export function IntegrationsSettings() {
               {/* Linear Logo */}
               <div className="h-10 w-10 rounded-full bg-neutral-800 dark:bg-white flex items-center justify-center shadow-sm border border-border">
                 <img
+                  src="/linear-dark.webp"
+                  alt="Linear"
+                  className="h-6 w-6 object-contain block dark:hidden"
+                />
+                <img
                   src="/linear-icon.png"
                   alt="Linear"
-                  className="h-6 w-6 object-contain"
+                  className="h-6 w-6 object-contain hidden dark:block"
                 />
               </div>
 
@@ -396,7 +431,7 @@ export function IntegrationsSettings() {
                 isConnected={linearConnected}
                 isLoading={linearLoading}
                 isActionPending={
-                  connectLinear.isPending || disconnectLinear.isPending
+                  isConnectingLinear || disconnectLinear.isPending
                 }
                 onConnect={() => {
                   trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
@@ -405,11 +440,19 @@ export function IntegrationsSettings() {
                   trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
                     integrationType: "linear",
                   });
-                  connectLinear.mutate();
+                  setIsConnectingLinear(true);
+                  connectLinear.mutate(undefined, {
+                    onError: (err) =>
+                      toast.error(err instanceof Error ? err.message : "Failed to connect Linear"),
+                  });
+                  setTimeout(() => setIsConnectingLinear(false), 2500);
                 }}
                 onDisconnect={() => {
                   disconnectLinear.mutate();
                 }}
+                connectDisabled={!canConnectOrgIntegrations}
+                connectDisabledReason="Ask your admin to connect"
+                disconnectDisabled={!canConnectOrgIntegrations}
               />
             )}
           </div>
@@ -422,7 +465,7 @@ export function IntegrationsSettings() {
               </label>
               {teamsLoading ? (
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <SpinnerIcon className="h-3.5 w-3.5 animate-spin" />
+                  <SpinnerIcon className="animate-spin" />
                   Loading teams...
                 </div>
               ) : teamsError ? (
@@ -502,7 +545,7 @@ export function IntegrationsSettings() {
               isConnected={slackStatus?.connected ?? false}
               isLoading={slackLoading}
               isActionPending={
-                connectSlack.isPending || disconnectSlack.isPending
+                isConnectingSlack || disconnectSlack.isPending
               }
               onConnect={() => {
                 trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
@@ -511,12 +554,20 @@ export function IntegrationsSettings() {
                 trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
                   integrationType: "slack",
                 });
-                connectSlack.mutate();
+                setIsConnectingSlack(true);
+                connectSlack.mutate(undefined, {
+                  onError: (err) =>
+                    toast.error(err instanceof Error ? err.message : "Failed to connect Slack"),
+                });
+                setTimeout(() => setIsConnectingSlack(false), 2500);
               }}
               onDisconnect={() => {
                 trackEvent(SLACK_EVENTS.DISCONNECTED, {});
                 disconnectSlack.mutate();
               }}
+              connectDisabled={!canConnectOrgIntegrations}
+              connectDisabledReason="Ask your admin to connect"
+              disconnectDisabled={!canConnectOrgIntegrations}
             />
           </div>
 

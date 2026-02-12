@@ -2067,32 +2067,36 @@ export function registerIpcHandlers(
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
-      return { success: false, error: "Not authenticated" };
+      throw new Error("Not authenticated");
     }
 
     if (isOffline()) {
       warnOffline("LINEAR_CONNECT");
-      return { success: false, error: "Offline" };
+      throw new Error("Offline");
     }
 
     try {
       // Get OAuth URL from the API (returns JSON with url)
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30_000);
       const response = await fetch(`${serverUrl}/api/linear/oauth/url`, {
         headers: {
           Authorization: `Bearer ${tokens.accessToken}`,
         },
+        signal: controller.signal,
       });
+      clearTimeout(timeoutId);
 
       if (!response.ok) {
         const text = await response.text();
         console.error("[Linear] OAuth error:", text);
-        return { success: false, error: `Error: ${response.status}` };
+        throw new Error(`Error: ${response.status}`);
       }
 
       const data = (await response.json()) as { url: string };
 
       if (!data.url) {
-        return { success: false, error: "No OAuth URL received" };
+        throw new Error("No OAuth URL received");
       }
 
       // Open browser for OAuth
@@ -2106,16 +2110,22 @@ export function registerIpcHandlers(
         await new Promise((resolve) => setTimeout(resolve, pollInterval));
 
         try {
+          const pollController = new AbortController();
+          const pollTimeoutId = setTimeout(() => pollController.abort(), 5_000);
           const statusResponse = await fetch(`${serverUrl}/api/linear/status`, {
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
+            signal: pollController.signal,
           });
+          clearTimeout(pollTimeoutId);
 
           if (statusResponse.ok) {
             const status = await statusResponse.json() as { isConnected?: boolean };
             if (status.isConnected) {
               console.log("[Linear] OAuth completed successfully");
+              // Refresh session so org context is available for subsequent requests
+              await authService.refreshSession();
               return { success: true };
             }
           }
@@ -2125,13 +2135,13 @@ export function registerIpcHandlers(
       }
 
       // Timeout - user didn't complete OAuth in time
-      return { success: false, error: "OAuth timeout - please try again" };
+      throw new Error("OAuth timeout - please try again");
     } catch (error) {
       console.error("[Linear] Error connecting:", error);
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : "Unknown error",
-      };
+      if (error instanceof Error && error.name === "AbortError") {
+        throw new Error("Request timed out");
+      }
+      throw error instanceof Error ? error : new Error("Unknown error");
     }
   });
 
@@ -2176,34 +2186,52 @@ export function registerIpcHandlers(
       return [];
     }
 
-    try {
-      // First sync teams from Linear
-      await fetch(`${serverUrl}/api/linear/teams/sync`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
+    const maxRetries = 3;
 
-      // Then fetch the teams list
-      const response = await fetch(`${serverUrl}/api/linear/teams`, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
+    for (let attempt = 0; attempt < maxRetries; attempt++) {
+      try {
+        // First sync teams from Linear
+        await fetch(`${serverUrl}/api/linear/teams/sync`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
 
-      if (!response.ok) {
+        // Then fetch the teams list
+        const response = await fetch(`${serverUrl}/api/linear/teams`, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (response.ok) {
+          const teams = await response.json();
+          console.log("[Linear] Fetched teams:", teams);
+          return teams;
+        }
+
+        // Retry on 400 (org context may not be ready yet)
+        if (response.status === 400 && attempt < maxRetries - 1) {
+          console.warn(`[Linear] Teams returned 400, retrying (${attempt + 1}/${maxRetries})...`);
+          await new Promise((r) => setTimeout(r, 2_000 + attempt * 1_000));
+          continue;
+        }
+
         console.error("[Linear] Error fetching teams:", response.status);
         return [];
+      } catch (error) {
+        if (attempt < maxRetries - 1) {
+          console.warn(`[Linear] Teams fetch error, retrying (${attempt + 1}/${maxRetries})...`);
+          await new Promise((r) => setTimeout(r, 2_000 + attempt * 1_000));
+          continue;
+        }
+        console.error("[Linear] Error fetching teams:", error);
+        return [];
       }
-
-      const teams = await response.json();
-      console.log("[Linear] Fetched teams:", teams);
-      return teams;
-    } catch (error) {
-      console.error("[Linear] Error fetching teams:", error);
-      return [];
     }
+
+    return [];
   });
 
   ipcHandlerRegistry.registerHandler(
@@ -2336,32 +2364,36 @@ export function registerIpcHandlers(
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
-      return { success: false, error: "Not authenticated" };
+      throw new Error("Not authenticated");
     }
 
     if (isOffline()) {
       warnOffline("SLACK_CONNECT");
-      return { success: false, error: "Offline" };
+      throw new Error("Offline");
     }
 
     try {
       // Get OAuth install URL from gateway (which routes to communication-service)
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30_000);
       const response = await fetch(`${serverUrl}/api/slack/oauth/install-url`, {
         headers: {
           Authorization: `Bearer ${tokens.accessToken}`,
         },
+        signal: controller.signal,
       });
+      clearTimeout(timeoutId);
 
       if (!response.ok) {
         const text = await response.text();
         console.error("[Slack] OAuth error:", text);
-        return { success: false, error: `Error: ${response.status}` };
+        throw new Error(`Error: ${response.status}`);
       }
 
       const data = (await response.json()) as { url: string };
 
       if (!data.url) {
-        return { success: false, error: "No OAuth URL received" };
+        throw new Error("No OAuth URL received");
       }
 
       // Open browser for OAuth
@@ -2375,11 +2407,15 @@ export function registerIpcHandlers(
         await new Promise((resolve) => setTimeout(resolve, pollInterval));
 
         try {
+          const pollController = new AbortController();
+          const pollTimeoutId = setTimeout(() => pollController.abort(), 5_000);
           const statusResponse = await fetch(`${serverUrl}/api/slack/status`, {
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
+            signal: pollController.signal,
           });
+          clearTimeout(pollTimeoutId);
 
           if (statusResponse.ok) {
             const status = await statusResponse.json() as { connected?: boolean; workspaceName?: string };
@@ -2403,13 +2439,13 @@ export function registerIpcHandlers(
         }
       }
 
-      return { success: false, error: "Connection timed out" };
+      throw new Error("Connection timed out");
     } catch (error) {
       console.error("[Slack] Error during OAuth:", error);
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : "Unknown error",
-      };
+      if (error instanceof Error && error.name === "AbortError") {
+        throw new Error("Request timed out");
+      }
+      throw error instanceof Error ? error : new Error("Unknown error");
     }
   });
 

@@ -10,6 +10,8 @@ import {
 } from "../../hooks/use-external-task-queries";
 import { useSlackStatus, useConnectSlack } from "../../hooks/use-slack-queries";
 import { SlackChannelPicker } from "../slack/slack-channel-picker";
+import { toast } from "../../lib/toast";
+import { useMyPermissions } from "../../hooks/use-org-settings";
 
 type ConnectionState = "loading" | "connected" | "disconnected" | "error";
 
@@ -39,9 +41,13 @@ export function IntegrationsSetupStep({
   const { data: slackStatus, isLoading: slackLoading } = useSlackStatus();
   const connectSlack = useConnectSlack();
   const [showSlackChannels, setShowSlackChannels] = useState(false);
-  const [slackConnectionState, setSlackConnectionState] = useState<
-    "idle" | "opening" | "waiting"
-  >("idle");
+  const [isConnectingLinear, setIsConnectingLinear] = useState(false);
+  const [isConnectingSlack, setIsConnectingSlack] = useState(false);
+
+  // Org integrations — only admins/owners can connect
+  const { data: permissions } = useMyPermissions();
+  const canConnectOrgIntegrations =
+    permissions?.role === "admin" || permissions?.role === "owner";
 
   // Show team selector when connected but no team selected
   const showTeamSelector = linearStatus?.connected && !linearStatus?.teamId;
@@ -93,7 +99,6 @@ export function IntegrationsSetupStep({
   useEffect(() => {
     if (slackStatus?.connected && !showSlackChannels) {
       setShowSlackChannels(true);
-      setSlackConnectionState("idle");
     }
   }, [slackStatus?.connected, showSlackChannels]);
 
@@ -113,13 +118,12 @@ export function IntegrationsSetupStep({
   };
 
   const handleConnectSlack = () => {
-    setSlackConnectionState("opening");
-    connectSlack.mutate();
-    setTimeout(() => {
-      setSlackConnectionState((prev) =>
-        prev === "opening" ? "waiting" : prev
-      );
-    }, 1000);
+    setIsConnectingSlack(true);
+    connectSlack.mutate(undefined, {
+      onError: (err) =>
+        toast.error(err instanceof Error ? err.message : "Failed to connect Slack"),
+    });
+    setTimeout(() => setIsConnectingSlack(false), 2500);
   };
 
   return (
@@ -181,7 +185,7 @@ export function IntegrationsSetupStep({
           >
             {isConnectingGoogle || googleState === "loading" ? (
               <>
-                <SpinnerIcon className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                <SpinnerIcon className="animate-spin mr-1.5" />
                 Connecting...
               </>
             ) : (
@@ -195,9 +199,14 @@ export function IntegrationsSetupStep({
       <div className="flex items-center gap-3 py-2">
         <div className="h-8 w-8 rounded-full bg-white flex items-center justify-center shadow-sm shrink-0">
           <img
+            src="/linear-dark.webp"
+            alt="Linear"
+            className="h-5 w-5 object-contain block dark:hidden"
+          />
+          <img
             src="/linear-icon.png"
             alt="Linear"
-            className="h-5 w-5 object-contain"
+            className="h-5 w-5 object-contain hidden dark:block"
           />
         </div>
         <div className="flex flex-col gap-0.5 flex-1 min-w-0">
@@ -221,23 +230,35 @@ export function IntegrationsSetupStep({
                 : "Sync tasks and create issues from meetings"}
           </span>
         </div>
-        {!linearStatus?.connected && (
-          <Button
-            onClick={() => connectLinear.mutate()}
-            disabled={connectLinear.isPending || linearLoading}
-            size="sm"
-            className="shrink-0"
-          >
-            {connectLinear.isPending || linearLoading ? (
-              <>
-                <SpinnerIcon className="h-3.5 w-3.5 animate-spin mr-1.5" />
-                Connecting...
-              </>
-            ) : (
-              "Connect"
-            )}
-          </Button>
-        )}
+        {!linearStatus?.connected &&
+          (canConnectOrgIntegrations ? (
+            <Button
+              onClick={() => {
+                setIsConnectingLinear(true);
+                connectLinear.mutate(undefined, {
+                  onError: (err) =>
+                    toast.error(err instanceof Error ? err.message : "Failed to connect Linear"),
+                });
+                setTimeout(() => setIsConnectingLinear(false), 2500);
+              }}
+              disabled={isConnectingLinear || linearLoading}
+              size="sm"
+              className="shrink-0"
+            >
+              {isConnectingLinear || linearLoading ? (
+                <>
+                  <SpinnerIcon className="animate-spin mr-1.5" />
+                  Connecting...
+                </>
+              ) : (
+                "Connect"
+              )}
+            </Button>
+          ) : (
+            <span className="text-xs text-muted-foreground">
+              Ask your admin to connect
+            </span>
+          ))}
       </div>
 
       {/* Team selector - shown when connected but no team selected */}
@@ -249,7 +270,7 @@ export function IntegrationsSetupStep({
           </label>
           {teamsLoading ? (
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <SpinnerIcon className="h-3.5 w-3.5 animate-spin" />
+              <SpinnerIcon className="animate-spin" />
               Loading teams...
             </div>
           ) : linearTeams && linearTeams.length > 0 ? (
@@ -263,7 +284,7 @@ export function IntegrationsSetupStep({
                   disabled={setDefaultTeam.isPending}
                 >
                   {setDefaultTeam.isPending ? (
-                    <SpinnerIcon className="h-3 w-3 animate-spin mr-1" />
+                    <SpinnerIcon className="animate-spin mr-1" />
                   ) : null}
                   {team.name} ({team.key})
                 </Button>
@@ -305,33 +326,28 @@ export function IntegrationsSetupStep({
               : "Share meeting insights and get AI-powered suggestions"}
           </span>
         </div>
-        {!slackStatus?.connected && (
-          <Button
-            onClick={handleConnectSlack}
-            disabled={
-              connectSlack.isPending ||
-              slackLoading ||
-              slackConnectionState !== "idle"
-            }
-            size="sm"
-            className="shrink-0"
-          >
-            {connectSlack.isPending ||
-            slackLoading ||
-            slackConnectionState !== "idle" ? (
-              <>
-                <SpinnerIcon className="h-3.5 w-3.5 animate-spin mr-1.5" />
-                {slackConnectionState === "opening"
-                  ? "Opening..."
-                  : slackConnectionState === "waiting"
-                    ? "Waiting..."
-                    : "Connecting..."}
-              </>
-            ) : (
-              "Connect"
-            )}
-          </Button>
-        )}
+        {!slackStatus?.connected &&
+          (canConnectOrgIntegrations ? (
+            <Button
+              onClick={handleConnectSlack}
+              disabled={isConnectingSlack || slackLoading}
+              size="sm"
+              className="shrink-0"
+            >
+              {isConnectingSlack || slackLoading ? (
+                <>
+                  <SpinnerIcon className="animate-spin mr-1.5" />
+                  Connecting...
+                </>
+              ) : (
+                "Connect"
+              )}
+            </Button>
+          ) : (
+            <span className="text-xs text-muted-foreground">
+              Ask your admin to connect
+            </span>
+          ))}
       </div>
 
       {showSlackChannels && slackStatus?.connected && (
