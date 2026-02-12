@@ -68,6 +68,33 @@ export function registerIpcHandlers(
       throw new Error("Offline");
     }
   };
+
+  /** Parse API error response; gateway returns { error: { message } } or { message }. Never expose raw "Error: 500". */
+  const parseApiError = async (
+    response: Response,
+  ): Promise<string> => {
+    const fallback =
+      response.status >= 500
+        ? "Something went wrong. Please try again in a moment."
+        : "Something went wrong. Please try again.";
+    try {
+      const data = (await response.json().catch(() => ({}))) as {
+        error?: { message?: string };
+        message?: string;
+      };
+      const msg = data.error?.message ?? data.message;
+      if (typeof msg === "string" && msg.trim().length > 0) {
+        const technical =
+          /^(Error:\s*\d{3}|Failed query|duplicate key|constraint|ECONNREFUSED|ETIMEDOUT)/i.test(
+            msg,
+          );
+        return technical ? fallback : msg;
+      }
+    } catch {
+      /* ignore */
+    }
+    return fallback;
+  };
   // Permission handlers
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.PERMISSIONS_CHECK,
@@ -3006,11 +3033,8 @@ export function registerIpcHandlers(
         });
 
         if (!response.ok) {
-          const errorData = (await response.json()) as { message?: string };
-          return {
-            success: false,
-            error: errorData.message ?? `Error: ${response.status}`,
-          };
+          const errorMsg = await parseApiError(response);
+          return { success: false, error: errorMsg };
         }
 
         const result = (await response.json()) as {
@@ -3019,7 +3043,6 @@ export function registerIpcHandlers(
           organization: { id: string; name: string; slug: string };
         };
 
-        // Update the current user in auth service with new name
         const currentUser = authService.getCurrentUser();
         if (currentUser) {
           authService.updateUser({
@@ -3034,7 +3057,8 @@ export function registerIpcHandlers(
         console.error("[Onboarding] Error completing onboarding:", error);
         return {
           success: false,
-          error: error instanceof Error ? error.message : "Unknown error",
+          error:
+            error instanceof Error ? error.message : "Something went wrong. Please try again.",
         };
       }
     },
@@ -3077,14 +3101,10 @@ export function registerIpcHandlers(
         );
 
         if (!response.ok) {
-          const errorData = (await response.json()) as { message?: string };
-          return {
-            success: false,
-            error: errorData.message ?? `Error: ${response.status}`,
-          };
+          const errorMsg = await parseApiError(response);
+          return { success: false, error: errorMsg };
         }
 
-        // Update the current user in auth service
         const currentUser = authService.getCurrentUser();
         if (currentUser) {
           authService.updateUser({
@@ -3102,7 +3122,8 @@ export function registerIpcHandlers(
         );
         return {
           success: false,
-          error: error instanceof Error ? error.message : "Unknown error",
+          error:
+            error instanceof Error ? error.message : "Something went wrong. Please try again.",
         };
       }
     },
@@ -3138,11 +3159,8 @@ export function registerIpcHandlers(
         });
 
         if (!response.ok) {
-          const errorData = (await response.json()) as { message?: string };
-          return {
-            success: false,
-            error: errorData.message ?? `Error: ${response.status}`,
-          };
+          const errorMsg = await parseApiError(response);
+          return { success: false, error: errorMsg };
         }
 
         const result = (await response.json()) as { success: boolean };

@@ -67,6 +67,8 @@ export function OnboardingView({
           setError("Connection failed. Please check your internet connection and try again.");
         } else if (errorMsg.includes("validation") || errorMsg.includes("invalid")) {
           setError("Please check your input and try again.");
+        } else if (/^Error:\s*\d{3}$/.test(errorMsg)) {
+          setError("Something went wrong. Please try again in a moment.");
         } else {
           setError(errorMsg);
         }
@@ -75,6 +77,8 @@ export function OnboardingView({
       const error = err instanceof Error ? err.message : "An error occurred";
       if (error.includes("network") || error.includes("fetch")) {
         setError("Connection failed. Please check your internet connection and try again.");
+      } else if (/^Error:\s*\d{3}$/.test(error)) {
+        setError("Something went wrong. Please try again in a moment.");
       } else {
         setError(error);
       }
@@ -97,11 +101,19 @@ export function OnboardingView({
         onComplete();
       } else {
         const errorMsg = result.error ?? "Failed to skip onboarding";
-        setError(errorMsg);
+        setError(
+          /^Error:\s*\d{3}$/.test(errorMsg)
+            ? "Something went wrong. Please try again in a moment."
+            : errorMsg,
+        );
       }
     } catch (err) {
       const error = err instanceof Error ? err.message : "An error occurred";
-      setError(error);
+      setError(
+        /^Error:\s*\d{3}$/.test(error)
+          ? "Something went wrong. Please try again in a moment."
+          : error,
+      );
     } finally {
       setIsSkipping(false);
     }
