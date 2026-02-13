@@ -19,14 +19,14 @@ export function DateBadge({ date, className }: DateBadgeProps) {
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center w-10 h-10 rounded-md bg-amber-500/15 shrink-0",
+        "flex flex-col items-center justify-center w-10 h-10 rounded-md bg-accent/15 shrink-0",
         className
       )}
     >
-      <span className="text-[9px] font-medium text-amber-400/90 leading-none tracking-wide">
+      <span className="text-[9px] font-medium text-accent/90 leading-none tracking-wide">
         {month}
       </span>
-      <span className="text-[15px] font-semibold text-amber-300 leading-none mt-0.5">
+      <span className="text-[15px] font-semibold text-accent leading-none mt-0.5">
         {day}
       </span>
     </div>
