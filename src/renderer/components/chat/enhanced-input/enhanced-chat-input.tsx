@@ -53,6 +53,7 @@ export interface EnhancedChatInputProps extends Omit<
   showCommands?: boolean;
   showAttachments?: boolean;
   showRecording?: boolean;
+  hideRecordingIndicator?: boolean;
 
   // Placeholder
   placeholder?: string;
@@ -75,6 +76,7 @@ export function EnhancedChatInput({
   showCommands = true,
   showAttachments = true,
   showRecording = true,
+  hideRecordingIndicator = false,
   placeholder,
   onNavigate,
   onAction,
@@ -519,11 +521,12 @@ export function EnhancedChatInput({
                   audioLevel={audioLevel}
                   onToggleRecording={handleRecordingToggle}
                   onToggleTranscript={
-                    contextType === "meeting"
+                    contextType === "meeting" && !hideRecordingIndicator
                       ? () => setIsTranscriptOpen((prev) => !prev)
                       : undefined
                   }
                   transcriptButtonRef={transcriptButtonRef}
+                  hideIndicator={hideRecordingIndicator}
                 />
               )}
 
@@ -585,6 +588,7 @@ interface RecordingButtonProps {
   onToggleRecording: () => void;
   onToggleTranscript?: () => void;
   transcriptButtonRef: React.RefObject<HTMLButtonElement>;
+  hideIndicator?: boolean;
 }
 
 function RecordingButton({
@@ -594,6 +598,7 @@ function RecordingButton({
   onToggleRecording,
   onToggleTranscript,
   transcriptButtonRef,
+  hideIndicator = false,
 }: RecordingButtonProps) {
   if (isProcessing) {
     return (
@@ -630,55 +635,57 @@ function RecordingButton({
       animate={{ opacity: 1, scale: 1 }}
       className="flex items-center gap-1 shrink-0"
     >
-      {/* Recording indicator - pulsing red icon, clickable for transcript if available */}
-      {onToggleTranscript ? (
-        <motion.button
-          ref={transcriptButtonRef}
-          type="button"
-          onClick={onToggleTranscript}
-          whileHover={{ scale: 1.1 }}
-          whileTap={{ scale: 0.9 }}
-          animate={{
-            boxShadow: [
-              "0 0 0px rgba(239, 68, 68, 0)",
-              "0 0 8px rgba(239, 68, 68, 0.5)",
-              "0 0 0px rgba(239, 68, 68, 0)",
-            ],
-          }}
-          transition={{
-            boxShadow: {
-              duration: 1.5,
-              repeat: Infinity,
-              ease: "easeInOut",
-            },
-          }}
-          className="flex h-8 w-8 items-center justify-center rounded-md bg-destructive/20 text-destructive hover:bg-destructive/30 transition-colors"
-          aria-label="Show live transcript"
-          title="Show live transcript (click to view)"
-        >
-          <RecordIcon size={16} weight="fill" />
-        </motion.button>
-      ) : (
-        <motion.div
-          animate={{
-            boxShadow: [
-              "0 0 0px rgba(239, 68, 68, 0)",
-              "0 0 8px rgba(239, 68, 68, 0.5)",
-              "0 0 0px rgba(239, 68, 68, 0)",
-            ],
-          }}
-          transition={{
-            boxShadow: {
-              duration: 1.5,
-              repeat: Infinity,
-              ease: "easeInOut",
-            },
-          }}
-          className="flex h-8 w-8 items-center justify-center rounded-md bg-destructive/20 text-destructive"
-          title="Recording"
-        >
-          <RecordIcon size={16} weight="fill" />
-        </motion.div>
+      {/* Recording indicator - pulsing red icon, hidden when transcript is already inline */}
+      {!hideIndicator && (
+        onToggleTranscript ? (
+          <motion.button
+            ref={transcriptButtonRef}
+            type="button"
+            onClick={onToggleTranscript}
+            whileHover={{ scale: 1.1 }}
+            whileTap={{ scale: 0.9 }}
+            animate={{
+              boxShadow: [
+                "0 0 0px rgba(239, 68, 68, 0)",
+                "0 0 8px rgba(239, 68, 68, 0.5)",
+                "0 0 0px rgba(239, 68, 68, 0)",
+              ],
+            }}
+            transition={{
+              boxShadow: {
+                duration: 1.5,
+                repeat: Infinity,
+                ease: "easeInOut",
+              },
+            }}
+            className="flex h-8 w-8 items-center justify-center rounded-md bg-destructive/20 text-destructive hover:bg-destructive/30 transition-colors"
+            aria-label="Show live transcript"
+            title="Show live transcript (click to view)"
+          >
+            <RecordIcon size={16} weight="fill" />
+          </motion.button>
+        ) : (
+          <motion.div
+            animate={{
+              boxShadow: [
+                "0 0 0px rgba(239, 68, 68, 0)",
+                "0 0 8px rgba(239, 68, 68, 0.5)",
+                "0 0 0px rgba(239, 68, 68, 0)",
+              ],
+            }}
+            transition={{
+              boxShadow: {
+                duration: 1.5,
+                repeat: Infinity,
+                ease: "easeInOut",
+              },
+            }}
+            className="flex h-8 w-8 items-center justify-center rounded-md bg-destructive/20 text-destructive"
+            title="Recording"
+          >
+            <RecordIcon size={16} weight="fill" />
+          </motion.div>
+        )
       )}
 
       {/* Stop button */}

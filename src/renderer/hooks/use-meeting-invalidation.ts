@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { meetingKeys } from "./query-keys";
+import type { MeetingDetail } from "../../shared/types";
 
 /**
  * Listens to app events and invalidates relevant caches
@@ -10,19 +11,35 @@ import { meetingKeys } from "./query-keys";
 export function useMeetingInvalidation() {
   const queryClient = useQueryClient();
   const prevRecordingStatus = useRef<string | null>(null);
+  const prevMeetingId = useRef<string | null>(null);
 
   useEffect(() => {
     // Track recording state changes
     const unsubRecording = window.collabute.recording.onStateChanged((state) => {
       const previousStatus = prevRecordingStatus.current;
-      prevRecordingStatus.current = state.status;
+      const stoppedMeetingId = prevMeetingId.current;
 
-      // When recording stops, invalidate meeting list to show new meeting
+      prevRecordingStatus.current = state.status;
+      prevMeetingId.current = state.meetingId;
+
+      // When recording stops, invalidate meeting list + detail to show PROCESSING state
       if (
         (previousStatus === "recording" || previousStatus === "stopping") &&
         state.status === "idle"
       ) {
         queryClient.invalidateQueries({ queryKey: meetingKeys.lists() });
+
+        // Optimistically set status to PROCESSING, then refetch from server
+        const meetingId = stoppedMeetingId ?? state.meetingId;
+        if (meetingId) {
+          queryClient.setQueryData<MeetingDetail>(
+            meetingKeys.detail(meetingId),
+            (prev) => prev ? { ...prev, status: "PROCESSING" } : prev,
+          );
+          queryClient.invalidateQueries({
+            queryKey: meetingKeys.detail(meetingId),
+          });
+        }
       }
     });
 

@@ -944,6 +944,9 @@ export function App() {
                     meetingId={selectedMeetingId}
                     isLiveRecording={recording?.status === "recording" && recording?.meetingId === selectedMeetingId}
                     userName={user?.name}
+                    recording={recording}
+                    onStartRecording={handleStartRecording}
+                    onStopRecording={handleStopRecording}
                   />
                 </Suspense>
               ) : (
@@ -982,6 +985,9 @@ export function App() {
                         meetingId={selectedMeetingId}
                         isLiveRecording={recording?.status === "recording" && recording?.meetingId === selectedMeetingId}
                         userName={user?.name}
+                        recording={recording}
+                        onStartRecording={handleStartRecording}
+                        onStopRecording={handleStopRecording}
                       />
                     </Suspense>
                   ) : (
