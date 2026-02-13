@@ -36,6 +36,7 @@ export class RecordingService {
 
   private timerInterval: NodeJS.Timeout | null = null;
   private audioBridge: AudioBridge | null = null;
+  private sharedAudioBridge: AudioBridge | null = null;
   private streamClient: AudioStreamClient | null = null;
   private apiClient: MeetingApiClient | null = null;
   private currentMeeting: Meeting | null = null;
@@ -107,15 +108,29 @@ export class RecordingService {
           this.apiClient.updateToken(token);
         }
 
-        // Phase 1: QuickStart API + AudioBridge warmup (parallel)
-        this.audioBridge = new AudioBridge();
-        this.setupAudioBridgeHandlers();
+        const t0 = Date.now();
+        let meeting: Meeting;
 
-        console.log("[RecordingService] Phase 1: API quickStart + audio warmup");
-        const [meeting] = await Promise.all([
-          this.apiClient.quickStart({ title, source: "MANUAL" }),
-          this.audioBridge.warmup(),
-        ]);
+        if (this.sharedAudioBridge?.hasProcess()) {
+          // Pre-warmed: only quickStart
+          this.audioBridge = this.sharedAudioBridge;
+          this.setupAudioBridgeHandlers();
+          meeting = await this.apiClient.quickStart({ title, source: "MANUAL" });
+        } else {
+          // Cold: quickStart + warmup in parallel
+          this.audioBridge = new AudioBridge();
+          this.setupAudioBridgeHandlers();
+          const [m] = await Promise.all([
+            this.apiClient.quickStart({ title, source: "MANUAL" }),
+            this.audioBridge.warmup(),
+          ]);
+          meeting = m;
+          this.sharedAudioBridge = this.audioBridge;
+        }
+
+        if (process.env.NODE_ENV === "development") {
+          console.log("[RecordingService] Phase 1:", Date.now() - t0, "ms");
+        }
 
         if (!meeting.id) {
           throw new Error("Meeting created but no ID returned from API");
@@ -126,10 +141,10 @@ export class RecordingService {
         this.updateState({ meetingId: meeting.id, meetingName: meeting.title });
 
         // Phase 2: WebSocket connect + AudioBridge start (parallel)
+        const t1 = Date.now();
         this.streamClient = new AudioStreamClient();
         this.setupStreamClientHandlers();
 
-        console.log("[RecordingService] Phase 2: WebSocket connect + audio start");
         await Promise.all([
           this.streamClient.connect({
             serverUrl,
@@ -139,6 +154,11 @@ export class RecordingService {
           }),
           this.audioBridge.start(finalCaptureConfig),
         ]);
+
+        if (process.env.NODE_ENV === "development") {
+          console.log("[RecordingService] Phase 2:", Date.now() - t1, "ms");
+          console.log("[RecordingService] Total:", Date.now() - t0, "ms");
+        }
       } else {
         // Non-streaming: just start audio capture
         this.audioBridge = new AudioBridge();
@@ -254,6 +274,22 @@ export class RecordingService {
       bridge.destroy();
       throw error;
     }
+  }
+
+  /** Pre-warm native audio binary at app startup. Runs in background; does not block. */
+  prewarmAudioBridge(): void {
+    if (this.sharedAudioBridge?.hasProcess()) return;
+
+    void (async () => {
+      try {
+        const bridge = new AudioBridge();
+        await bridge.warmup();
+        this.sharedAudioBridge = bridge;
+        console.log("[RecordingService] Audio bridge pre-warmed");
+      } catch (error) {
+        console.error("[RecordingService] Pre-warm failed:", error);
+      }
+    })();
   }
 
   isStreaming(): boolean {
@@ -471,11 +507,17 @@ export class RecordingService {
 
   // --- Lifecycle ---
 
-  private cleanup(): void {
-    if (this.audioBridge) {
+  private releaseAudioBridge(): void {
+    if (!this.audioBridge) return;
+    this.audioBridge.removeAllListeners();
+    if (this.audioBridge !== this.sharedAudioBridge) {
       this.audioBridge.destroy();
-      this.audioBridge = null;
     }
+    this.audioBridge = null;
+  }
+
+  private cleanup(): void {
+    this.releaseAudioBridge();
     if (this.streamClient) {
       this.streamClient.destroy();
       this.streamClient = null;
@@ -486,6 +528,10 @@ export class RecordingService {
 
   destroy(): void {
     this.stopTimer();
+    if (this.sharedAudioBridge) {
+      this.sharedAudioBridge.destroy();
+      this.sharedAudioBridge = null;
+    }
     this.cleanup();
     this.apiClient = null;
     this.chunkHandlers.clear();

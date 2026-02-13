@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef, useMemo, memo } from "react";
+import { flushSync } from "react-dom";
 import {
   SpinnerIcon,
   FileTextIcon,
@@ -7,6 +8,10 @@ import {
   UsersIcon,
   CalendarIcon,
   SquaresFourIcon,
+  SparkleIcon,
+  UserIcon,
+  CaretUpIcon,
+  CaretDownIcon,
 } from "@phosphor-icons/react";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
@@ -15,7 +20,7 @@ import { EmptyState } from "../ui/empty-state";
 import { Tabs } from "../ui/tabs";
 import { EnhancedChatInput } from "../chat/enhanced-input/enhanced-chat-input";
 import { FolderPicker } from "../folders";
-import { MessageResponse, Message, MessageContent } from "../chat/message";
+import { MessageResponse, MessageContent } from "../chat/message";
 import { StreamingIndicator } from "../chat/streaming-indicator";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { ConnectionPill } from "../memory";
@@ -33,6 +38,7 @@ import type {
   QAStreamEvent,
   MeetingTranscriptResponse,
   TranscriptSegment,
+  RecordingState,
 } from "../../../shared/types";
 import { trackEvent } from "../../lib/analytics/tracker";
 import {
@@ -57,6 +63,9 @@ interface MeetingDetailProps {
   meetingId: string;
   isLiveRecording?: boolean;
   userName?: string | null;
+  recording?: RecordingState | null;
+  onStartRecording?: () => void;
+  onStopRecording?: () => void;
 }
 
 interface ChatMessage {
@@ -72,6 +81,9 @@ export const MeetingDetail = memo(
     meetingId,
     isLiveRecording = false,
     userName,
+    recording,
+    onStartRecording,
+    onStopRecording,
   }: MeetingDetailProps) {
     // Use cached meeting data with stale-while-revalidate
     const { data: meeting, isLoading: isMeetingLoading } =
@@ -79,7 +91,6 @@ export const MeetingDetail = memo(
     const { data: transcript, isLoading: isTranscriptLoading } =
       useMeetingTranscript(meetingId);
     const { data: connections = [] } = useMeetingConnections(meetingId);
-    const isLoading = isMeetingLoading || isTranscriptLoading;
     const shouldReduceMotion = useReducedMotion();
 
     // Get participant emails for Slack matching
@@ -101,6 +112,7 @@ export const MeetingDetail = memo(
       isLiveRecording ? "transcript" : "overview"
     );
     const [showShareCard, setShowShareCard] = useState(true);
+    const [isChatMinimized, setIsChatMinimized] = useState(false);
     const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
     const [isChatLoading, setIsChatLoading] = useState(false);
     const [isRegenerating, setIsRegenerating] = useState(false);
@@ -111,6 +123,7 @@ export const MeetingDetail = memo(
     const currentSessionIdRef = useRef<string | null>(null);
     const contentRef = useRef<HTMLDivElement>(null);
     const liveTranscriptScrollRef = useRef<HTMLDivElement>(null);
+    const scrollScheduledRef = useRef(false);
 
     // Folder hooks
     const { data: folders = [] } = useFolders();
@@ -195,13 +208,26 @@ export const MeetingDetail = memo(
           switch (event.type) {
             case "chunk":
               if (event.content) {
-                setChatMessages((prev) =>
-                  prev.map((msg) =>
-                    msg.id === assistantId
-                      ? { ...msg, content: msg.content + event.content }
-                      : msg
-                  )
-                );
+                flushSync(() => {
+                  setChatMessages((prev) =>
+                    prev.map((msg) =>
+                      msg.id === assistantId
+                        ? { ...msg, content: msg.content + event.content }
+                        : msg
+                    )
+                  );
+                });
+                // Throttled scroll to bottom during streaming (~60fps)
+                if (!scrollScheduledRef.current) {
+                  scrollScheduledRef.current = true;
+                  requestAnimationFrame(() => {
+                    scrollScheduledRef.current = false;
+                    contentRef.current?.scrollTo({
+                      top: contentRef.current.scrollHeight,
+                      behavior: "auto",
+                    });
+                  });
+                }
               }
               break;
             case "done":
@@ -480,7 +506,7 @@ export const MeetingDetail = memo(
       [meetingId, meeting?.title, displayBrief]
     );
 
-    if (isLoading && !isLiveRecording) {
+    if (isMeetingLoading && !isLiveRecording) {
       return (
         <div className="flex flex-col items-center justify-center h-full">
           <SpinnerIcon
@@ -551,7 +577,7 @@ export const MeetingDetail = memo(
       <div className="flex flex-col h-full bg-background">
         {/* Scrollable content */}
         <div ref={contentRef} className="flex-1 overflow-y-auto">
-          <div className="max-w-2xl mx-auto px-6 py-5">
+          <div className="max-w-4xl mx-auto px-6 py-5">
             {/* Header section - compact and professional */}
             <header className="mb-6">
               {/* Title row with actions */}
@@ -673,7 +699,7 @@ export const MeetingDetail = memo(
                       />
                     ),
                   },
-                  ...(hasTranscript || isLiveRecording
+                  ...(hasTranscript || isLiveRecording || meeting.status === "PROCESSING"
                     ? [
                         {
                           id: "transcript" as const,
@@ -701,6 +727,23 @@ export const MeetingDetail = memo(
                 }}
                 ariaLabel="Meeting sections"
               />
+
+              {/* Processing progress bar */}
+              {meeting.status === "PROCESSING" && (
+                <div className="mt-3 h-1 w-full rounded-full bg-muted/40 overflow-hidden">
+                  <motion.div
+                    className="h-full rounded-full bg-gradient-to-r from-primary/60 via-primary to-primary/60"
+                    initial={{ x: "-100%" }}
+                    animate={{ x: "100%" }}
+                    transition={{
+                      duration: 2,
+                      repeat: Infinity,
+                      ease: "easeInOut",
+                    }}
+                    style={{ width: "40%" }}
+                  />
+                </div>
+              )}
             </div>
 
             {/* Main content - Tab panels */}
@@ -708,9 +751,15 @@ export const MeetingDetail = memo(
               {activeTab === "overview" && (
                 <>
                   {meeting.status === "PROCESSING" ? (
-                    <ProcessingState message="Generating brief…" />
+                    <ProcessingSkeleton
+                      message="Generating meeting brief…"
+                      variant="centered"
+                    />
                   ) : isRegenerating ? (
-                    <ProcessingState message="Regenerating summary…" />
+                    <ProcessingSkeleton
+                      message="Regenerating summary…"
+                      variant="centered"
+                    />
                   ) : displayBrief === "Summary generation failed." ? (
                     <FailedState onRetry={handleRegenerateSummary} />
                   ) : displayBrief ? (
@@ -800,7 +849,7 @@ export const MeetingDetail = memo(
                 <div className="relative overflow-hidden h-[calc(100vh-320px)]">
                   <div
                     ref={liveTranscriptScrollRef}
-                    className="overflow-y-auto h-full"
+                    className={cn("overflow-y-auto h-full", isLiveRecording && "pb-14")}
                   >
                     {isLiveRecording ? (
                       <LiveTranscriptContent
@@ -809,6 +858,8 @@ export const MeetingDetail = memo(
                       />
                     ) : transcript ? (
                       <TranscriptContent transcript={transcript} />
+                    ) : meeting.status === "PROCESSING" || isTranscriptLoading ? (
+                      <ProcessingSkeleton message="Transcript is loading" />
                     ) : (
                       <EmptyState
                         description="Transcript not available yet."
@@ -823,12 +874,75 @@ export const MeetingDetail = memo(
                 </div>
               )}
 
-              {/* Chat messages - visible for both tabs */}
-              {chatMessages.length > 0 && (
-                <section className="pt-4 border-t border-border/60">
-                  <ChatMessagesList messages={chatMessages} />
-                </section>
-              )}
+              {/* AI conversation — visually separated from meeting content, minimizable */}
+              <section
+                className="mt-6 rounded-xl border border-border/50 bg-muted/20 overflow-hidden"
+                style={{ boxShadow: "var(--ai-card-shadow)" }}
+              >
+                {/* Section header with minimize */}
+                <div className="flex items-center justify-between gap-2 px-6 py-3 border-b border-border/40 bg-muted/30">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <SparkleIcon
+                      weight="fill"
+                      className="w-4 h-4 text-accent shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span className="text-sm font-medium text-foreground/90">
+                      AI Conversation
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsChatMinimized(!isChatMinimized)}
+                    className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+                    aria-label={isChatMinimized ? "Expand AI conversation" : "Minimize AI conversation"}
+                  >
+                    {isChatMinimized ? (
+                      <CaretUpIcon weight="fill" className="w-4 h-4" aria-hidden="true" />
+                    ) : (
+                      <CaretDownIcon weight="fill" className="w-4 h-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+                {/* Messages or empty state — collapsible */}
+                <div
+                  className={cn(
+                    "overflow-hidden transition-all duration-200 ease-out",
+                    isChatMinimized ? "max-h-0 opacity-0" : "max-h-[500px] opacity-100"
+                  )}
+                >
+                  <div className="px-6 py-6">
+                    {chatMessages.length > 0 ? (
+                      <ChatMessagesList
+                        messages={chatMessages}
+                        userName={userName}
+                      />
+                    ) : (
+                      <div className="py-4 text-center">
+                        <p className="text-sm text-muted-foreground mb-4">
+                          Ask about this meeting
+                        </p>
+                        <div className="flex flex-wrap justify-center gap-2">
+                          {[
+                            "What were the main decisions?",
+                            "Summarize the action items",
+                            "Key takeaways",
+                          ].map((suggestion) => (
+                            <button
+                              key={suggestion}
+                              type="button"
+                              onClick={() => handleSend(suggestion)}
+                              className="px-3 py-1.5 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors border border-border/40"
+                            >
+                              {suggestion}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </section>
             </main>
           </div>
         </div>
@@ -836,12 +950,16 @@ export const MeetingDetail = memo(
         {/* Universal input - sticky at bottom */}
         <footer>
           <EnhancedChatInput
-            className="mx-auto max-w-2xl"
+            className="mx-auto max-w-4xl"
             isLoading={isChatLoading}
             onSend={handleSend}
             contextType="meeting"
             meetingId={meetingId}
-            showRecording={false}
+            showRecording={isLiveRecording}
+            hideRecordingIndicator={isLiveRecording}
+            recording={isLiveRecording ? recording : undefined}
+            onStartRecording={isLiveRecording ? onStartRecording : undefined}
+            onStopRecording={isLiveRecording ? onStopRecording : undefined}
             showAttachments={true}
             showCommands={true}
             showSuggestions={true}
@@ -855,22 +973,121 @@ export const MeetingDetail = memo(
     return (
       prevProps.meetingId === nextProps.meetingId &&
       prevProps.isLiveRecording === nextProps.isLiveRecording &&
-      prevProps.userName === nextProps.userName
+      prevProps.userName === nextProps.userName &&
+      prevProps.recording === nextProps.recording &&
+      prevProps.onStartRecording === nextProps.onStartRecording &&
+      prevProps.onStopRecording === nextProps.onStopRecording
     );
   }
 );
 
 // Helper components
-function ProcessingState({ message }: { message: string }) {
+
+/** Skeleton mimicking a brief/transcript layout while processing */
+function ProcessingSkeleton({
+  message,
+  variant = "default",
+}: {
+  message: string;
+  variant?: "default" | "centered";
+}) {
+  if (variant === "centered") {
+    return (
+      <div
+        className="flex flex-col items-center justify-center min-h-[320px] gap-4"
+        aria-busy="true"
+      >
+        <SpinnerIcon
+          className="w-8 h-8 animate-spin text-primary/70"
+          aria-hidden="true"
+        />
+        <p className="text-base text-muted-foreground" aria-live="polite">
+          {message}
+        </p>
+      </div>
+    );
+  }
+
   return (
-    <div className="flex items-center gap-3 py-8 justify-center">
-      <SpinnerIcon
-        className="w-5 h-5 animate-spin text-muted-foreground"
-        aria-hidden="true"
-      />
-      <p className="text-muted-foreground text-sm" aria-live="polite">
-        {message}
-      </p>
+    <div className="space-y-6 py-2" aria-busy="true">
+      {/* Heading block */}
+      <div className="space-y-3">
+        <div
+          className="h-4.5 w-2/5 bg-muted/50 rounded-md animate-pulse"
+        />
+        <div className="space-y-2.5">
+          <div
+            className="h-3 w-full bg-muted/30 rounded animate-pulse"
+            style={{ animationDelay: "150ms" }}
+          />
+          <div
+            className="h-3 w-11/12 bg-muted/30 rounded animate-pulse"
+            style={{ animationDelay: "300ms" }}
+          />
+          <div
+            className="h-3 w-4/5 bg-muted/30 rounded animate-pulse"
+            style={{ animationDelay: "450ms" }}
+          />
+        </div>
+      </div>
+
+      {/* Second paragraph block */}
+      <div className="space-y-3">
+        <div
+          className="h-4.5 w-1/3 bg-muted/50 rounded-md animate-pulse"
+          style={{ animationDelay: "200ms" }}
+        />
+        <div className="space-y-2.5">
+          <div
+            className="h-3 w-full bg-muted/30 rounded animate-pulse"
+            style={{ animationDelay: "350ms" }}
+          />
+          <div
+            className="h-3 w-10/12 bg-muted/30 rounded animate-pulse"
+            style={{ animationDelay: "500ms" }}
+          />
+          <div
+            className="h-3 w-3/4 bg-muted/30 rounded animate-pulse"
+            style={{ animationDelay: "650ms" }}
+          />
+        </div>
+      </div>
+
+      {/* List items block */}
+      <div className="space-y-3">
+        <div
+          className="h-4.5 w-2/5 bg-muted/50 rounded-md animate-pulse"
+          style={{ animationDelay: "400ms" }}
+        />
+        <div className="space-y-2">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex items-center gap-2.5">
+              <div
+                className="h-1.5 w-1.5 rounded-full bg-muted/40 shrink-0 animate-pulse"
+                style={{ animationDelay: `${600 + i * 150}ms` }}
+              />
+              <div
+                className={cn(
+                  "h-3 bg-muted/30 rounded animate-pulse",
+                  i === 0 ? "w-3/4" : i === 1 ? "w-2/3" : "w-1/2"
+                )}
+                style={{ animationDelay: `${600 + i * 150}ms` }}
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Processing message */}
+      <div className="flex items-center justify-center gap-2.5 pt-2">
+        <SpinnerIcon
+          className="w-4 h-4 animate-spin text-muted-foreground/60"
+          aria-hidden="true"
+        />
+        <p className="text-xs text-muted-foreground/60" aria-live="polite">
+          {message}
+        </p>
+      </div>
     </div>
   );
 }
@@ -914,7 +1131,7 @@ function MeetingDetailSkeleton({
   return (
     <div className="flex flex-col h-full bg-background">
       <div className="flex-1 overflow-y-auto">
-        <div className="max-w-2xl mx-auto px-6 py-5">
+        <div className="max-w-4xl mx-auto px-6 py-5">
           {/* Header skeleton */}
           <header className="mb-6">
             <div className="flex items-start justify-between gap-4">
@@ -965,7 +1182,7 @@ function MeetingDetailSkeleton({
 
       {/* Placeholder input footer */}
       <footer>
-        <div className="mx-auto max-w-2xl px-6 py-3">
+        <div className="mx-auto max-w-4xl px-6 py-3">
           <div className="h-10 bg-muted/30 rounded-lg border border-border/40 animate-pulse" />
         </div>
       </footer>
@@ -1361,58 +1578,129 @@ function LiveWaveformIcon({ className }: { className?: string }) {
 }
 
 // Chat messages list component
-function ChatMessagesList({ messages }: { messages: ChatMessage[] }) {
+function ChatMessagesList({
+  messages,
+  userName,
+}: {
+  messages: ChatMessage[];
+  userName?: string | null;
+}) {
   const shouldReduceMotion = useReducedMotion();
+  const userInitial = userName?.trim().charAt(0).toUpperCase();
+  const showUserIcon = !userInitial;
 
   return (
-    <div className="space-y-12">
-      {messages.map((msg, index) => (
-        <motion.div
-          key={msg.id}
-          initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{
-            duration: shouldReduceMotion ? 0 : 0.15,
-            delay: index * 0.02,
-            ease: [0.4, 0, 0.2, 1],
-          }}
-          className={cn(
-            "flex",
-            msg.role === "user" ? "justify-end" : "justify-start"
-          )}
-        >
-          {msg.role === "user" ? (
-            <Message from="user">
-              <MessageContent from="user">
-                <span className="text-sm whitespace-pre-wrap">
-                  {msg.content}
-                </span>
-              </MessageContent>
-            </Message>
-          ) : (
-            <Message from="assistant">
-              <MessageContent from="assistant" isStreaming={msg.isStreaming}>
-                {msg.content ? (
-                  <MessageResponse isStreaming={msg.isStreaming}>
-                    {msg.content}
-                  </MessageResponse>
-                ) : msg.isStreaming ? (
-                  <StreamingIndicator />
-                ) : null}
-                {msg.error && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="flex items-center gap-2 text-red-400 text-xs mt-2"
+    <div className="space-y-6">
+      {messages.map((msg, index) => {
+        const isAssistant = msg.role === "assistant";
+        const isLastMessage = index === messages.length - 1;
+        const showDivider = isAssistant && !isLastMessage;
+
+        return (
+          <div key={msg.id}>
+            <motion.div
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                duration: shouldReduceMotion ? 0 : 0.15,
+                delay: index * 0.02,
+                ease: [0.4, 0, 0.2, 1],
+              }}
+              className={cn(
+                "flex gap-3 items-start",
+                msg.role === "user" && "flex-row-reverse justify-end"
+              )}
+            >
+              {/* Avatar */}
+              <div className="shrink-0 mt-0.5">
+                {msg.role === "user" ? (
+                  <div
+                    className="h-8 w-8 rounded-full bg-accent flex items-center justify-center text-white text-xs font-medium"
+                    aria-hidden="true"
                   >
-                    <span>{msg.error}</span>
-                  </motion.div>
+                    {showUserIcon ? (
+                      <UserIcon className="w-4 h-4" weight="fill" />
+                    ) : (
+                      userInitial
+                    )}
+                  </div>
+                ) : (
+                  <div
+                    className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center"
+                    aria-hidden="true"
+                  >
+                    <SparkleIcon
+                      className="w-4 h-4 text-primary"
+                      weight="fill"
+                      aria-hidden="true"
+                    />
+                  </div>
                 )}
-              </MessageContent>
-            </Message>
-          )}
-        </motion.div>
-      ))}
+              </div>
+
+              {/* Content block */}
+              <div
+                className={cn(
+                  "flex-1 min-w-0",
+                  msg.role === "user" && "flex flex-col items-end"
+                )}
+              >
+                <span
+                  className={cn(
+                    "text-xs font-medium block mb-1.5",
+                    msg.role === "user" ? "text-accent" : "text-primary",
+                    msg.role === "user" && "text-right"
+                  )}
+                >
+                  {msg.role === "user" ? "You" : "AI"}
+                </span>
+                {msg.role === "user" ? (
+                  <MessageContent from="user">
+                    <span className="text-sm whitespace-pre-wrap">
+                      {msg.content}
+                    </span>
+                  </MessageContent>
+                ) : (
+                  <MessageContent from="assistant" isStreaming={msg.isStreaming}>
+                    {msg.content ? (
+                      <>
+                        <MessageResponse isStreaming={msg.isStreaming}>
+                          {msg.content}
+                        </MessageResponse>
+                        {msg.isStreaming && (
+                          <span className="inline-flex items-center gap-1 mt-1 text-xs text-muted-foreground" aria-live="polite">
+                            <span className="inline-block w-0.5 h-3 bg-accent animate-pulse" />
+                            Thinking...
+                          </span>
+                        )}
+                      </>
+                    ) : msg.isStreaming ? (
+                      <StreamingIndicator />
+                    ) : null}
+                    {msg.error && (
+                      <motion.div
+                        initial={{ opacity: 0, y: -4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="flex items-center gap-2 text-red-400 text-xs mt-2"
+                      >
+                        <span>{msg.error}</span>
+                      </motion.div>
+                    )}
+                  </MessageContent>
+                )}
+              </div>
+            </motion.div>
+
+            {/* Divider between Q+A pairs */}
+            {showDivider && (
+              <div
+                className="my-6 border-t border-dashed border-border/30"
+                aria-hidden="true"
+              />
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

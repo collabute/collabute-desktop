@@ -30,6 +30,11 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
   private stdoutBuffer = ''  // Buffer for incomplete lines
   private isDestroyed = false
 
+  /** True if bridge has a live process and can be reused (e.g. after warmup or stop) */
+  hasProcess(): boolean {
+    return !this.isDestroyed && this.process != null;
+  }
+
   private getBinaryPath(): string {
     const isDev = process.env.NODE_ENV === 'development'
     if (isDev) {

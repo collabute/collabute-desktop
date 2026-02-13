@@ -33,6 +33,10 @@
     --ring: #3a9ddd;
     --radius: 0.5rem;
 
+    /* AI conversation card shadow (uses accent) */
+    --ai-card-shadow: 0 2px 24px -4px color-mix(in srgb, var(--accent) 8%, transparent),
+      0 0 48px -8px color-mix(in srgb, var(--accent) 5%, transparent);
+
     /* Sidebar specific */
     --sidebar: #0d0d0d;
     --sidebar-foreground: #f5f5f5;
@@ -71,6 +75,9 @@
     --border: #e2e8f0;
     --input: #e2e8f0;
     --ring: #3a9ddd;
+
+    --ai-card-shadow: 0 2px 24px -4px color-mix(in srgb, var(--accent) 8%, transparent),
+      0 0 48px -8px color-mix(in srgb, var(--accent) 5%, transparent);
 
     --sidebar: #f9fafb;
     --sidebar-foreground: #0f172a;

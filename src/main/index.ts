@@ -188,6 +188,7 @@ class CollabuteApp {
 
     this.authService.on("authenticated", (data) => {
       void this.connectUserNotifications(data.user.id, data.tokens.accessToken);
+      this.recordingService.prewarmAudioBridge();
       if (data.googleConnected) {
         void this.triggerInitialCalendarSync();
       }

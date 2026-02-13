@@ -1,5 +1,5 @@
 export const NOTIFICATION_TITLES = {
-  TRANSCRIPT_READY: 'Your transcript is ready',
+  TRANSCRIPT_READY: 'Your meeting brief and transcript is ready',
 } as const;
 
 export const NOTIFICATION_BODY = {
