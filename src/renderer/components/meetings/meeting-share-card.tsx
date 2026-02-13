@@ -1,5 +1,5 @@
-import { useState, useCallback, useRef, useEffect, memo } from "react";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { useState, useCallback, useEffect, memo } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { cn } from "../../lib/utils";
 import type { SlackRecipientMatch } from "../../../shared/types";
 
@@ -22,7 +22,7 @@ interface MeetingShareCardProps {
 export const MeetingShareCard = memo(function MeetingShareCard({
   meetingId: _meetingId,
   meetingTitle,
-  summary,
+  summary: _summary,
   recipients,
   actionItems = [],
   onShare,
@@ -30,76 +30,68 @@ export const MeetingShareCard = memo(function MeetingShareCard({
   onDismiss,
   className,
 }: MeetingShareCardProps) {
-  const [selectedRecipientId, setSelectedRecipientId] = useState<string | null>(
-    recipients.find(r => r.slackUserId)?.slackUserId ?? null
-  );
+  const [selectedRecipientEmail, setSelectedRecipientEmail] = useState<
+    string | null
+  >(recipients[0]?.participantEmail ?? null);
+  const [manualEmail, setManualEmail] = useState("");
   const [isSharing, setIsSharing] = useState(false);
   const [isShared, setIsShared] = useState(false);
-  const [showSummary, setShowSummary] = useState(false);
-  const [isHoveringSummary, setIsHoveringSummary] = useState(false);
   const shouldReduceMotion = useReducedMotion();
-  const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Clean up timeout on unmount
+  const selectedRecipient = recipients.find(
+    (r) => r.participantEmail === selectedRecipientEmail
+  );
+
   useEffect(() => {
-    return () => {
-      if (hoverTimeoutRef.current) clearTimeout(hoverTimeoutRef.current);
-    };
-  }, []);
-
-  const handleSummaryMouseEnter = useCallback(() => {
-    hoverTimeoutRef.current = setTimeout(() => {
-      setIsHoveringSummary(true);
-    }, 200);
-  }, []);
-
-  const handleSummaryMouseLeave = useCallback(() => {
-    if (hoverTimeoutRef.current) {
-      clearTimeout(hoverTimeoutRef.current);
-      hoverTimeoutRef.current = null;
+    if (
+      recipients.length > 0 &&
+      !recipients.some((r) => r.participantEmail === selectedRecipientEmail)
+    ) {
+      setSelectedRecipientEmail(recipients[0].participantEmail);
     }
-    // Delay hiding to allow moving to popover
-    hoverTimeoutRef.current = setTimeout(() => {
-      setIsHoveringSummary(false);
-    }, 150);
-  }, []);
+  }, [recipients, selectedRecipientEmail]);
+
+  const trimmedManual = manualEmail.trim();
+  const isValidManualEmail =
+    trimmedManual.length > 0 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedManual);
+  const emailToUse =
+    selectedRecipient?.participantEmail ??
+    (recipients.length === 0 && isValidManualEmail ? trimmedManual : null);
+  const canEmail = !!emailToUse;
 
   const handleShare = useCallback(async () => {
-    if (isSharing || isShared || !selectedRecipientId) return;
+    if (isSharing || isShared || !selectedRecipient?.slackUserId) return;
     setIsSharing(true);
     try {
-      await onShare(selectedRecipientId);
+      await onShare(selectedRecipient.slackUserId);
       setIsShared(true);
       setTimeout(onDismiss, 2000);
     } catch {
       setIsSharing(false);
     }
-  }, [isSharing, isShared, selectedRecipientId, onShare, onDismiss]);
+  }, [isSharing, isShared, selectedRecipient, onShare, onDismiss]);
 
   const handleGenerateEmail = useCallback(() => {
-    const selectedRecipient = recipients.find(r => r.slackUserId === selectedRecipientId);
-    if (!selectedRecipient) return;
-    
-    // Filter action items for this recipient
-    const recipientActionItems = actionItems
-      .filter(item => item.assigneeEmail === selectedRecipient.participantEmail)
-      .map(item => item.title);
-    
-    onGenerateEmail(selectedRecipient.participantEmail, recipientActionItems);
-  }, [selectedRecipientId, recipients, actionItems, onGenerateEmail]);
+    if (!emailToUse) return;
 
-  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if (e.key === "Escape") {
-      if (showSummary) {
-        setShowSummary(false);
-      } else {
-        onDismiss();
-      }
-    }
-  }, [showSummary, onDismiss]);
+    const recipientActionItems = selectedRecipient
+      ? actionItems
+          .filter(
+            (item) => item.assigneeEmail === selectedRecipient.participantEmail
+          )
+          .map((item) => item.title)
+      : [];
 
-  const selectedRecipient = recipients.find(r => r.slackUserId === selectedRecipientId);
-  const showSummaryPopover = showSummary || isHoveringSummary;
+    onGenerateEmail(emailToUse, recipientActionItems);
+  }, [emailToUse, selectedRecipient, actionItems, onGenerateEmail]);
+
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (e.key === "Escape") onDismiss();
+    },
+    [onDismiss]
+  );
 
   return (
     <motion.div
@@ -113,21 +105,33 @@ export const MeetingShareCard = memo(function MeetingShareCard({
         "border border-border/80",
         "bg-card",
         "backdrop-blur-sm overflow-hidden",
-        "shadow-lg shadow-black/10",
         className
       )}
     >
       {/* Accent line */}
-      <div className="h-px bg-gradient-to-r from-transparent via-amber-500/30 to-transparent" />
+      <div
+        className="h-px"
+        style={{
+          background:
+            "linear-gradient(to right, transparent, color-mix(in srgb, var(--accent) 30%, transparent), transparent)",
+        }}
+      />
 
       {/* Header */}
       <div className="flex items-center justify-between px-5 py-4 border-b border-border/60">
         <div className="flex items-center gap-3">
-          <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20">
-            <SlackIcon className="w-4 h-4 text-amber-400" />
+          <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-muted/60 shrink-0 overflow-hidden">
+            <img
+              src="/slack-logo.png"
+              alt=""
+              className="w-4 h-4 object-contain"
+              aria-hidden="true"
+            />
           </div>
           <div>
-            <h3 className="text-sm font-medium text-foreground">Share to Slack</h3>
+            <h3 className="text-sm font-medium text-foreground">
+              Share to Slack
+            </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
               Send meeting summary to a team member
             </p>
@@ -152,73 +156,10 @@ export const MeetingShareCard = memo(function MeetingShareCard({
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-xs text-muted-foreground mb-0.5">Meeting</p>
-            <p className="text-sm font-medium text-foreground truncate">{meetingTitle}</p>
+            <p className="text-sm font-medium text-foreground truncate">
+              {meetingTitle}
+            </p>
           </div>
-        </div>
-
-        {/* Summary Preview */}
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => setShowSummary(!showSummary)}
-            onMouseEnter={handleSummaryMouseEnter}
-            onMouseLeave={handleSummaryMouseLeave}
-            className={cn(
-              "w-full text-left",
-              "rounded-lg p-3",
-              "bg-muted/40 hover:bg-muted/60",
-              "border border-border/50 hover:border-border",
-              "transition-all duration-150",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40",
-              showSummaryPopover && "bg-muted/60 border-border"
-            )}
-            aria-expanded={showSummaryPopover}
-            aria-label="Toggle summary preview"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <DocumentIcon className="w-3.5 h-3.5 text-muted-foreground" />
-                <span className="text-xs font-medium text-foreground">Summary</span>
-              </div>
-              <motion.div
-                animate={{ rotate: showSummary ? 180 : 0 }}
-                transition={{ duration: 0.15 }}
-              >
-                <ChevronIcon className="w-3.5 h-3.5 text-muted-foreground" />
-              </motion.div>
-            </div>
-            {!showSummaryPopover && (
-              <p className="mt-2 text-xs text-muted-foreground line-clamp-2 leading-relaxed">
-                {summary.slice(0, 150)}…
-              </p>
-            )}
-          </button>
-
-          {/* Summary Popover */}
-          <AnimatePresence>
-            {showSummaryPopover && (
-              <motion.div
-                initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.15 }}
-                onMouseEnter={() => setIsHoveringSummary(true)}
-                onMouseLeave={handleSummaryMouseLeave}
-                className="mt-2 rounded-lg border border-border/60 bg-popover backdrop-blur-md overflow-hidden"
-              >
-                <div className="px-3 py-2 border-b border-border/60 bg-muted/40">
-                  <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
-                    Full Summary
-                  </span>
-                </div>
-                <div className="px-3 py-3 max-h-48 overflow-y-auto">
-                  <p className="text-xs text-foreground leading-relaxed whitespace-pre-wrap">
-                    {summary}
-                  </p>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
         </div>
 
         {/* Recipient Selection */}
@@ -227,12 +168,25 @@ export const MeetingShareCard = memo(function MeetingShareCard({
             <UserIcon className="w-3 h-3" />
             Share with
           </p>
-          
+
           {recipients.length === 0 ? (
-            <div className="rounded-lg bg-muted/40 border border-border/60 p-3">
-              <p className="text-xs text-muted-foreground text-center">
-                No participants found. Connect your calendar to see meeting attendees.
+            <div className="space-y-2">
+              <p className="text-xs text-muted-foreground">
+                No participants found. Enter an email to send the summary:
               </p>
+              <input
+                type="email"
+                value={manualEmail}
+                onChange={(e) => setManualEmail(e.target.value)}
+                placeholder="email@example.com"
+                className={cn(
+                  "w-full px-3 py-2 rounded-lg text-sm",
+                  "bg-muted/40 border border-border/60",
+                  "placeholder:text-muted-foreground/60",
+                  "focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent/40"
+                )}
+                aria-label="Recipient email address"
+              />
             </div>
           ) : (
             <div className="space-y-1.5">
@@ -240,16 +194,16 @@ export const MeetingShareCard = memo(function MeetingShareCard({
                 <button
                   key={recipient.participantEmail}
                   type="button"
-                  onClick={() => recipient.slackUserId && setSelectedRecipientId(recipient.slackUserId)}
-                  disabled={!recipient.slackUserId}
+                  onClick={() =>
+                    setSelectedRecipientEmail(recipient.participantEmail)
+                  }
                   className={cn(
                     "w-full flex items-center gap-3 p-2.5 rounded-lg",
                     "transition-all duration-150",
-                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40",
-                    recipient.slackUserId === selectedRecipientId
-                      ? "bg-amber-500/10 border border-amber-500/30"
-                      : "bg-muted/40 border border-border/60 hover:bg-muted/60 hover:border-border",
-                    !recipient.slackUserId && "opacity-50 cursor-not-allowed"
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",
+                    recipient.participantEmail === selectedRecipientEmail
+                      ? "bg-accent/10 border border-accent/30"
+                      : "bg-muted/40 border border-border/60 hover:bg-muted/60 hover:border-border"
                   )}
                 >
                   {/* Avatar */}
@@ -269,21 +223,29 @@ export const MeetingShareCard = memo(function MeetingShareCard({
                     )}
                     {/* Match indicator */}
                     {recipient.slackUserId && (
-                      <div className={cn(
-                        "absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-border",
-                        recipient.matchConfidence === "high" && "bg-emerald-500",
-                        recipient.matchConfidence === "medium" && "bg-amber-500",
-                        recipient.matchConfidence === "low" && "bg-orange-500",
-                      )} />
+                      <div
+                        className={cn(
+                          "absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-border",
+                          recipient.matchConfidence === "high" &&
+                            "bg-emerald-500",
+                          recipient.matchConfidence === "medium" &&
+                            "bg-amber-500",
+                          recipient.matchConfidence === "low" && "bg-orange-500"
+                        )}
+                      />
                     )}
                   </div>
 
                   {/* Info */}
                   <div className="flex-1 min-w-0 text-left">
-                    <p className={cn(
-                      "text-sm font-medium truncate",
-                      recipient.slackUserId === selectedRecipientId ? "text-amber-200" : "text-foreground"
-                    )}>
+                    <p
+                      className={cn(
+                        "text-sm font-medium truncate",
+                        recipient.participantEmail === selectedRecipientEmail
+                          ? "text-accent"
+                          : "text-foreground"
+                      )}
+                    >
                       {recipient.slackUserName || recipient.participantName}
                     </p>
                     <p className="text-xs text-muted-foreground truncate">
@@ -293,12 +255,16 @@ export const MeetingShareCard = memo(function MeetingShareCard({
 
                   {/* Status */}
                   {recipient.slackUserId ? (
-                    <SlackIcon className={cn(
-                      "w-4 h-4 shrink-0",
-                      recipient.slackUserId === selectedRecipientId ? "text-amber-400" : "text-muted-foreground"
-                    )} />
+                    <img
+                      src="/slack-logo.png"
+                      alt=""
+                      className="w-4 h-4 shrink-0 object-contain"
+                      aria-hidden="true"
+                    />
                   ) : (
-                    <span className="text-[10px] text-muted-foreground shrink-0">Not on Slack</span>
+                    <span className="text-[10px] text-muted-foreground shrink-0">
+                      Not on Slack
+                    </span>
                   )}
                 </button>
               ))}
@@ -312,7 +278,7 @@ export const MeetingShareCard = memo(function MeetingShareCard({
         <button
           type="button"
           onClick={handleGenerateEmail}
-          disabled={!selectedRecipient}
+          disabled={!canEmail}
           className={cn(
             "flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg",
             "text-xs font-medium",
@@ -330,16 +296,16 @@ export const MeetingShareCard = memo(function MeetingShareCard({
         <button
           type="button"
           onClick={handleShare}
-          disabled={isSharing || isShared || !selectedRecipientId}
+          disabled={isSharing || isShared || !selectedRecipient?.slackUserId}
           className={cn(
             "flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg",
             "text-xs font-medium",
             "transition-all duration-150",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
             "disabled:cursor-not-allowed",
             isShared
               ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
-              : "bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 hover:border-amber-500/50 disabled:opacity-50"
+              : "bg-accent/15 hover:bg-accent/25 text-accent border border-accent/30 hover:border-accent/50 disabled:opacity-50"
           )}
         >
           {isShared ? (
@@ -365,17 +331,16 @@ export const MeetingShareCard = memo(function MeetingShareCard({
 });
 
 // Icons
-function SlackIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M5.042 15.165a2.528 2.528 0 0 1-2.52 2.523A2.528 2.528 0 0 1 0 15.165a2.527 2.527 0 0 1 2.522-2.52h2.52v2.52zM6.313 15.165a2.527 2.527 0 0 1 2.521-2.52 2.527 2.527 0 0 1 2.521 2.52v6.313A2.528 2.528 0 0 1 8.834 24a2.528 2.528 0 0 1-2.521-2.522v-6.313zM8.834 5.042a2.528 2.528 0 0 1-2.521-2.52A2.528 2.528 0 0 1 8.834 0a2.528 2.528 0 0 1 2.521 2.522v2.52H8.834zM8.834 6.313a2.528 2.528 0 0 1 2.521 2.521 2.528 2.528 0 0 1-2.521 2.521H2.522A2.528 2.528 0 0 1 0 8.834a2.528 2.528 0 0 1 2.522-2.521h6.312zM18.956 8.834a2.528 2.528 0 0 1 2.522-2.521A2.528 2.528 0 0 1 24 8.834a2.528 2.528 0 0 1-2.522 2.521h-2.522V8.834zM17.688 8.834a2.528 2.528 0 0 1-2.523 2.521 2.527 2.527 0 0 1-2.52-2.521V2.522A2.527 2.527 0 0 1 15.165 0a2.528 2.528 0 0 1 2.523 2.522v6.312zM15.165 18.956a2.528 2.528 0 0 1 2.523 2.522A2.528 2.528 0 0 1 15.165 24a2.527 2.527 0 0 1-2.52-2.522v-2.522h2.52zM15.165 17.688a2.527 2.527 0 0 1-2.52-2.523 2.526 2.526 0 0 1 2.52-2.52h6.313A2.527 2.527 0 0 1 24 15.165a2.528 2.528 0 0 1-2.522 2.523h-6.313z" />
-    </svg>
-  );
-}
-
 function CloseIcon({ className }: { className?: string }) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      aria-hidden="true"
+    >
       <path d="M18 6L6 18M6 6l12 12" />
     </svg>
   );
@@ -383,7 +348,14 @@ function CloseIcon({ className }: { className?: string }) {
 
 function MeetingIcon({ className }: { className?: string }) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      aria-hidden="true"
+    >
       <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
       <line x1="16" y1="2" x2="16" y2="6" />
       <line x1="8" y1="2" x2="8" y2="6" />
@@ -392,26 +364,16 @@ function MeetingIcon({ className }: { className?: string }) {
   );
 }
 
-function DocumentIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-      <polyline points="14 2 14 8 20 8" />
-    </svg>
-  );
-}
-
-function ChevronIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <polyline points="6 9 12 15 18 9" />
-    </svg>
-  );
-}
-
 function UserIcon({ className }: { className?: string }) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      aria-hidden="true"
+    >
       <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
       <circle cx="12" cy="7" r="4" />
     </svg>
@@ -420,7 +382,14 @@ function UserIcon({ className }: { className?: string }) {
 
 function MailIcon({ className }: { className?: string }) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      aria-hidden="true"
+    >
       <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
       <polyline points="22,6 12,13 2,6" />
     </svg>
@@ -429,7 +398,14 @@ function MailIcon({ className }: { className?: string }) {
 
 function SendIcon({ className }: { className?: string }) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      aria-hidden="true"
+    >
       <line x1="22" y1="2" x2="11" y2="13" />
       <polygon points="22 2 15 22 11 13 2 9 22 2" />
     </svg>
@@ -438,7 +414,14 @@ function SendIcon({ className }: { className?: string }) {
 
 function CheckIcon({ className }: { className?: string }) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true">
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="3"
+      aria-hidden="true"
+    >
       <polyline points="20 6 9 17 4 12" />
     </svg>
   );
@@ -446,9 +429,25 @@ function CheckIcon({ className }: { className?: string }) {
 
 function LoadingSpinner({ className }: { className?: string }) {
   return (
-    <svg className={cn("animate-spin", className)} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+    <svg
+      className={cn("animate-spin", className)}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+    >
+      <circle
+        className="opacity-25"
+        cx="12"
+        cy="12"
+        r="10"
+        stroke="currentColor"
+        strokeWidth="4"
+      />
+      <path
+        className="opacity-75"
+        fill="currentColor"
+        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+      />
     </svg>
   );
 }

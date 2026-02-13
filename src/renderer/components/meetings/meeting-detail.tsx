@@ -699,7 +699,9 @@ export const MeetingDetail = memo(
                       />
                     ),
                   },
-                  ...(hasTranscript || isLiveRecording || meeting.status === "PROCESSING"
+                  ...(hasTranscript ||
+                  isLiveRecording ||
+                  meeting.status === "PROCESSING"
                     ? [
                         {
                           id: "transcript" as const,
@@ -784,51 +786,47 @@ export const MeetingDetail = memo(
                       )}
 
                       <AnimatePresence>
-                        {showShareCard &&
-                          (slackMatches.length > 0 ||
-                            participantEmails.length > 0) && (
-                            <motion.div
-                              initial={
-                                shouldReduceMotion
-                                  ? { opacity: 1 }
-                                  : { opacity: 0, y: 8 }
+                        {showShareCard && (
+                          <motion.div
+                            initial={
+                              shouldReduceMotion
+                                ? { opacity: 1 }
+                                : { opacity: 0, y: 8 }
+                            }
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={
+                              shouldReduceMotion
+                                ? { opacity: 0 }
+                                : { opacity: 0, height: 0 }
+                            }
+                            transition={{ duration: 0.2 }}
+                            className="pt-5"
+                          >
+                            <MeetingShareCard
+                              meetingId={meetingId}
+                              meetingTitle={meeting.title ?? "Untitled Meeting"}
+                              summary={displayBrief}
+                              recipients={
+                                slackMatches.length > 0
+                                  ? slackMatches
+                                  : participantEmails.map((email) => ({
+                                      participantEmail: email,
+                                      participantName:
+                                        meeting.participants.find(
+                                          (p) => p.email === email
+                                        )?.displayName ?? email.split("@")[0],
+                                      slackUserId: null,
+                                      slackUserName: null,
+                                      slackAvatarUrl: null,
+                                      matchConfidence: "none" as const,
+                                    }))
                               }
-                              animate={{ opacity: 1, y: 0 }}
-                              exit={
-                                shouldReduceMotion
-                                  ? { opacity: 0 }
-                                  : { opacity: 0, height: 0 }
-                              }
-                              transition={{ duration: 0.2 }}
-                              className="pt-5"
-                            >
-                              <MeetingShareCard
-                                meetingId={meetingId}
-                                meetingTitle={
-                                  meeting.title ?? "Untitled Meeting"
-                                }
-                                summary={displayBrief}
-                                recipients={
-                                  slackMatches.length > 0
-                                    ? slackMatches
-                                    : participantEmails.map((email) => ({
-                                        participantEmail: email,
-                                        participantName:
-                                          meeting.participants.find(
-                                            (p) => p.email === email
-                                          )?.displayName ?? email.split("@")[0],
-                                        slackUserId: null,
-                                        slackUserName: null,
-                                        slackAvatarUrl: null,
-                                        matchConfidence: "none" as const,
-                                      }))
-                                }
-                                onShare={handleShare}
-                                onGenerateEmail={handleGenerateEmail}
-                                onDismiss={handleShareDismiss}
-                              />
-                            </motion.div>
-                          )}
+                              onShare={handleShare}
+                              onGenerateEmail={handleGenerateEmail}
+                              onDismiss={handleShareDismiss}
+                            />
+                          </motion.div>
+                        )}
                       </AnimatePresence>
                     </>
                   ) : hasTranscript ? (
@@ -849,7 +847,10 @@ export const MeetingDetail = memo(
                 <div className="relative overflow-hidden h-[calc(100vh-320px)]">
                   <div
                     ref={liveTranscriptScrollRef}
-                    className={cn("overflow-y-auto h-full", isLiveRecording && "pb-14")}
+                    className={cn(
+                      "overflow-y-auto h-full",
+                      isLiveRecording && "pb-14"
+                    )}
                   >
                     {isLiveRecording ? (
                       <LiveTranscriptContent
@@ -858,7 +859,8 @@ export const MeetingDetail = memo(
                       />
                     ) : transcript ? (
                       <TranscriptContent transcript={transcript} />
-                    ) : meeting.status === "PROCESSING" || isTranscriptLoading ? (
+                    ) : meeting.status === "PROCESSING" ||
+                      isTranscriptLoading ? (
                       <ProcessingSkeleton message="Transcript is loading" />
                     ) : (
                       <EmptyState
@@ -876,7 +878,7 @@ export const MeetingDetail = memo(
 
               {/* AI conversation — visually separated from meeting content, minimizable */}
               <section
-                className="mt-6 rounded-xl border border-border/50 bg-muted/20 overflow-hidden"
+                className="mt-6 rounded-xl border border-border/50 bg-card overflow-hidden"
                 style={{ boxShadow: "var(--ai-card-shadow)" }}
               >
                 {/* Section header with minimize */}
@@ -895,12 +897,24 @@ export const MeetingDetail = memo(
                     type="button"
                     onClick={() => setIsChatMinimized(!isChatMinimized)}
                     className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
-                    aria-label={isChatMinimized ? "Expand AI conversation" : "Minimize AI conversation"}
+                    aria-label={
+                      isChatMinimized
+                        ? "Expand AI conversation"
+                        : "Minimize AI conversation"
+                    }
                   >
                     {isChatMinimized ? (
-                      <CaretUpIcon weight="fill" className="w-4 h-4" aria-hidden="true" />
+                      <CaretUpIcon
+                        weight="fill"
+                        className="w-4 h-4"
+                        aria-hidden="true"
+                      />
                     ) : (
-                      <CaretDownIcon weight="fill" className="w-4 h-4" aria-hidden="true" />
+                      <CaretDownIcon
+                        weight="fill"
+                        className="w-4 h-4"
+                        aria-hidden="true"
+                      />
                     )}
                   </button>
                 </div>
@@ -908,10 +922,12 @@ export const MeetingDetail = memo(
                 <div
                   className={cn(
                     "overflow-hidden transition-all duration-200 ease-out",
-                    isChatMinimized ? "max-h-0 opacity-0" : "max-h-[500px] opacity-100"
+                    isChatMinimized
+                      ? "max-h-0 opacity-0"
+                      : "max-h-[500px] opacity-100"
                   )}
                 >
-                  <div className="px-6 py-6">
+                  <div className="px-6 py-6 overflow-y-auto max-h-[500px]">
                     {chatMessages.length > 0 ? (
                       <ChatMessagesList
                         messages={chatMessages}
@@ -1012,9 +1028,7 @@ function ProcessingSkeleton({
     <div className="space-y-6 py-2" aria-busy="true">
       {/* Heading block */}
       <div className="space-y-3">
-        <div
-          className="h-4.5 w-2/5 bg-muted/50 rounded-md animate-pulse"
-        />
+        <div className="h-4.5 w-2/5 bg-muted/50 rounded-md animate-pulse" />
         <div className="space-y-2.5">
           <div
             className="h-3 w-full bg-muted/30 rounded animate-pulse"
@@ -1599,7 +1613,9 @@ function ChatMessagesList({
         return (
           <div key={msg.id}>
             <motion.div
-              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 8 }}
+              initial={
+                shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 8 }
+              }
               animate={{ opacity: 1, y: 0 }}
               transition={{
                 duration: shouldReduceMotion ? 0 : 0.15,
@@ -1661,14 +1677,20 @@ function ChatMessagesList({
                     </span>
                   </MessageContent>
                 ) : (
-                  <MessageContent from="assistant" isStreaming={msg.isStreaming}>
+                  <MessageContent
+                    from="assistant"
+                    isStreaming={msg.isStreaming}
+                  >
                     {msg.content ? (
                       <>
                         <MessageResponse isStreaming={msg.isStreaming}>
                           {msg.content}
                         </MessageResponse>
                         {msg.isStreaming && (
-                          <span className="inline-flex items-center gap-1 mt-1 text-xs text-muted-foreground" aria-live="polite">
+                          <span
+                            className="inline-flex items-center gap-1 mt-1 text-xs text-muted-foreground"
+                            aria-live="polite"
+                          >
                             <span className="inline-block w-0.5 h-3 bg-accent animate-pulse" />
                             Thinking...
                           </span>
