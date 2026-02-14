@@ -19,7 +19,7 @@ export function DateBadge({ date, className }: DateBadgeProps) {
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center w-10 h-10 rounded-md bg-accent/15 shrink-0",
+        "flex flex-col items-center justify-center w-10 h-10 rounded-md bg-muted/80 border border-border shrink-0",
         className
       )}
     >

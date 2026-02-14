@@ -1,11 +1,8 @@
-import {
-  useQuery,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/react-query";
-import type { TaskProviderType } from "../../shared/types";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import type { ExternalTask, TaskProviderType } from "../../shared/types";
 import { trackEvent } from "../lib/analytics/tracker";
 import { INTEGRATION_EVENTS, LINEAR_EVENTS } from "../lib/analytics/events";
+import { integrationsStatusKeys } from "./use-integrations-status";
 
 // Query keys
 export const externalTaskKeys = {
@@ -25,7 +22,15 @@ export const linearKeys = {
   teamMembers: () => [...linearKeys.all, "team-members"] as const,
 };
 
-/** Fetch external tasks with optional filters */
+const extractErrorCode = (error: unknown): string | null => {
+  if (!(error instanceof Error)) return null;
+  const match = error.message.match(/^\[([A-Z_]+)\]/);
+  return match?.[1] ?? null;
+};
+
+/** Fetch external tasks with optional filters
+ * Seeds individual detail caches from list items so task detail page renders instantly
+ */
 export function useExternalTasks(
   options?: {
     status?: string;
@@ -33,12 +38,25 @@ export function useExternalTasks(
   },
   enabled = true
 ) {
+  const queryClient = useQueryClient();
+
   return useQuery({
     queryKey: externalTaskKeys.list(options),
     queryFn: () => window.collabute.externalTasks.list(options),
     enabled,
     retry: 2,
-    staleTime: 30_000, // 30 seconds
+    staleTime: 2 * 60 * 1000, // 2 minutes — sync events invalidate on change
+    gcTime: 10 * 60 * 1000,
+    select: (tasks: ExternalTask[]) => {
+      // Seed individual detail caches from list items — task detail page renders instantly
+      for (const task of tasks) {
+        queryClient.setQueryData<ExternalTask | null>(
+          externalTaskKeys.detail(task.id),
+          (existing) => (existing ?? task),
+        );
+      }
+      return tasks;
+    },
   });
 }
 
@@ -53,6 +71,8 @@ export function useExternalTask(taskId: string) {
     queryKey: externalTaskKeys.detail(taskId),
     queryFn: () => window.collabute.externalTasks.get(taskId),
     enabled: Boolean(taskId),
+    staleTime: 60 * 1000, // 1 minute
+    gcTime: 10 * 60 * 1000,
     retry: 1,
   });
 }
@@ -71,6 +91,7 @@ export function useSyncExternalTasks() {
     onError: (error) => {
       trackEvent(LINEAR_EVENTS.SYNC_FAILED, {
         errorMessage: error instanceof Error ? error.message : String(error),
+        errorCode: extractErrorCode(error) ?? undefined,
       });
     },
   });
@@ -81,8 +102,9 @@ export function useLinearStatus() {
   return useQuery({
     queryKey: linearKeys.status(),
     queryFn: () => window.collabute.linear.getStatus(),
-    staleTime: 60_000,
-    refetchOnWindowFocus: false,
+    staleTime: 3 * 60 * 1000, // 3 minutes
+    gcTime: 15 * 60 * 1000,
+    refetchOnWindowFocus: true,
   });
 }
 
@@ -97,8 +119,9 @@ export function useConnectLinear() {
       trackEvent(INTEGRATION_EVENTS.COMPLETED_SETUP, {
         integrationType: "linear",
       });
-      // Refresh status after connection
+      // Refresh Linear status + integrations snapshot
       queryClient.invalidateQueries({ queryKey: linearKeys.status() });
+      queryClient.invalidateQueries({ queryKey: integrationsStatusKeys.snapshot() });
     },
     onError: (error) => {
       trackEvent(INTEGRATION_EVENTS.FAILED_AUTH, {
@@ -117,10 +140,11 @@ export function useDisconnectLinear() {
     mutationFn: () => window.collabute.linear.disconnect(),
     onSuccess: () => {
       trackEvent(LINEAR_EVENTS.DISCONNECTED, {});
-      // Reset status and clear tasks
+      // Reset status, clear tasks, and refresh integrations snapshot
       queryClient.invalidateQueries({ queryKey: linearKeys.status() });
       queryClient.invalidateQueries({ queryKey: linearKeys.teams() });
       queryClient.invalidateQueries({ queryKey: externalTaskKeys.all });
+      queryClient.invalidateQueries({ queryKey: integrationsStatusKeys.snapshot() });
     },
   });
 }
@@ -131,6 +155,8 @@ export function useLinearTeams(isConnected: boolean) {
     queryKey: linearKeys.teams(),
     queryFn: () => window.collabute.linear.getTeams(),
     enabled: isConnected,
+    staleTime: 10 * 60 * 1000, // 10 minutes — teams rarely change
+    gcTime: 30 * 60 * 1000,
   });
 }
 
@@ -139,7 +165,8 @@ export function useSetLinearDefaultTeam() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (teamId: string) => window.collabute.linear.setDefaultTeam(teamId),
+    mutationFn: (teamId: string) =>
+      window.collabute.linear.setDefaultTeam(teamId),
     onSuccess: () => {
       // Refresh status to show new team
       queryClient.invalidateQueries({ queryKey: linearKeys.status() });
@@ -178,8 +205,7 @@ export function useAssignTask() {
     }: {
       taskId: string;
       assigneeExternalId: string;
-    }) =>
-      window.collabute.externalTasks.update(taskId, { assigneeExternalId }),
+    }) => window.collabute.externalTasks.update(taskId, { assigneeExternalId }),
     onSuccess: (_, { taskId }) => {
       queryClient.invalidateQueries({ queryKey: externalTaskKeys.all });
       queryClient.invalidateQueries({
@@ -207,12 +233,13 @@ export function useExternalTasksSyncStatus(enabled = true) {
       return data;
     },
     structuralSharing: (prev, next) => {
-      const wasInProgress = (prev as { inProgress: boolean } | undefined)?.inProgress;
+      const wasInProgress = (prev as { inProgress: boolean } | undefined)
+        ?.inProgress;
       const isNowDone = !(next as { inProgress: boolean }).inProgress;
 
       if (wasInProgress && isNowDone) {
-        // Sync just completed — refetch task list
-        queryClient.invalidateQueries({ queryKey: externalTaskKeys.list() });
+        // Sync just completed — invalidate all task queries including details
+        queryClient.invalidateQueries({ queryKey: externalTaskKeys.all });
       }
 
       return next;

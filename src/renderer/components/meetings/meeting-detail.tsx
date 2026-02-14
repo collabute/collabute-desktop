@@ -10,8 +10,6 @@ import {
   SquaresFourIcon,
   SparkleIcon,
   UserIcon,
-  CaretUpIcon,
-  CaretDownIcon,
 } from "@phosphor-icons/react";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
@@ -24,13 +22,14 @@ import { MessageResponse, MessageContent } from "../chat/message";
 import { StreamingIndicator } from "../chat/streaming-indicator";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { ConnectionPill } from "../memory";
-import { MeetingShareCard } from "./meeting-share-card";
+import { MeetingShareCompact } from "./meeting-share-compact";
 import {
   useFolders,
   useItemFolderIds,
   useToggleItemFolder,
   useMeeting,
   useMeetingTranscript,
+  useMeetingMessages,
   useMeetingConnections,
   useSlackParticipantMatch,
 } from "../../hooks";
@@ -90,14 +89,14 @@ export const MeetingDetail = memo(
       useMeeting(meetingId);
     const { data: transcript, isLoading: isTranscriptLoading } =
       useMeetingTranscript(meetingId);
+    const { data: apiMessages = [] } = useMeetingMessages(meetingId);
     const { data: connections = [] } = useMeetingConnections(meetingId);
-    const shouldReduceMotion = useReducedMotion();
 
-    // Get participant emails for Slack matching
+    // Get participant emails for Slack matching (participants may be undefined when seeded from list)
     const participantEmails =
-      meeting?.participants
+      (meeting?.participants ?? [])
         .map((p) => p.email)
-        .filter((email): email is string => email !== null) ?? [];
+        .filter((email): email is string => email !== null);
 
     // Fetch Slack matches for participants
     const { data: slackMatches = [] } = useSlackParticipantMatch(
@@ -108,11 +107,9 @@ export const MeetingDetail = memo(
 
     // Local UI state
     const [showFolderPicker, setShowFolderPicker] = useState(false);
-    const [activeTab, setActiveTab] = useState<"overview" | "transcript">(
-      isLiveRecording ? "transcript" : "overview"
-    );
-    const [showShareCard, setShowShareCard] = useState(true);
-    const [isChatMinimized, setIsChatMinimized] = useState(false);
+    const [activeTab, setActiveTab] = useState<
+      "overview" | "ai" | "transcript"
+    >(isLiveRecording ? "transcript" : "overview");
     const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
     const [isChatLoading, setIsChatLoading] = useState(false);
     const [isRegenerating, setIsRegenerating] = useState(false);
@@ -122,8 +119,10 @@ export const MeetingDetail = memo(
     const currentAssistantIdRef = useRef<string | null>(null);
     const currentSessionIdRef = useRef<string | null>(null);
     const contentRef = useRef<HTMLDivElement>(null);
+    const aiChatScrollRef = useRef<HTMLDivElement>(null);
     const liveTranscriptScrollRef = useRef<HTMLDivElement>(null);
     const scrollScheduledRef = useRef(false);
+    const autoScrollEnabledRef = useRef(true);
 
     // Folder hooks
     const { data: folders = [] } = useFolders();
@@ -136,9 +135,24 @@ export const MeetingDetail = memo(
     // Reset local state when meeting changes
     useEffect(() => {
       setLocalBrief(null);
+      setChatMessages([]);
       setActiveTab(isLiveRecording ? "transcript" : "overview");
       setLiveSegments([]);
     }, [meetingId, isLiveRecording]);
+
+    // Hydrate chat messages from API when available and no in-flight messages
+    useEffect(() => {
+      if (apiMessages.length > 0) {
+        setChatMessages((prev) => {
+          if (prev.length > 0) return prev; // Keep in-flight messages
+          return apiMessages.map((m, i) => ({
+            id: `msg-${m.createdAt}-${i}`,
+            role: m.role,
+            content: m.content,
+          }));
+        });
+      }
+    }, [apiMessages]);
 
     // Subscribe to live transcript during active recording
     useEffect(() => {
@@ -217,15 +231,22 @@ export const MeetingDetail = memo(
                     )
                   );
                 });
-                // Throttled scroll to bottom during streaming (~60fps)
-                if (!scrollScheduledRef.current) {
+                // Throttled scroll to bottom during streaming — only if user hasn't scrolled up
+                if (
+                  autoScrollEnabledRef.current &&
+                  !scrollScheduledRef.current
+                ) {
                   scrollScheduledRef.current = true;
                   requestAnimationFrame(() => {
                     scrollScheduledRef.current = false;
-                    contentRef.current?.scrollTo({
-                      top: contentRef.current.scrollHeight,
-                      behavior: "auto",
-                    });
+                    const scrollEl =
+                      aiChatScrollRef.current ?? contentRef.current;
+                    if (scrollEl) {
+                      scrollEl.scrollTo({
+                        top: scrollEl.scrollHeight,
+                        behavior: "auto",
+                      });
+                    }
                   });
                 }
               }
@@ -261,6 +282,8 @@ export const MeetingDetail = memo(
     const handleSend = useCallback(
       async (message: string, attachments?: File[]) => {
         if (isChatLoading || !meeting) return;
+
+        setActiveTab("ai");
 
         const trimmedMessage = message.trim();
         if (!trimmedMessage && (!attachments || attachments.length === 0)) {
@@ -332,13 +355,19 @@ export const MeetingDetail = memo(
 
         const sessionId = currentSessionIdRef.current;
 
-        // Scroll to bottom
+        // Re-enable auto-scroll (user sent message, they want to see the response)
+        autoScrollEnabledRef.current = true;
+
+        // Scroll to bottom after tab switch and render
         setTimeout(() => {
-          contentRef.current?.scrollTo({
-            top: contentRef.current.scrollHeight,
-            behavior: "smooth",
-          });
-        }, 100);
+          const scrollEl = aiChatScrollRef.current ?? contentRef.current;
+          if (scrollEl) {
+            scrollEl.scrollTo({
+              top: scrollEl.scrollHeight,
+              behavior: "smooth",
+            });
+          }
+        }, 150);
 
         try {
           const fileParts =
@@ -393,6 +422,15 @@ export const MeetingDetail = memo(
       },
       [isChatLoading, meeting, meetingId]
     );
+
+    const handleAiChatScroll = useCallback(() => {
+      const el = aiChatScrollRef.current;
+      if (!el) return;
+      const threshold = 150;
+      const isNearBottom =
+        el.scrollHeight - el.scrollTop - el.clientHeight < threshold;
+      autoScrollEnabledRef.current = isNearBottom;
+    }, []);
 
     const handleToggleFolder = (folderId: string, isSelected: boolean) => {
       toggleFolder.mutate({
@@ -460,12 +498,6 @@ export const MeetingDetail = memo(
       },
       [meetingId, meeting?.title]
     );
-
-    // Dismiss share card
-    const handleShareDismiss = useCallback(() => {
-      setShowShareCard(false);
-      void window.collabute.meetingShare.dismiss(meetingId);
-    }, [meetingId]);
 
     // Generate follow-up email using Gmail
     const handleGenerateEmail = useCallback(
@@ -571,402 +603,347 @@ export const MeetingDetail = memo(
     };
 
     const duration = getDuration();
-    const participantCount = meeting.participants.length;
+    const participantCount = (meeting.participants ?? []).length;
 
     return (
       <div className="flex flex-col h-full bg-background">
         {/* Scrollable content */}
-        <div ref={contentRef} className="flex-1 overflow-y-auto">
-          <div className="max-w-4xl mx-auto px-6 py-5">
-            {/* Header section - compact and professional */}
-            <header className="mb-6">
-              {/* Title row with actions */}
-              <div className="flex items-start justify-between gap-4">
-                <h1
-                  className="text-xl font-semibold text-foreground leading-tight flex-1 min-w-0"
-                  style={{ textWrap: "balance" }}
-                >
-                  {meeting.title ?? "Untitled Meeting"}
-                </h1>
-
-                {/* Action buttons */}
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    ref={folderButtonRef}
-                    type="button"
-                    onClick={() => setShowFolderPicker(true)}
-                    aria-label="Add to folder"
-                    aria-haspopup="listbox"
-                    className={cn(
-                      "inline-flex items-center justify-center",
-                      "w-7 h-7 rounded-full",
-                      "bg-muted/60 hover:bg-muted",
-                      "transition-all duration-150",
-                      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
-                      meetingFolderIds.length > 0
-                        ? "text-foreground"
-                        : "text-accent hover:text-accent/90"
-                    )}
-                    style={
-                      meetingFolderIds.length > 0
-                        ? {
-                            color:
-                              folders.find((f) =>
-                                meetingFolderIds.includes(f.id)
-                              )?.color ?? undefined,
-                          }
-                        : undefined
-                    }
+        <div ref={contentRef} className="flex-1 min-h-0 overflow-y-auto">
+          <div className="px-6 py-5">
+            <div className="max-w-4xl">
+              {/* Header: title + metadata + actions */}
+              <header className="mb-6">
+                {/* Title row */}
+                <div className="flex items-start justify-between gap-4">
+                  <h1
+                    className="text-xl font-semibold text-foreground leading-tight flex-1 min-w-0"
+                    style={{ textWrap: "balance" }}
                   >
-                    {meetingFolderIds.length > 0 ? (
-                      <FolderIcon className="w-3.5 h-3.5" />
-                    ) : (
-                      <FolderIconOutline className="w-3.5 h-3.5" />
-                    )}
-                  </button>
-                </div>
-              </div>
+                    {meeting.title ?? "Untitled Meeting"}
+                  </h1>
 
-              {/* Metadata - inline pills */}
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-3 text-xs text-muted-foreground">
-                {formattedDate && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <CalendarIcon
-                      weight="fill"
-                      className="w-3 h-3"
-                      aria-hidden="true"
-                    />
-                    {formattedDate}
-                    {formattedTime && (
-                      <>
-                        <span className="text-muted-foreground/70">·</span>
-                        {formattedTime}
-                      </>
-                    )}
-                  </span>
-                )}
-
-                {duration && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <ClockIcon
-                      weight="fill"
-                      className="w-3 h-3"
-                      aria-hidden="true"
-                    />
-                    {duration}
-                  </span>
-                )}
-
-                {participantCount > 0 && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <UsersIcon
-                      weight="fill"
-                      className="w-3 h-3"
-                      aria-hidden="true"
-                    />
-                    {participantCount}
-                  </span>
-                )}
-
-                {meeting.qualityScore && (
-                  <MeetingQualityIndicator score={meeting.qualityScore} />
-                )}
-              </div>
-            </header>
-
-            {/* Folder picker popover */}
-            <FolderPicker
-              folders={folders}
-              selectedFolderIds={meetingFolderIds}
-              onToggleFolder={handleToggleFolder}
-              isOpen={showFolderPicker}
-              onClose={() => setShowFolderPicker(false)}
-              anchorRef={folderButtonRef}
-            />
-
-            {/* Tab bar */}
-            <div className="mb-5 -mx-6 px-6">
-              <Tabs
-                tabs={[
-                  {
-                    id: "overview",
-                    label: "Overview",
-                    icon: (
-                      <SquaresFourIcon
-                        weight="fill"
-                        className="w-4 h-4"
-                        aria-hidden="true"
+                  {/* Action buttons */}
+                  <div className="flex items-center gap-2 shrink-0">
+                    {displayBrief && (
+                      <MeetingShareCompact
+                        recipients={
+                          slackMatches.length > 0
+                            ? slackMatches
+                            : participantEmails.map((email) => ({
+                                participantEmail: email,
+                                participantName:
+                                  (meeting.participants ?? []).find(
+                                    (p) => p.email === email
+                                  )?.displayName ?? email.split("@")[0],
+                                slackUserId: null,
+                                slackUserName: null,
+                                slackAvatarUrl: null,
+                                matchConfidence: "none" as const,
+                              }))
+                        }
+                        onShareToSlack={handleShare}
+                        onShareToEmail={handleGenerateEmail}
                       />
-                    ),
-                  },
-                  ...(hasTranscript ||
-                  isLiveRecording ||
-                  meeting.status === "PROCESSING"
-                    ? [
-                        {
-                          id: "transcript" as const,
-                          label: "Transcript",
-                          icon: (
-                            <FileTextIcon
-                              weight="fill"
-                              className="w-4 h-4"
-                              aria-hidden="true"
-                            />
-                          ),
-                        },
-                      ]
-                    : []),
-                ]}
-                activeTab={activeTab}
-                onChange={(tabId) => {
-                  if (tabId === "transcript" && activeTab !== "transcript") {
-                    trackEvent("Transcript_Viewed", {
-                      meetingId,
-                      contextType: "meeting",
-                    });
-                  }
-                  setActiveTab(tabId);
-                }}
-                ariaLabel="Meeting sections"
+                    )}
+                    <button
+                      ref={folderButtonRef}
+                      type="button"
+                      onClick={() => setShowFolderPicker(true)}
+                      aria-label="Add to folder"
+                      aria-haspopup="listbox"
+                      className={cn(
+                        "inline-flex items-center justify-center",
+                        "w-7 h-7 rounded-full",
+                        "bg-muted/60 hover:bg-muted",
+                        "transition-all duration-150",
+                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
+                        meetingFolderIds.length > 0
+                          ? "text-foreground"
+                          : "text-accent hover:text-accent/90"
+                      )}
+                      style={
+                        meetingFolderIds.length > 0
+                          ? {
+                              color:
+                                folders.find((f) =>
+                                  meetingFolderIds.includes(f.id)
+                                )?.color ?? undefined,
+                            }
+                          : undefined
+                      }
+                    >
+                      {meetingFolderIds.length > 0 ? (
+                        <FolderIcon className="w-3.5 h-3.5" />
+                      ) : (
+                        <FolderIconOutline className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Metadata - inline pills */}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-3 text-xs text-muted-foreground">
+                    {formattedDate && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <CalendarIcon
+                          weight="fill"
+                          className="w-3 h-3"
+                          aria-hidden="true"
+                        />
+                        {formattedDate}
+                        {formattedTime && (
+                          <>
+                            <span className="text-muted-foreground/70">·</span>
+                            {formattedTime}
+                          </>
+                        )}
+                      </span>
+                    )}
+
+                    {duration && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <ClockIcon
+                          weight="fill"
+                          className="w-3 h-3"
+                          aria-hidden="true"
+                        />
+                        {duration}
+                      </span>
+                    )}
+
+                    {participantCount > 0 && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <UsersIcon
+                          weight="fill"
+                          className="w-3 h-3"
+                          aria-hidden="true"
+                        />
+                        {participantCount}
+                      </span>
+                    )}
+
+                    {meeting.qualityScore && (
+                      <MeetingQualityIndicator score={meeting.qualityScore} />
+                    )}
+                </div>
+              </header>
+
+              {/* Folder picker popover */}
+              <FolderPicker
+                folders={folders}
+                selectedFolderIds={meetingFolderIds}
+                onToggleFolder={handleToggleFolder}
+                isOpen={showFolderPicker}
+                onClose={() => setShowFolderPicker(false)}
+                anchorRef={folderButtonRef}
               />
 
-              {/* Processing progress bar */}
-              {meeting.status === "PROCESSING" && (
-                <div className="mt-3 h-1 w-full rounded-full bg-muted/40 overflow-hidden">
-                  <motion.div
-                    className="h-full rounded-full bg-gradient-to-r from-primary/60 via-primary to-primary/60"
-                    initial={{ x: "-100%" }}
-                    animate={{ x: "100%" }}
-                    transition={{
-                      duration: 2,
-                      repeat: Infinity,
-                      ease: "easeInOut",
-                    }}
-                    style={{ width: "40%" }}
-                  />
-                </div>
-              )}
-            </div>
+              {/* Tab bar */}
+              <div className="mb-5 -mx-6 px-6">
+                <Tabs
+                  tabs={[
+                    {
+                      id: "overview",
+                      label: "Overview",
+                      icon: (
+                        <SquaresFourIcon
+                          weight="fill"
+                          className="w-4 h-4"
+                          aria-hidden="true"
+                        />
+                      ),
+                    },
+                    ...(hasTranscript ||
+                    isLiveRecording ||
+                    meeting.status === "PROCESSING"
+                      ? [
+                          {
+                            id: "ai" as const,
+                            label: "AI",
+                            icon: (
+                              <SparkleIcon
+                                weight="fill"
+                                className="w-4 h-4"
+                                aria-hidden="true"
+                              />
+                            ),
+                          },
+                          {
+                            id: "transcript" as const,
+                            label: "Transcript",
+                            icon: (
+                              <FileTextIcon
+                                weight="fill"
+                                className="w-4 h-4"
+                                aria-hidden="true"
+                              />
+                            ),
+                          },
+                        ]
+                      : []),
+                  ]}
+                  activeTab={activeTab}
+                  onChange={(tabId) => {
+                    if (tabId === "transcript" && activeTab !== "transcript") {
+                      trackEvent("Transcript_Viewed", {
+                        meetingId,
+                        contextType: "meeting",
+                      });
+                    }
+                    setActiveTab(tabId);
+                  }}
+                  ariaLabel="Meeting sections"
+                />
 
-            {/* Main content - Tab panels */}
-            <main className="space-y-5" role="tabpanel">
-              {activeTab === "overview" && (
-                <>
-                  {meeting.status === "PROCESSING" ? (
-                    <ProcessingSkeleton
-                      message="Generating meeting brief…"
-                      variant="centered"
+                {/* Processing progress bar */}
+                {meeting.status === "PROCESSING" && (
+                  <div className="mt-3 h-1 w-full rounded-full bg-muted/40 overflow-hidden">
+                    <motion.div
+                      className="h-full rounded-full bg-gradient-to-r from-primary/60 via-primary to-primary/60"
+                      initial={{ x: "-100%" }}
+                      animate={{ x: "100%" }}
+                      transition={{
+                        duration: 2,
+                        repeat: Infinity,
+                        ease: "easeInOut",
+                      }}
+                      style={{ width: "40%" }}
                     />
-                  ) : isRegenerating ? (
-                    <ProcessingSkeleton
-                      message="Regenerating summary…"
-                      variant="centered"
-                    />
-                  ) : displayBrief === "Summary generation failed." ? (
-                    <FailedState onRetry={handleRegenerateSummary} />
-                  ) : displayBrief ? (
-                    <>
-                      <article className="prose prose-invert prose-neutral prose-sm max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed">
-                        <Streamdown
-                          mode="static"
-                          plugins={{ code }}
-                          linkSafety={{ enabled: true }}
-                        >
-                          {displayBrief}
-                        </Streamdown>
-                      </article>
+                  </div>
+                )}
+              </div>
 
-                      {connections.length > 0 && (
-                        <div className="pt-2">
-                          <ConnectionPill
-                            connections={connections}
-                            onNavigate={(_id, _type) => {}}
-                          />
-                        </div>
-                      )}
-
-                      <AnimatePresence>
-                        {showShareCard && (
-                          <motion.div
-                            initial={
-                              shouldReduceMotion
-                                ? { opacity: 1 }
-                                : { opacity: 0, y: 8 }
-                            }
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={
-                              shouldReduceMotion
-                                ? { opacity: 0 }
-                                : { opacity: 0, height: 0 }
-                            }
-                            transition={{ duration: 0.2 }}
-                            className="pt-5"
-                          >
-                            <MeetingShareCard
-                              meetingId={meetingId}
-                              meetingTitle={meeting.title ?? "Untitled Meeting"}
-                              summary={displayBrief}
-                              recipients={
-                                slackMatches.length > 0
-                                  ? slackMatches
-                                  : participantEmails.map((email) => ({
-                                      participantEmail: email,
-                                      participantName:
-                                        meeting.participants.find(
-                                          (p) => p.email === email
-                                        )?.displayName ?? email.split("@")[0],
-                                      slackUserId: null,
-                                      slackUserName: null,
-                                      slackAvatarUrl: null,
-                                      matchConfidence: "none" as const,
-                                    }))
-                              }
-                              onShare={handleShare}
-                              onGenerateEmail={handleGenerateEmail}
-                              onDismiss={handleShareDismiss}
-                            />
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    </>
-                  ) : hasTranscript ? (
-                    <EmptyState
-                      description="Brief will be generated shortly…"
-                      variant="minimal"
-                    />
-                  ) : (
-                    <EmptyState
-                      description="No brief available for this meeting."
-                      variant="minimal"
-                    />
-                  )}
-                </>
-              )}
-
-              {activeTab === "transcript" && (
-                <div className="relative overflow-hidden h-[calc(100vh-320px)]">
-                  <div
-                    ref={liveTranscriptScrollRef}
-                    className={cn(
-                      "overflow-y-auto h-full",
-                      isLiveRecording && "pb-14"
-                    )}
-                  >
-                    {isLiveRecording ? (
-                      <LiveTranscriptContent
-                        segments={liveSegments}
-                        selfName={userName?.split(" ")[0] ?? undefined}
+              {/* Main content - Tab panels */}
+              <main className="space-y-5" role="tabpanel">
+                {activeTab === "overview" && (
+                  <>
+                    {meeting.status === "PROCESSING" ? (
+                      <ProcessingSkeleton
+                        message="Generating meeting brief…"
+                        variant="centered"
                       />
-                    ) : transcript ? (
-                      <TranscriptContent transcript={transcript} />
-                    ) : meeting.status === "PROCESSING" ||
-                      isTranscriptLoading ? (
-                      <ProcessingSkeleton message="Transcript is loading" />
+                    ) : isRegenerating ? (
+                      <ProcessingSkeleton
+                        message="Regenerating summary…"
+                        variant="centered"
+                      />
+                    ) : displayBrief === "Summary generation failed." ? (
+                      <FailedState onRetry={handleRegenerateSummary} />
+                    ) : displayBrief ? (
+                      <>
+                        <article className="prose prose-invert prose-neutral prose-sm max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed">
+                          <Streamdown
+                            mode="static"
+                            plugins={{ code }}
+                            linkSafety={{ enabled: true }}
+                          >
+                            {displayBrief}
+                          </Streamdown>
+                        </article>
+
+                        {connections.length > 0 && (
+                          <div className="pt-2">
+                            <ConnectionPill
+                              connections={connections}
+                              onNavigate={(_id, _type) => {}}
+                            />
+                          </div>
+                        )}
+                      </>
+                    ) : hasTranscript ? (
+                      <EmptyState
+                        description="Brief will be generated shortly…"
+                        variant="minimal"
+                      />
                     ) : (
                       <EmptyState
-                        description="Transcript not available yet."
+                        description="No brief available for this meeting."
                         variant="minimal"
                       />
                     )}
-                  </div>
-                  {/* Bottom fade gradient — keeps transcript visible but fades near chat input */}
-                  {isLiveRecording && (
-                    <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-24 bg-gradient-to-t from-background to-transparent" />
-                  )}
-                </div>
-              )}
+                  </>
+                )}
 
-              {/* AI conversation — visually separated from meeting content, minimizable */}
-              <section
-                className="mt-6 rounded-xl border border-border/50 bg-card overflow-hidden"
-                style={{ boxShadow: "var(--ai-card-shadow)" }}
-              >
-                {/* Section header with minimize */}
-                <div className="flex items-center justify-between gap-2 px-6 py-3 border-b border-border/40 bg-muted/30">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <SparkleIcon
-                      weight="fill"
-                      className="w-4 h-4 text-accent shrink-0"
-                      aria-hidden="true"
-                    />
-                    <span className="text-sm font-medium text-foreground/90">
-                      AI Conversation
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsChatMinimized(!isChatMinimized)}
-                    className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
-                    aria-label={
-                      isChatMinimized
-                        ? "Expand AI conversation"
-                        : "Minimize AI conversation"
-                    }
-                  >
-                    {isChatMinimized ? (
-                      <CaretUpIcon
-                        weight="fill"
-                        className="w-4 h-4"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <CaretDownIcon
-                        weight="fill"
-                        className="w-4 h-4"
-                        aria-hidden="true"
-                      />
-                    )}
-                  </button>
-                </div>
-                {/* Messages or empty state — collapsible */}
-                <div
-                  className={cn(
-                    "overflow-hidden transition-all duration-200 ease-out",
-                    isChatMinimized
-                      ? "max-h-0 opacity-0"
-                      : "max-h-[500px] opacity-100"
-                  )}
-                >
-                  <div className="px-6 py-6 overflow-y-auto max-h-[500px]">
-                    {chatMessages.length > 0 ? (
-                      <ChatMessagesList
-                        messages={chatMessages}
-                        userName={userName}
-                      />
-                    ) : (
-                      <div className="py-4 text-center">
-                        <p className="text-sm text-muted-foreground mb-4">
-                          Ask about this meeting
-                        </p>
-                        <div className="flex flex-wrap justify-center gap-2">
-                          {[
-                            "What were the main decisions?",
-                            "Summarize the action items",
-                            "Key takeaways",
-                          ].map((suggestion) => (
-                            <button
-                              key={suggestion}
-                              type="button"
-                              onClick={() => handleSend(suggestion)}
-                              className="px-3 py-1.5 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors border border-border/40"
-                            >
-                              {suggestion}
-                            </button>
-                          ))}
+                {activeTab === "ai" && (
+                  <div className="relative overflow-hidden h-[calc(100vh-320px)]">
+                    <div
+                      ref={aiChatScrollRef}
+                      onScroll={handleAiChatScroll}
+                      className="overflow-y-auto h-full px-1"
+                    >
+                      {chatMessages.length > 0 ? (
+                        <ChatMessagesList
+                          messages={chatMessages}
+                          userName={userName}
+                        />
+                      ) : (
+                        <div className="py-4 text-center">
+                          <p className="text-sm text-muted-foreground mb-4">
+                            Ask about this meeting
+                          </p>
+                          <div className="flex flex-wrap justify-center gap-2">
+                            {[
+                              "What were the main decisions?",
+                              "Summarize the action items",
+                              "Key takeaways",
+                            ].map((suggestion) => (
+                              <button
+                                key={suggestion}
+                                type="button"
+                                onClick={() => handleSend(suggestion)}
+                                className="px-3 py-1.5 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors border border-border/40"
+                              >
+                                {suggestion}
+                              </button>
+                            ))}
+                          </div>
                         </div>
-                      </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {activeTab === "transcript" && (
+                  <div className="relative overflow-hidden h-[calc(100vh-320px)]">
+                    <div
+                      ref={liveTranscriptScrollRef}
+                      className={cn(
+                        "overflow-y-auto h-full",
+                        isLiveRecording && "pb-14"
+                      )}
+                    >
+                      {isLiveRecording ? (
+                        <LiveTranscriptContent
+                          segments={liveSegments}
+                          selfName={userName?.split(" ")[0] ?? undefined}
+                        />
+                      ) : transcript ? (
+                        <TranscriptContent transcript={transcript} />
+                      ) : meeting.status === "PROCESSING" ||
+                        isTranscriptLoading ? (
+                        <ProcessingSkeleton message="Transcript is loading" />
+                      ) : (
+                        <EmptyState
+                          description="Transcript not available yet."
+                          variant="minimal"
+                        />
+                      )}
+                    </div>
+                    {/* Bottom fade gradient — keeps transcript visible but fades near chat input */}
+                    {isLiveRecording && (
+                      <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-24 bg-gradient-to-t from-background to-transparent" />
                     )}
                   </div>
-                </div>
-              </section>
-            </main>
+                )}
+              </main>
+            </div>
           </div>
         </div>
 
         {/* Universal input - sticky at bottom */}
-        <footer>
+        <footer className="shrink-0 min-h-[72px]">
           <EnhancedChatInput
-            className="mx-auto max-w-4xl"
+            className="mx-auto max-w-4xl min-h-[72px]"
             isLoading={isChatLoading}
             onSend={handleSend}
             contextType="meeting"
@@ -1351,16 +1328,18 @@ function TranscriptContent({
   }, [transcript, hasSegments]);
 
   return (
-    <div className="space-y-4">
+    <div className="max-w-prose space-y-5">
       {hasSegments &&
         transcript.wordCount != null &&
         transcript.durationSeconds != null && (
           <div className="flex gap-4 text-xs text-muted-foreground mb-4 pb-3 border-b border-border/40">
             <span>{transcript.wordCount} words</span>
-            <span>{formatTimestamp(transcript.durationSeconds)}</span>
+            <span className="font-mono tabular-nums">
+              {formatTimestamp(transcript.durationSeconds)}
+            </span>
           </div>
         )}
-      <div className="space-y-4">
+      <div className="space-y-5">
         {blocks.map((block) => (
           <div key={block.firstSegId} className="flex gap-3">
             {/* Accent bar */}
@@ -1375,16 +1354,21 @@ function TranscriptContent({
             <div className="flex-1 min-w-0">
               {/* Speaker label + timestamp */}
               <div className="flex items-baseline justify-between gap-4 mb-1">
-                <span className={cn("text-xs font-semibold", block.colorClass)}>
+                <span
+                  className={cn(
+                    "text-xs font-semibold tracking-wide",
+                    block.colorClass
+                  )}
+                >
                   {block.speaker}
                 </span>
-                <span className="text-[11px] text-muted-foreground font-mono shrink-0 tabular-nums">
+                <span className="text-xs text-muted-foreground font-mono shrink-0 tabular-nums">
                   {formatTimestamp(block.startTime)}
                 </span>
               </div>
 
               {/* Merged text */}
-              <p className="text-sm text-foreground/85 leading-relaxed break-words">
+              <p className="text-sm text-foreground leading-relaxed break-words">
                 {block.texts.join(" ")}
               </p>
             </div>
@@ -1476,7 +1460,7 @@ function LiveTranscriptContent({
   const lastBlockIdx = blocks.length - 1;
 
   return (
-    <div className="space-y-4">
+    <div className="max-w-prose space-y-5">
       <AnimatePresence initial={false}>
         {blocks.map((block, blockIdx) => {
           const isLatestBlock = blockIdx === lastBlockIdx;
@@ -1503,7 +1487,7 @@ function LiveTranscriptContent({
                 {/* Speaker label */}
                 <span
                   className={cn(
-                    "text-xs font-semibold inline-block mb-1",
+                    "text-xs font-semibold tracking-wide inline-block mb-1",
                     block.colorClass
                   )}
                 >
@@ -1511,7 +1495,7 @@ function LiveTranscriptContent({
                 </span>
 
                 {/* Merged text body */}
-                <p className="text-sm text-foreground/85 leading-relaxed break-words">
+                <p className="text-sm text-foreground leading-relaxed break-words">
                   {block.segments.map((seg, segIdx) => {
                     const isLastSegInBlock =
                       isLatestBlock && segIdx === block.segments.length - 1;

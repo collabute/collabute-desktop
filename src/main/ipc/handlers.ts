@@ -32,6 +32,7 @@ import type {
   SuggestionStatus,
   ExternalTask,
   ExternalTasksListResponse,
+  ExternalTasksApiError,
   TaskProviderType,
   LinearTeamMember,
   AutoAssignResponse,
@@ -56,7 +57,7 @@ export function registerIpcHandlers(
   recordingService: RecordingService,
   authService: AuthService,
   notificationService: NotificationService,
-  networkMonitor: NetworkMonitor,
+  networkMonitor: NetworkMonitor
 ): void {
   const isOffline = () => !networkMonitor.isOnline();
   const warnOffline = (label: string) => {
@@ -70,9 +71,7 @@ export function registerIpcHandlers(
   };
 
   /** Parse API error response; gateway returns { error: { message } } or { message }. Never expose raw "Error: 500". */
-  const parseApiError = async (
-    response: Response,
-  ): Promise<string> => {
+  const parseApiError = async (response: Response): Promise<string> => {
     const fallback =
       response.status >= 500
         ? "Something went wrong. Please try again in a moment."
@@ -86,7 +85,7 @@ export function registerIpcHandlers(
       if (typeof msg === "string" && msg.trim().length > 0) {
         const technical =
           /^(Error:\s*\d{3}|Failed query|duplicate key|constraint|ECONNREFUSED|ETIMEDOUT)/i.test(
-            msg,
+            msg
           );
         return technical ? fallback : msg;
       }
@@ -100,7 +99,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.PERMISSIONS_CHECK,
     async () => {
       return permissionsService.checkAll();
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -110,7 +109,7 @@ export function registerIpcHandlers(
       const result = await permissionsService.requestPermission(type);
       console.log("[IPC] PERMISSIONS_REQUEST result:", result);
       return result;
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -118,7 +117,7 @@ export function registerIpcHandlers(
     () => {
       permissionsService.startMonitoring();
       return { success: true };
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -126,7 +125,7 @@ export function registerIpcHandlers(
     () => {
       permissionsService.stopMonitoring();
       return { success: true };
-    },
+    }
   );
 
   // Auth handlers
@@ -143,21 +142,21 @@ export function registerIpcHandlers(
     async () => {
       await authService.login();
       return { success: true };
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.AUTH_VALIDATE_SESSION,
     async () => {
       return authService.validateSession();
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.AUTH_REFRESH_SESSION,
     async () => {
       return authService.refreshSession();
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.AUTH_LOGOUT, async () => {
@@ -165,12 +164,9 @@ export function registerIpcHandlers(
     return { success: true };
   });
 
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.AUTH_IS_AUTHENTICATED,
-    () => {
-      return authService.isAuthenticated();
-    },
-  );
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.AUTH_IS_AUTHENTICATED, () => {
+    return authService.isAuthenticated();
+  });
 
   // App handlers
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.APP_VERSION, () => {
@@ -218,25 +214,22 @@ export function registerIpcHandlers(
         token,
         enableStreaming,
       });
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.RECORDING_STOP, async () => {
     return recordingService.stop();
   });
 
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.RECORDING_PAUSE,
-    async () => {
-      return recordingService.pause();
-    },
-  );
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.RECORDING_PAUSE, async () => {
+    return recordingService.pause();
+  });
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.RECORDING_RESUME,
     async () => {
       return recordingService.resume();
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.MEETING_GET, async () => {
@@ -247,15 +240,14 @@ export function registerIpcHandlers(
     IPC_CHANNELS.AUDIO_LIST_DEVICES,
     async () => {
       return recordingService.listAudioDevices();
-    },
+    }
   );
 
   // Meeting list & detail handlers
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.MEETINGS_LIST,
     async (_, query?: MeetingListQuery): Promise<MeetingListResponse> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -285,7 +277,7 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         if (!response.ok) {
@@ -298,14 +290,13 @@ export function registerIpcHandlers(
         console.error("[Meetings] Error fetching list:", error);
         return { meetings: [], total: 0, page: 1, limit: 20, totalPages: 0 };
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.MEETINGS_GET_DETAIL,
     async (_, meetingId: string): Promise<MeetingDetail | null> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -318,14 +309,11 @@ export function registerIpcHandlers(
       }
 
       try {
-        const response = await fetch(
-          `${serverUrl}/api/meetings/${meetingId}`,
-          {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
+        const response = await fetch(`${serverUrl}/api/meetings/${meetingId}`, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
           },
-        );
+        });
 
         if (!response.ok) {
           console.error("[Meetings] Error fetching detail:", response.status);
@@ -337,14 +325,13 @@ export function registerIpcHandlers(
         console.error("[Meetings] Error fetching detail:", error);
         return null;
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.MEETINGS_GET_TRANSCRIPT,
     async (_, meetingId: string): Promise<MeetingTranscriptResponse | null> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -363,13 +350,13 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         if (!response.ok) {
           console.error(
             "[Meetings] Error fetching transcript:",
-            response.status,
+            response.status
           );
           return null;
         }
@@ -379,17 +366,69 @@ export function registerIpcHandlers(
         console.error("[Meetings] Error fetching transcript:", error);
         return null;
       }
-    },
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETINGS_GET_MESSAGES,
+    async (
+      _,
+      meetingId: string
+    ): Promise<{
+      messages: Array<{
+        role: "user" | "assistant";
+        content: string;
+        createdAt: string;
+      }>;
+    } | null> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return null;
+      }
+
+      if (isOffline()) {
+        warnOffline("MEETINGS_GET_MESSAGES");
+        return { messages: [] };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/meetings/${meetingId}/qa/messages`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          }
+        );
+
+        if (!response.ok) {
+          console.error("[Meetings] Error fetching messages:", response.status);
+          return { messages: [] };
+        }
+
+        return (await response.json()) as {
+          messages: Array<{
+            role: "user" | "assistant";
+            content: string;
+            createdAt: string;
+          }>;
+        };
+      } catch (error) {
+        console.error("[Meetings] Error fetching messages:", error);
+        return { messages: [] };
+      }
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.MEETINGS_REGENERATE_SUMMARY,
     async (
       _,
-      meetingId: string,
+      meetingId: string
     ): Promise<{ success: boolean; summary: string } | null> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -409,13 +448,13 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         if (!response.ok) {
           console.error(
             "[Meetings] Error regenerating summary:",
-            response.status,
+            response.status
           );
           return { success: false, summary: "" };
         }
@@ -425,49 +464,56 @@ export function registerIpcHandlers(
         console.error("[Meetings] Error regenerating summary:", error);
         return { success: false, summary: "" };
       }
-    },
+    }
   );
 
   // Q&A handlers
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.QA_STATUS, async (_, meetingId: string) => {
-    const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.QA_STATUS,
+    async (_, meetingId: string) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
 
-    if (!tokens?.accessToken) {
-      return {
-        available: false,
-        rateLimitRemaining: 0,
-        transcriptAvailable: false,
-      };
+      if (!tokens?.accessToken) {
+        return {
+          available: false,
+          rateLimitRemaining: 0,
+          transcriptAvailable: false,
+        };
+      }
+
+      if (isOffline()) {
+        warnOffline("QA_STATUS");
+        return {
+          available: false,
+          rateLimitRemaining: 0,
+          transcriptAvailable: false,
+        };
+      }
+
+      const qaClient = new QAClient({
+        baseUrl: serverUrl,
+        token: tokens.accessToken,
+      });
+
+      try {
+        return await qaClient.getStatus(meetingId);
+      } catch (error) {
+        console.error("[QA] Error getting status:", error);
+        throw error;
+      }
     }
-
-    if (isOffline()) {
-      warnOffline("QA_STATUS");
-      return {
-        available: false,
-        rateLimitRemaining: 0,
-        transcriptAvailable: false,
-      };
-    }
-
-    const qaClient = new QAClient({
-      baseUrl: serverUrl,
-      token: tokens.accessToken,
-    });
-
-    try {
-      return await qaClient.getStatus(meetingId);
-    } catch (error) {
-      console.error("[QA] Error getting status:", error);
-      throw error;
-    }
-  });
+  );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.QA_ASK,
-    async (event, meetingId: string, request: QARequest, sessionId?: string) => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+    async (
+      event,
+      meetingId: string,
+      request: QARequest,
+      sessionId?: string
+    ) => {
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -491,7 +537,7 @@ export function registerIpcHandlers(
           request,
           (streamEvent: QAStreamEvent) => {
             sender.send(IPC_CHANNELS.QA_STREAM, { ...streamEvent, sessionId });
-          },
+          }
         );
         return { success: true };
       } catch (error) {
@@ -501,7 +547,7 @@ export function registerIpcHandlers(
           error: error instanceof Error ? error.message : "Unknown error",
         };
       }
-    },
+    }
   );
 
   // Q&A handler with file attachments (using data URLs)
@@ -511,11 +557,15 @@ export function registerIpcHandlers(
       event,
       meetingId: string,
       request: QARequest,
-      fileParts: Array<{ type: 'file'; mediaType: string; url: string; filename?: string }>,
-      sessionId?: string,
+      fileParts: Array<{
+        type: "file";
+        mediaType: string;
+        url: string;
+        filename?: string;
+      }>,
+      sessionId?: string
     ) => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -540,7 +590,7 @@ export function registerIpcHandlers(
           fileParts,
           (streamEvent: QAStreamEvent) => {
             sender.send(IPC_CHANNELS.QA_STREAM, { ...streamEvent, sessionId });
-          },
+          }
         );
         return { success: true };
       } catch (error) {
@@ -550,15 +600,14 @@ export function registerIpcHandlers(
           error: error instanceof Error ? error.message : "Unknown error",
         };
       }
-    },
+    }
   );
 
   // General Chat handler (context-aware AI chat)
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.CHAT_SEND,
     async (event, request: ChatRequest, sessionId?: string) => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -580,8 +629,11 @@ export function registerIpcHandlers(
         await chatClient.sendMessage(
           request,
           (streamEvent: ChatStreamEvent) => {
-            sender.send(IPC_CHANNELS.CHAT_STREAM, { ...streamEvent, sessionId });
-          },
+            sender.send(IPC_CHANNELS.CHAT_STREAM, {
+              ...streamEvent,
+              sessionId,
+            });
+          }
         );
         return { success: true };
       } catch (error) {
@@ -591,7 +643,7 @@ export function registerIpcHandlers(
           error: error instanceof Error ? error.message : "Unknown error",
         };
       }
-    },
+    }
   );
 
   // Chat handler with file attachments (using data URLs)
@@ -600,11 +652,15 @@ export function registerIpcHandlers(
     async (
       event,
       request: ChatRequest,
-      fileParts: Array<{ type: 'file'; mediaType: string; url: string; filename?: string }>,
-      sessionId?: string,
+      fileParts: Array<{
+        type: "file";
+        mediaType: string;
+        url: string;
+        filename?: string;
+      }>,
+      sessionId?: string
     ) => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -629,8 +685,11 @@ export function registerIpcHandlers(
           request,
           fileParts,
           (streamEvent: ChatStreamEvent) => {
-            sender.send(IPC_CHANNELS.CHAT_STREAM, { ...streamEvent, sessionId });
-          },
+            sender.send(IPC_CHANNELS.CHAT_STREAM, {
+              ...streamEvent,
+              sessionId,
+            });
+          }
         );
         return { success: true };
       } catch (error) {
@@ -640,7 +699,7 @@ export function registerIpcHandlers(
           error: error instanceof Error ? error.message : "Unknown error",
         };
       }
-    },
+    }
   );
 
   // Integration handlers (deprecated - use Pipes widget)
@@ -655,7 +714,7 @@ export function registerIpcHandlers(
         };
       }
       return { success: false, error: `Unknown provider: ${provider}` };
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -669,7 +728,7 @@ export function registerIpcHandlers(
         };
       }
       return { success: false, error: `Unknown provider: ${provider}` };
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -691,15 +750,14 @@ export function registerIpcHandlers(
         lastSyncedAt: null,
         error: `Unknown provider: ${provider}`,
       };
-    },
+    }
   );
 
   // Calendar event handlers
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.CALENDAR_EVENTS,
     async (_, hoursAhead?: number) => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -718,7 +776,7 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         if (!response.ok) {
@@ -731,14 +789,13 @@ export function registerIpcHandlers(
         console.error("[Calendar] Error fetching events:", error);
         return [];
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.CALENDAR_DISMISS_EVENT,
     async (_, eventId: string) => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -758,7 +815,7 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
         return { success: response.ok };
       } catch (error) {
@@ -767,19 +824,22 @@ export function registerIpcHandlers(
         console.error("[Calendar] Error dismissing event:", message);
         return { success: false, error: message };
       }
-    },
+    }
   );
 
   // Notification handlers
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.NOTIFICATION_SETTINGS_GET, async () => {
-    return await notificationService.getSettings();
-  });
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.NOTIFICATION_SETTINGS_GET,
+    async () => {
+      return await notificationService.getSettings();
+    }
+  );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.NOTIFICATION_SETTINGS_SET,
     async (_, settings: Partial<NotificationSettings>) => {
       return await notificationService.setSettings(settings);
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -787,7 +847,7 @@ export function registerIpcHandlers(
     async (_, title: string, body: string, options?: { silent?: boolean }) => {
       notificationService.showNotification(title, body, options);
       return { success: true };
-    },
+    }
   );
 
   // Widget token handler
@@ -863,44 +923,46 @@ export function registerIpcHandlers(
   });
 
   // Folders handlers
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.FOLDERS_LIST, async (): Promise<Folder[]> => {
-    const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.FOLDERS_LIST,
+    async (): Promise<Folder[]> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
 
-    if (!tokens?.accessToken) {
-      return [];
-    }
-
-    if (isOffline()) {
-      warnOffline("FOLDERS_LIST");
-      return [];
-    }
-
-    try {
-      const response = await fetch(`${serverUrl}/api/folders`, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
-
-      if (!response.ok) {
-        console.error("[Folders] Error fetching list:", response.status);
+      if (!tokens?.accessToken) {
         return [];
       }
 
-      const data = (await response.json()) as { folders: Folder[] };
-      return data.folders ?? [];
-    } catch (error) {
-      console.error("[Folders] Error fetching list:", error);
-      return [];
+      if (isOffline()) {
+        warnOffline("FOLDERS_LIST");
+        return [];
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/folders`, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) {
+          console.error("[Folders] Error fetching list:", response.status);
+          return [];
+        }
+
+        const data = (await response.json()) as { folders: Folder[] };
+        return data.folders ?? [];
+      } catch (error) {
+        console.error("[Folders] Error fetching list:", error);
+        return [];
+      }
     }
-  });
+  );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.FOLDERS_CREATE,
     async (_, data: CreateFolderRequest): Promise<Folder | null> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -929,7 +991,7 @@ export function registerIpcHandlers(
         console.error("[Folders] Error creating folder:", error);
         throw error;
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -937,10 +999,9 @@ export function registerIpcHandlers(
     async (
       _,
       folderId: string,
-      data: UpdateFolderRequest,
+      data: UpdateFolderRequest
     ): Promise<Folder | null> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -969,14 +1030,13 @@ export function registerIpcHandlers(
         console.error("[Folders] Error updating folder:", error);
         throw error;
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.FOLDERS_DELETE,
     async (_, folderId: string): Promise<{ success: boolean }> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1001,7 +1061,7 @@ export function registerIpcHandlers(
         console.error("[Folders] Error deleting folder:", error);
         return { success: false };
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -1009,10 +1069,9 @@ export function registerIpcHandlers(
     async (
       _,
       folderId: string,
-      items: FolderItem[],
+      items: FolderItem[]
     ): Promise<{ added: number }> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1031,7 +1090,7 @@ export function registerIpcHandlers(
               Authorization: `Bearer ${tokens.accessToken}`,
             },
             body: JSON.stringify({ items }),
-          },
+          }
         );
 
         if (!response.ok) {
@@ -1044,7 +1103,7 @@ export function registerIpcHandlers(
         console.error("[Folders] Error adding items:", error);
         throw error;
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -1053,10 +1112,9 @@ export function registerIpcHandlers(
       _,
       folderId: string,
       itemType: FolderItemType,
-      itemId: string,
+      itemId: string
     ): Promise<{ success: boolean }> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1076,7 +1134,7 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         return { success: response.ok || response.status === 204 };
@@ -1084,18 +1142,13 @@ export function registerIpcHandlers(
         console.error("[Folders] Error removing item:", error);
         return { success: false };
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.FOLDERS_GET_ITEM_FOLDERS,
-    async (
-      _,
-      itemType: FolderItemType,
-      itemId: string,
-    ): Promise<string[]> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+    async (_, itemType: FolderItemType, itemId: string): Promise<string[]> => {
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1114,11 +1167,14 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         if (!response.ok) {
-          console.error("[Folders] Error fetching item folders:", response.status);
+          console.error(
+            "[Folders] Error fetching item folders:",
+            response.status
+          );
           return [];
         }
 
@@ -1128,14 +1184,13 @@ export function registerIpcHandlers(
         console.error("[Folders] Error fetching item folders:", error);
         return [];
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.FOLDERS_GET_ITEMS,
     async (_, folderId: string): Promise<GetFolderItemsResponse | null> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1154,11 +1209,14 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         if (!response.ok) {
-          console.error("[Folders] Error fetching folder items:", response.status);
+          console.error(
+            "[Folders] Error fetching folder items:",
+            response.status
+          );
           return null;
         }
 
@@ -1167,15 +1225,14 @@ export function registerIpcHandlers(
         console.error("[Folders] Error fetching folder items:", error);
         return null;
       }
-    },
+    }
   );
 
   // Google Calendar OAuth handlers
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.GOOGLE_CALENDAR_CONNECT,
     async (): Promise<GoogleCalendarConnectResult> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1204,7 +1261,7 @@ export function registerIpcHandlers(
               Authorization: `Bearer ${tokens.accessToken}`,
             },
             body: JSON.stringify({ redirectUri }),
-          },
+          }
         );
 
         if (!authUrlResponse.ok) {
@@ -1234,7 +1291,7 @@ export function registerIpcHandlers(
               code: callbackResult.code,
               redirectUri,
             }),
-          },
+          }
         );
 
         if (!callbackResponse.ok) {
@@ -1280,14 +1337,13 @@ export function registerIpcHandlers(
 
         return { success: false, error: message };
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.GOOGLE_CALENDAR_STATUS,
     async (): Promise<GoogleCalendarStatus> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1315,14 +1371,13 @@ export function registerIpcHandlers(
         console.error("[GoogleCalendar] Error getting status:", error);
         return { connected: false };
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.GOOGLE_CALENDAR_DISCONNECT,
     async (): Promise<{ success: boolean }> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1342,7 +1397,7 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         return { success: response.ok };
@@ -1350,7 +1405,7 @@ export function registerIpcHandlers(
         console.error("[GoogleCalendar] Error disconnecting:", error);
         return { success: false };
       }
-    },
+    }
   );
 
   // ============================================
@@ -1361,10 +1416,9 @@ export function registerIpcHandlers(
     IPC_CHANNELS.INBOX_LIST,
     async (
       _,
-      options?: { unreadOnly?: boolean; limit?: number; offset?: number },
+      options?: { unreadOnly?: boolean; limit?: number; offset?: number }
     ): Promise<InboxNotification[]> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1388,7 +1442,7 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         if (!response.ok) {
@@ -1402,14 +1456,13 @@ export function registerIpcHandlers(
         console.error("[Inbox] Error fetching list:", error);
         return [];
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.INBOX_UNREAD_COUNT,
     async (): Promise<number> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1438,14 +1491,13 @@ export function registerIpcHandlers(
         console.error("[Inbox] Error fetching unread count:", error);
         return 0;
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.INBOX_MARK_READ,
     async (_, notificationIds: string[]): Promise<{ updated: number }> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1476,14 +1528,13 @@ export function registerIpcHandlers(
         console.error("[Inbox] Error marking as read:", error);
         return { updated: 0 };
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.INBOX_MARK_ALL_READ,
     async (): Promise<{ updated: number }> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1512,14 +1563,13 @@ export function registerIpcHandlers(
         console.error("[Inbox] Error marking all as read:", error);
         return { updated: 0 };
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.INBOX_DELETE,
     async (_, notificationId: string): Promise<{ success: boolean }> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1539,7 +1589,7 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         return { success: response.ok || response.status === 204 };
@@ -1547,7 +1597,7 @@ export function registerIpcHandlers(
         console.error("[Inbox] Error deleting notification:", error);
         return { success: false };
       }
-    },
+    }
   );
 
   // ============================================
@@ -1558,10 +1608,9 @@ export function registerIpcHandlers(
     IPC_CHANNELS.SUGGESTIONS_LIST,
     async (
       _,
-      options?: { status?: SuggestionStatus; meetingId?: string },
+      options?: { status?: SuggestionStatus; meetingId?: string }
     ): Promise<TaskSuggestion[]> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1596,20 +1645,22 @@ export function registerIpcHandlers(
         }
 
         const data = (await response.json()) as SuggestionsListResponse;
-        console.log("[Suggestions] Received data:", JSON.stringify(data, null, 2));
+        console.log(
+          "[Suggestions] Received data:",
+          JSON.stringify(data, null, 2)
+        );
         return data.suggestions ?? [];
       } catch (error) {
         console.error("[Suggestions] Error fetching list:", error);
         return [];
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SUGGESTIONS_PENDING_COUNT,
     async (): Promise<number> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1628,7 +1679,7 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         if (!response.ok) {
@@ -1641,7 +1692,7 @@ export function registerIpcHandlers(
         console.error("[Suggestions] Error fetching pending count:", error);
         return 0;
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -1649,10 +1700,9 @@ export function registerIpcHandlers(
     async (
       _,
       suggestionId: string,
-      modifications?: SuggestionModifications,
+      modifications?: SuggestionModifications
     ): Promise<SuggestionApproveResponse> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1674,7 +1724,7 @@ export function registerIpcHandlers(
               Authorization: `Bearer ${tokens.accessToken}`,
             },
             body: JSON.stringify({ modifications }),
-          },
+          }
         );
 
         if (!response.ok) {
@@ -1697,14 +1747,13 @@ export function registerIpcHandlers(
           },
         };
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SUGGESTIONS_REJECT,
     async (_, suggestionId: string): Promise<{ success: boolean }> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1724,7 +1773,7 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         return { success: response.ok };
@@ -1732,14 +1781,13 @@ export function registerIpcHandlers(
         console.error("[Suggestions] Error rejecting:", error);
         return { success: false };
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SUGGESTIONS_GET,
     async (_, suggestionId: string): Promise<TaskSuggestion | null> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1758,7 +1806,7 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         if (!response.ok) {
@@ -1770,7 +1818,7 @@ export function registerIpcHandlers(
         console.error("[Suggestions] Error fetching:", error);
         return null;
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -1778,10 +1826,9 @@ export function registerIpcHandlers(
     async (
       _,
       suggestionId: string,
-      targetExternalTaskKey: string,
+      targetExternalTaskKey: string
     ): Promise<TaskSuggestion | null> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1803,13 +1850,13 @@ export function registerIpcHandlers(
               "Content-Type": "application/json",
             },
             body: JSON.stringify({ targetExternalTaskKey }),
-          },
+          }
         );
 
         if (!response.ok) {
           console.error(
             "[Suggestions] Error transforming:",
-            await response.text(),
+            await response.text()
           );
           return null;
         }
@@ -1820,31 +1867,97 @@ export function registerIpcHandlers(
         console.error("[Suggestions] Error transforming:", error);
         return null;
       }
-    },
+    }
   );
 
   // ============================================
   // External Tasks handlers (Linear, Jira, etc.)
   // ============================================
 
-  /** Extract a human-readable message from an API error response body */
-  const parseErrorMessage = (body: string): string | null => {
+  /** Parse external-task API errors and preserve optional machine-readable code. */
+  const parseExternalTasksError = (body: string): ExternalTasksApiError => {
     try {
-      const parsed = JSON.parse(body) as { message?: string };
-      return parsed.message ?? null;
+      const parsed = JSON.parse(body) as {
+        code?: string;
+        message?: string | { code?: string; message?: string };
+        error?: { code?: string; message?: string };
+      };
+
+      if (typeof parsed.message === "string") {
+        return {
+          code: (parsed.code ??
+            parsed.error?.code) as ExternalTasksApiError["code"],
+          message: parsed.message,
+        };
+      }
+
+      if (parsed.message && typeof parsed.message === "object") {
+        return {
+          code: (parsed.message.code ??
+            parsed.code ??
+            parsed.error?.code) as ExternalTasksApiError["code"],
+          message: parsed.message.message ?? parsed.error?.message,
+        };
+      }
+
+      return {
+        code: (parsed.code ??
+          parsed.error?.code) as ExternalTasksApiError["code"],
+        message: parsed.error?.message,
+      };
     } catch {
-      return null;
+      return {};
     }
+  };
+
+  const formatExternalTasksErrorMessage = (
+    body: string,
+    fallback: string
+  ): string => {
+    const parsed = parseExternalTasksError(body);
+    const message = parsed.message ?? fallback;
+    return parsed.code ? `[${parsed.code}] ${message}` : message;
+  };
+
+  const fetchWithAuthRetry = async (
+    input: string,
+    init?: RequestInit
+  ): Promise<Response> => {
+    const execute = async () => {
+      const token = authService.getTokens()?.accessToken;
+      if (!token) {
+        throw new Error("Not authenticated");
+      }
+
+      const headers = new Headers(init?.headers);
+      headers.set("Authorization", `Bearer ${token}`);
+
+      return fetch(input, {
+        ...init,
+        headers,
+      });
+    };
+
+    const firstResponse = await execute();
+    if (firstResponse.status !== 401) {
+      return firstResponse;
+    }
+
+    const refreshed = await authService.refreshSession();
+    if (!refreshed) {
+      return firstResponse;
+    }
+
+    return execute();
   };
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.EXTERNAL_TASKS_LIST,
     async (
       _,
-      options?: { status?: string; providerType?: TaskProviderType },
+      options?: { status?: string; providerType?: TaskProviderType }
     ): Promise<ExternalTask[]> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1858,33 +1971,32 @@ export function registerIpcHandlers(
 
       const params = new URLSearchParams();
       if (options?.status) params.set("status", options.status);
-      if (options?.providerType) params.set("providerType", options.providerType);
+      if (options?.providerType)
+        params.set("providerType", options.providerType);
 
       const url = `${serverUrl}/api/external-tasks?${params.toString()}`;
 
-      const response = await fetch(url, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
+      const response = await fetchWithAuthRetry(url);
 
       if (!response.ok) {
         const errorBody = await response.text().catch(() => "");
-        const message = parseErrorMessage(errorBody) ?? `Failed to fetch tasks (${response.status})`;
+        const message = formatExternalTasksErrorMessage(
+          errorBody,
+          `Failed to fetch tasks (${response.status})`
+        );
         console.error("[ExternalTasks] Error response:", message);
         throw new Error(message);
       }
 
       const data = (await response.json()) as ExternalTasksListResponse;
       return data.tasks ?? [];
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.EXTERNAL_TASKS_GET,
     async (_, taskId: string): Promise<ExternalTask | null> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1896,31 +2008,37 @@ export function registerIpcHandlers(
         return null;
       }
 
-      const response = await fetch(
-        `${serverUrl}/api/external-tasks/${taskId}`,
-        {
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-        },
+      const response = await fetchWithAuthRetry(
+        `${serverUrl}/api/external-tasks/${taskId}`
       );
 
       if (!response.ok) {
         if (response.status === 404) return null;
         const errorBody = await response.text().catch(() => "");
-        const message = parseErrorMessage(errorBody) ?? `Failed to fetch task (${response.status})`;
+        const message = formatExternalTasksErrorMessage(
+          errorBody,
+          `Failed to fetch task (${response.status})`
+        );
         throw new Error(message);
       }
 
-      return (await response.json()) as ExternalTask;
-    },
+      const payload = (await response.json()) as
+        | ExternalTask
+        | { task?: ExternalTask | null };
+
+      // Backend responses can be either a raw task object or wrapped as { task }.
+      if ("task" in payload) {
+        return payload.task ?? null;
+      }
+
+      return payload;
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.EXTERNAL_TASKS_SYNC,
     async (): Promise<{ success: boolean }> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -1932,18 +2050,23 @@ export function registerIpcHandlers(
         throw new Error("Cannot sync while offline");
       }
 
-      const response = await fetch(`${serverUrl}/api/external-tasks/sync`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-        body: JSON.stringify({ providerType: "LINEAR", fullSync: true }),
-      });
+      const response = await fetchWithAuthRetry(
+        `${serverUrl}/api/external-tasks/sync`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ providerType: "LINEAR", fullSync: true }),
+        }
+      );
 
       if (!response.ok) {
         const errorBody = await response.text().catch(() => "");
-        const message = parseErrorMessage(errorBody) ?? `Sync failed (${response.status})`;
+        const message = formatExternalTasksErrorMessage(
+          errorBody,
+          `Sync failed (${response.status})`
+        );
         console.error("[ExternalTasks] Sync error:", message);
         throw new Error(message);
       }
@@ -1956,7 +2079,7 @@ export function registerIpcHandlers(
       }
 
       return { success: true };
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -1974,27 +2097,29 @@ export function registerIpcHandlers(
         return [];
       }
 
-      const response = await fetch(
+      const response = await fetchWithAuthRetry(
         `${serverUrl}/api/external-tasks/${taskId}/auto-assign`,
         {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${tokens.accessToken}`,
           },
-        },
+        }
       );
 
       if (!response.ok) {
         const errorBody = await response.text().catch(() => "");
-        const message = parseErrorMessage(errorBody) ?? `Auto-assign failed (${response.status})`;
+        const message = formatExternalTasksErrorMessage(
+          errorBody,
+          `Auto-assign failed (${response.status})`
+        );
         console.error("[ExternalTasks] Auto-assign error:", message);
         throw new Error(message);
       }
 
       const data = (await response.json()) as AutoAssignResponse;
       return data.suggestions ?? [];
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -2002,7 +2127,7 @@ export function registerIpcHandlers(
     async (
       _,
       taskId: string,
-      updates: Record<string, unknown>,
+      updates: Record<string, unknown>
     ): Promise<ExternalTask | null> => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
@@ -2016,28 +2141,30 @@ export function registerIpcHandlers(
         throw new Error("Cannot update while offline");
       }
 
-      const response = await fetch(
+      const response = await fetchWithAuthRetry(
         `${serverUrl}/api/external-tasks/${taskId}`,
         {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${tokens.accessToken}`,
           },
           body: JSON.stringify(updates),
-        },
+        }
       );
 
       if (!response.ok) {
         const errorBody = await response.text().catch(() => "");
-        const message = parseErrorMessage(errorBody) ?? `Failed to update task (${response.status})`;
+        const message = formatExternalTasksErrorMessage(
+          errorBody,
+          `Failed to update task (${response.status})`
+        );
         console.error("[ExternalTasks] Update error:", message);
         throw new Error(message);
       }
 
       const data = (await response.json()) as { task: ExternalTask };
       return data.task ?? null;
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -2055,13 +2182,8 @@ export function registerIpcHandlers(
       }
 
       try {
-        const response = await fetch(
-          `${serverUrl}/api/external-tasks/sync-status`,
-          {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          },
+        const response = await fetchWithAuthRetry(
+          `${serverUrl}/api/external-tasks/sync-status`
         );
 
         if (!response.ok) {
@@ -2072,7 +2194,7 @@ export function registerIpcHandlers(
       } catch {
         return { inProgress: false };
       }
-    },
+    }
   );
 
   // ============================================
@@ -2115,24 +2237,26 @@ export function registerIpcHandlers(
       };
 
       try {
-        const [googleResult, linearResult, slackResult] = await Promise.allSettled([
-          fetch(`${serverUrl}/api/google-oauth/status`, { headers }),
-          fetch(`${serverUrl}/api/linear/status`, { headers }),
-          fetch(`${serverUrl}/api/slack/status`, { headers }),
-        ]);
+        const [googleResult, linearResult, slackResult] =
+          await Promise.allSettled([
+            fetch(`${serverUrl}/api/google-oauth/status`, { headers }),
+            fetch(`${serverUrl}/api/linear/status`, { headers }),
+            fetch(`${serverUrl}/api/slack/status`, { headers }),
+          ]);
 
         const google = { ...disconnectedStatus.google };
         const linear = { ...disconnectedStatus.linear };
         const slack = { ...disconnectedStatus.slack };
 
         if (googleResult.status === "fulfilled" && googleResult.value.ok) {
-          const googleData = await googleResult.value.json() as GoogleCalendarStatus;
+          const googleData =
+            (await googleResult.value.json()) as GoogleCalendarStatus;
           google.connected = googleData.connected;
           google.email = googleData.email;
         }
 
         if (linearResult.status === "fulfilled" && linearResult.value.ok) {
-          const linearData = await linearResult.value.json() as {
+          const linearData = (await linearResult.value.json()) as {
             isConnected: boolean;
             defaultTeamId?: string;
             defaultTeamName?: string;
@@ -2145,7 +2269,7 @@ export function registerIpcHandlers(
         }
 
         if (slackResult.status === "fulfilled" && slackResult.value.ok) {
-          const slackData = await slackResult.value.json() as {
+          const slackData = (await slackResult.value.json()) as {
             connected: boolean;
             workspaceName?: string;
             workspaceId?: string;
@@ -2162,7 +2286,7 @@ export function registerIpcHandlers(
         console.error("[Integrations] Error fetching all statuses:", error);
         return disconnectedStatus;
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LINEAR_STATUS, async () => {
@@ -2170,12 +2294,22 @@ export function registerIpcHandlers(
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
-      return { connected: false, teamId: null, teamName: null, lastSyncedAt: null };
+      return {
+        connected: false,
+        teamId: null,
+        teamName: null,
+        lastSyncedAt: null,
+      };
     }
 
     if (isOffline()) {
       warnOffline("LINEAR_STATUS");
-      return { connected: false, teamId: null, teamName: null, lastSyncedAt: null };
+      return {
+        connected: false,
+        teamId: null,
+        teamName: null,
+        lastSyncedAt: null,
+      };
     }
 
     try {
@@ -2186,11 +2320,16 @@ export function registerIpcHandlers(
       });
 
       if (!response.ok) {
-        return { connected: false, teamId: null, teamName: null, lastSyncedAt: null };
+        return {
+          connected: false,
+          teamId: null,
+          teamName: null,
+          lastSyncedAt: null,
+        };
       }
 
       // Transform backend response (isConnected) to desktop format (connected)
-      const data = await response.json() as {
+      const data = (await response.json()) as {
         isConnected: boolean;
         organizationName?: string;
         defaultTeamId?: string;
@@ -2206,7 +2345,12 @@ export function registerIpcHandlers(
       };
     } catch (error) {
       console.error("[Linear] Error fetching status:", error);
-      return { connected: false, teamId: null, teamName: null, lastSyncedAt: null };
+      return {
+        connected: false,
+        teamId: null,
+        teamName: null,
+        lastSyncedAt: null,
+      };
     }
   });
 
@@ -2269,7 +2413,9 @@ export function registerIpcHandlers(
           clearTimeout(pollTimeoutId);
 
           if (statusResponse.ok) {
-            const status = await statusResponse.json() as { isConnected?: boolean };
+            const status = (await statusResponse.json()) as {
+              isConnected?: boolean;
+            };
             if (status.isConnected) {
               console.log("[Linear] OAuth completed successfully");
               // Refresh session so org context is available for subsequent requests
@@ -2293,33 +2439,36 @@ export function registerIpcHandlers(
     }
   });
 
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LINEAR_DISCONNECT, async () => {
-    const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.LINEAR_DISCONNECT,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
 
-    if (!tokens?.accessToken) {
-      return { success: false };
+      if (!tokens?.accessToken) {
+        return { success: false };
+      }
+
+      if (isOffline()) {
+        warnOffline("LINEAR_DISCONNECT");
+        return { success: false };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/linear/disconnect`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        return { success: response.ok };
+      } catch (error) {
+        console.error("[Linear] Error disconnecting:", error);
+        return { success: false };
+      }
     }
-
-    if (isOffline()) {
-      warnOffline("LINEAR_DISCONNECT");
-      return { success: false };
-    }
-
-    try {
-      const response = await fetch(`${serverUrl}/api/linear/disconnect`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
-
-      return { success: response.ok };
-    } catch (error) {
-      console.error("[Linear] Error disconnecting:", error);
-      return { success: false };
-    }
-  });
+  );
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LINEAR_TEAMS, async () => {
     const serverUrl = storageService.getResolvedApiUrl();
@@ -2361,7 +2510,9 @@ export function registerIpcHandlers(
 
         // Retry on 400 (org context may not be ready yet)
         if (response.status === 400 && attempt < maxRetries - 1) {
-          console.warn(`[Linear] Teams returned 400, retrying (${attempt + 1}/${maxRetries})...`);
+          console.warn(
+            `[Linear] Teams returned 400, retrying (${attempt + 1}/${maxRetries})...`
+          );
           await new Promise((r) => setTimeout(r, 2_000 + attempt * 1_000));
           continue;
         }
@@ -2370,7 +2521,9 @@ export function registerIpcHandlers(
         return [];
       } catch (error) {
         if (attempt < maxRetries - 1) {
-          console.warn(`[Linear] Teams fetch error, retrying (${attempt + 1}/${maxRetries})...`);
+          console.warn(
+            `[Linear] Teams fetch error, retrying (${attempt + 1}/${maxRetries})...`
+          );
           await new Promise((r) => setTimeout(r, 2_000 + attempt * 1_000));
           continue;
         }
@@ -2385,8 +2538,7 @@ export function registerIpcHandlers(
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.LINEAR_SET_DEFAULT_TEAM,
     async (_, teamId: string): Promise<{ success: boolean }> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -2420,14 +2572,13 @@ export function registerIpcHandlers(
         console.error("[Linear] Error setting default team:", error);
         return { success: false };
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.LINEAR_TEAM_MEMBERS,
     async (): Promise<LinearTeamMember[]> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -2447,7 +2598,10 @@ export function registerIpcHandlers(
         });
 
         if (!response.ok) {
-          console.error("[Linear] Error fetching team members:", response.status);
+          console.error(
+            "[Linear] Error fetching team members:",
+            response.status
+          );
           return [];
         }
 
@@ -2456,7 +2610,7 @@ export function registerIpcHandlers(
         console.error("[Linear] Error fetching team members:", error);
         return [];
       }
-    },
+    }
   );
 
   // ============================================
@@ -2468,12 +2622,22 @@ export function registerIpcHandlers(
     const tokens = authService.getTokens();
 
     if (!tokens?.accessToken) {
-      return { connected: false, workspaceName: null, workspaceId: null, installedAt: null };
+      return {
+        connected: false,
+        workspaceName: null,
+        workspaceId: null,
+        installedAt: null,
+      };
     }
 
     if (isOffline()) {
       warnOffline("SLACK_STATUS");
-      return { connected: false, workspaceName: null, workspaceId: null, installedAt: null };
+      return {
+        connected: false,
+        workspaceName: null,
+        workspaceId: null,
+        installedAt: null,
+      };
     }
 
     try {
@@ -2485,10 +2649,15 @@ export function registerIpcHandlers(
       });
 
       if (!response.ok) {
-        return { connected: false, workspaceName: null, workspaceId: null, installedAt: null };
+        return {
+          connected: false,
+          workspaceName: null,
+          workspaceId: null,
+          installedAt: null,
+        };
       }
 
-      const data = await response.json() as {
+      const data = (await response.json()) as {
         connected: boolean;
         workspaceName?: string;
         workspaceId?: string;
@@ -2503,7 +2672,12 @@ export function registerIpcHandlers(
       };
     } catch (error) {
       console.error("[Slack] Error fetching status:", error);
-      return { connected: false, workspaceName: null, workspaceId: null, installedAt: null };
+      return {
+        connected: false,
+        workspaceName: null,
+        workspaceId: null,
+        installedAt: null,
+      };
     }
   });
 
@@ -2566,7 +2740,10 @@ export function registerIpcHandlers(
           clearTimeout(pollTimeoutId);
 
           if (statusResponse.ok) {
-            const status = await statusResponse.json() as { connected?: boolean; workspaceName?: string };
+            const status = (await statusResponse.json()) as {
+              connected?: boolean;
+              workspaceName?: string;
+            };
             if (status.connected) {
               console.log("[Slack] OAuth completed successfully");
 
@@ -2597,33 +2774,36 @@ export function registerIpcHandlers(
     }
   });
 
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.SLACK_DISCONNECT, async () => {
-    const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SLACK_DISCONNECT,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
 
-    if (!tokens?.accessToken) {
-      return { success: false };
+      if (!tokens?.accessToken) {
+        return { success: false };
+      }
+
+      if (isOffline()) {
+        warnOffline("SLACK_DISCONNECT");
+        return { success: false };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/slack/disconnect`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        return { success: response.ok };
+      } catch (error) {
+        console.error("[Slack] Error disconnecting:", error);
+        return { success: false };
+      }
     }
-
-    if (isOffline()) {
-      warnOffline("SLACK_DISCONNECT");
-      return { success: false };
-    }
-
-    try {
-      const response = await fetch(`${serverUrl}/api/slack/disconnect`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
-
-      return { success: response.ok };
-    } catch (error) {
-      console.error("[Slack] Error disconnecting:", error);
-      return { success: false };
-    }
-  });
+  );
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.SLACK_CHANNELS, async () => {
     const serverUrl = storageService.getResolvedApiUrl();
@@ -2660,37 +2840,50 @@ export function registerIpcHandlers(
   // Slack Channel Monitor handlers
   // ============================================
 
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.SLACK_MONITORS_LIST, async () => {
-    const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SLACK_MONITORS_LIST,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
 
-    if (!tokens?.accessToken) {
-      return [];
+      if (!tokens?.accessToken) {
+        return [];
+      }
+
+      if (isOffline()) {
+        warnOffline("SLACK_MONITORS_LIST");
+        return [];
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/slack/channel-monitors`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          }
+        );
+
+        if (!response.ok) return [];
+        return await response.json();
+      } catch (error) {
+        console.error("[Slack] Error fetching monitors:", error);
+        return [];
+      }
     }
-
-    if (isOffline()) {
-      warnOffline("SLACK_MONITORS_LIST");
-      return [];
-    }
-
-    try {
-      const response = await fetch(`${serverUrl}/api/slack/channel-monitors`, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
-
-      if (!response.ok) return [];
-      return await response.json();
-    } catch (error) {
-      console.error("[Slack] Error fetching monitors:", error);
-      return [];
-    }
-  });
+  );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SLACK_MONITORS_CREATE,
-    async (_, input: { channelId: string; channelName?: string; filterKeywords?: string[] }) => {
+    async (
+      _,
+      input: {
+        channelId: string;
+        channelName?: string;
+        filterKeywords?: string[];
+      }
+    ) => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
@@ -2704,14 +2897,17 @@ export function registerIpcHandlers(
       }
 
       try {
-        const response = await fetch(`${serverUrl}/api/slack/channel-monitors`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(input),
-        });
+        const response = await fetch(
+          `${serverUrl}/api/slack/channel-monitors`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(input),
+          }
+        );
 
         if (!response.ok) {
           return { success: false, error: `Error: ${response.status}` };
@@ -2722,12 +2918,20 @@ export function registerIpcHandlers(
         console.error("[Slack] Error creating monitor:", error);
         return { success: false, error: "Failed to create channel monitor" };
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SLACK_MONITORS_UPDATE,
-    async (_, id: string, input: { isActive?: boolean; filterKeywords?: string[]; monitorThreads?: boolean }) => {
+    async (
+      _,
+      id: string,
+      input: {
+        isActive?: boolean;
+        filterKeywords?: string[];
+        monitorThreads?: boolean;
+      }
+    ) => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
@@ -2741,14 +2945,17 @@ export function registerIpcHandlers(
       }
 
       try {
-        const response = await fetch(`${serverUrl}/api/slack/channel-monitors/${id}`, {
-          method: "PATCH",
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(input),
-        });
+        const response = await fetch(
+          `${serverUrl}/api/slack/channel-monitors/${id}`,
+          {
+            method: "PATCH",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(input),
+          }
+        );
 
         if (!response.ok) {
           return { success: false, error: `Error: ${response.status}` };
@@ -2759,7 +2966,7 @@ export function registerIpcHandlers(
         console.error("[Slack] Error updating monitor:", error);
         return { success: false, error: "Failed to update channel monitor" };
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -2778,19 +2985,22 @@ export function registerIpcHandlers(
       }
 
       try {
-        const response = await fetch(`${serverUrl}/api/slack/channel-monitors/${id}`, {
-          method: "DELETE",
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-        });
+        const response = await fetch(
+          `${serverUrl}/api/slack/channel-monitors/${id}`,
+          {
+            method: "DELETE",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          }
+        );
 
         return { success: response.ok };
       } catch (error) {
         console.error("[Slack] Error deleting monitor:", error);
         return { success: false };
       }
-    },
+    }
   );
 
   // ============================================
@@ -2801,7 +3011,13 @@ export function registerIpcHandlers(
     IPC_CHANNELS.SLACK_SUGGESTIONS_LIST,
     async (
       _,
-      options?: { status?: string; contextType?: string; contextId?: string; limit?: number; offset?: number },
+      options?: {
+        status?: string;
+        contextType?: string;
+        contextId?: string;
+        limit?: number;
+        offset?: number;
+      }
     ) => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
@@ -2818,7 +3034,8 @@ export function registerIpcHandlers(
       try {
         const params = new URLSearchParams();
         if (options?.status) params.set("status", options.status);
-        if (options?.contextType) params.set("contextType", options.contextType);
+        if (options?.contextType)
+          params.set("contextType", options.contextType);
         if (options?.contextId) params.set("contextId", options.contextId);
         if (options?.limit) params.set("limit", options.limit.toString());
         if (options?.offset) params.set("offset", options.offset.toString());
@@ -2829,7 +3046,7 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         if (!response.ok) {
@@ -2841,7 +3058,7 @@ export function registerIpcHandlers(
         console.error("[Slack] Error fetching suggestions:", error);
         return { suggestions: [], total: 0, limit: 20, offset: 0 };
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -2866,7 +3083,7 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         if (!response.ok) {
@@ -2878,7 +3095,7 @@ export function registerIpcHandlers(
         console.error("[Slack] Error fetching suggestion:", error);
         return null;
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -2904,20 +3121,28 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         if (!response.ok) {
-          const errorData = await response.json().catch(() => ({})) as { message?: string };
-          return { success: false, error: errorData.message ?? `Error: ${response.status}` };
+          const errorData = (await response.json().catch(() => ({}))) as {
+            message?: string;
+          };
+          return {
+            success: false,
+            error: errorData.message ?? `Error: ${response.status}`,
+          };
         }
 
         return { success: true, suggestion: await response.json() };
       } catch (error) {
         console.error("[Slack] Error sending suggestion:", error);
-        return { success: false, error: error instanceof Error ? error.message : "Unknown error" };
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -2943,7 +3168,7 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         if (!response.ok) {
@@ -2955,7 +3180,7 @@ export function registerIpcHandlers(
         console.error("[Slack] Error skipping suggestion:", error);
         return { success: false };
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -2963,7 +3188,12 @@ export function registerIpcHandlers(
     async (
       _,
       suggestionId: string,
-      edits: { message?: string; recipientId?: string; recipientName?: string; recipientType?: "user" | "channel" },
+      edits: {
+        message?: string;
+        recipientId?: string;
+        recipientName?: string;
+        recipientType?: "user" | "channel";
+      }
     ) => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
@@ -2987,7 +3217,7 @@ export function registerIpcHandlers(
               Authorization: `Bearer ${tokens.accessToken}`,
             },
             body: JSON.stringify(edits),
-          },
+          }
         );
 
         if (!response.ok) {
@@ -2999,43 +3229,46 @@ export function registerIpcHandlers(
         console.error("[Slack] Error editing suggestion:", error);
         return { success: false };
       }
-    },
+    }
   );
 
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.SLACK_SUGGESTIONS_PENDING_COUNT, async () => {
-    const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SLACK_SUGGESTIONS_PENDING_COUNT,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
 
-    if (!tokens?.accessToken) {
-      return 0;
-    }
-
-    if (isOffline()) {
-      warnOffline("SLACK_SUGGESTIONS_PENDING_COUNT");
-      return 0;
-    }
-
-    try {
-      const response = await fetch(
-        `${serverUrl}/api/slack/suggestions?status=pending&limit=1`,
-        {
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-        },
-      );
-
-      if (!response.ok) {
+      if (!tokens?.accessToken) {
         return 0;
       }
 
-      const data = await response.json() as { total?: number };
-      return data.total ?? 0;
-    } catch (error) {
-      console.error("[Slack] Error fetching pending count:", error);
-      return 0;
+      if (isOffline()) {
+        warnOffline("SLACK_SUGGESTIONS_PENDING_COUNT");
+        return 0;
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/slack/suggestions?status=pending&limit=1`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          }
+        );
+
+        if (!response.ok) {
+          return 0;
+        }
+
+        const data = (await response.json()) as { total?: number };
+        return data.total ?? 0;
+      } catch (error) {
+        console.error("[Slack] Error fetching pending count:", error);
+        return 0;
+      }
     }
-  });
+  );
 
   // ============================================
   // Slack Participant Matching handlers
@@ -3046,7 +3279,7 @@ export function registerIpcHandlers(
     async (
       _,
       meetingId: string,
-      participantEmails: string[],
+      participantEmails: string[]
     ): Promise<{
       success: boolean;
       matches?: Array<{
@@ -3059,8 +3292,7 @@ export function registerIpcHandlers(
       }>;
       error?: string;
     }> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -3082,7 +3314,7 @@ export function registerIpcHandlers(
               Authorization: `Bearer ${tokens.accessToken}`,
             },
             body: JSON.stringify({ meetingId, participantEmails }),
-          },
+          }
         );
 
         if (!response.ok) {
@@ -3112,7 +3344,7 @@ export function registerIpcHandlers(
           error: error instanceof Error ? error.message : "Unknown error",
         };
       }
-    },
+    }
   );
 
   // ============================================
@@ -3123,15 +3355,14 @@ export function registerIpcHandlers(
     IPC_CHANNELS.ONBOARDING_COMPLETE,
     async (
       _,
-      data: { name: string; companyName: string; role: string },
+      data: { name: string; companyName: string; role: string }
     ): Promise<{
       success: boolean;
       user?: { id: string; name: string; email: string };
       organization?: { id: string; name: string; slug: string };
       error?: string;
     }> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -3179,10 +3410,12 @@ export function registerIpcHandlers(
         return {
           success: false,
           error:
-            error instanceof Error ? error.message : "Something went wrong. Please try again.",
+            error instanceof Error
+              ? error.message
+              : "Something went wrong. Please try again.",
         };
       }
-    },
+    }
   );
 
   // ============================================
@@ -3193,10 +3426,9 @@ export function registerIpcHandlers(
     IPC_CHANNELS.ONBOARDING_COMPLETE_PERSONAL,
     async (
       _,
-      data: { name: string; role: string },
+      data: { name: string; role: string }
     ): Promise<{ success: boolean; error?: string }> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -3218,7 +3450,7 @@ export function registerIpcHandlers(
               Authorization: `Bearer ${tokens.accessToken}`,
             },
             body: JSON.stringify(data),
-          },
+          }
         );
 
         if (!response.ok) {
@@ -3239,15 +3471,17 @@ export function registerIpcHandlers(
       } catch (error) {
         console.error(
           "[Onboarding] Error completing personal onboarding:",
-          error,
+          error
         );
         return {
           success: false,
           error:
-            error instanceof Error ? error.message : "Something went wrong. Please try again.",
+            error instanceof Error
+              ? error.message
+              : "Something went wrong. Please try again.",
         };
       }
-    },
+    }
   );
 
   // ============================================
@@ -3257,8 +3491,7 @@ export function registerIpcHandlers(
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.ONBOARDING_SKIP,
     async (): Promise<{ success: boolean; error?: string }> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -3303,76 +3536,79 @@ export function registerIpcHandlers(
           error: error instanceof Error ? error.message : "Unknown error",
         };
       }
-    },
+    }
   );
 
   // ============================================
   // Team handlers
   // ============================================
 
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.TEAM_LIST_MEMBERS, async () => {
-    const serverUrl =
-      storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TEAM_LIST_MEMBERS,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
 
-    if (!tokens?.accessToken) {
-      return [];
+      if (!tokens?.accessToken) {
+        return [];
+      }
+
+      if (isOffline()) {
+        warnOffline("TEAM_LIST_MEMBERS");
+        return [];
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/team/members`, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) return [];
+        return await response.json();
+      } catch (error) {
+        console.error("[Team] Error listing members:", error);
+        return [];
+      }
     }
+  );
 
-    if (isOffline()) {
-      warnOffline("TEAM_LIST_MEMBERS");
-      return [];
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TEAM_LIST_INVITATIONS,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return [];
+      }
+
+      if (isOffline()) {
+        warnOffline("TEAM_LIST_INVITATIONS");
+        return [];
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/team/invitations`, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) return [];
+        return await response.json();
+      } catch (error) {
+        console.error("[Team] Error listing invitations:", error);
+        return [];
+      }
     }
-
-    try {
-      const response = await fetch(`${serverUrl}/api/team/members`, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
-
-      if (!response.ok) return [];
-      return await response.json();
-    } catch (error) {
-      console.error("[Team] Error listing members:", error);
-      return [];
-    }
-  });
-
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.TEAM_LIST_INVITATIONS, async () => {
-    const serverUrl =
-      storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
-
-    if (!tokens?.accessToken) {
-      return [];
-    }
-
-    if (isOffline()) {
-      warnOffline("TEAM_LIST_INVITATIONS");
-      return [];
-    }
-
-    try {
-      const response = await fetch(`${serverUrl}/api/team/invitations`, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
-
-      if (!response.ok) return [];
-      return await response.json();
-    } catch (error) {
-      console.error("[Team] Error listing invitations:", error);
-      return [];
-    }
-  });
+  );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.TEAM_SEND_INVITATION,
     async (_, email: string) => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -3411,14 +3647,13 @@ export function registerIpcHandlers(
           error: error instanceof Error ? error.message : "Unknown error",
         };
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.TEAM_REVOKE_INVITATION,
     async (_, invitationId: string) => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -3438,7 +3673,7 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         return { success: response.ok };
@@ -3446,7 +3681,7 @@ export function registerIpcHandlers(
         console.error("[Team] Error revoking invitation:", error);
         return { success: false };
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -3472,12 +3707,15 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         if (!response.ok) {
           const error = await response.json().catch(() => ({}));
-          return { success: false, error: error.message || "Failed to approve" };
+          return {
+            success: false,
+            error: error.message || "Failed to approve",
+          };
         }
 
         return { success: true, invitation: await response.json() };
@@ -3485,7 +3723,7 @@ export function registerIpcHandlers(
         console.error("[Team] Error approving invitation:", error);
         return { success: false, error: "Network error" };
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -3511,7 +3749,7 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         return { success: response.ok };
@@ -3519,7 +3757,7 @@ export function registerIpcHandlers(
         console.error("[Team] Error rejecting invitation:", error);
         return { success: false };
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -3547,12 +3785,15 @@ export function registerIpcHandlers(
               "Content-Type": "application/json",
             },
             body: JSON.stringify({ role }),
-          },
+          }
         );
 
         if (!response.ok) {
           const error = await response.json().catch(() => ({}));
-          return { success: false, error: error.message || "Failed to update role" };
+          return {
+            success: false,
+            error: error.message || "Failed to update role",
+          };
         }
 
         return { success: true, member: await response.json() };
@@ -3560,7 +3801,7 @@ export function registerIpcHandlers(
         console.error("[Team] Error updating member role:", error);
         return { success: false, error: "Network error" };
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -3586,12 +3827,15 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         if (!response.ok) {
           const error = await response.json().catch(() => ({}));
-          return { success: false, error: error.message || "Failed to remove member" };
+          return {
+            success: false,
+            error: error.message || "Failed to remove member",
+          };
         }
 
         return { success: true };
@@ -3599,40 +3843,43 @@ export function registerIpcHandlers(
         console.error("[Team] Error removing member:", error);
         return { success: false, error: "Network error" };
       }
-    },
+    }
   );
 
   // ============================================
   // Organization Settings handlers
   // ============================================
 
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.ORG_GET_SETTINGS, async () => {
-    const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.ORG_GET_SETTINGS,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
 
-    if (!tokens?.accessToken) {
-      return null;
+      if (!tokens?.accessToken) {
+        return null;
+      }
+
+      if (isOffline()) {
+        warnOffline("ORG_GET_SETTINGS");
+        return null;
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/team/settings`, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) return null;
+        return await response.json();
+      } catch (error) {
+        console.error("[Org] Error getting settings:", error);
+        return null;
+      }
     }
-
-    if (isOffline()) {
-      warnOffline("ORG_GET_SETTINGS");
-      return null;
-    }
-
-    try {
-      const response = await fetch(`${serverUrl}/api/team/settings`, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
-
-      if (!response.ok) return null;
-      return await response.json();
-    } catch (error) {
-      console.error("[Org] Error getting settings:", error);
-      return null;
-    }
-  });
+  );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.ORG_UPDATE_SETTINGS,
@@ -3661,7 +3908,10 @@ export function registerIpcHandlers(
 
         if (!response.ok) {
           const error = await response.json().catch(() => ({}));
-          return { success: false, error: error.message || "Failed to update settings" };
+          return {
+            success: false,
+            error: error.message || "Failed to update settings",
+          };
         }
 
         return { success: true, settings: await response.json() };
@@ -3669,12 +3919,15 @@ export function registerIpcHandlers(
         console.error("[Org] Error updating settings:", error);
         return { success: false, error: "Network error" };
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.ORG_GET_ACTIVITY_LOG,
-    async (_, options?: { limit?: number; offset?: number; resourceType?: string }) => {
+    async (
+      _,
+      options?: { limit?: number; offset?: number; resourceType?: string }
+    ) => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
@@ -3691,7 +3944,8 @@ export function registerIpcHandlers(
         const params = new URLSearchParams();
         if (options?.limit) params.set("limit", String(options.limit));
         if (options?.offset) params.set("offset", String(options.offset));
-        if (options?.resourceType) params.set("resourceType", options.resourceType);
+        if (options?.resourceType)
+          params.set("resourceType", options.resourceType);
 
         const response = await fetch(
           `${serverUrl}/api/team/activity?${params.toString()}`,
@@ -3699,7 +3953,7 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         if (!response.ok) return [];
@@ -3708,7 +3962,7 @@ export function registerIpcHandlers(
         console.error("[Org] Error getting activity log:", error);
         return [];
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -3739,38 +3993,41 @@ export function registerIpcHandlers(
         console.error("[Org] Error listing integration settings:", error);
         return [];
       }
-    },
+    }
   );
 
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.ORG_GET_MY_PERMISSIONS, async () => {
-    const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.ORG_GET_MY_PERMISSIONS,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
 
-    if (!tokens?.accessToken) {
-      return { role: null, permissions: [], organizationId: null };
-    }
-
-    if (isOffline()) {
-      warnOffline("ORG_GET_MY_PERMISSIONS");
-      return { role: null, permissions: [], organizationId: null };
-    }
-
-    try {
-      const response = await fetch(`${serverUrl}/api/team/my-permissions`, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
-
-      if (!response.ok) {
+      if (!tokens?.accessToken) {
         return { role: null, permissions: [], organizationId: null };
       }
-      return await response.json();
-    } catch (error) {
-      console.error("[Org] Error getting permissions:", error);
-      return { role: null, permissions: [], organizationId: null };
+
+      if (isOffline()) {
+        warnOffline("ORG_GET_MY_PERMISSIONS");
+        return { role: null, permissions: [], organizationId: null };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/team/my-permissions`, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) {
+          return { role: null, permissions: [], organizationId: null };
+        }
+        return await response.json();
+      } catch (error) {
+        console.error("[Org] Error getting permissions:", error);
+        return { role: null, permissions: [], organizationId: null };
+      }
     }
-  });
+  );
 
   // ============================================
   // Meeting Share handlers
@@ -3779,8 +4036,7 @@ export function registerIpcHandlers(
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.MEETING_SHARE_TO_SLACK,
     async (_, meetingId: string): Promise<{ success: boolean }> => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -3800,7 +4056,7 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         return { success: response.ok };
@@ -3808,7 +4064,7 @@ export function registerIpcHandlers(
         console.error("[MeetingShare] Error sharing to Slack:", error);
         return { success: false };
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -3817,20 +4073,19 @@ export function registerIpcHandlers(
       // Dismiss is client-side only — no API call needed
       // The renderer component handles hiding the modal
       console.log(`[MeetingShare] Dismissed share for meeting ${meetingId}`);
-    },
+    }
   );
 
   // ============================================
   // Memory handlers
   // ============================================
 
-  ipcHandlerRegistry.registerHandler('memory:get-org-summary', async () => {
+  ipcHandlerRegistry.registerHandler("memory:get-org-summary", async () => {
     try {
       const tokens = authService.getTokens();
       if (!tokens) return null;
 
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
 
       if (isOffline()) {
         warnOffline("MEMORY_GET_ORG_SUMMARY");
@@ -3851,14 +4106,20 @@ export function registerIpcHandlers(
       const profile = await profileRes.json();
       const health = await healthRes.json();
 
-      const longTerm = health.tierDistribution?.find((t: { tier: string }) => t.tier === 'long')?.count ?? 0;
-      const shortTerm = health.tierDistribution?.find((t: { tier: string }) => t.tier === 'short')?.count ?? 0;
+      const longTerm =
+        health.tierDistribution?.find(
+          (t: { tier: string }) => t.tier === "long"
+        )?.count ?? 0;
+      const shortTerm =
+        health.tierDistribution?.find(
+          (t: { tier: string }) => t.tier === "short"
+        )?.count ?? 0;
 
       return {
         terminology: profile.terminology ?? [],
         commonTopics: profile.commonTopics ?? [],
-        priorityBias: profile.priorityBias ?? 'neutral',
-        lastUpdated: profile.lastUpdated ?? '',
+        priorityBias: profile.priorityBias ?? "neutral",
+        lastUpdated: profile.lastUpdated ?? "",
         health: {
           totalNodes: health.totalNodes ?? 0,
           longTerm,
@@ -3867,7 +4128,7 @@ export function registerIpcHandlers(
         activeTopics: (profile.commonTopics ?? []).map((name: string) => ({
           name,
           mentions: 0,
-          trend: 'stable' as const,
+          trend: "stable" as const,
         })),
       };
     } catch {
@@ -3875,16 +4136,19 @@ export function registerIpcHandlers(
     }
   });
 
-  ipcHandlerRegistry.registerHandler('memory:get-meeting-connections', async (_event, _meetingId: string) => {
-    try {
-      const tokens = authService.getTokens();
-      if (!tokens) return [];
-      // Placeholder -- will be populated when gateway adds meeting-specific connections
-      return [];
-    } catch {
-      return [];
+  ipcHandlerRegistry.registerHandler(
+    "memory:get-meeting-connections",
+    async (_event, _meetingId: string) => {
+      try {
+        const tokens = authService.getTokens();
+        if (!tokens) return [];
+        // Placeholder -- will be populated when gateway adds meeting-specific connections
+        return [];
+      } catch {
+        return [];
+      }
     }
-  });
+  );
 
   // ============================================
   // Shell handlers
@@ -3900,7 +4164,7 @@ export function registerIpcHandlers(
         console.error("[Shell] Error opening external URL:", error);
         return { success: false };
       }
-    },
+    }
   );
 
   // ============================================
@@ -3916,10 +4180,9 @@ export function registerIpcHandlers(
         title: string;
         content: string;
         files: Array<{ name: string; data: number[]; type: string }>;
-      },
+      }
     ) => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -3942,12 +4205,16 @@ export function registerIpcHandlers(
         if (data.files && data.files.length > 0) {
           for (const f of data.files) {
             const buffer = Buffer.from(f.data);
-            const blob = new Blob([buffer], { type: f.type || "application/octet-stream" });
+            const blob = new Blob([buffer], {
+              type: f.type || "application/octet-stream",
+            });
             formData.append("files", blob, f.name);
           }
         }
 
-        console.log(`[Feedback] Uploading feedback to ${serverUrl}/api/feedback/upload`);
+        console.log(
+          `[Feedback] Uploading feedback to ${serverUrl}/api/feedback/upload`
+        );
 
         const response = await fetch(`${serverUrl}/api/feedback/upload`, {
           method: "POST",
@@ -3961,7 +4228,9 @@ export function registerIpcHandlers(
         if (!response.ok) {
           const errorText = await response.text().catch(() => "");
           const errorMessage = errorText || `HTTP ${response.status}`;
-          console.error(`[Feedback] Upload failed: ${response.status} - ${errorMessage}`);
+          console.error(
+            `[Feedback] Upload failed: ${response.status} - ${errorMessage}`
+          );
           return { success: false, error: errorMessage };
         }
 
@@ -3969,21 +4238,24 @@ export function registerIpcHandlers(
         console.log("[Feedback] Upload successful:", result.id || "unknown");
         return result;
       } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : "Unknown error";
+        const errorMessage =
+          error instanceof Error ? error.message : "Unknown error";
         console.error("[Feedback] Upload error:", errorMessage, error);
         return {
           success: false,
           error: errorMessage,
         };
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.FEEDBACK_LIST,
-    async (_, filters?: { page?: number; limit?: number; sourceType?: string }) => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+    async (
+      _,
+      filters?: { page?: number; limit?: number; sourceType?: string }
+    ) => {
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -4008,7 +4280,7 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         if (!response.ok) {
@@ -4020,14 +4292,13 @@ export function registerIpcHandlers(
         console.error("[Feedback] List error:", error);
         return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.FEEDBACK_GET,
     async (_, id: string) => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -4055,14 +4326,13 @@ export function registerIpcHandlers(
         console.error("[Feedback] Get error:", error);
         return null;
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.FEEDBACK_SEARCH,
     async (_, query: string) => {
-      const serverUrl =
-        storageService.getResolvedApiUrl();
+      const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
@@ -4076,11 +4346,14 @@ export function registerIpcHandlers(
 
       try {
         const params = new URLSearchParams({ q: query });
-        const response = await fetch(`${serverUrl}/api/feedback/search?${params}`, {
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-        });
+        const response = await fetch(
+          `${serverUrl}/api/feedback/search?${params}`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          }
+        );
 
         if (!response.ok) {
           return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
@@ -4091,50 +4364,65 @@ export function registerIpcHandlers(
         console.error("[Feedback] Search error:", error);
         return { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
       }
-    },
+    }
   );
 
   // ============================================
   // Insights handlers
   // ============================================
 
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.INSIGHTS_DASHBOARD, async () => {
-    const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.INSIGHTS_DASHBOARD,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
 
-    if (!tokens?.accessToken) {
-      console.error("[Insights] Dashboard failed: Not authenticated");
-      throw new Error("Not authenticated. Please sign in again.");
-    }
-
-    ensureOnlineOrThrow("INSIGHTS_DASHBOARD");
-
-    try {
-      console.log(`[Insights] Fetching dashboard from ${serverUrl}/api/product-insights/dashboard`);
-      const response = await fetch(`${serverUrl}/api/product-insights/dashboard`, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text().catch(() => "");
-        console.error(`[Insights] Dashboard failed: ${response.status} - ${errorText}`);
-        throw new Error(`Server error (${response.status}). Please try again later.`);
+      if (!tokens?.accessToken) {
+        console.error("[Insights] Dashboard failed: Not authenticated");
+        throw new Error("Not authenticated. Please sign in again.");
       }
 
-      const data = await response.json();
-      console.log("[Insights] Dashboard loaded successfully");
-      return data;
-    } catch (error) {
-      if (error instanceof Error && error.message.includes("Server error")) {
-        throw error;
+      ensureOnlineOrThrow("INSIGHTS_DASHBOARD");
+
+      try {
+        console.log(
+          `[Insights] Fetching dashboard from ${serverUrl}/api/product-insights/dashboard`
+        );
+        const response = await fetch(
+          `${serverUrl}/api/product-insights/dashboard`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          }
+        );
+
+        if (!response.ok) {
+          const errorText = await response.text().catch(() => "");
+          console.error(
+            `[Insights] Dashboard failed: ${response.status} - ${errorText}`
+          );
+          throw new Error(
+            `Server error (${response.status}). Please try again later.`
+          );
+        }
+
+        const data = await response.json();
+        console.log("[Insights] Dashboard loaded successfully");
+        return data;
+      } catch (error) {
+        if (error instanceof Error && error.message.includes("Server error")) {
+          throw error;
+        }
+        const errorMessage =
+          error instanceof Error ? error.message : "Unknown error";
+        console.error("[Insights] Dashboard error:", errorMessage, error);
+        throw new Error(
+          "Cannot connect to server. Check that the gateway is running."
+        );
       }
-      const errorMessage = error instanceof Error ? error.message : "Unknown error";
-      console.error("[Insights] Dashboard error:", errorMessage, error);
-      throw new Error("Cannot connect to server. Check that the gateway is running.");
     }
-  });
+  );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.INSIGHTS_PAIN_POINTS,
@@ -4168,22 +4456,25 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         if (!response.ok) {
           const errorText = await response.text().catch(() => "");
-          console.error(`[Insights] Pain points failed: ${response.status} - ${errorText}`);
+          console.error(
+            `[Insights] Pain points failed: ${response.status} - ${errorText}`
+          );
           return { insights: [], total: 0, limit: 20, offset: 0 };
         }
 
         return await response.json();
       } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : "Unknown error";
+        const errorMessage =
+          error instanceof Error ? error.message : "Unknown error";
         console.error("[Insights] Pain points error:", errorMessage, error);
         return { insights: [], total: 0, limit: 20, offset: 0 };
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -4218,86 +4509,107 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         if (!response.ok) {
           const errorText = await response.text().catch(() => "");
-          console.error(`[Insights] Feature requests failed: ${response.status} - ${errorText}`);
+          console.error(
+            `[Insights] Feature requests failed: ${response.status} - ${errorText}`
+          );
           return { insights: [], total: 0, limit: 20, offset: 0 };
         }
 
         return await response.json();
       } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : "Unknown error";
-        console.error("[Insights] Feature requests error:", errorMessage, error);
+        const errorMessage =
+          error instanceof Error ? error.message : "Unknown error";
+        console.error(
+          "[Insights] Feature requests error:",
+          errorMessage,
+          error
+        );
         return { insights: [], total: 0, limit: 20, offset: 0 };
       }
-    },
+    }
   );
 
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.INSIGHTS_DETAIL, async (_, id: string) => {
-    const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.INSIGHTS_DETAIL,
+    async (_, id: string) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
 
-    if (!tokens?.accessToken) {
-      return null;
-    }
-
-    if (isOffline()) {
-      warnOffline("INSIGHTS_DETAIL");
-      return null;
-    }
-
-    try {
-      const response = await fetch(`${serverUrl}/api/product-insights/${id}`, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
-
-      if (!response.ok) {
+      if (!tokens?.accessToken) {
         return null;
       }
 
-      return await response.json();
-    } catch (error) {
-      console.error("[Insights] Detail error:", error);
-      return null;
-    }
-  });
-
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.INSIGHTS_TRENDS, async (_, timeRange?: string) => {
-    const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
-
-    if (!tokens?.accessToken) {
-      return null;
-    }
-
-    if (isOffline()) {
-      warnOffline("INSIGHTS_TRENDS");
-      return null;
-    }
-
-    try {
-      const params = timeRange ? new URLSearchParams({ range: timeRange }) : new URLSearchParams();
-      const response = await fetch(`${serverUrl}/api/product-insights/trends?${params}`, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
-
-      if (!response.ok) {
+      if (isOffline()) {
+        warnOffline("INSIGHTS_DETAIL");
         return null;
       }
 
-      return await response.json();
-    } catch (error) {
-      console.error("[Insights] Trends error:", error);
-      return null;
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/product-insights/${id}`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          }
+        );
+
+        if (!response.ok) {
+          return null;
+        }
+
+        return await response.json();
+      } catch (error) {
+        console.error("[Insights] Detail error:", error);
+        return null;
+      }
     }
-  });
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.INSIGHTS_TRENDS,
+    async (_, timeRange?: string) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return null;
+      }
+
+      if (isOffline()) {
+        warnOffline("INSIGHTS_TRENDS");
+        return null;
+      }
+
+      try {
+        const params = timeRange
+          ? new URLSearchParams({ range: timeRange })
+          : new URLSearchParams();
+        const response = await fetch(
+          `${serverUrl}/api/product-insights/trends?${params}`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          }
+        );
+
+        if (!response.ok) {
+          return null;
+        }
+
+        return await response.json();
+      } catch (error) {
+        console.error("[Insights] Trends error:", error);
+        return null;
+      }
+    }
+  );
 
   // ============================================
   // Recommendations handlers
@@ -4327,13 +4639,17 @@ export function registerIpcHandlers(
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-          },
+          }
         );
 
         if (!response.ok) {
           const errorText = await response.text().catch(() => "");
-          console.error(`[Recommendations] List failed: ${response.status} - ${errorText}`);
-          throw new Error(`Server error (${response.status}). Please try again later.`);
+          console.error(
+            `[Recommendations] List failed: ${response.status} - ${errorText}`
+          );
+          throw new Error(
+            `Server error (${response.status}). Please try again later.`
+          );
         }
 
         return await response.json();
@@ -4341,56 +4657,80 @@ export function registerIpcHandlers(
         if (error instanceof Error && error.message.includes("Server error")) {
           throw error;
         }
-        const errorMessage = error instanceof Error ? error.message : "Unknown error";
+        const errorMessage =
+          error instanceof Error ? error.message : "Unknown error";
         console.error("[Recommendations] List error:", errorMessage, error);
-        throw new Error("Cannot connect to server. Check that the gateway is running.");
+        throw new Error(
+          "Cannot connect to server. Check that the gateway is running."
+        );
       }
-    },
+    }
   );
 
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.RECOMMENDATIONS_GENERATE, async () => {
-    const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.RECOMMENDATIONS_GENERATE,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
 
-    if (!tokens?.accessToken) {
-      console.error("[Recommendations] Generate failed: Not authenticated");
-      throw new Error("Not authenticated");
-    }
-
-    ensureOnlineOrThrow("RECOMMENDATIONS_GENERATE");
-
-    try {
-      console.log(`[Recommendations] Generating recommendations at ${serverUrl}/api/build-recommendations/generate`);
-      const response = await fetch(`${serverUrl}/api/build-recommendations/generate`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-        body: JSON.stringify({}),
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text().catch(() => "");
-        const errorMessage = errorText || `HTTP ${response.status}`;
-        console.error(`[Recommendations] Generate failed: ${response.status} - ${errorMessage}`);
-        throw new Error(errorMessage);
+      if (!tokens?.accessToken) {
+        console.error("[Recommendations] Generate failed: Not authenticated");
+        throw new Error("Not authenticated");
       }
 
-      const result = await response.json();
-      const count = Array.isArray(result) ? result.length : 0;
-      console.log(`[Recommendations] Generated successfully: ${count} recommendations`);
-      return result;
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : "Unknown error";
-      console.error("[Recommendations] Generate error:", errorMessage, error);
-      throw error;
+      ensureOnlineOrThrow("RECOMMENDATIONS_GENERATE");
+
+      try {
+        console.log(
+          `[Recommendations] Generating recommendations at ${serverUrl}/api/build-recommendations/generate`
+        );
+        const response = await fetch(
+          `${serverUrl}/api/build-recommendations/generate`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            body: JSON.stringify({}),
+          }
+        );
+
+        if (!response.ok) {
+          const errorText = await response.text().catch(() => "");
+          const errorMessage = errorText || `HTTP ${response.status}`;
+          console.error(
+            `[Recommendations] Generate failed: ${response.status} - ${errorMessage}`
+          );
+          throw new Error(errorMessage);
+        }
+
+        const result = await response.json();
+        const count = Array.isArray(result) ? result.length : 0;
+        console.log(
+          `[Recommendations] Generated successfully: ${count} recommendations`
+        );
+        return result;
+      } catch (error) {
+        const errorMessage =
+          error instanceof Error ? error.message : "Unknown error";
+        console.error("[Recommendations] Generate error:", errorMessage, error);
+        throw error;
+      }
     }
-  });
+  );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.RECOMMENDATIONS_APPROVE,
-    async (_, id: string, options?: { createTask?: boolean; taskTitle?: string; taskDescription?: string }) => {
+    async (
+      _,
+      id: string,
+      options?: {
+        createTask?: boolean;
+        taskTitle?: string;
+        taskDescription?: string;
+      }
+    ) => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
@@ -4402,29 +4742,35 @@ export function registerIpcHandlers(
       ensureOnlineOrThrow("RECOMMENDATIONS_APPROVE");
 
       try {
-        const response = await fetch(`${serverUrl}/api/build-recommendations/${id}/approve`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-          body: JSON.stringify(options || {}),
-        });
+        const response = await fetch(
+          `${serverUrl}/api/build-recommendations/${id}/approve`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            body: JSON.stringify(options || {}),
+          }
+        );
 
         if (!response.ok) {
           const errorText = await response.text().catch(() => "");
           const errorMessage = errorText || `HTTP ${response.status}`;
-          console.error(`[Recommendations] Approve failed: ${response.status} - ${errorMessage}`);
+          console.error(
+            `[Recommendations] Approve failed: ${response.status} - ${errorMessage}`
+          );
           throw new Error(errorMessage);
         }
 
         return await response.json();
       } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : "Unknown error";
+        const errorMessage =
+          error instanceof Error ? error.message : "Unknown error";
         console.error("[Recommendations] Approve error:", errorMessage, error);
         throw error;
       }
-    },
+    }
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -4441,29 +4787,35 @@ export function registerIpcHandlers(
       ensureOnlineOrThrow("RECOMMENDATIONS_REJECT");
 
       try {
-        const response = await fetch(`${serverUrl}/api/build-recommendations/${id}/reject`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-          body: JSON.stringify({ reason }),
-        });
+        const response = await fetch(
+          `${serverUrl}/api/build-recommendations/${id}/reject`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            body: JSON.stringify({ reason }),
+          }
+        );
 
         if (!response.ok) {
           const errorText = await response.text().catch(() => "");
           const errorMessage = errorText || `HTTP ${response.status}`;
-          console.error(`[Recommendations] Reject failed: ${response.status} - ${errorMessage}`);
+          console.error(
+            `[Recommendations] Reject failed: ${response.status} - ${errorMessage}`
+          );
           throw new Error(errorMessage);
         }
 
         return await response.json();
       } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : "Unknown error";
+        const errorMessage =
+          error instanceof Error ? error.message : "Unknown error";
         console.error("[Recommendations] Reject error:", errorMessage, error);
         throw error;
       }
-    },
+    }
   );
 
   // ─── PostHog Analytics ──────────────────────────────────────────
@@ -4473,7 +4825,7 @@ export function registerIpcHandlers(
     (_, sessionId: string | null, distinctId: string | null) => {
       posthogLogger.setSessionContext(sessionId, distinctId);
       return { success: true };
-    },
+    }
   );
 
   // Log from renderer to main process PostHog logger
@@ -4483,7 +4835,7 @@ export function registerIpcHandlers(
       _,
       level: "trace" | "debug" | "info" | "warn" | "error" | "fatal",
       message: string,
-      context?: Record<string, unknown>,
+      context?: Record<string, unknown>
     ) => {
       switch (level) {
         case "trace":
@@ -4506,6 +4858,6 @@ export function registerIpcHandlers(
           break;
       }
       return { success: true };
-    },
+    }
   );
 }

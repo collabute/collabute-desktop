@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useRef, useState } from "react";
 import {
   SparkleIcon,
   ListChecksIcon,
   ArrowsClockwiseIcon,
   CheckCircleIcon,
   WarningCircleIcon,
+  MagnifyingGlassIcon,
 } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
@@ -26,12 +27,18 @@ import {
   useExternalTasksSyncStatus,
 } from "../../hooks/use-external-task-queries";
 import { TasksSyncingSkeleton } from "./task-card-skeleton";
-import type { NormalizedTaskStatus, TriageTier, TaskSuggestion } from "../../../shared/types";
+import type {
+  ExternalTask,
+  NormalizedTaskStatus,
+  TriageTier,
+  TaskSuggestion,
+} from "../../../shared/types";
 import { trackTicketAction } from "../../lib/analytics/helpers";
 import { toast } from "../../lib/toast";
 
 type TabId = "suggestions" | "tasks";
 type TaskFilter = "all" | NormalizedTaskStatus;
+const LINEAR_RECONNECT_ERROR_CODE = "[LINEAR_RECONNECT_REQUIRED]";
 
 const TASK_FILTERS: { value: TaskFilter; label: string }[] = [
   { value: "all", label: "All" },
@@ -43,12 +50,18 @@ const TASK_FILTERS: { value: TaskFilter; label: string }[] = [
 ];
 
 type TasksViewProps = {
-  onSettingsClick?: (tab?: "profile" | "integrations" | "team" | "organization" | "about") => void;
+  onSettingsClick?: (
+    tab?: "profile" | "integrations" | "team" | "organization" | "about"
+  ) => void;
+  onSelectTask?: (taskId: string) => void;
 };
 
-export function TasksView({ onSettingsClick }: TasksViewProps) {
+export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
+  const taskSearchInputRef = useRef<HTMLInputElement>(null);
   const [activeTab, setActiveTab] = useState<TabId>("suggestions");
   const [taskFilter, setTaskFilter] = useState<TaskFilter>("all");
+  const [taskSearch, setTaskSearch] = useState("");
+  const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [transformingId, setTransformingId] = useState<string | null>(null);
@@ -62,7 +75,8 @@ export function TasksView({ onSettingsClick }: TasksViewProps) {
   const transformMutation = useTransformSuggestion();
 
   // Linear status first — used to skip tasks fetch when not connected
-  const { data: linearStatus, isLoading: linearStatusLoading } = useLinearStatus();
+  const { data: linearStatus, isLoading: linearStatusLoading } =
+    useLinearStatus();
   const isLinearConnected = linearStatus?.connected ?? false;
 
   // Tasks — only fetch when Linear is connected (avoids slow timeout when not connected)
@@ -78,9 +92,15 @@ export function TasksView({ onSettingsClick }: TasksViewProps) {
   );
   const syncTasks = useSyncExternalTasks();
   const { data: syncStatus } = useExternalTasksSyncStatus(
-    linearStatus?.connected ?? false,
+    linearStatus?.connected ?? false
   );
   const isSyncing = syncTasks.isPending || (syncStatus?.inProgress ?? false);
+  const deferredTaskSearch = useDeferredValue(taskSearch);
+  const filteredTasks = useMemo(() => {
+    const normalizedQuery = deferredTaskSearch.trim().toLowerCase();
+    if (!normalizedQuery) return tasks;
+    return tasks.filter((task) => matchesTaskSearch(task, normalizedQuery));
+  }, [tasks, deferredTaskSearch]);
 
   const handleApprove = async (id: string) => {
     setApprovingId(id);
@@ -132,8 +152,17 @@ export function TasksView({ onSettingsClick }: TasksViewProps) {
   const handleSync = () => {
     syncTasks.mutate(undefined, {
       onSuccess: () => toast.success("Tasks synced"),
-      onError: (err) =>
-        toast.error(err instanceof Error ? err.message : "Sync failed"),
+      onError: (err) => {
+        const message = err instanceof Error ? err.message : "Sync failed";
+        if (message.includes(LINEAR_RECONNECT_ERROR_CODE)) {
+          toast.error(
+            "Linear access expired. Reconnect Linear in Integrations."
+          );
+          onSettingsClick?.("integrations");
+          return;
+        }
+        toast.error(message);
+      },
     });
   };
 
@@ -158,7 +187,7 @@ export function TasksView({ onSettingsClick }: TasksViewProps) {
     <div className="flex flex-col h-full">
       {/* Header with tabs */}
       <div className="border-b border-border">
-        <div className="flex items-center justify-between px-6 py-3">
+        <div className="flex items-center justify-between px-2 py-2">
           <Tabs
             tabs={tabs}
             activeTab={activeTab}
@@ -186,7 +215,7 @@ export function TasksView({ onSettingsClick }: TasksViewProps) {
 
         {/* Task filters (only for tasks tab) */}
         {activeTab === "tasks" && (
-          <div className="flex items-center gap-1 px-6 pb-3">
+          <div className="flex items-center gap-1 px-2 pb-2">
             {TASK_FILTERS.map((filter) => (
               <button
                 key={filter.value}
@@ -202,13 +231,66 @@ export function TasksView({ onSettingsClick }: TasksViewProps) {
                 {filter.label}
               </button>
             ))}
+
+            <div
+              className={cn(
+                "relative h-8 overflow-hidden transition-all duration-300 ease-out",
+                isSearchExpanded ? "w-52" : "w-8"
+              )}
+              onMouseEnter={() => {
+                setIsSearchExpanded(true);
+                taskSearchInputRef.current?.focus();
+              }}
+              onMouseLeave={() => {
+                if (taskSearch.length === 0) {
+                  taskSearchInputRef.current?.blur();
+                  setIsSearchExpanded(false);
+                }
+              }}
+            >
+              <label
+                className={cn(
+                  "flex h-full w-full items-center rounded-md border border-border/70 px-2",
+                  "transition-colors duration-200",
+                  isSearchExpanded
+                    ? "border-border bg-card"
+                    : "cursor-pointer border-transparent bg-card/70 hover:border-border/50 hover:bg-card"
+                )}
+              >
+                <MagnifyingGlassIcon
+                  size={14}
+                  className="shrink-0 text-muted-foreground"
+                />
+                <input
+                  ref={taskSearchInputRef}
+                  type="text"
+                  value={taskSearch}
+                  onChange={(event) => setTaskSearch(event.target.value)}
+                  onFocus={() => setIsSearchExpanded(true)}
+                  onBlur={() => {
+                    if (taskSearch.length === 0) {
+                      setIsSearchExpanded(false);
+                    }
+                  }}
+                  placeholder="Search tasks..."
+                  className={cn(
+                    "ml-2 h-full min-w-0 bg-transparent text-xs text-foreground placeholder:text-muted-foreground/70",
+                    "outline-none transition-opacity duration-200",
+                    isSearchExpanded
+                      ? "opacity-100"
+                      : "opacity-0 pointer-events-none"
+                  )}
+                  aria-label="Search tasks"
+                />
+              </label>
+            </div>
           </div>
         )}
       </div>
 
-      {/* Content */}
-      <div className="flex-1 overflow-y-auto p-6">
-        <div className="max-w-2xl mx-auto space-y-3">
+      {/* Content - full width, same left padding as header */}
+      <div className="flex-1 overflow-y-auto px-2 py-4">
+        <div className="w-full space-y-2">
           {activeTab === "suggestions" ? (
             suggestionsLoading ? (
               <LoadingState message="Loading suggestions..." />
@@ -243,26 +325,38 @@ export function TasksView({ onSettingsClick }: TasksViewProps) {
             )
           ) : tasksError ? (
             <TasksErrorState
-              message={tasksErrorDetail instanceof Error ? tasksErrorDetail.message : "Failed to load tasks"}
+              message={
+                tasksErrorDetail instanceof Error
+                  ? tasksErrorDetail.message
+                  : "Failed to load tasks"
+              }
               onRetry={() => refetchTasks()}
             />
-          ) : tasks.length === 0 ? (
+          ) : filteredTasks.length === 0 ? (
             isSyncing ? (
               <TasksSyncingSkeleton />
             ) : (
               <TasksEmptyState
                 icon={ListChecksIcon}
-                title="No tasks found"
+                title={
+                  taskSearch.trim() ? "No matching tasks" : "No tasks found"
+                }
                 description={
-                  taskFilter !== "all"
-                    ? `No ${taskFilter.toLowerCase().replace("_", " ")} tasks`
-                    : "Tasks from Linear will appear here after syncing"
+                  taskSearch.trim()
+                    ? "Try a different keyword"
+                    : taskFilter !== "all"
+                      ? `No ${taskFilter.toLowerCase().replace("_", " ")} tasks`
+                      : "Tasks from Linear will appear here after syncing"
                 }
               />
             )
           ) : (
-            tasks.map((task) => (
-              <ExternalTaskCard key={task.id} task={task} />
+            filteredTasks.map((task) => (
+              <ExternalTaskCard
+                key={task.id}
+                task={task}
+                onClick={() => onSelectTask?.(task.id)}
+              />
             ))
           )}
         </div>
@@ -271,10 +365,28 @@ export function TasksView({ onSettingsClick }: TasksViewProps) {
   );
 }
 
+function matchesTaskSearch(task: ExternalTask, query: string) {
+  const searchableContent = [
+    task.externalKey,
+    task.title,
+    task.description ?? "",
+    task.assigneeName ?? "",
+    task.status,
+    task.priority,
+  ]
+    .join(" ")
+    .toLowerCase();
+
+  return searchableContent.includes(query);
+}
+
 function LoadingState({ message }: { message: string }) {
   return (
     <div className="flex flex-col items-center justify-center py-16">
-      <ArrowsClockwiseIcon size={24} className="text-muted-foreground animate-spin" />
+      <ArrowsClockwiseIcon
+        size={24}
+        className="text-muted-foreground animate-spin"
+      />
       <p className="text-sm text-muted-foreground mt-3">{message}</p>
     </div>
   );
@@ -289,19 +401,17 @@ function TasksEmptyState({
   title: string;
   description: string;
 }) {
-  return (
-    <EmptyState
-      icon={Icon}
-      title={title}
-      description={description}
-    />
-  );
+  return <EmptyState icon={Icon} title={title} description={description} />;
 }
 
 const TRIAGE_TIERS: { tier: TriageTier; label: string; color: string }[] = [
   { tier: "critical", label: "Critical", color: "text-red-400" },
   { tier: "should-do", label: "Should Do", color: "text-amber-400" },
-  { tier: "nice-to-have", label: "Nice to Have", color: "text-muted-foreground" },
+  {
+    tier: "nice-to-have",
+    label: "Nice to Have",
+    color: "text-muted-foreground",
+  },
 ];
 
 function TriagedSuggestionsList({
@@ -362,7 +472,12 @@ function TriagedSuggestionsList({
         return (
           <div key={tier} className="space-y-2">
             <div className="flex items-center gap-2 pt-2 pb-1">
-              <span className={cn("text-xs font-semibold uppercase tracking-wider", color)}>
+              <span
+                className={cn(
+                  "text-xs font-semibold uppercase tracking-wider",
+                  color
+                )}
+              >
                 {label}
               </span>
               <span className="text-[10px] text-muted-foreground">
@@ -414,11 +529,18 @@ function TasksErrorState({
       <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mb-3">
         <WarningCircleIcon size={24} className="text-destructive" />
       </div>
-      <h3 className="text-sm font-medium text-foreground">Failed to load tasks</h3>
+      <h3 className="text-sm font-medium text-foreground">
+        Failed to load tasks
+      </h3>
       <p className="text-xs text-muted-foreground text-center mt-1 max-w-sm">
         {message}
       </p>
-      <Button variant="outline" size="sm" onClick={onRetry} className="mt-4 gap-1.5">
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={onRetry}
+        className="mt-4 gap-1.5"
+      >
         <ArrowsClockwiseIcon size={14} />
         Retry
       </Button>
@@ -429,7 +551,9 @@ function TasksErrorState({
 function NotConnectedState({
   onSettingsClick,
 }: {
-  onSettingsClick?: (tab?: "profile" | "integrations" | "team" | "organization" | "about") => void;
+  onSettingsClick?: (
+    tab?: "profile" | "integrations" | "team" | "organization" | "about"
+  ) => void;
 }) {
   return (
     <div className="flex flex-col items-center justify-center py-16">

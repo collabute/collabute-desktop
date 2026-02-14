@@ -60,6 +60,8 @@ export function useInsightsDashboard() {
     queryFn: async () => {
       return (await window.collabute.insights.dashboard()) as DashboardData;
     },
+    staleTime: 5 * 60 * 1000, // 5 minutes — dashboard is expensive, cache longer
+    gcTime: 15 * 60 * 1000,
     retry: 1,
   });
 }
@@ -73,6 +75,8 @@ export function usePainPoints(options?: { page?: number; limit?: number }) {
     queryFn: async () => {
       return window.collabute.insights.painPoints(options) as Promise<InsightsListResponse>;
     },
+    staleTime: 5 * 60 * 1000,
+    gcTime: 15 * 60 * 1000,
   });
 }
 
@@ -85,6 +89,8 @@ export function useFeatureRequests(options?: { page?: number; limit?: number }) 
     queryFn: async () => {
       return window.collabute.insights.featureRequests(options) as Promise<InsightsListResponse>;
     },
+    staleTime: 5 * 60 * 1000,
+    gcTime: 15 * 60 * 1000,
   });
 }
 
@@ -98,6 +104,8 @@ export function useInsightDetail(id: string) {
       return window.collabute.insights.detail(id) as Promise<InsightItem>;
     },
     enabled: !!id,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 15 * 60 * 1000,
   });
 }
 
@@ -114,5 +122,7 @@ export function useTrends(timeRange?: string) {
         sentiment: Array<{ date: string; score: number }>;
       }>;
     },
+    staleTime: 10 * 60 * 1000, // 10 minutes — trends don't change often
+    gcTime: 30 * 60 * 1000,
   });
 }

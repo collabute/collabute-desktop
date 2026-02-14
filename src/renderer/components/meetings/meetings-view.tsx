@@ -121,7 +121,7 @@ export function MeetingsView({ onSelectMeeting }: MeetingsViewProps) {
       </div>
 
       {/* Content */}
-      <div className="flex-1 overflow-y-auto p-6">
+      <div className="flex-1 overflow-y-auto px-2 py-4">
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-16">
             <SpinnerIcon className="w-8 h-8 animate-spin text-muted-foreground" />
@@ -132,7 +132,7 @@ export function MeetingsView({ onSelectMeeting }: MeetingsViewProps) {
         ) : meetings.length === 0 ? (
           <MeetingsEmptyState statusFilter={statusFilter} />
         ) : (
-          <div className="space-y-3 max-w-3xl mx-auto">
+          <div className="space-y-0.5 w-full">
             {meetings.map((meeting) => (
               <MeetingCard
                 key={meeting.id}

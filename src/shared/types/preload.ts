@@ -156,6 +156,15 @@ export interface CollabuteAPI {
     list: (query?: MeetingListQuery) => Promise<MeetingListResponse>;
     getDetail: (meetingId: string) => Promise<MeetingDetail>;
     getTranscript: (meetingId: string) => Promise<MeetingTranscriptResponse>;
+    getMessages: (
+      meetingId: string,
+    ) => Promise<{
+      messages: Array<{
+        role: 'user' | 'assistant';
+        content: string;
+        createdAt: string;
+      }>;
+    }>;
     regenerateSummary: (
       meetingId: string,
     ) => Promise<{ success: boolean; summary: string }>;

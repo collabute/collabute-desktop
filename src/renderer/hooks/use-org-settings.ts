@@ -18,6 +18,7 @@ export function useOrgSettings() {
       return window.collabute.org.getSettings();
     },
     staleTime: 5 * 60 * 1000, // 5 minutes
+    gcTime: 30 * 60 * 1000,
   });
 }
 
@@ -47,6 +48,7 @@ export function useMyPermissions() {
       return window.collabute.org.getMyPermissions();
     },
     staleTime: 5 * 60 * 1000, // 5 minutes
+    gcTime: 30 * 60 * 1000,
   });
 }
 
@@ -64,6 +66,7 @@ export function useActivityLog(options?: {
       return window.collabute.org.getActivityLog(options);
     },
     staleTime: 60 * 1000, // 1 minute
+    gcTime: 5 * 60 * 1000,
   });
 }
 
@@ -77,5 +80,6 @@ export function useIntegrationSettings() {
       return window.collabute.org.listIntegrationSettings();
     },
     staleTime: 5 * 60 * 1000, // 5 minutes
+    gcTime: 30 * 60 * 1000,
   });
 }

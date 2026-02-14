@@ -1,5 +1,4 @@
 import { useMemo, useState, useEffect, useCallback } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import {
   UserIcon,
   PlugIcon,
@@ -15,14 +14,9 @@ import { TeamSettings } from "./team-settings";
 import { OrganizationSettings } from "./organization-settings";
 import { AboutSettings } from "./about-settings";
 import { Tabs, type TabItem } from "../ui/tabs";
-import { BackButton } from "../ui/back-button";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { SETTINGS_EVENTS } from "../../lib/analytics/events";
-import { useMyPermissions, ORG_QUERY_KEYS } from "../../hooks/use-org-settings";
-import {
-  fetchIntegrationsStatus,
-  integrationsStatusKeys,
-} from "../../hooks/use-integrations-status";
+import { useMyPermissions } from "../../hooks/use-org-settings";
 
 type TabId = "profile" | "integrations" | "team" | "organization" | "about";
 
@@ -32,41 +26,28 @@ interface SettingsViewProps {
   initialTab?: TabId;
 }
 
-export function SettingsView({ user, onBack, initialTab = "profile" }: SettingsViewProps) {
+export function SettingsView({
+  user,
+  onBack,
+  initialTab = "profile",
+}: SettingsViewProps) {
   const [activeTab, setActiveTab] = useState<TabId>(initialTab);
-  const queryClient = useQueryClient();
   const { data: permissions } = useMyPermissions();
-  const canViewOrg = permissions?.permissions?.includes(OrgPermission.ORG_VIEW) ?? false;
+  const canViewOrg =
+    permissions?.permissions?.includes(OrgPermission.ORG_VIEW) ?? false;
 
-  // Prefetch integration statuses on mount so clicking "Integrations" tab is instant
-  useEffect(() => {
-    queryClient.prefetchQuery({
-      queryKey: integrationsStatusKeys.snapshot(),
-      queryFn: fetchIntegrationsStatus,
-      staleTime: 60 * 1000,
-    });
-  }, [queryClient]);
-
-  // Prefetch org data on mount so clicking "Organization" tab is instant
-  useEffect(() => {
-    if (!canViewOrg) return;
-
-    queryClient.prefetchQuery({
-      queryKey: ORG_QUERY_KEYS.orgSettings,
-      queryFn: () => window.collabute.org.getSettings(),
-      staleTime: 5 * 60 * 1000,
-    });
-    queryClient.prefetchQuery({
-      queryKey: [...ORG_QUERY_KEYS.orgActivityLog, { limit: 20 }],
-      queryFn: () => window.collabute.org.getActivityLog({ limit: 20 }),
-      staleTime: 60 * 1000,
-    });
-  }, [canViewOrg, queryClient]);
+  // No manual prefetch needed — each hook defines its own staleTime/gcTime.
+  // Core data (integrations snapshot, org settings) is prefetched at startup in App.tsx.
+  // React Query refetchOnWindowFocus handles staleness automatically.
 
   const tabs = useMemo<TabItem<TabId>[]>(
     () =>
       [
-        { id: "profile", label: "Profile", icon: <UserIcon className="h-4 w-4" /> },
+        {
+          id: "profile",
+          label: "Profile",
+          icon: <UserIcon className="h-4 w-4" />,
+        },
         { id: "team", label: "Team", icon: <UsersIcon className="h-4 w-4" /> },
         canViewOrg
           ? {
@@ -75,12 +56,16 @@ export function SettingsView({ user, onBack, initialTab = "profile" }: SettingsV
               icon: <BuildingsIcon className="h-4 w-4" />,
             }
           : null,
-        { id: "integrations", label: "Integrations", icon: <PlugIcon className="h-4 w-4" /> },
+        {
+          id: "integrations",
+          label: "Integrations",
+          icon: <PlugIcon className="h-4 w-4" />,
+        },
         { id: "about", label: "About", icon: <InfoIcon className="h-4 w-4" /> },
       ].filter(Boolean) as TabItem<TabId>[],
-    [canViewOrg],
+    [canViewOrg]
   );
-  
+
   // Track settings opened
   useEffect(() => {
     trackEvent(SETTINGS_EVENTS.OPENED, {
@@ -110,24 +95,21 @@ export function SettingsView({ user, onBack, initialTab = "profile" }: SettingsV
   const handleTabChange = useCallback(
     (tabId: TabId) => {
       if (activeTab === tabId) return;
-      if (tabId === "profile") trackEvent(SETTINGS_EVENTS.TAB_VIEWED_GENERAL, {});
-      else if (tabId === "integrations") trackEvent(SETTINGS_EVENTS.TAB_VIEWED_INTEGRATIONS, {});
-      else if (tabId === "team") trackEvent(SETTINGS_EVENTS.TAB_VIEWED_TEAM, {});
+      if (tabId === "profile")
+        trackEvent(SETTINGS_EVENTS.TAB_VIEWED_GENERAL, {});
+      else if (tabId === "integrations")
+        trackEvent(SETTINGS_EVENTS.TAB_VIEWED_INTEGRATIONS, {});
+      else if (tabId === "team")
+        trackEvent(SETTINGS_EVENTS.TAB_VIEWED_TEAM, {});
       setActiveTab(tabId);
     },
-    [activeTab],
+    [activeTab]
   );
 
   return (
     <div className="flex flex-col h-full bg-background">
-      {/* Header */}
-      <div className="flex items-center gap-3 px-6 py-4 border-b border-border">
-        <BackButton onClick={onBack} aria-label="Back to home" />
-        <h1 className="text-xl font-semibold text-foreground">Settings</h1>
-      </div>
-
-      {/* Tab navigation */}
-      <div className="px-6 py-3 border-b border-border">
+      {/* Tab navigation (title/back in topbar) */}
+      <div className="px-2 py-2 border-b border-border">
         <Tabs
           tabs={tabs}
           activeTab={activeTab}

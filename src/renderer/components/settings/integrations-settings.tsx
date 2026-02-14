@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   SpinnerIcon,
   CheckIcon,
   XIcon,
   ArrowsCounterClockwiseIcon,
 } from "@phosphor-icons/react";
+import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "../../lib/utils";
 import { Card, CardContent } from "../ui/card";
 import { Button } from "../ui/button";
@@ -28,7 +29,10 @@ import {
   useDisconnectSlack,
 } from "../../hooks/use-slack-queries";
 import { useMyPermissions } from "../../hooks/use-org-settings";
-import { useIntegrationsStatus } from "../../hooks/use-integrations-status";
+import {
+  useIntegrationsStatus,
+  integrationsStatusKeys,
+} from "../../hooks/use-integrations-status";
 import { SlackChannelPicker } from "../slack/slack-channel-picker";
 import { trackEvent } from "../../lib/analytics/tracker";
 import {
@@ -148,12 +152,19 @@ export function IntegrationsSettings() {
   const [isConnecting, setIsConnecting] = useState(false);
   const [isDisconnecting, setIsDisconnecting] = useState(false);
   const [shouldLoadLinearTeams, setShouldLoadLinearTeams] = useState(false);
+  const queryClient = useQueryClient();
 
   const {
     data: integrationsStatus,
     isLoading: integrationsLoading,
-    refetch: refetchIntegrationsStatus,
   } = useIntegrationsStatus();
+
+  /** Invalidate the snapshot cache — React Query refetchOnWindowFocus handles the rest */
+  const invalidateIntegrationsStatus = useCallback(() => {
+    void queryClient.invalidateQueries({
+      queryKey: integrationsStatusKeys.snapshot(),
+    });
+  }, [queryClient]);
 
   const googleStatus = integrationsStatus?.google ?? { connected: false };
   const linearStatus = integrationsStatus?.linear ?? {
@@ -209,24 +220,15 @@ export function IntegrationsSettings() {
         setErrorMessage(result.error ?? "Connection failed");
       }
       setIsConnecting(false);
-      void refetchIntegrationsStatus();
+      void invalidateIntegrationsStatus();
     });
 
     return () => {
       unsubscribe();
     };
-  }, [refetchIntegrationsStatus]);
+  }, [invalidateIntegrationsStatus]);
 
-  useEffect(() => {
-    const handleFocus = () => {
-      setTimeout(() => {
-        void refetchIntegrationsStatus();
-      }, 500);
-    };
-
-    window.addEventListener("focus", handleFocus);
-    return () => window.removeEventListener("focus", handleFocus);
-  }, [refetchIntegrationsStatus]);
+  // React Query refetchOnWindowFocus handles focus-based refresh automatically
 
   const handleConnect = async () => {
     setIsConnecting(true);
@@ -260,7 +262,7 @@ export function IntegrationsSettings() {
       });
     } finally {
       setIsConnecting(false);
-      void refetchIntegrationsStatus();
+      void invalidateIntegrationsStatus();
     }
   };
 
@@ -271,7 +273,7 @@ export function IntegrationsSettings() {
     try {
       const result = await window.collabute.googleCalendar.disconnect();
       if (result.success) {
-        void refetchIntegrationsStatus();
+        void invalidateIntegrationsStatus();
       } else {
         setErrorMessage("Failed to disconnect");
       }
@@ -309,7 +311,7 @@ export function IntegrationsSettings() {
           onClick={async () => {
             setIsRefreshing(true);
             await Promise.all([
-              refetchIntegrationsStatus(),
+              invalidateIntegrationsStatus(),
               shouldLoadLinearTeams ? refetchTeams() : Promise.resolve(),
             ]);
             setIsRefreshing(false);
@@ -437,7 +439,7 @@ export function IntegrationsSettings() {
                     onSuccess: () => {
                       toast.success("Linear connected — syncing your tasks...");
                       syncTasks.mutate();
-                      void refetchIntegrationsStatus();
+                      void invalidateIntegrationsStatus();
                     },
                     onError: (err) =>
                       toast.error(err instanceof Error ? err.message : "Failed to connect Linear"),
@@ -447,7 +449,7 @@ export function IntegrationsSettings() {
                 onDisconnect={() => {
                   disconnectLinear.mutate(undefined, {
                     onSuccess: () => {
-                      void refetchIntegrationsStatus();
+                      void invalidateIntegrationsStatus();
                     },
                   });
                 }}
@@ -512,7 +514,7 @@ export function IntegrationsSettings() {
                     });
                     setDefaultTeam.mutate(teamId, {
                       onSuccess: () => {
-                        void refetchIntegrationsStatus();
+                        void invalidateIntegrationsStatus();
                       },
                     });
                   }}
@@ -582,7 +584,7 @@ export function IntegrationsSettings() {
                 setIsConnectingSlack(true);
                 connectSlack.mutate(undefined, {
                   onSuccess: () => {
-                    void refetchIntegrationsStatus();
+                    void invalidateIntegrationsStatus();
                   },
                   onError: (err) =>
                     toast.error(err instanceof Error ? err.message : "Failed to connect Slack"),
@@ -593,7 +595,7 @@ export function IntegrationsSettings() {
                 trackEvent(SLACK_EVENTS.DISCONNECTED, {});
                 disconnectSlack.mutate(undefined, {
                   onSuccess: () => {
-                    void refetchIntegrationsStatus();
+                    void invalidateIntegrationsStatus();
                   },
                 });
               }}

@@ -1,6 +1,8 @@
 import { Component, StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
+import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
+import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persister";
 import { Toaster } from "sonner";
 import { App } from "./App";
 import { initPostHog, shutdownPostHog } from "./lib/posthog";
@@ -134,6 +136,7 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 1000 * 60, // 1 minute
+      gcTime: 1000 * 60 * 60 * 24, // 24 hours — required for cache persistence
       networkMode: "online",
       retry: (failureCount, error) => {
         if (error instanceof NetworkOfflineError) {
@@ -143,6 +146,12 @@ const queryClient = new QueryClient({
       },
     },
   },
+});
+
+// Persist React Query cache to localStorage so app restarts are instant
+const persister = createSyncStoragePersister({
+  storage: localStorage,
+  key: "collabute-query-cache",
 });
 
 const container = document.getElementById("root");
@@ -163,12 +172,23 @@ function ThemedToaster() {
 root.render(
   <StrictMode>
     <RootErrorBoundary>
-      <QueryClientProvider client={queryClient}>
+      <PersistQueryClientProvider
+        client={queryClient}
+        persistOptions={{
+          persister,
+          maxAge: 1000 * 60 * 60 * 12, // 12 hours
+          dehydrateOptions: {
+            shouldDehydrateQuery: (query) =>
+              // Only persist successful queries with positive gcTime
+              query.state.status === "success" && query.gcTime > 0,
+          },
+        }}
+      >
         <ThemeProvider>
           <App />
           <ThemedToaster />
         </ThemeProvider>
-      </QueryClientProvider>
+      </PersistQueryClientProvider>
     </RootErrorBoundary>
   </StrictMode>
 );

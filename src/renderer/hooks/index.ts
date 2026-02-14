@@ -12,7 +12,8 @@ export {
   useMeetings,
   useMeeting,
   useMeetingTranscript,
-  usePrefetchMeeting,
+  useMeetingMessages,
+  type MeetingMessage,
 } from "./use-meeting-queries";
 
 // Calendar queries

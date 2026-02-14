@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import {
   HouseIcon,
   PlusIcon,
@@ -8,22 +8,27 @@ import {
   FolderIcon,
   CaretRightIcon,
   ListChecksIcon,
+  MagnifyingGlassIcon,
+  TrayIcon,
 } from "@phosphor-icons/react";
 import { Avatar, AvatarFallback } from "../ui/avatar";
 import { cn } from "../../lib/utils";
 import { useFolders } from "../../hooks/use-folder-queries";
 import { usePendingSuggestionCount } from "../../hooks/use-suggestion-queries";
+import { useInboxUnreadCount } from "../../hooks/use-inbox-queries";
 import { useUpdateStatus } from "../../hooks/use-update-status";
+import { SearchDropdown } from "./search-dropdown";
+import { trackSearchAction } from "../../lib/analytics/helpers";
 import type { AuthUser, Folder } from "../../../shared/types";
 
-type ActiveView = "home" | "meetings" | "tasks" | "insights" | "settings";
+type ActiveView = "home" | "meetings" | "tasks" | "inbox" | "insights" | "settings";
 
 interface SidebarProps {
   user: AuthUser | null;
   activeView: ActiveView;
   onViewChange: (view: ActiveView) => void;
   onSettingsClick: (
-    tab?: "profile" | "integrations" | "team" | "organization" | "about",
+    tab?: "profile" | "integrations" | "team" | "organization" | "about"
   ) => void;
   onNewChat: () => void;
   onCreateFolder?: () => void;
@@ -31,6 +36,11 @@ interface SidebarProps {
   selectedFolderId?: string | null;
   inboxCount?: number;
   aiCredits?: number;
+  searchQuery?: string;
+  onSearchChange?: (query: string) => void;
+  onSelectMeeting?: (meetingId: string) => void;
+  onViewAllResults?: () => void;
+  isCompact?: boolean;
 }
 
 export function Sidebar({
@@ -41,16 +51,46 @@ export function Sidebar({
   onCreateFolder,
   onSelectFolder,
   aiCredits = 247,
+  searchQuery = "",
+  onSearchChange,
+  onSelectMeeting,
+  onViewAllResults,
 }: SidebarProps) {
   const [foldersExpanded, setFoldersExpanded] = useState(true);
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const isSearchOpen = isSearchFocused && searchQuery.trim().length > 0;
+
+  useEffect(() => {
+    if (isSearchFocused && onSearchChange) {
+      trackSearchAction("OPENED_FROM_DASHBOARD", {
+        trigger: "search_input_focus",
+      });
+    }
+  }, [isSearchFocused, onSearchChange]);
+
+  useEffect(() => {
+    if (!onSearchChange) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onSearchChange]);
+
   const { status: updateStatus, download, install } = useUpdateStatus();
 
   // TanStack Query - no props needed
   const { data: folders = [], isLoading: foldersLoading } = useFolders();
   const { data: pendingCount = 0 } = usePendingSuggestionCount();
+  const { data: inboxUnreadCount = 0 } = useInboxUnreadCount();
 
   const showUpdateBanner = ["available", "downloading", "downloaded"].includes(
-    updateStatus.status,
+    updateStatus.status
   );
   const updateProgress = Math.min(100, Math.max(0, updateStatus.progress ?? 0));
 
@@ -62,6 +102,39 @@ export function Sidebar({
     <aside className="w-[220px] bg-sidebar border-r border-sidebar-border flex flex-col h-full">
       {/* Traffic lights spacer - drag region for macOS window controls */}
       <div className="h-8 drag-region shrink-0" />
+
+      {/* Search - Granola-style at top */}
+      {onSearchChange && onSelectMeeting && onViewAllResults && (
+        <div className="px-3 pb-3">
+          <div className="relative">
+            <MagnifyingGlassIcon
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+              size={14}
+            />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              onFocus={() => setIsSearchFocused(true)}
+              onBlur={() => setTimeout(() => setIsSearchFocused(false), 150)}
+              placeholder="Search"
+              className="w-full h-8 pl-9 pr-8 rounded-lg bg-sidebar-accent/60 text-sm text-sidebar-foreground placeholder:text-muted-foreground focus:outline-none focus:bg-sidebar-accent focus:ring-1 focus:ring-sidebar-border transition-colors"
+            />
+            <kbd className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground font-mono">
+              ⌘K
+            </kbd>
+            <SearchDropdown
+              query={searchQuery}
+              isOpen={isSearchOpen}
+              onClose={() => setIsSearchFocused(false)}
+              onSelectMeeting={onSelectMeeting}
+              onViewAll={onViewAllResults}
+              inputRef={searchInputRef}
+            />
+          </div>
+        </div>
+      )}
 
       {/* Logo */}
       <div className="px-4 pb-4 flex items-center gap-2">
@@ -75,19 +148,17 @@ export function Sidebar({
 
       {/* Main Navigation */}
       <nav className="px-3 py-2 space-y-1">
-        <div className="text-label px-3 mb-2">
-          Main
-        </div>
+        <div className="text-label px-3 mb-2">Main</div>
         <button
           onClick={() => onViewChange("home")}
           className={cn(
             "w-full flex items-center gap-3 px-3 py-2 rounded-lg font-medium text-sm transition-colors",
             activeView === "home"
               ? "bg-primary/15 text-primary"
-              : "text-muted-foreground hover:bg-sidebar-accent",
+              : "text-muted-foreground hover:bg-sidebar-accent"
           )}
         >
-          <HouseIcon weight="fill" className="w-4 h-4" />
+          <HouseIcon className="w-4 h-4" />
           Home
           {activeView === "home" && (
             <div className="ml-auto w-1.5 h-1.5 rounded-full bg-primary" />
@@ -99,10 +170,10 @@ export function Sidebar({
             "w-full flex items-center gap-3 px-3 py-2 rounded-lg font-medium text-sm transition-colors",
             activeView === "meetings"
               ? "bg-primary/15 text-primary"
-              : "text-muted-foreground hover:bg-sidebar-accent",
+              : "text-muted-foreground hover:bg-sidebar-accent"
           )}
         >
-          <VideoIcon weight="fill" className="w-4 h-4" />
+          <VideoIcon className="w-4 h-4" />
           Meetings
           {activeView === "meetings" && (
             <div className="ml-auto w-1.5 h-1.5 rounded-full bg-primary" />
@@ -114,10 +185,10 @@ export function Sidebar({
             "w-full flex items-center gap-3 px-3 py-2 rounded-lg font-medium text-sm transition-colors",
             activeView === "tasks"
               ? "bg-primary/15 text-primary"
-              : "text-muted-foreground hover:bg-sidebar-accent",
+              : "text-muted-foreground hover:bg-sidebar-accent"
           )}
         >
-          <ListChecksIcon weight="fill" className="w-4 h-4" />
+          <ListChecksIcon className="w-4 h-4" />
           Tasks
           {pendingCount > 0 && (
             <span className="ml-auto px-1.5 py-0.5 text-[10px] rounded-full bg-primary text-primary-foreground font-medium">
@@ -125,6 +196,26 @@ export function Sidebar({
             </span>
           )}
           {activeView === "tasks" && pendingCount === 0 && (
+            <div className="ml-auto w-1.5 h-1.5 rounded-full bg-primary" />
+          )}
+        </button>
+        <button
+          onClick={() => onViewChange("inbox")}
+          className={cn(
+            "w-full flex items-center gap-3 px-3 py-2 rounded-lg font-medium text-sm transition-colors",
+            activeView === "inbox"
+              ? "bg-primary/15 text-primary"
+              : "text-muted-foreground hover:bg-sidebar-accent"
+          )}
+        >
+          <TrayIcon className="w-4 h-4" />
+          Inbox
+          {inboxUnreadCount > 0 && (
+            <span className="ml-auto px-1.5 py-0.5 text-[10px] rounded-full bg-primary text-primary-foreground font-medium">
+              {inboxUnreadCount > 99 ? "99+" : inboxUnreadCount}
+            </span>
+          )}
+          {activeView === "inbox" && inboxUnreadCount === 0 && (
             <div className="ml-auto w-1.5 h-1.5 rounded-full bg-primary" />
           )}
         </button>
@@ -141,7 +232,6 @@ export function Sidebar({
         >
           <span>Folders</span>
           <CaretRightIcon
-            weight="fill"
             className={cn(
               "w-3 h-3 transition-transform",
               foldersExpanded && "rotate-90"
@@ -167,7 +257,6 @@ export function Sidebar({
                 >
                   <div className="flex items-center gap-2">
                     <FolderIcon
-                      weight="fill"
                       className="w-4 h-4"
                       style={{ color: folder.color }}
                     />
@@ -183,7 +272,7 @@ export function Sidebar({
               onClick={onCreateFolder}
               className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
             >
-              <PlusIcon weight="fill" className="w-3 h-3" />
+              <PlusIcon className="w-3 h-3" />
               Add Folder
             </button>
           </div>
@@ -194,9 +283,7 @@ export function Sidebar({
       {showUpdateBanner && (
         <div className="px-3 py-2 border-t border-sidebar-border">
           <div className="bg-sidebar-accent rounded-lg p-3 space-y-2">
-            <div className="text-label">
-              Update
-            </div>
+            <div className="text-label">Update</div>
             {updateStatus.status === "available" && (
               <>
                 <p className="text-sm font-medium text-sidebar-foreground">
@@ -266,14 +353,14 @@ export function Sidebar({
           onClick={() => onSettingsClick()}
           className="w-full flex items-center gap-2 px-2 py-1.5 text-sm text-muted-foreground hover:text-foreground hover:bg-sidebar-accent rounded-lg transition-colors"
         >
-          <GearIcon weight="fill" className="w-4 h-4" />
+          <GearIcon className="w-4 h-4" />
           Settings
         </button>
 
         {/* AI Credits */}
         <div className="bg-sidebar-accent rounded-lg p-3">
           <div className="flex items-center gap-2 mb-1">
-            <ChatIcon weight="fill" className="w-4 h-4 text-muted-foreground" />
+            <ChatIcon className="w-4 h-4 text-muted-foreground" />
             <span className="text-xs text-muted-foreground">AI Credits</span>
           </div>
           <div className="text-2xl font-semibold text-foreground">

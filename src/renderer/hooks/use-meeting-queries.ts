@@ -2,13 +2,16 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { meetingKeys } from "./query-keys";
 import type {
   MeetingListQuery,
+  MeetingDetail,
 } from "../../shared/types";
 
 /**
  * Fetch paginated meeting list with stale-while-revalidate
- * Shows cached data instantly, refreshes in background
+ * Seeds individual detail caches from list items so detail page renders instantly
  */
 export function useMeetings(filters?: MeetingListQuery) {
+  const queryClient = useQueryClient();
+
   return useQuery({
     queryKey: meetingKeys.list(filters),
     queryFn: () =>
@@ -19,6 +22,16 @@ export function useMeetings(filters?: MeetingListQuery) {
       }),
     staleTime: 2 * 60 * 1000, // 2 minutes
     gcTime: 10 * 60 * 1000, // 10 minutes
+    select: (data) => {
+      // Seed individual detail caches from list items — detail page renders instantly
+      for (const meeting of data.meetings) {
+        queryClient.setQueryData<MeetingDetail>(
+          meetingKeys.detail(meeting.id),
+          (existing) => (existing ?? (meeting as MeetingDetail)),
+        );
+      }
+      return data;
+    },
   });
 }
 
@@ -48,17 +61,25 @@ export function useMeetingTranscript(meetingId: string | null) {
   });
 }
 
-/**
- * Prefetch meeting detail on hover for instant navigation
- */
-export function usePrefetchMeeting() {
-  const queryClient = useQueryClient();
-
-  return (meetingId: string) => {
-    queryClient.prefetchQuery({
-      queryKey: meetingKeys.detail(meetingId),
-      queryFn: () => window.collabute.meetings.getDetail(meetingId),
-      staleTime: 1 * 60 * 1000,
-    });
-  };
+export interface MeetingMessage {
+  role: "user" | "assistant";
+  content: string;
+  createdAt: string;
 }
+
+/**
+ * Fetch meeting AI conversation messages
+ */
+export function useMeetingMessages(meetingId: string | null) {
+  return useQuery({
+    queryKey: meetingKeys.messages(meetingId ?? ""),
+    queryFn: async () => {
+      const result = await window.collabute.meetings.getMessages(meetingId!);
+      return result?.messages ?? [];
+    },
+    enabled: Boolean(meetingId),
+    staleTime: 1 * 60 * 1000, // 1 minute
+    gcTime: 10 * 60 * 1000, // 10 minutes
+  });
+}
+

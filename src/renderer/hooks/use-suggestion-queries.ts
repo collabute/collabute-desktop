@@ -23,6 +23,8 @@ export function useSuggestions(options?: {
   return useQuery({
     queryKey: suggestionKeys.list(options),
     queryFn: () => window.collabute.suggestions.list(options),
+    staleTime: 2 * 60 * 1000, // 2 minutes — only changes after meeting processing
+    gcTime: 10 * 60 * 1000,
   });
 }
 
@@ -37,6 +39,8 @@ export function useSuggestion(suggestionId: string) {
     queryKey: suggestionKeys.detail(suggestionId),
     queryFn: () => window.collabute.suggestions.get(suggestionId),
     enabled: Boolean(suggestionId),
+    staleTime: 30 * 1000,
+    gcTime: 5 * 60 * 1000,
   });
 }
 
@@ -45,6 +49,8 @@ export function usePendingSuggestionCount() {
   return useQuery({
     queryKey: suggestionKeys.pendingCount(),
     queryFn: () => window.collabute.suggestions.getPendingCount(),
+    staleTime: 60 * 1000, // 1 minute — badge count, refreshed by refetchInterval
+    gcTime: 5 * 60 * 1000,
     refetchInterval: 60000, // Refresh every minute
   });
 }

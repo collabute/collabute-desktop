@@ -36,11 +36,6 @@ interface SessionResponse {
   user: AuthUser;
 }
 
-interface RefreshResponse {
-  user: AuthUser;
-  token?: string;
-}
-
 interface AuthConfig {
   apiUrl: string;
 }
@@ -134,13 +129,27 @@ export class AuthService extends EventEmitter<AuthEvents> {
       };
       this.storageService.setTokens(tokens);
 
+      if (!refreshToken) {
+        console.warn(
+          "[Auth] No refresh_token from WorkOS - session will expire when access token (5 min) expires. Check WorkOS Dashboard session config."
+        );
+      }
+
       if (user) {
         this.storageService.setUser(user);
         this.persistBaseUrls();
         this.emit("authenticated", { user, tokens, googleConnected });
         this.broadcastAuthSuccess(user, tokens, googleConnected);
         this.startRefreshTimer();
-        console.log("[Auth] Logged in:", user.email);
+        console.log(
+          "[Auth] Logged in:",
+          user.email,
+          "| hasRefreshToken:",
+          !!refreshToken,
+          "| expiresIn:",
+          tokens.expiresIn,
+          "seconds"
+        );
       } else {
         this.validateSession().catch(console.error);
       }
@@ -160,17 +169,18 @@ export class AuthService extends EventEmitter<AuthEvents> {
   }
 
   async validateSession(): Promise<boolean> {
-    // Debounce/cache validation calls to prevent excessive IPC spam
+    // Cache only successful validations - retry on failure (e.g. network back)
     const now = Date.now();
     if (
-      this.lastValidationResult !== null &&
+      this.lastValidationResult === true &&
       now - this.lastValidationTime < this.validationCacheMs
     ) {
-      return this.lastValidationResult;
+      return true;
     }
 
     const tokens = this.storageService.getTokens();
     if (!tokens?.accessToken) {
+      console.warn("[Auth] validateSession: no access token in storage");
       // No tokens - clear any stale user data and return false
       this.storageService.clearUser();
       this.lastValidationTime = now;
@@ -178,21 +188,63 @@ export class AuthService extends EventEmitter<AuthEvents> {
       return false;
     }
 
+    const tokenExpiresAt = tokens.expiresAt
+      ? new Date(tokens.expiresAt).toISOString()
+      : "unknown";
+    const hasRefresh = !!tokens.refreshToken;
+    console.log(
+      "[Auth] validateSession: expiresAt=%s hasRefreshToken=%s",
+      tokenExpiresAt,
+      hasRefresh
+    );
+
     try {
-      const response = await fetch(`${this.config.apiUrl}/api/auth/session`, {
+      const apiUrl = this.storageService.getResolvedApiUrl();
+      const response = await fetch(`${apiUrl}/api/auth/session`, {
         headers: {
           Authorization: `Bearer ${tokens.accessToken}`,
         },
       });
 
       if (!response.ok) {
-        // Session invalid - clear all auth data
+        console.warn(
+          "[Auth] validateSession: HTTP %d | hasRefreshToken=%s",
+          response.status,
+          hasRefresh
+        );
+        // Only clear tokens on 401 - session is definitively invalid
+        // 5xx, 4xx (except 401), network issues = keep tokens, retry later
         if (response.status === 401) {
+          // Try refresh token before giving up (access token may have expired)
+          if (tokens.refreshToken) {
+            console.log("[Auth] Attempting refresh with refresh_token...");
+            const refreshed = await this.refreshWithToken(tokens.refreshToken);
+            if (refreshed) {
+              console.log("[Auth] Refresh succeeded, session restored");
+              const newTokens = this.storageService.getTokens();
+              const user = this.storageService.getUser();
+              if (user && newTokens) {
+                this.emit("authenticated", { user, tokens: newTokens });
+                this.startRefreshTimer();
+                this.broadcastAuthSuccess(user, newTokens);
+              }
+              this.lastValidationTime = now;
+              this.lastValidationResult = true;
+              return true;
+            }
+            console.error("[Auth] Refresh failed, session expired");
+          } else {
+            console.error(
+              "[Auth] No refresh_token available - cannot recover from expired access token"
+            );
+          }
           this.handleSessionExpired();
         } else {
-          // Other errors also mean session is invalid
-          this.storageService.clearAll();
           this.stopRefreshTimer();
+          console.warn(
+            "[Auth] Session validation failed (HTTP %d), keeping tokens for retry",
+            response.status
+          );
         }
         this.lastValidationTime = Date.now();
         this.lastValidationResult = false;
@@ -223,9 +275,8 @@ export class AuthService extends EventEmitter<AuthEvents> {
       this.lastValidationResult = true;
       return true;
     } catch (error) {
-      console.error("[Auth] Session validation failed:", error);
-      // Network or other errors - clear auth state for security
-      this.storageService.clearAll();
+      console.error("[Auth] Session validation failed (network/transient):", error);
+      // Network/transient errors - keep tokens, user may be offline or gateway down
       this.stopRefreshTimer();
       this.lastValidationTime = now;
       this.lastValidationResult = false;
@@ -241,54 +292,47 @@ export class AuthService extends EventEmitter<AuthEvents> {
       return false;
     }
 
+    // Gateway session/refresh only validates - it does NOT return a new token.
+    // With 5-min access token, we must use refresh_token to get new tokens proactively.
+    const tokenExpiredOrExpiringSoon =
+      isTokenExpired(tokens.expiresAt) ||
+      (tokens.expiresAt != null && tokens.expiresAt - Date.now() < 2 * 60 * 1000); // within 2 min
+
+    if (tokens.refreshToken && tokenExpiredOrExpiringSoon) {
+      return this.refreshWithToken(tokens.refreshToken);
+    }
+
     if (isTokenExpired(tokens.expiresAt)) {
-      if (tokens.refreshToken) {
-        return this.refreshWithToken(tokens.refreshToken);
-      }
       this.handleSessionExpired();
       return false;
     }
 
+    // No refresh_token or token still valid: validate via session/refresh (doesn't return new token)
     this.isRefreshing = true;
+    const apiUrl = this.storageService.getResolvedApiUrl();
 
     try {
-      const response = await fetch(
-        `${this.config.apiUrl}/api/auth/session/refresh`,
-        {
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-        }
-      );
+      const response = await fetch(`${apiUrl}/api/auth/session`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
 
       if (!response.ok) {
+        if (response.status === 401 && tokens.refreshToken) {
+          this.isRefreshing = false;
+          return this.refreshWithToken(tokens.refreshToken);
+        }
         if (response.status === 401) {
-          if (tokens.refreshToken) {
-            this.isRefreshing = false;
-            return this.refreshWithToken(tokens.refreshToken);
-          }
           this.handleSessionExpired();
         }
         return false;
       }
 
-      const data = (await response.json()) as RefreshResponse;
-
-      if (data.token) {
-        const expiresAt = parseJwtExpiry(data.token);
-        const newTokens: AuthTokens = {
-          accessToken: data.token,
-          refreshToken: tokens.refreshToken,
-          expiresIn: expiresAt
-            ? Math.floor((expiresAt - Date.now()) / 1000)
-            : tokens.expiresIn,
-          expiresAt: expiresAt ?? undefined,
-        };
-        this.storageService.setTokens(newTokens);
-        this.emit("sessionRefreshed", { tokens: newTokens });
+      const data = (await response.json()) as SessionResponse;
+      if (data.user) {
+        this.storageService.setUser(data.user);
       }
-
-      this.storageService.setUser(data.user);
       this.persistBaseUrls();
       return true;
     } catch (error) {
@@ -301,10 +345,11 @@ export class AuthService extends EventEmitter<AuthEvents> {
 
   private async refreshWithToken(refreshToken: string): Promise<boolean> {
     this.isRefreshing = true;
+    const apiUrl = this.storageService.getResolvedApiUrl();
 
     try {
       const response = await fetch(
-        `${this.config.apiUrl}/api/auth/token/refresh`,
+        `${apiUrl}/api/auth/token/refresh`,
         {
           method: "POST",
           headers: {
@@ -315,7 +360,10 @@ export class AuthService extends EventEmitter<AuthEvents> {
       );
 
       if (!response.ok) {
-        this.handleSessionExpired();
+        // 401 = refresh token invalid/expired
+        if (response.status === 401) {
+          this.handleSessionExpired();
+        }
         return false;
       }
 
@@ -345,8 +393,8 @@ export class AuthService extends EventEmitter<AuthEvents> {
       console.log("[Auth] Token refreshed successfully");
       return true;
     } catch (error) {
-      console.error("[Auth] Token refresh failed:", error);
-      this.handleSessionExpired();
+      console.error("[Auth] Token refresh failed (network):", error);
+      // Network error - keep tokens, caller can retry
       return false;
     } finally {
       this.isRefreshing = false;
@@ -415,6 +463,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
 
     const tokens = this.storageService.getTokens();
     if (!tokens?.expiresAt) {
+      console.log("[Auth] No expiresAt - scheduling refresh every 6h");
       const refreshInterval = 6 * 60 * 60 * 1000;
       this.refreshTimer = timerRegistry.setInterval(() => {
         this.refreshSession().catch(console.error);
@@ -424,20 +473,32 @@ export class AuthService extends EventEmitter<AuthEvents> {
     }
 
     const timeUntilExpiry = tokens.expiresAt - Date.now() - 60000;
+    console.log(
+      "[Auth] Token expires in %ds, scheduling refresh in %ds",
+      Math.round((tokens.expiresAt - Date.now()) / 1000),
+      Math.max(0, Math.round(timeUntilExpiry / 1000))
+    );
+
+    const scheduleNextRefresh = (success: boolean): void => {
+      if (success) {
+        this.startRefreshTimer();
+      } else {
+        // Retry in 90s on failure (network etc) - don't lose the timer forever
+        this.refreshTimer = timerRegistry.setTimeout(
+          () => this.refreshSession().then(scheduleNextRefresh).catch(console.error),
+          90000
+        );
+        this.refreshTimerType = "timeout";
+      }
+    };
 
     if (timeUntilExpiry <= 0) {
-      this.refreshSession().catch(console.error);
+      this.refreshSession().then(scheduleNextRefresh).catch(console.error);
       return;
     }
 
     this.refreshTimer = timerRegistry.setTimeout(() => {
-      this.refreshSession()
-        .then((success) => {
-          if (success) {
-            this.startRefreshTimer();
-          }
-        })
-        .catch(console.error);
+      this.refreshSession().then(scheduleNextRefresh).catch(console.error);
     }, timeUntilExpiry);
     this.refreshTimerType = "timeout";
   }

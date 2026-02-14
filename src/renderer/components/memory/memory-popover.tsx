@@ -51,7 +51,7 @@ export function MemoryPopover() {
               : undefined
           }
         >
-          <BrainIcon size={16} weight="fill" />
+          <BrainIcon size={16} />
         </motion.div>
       </button>
 

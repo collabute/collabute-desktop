@@ -47,7 +47,7 @@ export function Tabs<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className={cn("flex gap-1", className)}
+      className={cn("flex gap-1.5", className)}
       onKeyDown={handleKeyDown}
     >
       {tabs.map((tab) => (
@@ -59,17 +59,21 @@ export function Tabs<T extends string>({
           tabIndex={activeTab === tab.id ? 0 : -1}
           onClick={() => onChange(tab.id)}
           className={cn(
-            "flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors",
+            "flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
             activeTab === tab.id
               ? "bg-muted text-foreground"
               : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
           )}
         >
-          {tab.icon}
+          {tab.icon && (
+            <span className="[&>svg]:w-3.5 [&>svg]:h-3.5 shrink-0">
+              {tab.icon}
+            </span>
+          )}
           {tab.label}
           {tab.badge != null && (
-            <span className="ml-1 px-1.5 py-0.5 text-[10px] rounded-full bg-primary text-primary-foreground font-medium">
+            <span className="ml-0.5 px-1 py-0.5 text-[9px] rounded-full bg-primary text-primary-foreground font-medium min-w-[1rem] text-center">
               {tab.badge}
             </span>
           )}

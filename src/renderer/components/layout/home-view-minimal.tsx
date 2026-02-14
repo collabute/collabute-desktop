@@ -43,7 +43,10 @@ import {
   type RecentMeetingData,
 } from "../chat/recent-meeting-card";
 import { EnhancedChatInput } from "../chat/enhanced-input/enhanced-chat-input";
-import { createSpeakerColorMap, formatSpeaker as formatSpeakerLabel } from "../../lib/speaker-colors";
+import {
+  createSpeakerColorMap,
+  formatSpeaker as formatSpeakerLabel,
+} from "../../lib/speaker-colors";
 
 interface HomeViewMinimalProps {
   user: AuthUser | null;
@@ -405,7 +408,10 @@ function CollapsibleScheduleSection({
         </span>
         <CaretDownIcon
           weight="bold"
-          className={cn("w-4 h-4 text-muted-foreground transition-transform", expanded && "rotate-180")}
+          className={cn(
+            "w-4 h-4 text-muted-foreground transition-transform",
+            expanded && "rotate-180"
+          )}
         />
       </button>
       {expanded && (
@@ -462,17 +468,17 @@ function UpcomingEventsSection({
   if (viewingEvent) {
     return (
       <div className="space-y-6">
-        {/* Back button */}
-        <BackButton
-          onClick={() => setViewingEvent(null)}
-          label="Back"
-          aria-label="Back to calendar"
-        />
-
-        {/* Title */}
-        <h1 className="text-2xl font-semibold text-foreground">
-          {viewingEvent.title}
-        </h1>
+        {/* Header with back + title */}
+        <div className="flex items-center gap-2.5">
+          <BackButton
+            onClick={() => setViewingEvent(null)}
+            size="xs"
+            aria-label="Back to calendar"
+          />
+          <h1 className="text-2xl font-semibold text-foreground">
+            {viewingEvent.title}
+          </h1>
+        </div>
 
         {/* Metadata Pills */}
         <div className="flex flex-wrap items-center gap-2">
@@ -646,10 +652,7 @@ function EmptyState({
   const greeting =
     hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 
-  const suggestions = [
-    "What's on my schedule?",
-    "Show my recent meetings",
-  ];
+  const suggestions = ["What's on my schedule?", "Show my recent meetings"];
 
   return (
     <div className="flex flex-col items-center justify-center py-12">
@@ -813,7 +816,7 @@ function TranscriptView({
   }
 
   return (
-    <div className="space-y-3">
+    <div className="max-w-prose space-y-4">
       {segments.map((segment) => {
         const speaker = formatSpeakerLabel(segment.speaker);
         const colorClass = colorMapper.getColor(speaker);
@@ -821,16 +824,16 @@ function TranscriptView({
           <div key={segment.id} className="flex gap-3">
             <span
               className={cn(
-                "text-xs font-medium shrink-0 pt-1 w-16",
-                colorClass,
+                "text-xs font-semibold tracking-wide shrink-0 pt-1 w-16",
+                colorClass
               )}
             >
               {speaker}
             </span>
             <p
               className={cn(
-                "text-sm",
-                segment.isFinal ? "text-foreground" : "text-muted-foreground",
+                "text-sm leading-relaxed",
+                segment.isFinal ? "text-foreground" : "text-muted-foreground"
               )}
             >
               {segment.text}
@@ -1055,4 +1058,3 @@ function AudioWaveformLarge({ level }: { level: number }) {
     </div>
   );
 }
-

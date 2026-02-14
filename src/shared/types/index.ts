@@ -190,7 +190,7 @@ export interface MeetingTopic {
 export interface MeetingDetail extends MeetingListItem {
   brief: string | null;
   participants: MeetingParticipant[];
-  qualityScore: 'productive' | 'moderate' | 'needs-attention' | null;
+  qualityScore: "productive" | "moderate" | "needs-attention" | null;
   qualitySignals: QualitySignal[] | null;
   topics?: MeetingTopic[];
 }
@@ -198,7 +198,7 @@ export interface MeetingDetail extends MeetingListItem {
 export interface QualitySignal {
   type: string;
   message: string;
-  severity: 'positive' | 'neutral' | 'warning';
+  severity: "positive" | "neutral" | "warning";
 }
 
 export interface TranscriptSegmentResponse {
@@ -281,49 +281,53 @@ export interface AuthUser {
 // Organization permissions (mirrored from gateway)
 export const OrgPermission = {
   // Organization profile management
-  ORG_VIEW: 'org:view',
-  ORG_UPDATE: 'org:update',
-  ORG_DELETE: 'org:delete',
+  ORG_VIEW: "org:view",
+  ORG_UPDATE: "org:update",
+  ORG_DELETE: "org:delete",
 
   // Member management
-  MEMBER_VIEW: 'member:view',
-  MEMBER_INVITE: 'member:invite',
-  MEMBER_REMOVE: 'member:remove',
-  MEMBER_ROLE_UPDATE: 'member:role_update',
+  MEMBER_VIEW: "member:view",
+  MEMBER_INVITE: "member:invite",
+  MEMBER_REMOVE: "member:remove",
+  MEMBER_ROLE_UPDATE: "member:role_update",
 
   // Integration management
-  INTEGRATION_VIEW: 'integration:view',
-  INTEGRATION_CONNECT: 'integration:connect',
-  INTEGRATION_DISCONNECT: 'integration:disconnect',
-  INTEGRATION_CONFIGURE: 'integration:configure',
+  INTEGRATION_VIEW: "integration:view",
+  INTEGRATION_CONNECT: "integration:connect",
+  INTEGRATION_DISCONNECT: "integration:disconnect",
+  INTEGRATION_CONFIGURE: "integration:configure",
 
   // Meeting management
-  MEETING_VIEW: 'meeting:view',
-  MEETING_CREATE: 'meeting:create',
-  MEETING_DELETE: 'meeting:delete',
-  MEETING_EXPORT: 'meeting:export',
-  MEETING_SHARE: 'meeting:share',
+  MEETING_VIEW: "meeting:view",
+  MEETING_CREATE: "meeting:create",
+  MEETING_DELETE: "meeting:delete",
+  MEETING_EXPORT: "meeting:export",
+  MEETING_SHARE: "meeting:share",
 
   // Task management
-  TASK_VIEW: 'task:view',
-  TASK_CREATE: 'task:create',
-  TASK_DELETE: 'task:delete',
-  TASK_SYNC: 'task:sync',
+  TASK_VIEW: "task:view",
+  TASK_CREATE: "task:create",
+  TASK_DELETE: "task:delete",
+  TASK_SYNC: "task:sync",
 
   // Activity/audit log
-  ACTIVITY_VIEW: 'activity:view',
+  ACTIVITY_VIEW: "activity:view",
 
   // Policies management
-  POLICY_VIEW: 'policy:view',
-  POLICY_UPDATE: 'policy:update',
+  POLICY_VIEW: "policy:view",
+  POLICY_UPDATE: "policy:update",
 } as const;
 
-export type OrgPermissionValue = (typeof OrgPermission)[keyof typeof OrgPermission];
+export type OrgPermissionValue =
+  (typeof OrgPermission)[keyof typeof OrgPermission];
 
 /**
  * Check if user has a specific permission
  */
-export function hasPermission(user: AuthUser | null, permission: OrgPermissionValue): boolean {
+export function hasPermission(
+  user: AuthUser | null,
+  permission: OrgPermissionValue
+): boolean {
   if (!user?.permissions) return false;
   return user.permissions.includes(permission);
 }
@@ -333,7 +337,7 @@ export function hasPermission(user: AuthUser | null, permission: OrgPermissionVa
  */
 export function isAdminOrOwner(user: AuthUser | null): boolean {
   if (!user?.role) return false;
-  return user.role === 'admin' || user.role === 'owner';
+  return user.role === "admin" || user.role === "owner";
 }
 
 // Organization Settings Types
@@ -425,7 +429,12 @@ export interface QAStreamEvent {
 }
 
 // General chat types (context-aware AI chat without meeting)
-export type ChatStreamEventType = "chunk" | "done" | "error" | "tool_call" | "tool_result";
+export type ChatStreamEventType =
+  | "chunk"
+  | "done"
+  | "error"
+  | "tool_call"
+  | "tool_result";
 
 export interface ToolCallInfo {
   id: string;
@@ -474,6 +483,7 @@ export const IPC_CHANNELS = {
   MEETINGS_LIST: "meetings:list",
   MEETINGS_GET_DETAIL: "meetings:get-detail",
   MEETINGS_GET_TRANSCRIPT: "meetings:get-transcript",
+  MEETINGS_GET_MESSAGES: "meetings:get-messages",
   MEETINGS_REGENERATE_SUMMARY: "meetings:regenerate-summary",
 
   // Recording (audio capture control)
@@ -872,7 +882,7 @@ export interface AddItemsToFolderRequest {
 }
 
 export interface FolderMeetingContent {
-  type: 'meeting';
+  type: "meeting";
   id: string;
   title: string | null;
   source: string;
@@ -887,7 +897,7 @@ export interface FolderMeetingContent {
 }
 
 export interface FolderTaskContent {
-  type: 'task';
+  type: "task";
   id: string;
   title: string;
   status: string;
@@ -897,7 +907,7 @@ export interface FolderTaskContent {
 }
 
 export interface FolderEventContent {
-  type: 'event';
+  type: "event";
   id: string;
   title: string;
   startTime: string;
@@ -906,7 +916,10 @@ export interface FolderEventContent {
   attendees: string[];
 }
 
-export type FolderContentItem = FolderMeetingContent | FolderTaskContent | FolderEventContent;
+export type FolderContentItem =
+  | FolderMeetingContent
+  | FolderTaskContent
+  | FolderEventContent;
 
 export interface GetFolderItemsResponse {
   items: FolderContentItem[];
@@ -1039,7 +1052,7 @@ export interface TaskSuggestion {
   triagedAt?: string;
 }
 
-export type TriageTier = 'critical' | 'should-do' | 'nice-to-have';
+export type TriageTier = "critical" | "should-do" | "nice-to-have";
 
 export interface ConfidenceFactors {
   explicitAssignment: number;
@@ -1129,6 +1142,13 @@ export interface ExternalTask {
 export interface ExternalTasksListResponse {
   tasks: ExternalTask[];
   total: number;
+}
+
+export type ExternalTasksErrorCode = "LINEAR_RECONNECT_REQUIRED";
+
+export interface ExternalTasksApiError {
+  code?: ExternalTasksErrorCode;
+  message?: string;
 }
 
 export interface AssigneeSuggestion {
@@ -1240,7 +1260,7 @@ export interface MeetingShareReadyPayload {
   formattedMessage: string;
   decisions: string[];
   actionItems: string[];
-  qualityScore: 'productive' | 'moderate' | 'needs-attention' | null;
+  qualityScore: "productive" | "moderate" | "needs-attention" | null;
   qualitySignals: QualitySignal[];
 }
 
@@ -1251,7 +1271,7 @@ export interface SlackRecipientMatch {
   slackUserId: string | null;
   slackUserName: string | null;
   slackAvatarUrl: string | null;
-  matchConfidence: 'high' | 'medium' | 'low' | 'none';
+  matchConfidence: "high" | "medium" | "low" | "none";
 }
 
 // WebSocket notification payload (from meeting-service)
@@ -1266,7 +1286,7 @@ export interface SlackSuggestionReadyPayload {
 
 export interface MemoryTrace {
   id: string;
-  type: 'meeting' | 'decision' | 'topic' | 'task' | 'outcome';
+  type: "meeting" | "decision" | "topic" | "task" | "outcome";
   title: string;
   date: string;
   phrase?: string;
@@ -1285,13 +1305,13 @@ export interface OrgMemorySummary {
   activeTopics: {
     name: string;
     mentions: number;
-    trend: 'up' | 'down' | 'stable';
+    trend: "up" | "down" | "stable";
   }[];
 }
 
 export interface MeetingConnection {
   id: string;
-  type: 'meeting' | 'decision';
+  type: "meeting" | "decision";
   title: string;
   date: string;
 }

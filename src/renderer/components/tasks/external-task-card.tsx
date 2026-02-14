@@ -1,9 +1,5 @@
 import { useState } from "react";
-import {
-  ArrowSquareOutIcon,
-  SparkleIcon,
-  UserIcon,
-} from "@phosphor-icons/react";
+import { SparkleIcon, UserIcon } from "@phosphor-icons/react";
 import { AnimatePresence } from "framer-motion";
 import { cn } from "../../lib/utils";
 import { Badge } from "../ui/badge";
@@ -15,6 +11,17 @@ import {
 } from "../../hooks/use-external-task-queries";
 import type { ExternalTask, AssigneeSuggestion } from "../../../shared/types";
 
+/* ─────────────────────────────────────────────────────────
+ * TASK CARD LAYOUT – single horizontal row, full width
+ *
+ * [Key] [Title........] [Status] [Priority] [Assignee] [Due] [Assign]
+ * ───────────────────────────────────────────────────────── */
+
+const LAYOUT = {
+  rowPadding: "px-3 py-2.5",
+  grid: "grid w-full items-center gap-x-1.5 [grid-template-columns:72px_minmax(0,1fr)_90px_50px_148px_80px_86px]",
+} as const;
+
 interface ExternalTaskCardProps {
   task: ExternalTask;
   onClick?: () => void;
@@ -23,7 +30,10 @@ interface ExternalTaskCardProps {
 const STATUS_STYLES: Record<string, { label: string; class: string }> = {
   BACKLOG: { label: "Backlog", class: "bg-muted/60 text-muted-foreground" },
   TODO: { label: "To Do", class: "bg-blue-500/10 text-blue-400" },
-  IN_PROGRESS: { label: "In Progress", class: "bg-amber-500/10 text-amber-400" },
+  IN_PROGRESS: {
+    label: "In Progress",
+    class: "bg-amber-500/10 text-amber-400",
+  },
   IN_REVIEW: { label: "In Review", class: "bg-purple-500/10 text-purple-400" },
   DONE: { label: "Done", class: "bg-green-500/10 text-green-400" },
   CANCELLED: { label: "Cancelled", class: "bg-red-500/10 text-red-400" },
@@ -48,22 +58,6 @@ function getInitials(name: string): string {
     .toUpperCase();
 }
 
-function formatRelativeTime(dateStr: string): string {
-  const date = new Date(dateStr);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffMins = Math.floor(diffMs / 60000);
-  const diffHours = Math.floor(diffMs / 3600000);
-  const diffDays = Math.floor(diffMs / 86400000);
-
-  if (diffMins < 1) return "Just now";
-  if (diffMins < 60) return `${diffMins}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  if (diffDays === 1) return "Yesterday";
-  if (diffDays < 7) return `${diffDays}d ago`;
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
 export function ExternalTaskCard({ task, onClick }: ExternalTaskCardProps) {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [assignedId, setAssignedId] = useState<string | null>(null);
@@ -73,7 +67,11 @@ export function ExternalTaskCard({ task, onClick }: ExternalTaskCardProps) {
   const statusStyle = STATUS_STYLES[task.status] || STATUS_STYLES.BACKLOG;
   const priorityStyle = PRIORITY_STYLES[task.priority] || PRIORITY_STYLES.NONE;
 
-  const { data: suggestions, isFetching, refetch } = useAutoAssignSuggestions(task.id);
+  const {
+    data: suggestions,
+    isFetching,
+    refetch,
+  } = useAutoAssignSuggestions(task.id);
   const assignMutation = useAssignTask();
 
   // Show auto-assign button only when task is unassigned and not yet assigned via this UI
@@ -100,108 +98,112 @@ export function ExternalTaskCard({ task, onClick }: ExternalTaskCardProps) {
     });
   };
 
-  const handleOpenExternal = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    window.open(task.externalUrl, "_blank");
-  };
-
   return (
     <div
       className={cn(
-        "border border-border rounded-lg bg-card overflow-hidden transition-all",
-        "hover:border-ring/30",
+        "rounded-lg bg-transparent transition-colors duration-150",
+        "hover:bg-muted",
         onClick && "cursor-pointer"
       )}
       onClick={onClick}
     >
-      <div className="p-4">
-        <div className="flex items-start justify-between gap-3">
-          {/* Content */}
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-2">
-              <span className="text-xs font-mono text-primary">
+      <div className={LAYOUT.rowPadding}>
+        {/* Fixed-column row (stable layout regardless of title length) */}
+        <div className={LAYOUT.grid}>
+          <div className="flex items-center h-6 min-w-0">
+            {aiAssigned ? (
+              <span className="relative inline-flex shrink-0 group/ai-tooltip">
+                <span className="ai-assigned-key-gradient inline-flex items-center h-5 rounded-md px-1 text-[11px] font-mono text-blue-50 tabular-nums whitespace-nowrap">
+                  {task.externalKey}
+                </span>
+                <span className="absolute top-full left-1/2 -translate-x-1/2 mt-1.5 px-2 py-1 text-[10px] font-medium text-popover-foreground bg-popover border border-border rounded shadow-lg whitespace-nowrap opacity-0 group-hover/ai-tooltip:opacity-100 pointer-events-none transition-opacity z-50">
+                  Suggested by AI
+                </span>
+              </span>
+            ) : (
+              <span className="text-[11px] font-mono text-primary tabular-nums whitespace-nowrap truncate">
                 {task.externalKey}
               </span>
-              <Badge variant="outline" className={cn("text-[10px]", statusStyle.class)}>
-                {statusStyle.label}
-              </Badge>
-              {task.priority !== "NONE" && (
-                <span className={cn("text-[10px]", priorityStyle.class)}>
-                  {priorityStyle.label}
-                </span>
-              )}
-              {aiAssigned && (
-                <Badge variant="outline" className="text-[10px] gap-1 text-primary bg-primary/10 border-primary/20">
-                  <SparkleIcon size={10} weight="fill" />
-                  AI Assigned
-                </Badge>
-              )}
-            </div>
-
-            <h3 className="font-medium text-sm text-foreground line-clamp-2">
-              {task.title}
-            </h3>
-
-            {task.description && (
-              <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
-                {task.description}
-              </p>
             )}
-
-            <div className="flex items-center gap-3 mt-3 text-[11px] text-muted-foreground">
-              {/* Assignee display */}
-              {hasAssignee && displayAssigneeName && (
-                <span className="flex items-center gap-1.5">
-                  {displayAssigneeAvatar ? (
-                    <Avatar size="xs">
-                      <AvatarImage src={displayAssigneeAvatar} />
-                      <AvatarFallback>{getInitials(displayAssigneeName)}</AvatarFallback>
-                    </Avatar>
-                  ) : (
-                    <UserIcon size={12} className="text-muted-foreground" />
-                  )}
-                  <span className="truncate max-w-[120px]">{displayAssigneeName}</span>
-                </span>
-              )}
-              {task.dueDate && (
-                <span>
-                  Due {new Date(task.dueDate).toLocaleDateString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                  })}
-                </span>
-              )}
-              <span>Synced {formatRelativeTime(task.lastSyncedAt)}</span>
-            </div>
           </div>
 
-          {/* Actions */}
-          <div className="flex items-center gap-1 shrink-0">
-            {showAutoAssignButton && (
+          <h3 className="flex items-center h-6 min-w-0 font-medium text-[12px] text-foreground">
+            <span className="truncate">{task.title}</span>
+          </h3>
+
+          <div className="flex items-center h-6 min-w-0">
+            <Badge
+              variant="outline"
+              className={cn("text-[10px] px-1.5 py-0", statusStyle.class)}
+            >
+              {statusStyle.label}
+            </Badge>
+          </div>
+
+          <span
+            className={cn(
+              "inline-flex items-center h-6 text-[10px] whitespace-nowrap",
+              task.priority === "NONE"
+                ? "text-muted-foreground/70"
+                : priorityStyle.class
+            )}
+          >
+            {task.priority === "NONE" ? "—" : priorityStyle.label}
+          </span>
+
+          <div className="flex items-center h-6 gap-1.5 min-w-0 text-[11px] text-muted-foreground">
+            {hasAssignee && displayAssigneeName ? (
+              <>
+                {displayAssigneeAvatar ? (
+                  <Avatar size="xs" className="shrink-0">
+                    <AvatarImage src={displayAssigneeAvatar} />
+                    <AvatarFallback className="text-[9px]">
+                      {getInitials(displayAssigneeName)}
+                    </AvatarFallback>
+                  </Avatar>
+                ) : (
+                  <UserIcon
+                    size={12}
+                    className="shrink-0 text-muted-foreground"
+                  />
+                )}
+                <span className="truncate">{displayAssigneeName}</span>
+              </>
+            ) : (
+              <span className="text-muted-foreground/70">Unassigned</span>
+            )}
+          </div>
+
+          <span className="inline-flex items-center h-6 text-[11px] text-muted-foreground whitespace-nowrap">
+            {task.dueDate
+              ? `Due ${new Date(task.dueDate).toLocaleDateString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                })}`
+              : "—"}
+          </span>
+
+          <div className="flex items-center h-6 min-w-0">
+            {showAutoAssignButton ? (
               <button
                 type="button"
                 onClick={handleAutoAssign}
                 disabled={isFetching}
                 className={cn(
-                  "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors",
+                  "flex items-center h-6 gap-1 px-2 rounded-md text-[10px] font-medium transition-colors",
                   "text-muted-foreground hover:text-primary hover:bg-primary/10",
-                  "border border-transparent hover:border-primary/20",
-                  isFetching && "animate-pulse",
+                  isFetching && "animate-pulse"
                 )}
                 title="Auto-assign with AI"
               >
-                <SparkleIcon size={14} weight="fill" />
-                Auto Assign
+                <SparkleIcon size={12} weight="fill" />
+                Assign
               </button>
+            ) : (
+              <span className="text-[10px] text-muted-foreground/70">
+                Assigned
+              </span>
             )}
-            <button
-              type="button"
-              onClick={handleOpenExternal}
-              className="p-2 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
-              title={`Open in ${task.providerType}`}
-            >
-              <ArrowSquareOutIcon size={16} />
-            </button>
           </div>
         </div>
 

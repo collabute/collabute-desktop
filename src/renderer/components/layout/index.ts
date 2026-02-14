@@ -3,7 +3,7 @@ export { SidebarMinimal } from "./sidebar-minimal";
 export { ProfileDropdown } from "./profile-dropdown";
 export { HomeView } from "./home-view";
 export { HomeViewMinimal } from "./home-view-minimal";
-export { TopBar } from "./top-bar";
+export { MainContentHeader } from "./main-content-header";
 export { InboxDropdown } from "./inbox-dropdown";
 export { ConnectionStatusBanner } from "./connection-status-banner";
 export { OfflineOverlay } from "./offline-overlay";

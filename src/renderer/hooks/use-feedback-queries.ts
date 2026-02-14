@@ -75,6 +75,8 @@ export function useFeedbackList(filters?: {
     queryFn: async () => {
       return window.collabute.feedback.list(filters) as Promise<FeedbackListResponse>;
     },
+    staleTime: 2 * 60 * 1000, // 2 minutes
+    gcTime: 10 * 60 * 1000,
   });
 }
 
@@ -88,6 +90,8 @@ export function useFeedbackItem(id: string) {
       return window.collabute.feedback.get(id) as Promise<FeedbackItem>;
     },
     enabled: !!id,
+    staleTime: 2 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
   });
 }
 
@@ -101,5 +105,7 @@ export function useSearchFeedback(query: string) {
       return window.collabute.feedback.search(query) as Promise<FeedbackListResponse>;
     },
     enabled: query.length > 0,
+    staleTime: 60 * 1000, // 1 minute — search results can be cached briefly
+    gcTime: 5 * 60 * 1000,
   });
 }

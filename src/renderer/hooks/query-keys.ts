@@ -12,6 +12,7 @@ export const meetingKeys = {
   detail: (id: string) => [...meetingKeys.details(), id] as const,
   transcripts: () => [...meetingKeys.all, "transcript"] as const,
   transcript: (id: string) => [...meetingKeys.transcripts(), id] as const,
+  messages: (id: string) => [...meetingKeys.all, "messages", id] as const,
 };
 
 export const calendarKeys = {

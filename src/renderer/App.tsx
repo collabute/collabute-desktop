@@ -3,16 +3,19 @@ import {
   useState,
   useCallback,
   useRef,
+  useMemo,
   startTransition,
   useDeferredValue,
   lazy,
   Suspense,
 } from "react";
 import {
-  SparkleIcon,
-  ChatCircleIcon,
-  CalendarIcon,
-  CheckSquareIcon,
+  HouseIcon,
+  VideoCameraIcon,
+  ListChecksIcon,
+  TrayIcon,
+  GearIcon,
+  FolderIcon,
 } from "@phosphor-icons/react";
 import type {
   PermissionState,
@@ -27,7 +30,7 @@ import {
   SidebarMinimal,
   HomeView,
   HomeViewMinimal,
-  TopBar,
+  MainContentHeader,
   ConnectionStatusBanner,
   OfflineOverlay,
 } from "./components/layout";
@@ -40,6 +43,13 @@ import {
   usePostHogPageview,
   usePostHogSessionSync,
   useConnectivity,
+  meetingKeys,
+  calendarKeys,
+  inboxKeys,
+  suggestionKeys,
+  externalTaskKeys,
+  integrationsStatusKeys,
+  fetchIntegrationsStatus,
 } from "./hooks";
 import { identifyUser, resetUser } from "./lib/posthog";
 import { trackEvent } from "./lib/analytics/tracker";
@@ -82,6 +92,16 @@ const TasksView = lazy(() =>
     default: module.TasksView,
   }))
 );
+const TaskDetail = lazy(() =>
+  import("./components/tasks").then((module) => ({
+    default: module.TaskDetail,
+  }))
+);
+const InboxView = lazy(() =>
+  import("./components/inbox").then((module) => ({
+    default: module.InboxView,
+  }))
+);
 const InviteModal = lazy(() =>
   import("./components/settings/invite-modal").then((module) => ({
     default: module.InviteModal,
@@ -96,7 +116,13 @@ const InviteModal = lazy(() =>
 // Feature flag for new minimal UI
 const USE_MINIMAL_UI = true;
 
-type ActiveView = "home" | "meetings" | "tasks" | "insights" | "settings";
+type ActiveView =
+  | "home"
+  | "meetings"
+  | "tasks"
+  | "inbox"
+  | "insights"
+  | "settings";
 
 export function App() {
   const queryClient = useQueryClient();
@@ -123,6 +149,7 @@ export function App() {
   const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(
     null
   );
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [isCreateFolderOpen, setIsCreateFolderOpen] = useState(false);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [needsPersonalOnboarding, setNeedsPersonalOnboarding] = useState(false);
@@ -130,7 +157,6 @@ export function App() {
   const [lastCompletedMeeting, setLastCompletedMeeting] =
     useState<RecentMeetingData | null>(null);
   const [chatMeetingId, setChatMeetingId] = useState<string | null>(null);
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [globalSearchQuery, setGlobalSearchQuery] = useState("");
   const deferredSearchQuery = useDeferredValue(globalSearchQuery); // Defer search query for non-critical updates
   // Share payload from real-time event - kept for potential future use (auto-navigation)
@@ -173,6 +199,9 @@ export function App() {
     }
     if (activeView === "meetings" && selectedMeetingId) {
       return `meeting_detail`;
+    }
+    if (activeView === "tasks" && selectedTaskId) {
+      return `task_detail`;
     }
     if (activeView === "settings") {
       return `settings_${settingsTab}`;
@@ -245,11 +274,55 @@ export function App() {
             }
 
             // Prefetch org permissions so settings tab renders instantly
-            queryClient.prefetchQuery({
-              queryKey: ORG_QUERY_KEYS.orgPermissions,
-              queryFn: () => window.collabute.org.getMyPermissions(),
-              staleTime: 5 * 60 * 1000,
-            });
+            const prefetchCoreQueries = async () => {
+              await Promise.allSettled([
+                queryClient.prefetchQuery({
+                  queryKey: ORG_QUERY_KEYS.orgPermissions,
+                  queryFn: () => window.collabute.org.getMyPermissions(),
+                  staleTime: 5 * 60 * 1000,
+                }),
+                queryClient.prefetchQuery({
+                  queryKey: meetingKeys.list(),
+                  queryFn: () =>
+                    window.collabute.meetings.list({ page: 1, limit: 100 }),
+                  staleTime: 2 * 60 * 1000,
+                }),
+                queryClient.prefetchQuery({
+                  queryKey: inboxKeys.unreadCount(),
+                  queryFn: () => window.collabute.inbox.getUnreadCount(),
+                  staleTime: 30 * 1000,
+                }),
+                queryClient.prefetchQuery({
+                  queryKey: suggestionKeys.pendingCount(),
+                  queryFn: () => window.collabute.suggestions.getPendingCount(),
+                  staleTime: 60 * 1000,
+                }),
+                queryClient.prefetchQuery({
+                  queryKey: calendarKeys.events(24),
+                  queryFn: () => window.collabute.calendar.getEvents(24),
+                  staleTime: 1 * 60 * 1000,
+                }),
+                queryClient.prefetchQuery({
+                  queryKey: integrationsStatusKeys.snapshot(),
+                  queryFn: fetchIntegrationsStatus,
+                  staleTime: 3 * 60 * 1000,
+                }),
+                // Tasks + suggestions — warm the tasks tab
+                queryClient.prefetchQuery({
+                  queryKey: externalTaskKeys.list(),
+                  queryFn: () => window.collabute.externalTasks.list(),
+                  staleTime: 2 * 60 * 1000,
+                }),
+                queryClient.prefetchQuery({
+                  queryKey: suggestionKeys.list({ status: "PENDING" }),
+                  queryFn: () =>
+                    window.collabute.suggestions.list({ status: "PENDING" }),
+                  staleTime: 2 * 60 * 1000,
+                }),
+              ]);
+            };
+
+            void prefetchCoreQueries();
 
             // Track login for existing session
             trackEvent(AUTH_EVENTS.LOGGED_IN, {
@@ -629,6 +702,7 @@ export function App() {
     setActiveView("home");
     setSelectedFolder(null);
     setSelectedMeetingId(null);
+    setSelectedTaskId(null);
     setChatMeetingId(null);
     clearMessages();
   }, [clearMessages]);
@@ -644,6 +718,7 @@ export function App() {
     setActiveView(view);
     setSelectedFolder(null);
     setSelectedMeetingId(null);
+    setSelectedTaskId(null);
     // Track dashboard view change
     trackEvent(DASHBOARD_EVENTS.VIEWED, {
       view,
@@ -693,25 +768,101 @@ export function App() {
     setChatMeetingId(null); // Also clear the chat meeting context
   }, []);
 
-  const handleToggleSidebar = useCallback(() => {
-    setIsSidebarCollapsed((prev) => !prev);
-  }, []);
-
-  // Determine if we can go back
-  const canGoBack =
-    selectedMeetingId !== null ||
-    selectedFolder !== null ||
-    activeView === "settings";
-
   const handleGlobalBack = useCallback(() => {
-    if (selectedMeetingId) {
+    if (selectedTaskId) {
+      setSelectedTaskId(null);
+    } else if (selectedMeetingId) {
       setSelectedMeetingId(null);
     } else if (selectedFolder) {
       setSelectedFolder(null);
     } else if (activeView === "settings") {
       setActiveView("home");
     }
-  }, [selectedMeetingId, selectedFolder, activeView]);
+  }, [selectedTaskId, selectedMeetingId, selectedFolder, activeView]);
+
+  // Determine if we can go back
+  const canGoBack =
+    selectedTaskId !== null ||
+    selectedMeetingId !== null ||
+    selectedFolder !== null ||
+    activeView === "settings";
+
+  // Page header: title + icon in topbar (computed from view state)
+  const pageHeader = useMemo(() => {
+    const iconSize = 16;
+    if (selectedTaskId) {
+      return {
+        title: "Task",
+        icon: <ListChecksIcon size={iconSize} weight="regular" />,
+        onBack: handleGlobalBack,
+      };
+    }
+    if (selectedMeetingId) {
+      return {
+        title: "Meeting",
+        icon: <VideoCameraIcon size={iconSize} weight="regular" />,
+        onBack: handleGlobalBack,
+      };
+    }
+    if (selectedFolder && !selectedMeetingId) {
+      return {
+        title: selectedFolder.name,
+        icon: (
+          <FolderIcon
+            size={iconSize}
+            weight="regular"
+            style={{ color: selectedFolder.color }}
+          />
+        ),
+        onBack: handleBackFromFolder,
+      };
+    }
+    switch (activeView) {
+      case "home":
+        return {
+          title: "Home",
+          icon: <HouseIcon size={iconSize} weight="regular" />,
+          onBack: undefined,
+        };
+      case "meetings":
+        return {
+          title: "Meetings",
+          icon: <VideoCameraIcon size={iconSize} weight="regular" />,
+          onBack: undefined,
+        };
+      case "tasks":
+        return {
+          title: "Tasks",
+          icon: <ListChecksIcon size={iconSize} weight="regular" />,
+          onBack: undefined,
+        };
+      case "inbox":
+        return {
+          title: "Inbox",
+          icon: <TrayIcon size={iconSize} weight="regular" />,
+          onBack: undefined,
+        };
+      case "settings":
+        return {
+          title: "Settings",
+          icon: <GearIcon size={iconSize} weight="regular" />,
+          onBack: handleGlobalBack,
+        };
+      default:
+        return {
+          title: "Home",
+          icon: <HouseIcon size={iconSize} weight="regular" />,
+          onBack: undefined,
+        };
+    }
+  }, [
+    activeView,
+    selectedFolder,
+    selectedTaskId,
+    selectedMeetingId,
+    handleGlobalBack,
+    handleBackFromFolder,
+  ]);
 
   // OS back button support (Cmd+[ and mouse back button)
   useEffect(() => {
@@ -881,140 +1032,162 @@ export function App() {
         )}
         aria-hidden={!isConnected}
       >
-        {/* Global Top Bar */}
-        <TopBar
-          activeView={activeView}
-          canGoBack={canGoBack}
-          onBack={handleGlobalBack}
-          onToggleSidebar={handleToggleSidebar}
-          isSidebarCollapsed={isSidebarCollapsed}
-          searchQuery={globalSearchQuery}
-          onSearchChange={(query) => {
-            // Update search query immediately for input responsiveness
-            setGlobalSearchQuery(query);
-          }}
-          recording={recording}
-          onStartRecording={
-            recording?.status !== "recording" ? handleStartRecording : undefined
-          }
-          onStopRecording={handleStopRecording}
-          onNewConversation={handleNewChat}
-          onSelectMeeting={handleViewMeeting}
-          onViewAllResults={() => setActiveView("meetings")}
-        />
-
         {/* Main content area with sidebar */}
         <div className="flex flex-1 overflow-hidden">
-          {!isSidebarCollapsed && (
-            <SidebarComponent
-              user={user}
-              activeView={activeView}
-              onViewChange={handleViewChange}
-              onSettingsClick={(tab) => {
-                if (tab) {
-                  setSettingsTab(tab);
-                }
-                setActiveView("settings");
-              }}
-              onInviteClick={() => setIsInviteModalOpen(true)}
-              onNewChat={handleNewChat}
-              onCreateFolder={() => setIsCreateFolderOpen(true)}
-              onSelectFolder={handleSelectFolder}
-              selectedFolderId={selectedFolder?.id}
-            />
-          )}
+          <SidebarComponent
+            user={user}
+            activeView={activeView}
+            onViewChange={handleViewChange}
+            onSettingsClick={(tab) => {
+              if (tab) {
+                setSettingsTab(tab);
+              }
+              setActiveView("settings");
+            }}
+            onInviteClick={() => setIsInviteModalOpen(true)}
+            onNewChat={handleNewChat}
+            onCreateFolder={() => setIsCreateFolderOpen(true)}
+            onSelectFolder={handleSelectFolder}
+            selectedFolderId={selectedFolder?.id}
+            searchQuery={globalSearchQuery}
+            onSearchChange={(query) => setGlobalSearchQuery(query)}
+            onSelectMeeting={handleViewMeeting}
+            onViewAllResults={() => setActiveView("meetings")}
+          />
 
-          <main className="flex-1 flex flex-col overflow-hidden relative">
-            {activeView === "settings" ? (
-              <Suspense
-                fallback={<LoadingFallback message="Loading settings..." />}
-              >
-                <SettingsView
-                  user={user}
-                  onBack={() => setActiveView("home")}
-                  initialTab={settingsTab}
-                />
-              </Suspense>
-            ) : selectedFolder ? (
-              selectedMeetingId ? (
+          <main className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
+            <MainContentHeader
+              recording={recording}
+              onStartRecording={
+                recording?.status !== "recording"
+                  ? handleStartRecording
+                  : undefined
+              }
+              onStopRecording={handleStopRecording}
+              onNewConversation={handleNewChat}
+              pageTitle={pageHeader.title}
+              pageIcon={pageHeader.icon}
+              onBack={pageHeader.onBack}
+            />
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+              {activeView === "settings" ? (
                 <Suspense
-                  fallback={<LoadingFallback message="Loading meeting..." />}
+                  fallback={<LoadingFallback message="Loading settings..." />}
                 >
-                  <MeetingDetail
-                    meetingId={selectedMeetingId}
-                    isLiveRecording={recording?.status === "recording" && recording?.meetingId === selectedMeetingId}
-                    userName={user?.name}
-                    recording={recording}
-                    onStartRecording={handleStartRecording}
-                    onStopRecording={handleStopRecording}
+                  <SettingsView
+                    user={user}
+                    onBack={() => setActiveView("home")}
+                    initialTab={settingsTab}
                   />
                 </Suspense>
-              ) : (
-                <FolderDetailView
-                  folder={selectedFolder}
-                  onBack={handleBackFromFolder}
-                  onSelectMeeting={handleSelectMeetingFromFolder}
-                />
-              )
-            ) : (
-              <>
-                {activeView === "home" && (
-                  <HomeComponent
-                    user={user}
-                    recording={recording}
-                    messages={messages}
-                    isLoading={isChatLoading}
-                    onSendMessage={handleSendMessage}
-                    onStartRecording={handleStartRecording}
-                    onStopRecording={handleStopRecording}
-                    lastCompletedMeeting={lastCompletedMeeting}
-                    onViewMeeting={handleViewMeeting}
-                    onAskAboutMeeting={handleAskAboutMeeting}
-                    onDismissLastMeeting={handleDismissLastMeeting}
-                    onOpenSettings={() => setActiveView("settings")}
-                  />
-                )}
-                {activeView === "meetings" &&
-                  (selectedMeetingId ? (
-                    <Suspense
-                      fallback={
-                        <LoadingFallback message="Loading meeting..." />
-                      }
-                    >
-                      <MeetingDetail
-                        meetingId={selectedMeetingId}
-                        isLiveRecording={recording?.status === "recording" && recording?.meetingId === selectedMeetingId}
-                        userName={user?.name}
-                        recording={recording}
-                        onStartRecording={handleStartRecording}
-                        onStopRecording={handleStopRecording}
-                      />
-                    </Suspense>
-                  ) : (
-                    <Suspense
-                      fallback={
-                        <LoadingFallback message="Loading meetings..." />
-                      }
-                    >
-                      <MeetingsComponent
-                        onSelectMeeting={handleSelectMeeting}
-                        searchQuery={deferredSearchQuery}
-                      />
-                    </Suspense>
-                  ))}
-                {activeView === "tasks" && (
+              ) : selectedFolder ? (
+                selectedMeetingId ? (
                   <Suspense
-                    fallback={<LoadingFallback message="Loading tasks..." />}
+                    fallback={<LoadingFallback message="Loading meeting..." />}
                   >
-                    <TasksView
-                      onSettingsClick={(tab) => {
-                        if (tab) setSettingsTab(tab);
-                        setActiveView("settings");
-                      }}
+                    <MeetingDetail
+                      meetingId={selectedMeetingId}
+                      isLiveRecording={
+                        recording?.status === "recording" &&
+                        recording?.meetingId === selectedMeetingId
+                      }
+                      userName={user?.name}
+                      recording={recording}
+                      onStartRecording={handleStartRecording}
+                      onStopRecording={handleStopRecording}
                     />
                   </Suspense>
-                )}
-                {/* TODO: Re-enable after fixing backend issues
+                ) : (
+                  <FolderDetailView
+                    folder={selectedFolder}
+                    onSelectMeeting={handleSelectMeetingFromFolder}
+                  />
+                )
+              ) : (
+                <>
+                  {activeView === "home" && (
+                    <HomeComponent
+                      user={user}
+                      recording={recording}
+                      messages={messages}
+                      isLoading={isChatLoading}
+                      onSendMessage={handleSendMessage}
+                      onStartRecording={handleStartRecording}
+                      onStopRecording={handleStopRecording}
+                      lastCompletedMeeting={lastCompletedMeeting}
+                      onViewMeeting={handleViewMeeting}
+                      onAskAboutMeeting={handleAskAboutMeeting}
+                      onDismissLastMeeting={handleDismissLastMeeting}
+                      onOpenSettings={() => setActiveView("settings")}
+                    />
+                  )}
+                  {activeView === "meetings" &&
+                    (selectedMeetingId ? (
+                      <Suspense
+                        fallback={
+                          <LoadingFallback message="Loading meeting..." />
+                        }
+                      >
+                        <MeetingDetail
+                          meetingId={selectedMeetingId}
+                          isLiveRecording={
+                            recording?.status === "recording" &&
+                            recording?.meetingId === selectedMeetingId
+                          }
+                          userName={user?.name}
+                          recording={recording}
+                          onStartRecording={handleStartRecording}
+                          onStopRecording={handleStopRecording}
+                        />
+                      </Suspense>
+                    ) : (
+                      <Suspense
+                        fallback={
+                          <LoadingFallback message="Loading meetings..." />
+                        }
+                      >
+                        <MeetingsComponent
+                          onSelectMeeting={handleSelectMeeting}
+                          searchQuery={deferredSearchQuery}
+                        />
+                      </Suspense>
+                    ))}
+                  {activeView === "tasks" && (
+                    <Suspense
+                      fallback={<LoadingFallback message="Loading tasks..." />}
+                    >
+                      {selectedTaskId ? (
+                        <TaskDetail taskId={selectedTaskId} />
+                      ) : (
+                        <TasksView
+                          onSettingsClick={(tab) => {
+                            if (tab) setSettingsTab(tab);
+                            setActiveView("settings");
+                          }}
+                          onSelectTask={(taskId) => setSelectedTaskId(taskId)}
+                        />
+                      )}
+                    </Suspense>
+                  )}
+                  {activeView === "inbox" && (
+                    <Suspense
+                      fallback={<LoadingFallback message="Loading inbox..." />}
+                    >
+                      <InboxView
+                        onNotificationAction={(notification) => {
+                          // Navigate to meeting when notification has meeting source
+                          if (
+                            notification.sourceType === "MEETING" &&
+                            notification.sourceId
+                          ) {
+                            setSelectedMeetingId(notification.sourceId);
+                            setActiveView("meetings");
+                          }
+                        }}
+                      />
+                    </Suspense>
+                  )}
+                  {/* TODO: Re-enable after fixing backend issues
                 {activeView === "insights" && (
                   <Suspense
                     fallback={<LoadingFallback message="Loading insights..." />}
@@ -1023,8 +1196,9 @@ export function App() {
                   </Suspense>
                 )}
                 */}
-              </>
-            )}
+                </>
+              )}
+            </div>
           </main>
         </div>
       </div>
@@ -1061,78 +1235,19 @@ function LoginScreen({ authError }: { authError: string | null }) {
   };
 
   return (
-    <div className="flex h-screen flex-col bg-background">
-      {/* Invisible draggable header bar */}
-      <div className="h-8 w-full drag-region shrink-0" />
+    <div className="relative flex h-screen bg-background">
+      {/* Invisible draggable header overlay (doesn't consume layout height) */}
+      <div className="absolute inset-x-0 top-0 h-8 drag-region z-20" />
 
       <div className="flex flex-1">
         {/* Left side - Content */}
         <div className="flex flex-1 flex-col items-center justify-center px-12 py-16">
           <div className="w-full max-w-md space-y-8">
-            {/* Logo and heading */}
+            {/* Heading */}
             <div className="space-y-4">
-              <div className="flex items-center gap-3">
-                <img
-                  src="/logo.png"
-                  alt="Collabute"
-                  className="h-12 w-12 rounded-lg object-contain"
-                />
-                <h1 className="text-3xl font-semibold text-foreground">
-                  Collabute
-                </h1>
-              </div>
-
-              <div className="space-y-2">
-                <h2 className="text-xl font-medium text-foreground">
-                  Your AI assistant that lives in your daily tools
-                </h2>
-              </div>
-            </div>
-
-            {/* Features grid */}
-            <div className="grid grid-cols-2 gap-4">
-              <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
-                <ChatCircleIcon className="h-5 w-5 shrink-0 text-accent mt-0.5" />
-                <div className="space-y-0.5">
-                  <p className="text-xs font-medium text-foreground">
-                    Smart Context
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Understands your org
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
-                <CalendarIcon className="h-5 w-5 shrink-0 text-accent mt-0.5" />
-                <div className="space-y-0.5">
-                  <p className="text-xs font-medium text-foreground">
-                    Meetings
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Records & transcribes
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
-                <CheckSquareIcon className="h-5 w-5 shrink-0 text-accent mt-0.5" />
-                <div className="space-y-0.5">
-                  <p className="text-xs font-medium text-foreground">Tasks</p>
-                  <p className="text-xs text-muted-foreground">
-                    Auto-extracted & synced
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
-                <SparkleIcon className="h-5 w-5 shrink-0 text-accent mt-0.5" />
-                <div className="space-y-0.5">
-                  <p className="text-xs font-medium text-foreground">
-                    AI Assistant
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Learns from your work
-                  </p>
-                </div>
-              </div>
+              <h1 className="text-3xl font-semibold text-foreground">
+                Proactive AI Teammate for Product Teams
+              </h1>
             </div>
 
             {/* Error message */}
@@ -1159,45 +1274,18 @@ function LoginScreen({ authError }: { authError: string | null }) {
             </button>
 
             <p className="text-center text-xs text-muted-foreground">
-              Your browser will open to complete authentication
+              Continue securely in your browser to complete WorkOS login
             </p>
           </div>
         </div>
 
-        {/* Right side - Visual element */}
-        <div className="hidden w-[45%] items-center justify-center bg-gradient-to-br from-muted/30 via-background to-background lg:flex">
-          <div className="relative">
-            {/* Animated gradient orb */}
-            <div className="absolute inset-0 flex items-center justify-center">
-              <div className="h-64 w-64 rounded-full bg-gradient-to-br from-accent/20 via-primary/10 to-transparent blur-3xl animate-pulse" />
-            </div>
-
-            {/* Icon grid */}
-            <div className="relative grid grid-cols-3 gap-8 p-12">
-              <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
-                <ChatCircleIcon className="h-8 w-8 text-muted-foreground" />
-              </div>
-              <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
-                <img
-                  src="/logo.png"
-                  alt="Collabute"
-                  className="h-10 w-10 rounded-lg object-contain"
-                />
-              </div>
-              <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
-                <CalendarIcon className="h-8 w-8 text-muted-foreground" />
-              </div>
-              <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
-                <CheckSquareIcon className="h-8 w-8 text-muted-foreground" />
-              </div>
-              <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
-                <SparkleIcon className="h-8 w-8 text-accent" weight="fill" />
-              </div>
-              <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
-                <ChatCircleIcon className="h-8 w-8 text-muted-foreground" />
-              </div>
-            </div>
-          </div>
+        {/* Right side - full-height splash image */}
+        <div className="hidden w-1/2 overflow-hidden lg:block">
+          <img
+            src="/app-splash.jpg"
+            alt="Collabute splash"
+            className="h-full w-full object-cover"
+          />
         </div>
       </div>
     </div>

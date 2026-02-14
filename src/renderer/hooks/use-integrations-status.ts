@@ -14,7 +14,9 @@ export function useIntegrationsStatus() {
   return useQuery({
     queryKey: integrationsStatusKeys.snapshot(),
     queryFn: fetchIntegrationsStatus,
-    staleTime: 60_000,
-    refetchOnWindowFocus: false,
+    staleTime: 3 * 60 * 1000, // 3 minutes — integration status rarely changes
+    gcTime: 15 * 60 * 1000, // 15 minutes
+    refetchOnWindowFocus: true, // refresh on focus instead of manual listener
+    refetchOnReconnect: true,
   });
 }

@@ -39,3 +39,14 @@ export {
 } from "./dialog";
 export { Tabs, type TabItem } from "./tabs";
 export { BackButton } from "./back-button";
+export {
+  Command,
+  CommandDialog,
+  CommandInput,
+  CommandList,
+  CommandEmpty,
+  CommandGroup,
+  CommandItem,
+  CommandShortcut,
+  CommandSeparator,
+} from "./command";

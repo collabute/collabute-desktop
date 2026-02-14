@@ -105,7 +105,6 @@ export function FolderPicker({
                   )}
                 </div>
                 <FolderIcon
-                  weight="fill"
                   className="w-4 h-4"
                   style={{ color: folder.color }}
                 />
@@ -158,7 +157,6 @@ export function FolderTags({
           className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium bg-muted hover:bg-muted/80 transition-colors group"
         >
           <FolderIcon
-            weight="fill"
             className="w-3 h-3"
             style={{ color: folder.color }}
           />

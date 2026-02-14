@@ -8,7 +8,6 @@ import {
 } from "@phosphor-icons/react";
 import { useFolderItems } from "../../hooks/use-folder-queries";
 import { EmptyState } from "../ui/empty-state";
-import { BackButton } from "../ui/back-button";
 import { MeetingCard } from "../meetings/meeting-card";
 import type {
   Folder,
@@ -20,7 +19,6 @@ import type {
 
 interface FolderDetailViewProps {
   folder: Folder;
-  onBack: () => void;
   onSelectMeeting: (meetingId: string) => void;
 }
 
@@ -28,7 +26,6 @@ type ItemTypeFilter = "all" | "meeting" | "task" | "event";
 
 export function FolderDetailView({
   folder,
-  onBack,
   onSelectMeeting,
 }: FolderDetailViewProps) {
   const { data, isLoading, error } = useFolderItems(folder.id);
@@ -51,9 +48,7 @@ export function FolderDetailView({
   if (isLoading) {
     return (
       <div className="flex flex-col h-full">
-        <FolderHeader
-          folder={folder}
-          onBack={onBack}
+        <FolderFiltersBar
           filter={filter}
           setFilter={setFilter}
           counts={counts}
@@ -71,9 +66,7 @@ export function FolderDetailView({
   if (error) {
     return (
       <div className="flex flex-col h-full">
-        <FolderHeader
-          folder={folder}
-          onBack={onBack}
+        <FolderFiltersBar
           filter={filter}
           setFilter={setFilter}
           counts={counts}
@@ -92,13 +85,7 @@ export function FolderDetailView({
 
   return (
     <div className="flex flex-col h-full">
-      <FolderHeader
-        folder={folder}
-        onBack={onBack}
-        filter={filter}
-        setFilter={setFilter}
-        counts={counts}
-      />
+      <FolderFiltersBar filter={filter} setFilter={setFilter} counts={counts} />
 
       <div className="flex-1 overflow-y-auto p-6">
         {filteredItems.length === 0 ? (
@@ -119,68 +106,50 @@ export function FolderDetailView({
   );
 }
 
-function FolderHeader({
-  folder,
-  onBack,
+function FolderFiltersBar({
   filter,
   setFilter,
   counts,
 }: {
-  folder: Folder;
-  onBack: () => void;
   filter: ItemTypeFilter;
   setFilter: (f: ItemTypeFilter) => void;
   counts: Record<ItemTypeFilter, number>;
 }) {
   return (
-    <div className="border-b border-border">
-      <div className="flex items-center justify-between px-6 py-4">
-        <div className="flex items-center gap-3">
-          <BackButton onClick={onBack} />
-          <div className="flex items-center gap-2">
-            <FolderIcon
-              weight="fill"
-              className="w-5 h-5"
-              style={{ color: folder.color }}
-            />
-            <h1 className="text-lg font-semibold text-foreground">
-              {folder.name}
-            </h1>
-          </div>
+    <div className="border-b border-border px-2 py-3">
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex gap-1">
+          <FilterButton
+            active={filter === "all"}
+            onClick={() => setFilter("all")}
+          >
+            All ({counts.all})
+          </FilterButton>
+          <FilterButton
+            active={filter === "meeting"}
+            onClick={() => setFilter("meeting")}
+          >
+            <VideoIcon weight="fill" className="w-4 h-4 mr-1.5" />
+            Meetings ({counts.meeting})
+          </FilterButton>
+          <FilterButton
+            active={filter === "task"}
+            onClick={() => setFilter("task")}
+          >
+            <CheckSquareIcon weight="fill" className="w-4 h-4 mr-1.5" />
+            Tasks ({counts.task})
+          </FilterButton>
+          <FilterButton
+            active={filter === "event"}
+            onClick={() => setFilter("event")}
+          >
+            <CalendarIcon weight="fill" className="w-4 h-4 mr-1.5" />
+            Events ({counts.event})
+          </FilterButton>
         </div>
-        <span className="text-sm text-muted-foreground">
+        <span className="text-sm text-muted-foreground shrink-0">
           {counts.all} {counts.all === 1 ? "item" : "items"}
         </span>
-      </div>
-
-      <div className="px-6 pb-4 flex gap-1">
-        <FilterButton
-          active={filter === "all"}
-          onClick={() => setFilter("all")}
-        >
-          All ({counts.all})
-        </FilterButton>
-        <FilterButton
-          active={filter === "meeting"}
-          onClick={() => setFilter("meeting")}
-        >
-          <VideoIcon weight="fill" className="w-4 h-4 mr-1.5" />
-          Meetings ({counts.meeting})
-        </FilterButton>
-        <FilterButton
-          active={filter === "task"}
-          onClick={() => setFilter("task")}
-        >
-          <CheckSquareIcon weight="fill" className="w-4 h-4 mr-1.5" />
-          Tasks ({counts.task})
-        </FilterButton>
-        <FilterButton
-          active={filter === "event"}
-          onClick={() => setFilter("event")}
-        >
-          <CalendarIcon weight="fill" className="w-4 h-4 mr-1.5" />
-          Events ({counts.event})
-        </FilterButton>
       </div>
     </div>
   );
