@@ -264,6 +264,18 @@
     background-size: 200% 100%;
   }
 
+  .ai-assigned-key-gradient {
+    background-image:
+      radial-gradient(circle at 22% 28%, rgba(186, 230, 253, 0.42), transparent 44%),
+      radial-gradient(circle at 78% 72%, rgba(147, 197, 253, 0.34), transparent 48%),
+      linear-gradient(135deg, #1e293b 0%, #334155 52%, #3b82f6 100%);
+    background-size: 170% 170%;
+    animation: aiKeyGradient 8s ease-in-out infinite;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      0 0 0 1px rgba(148, 163, 184, 0.15);
+  }
+
   /* Respect reduced motion preference */
   @media (prefers-reduced-motion: reduce) {
     *,
@@ -303,6 +315,15 @@
     }
     100% {
       background-position: 200% 0;
+    }
+  }
+
+  @keyframes aiKeyGradient {
+    0% {
+      background-position: 0% 50%;
+    }
+    100% {
+      background-position: 100% 50%;
     }
   }
 

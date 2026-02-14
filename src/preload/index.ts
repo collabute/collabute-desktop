@@ -315,6 +315,17 @@ const collabuteAPI = {
     getTranscript: (meetingId: string): Promise<MeetingTranscriptResponse> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_GET_TRANSCRIPT, meetingId),
 
+    getMessages: (
+      meetingId: string,
+    ): Promise<{
+      messages: Array<{
+        role: "user" | "assistant";
+        content: string;
+        createdAt: string;
+      }>;
+    }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_GET_MESSAGES, meetingId),
+
     regenerateSummary: (
       meetingId: string,
     ): Promise<{ success: boolean; summary: string }> =>

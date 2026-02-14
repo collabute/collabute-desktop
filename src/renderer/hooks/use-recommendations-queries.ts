@@ -47,6 +47,8 @@ export function useRecommendations(filters?: {
     queryFn: async () => {
       return (await window.collabute.recommendations.list(filters)) as RecommendationsListResponse;
     },
+    staleTime: 5 * 60 * 1000, // 5 minutes
+    gcTime: 15 * 60 * 1000,
     retry: 1,
   });
 }

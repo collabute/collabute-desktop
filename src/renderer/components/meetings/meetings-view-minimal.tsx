@@ -4,6 +4,7 @@ import {
   CalendarIcon,
   ClockIcon,
   FolderIcon,
+  UsersIcon,
 } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { DateBadge } from "../ui/date-badge";
@@ -14,7 +15,6 @@ import {
   useItemFolderIds,
   useToggleItemFolder,
   useMeetings,
-  usePrefetchMeeting,
 } from "../../hooks";
 import type { MeetingListItem, MeetingStatus } from "../../../shared/types";
 import { trackEvent } from "../../lib/analytics/tracker";
@@ -115,7 +115,7 @@ export function MeetingsViewMinimal({
   return (
     <div className="flex flex-col h-full bg-background">
       {/* Content */}
-      <div className="flex-1 overflow-y-auto px-6 py-6">
+      <div className="flex-1 overflow-y-auto px-2 py-4">
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-16">
             <SpinnerIcon className="w-8 h-8 animate-spin text-muted-foreground" />
@@ -126,14 +126,14 @@ export function MeetingsViewMinimal({
         ) : totalCount === 0 ? (
           <MeetingsEmptyState searchQuery={searchQuery} />
         ) : (
-          <div className="max-w-3xl mx-auto space-y-8">
+          <div className="w-full space-y-8">
             {/* Upcoming Meetings Section */}
             {upcomingMeetings.length > 0 && (
               <section>
                 <h2 className="text-label mb-3">
                   Upcoming
                 </h2>
-                <div className="space-y-1">
+                <div className="space-y-0.5">
                   {upcomingMeetings.map((meeting) => (
                     <MeetingCardMinimal
                       key={meeting.id}
@@ -166,7 +166,7 @@ export function MeetingsViewMinimal({
                 <h2 className="text-label mb-3">
                   Recent
                 </h2>
-                <div className="space-y-1">
+                <div className="space-y-0.5">
                   {recentMeetings.map((meeting) => (
                     <MeetingCardMinimal
                       key={meeting.id}
@@ -216,7 +216,6 @@ function MeetingCardMinimal({
     meeting.id
   );
   const toggleFolder = useToggleItemFolder();
-  const prefetchMeeting = usePrefetchMeeting();
 
   const duration = formatDuration(meeting.actualStart, meeting.actualEnd);
   const meetingDate =
@@ -226,6 +225,9 @@ function MeetingCardMinimal({
     : meeting.createdAt
       ? formatRelativeTime(meeting.createdAt)
       : "";
+  const startTimeLabel = formatMeetingTime(
+    meeting.actualStart || meeting.scheduledStart
+  );
 
   const handleFolderClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -249,10 +251,9 @@ function MeetingCardMinimal({
       <button
         type="button"
         onClick={onClick}
-        onMouseEnter={() => prefetchMeeting(meeting.id)}
         className={cn(
-          "w-full text-left px-3 py-2.5 rounded-lg",
-          "hover:bg-muted/60 transition-colors",
+          "w-full text-left rounded-lg bg-transparent px-3 py-2.5",
+          "transition-colors hover:bg-muted",
           "focus:outline-none focus:ring-1 focus:ring-ring"
         )}
       >
@@ -261,18 +262,30 @@ function MeetingCardMinimal({
           {meetingDate && <DateBadge date={meetingDate} />}
 
           {/* Content */}
-          <div className="flex-1 min-w-0">
-            <h3 className="text-[13px] font-medium text-foreground truncate">
-              {meeting.title ?? "Untitled Meeting"}
-            </h3>
-            <div className="flex items-center gap-2 mt-0.5 text-[11px] text-muted-foreground">
-              {timeAgo && <span>{timeAgo}</span>}
-              {duration && (
+          <div className="flex-1 min-w-0 space-y-1">
+            <div className="min-w-0">
+              <h3 className="text-[12px] font-medium text-foreground truncate">
+                {meeting.title ?? "Untitled Meeting"}
+              </h3>
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+                {(startTimeLabel || timeAgo) && (
+                  <span className="flex items-center gap-1">
+                    <ClockIcon className="w-3 h-3" />
+                    {[startTimeLabel, timeAgo].filter(Boolean).join(" ")}
+                  </span>
+                )}
+                {duration && (
+                  <span className="flex items-center gap-1">
+                    <ClockIcon className="w-3 h-3" />
+                    {duration}
+                  </span>
+                )}
                 <span className="flex items-center gap-1">
-                  <ClockIcon weight="fill" className="w-3 h-3" />
-                  {duration}
+                  <UsersIcon className="w-3 h-3" />
+                  {pluralize(meeting.participantCount, "participant")}
                 </span>
-              )}
+                <span>{pluralize(meeting.taskCount, "task")}</span>
+              </div>
             </div>
           </div>
 
@@ -282,10 +295,10 @@ function MeetingCardMinimal({
             type="button"
             onClick={handleFolderClick}
             className={cn(
-              "p-1 rounded transition-opacity shrink-0",
+              "flex items-center gap-1.5 rounded shrink-0 text-[10px] transition-opacity",
               isInFolder
-                ? "opacity-100"
-                : "text-accent hover:text-accent/90 opacity-0 group-hover:opacity-100"
+                ? "opacity-100 text-muted-foreground"
+                : "text-accent opacity-0 group-hover:opacity-100 hover:text-accent/90"
             )}
             style={
               isInFolder && firstFolder
@@ -293,10 +306,11 @@ function MeetingCardMinimal({
                 : undefined
             }
           >
-            {isInFolder ? (
-              <FolderIcon weight="fill" className="w-3.5 h-3.5" />
+            <FolderIcon className="w-3.5 h-3.5 shrink-0" />
+            {isInFolder && firstFolder ? (
+              <span className="truncate max-w-24">{firstFolder.name}</span>
             ) : (
-              <FolderIcon className="w-3.5 h-3.5" />
+              <span className="whitespace-nowrap">Add to folder</span>
             )}
           </button>
         </div>
@@ -361,4 +375,18 @@ function formatDuration(
   const hours = Math.floor(diffMins / 60);
   const mins = diffMins % 60;
   return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+}
+
+function formatMeetingTime(dateStr: string | null): string {
+  if (!dateStr) return "";
+
+  const date = new Date(dateStr);
+  return date.toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function pluralize(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }

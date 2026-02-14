@@ -186,6 +186,16 @@ class CollabuteApp {
       }
     });
 
+    // Handle inbox notifications (AI-generated content) - forward to renderer
+    this.userNotificationClient.on("inboxNotification", (notification) => {
+      if (this.mainWindow) {
+        this.mainWindow.webContents.send(
+          IPC_CHANNELS.INBOX_ON_NEW,
+          notification
+        );
+      }
+    });
+
     this.authService.on("authenticated", (data) => {
       void this.connectUserNotifications(data.user.id, data.tokens.accessToken);
       this.recordingService.prewarmAudioBridge();

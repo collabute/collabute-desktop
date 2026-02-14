@@ -1,11 +1,11 @@
-import { ArrowLeftIcon } from "@phosphor-icons/react";
+import { CaretLeftIcon } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 
 interface BackButtonProps {
   onClick: () => void;
   "aria-label"?: string;
   label?: string;
-  size?: "sm" | "default";
+  size?: "xs" | "sm" | "default";
   className?: string;
 }
 
@@ -16,8 +16,9 @@ export function BackButton({
   size = "default",
   className,
 }: BackButtonProps) {
-  const iconClass = size === "sm" ? "w-4 h-4" : "w-5 h-5";
-  const paddingClass = size === "sm" ? "p-1.5" : "p-1";
+  const iconClass =
+    size === "xs" ? "w-3.5 h-3.5" : size === "sm" ? "w-4 h-4" : "w-5 h-5";
+  const paddingClass = size === "xs" ? "p-1" : size === "sm" ? "p-1.5" : "p-1";
 
   return (
     <button
@@ -33,12 +34,15 @@ export function BackButton({
     >
       {label ? (
         <span className="flex items-center gap-2 text-muted-foreground hover:text-foreground">
-          <ArrowLeftIcon weight="fill" className={cn(iconClass, "shrink-0")} />
+          <CaretLeftIcon
+            weight="regular"
+            className={cn(iconClass, "shrink-0")}
+          />
           <span className="text-sm">{label}</span>
         </span>
       ) : (
-        <ArrowLeftIcon
-          weight="fill"
+        <CaretLeftIcon
+          weight="regular"
           className={cn(iconClass, "text-muted-foreground")}
         />
       )}

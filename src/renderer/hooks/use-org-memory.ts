@@ -11,6 +11,7 @@ export function useOrgMemory() {
     queryKey: memoryKeys.orgSummary(),
     queryFn: () => window.collabute.memory.getOrgSummary(),
     staleTime: 5 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
     retry: 1,
   });
 }
@@ -20,6 +21,7 @@ export function useMeetingConnections(meetingId: string) {
     queryKey: memoryKeys.connections(meetingId),
     queryFn: () => window.collabute.memory.getMeetingConnections(meetingId),
     staleTime: 5 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
     enabled: !!meetingId,
     retry: 1,
   });

@@ -13,6 +13,7 @@ export function useTeamMembers() {
     queryKey: teamKeys.members(),
     queryFn: () => window.collabute.team.listMembers(),
     staleTime: THIRTY_MINUTES,
+    gcTime: 60 * 60 * 1000, // 1 hour — team rarely changes
   });
 }
 
@@ -21,6 +22,7 @@ export function useTeamInvitations() {
     queryKey: teamKeys.invitations(),
     queryFn: () => window.collabute.team.listInvitations(),
     staleTime: THIRTY_MINUTES,
+    gcTime: 60 * 60 * 1000,
   });
 }
 

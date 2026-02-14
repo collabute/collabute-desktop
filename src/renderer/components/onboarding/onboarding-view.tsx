@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { ArrowLeftIcon } from "@phosphor-icons/react";
+import { CaretLeftIcon } from "@phosphor-icons/react";
 import { Button } from "../ui/button";
 import { OnboardingForm } from "./onboarding-form";
 import { OnboardingGraph } from "./onboarding-graph";
@@ -64,8 +64,13 @@ export function OnboardingView({
       } else {
         const errorMsg = result.error ?? "Failed to complete onboarding";
         if (errorMsg.includes("network") || errorMsg.includes("fetch")) {
-          setError("Connection failed. Please check your internet connection and try again.");
-        } else if (errorMsg.includes("validation") || errorMsg.includes("invalid")) {
+          setError(
+            "Connection failed. Please check your internet connection and try again."
+          );
+        } else if (
+          errorMsg.includes("validation") ||
+          errorMsg.includes("invalid")
+        ) {
           setError("Please check your input and try again.");
         } else if (/^Error:\s*\d{3}$/.test(errorMsg)) {
           setError("Something went wrong. Please try again in a moment.");
@@ -76,7 +81,9 @@ export function OnboardingView({
     } catch (err) {
       const error = err instanceof Error ? err.message : "An error occurred";
       if (error.includes("network") || error.includes("fetch")) {
-        setError("Connection failed. Please check your internet connection and try again.");
+        setError(
+          "Connection failed. Please check your internet connection and try again."
+        );
       } else if (/^Error:\s*\d{3}$/.test(error)) {
         setError("Something went wrong. Please try again in a moment.");
       } else {
@@ -104,7 +111,7 @@ export function OnboardingView({
         setError(
           /^Error:\s*\d{3}$/.test(errorMsg)
             ? "Something went wrong. Please try again in a moment."
-            : errorMsg,
+            : errorMsg
         );
       }
     } catch (err) {
@@ -112,7 +119,7 @@ export function OnboardingView({
       setError(
         /^Error:\s*\d{3}$/.test(error)
           ? "Something went wrong. Please try again in a moment."
-          : error,
+          : error
       );
     } finally {
       setIsSkipping(false);
@@ -161,7 +168,9 @@ export function OnboardingView({
 
             <OnboardingForm
               initialName={userName ?? ""}
-              organizationName={isPersonalOnboarding ? organizationName : undefined}
+              organizationName={
+                isPersonalOnboarding ? organizationName : undefined
+              }
               onSubmit={handleSubmit}
               onFieldChange={handleFieldChange}
               isSubmitting={isSubmitting}
@@ -190,7 +199,7 @@ export function OnboardingView({
               onClick={() => setStep("profile")}
               className="mb-4 -ml-2"
             >
-              <ArrowLeftIcon className="h-4 w-4 mr-1.5" />
+              <CaretLeftIcon weight="regular" className="h-4 w-4 mr-1.5" />
               Back
             </Button>
             <IntegrationsSetupStep

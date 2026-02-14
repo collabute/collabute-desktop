@@ -27,6 +27,7 @@ export function useFolders() {
     queryKey: folderKeys.list(),
     queryFn: () => window.collabute.folders.list(),
     staleTime: THIRTY_MINUTES,
+    gcTime: 60 * 60 * 1000, // 1 hour — folders rarely change
   });
 }
 
@@ -37,6 +38,7 @@ export function useItemFolderIds(itemType: FolderItemType, itemId: string) {
     queryFn: () => window.collabute.folders.getItemFolders(itemType, itemId),
     enabled: Boolean(itemId),
     staleTime: THIRTY_MINUTES,
+    gcTime: 60 * 60 * 1000,
   });
 }
 
@@ -228,5 +230,6 @@ export function useFolderItems(folderId: string) {
     queryFn: () => window.collabute.folders.getItems(folderId),
     enabled: Boolean(folderId),
     staleTime: THIRTY_MINUTES,
+    gcTime: 60 * 60 * 1000,
   });
 }

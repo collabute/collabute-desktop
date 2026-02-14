@@ -1,5 +1,5 @@
 import { motion, AnimatePresence } from "framer-motion";
-import { SparkleIcon, CheckIcon } from "@phosphor-icons/react";
+import { SparkleIcon } from "@phosphor-icons/react";
 import { Avatar, AvatarImage, AvatarFallback } from "../ui/avatar";
 import { cn } from "../../lib/utils";
 import type { AssigneeSuggestion } from "../../../shared/types";
@@ -35,7 +35,6 @@ export function AutoAssignRow({
   suggestions,
   isLoading,
   assignedId,
-  assignedName,
   isAssigning,
   onSelect,
 }: AutoAssignRowProps) {
@@ -102,7 +101,10 @@ export function AutoAssignRow({
               <motion.button
                 key={suggestion.memberExternalId}
                 type="button"
-                onClick={() => onSelect(suggestion)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelect(suggestion);
+                }}
                 disabled={isAssigning}
                 variants={{
                   hidden: { x: -8, opacity: 0 },
@@ -115,14 +117,14 @@ export function AutoAssignRow({
                 className={cn(
                   "flex items-center gap-2 px-2 py-1.5 rounded-md w-full",
                   "hover:bg-muted/80 transition-colors",
-                  "disabled:opacity-50 disabled:cursor-not-allowed",
+                  "disabled:opacity-50 disabled:cursor-not-allowed"
                 )}
               >
                 <Avatar
                   size="sm"
                   className={cn(
                     "ring-2 shrink-0",
-                    confidenceRingClass(suggestion.confidence),
+                    confidenceRingClass(suggestion.confidence)
                   )}
                 >
                   {suggestion.memberAvatarUrl ? (
@@ -146,37 +148,6 @@ export function AutoAssignRow({
               </motion.button>
             ))}
           </motion.div>
-        </motion.div>
-      )}
-
-      {/* Assigned state */}
-      {assignedId && (
-        <motion.div
-          key="assigned"
-          initial={{ opacity: 0, height: 0 }}
-          animate={{ opacity: 1, height: "auto" }}
-          exit={{ opacity: 0, height: 0 }}
-          className="flex items-center gap-2 pt-3 overflow-hidden"
-        >
-          <motion.div
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            transition={{
-              type: "spring",
-              stiffness: 500,
-              damping: 25,
-              delay: 0.1,
-            }}
-          >
-            <CheckIcon
-              size={14}
-              weight="bold"
-              className="text-green-400"
-            />
-          </motion.div>
-          <span className="text-[11px] text-green-400">
-            Assigned to {assignedName}
-          </span>
         </motion.div>
       )}
     </AnimatePresence>
