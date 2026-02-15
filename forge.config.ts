@@ -9,6 +9,7 @@ import { FusesPlugin } from "@electron-forge/plugin-fuses";
 import { FuseV1Options, FuseVersion } from "@electron/fuses";
 
 const appleTeamId = process.env.APPLE_TEAM_ID ?? "T5BZXCGCW8";
+const signIdentity = process.env.SIGN_IDENTITY;
 
 // Only enable notarization when Apple credentials are available
 const hasAppleCredentials = !!(
@@ -16,6 +17,11 @@ const hasAppleCredentials = !!(
   process.env.APPLE_PASSWORD &&
   appleTeamId
 );
+
+// Signing requires explicit identity when credentials are present.
+// Get it from: security find-identity -p codesigning -v
+// Must be "Developer ID Application: Your Company (TEAM_ID)", not Apple Development/Distribution
+const canSignAndNotarize = hasAppleCredentials && signIdentity;
 
 const config: ForgeConfig = {
   packagerConfig: {
@@ -25,16 +31,17 @@ const config: ForgeConfig = {
     appBundleId: "com.collabute.desktop",
     appCategoryType: "public.app-category.productivity",
     icon: "./assets/icons/app-icon",
-    // Only sign when Apple credentials are available
-    // For development builds, we'll use post-build codesign script
-    osxSign: hasAppleCredentials
+    // Only sign when Apple credentials AND signing identity are available.
+    // Without identity, @electron/osx-sign falls back to ad-hoc (invalid for notarization).
+    osxSign: canSignAndNotarize
       ? {
+          identity: signIdentity!,
           optionsForFile: () => ({
             entitlements: "./entitlements.mac.plist",
           }),
         }
       : undefined,
-    osxNotarize: hasAppleCredentials
+    osxNotarize: canSignAndNotarize
       ? {
           appleId: process.env.APPLE_ID!,
           appleIdPassword: process.env.APPLE_PASSWORD!,
@@ -111,9 +118,9 @@ const config: ForgeConfig = {
       [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
       [FuseV1Options.EnableNodeCliInspectArguments]: false,
       // ASAR integrity validation requires a proper Apple Developer certificate;
-      // enable only when credentials are available to avoid runtime crashes
+      // enable only when properly signed to avoid runtime crashes
       [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]:
-        hasAppleCredentials,
+        canSignAndNotarize,
       [FuseV1Options.OnlyLoadAppFromAsar]: true,
     }),
   ],
