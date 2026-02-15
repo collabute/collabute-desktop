@@ -168,8 +168,9 @@ export function useSetLinearDefaultTeam() {
     mutationFn: (teamId: string) =>
       window.collabute.linear.setDefaultTeam(teamId),
     onSuccess: () => {
-      // Refresh status to show new team
+      // Refresh both Linear status and integrations snapshot so sidebar + settings update
       queryClient.invalidateQueries({ queryKey: linearKeys.status() });
+      queryClient.invalidateQueries({ queryKey: integrationsStatusKeys.snapshot() });
     },
   });
 }

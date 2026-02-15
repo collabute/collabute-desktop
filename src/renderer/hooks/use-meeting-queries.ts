@@ -1,17 +1,11 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { meetingKeys } from "./query-keys";
-import type {
-  MeetingListQuery,
-  MeetingDetail,
-} from "../../shared/types";
+import type { MeetingListQuery } from "../../shared/types";
 
 /**
  * Fetch paginated meeting list with stale-while-revalidate
- * Seeds individual detail caches from list items so detail page renders instantly
  */
 export function useMeetings(filters?: MeetingListQuery) {
-  const queryClient = useQueryClient();
-
   return useQuery({
     queryKey: meetingKeys.list(filters),
     queryFn: () =>
@@ -22,16 +16,6 @@ export function useMeetings(filters?: MeetingListQuery) {
       }),
     staleTime: 2 * 60 * 1000, // 2 minutes
     gcTime: 10 * 60 * 1000, // 10 minutes
-    select: (data) => {
-      // Seed individual detail caches from list items — detail page renders instantly
-      for (const meeting of data.meetings) {
-        queryClient.setQueryData<MeetingDetail>(
-          meetingKeys.detail(meeting.id),
-          (existing) => (existing ?? (meeting as MeetingDetail)),
-        );
-      }
-      return data;
-    },
   });
 }
 
@@ -45,6 +29,8 @@ export function useMeeting(meetingId: string | null) {
     enabled: Boolean(meetingId),
     staleTime: 1 * 60 * 1000, // 1 minute
     gcTime: 15 * 60 * 1000, // 15 minutes
+    refetchOnWindowFocus: false,
+    placeholderData: keepPreviousData,
   });
 }
 

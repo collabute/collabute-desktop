@@ -86,8 +86,11 @@ export const MeetingDetail = memo(
     onStopRecording,
   }: MeetingDetailProps) {
     // Use cached meeting data with stale-while-revalidate
-    const { data: meeting, isLoading: isMeetingLoading } =
-      useMeeting(meetingId);
+    const {
+      data: meeting,
+      isLoading: isMeetingLoading,
+      isFetching: isMeetingFetching,
+    } = useMeeting(meetingId);
     const { data: transcript, isLoading: isTranscriptLoading } =
       useMeetingTranscript(meetingId);
     const { data: apiMessages = [] } = useMeetingMessages(meetingId);
@@ -568,7 +571,13 @@ export const MeetingDetail = memo(
       [meetingId, meeting?.title, createShareLink]
     );
 
-    if (isMeetingLoading && !isLiveRecording) {
+    // Show spinner when: no data and loading, OR we have partial data (no brief) and are fetching full detail
+    const hasPartialData =
+      meeting && !("brief" in meeting) && isMeetingFetching;
+    if (
+      (isMeetingLoading || hasPartialData) &&
+      !isLiveRecording
+    ) {
       return (
         <div className="flex flex-col items-center justify-center h-full">
           <SpinnerIcon
