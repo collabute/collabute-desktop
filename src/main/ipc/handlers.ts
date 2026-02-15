@@ -300,12 +300,12 @@ export function registerIpcHandlers(
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
-        return null;
+        throw new Error("No access token");
       }
 
       if (isOffline()) {
         warnOffline("MEETINGS_GET_DETAIL");
-        return null;
+        throw new Error("Offline");
       }
 
       try {
@@ -315,15 +315,19 @@ export function registerIpcHandlers(
           },
         });
 
+        if (response.status === 404) {
+          return null;
+        }
+
         if (!response.ok) {
           console.error("[Meetings] Error fetching detail:", response.status);
-          return null;
+          throw new Error(`Meeting detail fetch failed: ${response.status}`);
         }
 
         return (await response.json()) as MeetingDetail;
       } catch (error) {
         console.error("[Meetings] Error fetching detail:", error);
-        return null;
+        throw error instanceof Error ? error : new Error(String(error));
       }
     }
   );
@@ -4120,6 +4124,49 @@ export function registerIpcHandlers(
   );
 
   ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.ORG_UPDATE_INTEGRATION_SETTINGS,
+    async (
+      _,
+      integrationType: string,
+      updates: {
+        enabled?: boolean;
+        allowedRoles?: string[];
+        config?: Record<string, unknown>;
+      }
+    ) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("ORG_UPDATE_INTEGRATION_SETTINGS");
+        throw new Error("Offline");
+      }
+
+      const response = await fetch(
+        `${serverUrl}/api/team/integrations/${encodeURIComponent(integrationType)}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+          body: JSON.stringify(updates),
+        }
+      );
+
+      if (!response.ok) {
+        const text = await response.text();
+        throw new Error(text || `Failed to update integration settings`);
+      }
+      return await response.json();
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.ORG_GET_MY_PERMISSIONS,
     async () => {
       const serverUrl = storageService.getResolvedApiUrl();
@@ -4279,7 +4326,11 @@ export function registerIpcHandlers(
         );
 
         if (!response.ok) {
-          console.error("[ShareLink] Create failed:", response.status, await response.text().catch(() => ""));
+          console.error(
+            "[ShareLink] Create failed:",
+            response.status,
+            await response.text().catch(() => "")
+          );
           return null;
         }
         return await response.json();

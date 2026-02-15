@@ -45,7 +45,7 @@ const LABEL_COLORS: Record<string, string> = {
 };
 
 function getLabelStyle(label: InferredLabel): string {
-  const color = LABEL_COLORS[label.value.toLowerCase()] || LABEL_COLORS.default;
+  const color = LABEL_COLORS[label.value?.toLowerCase()] || LABEL_COLORS.default;
   return color;
 }
 
@@ -144,7 +144,7 @@ export function SuggestionCard({
                   variant="outline"
                   className={cn("text-[10px] gap-1", getLabelStyle(label))}
                 >
-                  {LABEL_ICONS[label.value.toLowerCase()]}
+                  {LABEL_ICONS[label.value?.toLowerCase()]}
                   {label.value}
                 </Badge>
               ))}

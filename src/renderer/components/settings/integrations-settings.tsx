@@ -28,11 +28,16 @@ import {
   useConnectSlack,
   useDisconnectSlack,
 } from "../../hooks/use-slack-queries";
-import { useMyPermissions } from "../../hooks/use-org-settings";
+import {
+  useMyPermissions,
+  useIntegrationSettings,
+  useUpdateIntegrationSettings,
+} from "../../hooks/use-org-settings";
 import {
   useIntegrationsStatus,
   integrationsStatusKeys,
 } from "../../hooks/use-integrations-status";
+import { Switch } from "../ui/switch";
 import { SlackChannelPicker } from "../slack/slack-channel-picker";
 import { trackEvent } from "../../lib/analytics/tracker";
 import {
@@ -40,6 +45,65 @@ import {
   LINEAR_EVENTS,
   SLACK_EVENTS,
 } from "../../lib/analytics/events";
+
+const ORG_ROLES = ["member", "admin", "owner"] as const;
+
+/** Who can use this integration — shown only to admins when connected */
+function IntegrationAccessControl({
+  integrationType,
+  isConnected,
+  canConfigure,
+}: {
+  integrationType: "linear" | "slack";
+  isConnected: boolean;
+  canConfigure: boolean;
+}) {
+  const { data: settingsList } = useIntegrationSettings();
+  const updateSettings = useUpdateIntegrationSettings();
+  const settings = settingsList?.find(
+    (s) => s.integrationType === integrationType
+  );
+  const allowedRoles = settings?.allowedRoles ?? ["member", "admin", "owner"];
+
+  if (!isConnected || !canConfigure) return null;
+
+  const handleToggle = (role: string, checked: boolean) => {
+    const next = checked
+      ? [...new Set([...allowedRoles, role])]
+      : allowedRoles.filter((r) => r !== role);
+    updateSettings.mutate(
+      { integrationType, updates: { allowedRoles: next } },
+      {
+        onSuccess: () => toast.success("Access updated"),
+        onError: (e) =>
+          toast.error(e instanceof Error ? e.message : "Failed to update"),
+      }
+    );
+  };
+
+  return (
+    <div className="border-t border-border px-4 py-3">
+      <label className="text-xs font-medium text-muted-foreground mb-2 block">
+        Who can use
+      </label>
+      <div className="flex flex-wrap gap-4">
+        {ORG_ROLES.map((role) => (
+          <label
+            key={role}
+            className="flex items-center gap-2 text-xs cursor-pointer"
+          >
+            <Switch
+              checked={allowedRoles.includes(role)}
+              onCheckedChange={(checked) => handleToggle(role, checked)}
+              disabled={updateSettings.isPending}
+            />
+            <span className="capitalize">{role}</span>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 type IntegrationButtonProps = {
   isConnected: boolean;
@@ -68,9 +132,7 @@ function IntegrationButton({
   const [isHovered, setIsHovered] = useState(false);
 
   if (isLoading) {
-    return (
-      <SpinnerIcon className="animate-spin text-muted-foreground" />
-    );
+    return <SpinnerIcon className="animate-spin text-muted-foreground" />;
   }
 
   if (!isConnected) {
@@ -154,10 +216,8 @@ export function IntegrationsSettings() {
   const [shouldLoadLinearTeams, setShouldLoadLinearTeams] = useState(false);
   const queryClient = useQueryClient();
 
-  const {
-    data: integrationsStatus,
-    isLoading: integrationsLoading,
-  } = useIntegrationsStatus();
+  const { data: integrationsStatus, isLoading: integrationsLoading } =
+    useIntegrationsStatus();
 
   /** Invalidate the snapshot cache — React Query refetchOnWindowFocus handles the rest */
   const invalidateIntegrationsStatus = useCallback(() => {
@@ -200,10 +260,13 @@ export function IntegrationsSettings() {
   const [isConnectingSlack, setIsConnectingSlack] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // Org integrations (Slack, Linear) — only admins/owners can connect
+  // Org integrations (Slack, Linear) — only admins/owners can connect/configure
   const { data: permissions } = useMyPermissions();
   const canConnectOrgIntegrations =
     permissions?.role === "admin" || permissions?.role === "owner";
+  const canConfigureOrgIntegrations =
+    permissions?.permissions?.includes("integration:configure") ??
+    canConnectOrgIntegrations;
 
   useEffect(() => {
     if (linearConnected && !linearStatus.teamId) {
@@ -300,9 +363,7 @@ export function IntegrationsSettings() {
     <div className="flex flex-col gap-3">
       {/* Section Header */}
       <div className="flex items-center justify-between">
-        <h3 className="text-label">
-          Integrations
-        </h3>
+        <h3 className="text-label">Integrations</h3>
         <Button
           variant="ghost"
           size="xs"
@@ -442,7 +503,11 @@ export function IntegrationsSettings() {
                       void invalidateIntegrationsStatus();
                     },
                     onError: (err) =>
-                      toast.error(err instanceof Error ? err.message : "Failed to connect Linear"),
+                      toast.error(
+                        err instanceof Error
+                          ? err.message
+                          : "Failed to connect Linear"
+                      ),
                   });
                   setTimeout(() => setIsConnectingLinear(false), 2500);
                 }}
@@ -460,13 +525,17 @@ export function IntegrationsSettings() {
             )}
           </div>
 
-          {/* Team selector - always visible when connected */}
+          {/* Team selector - visible when connected; editable only for admins */}
           {linearConnected && (
             <div className="border-t border-border px-4 py-3">
               <label className="text-xs font-medium text-muted-foreground mb-2 block">
                 Default team
               </label>
-              {!shouldLoadLinearTeams && linearStatus.teamId ? (
+              {!canConfigureOrgIntegrations && linearStatus.teamId ? (
+                <span className="text-xs text-muted-foreground">
+                  {linearStatus.teamName ?? "Selected team"}
+                </span>
+              ) : !shouldLoadLinearTeams && linearStatus.teamId ? (
                 <div className="flex items-center gap-2 text-xs">
                   <span className="text-muted-foreground">
                     Current: {linearStatus.teamName ?? "Selected team"}
@@ -498,7 +567,9 @@ export function IntegrationsSettings() {
                     Retry
                   </button>
                 </div>
-              ) : linearTeams && linearTeams.length > 0 ? (
+              ) : canConfigureOrgIntegrations &&
+                linearTeams &&
+                linearTeams.length > 0 ? (
                 <Select
                   value={linearStatus?.teamId ?? undefined}
                   onOpenChange={(open) => {
@@ -531,6 +602,10 @@ export function IntegrationsSettings() {
                     ))}
                   </SelectContent>
                 </Select>
+              ) : !canConfigureOrgIntegrations && !linearStatus.teamId ? (
+                <span className="text-xs text-muted-foreground">
+                  Ask your admin to select a default team
+                </span>
               ) : (
                 <span className="text-xs text-muted-foreground">
                   No teams found in your Linear workspace
@@ -538,6 +613,11 @@ export function IntegrationsSettings() {
               )}
             </div>
           )}
+          <IntegrationAccessControl
+            integrationType="linear"
+            isConnected={linearConnected}
+            canConfigure={canConfigureOrgIntegrations}
+          />
         </CardContent>
       </Card>
 
@@ -571,9 +651,7 @@ export function IntegrationsSettings() {
             <IntegrationButton
               isConnected={slackStatus?.connected ?? false}
               isLoading={false}
-              isActionPending={
-                isConnectingSlack || disconnectSlack.isPending
-              }
+              isActionPending={isConnectingSlack || disconnectSlack.isPending}
               onConnect={() => {
                 trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
                   integrationType: "slack",
@@ -587,7 +665,11 @@ export function IntegrationsSettings() {
                     void invalidateIntegrationsStatus();
                   },
                   onError: (err) =>
-                    toast.error(err instanceof Error ? err.message : "Failed to connect Slack"),
+                    toast.error(
+                      err instanceof Error
+                        ? err.message
+                        : "Failed to connect Slack"
+                    ),
                 });
                 setTimeout(() => setIsConnectingSlack(false), 2500);
               }}
@@ -614,6 +696,11 @@ export function IntegrationsSettings() {
               <SlackChannelPicker compact />
             </div>
           )}
+          <IntegrationAccessControl
+            integrationType="slack"
+            isConnected={slackStatus?.connected ?? false}
+            canConfigure={canConfigureOrgIntegrations}
+          />
         </CardContent>
       </Card>
     </div>

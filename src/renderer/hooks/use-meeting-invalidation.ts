@@ -29,7 +29,7 @@ export function useMeetingInvalidation() {
       ) {
         queryClient.invalidateQueries({ queryKey: meetingKeys.lists() });
 
-        // Optimistically set status to PROCESSING, then refetch from server
+        // Use stoppedMeetingId (captured before state cleared) — state.meetingId may already be null
         const meetingId = stoppedMeetingId ?? state.meetingId;
         if (meetingId) {
           queryClient.setQueryData<MeetingDetail>(
