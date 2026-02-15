@@ -667,6 +667,12 @@ export const IPC_CHANNELS = {
   ONBOARDING_COMPLETE_PERSONAL: "onboarding:complete-personal",
   ONBOARDING_SKIP: "onboarding:skip",
 
+  // Referral
+  REFERRAL_GET_INFO: "referral:get-info",
+  REFERRAL_GET_HISTORY: "referral:get-history",
+  REFERRAL_CREDITS_BALANCE: "referral:credits-balance",
+  REFERRAL_CREDITS_TRANSACTIONS: "referral:credits-transactions",
+
   // Team
   TEAM_LIST_MEMBERS: "team:list-members",
   TEAM_LIST_INVITATIONS: "team:list-invitations",
@@ -689,6 +695,10 @@ export const IPC_CHANNELS = {
   MEETING_SHARE_READY: "meeting:share-ready",
   MEETING_SHARE_TO_SLACK: "meeting:share-to-slack",
   MEETING_SHARE_DISMISS: "meeting:share-dismiss",
+
+  // Share Link (copyable URL)
+  MEETING_GET_SHARE_LINK: "meeting:get-share-link",
+  MEETING_CREATE_SHARE_LINK: "meeting:create-share-link",
 
   // Feedback
   FEEDBACK_UPLOAD: "feedback:upload",
@@ -1274,6 +1284,14 @@ export interface SlackRecipientMatch {
   matchConfidence: "high" | "medium" | "low" | "none";
 }
 
+// Share link (copyable URL)
+export interface ShareLinkInfo {
+  token: string;
+  shareUrl: string;
+  accessMode: "public" | "private";
+  expiresAt: string;
+}
+
 // WebSocket notification payload (from meeting-service)
 export interface SlackSuggestionReadyPayload {
   id: string;
@@ -1314,4 +1332,50 @@ export interface MeetingConnection {
   type: "meeting" | "decision";
   title: string;
   date: string;
+}
+
+// ─── Referral System ──────────────────────────────────────────
+
+export interface ReferralInfo {
+  referralCode: string;
+  referralUrl: string;
+  stats: {
+    totalReferrals: number;
+    pendingReferrals: number;
+    completedOnboarding: number;
+    convertedPaying: number;
+    totalCreditsEarnedCents: number;
+  };
+}
+
+export interface ReferralHistoryItem {
+  id: string;
+  referredUserName: string | null;
+  referredUserEmail: string | null;
+  referredOrganizationName: string | null;
+  status: string;
+  createdAt: string;
+  onboardedAt: string | null;
+  convertedAt: string | null;
+}
+
+export interface CreditBalance {
+  balanceCents: number;
+  lifetimeEarnedCents: number;
+  balanceFormatted: string;
+  lifetimeEarnedFormatted: string;
+}
+
+export interface CreditTransaction {
+  id: string;
+  type: string;
+  amountCents: number;
+  balanceAfterCents: number;
+  description: string;
+  createdAt: string;
+}
+
+export interface CreditTransactionsResponse {
+  transactions: CreditTransaction[];
+  total: number;
 }

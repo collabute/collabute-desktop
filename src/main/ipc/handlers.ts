@@ -2027,11 +2027,11 @@ export function registerIpcHandlers(
         | { task?: ExternalTask | null };
 
       // Backend responses can be either a raw task object or wrapped as { task }.
-      if ("task" in payload) {
+      if (payload && typeof payload === "object" && "task" in payload) {
         return payload.task ?? null;
       }
 
-      return payload;
+      return payload as ExternalTask;
     }
   );
 
@@ -3540,6 +3540,129 @@ export function registerIpcHandlers(
   );
 
   // ============================================
+  // Referral handlers
+  // ============================================
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.REFERRAL_GET_INFO,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) return null;
+
+      if (isOffline()) {
+        warnOffline("REFERRAL_GET_INFO");
+        return null;
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/referral/info`, {
+          headers: { Authorization: `Bearer ${tokens.accessToken}` },
+        });
+        if (!response.ok) return null;
+        return response.json();
+      } catch (error) {
+        console.error("[Referral] Error getting info:", error);
+        return null;
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.REFERRAL_GET_HISTORY,
+    async (_, options?: { limit?: number; offset?: number }) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) return [];
+
+      if (isOffline()) {
+        warnOffline("REFERRAL_GET_HISTORY");
+        return [];
+      }
+
+      try {
+        const params = new URLSearchParams();
+        if (options?.limit) params.set("limit", String(options.limit));
+        if (options?.offset) params.set("offset", String(options.offset));
+        const qs = params.toString();
+
+        const response = await fetch(
+          `${serverUrl}/api/referral/history${qs ? `?${qs}` : ""}`,
+          { headers: { Authorization: `Bearer ${tokens.accessToken}` } }
+        );
+        if (!response.ok) return [];
+        return response.json();
+      } catch (error) {
+        console.error("[Referral] Error getting history:", error);
+        return [];
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.REFERRAL_CREDITS_BALANCE,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) return null;
+
+      if (isOffline()) {
+        warnOffline("REFERRAL_CREDITS_BALANCE");
+        return null;
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/referral/credits/balance`,
+          {
+            headers: { Authorization: `Bearer ${tokens.accessToken}` },
+          }
+        );
+        if (!response.ok) return null;
+        return response.json();
+      } catch (error) {
+        console.error("[Referral] Error getting credit balance:", error);
+        return null;
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.REFERRAL_CREDITS_TRANSACTIONS,
+    async (_, options?: { limit?: number; offset?: number }) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) return null;
+
+      if (isOffline()) {
+        warnOffline("REFERRAL_CREDITS_TRANSACTIONS");
+        return null;
+      }
+
+      try {
+        const params = new URLSearchParams();
+        if (options?.limit) params.set("limit", String(options.limit));
+        if (options?.offset) params.set("offset", String(options.offset));
+        const qs = params.toString();
+
+        const response = await fetch(
+          `${serverUrl}/api/referral/credits/transactions${qs ? `?${qs}` : ""}`,
+          { headers: { Authorization: `Bearer ${tokens.accessToken}` } }
+        );
+        if (!response.ok) return null;
+        return response.json();
+      } catch (error) {
+        console.error("[Referral] Error getting credit transactions:", error);
+        return null;
+      }
+    }
+  );
+
+  // ============================================
   // Team handlers
   // ============================================
 
@@ -4073,6 +4196,97 @@ export function registerIpcHandlers(
       // Dismiss is client-side only — no API call needed
       // The renderer component handles hiding the modal
       console.log(`[MeetingShare] Dismissed share for meeting ${meetingId}`);
+    }
+  );
+
+  // ============================================
+  // Share Link handlers
+  // ============================================
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_GET_SHARE_LINK,
+    async (
+      _,
+      meetingId: string
+    ): Promise<{
+      token: string;
+      shareUrl: string;
+      accessMode: "public" | "private";
+      expiresAt: string;
+    } | null> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) return null;
+
+      if (isOffline()) {
+        warnOffline("MEETING_GET_SHARE_LINK");
+        return null;
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/meetings/${meetingId}/share-link`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          }
+        );
+
+        if (!response.ok) return null;
+        return await response.json();
+      } catch (error) {
+        console.error("[ShareLink] Error getting share link:", error);
+        return null;
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_CREATE_SHARE_LINK,
+    async (
+      _,
+      meetingId: string,
+      accessMode: "public" | "private" = "public"
+    ): Promise<{
+      token: string;
+      shareUrl: string;
+      accessMode: "public" | "private";
+      expiresAt: string;
+    } | null> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) return null;
+
+      if (isOffline()) {
+        warnOffline("MEETING_CREATE_SHARE_LINK");
+        return null;
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/meetings/${meetingId}/share-link`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            body: JSON.stringify({ accessMode }),
+          }
+        );
+
+        if (!response.ok) {
+          console.error("[ShareLink] Create failed:", response.status, await response.text().catch(() => ""));
+          return null;
+        }
+        return await response.json();
+      } catch (error) {
+        console.error("[ShareLink] Error creating share link:", error);
+        return null;
+      }
     }
   );
 

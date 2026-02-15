@@ -52,6 +52,7 @@ import type {
   SlackSuggestionsListResponse,
   SlackSuggestionReadyPayload,
   MeetingShareReadyPayload,
+  ShareLinkInfo,
   TeamMember,
   TeamInvitation,
   OrgMemorySummary,
@@ -59,6 +60,10 @@ import type {
   OrgSettings,
   ActivityLogEntry,
   IntegrationSettings,
+  ReferralInfo,
+  ReferralHistoryItem,
+  CreditBalance,
+  CreditTransactionsResponse,
 } from "./index";
 
 type UnsubscribeFn = () => void;
@@ -368,6 +373,16 @@ export interface CollabuteAPI {
     skip: () => Promise<{ success: boolean; error?: string }>;
   };
 
+  referral: {
+    getInfo: () => Promise<ReferralInfo | null>;
+    getHistory: (options?: { limit?: number; offset?: number }) => Promise<ReferralHistoryItem[]>;
+    getCreditBalance: () => Promise<CreditBalance | null>;
+    getCreditTransactions: (options?: {
+      limit?: number;
+      offset?: number;
+    }) => Promise<CreditTransactionsResponse | null>;
+  };
+
   team: {
     listMembers: () => Promise<TeamMember[]>;
     listInvitations: () => Promise<TeamInvitation[]>;
@@ -409,6 +424,11 @@ export interface CollabuteAPI {
     ) => UnsubscribeFn;
     shareToSlack: (meetingId: string) => Promise<{ success: boolean }>;
     dismiss: (meetingId: string) => Promise<void>;
+    getShareLink: (meetingId: string) => Promise<ShareLinkInfo | null>;
+    createShareLink: (
+      meetingId: string,
+      accessMode?: "public" | "private",
+    ) => Promise<ShareLinkInfo | null>;
   };
 
   memory: {

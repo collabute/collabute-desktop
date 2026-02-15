@@ -297,7 +297,7 @@ export function IntegrationsSettings() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-3">
       {/* Section Header */}
       <div className="flex items-center justify-between">
         <h3 className="text-label">
@@ -320,7 +320,7 @@ export function IntegrationsSettings() {
           aria-label="Refresh integration status"
         >
           <ArrowsCounterClockwiseIcon
-            weight="fill"
+            weight="regular"
             className={cn("h-3 w-3", isRefreshing && "animate-spin")}
           />
           Refresh
@@ -330,13 +330,13 @@ export function IntegrationsSettings() {
       {/* Error Message */}
       {errorMessage && (
         <div className="flex items-center gap-2 px-3 py-2 text-sm text-destructive bg-destructive/10 rounded-lg border border-destructive/20">
-          <XIcon weight="fill" className="h-4 w-4 shrink-0" />
+          <XIcon weight="regular" className="h-4 w-4 shrink-0" />
           {errorMessage}
         </div>
       )}
 
       {/* Google Integration Card */}
-      <Card className="border-border">
+      <Card className="border-border py-0">
         <CardContent className="p-0">
           <div className="flex items-center justify-between p-4">
             <div className="flex items-center gap-4">
@@ -383,7 +383,7 @@ export function IntegrationsSettings() {
       </Card>
 
       {/* Linear Integration Card */}
-      <Card className="border-border">
+      <Card className="border-border py-0">
         <CardContent className="p-0">
           <div className="flex items-center justify-between p-4">
             <div className="flex items-center gap-4">
@@ -542,7 +542,7 @@ export function IntegrationsSettings() {
       </Card>
 
       {/* Slack Integration Card */}
-      <Card className="border-border">
+      <Card className="border-border py-0">
         <CardContent className="p-0">
           <div className="flex items-center justify-between p-4">
             <div className="flex items-center gap-4">
@@ -616,12 +616,6 @@ export function IntegrationsSettings() {
           )}
         </CardContent>
       </Card>
-
-      {/* Info text */}
-      <p className="text-xs text-muted-foreground">
-        Connect your accounts to sync calendar events, email context, and task
-        management for better meeting insights.
-      </p>
     </div>
   );
 }

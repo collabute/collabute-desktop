@@ -400,6 +400,14 @@ export const SETTINGS_EVENTS = {
   CANCELLED_SUBSCRIPTION: "Settings_Cancelled_Subscription",
 } as const;
 
+// Referral
+export const REFERRAL_EVENTS = {
+  TAB_VIEWED: "Referral_Tab_Viewed",
+  LINK_COPIED: "Referral_Link_Copied",
+  HISTORY_VIEWED: "Referral_History_Viewed",
+  CREDITS_VIEWED: "Referral_Credits_Viewed",
+} as const;
+
 // Error & Performance
 export const ERROR_EVENTS = {
   OCCURRED: "Error_Occurred",
@@ -459,5 +467,6 @@ export type AnalyticsEventName =
   | typeof SLACK_EVENTS[keyof typeof SLACK_EVENTS]
   | typeof NOTIFICATION_EVENTS[keyof typeof NOTIFICATION_EVENTS]
   | typeof SETTINGS_EVENTS[keyof typeof SETTINGS_EVENTS]
+  | typeof REFERRAL_EVENTS[keyof typeof REFERRAL_EVENTS]
   | typeof ERROR_EVENTS[keyof typeof ERROR_EVENTS]
   | typeof PERFORMANCE_EVENTS[keyof typeof PERFORMANCE_EVENTS];

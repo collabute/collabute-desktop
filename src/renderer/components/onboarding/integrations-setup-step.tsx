@@ -134,11 +134,6 @@ export function IntegrationsSetupStep({
         <h2 className="text-xl font-semibold text-foreground mb-1">
           Connect your tools
         </h2>
-        <p className="text-sm text-muted-foreground">
-          Connect your accounts to sync calendar events, email context, and task
-          management for better meeting insights. You can skip any of these and
-          set them up later.
-        </p>
       </div>
 
       {/* Google Calendar - Inline */}

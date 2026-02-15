@@ -175,7 +175,7 @@ export function TeamSettings() {
                 "Sending..."
               ) : (
                 <>
-                  <PaperPlaneTiltIcon weight="fill" className="w-3.5 h-3.5 mr-1.5" />
+                  <PaperPlaneTiltIcon weight="regular" className="w-3.5 h-3.5 mr-1.5" />
                   Invite
                 </>
               )}
@@ -202,7 +202,7 @@ export function TeamSettings() {
       {/* Members list */}
       <section className="flex flex-col gap-3">
         <div className="flex items-center gap-2">
-          <UsersIcon weight="fill" className="w-4 h-4 text-muted-foreground" />
+          <UsersIcon weight="regular" className="w-4 h-4 text-muted-foreground" />
           <h2 className={sectionHeading}>
             Members ({members.length})
           </h2>
@@ -278,7 +278,7 @@ export function TeamSettings() {
                     }
                     className="text-muted-foreground hover:text-destructive"
                   >
-                    <TrashIcon weight="fill" className="h-3.5 w-3.5" />
+                    <TrashIcon weight="regular" className="h-3.5 w-3.5" />
                   </Button>
                 )}
               </div>
@@ -292,7 +292,7 @@ export function TeamSettings() {
       {!invitationsLoading && pendingApprovals.length > 0 && (
         <section className="flex flex-col gap-3">
           <div className="flex items-center gap-2">
-            <HourglassIcon weight="fill" className="w-4 h-4 text-warning" />
+            <HourglassIcon weight="regular" className="w-4 h-4 text-warning" />
             <h2 className={sectionHeading}>
               Awaiting approval ({pendingApprovals.length})
             </h2>
@@ -304,7 +304,7 @@ export function TeamSettings() {
                 className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/60"
               >
                 <div className="w-8 h-8 rounded-full bg-warning/10 border border-dashed border-warning/30 flex items-center justify-center">
-                  <HourglassIcon weight="fill" className="w-3.5 h-3.5 text-warning" />
+                  <HourglassIcon weight="regular" className="w-3.5 h-3.5 text-warning" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm text-foreground truncate">
@@ -334,7 +334,7 @@ export function TeamSettings() {
                       disabled={approveInvitation.isPending || rejectInvitation.isPending}
                       className="text-muted-foreground hover:text-destructive"
                     >
-                      <XIcon weight="fill" className="w-3.5 h-3.5" />
+                      <XIcon weight="regular" className="w-3.5 h-3.5" />
                     </Button>
                   </div>
                 )}
@@ -348,7 +348,7 @@ export function TeamSettings() {
       {(sentInvitations.length > 0 || invitationsLoading) && (
         <section className="flex flex-col gap-3">
           <div className="flex items-center gap-2">
-            <ClockIcon weight="fill" className="w-4 h-4 text-muted-foreground" />
+            <ClockIcon weight="regular" className="w-4 h-4 text-muted-foreground" />
             <h2 className={sectionHeading}>
               Pending invitations ({sentInvitations.length})
             </h2>
@@ -364,7 +364,7 @@ export function TeamSettings() {
                   className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/60"
                 >
                   <div className="w-8 h-8 rounded-full bg-muted/60 border border-dashed border-border flex items-center justify-center">
-                    <PaperPlaneTiltIcon weight="fill" className="w-3.5 h-3.5 text-muted-foreground" />
+                    <PaperPlaneTiltIcon weight="regular" className="w-3.5 h-3.5 text-muted-foreground" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm text-foreground truncate">
@@ -383,7 +383,7 @@ export function TeamSettings() {
                       disabled={revokeInvitation.isPending}
                       className="text-muted-foreground hover:text-destructive"
                     >
-                      <XIcon weight="fill" className="w-3.5 h-3.5" />
+                      <XIcon weight="regular" className="w-3.5 h-3.5" />
                     </Button>
                   )}
                 </div>

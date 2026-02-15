@@ -33,6 +33,7 @@ import {
   useMeetingConnections,
   useSlackParticipantMatch,
 } from "../../hooks";
+import { useCreateShareLink } from "../../hooks/use-share-link";
 import type {
   QAStreamEvent,
   MeetingTranscriptResponse,
@@ -538,6 +539,35 @@ export const MeetingDetail = memo(
       [meetingId, meeting?.title, displayBrief]
     );
 
+    // Copy shareable link
+    const createShareLink = useCreateShareLink();
+    const [isLinkCopied, setIsLinkCopied] = useState(false);
+
+    const handleCopyShareLink = useCallback(
+      async (accessMode: "public" | "private") => {
+        try {
+          const result = await createShareLink.mutateAsync({
+            meetingId,
+            accessMode,
+          });
+          if (result?.shareUrl) {
+            await navigator.clipboard.writeText(result.shareUrl);
+            setIsLinkCopied(true);
+            setTimeout(() => setIsLinkCopied(false), 2000);
+            trackEvent("Meeting_Shared", {
+              meetingId,
+              meetingName: meeting?.title,
+              method: "copy_link",
+              accessMode,
+            });
+          }
+        } catch (error) {
+          console.error("[MeetingDetail] Error copying share link:", error);
+        }
+      },
+      [meetingId, meeting?.title, createShareLink]
+    );
+
     if (isMeetingLoading && !isLiveRecording) {
       return (
         <div className="flex flex-col items-center justify-center h-full">
@@ -643,6 +673,8 @@ export const MeetingDetail = memo(
                         }
                         onShareToSlack={handleShare}
                         onShareToEmail={handleGenerateEmail}
+                        onCopyShareLink={handleCopyShareLink}
+                        isLinkCopied={isLinkCopied}
                       />
                     )}
                     <button

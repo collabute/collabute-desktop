@@ -88,7 +88,7 @@ export function InviteModal({ isOpen, onClose }: InviteModalProps) {
             onClick={onClose}
             className="p-1 text-muted-foreground hover:text-foreground transition-colors rounded"
           >
-            <XIcon weight="fill" className="w-4 h-4" />
+            <XIcon weight="regular" className="w-4 h-4" />
           </button>
         </div>
 
@@ -133,7 +133,7 @@ export function InviteModal({ isOpen, onClose }: InviteModalProps) {
                 "Sending..."
               ) : (
                 <>
-                  <PaperPlaneTiltIcon weight="fill" className="w-3.5 h-3.5 mr-1.5" />
+                  <PaperPlaneTiltIcon weight="regular" className="w-3.5 h-3.5 mr-1.5" />
                   Send Invite
                 </>
               )}

@@ -2,14 +2,21 @@
  * ANIMATION STORYBOARD
  *
  *  Idle    single Share button (icon + text)
- *  Hover   expand to reveal Gmail + Slack logo buttons
- *          Gmail slides in (stagger 0ms)
- *          Slack slides in (stagger 40ms)
+ *  Hover   expand to reveal Link + Gmail + Slack logo buttons
+ *          Link slides in (stagger 0ms)
+ *          Gmail slides in (stagger 40ms)
+ *          Slack slides in (stagger 80ms)
  *  Spring  stiffness 400, damping 28 — snappy, natural
  * ───────────────────────────────────────────────────────── */
 
 import { useState, useCallback, useEffect, useRef } from "react";
-import { ShareNetworkIcon } from "@phosphor-icons/react";
+import {
+  ShareNetworkIcon,
+  LinkSimple,
+  Check,
+  Globe,
+  Lock,
+} from "@phosphor-icons/react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "../../lib/utils";
 import type { SlackRecipientMatch } from "../../../shared/types";
@@ -24,16 +31,25 @@ interface MeetingShareCompactProps {
   recipients: SlackRecipientMatch[];
   onShareToSlack: (recipientId: string) => Promise<void>;
   onShareToEmail: (recipientEmail: string, actionItems: string[]) => void;
+  onCopyShareLink?: (accessMode: "public" | "private") => Promise<void>;
+  isLinkCopied?: boolean;
 }
 
 export function MeetingShareCompact({
   recipients,
   onShareToSlack,
   onShareToEmail,
+  onCopyShareLink,
+  isLinkCopied,
 }: MeetingShareCompactProps) {
   const [isHovered, setIsHovered] = useState(false);
   const [slackOpen, setSlackOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkAccessMode, setLinkAccessMode] = useState<"public" | "private">(
+    "public"
+  );
+  const [isCreatingLink, setIsCreatingLink] = useState(false);
   const [selectedRecipientEmail, setSelectedRecipientEmail] = useState<
     string | null
   >(recipients[0]?.participantEmail ?? null);
@@ -42,8 +58,10 @@ export function MeetingShareCompact({
   const [isShared, setIsShared] = useState(false);
   const slackButtonRef = useRef<HTMLButtonElement>(null);
   const emailButtonRef = useRef<HTMLButtonElement>(null);
+  const linkButtonRef = useRef<HTMLButtonElement>(null);
   const slackPopoverRef = useRef<HTMLDivElement>(null);
   const emailPopoverRef = useRef<HTMLDivElement>(null);
+  const linkPopoverRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const selectedRecipient = recipients.find(
@@ -79,16 +97,26 @@ export function MeetingShareCompact({
       ) {
         setEmailOpen(false);
       }
+      if (
+        linkOpen &&
+        linkPopoverRef.current &&
+        !linkPopoverRef.current.contains(e.target as Node) &&
+        linkButtonRef.current &&
+        !linkButtonRef.current.contains(e.target as Node)
+      ) {
+        setLinkOpen(false);
+      }
     };
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [slackOpen, emailOpen]);
+  }, [slackOpen, emailOpen, linkOpen]);
 
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setSlackOpen(false);
         setEmailOpen(false);
+        setLinkOpen(false);
       }
     };
     document.addEventListener("keydown", handleEscape);
@@ -116,11 +144,23 @@ export function MeetingShareCompact({
     setEmailOpen(false);
   }, [emailInput, onShareToEmail]);
 
+  const handleCopyLink = useCallback(async () => {
+    if (!onCopyShareLink || isCreatingLink) return;
+    setIsCreatingLink(true);
+    try {
+      await onCopyShareLink(linkAccessMode);
+      setLinkOpen(false);
+    } finally {
+      setIsCreatingLink(false);
+    }
+  }, [onCopyShareLink, linkAccessMode, isCreatingLink]);
+
   const trimmedEmail = emailInput.trim();
   const isValidEmail =
-    trimmedEmail.length > 0 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail);
+    trimmedEmail.length > 0 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail);
 
-  const showExpanded = isHovered || slackOpen || emailOpen;
+  const showExpanded = isHovered || slackOpen || emailOpen || linkOpen;
 
   return (
     <div
@@ -153,17 +193,140 @@ export function MeetingShareCompact({
           Share
         </span>
 
-        {/* Expanded: Gmail + Slack logo buttons */}
+        {/* Expanded: Link + Gmail + Slack logo buttons */}
         <AnimatePresence initial={false}>
           {showExpanded && (
             <motion.div
               initial={{ width: 0, opacity: 0 }}
-              animate={{ width: 76, opacity: 1 }}
+              animate={{ width: 112, opacity: 1 }}
               exit={{ width: 0, opacity: 0 }}
               transition={ANIMATION.expandSpring}
               className="flex items-center h-full overflow-hidden"
             >
               <div className="flex items-center gap-0.5 h-full pl-1 pr-2 border-l border-border/50">
+                {/* Copy Link */}
+                {onCopyShareLink && (
+                  <div className="relative">
+                    <motion.button
+                      ref={linkButtonRef}
+                      type="button"
+                      onClick={() => setLinkOpen((o) => !o)}
+                      initial={{ scale: 0.8, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      transition={{
+                        ...ANIMATION.iconSpring,
+                        delay: ANIMATION.iconStagger * 0,
+                      }}
+                      className={cn(
+                        "flex items-center justify-center size-7 shrink-0 rounded-lg",
+                        "hover:bg-muted/80 transition-colors",
+                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
+                        isLinkCopied && "text-emerald-400"
+                      )}
+                      aria-label={
+                        isLinkCopied ? "Link copied" : "Copy share link"
+                      }
+                    >
+                      {isLinkCopied ? (
+                        <Check weight="bold" className="w-4 h-4" />
+                      ) : (
+                        <LinkSimple weight="bold" className="w-4 h-4" />
+                      )}
+                    </motion.button>
+
+                    {linkOpen && (
+                      <div
+                        ref={linkPopoverRef}
+                        className="fixed z-50 w-64 bg-popover border border-border rounded-lg shadow-xl p-4"
+                        style={{
+                          top:
+                            (linkButtonRef.current?.getBoundingClientRect()
+                              .bottom ?? 0) + 6,
+                          left: Math.min(
+                            linkButtonRef.current?.getBoundingClientRect()
+                              .left ?? 0,
+                            window.innerWidth - 280
+                          ),
+                        }}
+                      >
+                        <p className="text-xs text-muted-foreground mb-3">
+                          Who can view this link?
+                        </p>
+
+                        {/* Public option */}
+                        <button
+                          type="button"
+                          onClick={() => setLinkAccessMode("public")}
+                          className={cn(
+                            "w-full flex items-start gap-3 p-2.5 rounded-lg text-left transition-colors mb-1",
+                            linkAccessMode === "public"
+                              ? "bg-accent/10 border border-accent/30"
+                              : "hover:bg-muted/60 border border-transparent"
+                          )}
+                        >
+                          <Globe
+                            weight="bold"
+                            className="w-4 h-4 shrink-0 mt-0.5 text-muted-foreground"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium">
+                              Anyone with the link
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              No sign-in required
+                            </p>
+                          </div>
+                        </button>
+
+                        {/* Private option */}
+                        <button
+                          type="button"
+                          onClick={() => setLinkAccessMode("private")}
+                          className={cn(
+                            "w-full flex items-start gap-3 p-2.5 rounded-lg text-left transition-colors mb-3",
+                            linkAccessMode === "private"
+                              ? "bg-accent/10 border border-accent/30"
+                              : "hover:bg-muted/60 border border-transparent"
+                          )}
+                        >
+                          <Lock
+                            weight="bold"
+                            className="w-4 h-4 shrink-0 mt-0.5 text-muted-foreground"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium">
+                              Organization members
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              Must sign in to view
+                            </p>
+                          </div>
+                        </button>
+
+                        {/* Copy button */}
+                        <button
+                          type="button"
+                          onClick={handleCopyLink}
+                          disabled={isCreatingLink}
+                          className={cn(
+                            "w-full py-2 rounded-lg text-sm font-medium transition-colors",
+                            "disabled:opacity-50 disabled:cursor-not-allowed",
+                            isLinkCopied
+                              ? "bg-emerald-500/20 text-emerald-400"
+                              : "bg-accent/15 hover:bg-accent/25 text-accent"
+                          )}
+                        >
+                          {isLinkCopied
+                            ? "Copied!"
+                            : isCreatingLink
+                              ? "Creating link..."
+                              : "Copy link"}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* Gmail */}
                 <div className="relative">
                   <motion.button
@@ -174,7 +337,7 @@ export function MeetingShareCompact({
                     animate={{ scale: 1, opacity: 1 }}
                     transition={{
                       ...ANIMATION.iconSpring,
-                      delay: ANIMATION.iconStagger * 0,
+                      delay: ANIMATION.iconStagger * 1,
                     }}
                     className={cn(
                       "flex items-center justify-center size-7 shrink-0 rounded-lg",
@@ -249,7 +412,7 @@ export function MeetingShareCompact({
                     animate={{ scale: 1, opacity: 1 }}
                     transition={{
                       ...ANIMATION.iconSpring,
-                      delay: ANIMATION.iconStagger * 1,
+                      delay: ANIMATION.iconStagger * 2,
                     }}
                     className={cn(
                       "flex items-center justify-center size-7 shrink-0 rounded-lg",
@@ -314,7 +477,9 @@ export function MeetingShareCompact({
                                 ) : (
                                   <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center shrink-0">
                                     <span className="text-xs font-medium text-foreground">
-                                      {r.participantName.charAt(0).toUpperCase()}
+                                      {r.participantName
+                                        .charAt(0)
+                                        .toUpperCase()}
                                     </span>
                                   </div>
                                 )}
@@ -364,7 +529,7 @@ export function MeetingShareCompact({
                           {isShared
                             ? "Sent"
                             : isSharing
-                              ? "Sending…"
+                              ? "Sending..."
                               : "Send to Slack"}
                         </button>
                       </div>
