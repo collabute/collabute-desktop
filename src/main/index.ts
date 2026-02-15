@@ -312,6 +312,14 @@ class CollabuteApp {
       if (parsed.host === "auth" && parsed.pathname === "/google/callback") {
         void this.handleGoogleOAuthCallback(parsed);
       }
+
+      // Generic open/focus: collabute://open — used by integration success pages
+      if (parsed.host === "open") {
+        if (this.mainWindow) {
+          this.mainWindow.show();
+          this.mainWindow.focus();
+        }
+      }
     } catch (error) {
       console.error("[App] Failed to handle deep link:", error);
     }

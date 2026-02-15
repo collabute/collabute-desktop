@@ -129,7 +129,7 @@ export function OnboardingView({
   return (
     <div className="flex h-screen w-full bg-background">
       {/* Left side - Form / Steps */}
-      <div className="w-[40%] flex flex-col justify-center px-12 py-8">
+      <div className="w-[40%] flex flex-col justify-center overflow-y-auto min-h-0 px-12 py-8">
         {/* Progress indicator */}
         <div className="absolute top-8 left-12">
           <div className="flex items-center gap-2 text-xs text-muted-foreground">

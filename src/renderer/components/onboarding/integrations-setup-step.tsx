@@ -380,10 +380,10 @@ export function IntegrationsSetupStep({
 
       {/* Actions */}
       <div className="flex items-center justify-between pt-1">
-        <Button variant="ghost" size="sm" onClick={onSkip}>
+        <Button variant="ghost" size="sm" type="button" onClick={onSkip}>
           Skip for now
         </Button>
-        <Button onClick={onComplete}>
+        <Button type="button" onClick={onComplete}>
           Continue
           <ArrowRightIcon className="h-4 w-4 ml-1.5" />
         </Button>

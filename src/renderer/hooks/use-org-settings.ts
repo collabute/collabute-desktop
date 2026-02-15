@@ -83,3 +83,34 @@ export function useIntegrationSettings() {
     gcTime: 30 * 60 * 1000,
   });
 }
+
+/**
+ * Hook to update integration settings (allowedRoles, enabled, config)
+ */
+export function useUpdateIntegrationSettings() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({
+      integrationType,
+      updates,
+    }: {
+      integrationType: string;
+      updates: {
+        enabled?: boolean;
+        allowedRoles?: string[];
+        config?: Record<string, unknown>;
+      };
+    }) => {
+      return window.collabute.org.updateIntegrationSettings(
+        integrationType,
+        updates
+      );
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ORG_QUERY_KEYS.orgIntegrationSettings,
+      });
+    },
+  });
+}
