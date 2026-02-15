@@ -1,10 +1,10 @@
 import {
-  Clock,
-  Ticket,
-  CheckCircle,
-  Calendar,
-  Sparkles,
-} from "lucide-react";
+  ClockIcon,
+  TicketIcon,
+  CheckCircleIcon,
+  CalendarIcon,
+  SparkleIcon,
+} from "@phosphor-icons/react";
 import { Button } from "../ui/button";
 import { Card, CardContent } from "../ui/card";
 import { CommandInput } from "../home/command-input";
@@ -38,7 +38,7 @@ interface HomeViewProps {
   user: AuthUser | null;
   recording: RecordingState | null;
   onSendMessage: (message: string) => void;
-  onStartRecording: (microphoneDeviceId?: string) => void;
+  onStartRecording: () => void; // Simplified - uses system default microphone
   onStopRecording: () => void;
   onQuickAction?: (actionId: string) => void;
 }
@@ -100,22 +100,22 @@ const DEFAULT_INFO_CARDS: InfoCard[] = [
 function getInsightIcon(type: InsightCard["icon"]) {
   switch (type) {
     case "clock":
-      return <Clock className="w-5 h-5" />;
+      return <ClockIcon weight="fill" className="w-5 h-5" />;
     case "ticket":
-      return <Ticket className="w-5 h-5" />;
+      return <TicketIcon weight="fill" className="w-5 h-5" />;
     case "check":
-      return <CheckCircle className="w-5 h-5" />;
+      return <CheckCircleIcon weight="fill" className="w-5 h-5" />;
   }
 }
 
 function getInfoCardIcon(type: InfoCard["type"]) {
   switch (type) {
     case "meeting":
-      return <Calendar className="w-4 h-4 text-muted-foreground" />;
+      return <CalendarIcon weight="fill" className="w-4 h-4 text-muted-foreground" />;
     case "approvals":
-      return <Ticket className="w-4 h-4 text-muted-foreground" />;
+      return <TicketIcon weight="fill" className="w-4 h-4 text-muted-foreground" />;
     case "decisions":
-      return <CheckCircle className="w-4 h-4 text-muted-foreground" />;
+      return <CheckCircleIcon weight="fill" className="w-4 h-4 text-muted-foreground" />;
   }
 }
 
@@ -186,7 +186,7 @@ export function HomeView({
                 className="gap-2"
               >
                 {action.variant === "primary" && (
-                  <Sparkles className="w-4 h-4" />
+                  <SparkleIcon weight="fill" className="w-4 h-4" />
                 )}
                 {action.label}
               </Button>

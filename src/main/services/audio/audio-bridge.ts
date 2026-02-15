@@ -28,38 +28,68 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
   private pendingHeader: ChunkHeader | null = null
   private isRunning = false
   private stdoutBuffer = ''  // Buffer for incomplete lines
+  private isDestroyed = false
+
+  /** True if bridge has a live process and can be reused (e.g. after warmup or stop) */
+  hasProcess(): boolean {
+    return !this.isDestroyed && this.process != null;
+  }
 
   private getBinaryPath(): string {
     const isDev = process.env.NODE_ENV === 'development'
     if (isDev) {
       return path.join(app.getAppPath(), 'native', 'CollabuteAudio', '.build', 'release', 'collabute-audio')
     }
-    return path.join(process.resourcesPath, 'bin', 'collabute-audio')
+    return path.join(process.resourcesPath, 'collabute-audio')
   }
 
-  async start(config: CaptureConfig = DEFAULT_CAPTURE_CONFIG): Promise<void> {
-    if (this.isRunning) {
-      throw new Error('Audio capture already running')
+  /** Spawn the native binary and wait for ready without starting capture */
+  async warmup(): Promise<void> {
+    if (this.isDestroyed) {
+      throw new Error('AudioBridge has been destroyed')
     }
+    if (this.isRunning || this.process) return
 
     const binaryPath = this.getBinaryPath()
-    console.log('[AudioBridge] Starting with binary:', binaryPath)
-    console.log('[AudioBridge] Config:', JSON.stringify(config, null, 2))
+    console.log('[AudioBridge] Warming up with binary:', binaryPath)
 
     this.process = spawn(binaryPath, [], {
       stdio: ['pipe', 'pipe', 'pipe'],
     })
 
     this.setupProcessHandlers()
-    this.isRunning = true
-
     await this.waitForReady()
+    console.log('[AudioBridge] Process warmed up and ready')
+  }
+
+  async start(config: CaptureConfig = DEFAULT_CAPTURE_CONFIG): Promise<void> {
+    if (this.isDestroyed) {
+      throw new Error('AudioBridge has been destroyed')
+    }
+    if (this.isRunning) {
+      throw new Error('Audio capture already running')
+    }
+
+    // If not pre-warmed, do full spawn + ready flow
+    if (!this.process) {
+      const binaryPath = this.getBinaryPath()
+      console.log('[AudioBridge] Starting with binary:', binaryPath)
+
+      this.process = spawn(binaryPath, [], {
+        stdio: ['pipe', 'pipe', 'pipe'],
+      })
+
+      this.setupProcessHandlers()
+      await this.waitForReady()
+    }
+
     console.log('[AudioBridge] Process ready, sending start command')
+    this.isRunning = true
     this.sendCommand({ action: 'start', config })
   }
 
   async stop(): Promise<void> {
-    if (!this.process || !this.isRunning) return
+    if (this.isDestroyed || !this.process || !this.isRunning) return
 
     this.sendCommand({ action: 'stop', config: null })
     
@@ -77,6 +107,9 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
   }
 
   async listDevices(): Promise<AudioDevice[]> {
+    if (this.isDestroyed) {
+      throw new Error('AudioBridge has been destroyed')
+    }
     return new Promise((resolve, reject) => {
       if (!this.process) {
         const binaryPath = this.getBinaryPath()
@@ -85,11 +118,27 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
       }
 
       const timeout = setTimeout(() => {
+        // Cleanup temporary process if timeout
+        if (this.process && !this.isRunning) {
+          this.process.stdout?.removeAllListeners()
+          this.process.stderr?.removeAllListeners()
+          this.process.removeAllListeners()
+          this.process.kill('SIGKILL')
+          this.process = null
+        }
         reject(new Error('Device list timeout'))
       }, 5000)
 
       this.once('devices', (devices) => {
         clearTimeout(timeout)
+        // Cleanup temporary process after getting devices
+        if (this.process && !this.isRunning) {
+          this.process.stdout?.removeAllListeners()
+          this.process.stderr?.removeAllListeners()
+          this.process.removeAllListeners()
+          this.process.kill('SIGKILL')
+          this.process = null
+        }
         resolve(devices)
       })
 
@@ -226,12 +275,17 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
 
   private forceKill(): void {
     if (this.process) {
+      // Clear event listeners before killing to prevent leaks
+      this.process.stdout?.removeAllListeners()
+      this.process.stderr?.removeAllListeners()
+      this.process.removeAllListeners()
       this.process.kill('SIGKILL')
     }
     this.cleanup()
   }
 
   private cleanup(): void {
+    if (this.isDestroyed) return
     this.process = null
     this.isRunning = false
     this.pendingHeader = null
@@ -239,6 +293,8 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
   }
 
   destroy(): void {
+    if (this.isDestroyed) return
+    this.isDestroyed = true
     this.forceKill()
     this.removeAllListeners()
   }

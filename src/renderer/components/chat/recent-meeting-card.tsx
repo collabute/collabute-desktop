@@ -1,12 +1,21 @@
-import { motion } from 'framer-motion';
-import { Video, Clock, Users, MessageSquare, ChevronRight, X, Loader2, CheckCircle } from 'lucide-react';
-import { cn } from '../../lib/utils';
-import { DateBadge } from '../ui/date-badge';
+import { motion } from "framer-motion";
+import {
+  VideoIcon,
+  ClockIcon,
+  UsersIcon,
+  ChatIcon,
+  CaretRightIcon,
+  XIcon,
+  SpinnerIcon,
+  CheckCircleIcon,
+} from "@phosphor-icons/react";
+import { cn } from "../../lib/utils";
+import { DateBadge } from "../ui/date-badge";
 
 export interface RecentMeetingData {
   id: string;
   title: string | null;
-  status: 'PROCESSING' | 'COMPLETED' | 'FAILED';
+  status: "PROCESSING" | "COMPLETED" | "FAILED";
   actualStart: string | null;
   actualEnd: string | null;
   participantCount: number;
@@ -26,9 +35,9 @@ export function RecentMeetingCard({
   onAskAI,
   onDismiss,
 }: RecentMeetingCardProps) {
-  const isProcessing = meeting.status === 'PROCESSING';
-  const isCompleted = meeting.status === 'COMPLETED';
-  const isFailed = meeting.status === 'FAILED';
+  const isProcessing = meeting.status === "PROCESSING";
+  const isCompleted = meeting.status === "COMPLETED";
+  const isFailed = meeting.status === "FAILED";
 
   const formatDuration = (): string | null => {
     if (!meeting.actualStart || !meeting.actualEnd) return null;
@@ -44,19 +53,22 @@ export function RecentMeetingCard({
   };
 
   const formatTimeAgo = (): string => {
-    const endTime = meeting.actualEnd ? new Date(meeting.actualEnd) : new Date();
+    const endTime = meeting.actualEnd
+      ? new Date(meeting.actualEnd)
+      : new Date();
     const now = new Date();
     const diffMs = now.getTime() - endTime.getTime();
     const diffMins = Math.round(diffMs / 60000);
 
-    if (diffMins < 1) return 'Just now';
+    if (diffMins < 1) return "Just now";
     if (diffMins < 60) return `${diffMins} min ago`;
     const hours = Math.floor(diffMins / 60);
     if (hours < 24) return `${hours}h ago`;
-    return 'Earlier';
+    return "Earlier";
   };
 
-  const meetingDate = meeting.actualStart || meeting.actualEnd || new Date().toISOString();
+  const meetingDate =
+    meeting.actualStart || meeting.actualEnd || new Date().toISOString();
   const duration = formatDuration();
 
   return (
@@ -64,8 +76,8 @@ export function RecentMeetingCard({
       initial={{ opacity: 0, y: -20, scale: 0.95 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: -20, scale: 0.95 }}
-      transition={{ duration: 0.3, ease: 'easeOut' }}
-      className="bg-gradient-to-br from-neutral-900 to-neutral-900/80 rounded-xl border border-neutral-800 overflow-hidden"
+      transition={{ duration: 0.3, ease: "easeOut" }}
+      className="bg-card rounded-xl border border-border overflow-hidden"
     >
       {/* Header */}
       <div className="flex items-start justify-between p-4 pb-3">
@@ -73,22 +85,28 @@ export function RecentMeetingCard({
           {/* Date Badge */}
           <DateBadge date={meetingDate} />
           <div>
-            <p className="text-sm font-medium text-white">
-              {meeting.title || 'Untitled Meeting'}
+            <p className="text-sm font-medium text-foreground">
+              {meeting.title || "Untitled Meeting"}
             </p>
-            <div className="flex items-center gap-2 mt-1 text-xs text-neutral-500">
-              <span className={cn(
-                "flex items-center gap-1",
-                isProcessing && "text-amber-400",
-                isCompleted && "text-emerald-400",
-                isFailed && "text-red-400"
-              )}>
-                {isProcessing && <Loader2 className="w-3 h-3 animate-spin" />}
-                {isCompleted && <CheckCircle className="w-3 h-3" />}
-                {isFailed && <Video className="w-3 h-3" />}
-                {isProcessing && 'Processing...'}
-                {isCompleted && 'Completed'}
-                {isFailed && 'Failed'}
+            <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
+              <span
+                className={cn(
+                  "flex items-center gap-1",
+                  isProcessing && "text-accent",
+                  isCompleted && "text-emerald-400",
+                  isFailed && "text-red-400"
+                )}
+              >
+                {isProcessing && (
+                  <SpinnerIcon className="w-3 h-3 animate-spin" />
+                )}
+                {isCompleted && (
+                  <CheckCircleIcon weight="fill" className="w-3 h-3" />
+                )}
+                {isFailed && <VideoIcon weight="fill" className="w-3 h-3" />}
+                {isProcessing && "Processing..."}
+                {isCompleted && "Completed"}
+                {isFailed && "Failed"}
               </span>
               <span>·</span>
               <span>{formatTimeAgo()}</span>
@@ -99,40 +117,41 @@ export function RecentMeetingCard({
         <button
           type="button"
           onClick={onDismiss}
-          className="p-1.5 text-neutral-500 hover:text-neutral-300 hover:bg-neutral-800 rounded-lg transition-colors"
+          className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg transition-colors"
         >
-          <X className="w-4 h-4" />
+          <XIcon weight="fill" className="w-4 h-4" />
         </button>
       </div>
 
       {/* Stats */}
-      <div className="flex items-center gap-4 px-4 pb-3 text-xs text-neutral-400">
+      <div className="flex items-center gap-4 px-4 pb-3 text-xs text-muted-foreground">
         {duration && (
           <span className="flex items-center gap-1">
-            <Clock className="w-3.5 h-3.5" />
+            <ClockIcon weight="fill" className="w-3.5 h-3.5" />
             {duration}
           </span>
         )}
         {meeting.participantCount > 0 && (
           <span className="flex items-center gap-1">
-            <Users className="w-3.5 h-3.5" />
-            {meeting.participantCount} participant{meeting.participantCount !== 1 ? 's' : ''}
+            <UsersIcon weight="fill" className="w-3.5 h-3.5" />
+            {meeting.participantCount} participant
+            {meeting.participantCount !== 1 ? "s" : ""}
           </span>
         )}
       </div>
 
       {/* Actions */}
-      <div className="flex border-t border-neutral-800">
+      <div className="flex border-t border-border">
         <button
           type="button"
           onClick={() => onViewDetails(meeting.id)}
-          className="flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm text-neutral-300 hover:bg-neutral-800/50 transition-colors"
+          className="flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm text-muted-foreground hover:bg-muted/60 transition-colors"
         >
           <span>View Details</span>
-          <ChevronRight className="w-4 h-4" />
+          <CaretRightIcon weight="fill" className="w-4 h-4" />
         </button>
 
-        <div className="w-px bg-neutral-800" />
+        <div className="w-px bg-border" />
 
         <button
           type="button"
@@ -141,11 +160,11 @@ export function RecentMeetingCard({
           className={cn(
             "flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm transition-colors",
             isProcessing
-              ? "text-neutral-600 cursor-not-allowed"
-              : "text-amber-400 hover:bg-amber-600/10"
+              ? "text-muted-foreground/60 cursor-not-allowed"
+              : "text-accent hover:bg-accent/10"
           )}
         >
-          <MessageSquare className="w-4 h-4" />
+          <ChatIcon weight="fill" className="w-4 h-4" />
           <span>Ask AI</span>
         </button>
       </div>

@@ -22,6 +22,7 @@ import type {
   IntegrationStatus,
   CalendarEvent,
   CalendarEventReminder,
+  UpdateStatus,
   NotificationSettings,
   MeetingListQuery,
   MeetingListResponse,
@@ -43,15 +44,26 @@ import type {
   SuggestionApproveResponse,
   ExternalTask,
   TaskProviderType,
+  AssigneeSuggestion,
+  IntegrationsStatusSnapshot,
   LinearIntegrationStatus,
   LinearTeam,
   LinearTeamMember,
   SlackIntegrationStatus,
   SlackConnectResult,
   SlackChannel,
+  ChannelMonitor,
   SlackSuggestion,
   SlackSuggestionsListResponse,
   SlackSuggestionReadyPayload,
+  MeetingShareReadyPayload,
+  ShareLinkInfo,
+  OrgMemorySummary,
+  MeetingConnection,
+  ReferralInfo,
+  ReferralHistoryItem,
+  CreditBalance,
+  CreditTransactionsResponse,
 } from "../shared/types";
 
 type UnsubscribeFn = () => void;
@@ -63,6 +75,12 @@ const collabuteAPI = {
 
     request: (type: PermissionType): Promise<PermissionStatus> =>
       ipcRenderer.invoke(IPC_CHANNELS.PERMISSIONS_REQUEST, type),
+
+    startMonitoring: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.PERMISSIONS_START_MONITORING),
+
+    stopMonitoring: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.PERMISSIONS_STOP_MONITORING),
 
     onChanged: (callback: (state: PermissionState) => void): UnsubscribeFn => {
       const handler = (_: Electron.IpcRendererEvent, state: PermissionState) =>
@@ -96,11 +114,11 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.AUTH_REFRESH_SESSION),
 
     onLogin: (
-      callback: (data: { user: AuthUser; tokens: AuthTokens }) => void,
+      callback: (data: { user: AuthUser; tokens: AuthTokens }) => void
     ): UnsubscribeFn => {
       const handler = (
         _: Electron.IpcRendererEvent,
-        data: { user: AuthUser; tokens: AuthTokens },
+        data: { user: AuthUser; tokens: AuthTokens }
       ) => callback(data);
       ipcRenderer.on(IPC_CHANNELS.AUTH_LOGIN, handler);
       return () => ipcRenderer.removeListener(IPC_CHANNELS.AUTH_LOGIN, handler);
@@ -114,11 +132,11 @@ const collabuteAPI = {
     },
 
     onError: (
-      callback: (error: { error: string; message: string }) => void,
+      callback: (error: { error: string; message: string }) => void
     ): UnsubscribeFn => {
       const handler = (
         _: Electron.IpcRendererEvent,
-        error: { error: string; message: string },
+        error: { error: string; message: string }
       ) => callback(error);
       ipcRenderer.on(IPC_CHANNELS.AUTH_ERROR, handler);
       return () => ipcRenderer.removeListener(IPC_CHANNELS.AUTH_ERROR, handler);
@@ -127,7 +145,7 @@ const collabuteAPI = {
 
   recording: {
     start: (
-      options?: RecordingStartOptions,
+      options?: RecordingStartOptions
     ): Promise<{ success: boolean; meetingId?: string; error?: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.RECORDING_START, options),
 
@@ -141,7 +159,7 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.RECORDING_RESUME),
 
     onStateChanged: (
-      callback: (state: RecordingState) => void,
+      callback: (state: RecordingState) => void
     ): UnsubscribeFn => {
       const handler = (_: Electron.IpcRendererEvent, state: RecordingState) =>
         callback(state);
@@ -149,7 +167,7 @@ const collabuteAPI = {
       return () =>
         ipcRenderer.removeListener(
           IPC_CHANNELS.RECORDING_STATE_CHANGED,
-          handler,
+          handler
         );
     },
 
@@ -174,25 +192,30 @@ const collabuteAPI = {
 
   transcription: {
     onUpdate: (
-      callback: (segment: TranscriptSegment) => void,
+      callback: (segment: TranscriptSegment) => void
     ): UnsubscribeFn => {
       const handler = (
         _: Electron.IpcRendererEvent,
-        segment: TranscriptSegment,
+        segment: TranscriptSegment
       ) => callback(segment);
       ipcRenderer.on(IPC_CHANNELS.TRANSCRIPTION_UPDATE, handler);
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.TRANSCRIPTION_UPDATE, handler);
     },
 
-    onComplete: (callback: (meetingId: string) => void): UnsubscribeFn => {
-      const handler = (_: Electron.IpcRendererEvent, meetingId: string) =>
-        callback(meetingId);
+    onComplete: (
+      callback: (meetingId: string, title?: string) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        meetingId: string,
+        title?: string
+      ) => callback(meetingId, title);
       ipcRenderer.on(IPC_CHANNELS.TRANSCRIPTION_COMPLETE, handler);
       return () =>
         ipcRenderer.removeListener(
           IPC_CHANNELS.TRANSCRIPTION_COMPLETE,
-          handler,
+          handler
         );
     },
   },
@@ -204,8 +227,28 @@ const collabuteAPI = {
     askQuestion: (
       meetingId: string,
       request: QARequest,
+      sessionId?: string
     ): Promise<{ success: boolean; error?: string }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.QA_ASK, meetingId, request),
+      ipcRenderer.invoke(IPC_CHANNELS.QA_ASK, meetingId, request, sessionId),
+
+    askQuestionWithFiles: async (
+      meetingId: string,
+      request: QARequest,
+      fileParts: Array<{
+        type: "file";
+        mediaType: string;
+        url: string;
+        filename?: string;
+      }>,
+      sessionId?: string
+    ): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.QA_ASK_WITH_FILES,
+        meetingId,
+        request,
+        fileParts,
+        sessionId
+      ),
 
     onStream: (callback: (event: QAStreamEvent) => void): UnsubscribeFn => {
       const handler = (_: Electron.IpcRendererEvent, event: QAStreamEvent) =>
@@ -218,20 +261,42 @@ const collabuteAPI = {
   chat: {
     sendMessage: (
       request: ChatRequest,
+      sessionId?: string
     ): Promise<{ success: boolean; error?: string }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.CHAT_SEND, request),
+      ipcRenderer.invoke(IPC_CHANNELS.CHAT_SEND, request, sessionId),
+
+    sendMessageWithFiles: async (
+      request: ChatRequest,
+      fileParts: Array<{
+        type: "file";
+        mediaType: string;
+        url: string;
+        filename?: string;
+      }>,
+      sessionId?: string
+    ): Promise<{ success: boolean; error?: string }> => {
+      // FileParts are already data URLs from the useChat hook
+      // Pass them directly to the IPC handler
+      return ipcRenderer.invoke(
+        IPC_CHANNELS.CHAT_SEND_WITH_FILES,
+        request,
+        fileParts,
+        sessionId
+      );
+    },
 
     onStream: (callback: (event: ChatStreamEvent) => void): UnsubscribeFn => {
       const handler = (_: Electron.IpcRendererEvent, event: ChatStreamEvent) =>
         callback(event);
       ipcRenderer.on(IPC_CHANNELS.CHAT_STREAM, handler);
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.CHAT_STREAM, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.CHAT_STREAM, handler);
     },
   },
 
   tray: {
     onStateChanged: (
-      callback: (state: TrayStateInfo) => void,
+      callback: (state: TrayStateInfo) => void
     ): UnsubscribeFn => {
       const handler = (_: Electron.IpcRendererEvent, state: TrayStateInfo) =>
         callback(state);
@@ -271,17 +336,27 @@ const collabuteAPI = {
     getTranscript: (meetingId: string): Promise<MeetingTranscriptResponse> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_GET_TRANSCRIPT, meetingId),
 
+    getMessages: (
+      meetingId: string
+    ): Promise<{
+      messages: Array<{
+        role: "user" | "assistant";
+        content: string;
+        createdAt: string;
+      }>;
+    }> => ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_GET_MESSAGES, meetingId),
+
     regenerateSummary: (
-      meetingId: string,
+      meetingId: string
     ): Promise<{ success: boolean; summary: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_REGENERATE_SUMMARY, meetingId),
 
     onNotification: (
-      callback: (meeting: UpcomingMeeting) => void,
+      callback: (meeting: UpcomingMeeting) => void
     ): UnsubscribeFn => {
       const handler = (
         _: Electron.IpcRendererEvent,
-        meeting: UpcomingMeeting,
+        meeting: UpcomingMeeting
       ) => callback(meeting);
       ipcRenderer.on(IPC_CHANNELS.MEETING_NOTIFICATION, handler);
       return () =>
@@ -289,11 +364,11 @@ const collabuteAPI = {
     },
 
     onStartingSoon: (
-      callback: (meeting: UpcomingMeeting) => void,
+      callback: (meeting: UpcomingMeeting) => void
     ): UnsubscribeFn => {
       const handler = (
         _: Electron.IpcRendererEvent,
-        meeting: UpcomingMeeting,
+        meeting: UpcomingMeeting
       ) => callback(meeting);
       ipcRenderer.on(IPC_CHANNELS.MEETING_STARTING_SOON, handler);
       return () =>
@@ -314,19 +389,59 @@ const collabuteAPI = {
     quit: (): void => ipcRenderer.send(IPC_CHANNELS.APP_QUIT),
   },
 
+  network: {
+    getStatus: (): Promise<boolean> =>
+      ipcRenderer.invoke(IPC_CHANNELS.NETWORK_GET_STATUS),
+
+    onStatusChange: (callback: (isOnline: boolean) => void): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, isOnline: boolean) =>
+        callback(isOnline);
+      ipcRenderer.on(IPC_CHANNELS.NETWORK_STATUS, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.NETWORK_STATUS, handler);
+    },
+  },
+
+  updates: {
+    check: (): Promise<UpdateStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.UPDATE_CHECK),
+
+    download: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.UPDATE_DOWNLOAD),
+
+    install: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.UPDATE_INSTALL),
+
+    getStatus: (): Promise<UpdateStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.UPDATE_STATUS),
+
+    onStatusChanged: (
+      callback: (status: UpdateStatus) => void
+    ): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, status: UpdateStatus) =>
+        callback(status);
+      ipcRenderer.on(IPC_CHANNELS.UPDATE_STATUS_CHANGED, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.UPDATE_STATUS_CHANGED, handler);
+    },
+  },
+
   integrations: {
     connect: (
-      provider: IntegrationProvider,
+      provider: IntegrationProvider
     ): Promise<{ success: boolean; error?: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.INTEGRATION_CONNECT, provider),
 
     disconnect: (
-      provider: IntegrationProvider,
+      provider: IntegrationProvider
     ): Promise<{ success: boolean; error?: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.INTEGRATION_DISCONNECT, provider),
 
     getStatus: (provider: IntegrationProvider): Promise<IntegrationStatus> =>
       ipcRenderer.invoke(IPC_CHANNELS.INTEGRATION_STATUS, provider),
+
+    getAllStatuses: (): Promise<IntegrationsStatusSnapshot> =>
+      ipcRenderer.invoke(IPC_CHANNELS.INTEGRATIONS_ALL_STATUS),
 
     onCallback: (
       callback: (data: {
@@ -334,7 +449,7 @@ const collabuteAPI = {
         success: boolean;
         email?: string;
         error?: string;
-      }) => void,
+      }) => void
     ): UnsubscribeFn => {
       const handler = (
         _: Electron.IpcRendererEvent,
@@ -343,7 +458,7 @@ const collabuteAPI = {
           success: boolean;
           email?: string;
           error?: string;
-        },
+        }
       ) => callback(data);
       ipcRenderer.on(IPC_CHANNELS.INTEGRATION_CALLBACK, handler);
       return () =>
@@ -356,22 +471,22 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.CALENDAR_EVENTS, hoursAhead),
 
     dismissEvent: (
-      eventId: string,
+      eventId: string
     ): Promise<{ success: boolean; error?: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.CALENDAR_DISMISS_EVENT, eventId),
 
     onReminder: (
-      callback: (reminder: CalendarEventReminder) => void,
+      callback: (reminder: CalendarEventReminder) => void
     ): UnsubscribeFn => {
       const handler = (
         _: Electron.IpcRendererEvent,
-        reminder: CalendarEventReminder,
+        reminder: CalendarEventReminder
       ) => callback(reminder);
       ipcRenderer.on(IPC_CHANNELS.CALENDAR_EVENT_REMINDER, handler);
       return () =>
         ipcRenderer.removeListener(
           IPC_CHANNELS.CALENDAR_EVENT_REMINDER,
-          handler,
+          handler
         );
     },
   },
@@ -381,14 +496,14 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.NOTIFICATION_SETTINGS_GET),
 
     setSettings: (
-      settings: Partial<NotificationSettings>,
+      settings: Partial<NotificationSettings>
     ): Promise<NotificationSettings> =>
       ipcRenderer.invoke(IPC_CHANNELS.NOTIFICATION_SETTINGS_SET, settings),
 
     show: (
       title: string,
       body: string,
-      options?: { silent?: boolean },
+      options?: { silent?: boolean }
     ): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.NOTIFICATION_SHOW, title, body, options),
 
@@ -398,7 +513,7 @@ const collabuteAPI = {
         eventId?: string;
         meetingUrl?: string;
         meetingId?: string;
-      }) => void,
+      }) => void
     ): UnsubscribeFn => {
       const handler = (
         _: Electron.IpcRendererEvent,
@@ -407,7 +522,7 @@ const collabuteAPI = {
           eventId?: string;
           meetingUrl?: string;
           meetingId?: string;
-        },
+        }
       ) => callback(data);
       ipcRenderer.on(IPC_CHANNELS.NOTIFICATION_CLICKED, handler);
       return () =>
@@ -438,30 +553,30 @@ const collabuteAPI = {
 
     addItems: (
       folderId: string,
-      items: FolderItem[],
+      items: FolderItem[]
     ): Promise<{ added: number }> =>
       ipcRenderer.invoke(IPC_CHANNELS.FOLDERS_ADD_ITEMS, folderId, items),
 
     removeItem: (
       folderId: string,
       itemType: FolderItemType,
-      itemId: string,
+      itemId: string
     ): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(
         IPC_CHANNELS.FOLDERS_REMOVE_ITEM,
         folderId,
         itemType,
-        itemId,
+        itemId
       ),
 
     getItemFolders: (
       itemType: FolderItemType,
-      itemId: string,
+      itemId: string
     ): Promise<string[]> =>
       ipcRenderer.invoke(
         IPC_CHANNELS.FOLDERS_GET_ITEM_FOLDERS,
         itemType,
-        itemId,
+        itemId
       ),
 
     getItems: (folderId: string): Promise<GetFolderItemsResponse | null> =>
@@ -479,17 +594,17 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.GOOGLE_CALENDAR_STATUS),
 
     onCallback: (
-      callback: (result: GoogleCalendarCallbackResult) => void,
+      callback: (result: GoogleCalendarCallbackResult) => void
     ): UnsubscribeFn => {
       const handler = (
         _: Electron.IpcRendererEvent,
-        result: GoogleCalendarCallbackResult,
+        result: GoogleCalendarCallbackResult
       ) => callback(result);
       ipcRenderer.on(IPC_CHANNELS.GOOGLE_CALENDAR_CALLBACK, handler);
       return () =>
         ipcRenderer.removeListener(
           IPC_CHANNELS.GOOGLE_CALENDAR_CALLBACK,
-          handler,
+          handler
         );
     },
   },
@@ -515,11 +630,11 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.INBOX_DELETE, notificationId),
 
     onNewNotification: (
-      callback: (notification: InboxNotification) => void,
+      callback: (notification: InboxNotification) => void
     ): UnsubscribeFn => {
       const handler = (
         _: Electron.IpcRendererEvent,
-        notification: InboxNotification,
+        notification: InboxNotification
       ) => callback(notification);
       ipcRenderer.on(IPC_CHANNELS.INBOX_ON_NEW, handler);
       return () =>
@@ -542,12 +657,12 @@ const collabuteAPI = {
 
     approve: (
       suggestionId: string,
-      modifications?: SuggestionModifications,
+      modifications?: SuggestionModifications
     ): Promise<SuggestionApproveResponse> =>
       ipcRenderer.invoke(
         IPC_CHANNELS.SUGGESTIONS_APPROVE,
         suggestionId,
-        modifications,
+        modifications
       ),
 
     reject: (suggestionId: string): Promise<{ success: boolean }> =>
@@ -555,12 +670,12 @@ const collabuteAPI = {
 
     transformToUpdate: (
       suggestionId: string,
-      targetExternalTaskKey: string,
+      targetExternalTaskKey: string
     ): Promise<TaskSuggestion> =>
       ipcRenderer.invoke(
         IPC_CHANNELS.SUGGESTIONS_TRANSFORM,
         suggestionId,
-        targetExternalTaskKey,
+        targetExternalTaskKey
       ),
   },
 
@@ -576,6 +691,18 @@ const collabuteAPI = {
 
     sync: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_SYNC),
+
+    autoAssign: (taskId: string): Promise<AssigneeSuggestion[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_AUTO_ASSIGN, taskId),
+
+    update: (
+      taskId: string,
+      updates: Record<string, unknown>
+    ): Promise<ExternalTask | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_UPDATE, taskId, updates),
+
+    getSyncStatus: (): Promise<{ inProgress: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_SYNC_STATUS),
   },
 
   linear: {
@@ -612,14 +739,51 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.SLACK_CHANNELS),
 
     onCallback: (
-      callback: (result: { success: boolean; workspaceName?: string; error?: string }) => void,
+      callback: (result: {
+        success: boolean;
+        workspaceName?: string;
+        error?: string;
+      }) => void
     ): UnsubscribeFn => {
       const handler = (
         _: Electron.IpcRendererEvent,
-        result: { success: boolean; workspaceName?: string; error?: string },
+        result: { success: boolean; workspaceName?: string; error?: string }
       ) => callback(result);
       ipcRenderer.on(IPC_CHANNELS.SLACK_CALLBACK, handler);
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.SLACK_CALLBACK, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.SLACK_CALLBACK, handler);
+    },
+
+    // Channel Monitors API
+    monitors: {
+      list: (): Promise<ChannelMonitor[]> =>
+        ipcRenderer.invoke(IPC_CHANNELS.SLACK_MONITORS_LIST),
+
+      create: (input: {
+        channelId: string;
+        channelName?: string;
+        filterKeywords?: string[];
+      }): Promise<{
+        success: boolean;
+        monitor?: ChannelMonitor;
+        error?: string;
+      }> => ipcRenderer.invoke(IPC_CHANNELS.SLACK_MONITORS_CREATE, input),
+
+      update: (
+        id: string,
+        input: {
+          isActive?: boolean;
+          filterKeywords?: string[];
+          monitorThreads?: boolean;
+        }
+      ): Promise<{
+        success: boolean;
+        monitor?: ChannelMonitor;
+        error?: string;
+      }> => ipcRenderer.invoke(IPC_CHANNELS.SLACK_MONITORS_UPDATE, id, input),
+
+      delete: (id: string): Promise<{ success: boolean }> =>
+        ipcRenderer.invoke(IPC_CHANNELS.SLACK_MONITORS_DELETE, id),
     },
 
     // Suggestions API
@@ -636,37 +800,291 @@ const collabuteAPI = {
       get: (suggestionId: string): Promise<SlackSuggestion | null> =>
         ipcRenderer.invoke(IPC_CHANNELS.SLACK_SUGGESTIONS_GET, suggestionId),
 
-      send: (suggestionId: string): Promise<{ success: boolean; suggestion?: SlackSuggestion; error?: string }> =>
+      send: (
+        suggestionId: string
+      ): Promise<{
+        success: boolean;
+        suggestion?: SlackSuggestion;
+        error?: string;
+      }> =>
         ipcRenderer.invoke(IPC_CHANNELS.SLACK_SUGGESTIONS_SEND, suggestionId),
 
-      skip: (suggestionId: string): Promise<{ success: boolean; suggestion?: SlackSuggestion }> =>
+      skip: (
+        suggestionId: string
+      ): Promise<{ success: boolean; suggestion?: SlackSuggestion }> =>
         ipcRenderer.invoke(IPC_CHANNELS.SLACK_SUGGESTIONS_SKIP, suggestionId),
 
       edit: (
         suggestionId: string,
-        edits: { message?: string; recipientId?: string; recipientName?: string; recipientType?: "user" | "channel" },
+        edits: {
+          message?: string;
+          recipientId?: string;
+          recipientName?: string;
+          recipientType?: "user" | "channel";
+        }
       ): Promise<{ success: boolean; suggestion?: SlackSuggestion }> =>
-        ipcRenderer.invoke(IPC_CHANNELS.SLACK_SUGGESTIONS_EDIT, suggestionId, edits),
+        ipcRenderer.invoke(
+          IPC_CHANNELS.SLACK_SUGGESTIONS_EDIT,
+          suggestionId,
+          edits
+        ),
 
       getPendingCount: (): Promise<number> =>
         ipcRenderer.invoke(IPC_CHANNELS.SLACK_SUGGESTIONS_PENDING_COUNT),
 
       onSuggestionReady: (
-        callback: (payload: SlackSuggestionReadyPayload) => void,
+        callback: (payload: SlackSuggestionReadyPayload) => void
       ): UnsubscribeFn => {
         const handler = (
           _: Electron.IpcRendererEvent,
-          payload: SlackSuggestionReadyPayload,
+          payload: SlackSuggestionReadyPayload
         ) => callback(payload);
         ipcRenderer.on(IPC_CHANNELS.SLACK_SUGGESTION_READY, handler);
-        return () => ipcRenderer.removeListener(IPC_CHANNELS.SLACK_SUGGESTION_READY, handler);
+        return () =>
+          ipcRenderer.removeListener(
+            IPC_CHANNELS.SLACK_SUGGESTION_READY,
+            handler
+          );
       },
     },
+
+    // Participant matching
+    matchParticipants: (
+      meetingId: string,
+      participantEmails: string[]
+    ): Promise<{
+      success: boolean;
+      matches?: Array<{
+        participantEmail: string;
+        participantName: string;
+        slackUserId: string | null;
+        slackUserName: string | null;
+        slackAvatarUrl: string | null;
+        matchConfidence: "high" | "medium" | "low" | "none";
+      }>;
+      error?: string;
+    }> =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.SLACK_MATCH_PARTICIPANTS,
+        meetingId,
+        participantEmails
+      ),
   },
 
   shell: {
     openExternal: (url: string): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.SHELL_OPEN_EXTERNAL, url),
+  },
+
+  posthog: {
+    setSessionContext: (
+      sessionId: string | null,
+      distinctId: string | null
+    ): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.POSTHOG_SET_SESSION_CONTEXT,
+        sessionId,
+        distinctId
+      ),
+
+    log: (
+      level: "trace" | "debug" | "info" | "warn" | "error" | "fatal",
+      message: string,
+      context?: Record<string, unknown>
+    ): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.POSTHOG_LOG, level, message, context),
+  },
+
+  onboarding: {
+    complete: (data: {
+      name: string;
+      companyName: string;
+      role: string;
+    }): Promise<{
+      success: boolean;
+      user?: { id: string; name: string; email: string };
+      organization?: { id: string; name: string; slug: string };
+      error?: string;
+    }> => ipcRenderer.invoke(IPC_CHANNELS.ONBOARDING_COMPLETE, data),
+
+    completePersonal: (data: {
+      name: string;
+      role: string;
+    }): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.ONBOARDING_COMPLETE_PERSONAL, data),
+
+    skip: (): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.ONBOARDING_SKIP),
+  },
+
+  referral: {
+    getInfo: (): Promise<ReferralInfo | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.REFERRAL_GET_INFO),
+
+    getHistory: (options?: {
+      limit?: number;
+      offset?: number;
+    }): Promise<ReferralHistoryItem[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.REFERRAL_GET_HISTORY, options),
+
+    getCreditBalance: (): Promise<CreditBalance | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.REFERRAL_CREDITS_BALANCE),
+
+    getCreditTransactions: (options?: {
+      limit?: number;
+      offset?: number;
+    }): Promise<CreditTransactionsResponse | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.REFERRAL_CREDITS_TRANSACTIONS, options),
+  },
+
+  team: {
+    listMembers: () => ipcRenderer.invoke(IPC_CHANNELS.TEAM_LIST_MEMBERS),
+
+    listInvitations: () =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEAM_LIST_INVITATIONS),
+
+    sendInvitation: (email: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEAM_SEND_INVITATION, email),
+
+    revokeInvitation: (invitationId: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEAM_REVOKE_INVITATION, invitationId),
+
+    approveInvitation: (invitationId: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEAM_APPROVE_INVITATION, invitationId),
+
+    rejectInvitation: (invitationId: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEAM_REJECT_INVITATION, invitationId),
+
+    updateMemberRole: (memberId: string, role: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEAM_UPDATE_MEMBER_ROLE, memberId, role),
+
+    removeMember: (memberId: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEAM_REMOVE_MEMBER, memberId),
+  },
+
+  org: {
+    getSettings: () => ipcRenderer.invoke(IPC_CHANNELS.ORG_GET_SETTINGS),
+
+    updateSettings: (updates: Record<string, unknown>) =>
+      ipcRenderer.invoke(IPC_CHANNELS.ORG_UPDATE_SETTINGS, updates),
+
+    getActivityLog: (options?: {
+      limit?: number;
+      offset?: number;
+      resourceType?: string;
+    }) => ipcRenderer.invoke(IPC_CHANNELS.ORG_GET_ACTIVITY_LOG, options),
+
+    listIntegrationSettings: () =>
+      ipcRenderer.invoke(IPC_CHANNELS.ORG_LIST_INTEGRATION_SETTINGS),
+
+    updateIntegrationSettings: (
+      integrationType: string,
+      updates: {
+        enabled?: boolean;
+        allowedRoles?: string[];
+        config?: Record<string, unknown>;
+      }
+    ) =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.ORG_UPDATE_INTEGRATION_SETTINGS,
+        integrationType,
+        updates
+      ),
+
+    getMyPermissions: () =>
+      ipcRenderer.invoke(IPC_CHANNELS.ORG_GET_MY_PERMISSIONS),
+  },
+
+  meetingShare: {
+    onShareReady: (
+      callback: (payload: MeetingShareReadyPayload) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        payload: MeetingShareReadyPayload
+      ) => callback(payload);
+      ipcRenderer.on(IPC_CHANNELS.MEETING_SHARE_READY, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.MEETING_SHARE_READY, handler);
+    },
+    shareToSlack: (meetingId: string): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_SHARE_TO_SLACK, meetingId),
+    dismiss: (meetingId: string): Promise<void> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_SHARE_DISMISS, meetingId),
+    getShareLink: (meetingId: string): Promise<ShareLinkInfo | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_GET_SHARE_LINK, meetingId),
+    createShareLink: (
+      meetingId: string,
+      accessMode: "public" | "private" = "public"
+    ): Promise<ShareLinkInfo | null> =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.MEETING_CREATE_SHARE_LINK,
+        meetingId,
+        accessMode
+      ),
+  },
+
+  memory: {
+    getOrgSummary: (): Promise<OrgMemorySummary | null> =>
+      ipcRenderer.invoke("memory:get-org-summary"),
+    getMeetingConnections: (meetingId: string): Promise<MeetingConnection[]> =>
+      ipcRenderer.invoke("memory:get-meeting-connections", meetingId),
+  },
+
+  // Feedback
+  feedback: {
+    upload: (data: {
+      sourceType: string;
+      title: string;
+      content: string;
+      files: Array<{ name: string; data: number[]; type: string }>;
+    }): Promise<{ success: boolean; id?: string; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FEEDBACK_UPLOAD, data),
+
+    list: (filters?: { page?: number; limit?: number; sourceType?: string }) =>
+      ipcRenderer.invoke(IPC_CHANNELS.FEEDBACK_LIST, filters),
+
+    get: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.FEEDBACK_GET, id),
+
+    search: (query: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.FEEDBACK_SEARCH, query),
+  },
+
+  // Insights
+  insights: {
+    dashboard: () => ipcRenderer.invoke(IPC_CHANNELS.INSIGHTS_DASHBOARD),
+
+    painPoints: (options?: { page?: number; limit?: number }) =>
+      ipcRenderer.invoke(IPC_CHANNELS.INSIGHTS_PAIN_POINTS, options),
+
+    featureRequests: (options?: { page?: number; limit?: number }) =>
+      ipcRenderer.invoke(IPC_CHANNELS.INSIGHTS_FEATURE_REQUESTS, options),
+
+    detail: (id: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.INSIGHTS_DETAIL, id),
+
+    trends: (timeRange?: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.INSIGHTS_TRENDS, timeRange),
+  },
+
+  // Recommendations
+  recommendations: {
+    list: (filters?: { status?: string; priority?: string }) =>
+      ipcRenderer.invoke(IPC_CHANNELS.RECOMMENDATIONS_LIST, filters),
+
+    generate: () => ipcRenderer.invoke(IPC_CHANNELS.RECOMMENDATIONS_GENERATE),
+
+    approve: (
+      id: string,
+      options?: {
+        createTask?: boolean;
+        taskTitle?: string;
+        taskDescription?: string;
+      }
+    ) => ipcRenderer.invoke(IPC_CHANNELS.RECOMMENDATIONS_APPROVE, id, options),
+
+    reject: (id: string, reason?: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.RECOMMENDATIONS_REJECT, id, reason),
   },
 };
 

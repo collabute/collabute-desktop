@@ -1,45 +1,93 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
+import { motion } from "framer-motion";
 import {
-  House,
-  VideoCamera,
-  ListChecks,
-  Plus,
-  Folder as FolderIcon,
-  CaretDown,
-  CaretRight,
+  HouseIcon,
+  VideoCameraIcon,
+  ListChecksIcon,
+  FolderIcon,
+  CaretDownIcon,
+  CaretRightIcon,
+  MagnifyingGlassIcon,
+  PlusIcon,
+  TrayIcon,
 } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
+import { EmptyState } from "../ui/empty-state";
 import { useFolders } from "../../hooks/use-folder-queries";
 import { usePendingSuggestionCount } from "../../hooks/use-suggestion-queries";
-import { ProfileDropdown } from "./profile-dropdown";
+import { useInboxUnreadCount } from "../../hooks/use-inbox-queries";
+import { useLinearStatus } from "../../hooks/use-external-task-queries";
+import { useSlackStatus } from "../../hooks/use-slack-queries";
+import { OrgProfileDropdown } from "./org-profile-dropdown";
+import { SearchCommandDialog } from "./search-command-dialog";
 import type { AuthUser, Folder } from "../../../shared/types";
 
-type ActiveView = "home" | "meetings" | "tasks" | "settings";
+type ActiveView = "home" | "meetings" | "tasks" | "inbox" | "insights" | "settings";
 
 interface SidebarMinimalProps {
   user: AuthUser | null;
   activeView: ActiveView;
   onViewChange: (view: ActiveView) => void;
-  onSettingsClick: () => void;
+  onSettingsClick: (
+    tab?: "profile" | "integrations" | "team" | "organization" | "about"
+  ) => void;
+  onInviteClick?: () => void;
   onNewChat?: () => void;
   onCreateFolder?: () => void;
   onSelectFolder?: (folder: Folder) => void;
   selectedFolderId?: string | null;
+  searchQuery?: string;
+  onSearchChange?: (query: string) => void;
+  onSelectMeeting?: (meetingId: string) => void;
+  onViewAllResults?: () => void;
+  isCompact?: boolean;
 }
+
+const SIDEBAR_WIDTH = { expanded: 200, compact: 56 };
+const SIDEBAR_TRANSITION = {
+  type: "spring" as const,
+  stiffness: 400,
+  damping: 35,
+};
 
 export function SidebarMinimal({
   user,
   activeView,
   onViewChange,
   onSettingsClick,
+  onInviteClick,
   onCreateFolder,
   onSelectFolder,
   selectedFolderId,
+  onSelectMeeting,
+  onViewAllResults,
+  isCompact = false,
 }: SidebarMinimalProps) {
   const [foldersExpanded, setFoldersExpanded] = useState(true);
-  const [showProfileDropdown, setShowProfileDropdown] = useState(false);
+  const [showOrgDropdown, setShowOrgDropdown] = useState(false);
+  const [showSearchModal, setShowSearchModal] = useState(false);
+  const [calendarStatus, setCalendarStatus] = useState<{
+    loaded: boolean;
+    connected: boolean;
+  }>({ loaded: false, connected: false });
+  const orgButtonRef = useRef<HTMLButtonElement>(null);
   const { data: folders = [] } = useFolders();
   const { data: pendingCount = 0 } = usePendingSuggestionCount();
+  const { data: inboxUnreadCount = 0 } = useInboxUnreadCount();
+  const { data: linearStatus, isFetched: linearFetched } = useLinearStatus();
+  const { data: slackStatus, isFetched: slackFetched } = useSlackStatus();
+
+  useEffect(() => {
+    if (!onSelectMeeting || !onViewAllResults) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+        e.preventDefault();
+        setShowSearchModal(true);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onSelectMeeting, onViewAllResults]);
 
   const handleLogout = async () => {
     try {
@@ -49,141 +97,328 @@ export function SidebarMinimal({
     }
   };
 
-  const navItems: { id: ActiveView; icon: typeof House; label: string; badge?: number }[] = [
-    { id: "home", icon: House, label: "Home" },
-    { id: "meetings", icon: VideoCamera, label: "Meetings" },
-    { id: "tasks", icon: ListChecks, label: "Tasks", badge: pendingCount },
+  // Check Google Calendar connection status
+  useEffect(() => {
+    const checkCalendar = async () => {
+      try {
+        const status = await window.collabute.googleCalendar.getStatus();
+        setCalendarStatus({ loaded: true, connected: status.connected });
+      } catch (error) {
+        console.error("Failed to check calendar status:", error);
+        setCalendarStatus({ loaded: true, connected: false });
+      }
+    };
+    checkCalendar();
+
+    // Refresh calendar status when window regains focus (e.g., after OAuth callback)
+    const handleFocus = () => {
+      setTimeout(() => {
+        checkCalendar();
+      }, 500);
+    };
+
+    window.addEventListener("focus", handleFocus);
+    return () => window.removeEventListener("focus", handleFocus);
+  }, []);
+
+  const navItems: {
+    id: ActiveView;
+    icon: React.ElementType;
+    label: string;
+    badge?: number;
+  }[] = [
+    { id: "home", icon: HouseIcon, label: "Home" },
+    { id: "meetings", icon: VideoCameraIcon, label: "Meetings" },
+    { id: "tasks", icon: ListChecksIcon, label: "Tasks", badge: pendingCount },
+    { id: "inbox", icon: TrayIcon, label: "Inbox", badge: inboxUnreadCount },
+    // { id: "insights", icon: LightbulbIcon, label: "Insights" }, // TODO: Re-enable after fixing backend issues
   ];
 
   const getTotalCount = (folder: Folder): number => {
     return folder.counts.meetings + folder.counts.tasks + folder.counts.events;
   };
 
-  return (
-    <aside className="w-[200px] bg-background border-r border-neutral-900 flex flex-col h-full text-[13px]">
-      {/* Main Navigation */}
-      <nav className="px-2 pt-3 space-y-0.5">
-        {navItems.map(({ id, icon: Icon, label, badge }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => onViewChange(id)}
-            className={cn(
-              "w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md font-medium transition-colors",
-              activeView === id && !selectedFolderId
-                ? "bg-neutral-800 text-white"
-                : "text-neutral-400 hover:text-neutral-200 hover:bg-neutral-900"
-            )}
-          >
-            <Icon size={16} weight="fill" />
-            <span className="flex-1 text-left">{label}</span>
-            {badge !== undefined && badge > 0 && (
-              <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-primary text-primary-foreground font-medium">
-                {badge}
-              </span>
-            )}
-          </button>
-        ))}
-      </nav>
+  // Integration badges - only show when NOT connected
+  // Wait for all integration statuses to load before showing any cards
+  const integrationsLoaded =
+    calendarStatus.loaded && linearFetched && slackFetched;
 
-      {/* Folders Section */}
-      <div className="px-2 py-3 flex-1 overflow-hidden flex flex-col">
-        {/* Folders header */}
-        <div className="flex items-center justify-between mb-1.5 px-1">
+  const missingIntegrations: Array<{
+    name: string;
+    logo: string;
+    onClick: () => void;
+  }> = [];
+  if (integrationsLoaded) {
+    if (!calendarStatus.connected) {
+      missingIntegrations.push({
+        name: "Calendar",
+        logo: "/google-calendar-logo.png",
+        onClick: () => onSettingsClick("integrations"),
+      });
+    }
+    if (!linearStatus?.connected) {
+      missingIntegrations.push({
+        name: "Linear",
+        logo: "/linear-icon.png",
+        onClick: () => onSettingsClick("integrations"),
+      });
+    }
+    if (!slackStatus?.connected) {
+      missingIntegrations.push({
+        name: "Slack",
+        logo: "/slack-logo.png",
+        onClick: () => onSettingsClick("integrations"),
+      });
+    }
+  }
+
+  const orgName = user?.organizationName || "Collabute";
+
+  const navButtonClass = (id: ActiveView) =>
+    cn(
+      "flex items-center rounded-md font-medium transition-colors",
+      isCompact ? "justify-center p-2" : "w-full gap-2.5 px-2.5 py-1.5",
+      activeView === id && !selectedFolderId
+        ? "bg-muted text-foreground"
+        : "text-muted-foreground hover:text-foreground hover:bg-muted"
+    );
+
+  return (
+    <>
+      <motion.aside
+        className="bg-background border-r border-border flex flex-col h-full text-[13px] shrink-0 overflow-hidden"
+        initial={false}
+        animate={{
+          width: isCompact ? SIDEBAR_WIDTH.compact : SIDEBAR_WIDTH.expanded,
+        }}
+        transition={SIDEBAR_TRANSITION}
+      >
+        {/* Traffic lights spacer - drag region for macOS window controls */}
+        <div className="h-8 drag-region shrink-0" />
+
+        {/* Header: Org profile (left) + Search (right) - compact: logo only */}
+        <div
+          className={cn(
+            "relative flex shrink-0 gap-1",
+            isCompact
+              ? "justify-center px-2 py-2"
+              : "items-center justify-between px-2 py-2"
+          )}
+        >
           <button
+            ref={orgButtonRef}
             type="button"
-            onClick={() => setFoldersExpanded(!foldersExpanded)}
-            className="flex items-center gap-1 text-[11px] font-medium text-neutral-500 hover:text-neutral-300 transition-colors uppercase tracking-wide"
+            onClick={() => setShowOrgDropdown(!showOrgDropdown)}
+            className={cn(
+              "flex items-center rounded-lg hover:bg-muted transition-colors",
+              isCompact ? "p-1.5" : "flex-1 min-w-0 gap-2 py-1 px-2 text-left"
+            )}
           >
-            Folders
-            <CaretRight
-              size={12}
-              weight="bold"
-              className={cn(
-                "transition-transform",
-                foldersExpanded && "rotate-90"
-              )}
+            <img
+              src="/logo.png"
+              alt=""
+              className="w-6 h-6 rounded-md object-contain shrink-0"
             />
+            {!isCompact && (
+              <>
+                <span className="font-medium text-foreground truncate">
+                  {orgName}
+                </span>
+                <CaretDownIcon
+                  size={12}
+                  className="text-muted-foreground shrink-0"
+                />
+              </>
+            )}
           </button>
-          <button
-            type="button"
-            onClick={onCreateFolder}
-            className="p-0.5 text-neutral-500 hover:text-neutral-300 transition-colors"
-          >
-            <Plus size={14} weight="bold" />
-          </button>
+          <OrgProfileDropdown
+            user={user}
+            isOpen={showOrgDropdown}
+            onClose={() => setShowOrgDropdown(false)}
+            onSettingsClick={onSettingsClick}
+            onInviteClick={onInviteClick}
+            onLogout={handleLogout}
+            anchorRef={orgButtonRef}
+          />
+          {onSelectMeeting && onViewAllResults && (
+            <button
+              type="button"
+              onClick={() => setShowSearchModal(true)}
+              className={cn(
+                "text-muted-foreground hover:text-foreground hover:bg-muted rounded-md transition-colors shrink-0",
+                isCompact ? "p-2" : "p-1.5"
+              )}
+              aria-label="Search"
+            >
+              <MagnifyingGlassIcon size={16} />
+            </button>
+          )}
         </div>
 
-        {/* Folders list */}
-        {foldersExpanded && (
-          <div className="flex-1 overflow-y-auto space-y-0.5">
-            {folders.length === 0 ? (
-              <div className="flex flex-col items-center py-4 text-center px-2">
-                <FolderIcon size={32} weight="fill" className="text-neutral-700 mb-2" />
-                <p className="text-[11px] text-neutral-500 mb-3 leading-relaxed">
-                  Use folders to organize<br />your meetings.
-                </p>
-                <button
-                  type="button"
-                  onClick={onCreateFolder}
-                  className="px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-white text-[12px] font-medium rounded-md transition-colors"
-                >
-                  New folder
-                </button>
-              </div>
-            ) : (
-              folders.map((folder) => (
-                <button
-                  key={folder.id}
-                  type="button"
-                  onClick={() => onSelectFolder?.(folder)}
-                  className={cn(
-                    "w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md transition-colors",
-                    selectedFolderId === folder.id
-                      ? "bg-neutral-800 text-white"
-                      : "text-neutral-400 hover:text-neutral-200 hover:bg-neutral-900"
+        {/* Main Navigation */}
+        <nav className={cn("pt-1 space-y-0.5", isCompact ? "px-2" : "px-2")}>
+          {navItems.map(({ id, icon: Icon, label, badge }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onViewChange(id)}
+              className={navButtonClass(id)}
+              title={isCompact ? label : undefined}
+            >
+              <Icon size={16} />
+              {!isCompact && (
+                <>
+                  <span className="flex-1 text-left">{label}</span>
+                  {badge !== undefined && badge > 0 && (
+                    <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-primary text-primary-foreground font-medium">
+                      {badge}
+                    </span>
                   )}
+                </>
+              )}
+            </button>
+          ))}
+        </nav>
+
+        {/* Folders Section */}
+        <div
+          className={cn(
+            "flex-1 overflow-hidden flex flex-col",
+            isCompact ? "px-2 py-2" : "px-2 py-3"
+          )}
+        >
+          {!isCompact && (
+            <div className="flex items-center justify-between mb-1.5 px-1 gap-1">
+              <button
+                type="button"
+                onClick={() => setFoldersExpanded(!foldersExpanded)}
+                className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors uppercase tracking-wide"
+              >
+                Folders
+                <CaretRightIcon
+                  size={12}
+                  className={cn(
+                    "transition-transform",
+                    foldersExpanded && "rotate-90"
+                  )}
+                />
+              </button>
+              {onCreateFolder && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onCreateFolder();
+                  }}
+                  className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                  aria-label="New folder"
                 >
-                  <FolderIcon
-                    size={16}
-                    weight="fill"
-                    style={{ color: folder.color }}
-                  />
-                  <span className="flex-1 truncate text-left">{folder.name}</span>
-                  <span className="text-[11px] text-neutral-600">
-                    {getTotalCount(folder)}
-                  </span>
+                  <PlusIcon size={12} />
                 </button>
-              ))
-            )}
+              )}
+            </div>
+          )}
+          {(foldersExpanded || isCompact) && (
+            <div className="flex-1 overflow-y-auto space-y-0.5">
+              {folders.length === 0 ? (
+                isCompact ? (
+                  <button
+                    type="button"
+                    onClick={onCreateFolder}
+                    className="flex justify-center p-2 mx-auto text-muted-foreground hover:text-foreground hover:bg-muted rounded-md transition-colors"
+                    title="New folder"
+                  >
+                    <FolderIcon size={16} />
+                  </button>
+                ) : (
+                  <EmptyState
+                    icon={FolderIcon}
+                    title="Use folders to organize your meetings."
+                    action={{
+                      label: "New folder",
+                      onClick: onCreateFolder ?? (() => {}),
+                    }}
+                    variant="compact"
+                  />
+                )
+              ) : (
+                folders.map((folder) => (
+                  <button
+                    key={folder.id}
+                    type="button"
+                    onClick={() => onSelectFolder?.(folder)}
+                    className={cn(
+                      "flex rounded-md transition-colors",
+                      isCompact
+                        ? "justify-center p-2 mx-auto"
+                        : "w-full gap-2 px-2.5 py-1.5",
+                      selectedFolderId === folder.id
+                        ? "bg-muted text-foreground"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                    )}
+                    title={isCompact ? folder.name : undefined}
+                  >
+                    <FolderIcon size={16} style={{ color: folder.color }} />
+                    {!isCompact && (
+                      <>
+                        <span className="flex-1 truncate text-left">
+                          {folder.name}
+                        </span>
+                        <span className="text-[11px] text-muted-foreground/70">
+                          {getTotalCount(folder)}
+                        </span>
+                      </>
+                    )}
+                  </button>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Connect section */}
+        {missingIntegrations.length > 0 && (
+          <div className="shrink-0">
+            <div className={cn("space-y-1", isCompact ? "p-2" : "px-2 py-2")}>
+              {missingIntegrations.map((integration) => (
+                <button
+                  key={integration.name}
+                  type="button"
+                  onClick={integration.onClick}
+                  className={cn(
+                    "flex items-center gap-2 w-full bg-muted hover:bg-muted-foreground/5 rounded-lg transition-colors group text-left",
+                    isCompact ? "justify-center py-3 px-2" : "py-3 px-3"
+                  )}
+                  title={isCompact ? `Connect ${integration.name}` : undefined}
+                >
+                  <div className="w-5 h-5 rounded bg-background flex items-center justify-center shrink-0 opacity-90 group-hover:opacity-100 transition-opacity border border-border/50">
+                    <img
+                      src={integration.logo}
+                      alt=""
+                      className="h-3.5 w-3.5 object-contain"
+                    />
+                  </div>
+                  <span className="flex-1 text-[12px] font-medium text-foreground truncate min-w-0">
+                    {integration.name}
+                  </span>
+                  <div className="flex items-center shrink-0 px-2.5 py-1 rounded-md border border-border bg-background/50 text-[11px] font-medium text-foreground group-hover:bg-primary group-hover:text-primary-foreground group-hover:border-primary transition-colors">
+                    <span>Connect</span>
+                  </div>
+                </button>
+              ))}
+            </div>
           </div>
         )}
-      </div>
+      </motion.aside>
 
-      {/* Bottom section */}
-      <div className="relative border-t border-neutral-900 p-2">
-        <button
-          type="button"
-          onClick={() => setShowProfileDropdown(!showProfileDropdown)}
-          className="w-full flex items-center gap-2.5 px-2 py-1.5 hover:bg-neutral-900 rounded-md transition-colors"
-        >
-          <div className="w-6 h-6 rounded-md bg-neutral-800 flex items-center justify-center shrink-0">
-            <span className="text-white font-semibold text-[10px]">C</span>
-          </div>
-          <span className="flex-1 text-left text-white font-medium truncate">
-            {user?.name || "User"}
-          </span>
-          <CaretDown size={14} weight="bold" className="text-neutral-500" />
-        </button>
-
-        <ProfileDropdown
-          user={user}
-          isOpen={showProfileDropdown}
-          onClose={() => setShowProfileDropdown(false)}
-          onSettingsClick={onSettingsClick}
-          onLogout={handleLogout}
+      {onSelectMeeting && onViewAllResults && (
+        <SearchCommandDialog
+          open={showSearchModal}
+          onOpenChange={setShowSearchModal}
+          onSelectMeeting={onSelectMeeting}
+          onViewAll={onViewAllResults}
         />
-      </div>
-    </aside>
+      )}
+    </>
   );
 }

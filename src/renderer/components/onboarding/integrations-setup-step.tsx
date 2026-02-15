@@ -1,0 +1,393 @@
+import { useEffect, useState, useCallback } from "react";
+import { CheckIcon, SpinnerIcon, ArrowRightIcon } from "@phosphor-icons/react";
+import { Button } from "../ui/button";
+import { Badge } from "../ui/badge";
+import {
+  useLinearStatus,
+  useConnectLinear,
+  useLinearTeams,
+  useSetLinearDefaultTeam,
+  useSyncExternalTasks,
+} from "../../hooks/use-external-task-queries";
+import { useSlackStatus, useConnectSlack } from "../../hooks/use-slack-queries";
+import { SlackChannelPicker } from "../slack/slack-channel-picker";
+import { toast } from "../../lib/toast";
+import { useMyPermissions } from "../../hooks/use-org-settings";
+
+type ConnectionState = "loading" | "connected" | "disconnected" | "error";
+
+interface IntegrationsSetupStepProps {
+  onComplete: () => void;
+  onSkip: () => void;
+}
+
+export function IntegrationsSetupStep({
+  onComplete,
+  onSkip,
+}: IntegrationsSetupStepProps) {
+  // Google Calendar state
+  const [googleState, setGoogleState] = useState<ConnectionState>("loading");
+  const [connectedEmail, setConnectedEmail] = useState<string | null>(null);
+  const [isConnectingGoogle, setIsConnectingGoogle] = useState(false);
+
+  // Linear integration
+  const { data: linearStatus, isLoading: linearLoading } = useLinearStatus();
+  const connectLinear = useConnectLinear();
+  const syncTasks = useSyncExternalTasks();
+  const { data: linearTeams, isLoading: teamsLoading } = useLinearTeams(
+    linearStatus?.connected ?? false
+  );
+  const setDefaultTeam = useSetLinearDefaultTeam();
+
+  // Slack integration
+  const { data: slackStatus, isLoading: slackLoading } = useSlackStatus();
+  const connectSlack = useConnectSlack();
+  const [showSlackChannels, setShowSlackChannels] = useState(false);
+  const [isConnectingLinear, setIsConnectingLinear] = useState(false);
+  const [isConnectingSlack, setIsConnectingSlack] = useState(false);
+
+  // Org integrations — only admins/owners can connect
+  const { data: permissions } = useMyPermissions();
+  const canConnectOrgIntegrations =
+    permissions?.role === "admin" || permissions?.role === "owner";
+
+  // Show team selector when connected but no team selected
+  const showTeamSelector = linearStatus?.connected && !linearStatus?.teamId;
+
+  const checkGoogleStatus = useCallback(async () => {
+    try {
+      const status = await window.collabute.googleCalendar.getStatus();
+      if (status.connected) {
+        setGoogleState("connected");
+        setConnectedEmail(status.email ?? null);
+      } else {
+        setGoogleState("disconnected");
+        setConnectedEmail(null);
+      }
+    } catch (error) {
+      console.error("[Onboarding] Error checking Google status:", error);
+      setGoogleState("error");
+    }
+  }, []);
+
+  useEffect(() => {
+    checkGoogleStatus();
+
+    const unsubscribe = window.collabute.googleCalendar.onCallback((result) => {
+      if (result.success) {
+        setGoogleState("connected");
+        setConnectedEmail(result.email ?? null);
+      }
+      setIsConnectingGoogle(false);
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [checkGoogleStatus]);
+
+  useEffect(() => {
+    const handleFocus = () => {
+      setTimeout(() => {
+        checkGoogleStatus();
+      }, 500);
+    };
+
+    window.addEventListener("focus", handleFocus);
+    return () => window.removeEventListener("focus", handleFocus);
+  }, [checkGoogleStatus]);
+
+  // Show Slack channels after connecting
+  useEffect(() => {
+    if (slackStatus?.connected && !showSlackChannels) {
+      setShowSlackChannels(true);
+    }
+  }, [slackStatus?.connected, showSlackChannels]);
+
+  const handleConnectGoogle = async () => {
+    setIsConnectingGoogle(true);
+    try {
+      const result = await window.collabute.googleCalendar.connect();
+      if (result.success) {
+        setGoogleState("connected");
+        setConnectedEmail(result.email ?? null);
+      }
+    } catch (error) {
+      console.error("[Onboarding] Error connecting Google:", error);
+    } finally {
+      setIsConnectingGoogle(false);
+    }
+  };
+
+  const handleConnectSlack = () => {
+    setIsConnectingSlack(true);
+    connectSlack.mutate(undefined, {
+      onError: (err) =>
+        toast.error(err instanceof Error ? err.message : "Failed to connect Slack"),
+    });
+    setTimeout(() => setIsConnectingSlack(false), 2500);
+  };
+
+  return (
+    <div className="flex flex-col gap-4 max-w-md mx-auto w-full">
+      <div className="mb-1">
+        <h2 className="text-xl font-semibold text-foreground mb-1">
+          Connect your tools
+        </h2>
+      </div>
+
+      {/* Google Calendar - Inline */}
+      <div className="flex items-center gap-3 py-2">
+        <div className="flex items-center shrink-0">
+          <div className="h-8 w-8 rounded-full bg-white flex items-center justify-center shadow-sm">
+            <img
+              src="/google-calendar-logo.png"
+              alt="Google Calendar"
+              className="h-5 w-5 object-contain"
+            />
+          </div>
+          <div className="h-8 w-8 rounded-full bg-white flex items-center justify-center shadow-sm -ml-3">
+            <img
+              src="/gmail-logo.webp"
+              alt="Gmail"
+              className="h-5 w-5 object-contain"
+            />
+          </div>
+        </div>
+        <div className="flex flex-col gap-0.5 flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium">Google</span>
+            {googleState === "connected" && (
+              <Badge
+                variant="secondary"
+                className="bg-primary/15 text-primary border-0 gap-1 text-xs"
+              >
+                <CheckIcon />
+                Connected
+              </Badge>
+            )}
+          </div>
+          <span className="text-xs text-muted-foreground truncate">
+            {googleState === "connected"
+              ? `Calendar & Gmail (${connectedEmail})`
+              : "Calendar events and email context"}
+          </span>
+        </div>
+        {googleState !== "connected" && (
+          <Button
+            onClick={handleConnectGoogle}
+            disabled={isConnectingGoogle || googleState === "loading"}
+            size="sm"
+            className="shrink-0"
+          >
+            {isConnectingGoogle || googleState === "loading" ? (
+              <>
+                <SpinnerIcon className="animate-spin mr-1.5" />
+                Connecting...
+              </>
+            ) : (
+              "Connect"
+            )}
+          </Button>
+        )}
+      </div>
+
+      {/* Linear - Inline */}
+      <div className="flex items-center gap-3 py-2">
+        <div className="h-8 w-8 rounded-full bg-white flex items-center justify-center shadow-sm shrink-0">
+          <img
+            src="/linear-dark.webp"
+            alt="Linear"
+            className="h-5 w-5 object-contain block dark:hidden"
+          />
+          <img
+            src="/linear-icon.png"
+            alt="Linear"
+            className="h-5 w-5 object-contain hidden dark:block"
+          />
+        </div>
+        <div className="flex flex-col gap-0.5 flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium">Linear</span>
+            {linearStatus?.connected && (
+              <Badge
+                variant="secondary"
+                className="bg-primary/15 text-primary border-0 gap-1 text-xs"
+              >
+                <CheckIcon />
+                Connected
+              </Badge>
+            )}
+          </div>
+          <span className="text-xs text-muted-foreground truncate">
+            {linearStatus?.connected && linearStatus.teamName
+              ? `Team: ${linearStatus.teamName}`
+              : linearStatus?.connected
+                ? "Select a team to sync tasks"
+                : "Sync tasks and create issues from meetings"}
+          </span>
+        </div>
+        {!linearStatus?.connected &&
+          (canConnectOrgIntegrations ? (
+            <Button
+              onClick={() => {
+                setIsConnectingLinear(true);
+                connectLinear.mutate(undefined, {
+                  onSuccess: () => {
+                    toast.success("Linear connected — syncing your tasks...");
+                    syncTasks.mutate();
+                  },
+                  onError: (err) =>
+                    toast.error(err instanceof Error ? err.message : "Failed to connect Linear"),
+                });
+                setTimeout(() => setIsConnectingLinear(false), 2500);
+              }}
+              disabled={isConnectingLinear || linearLoading}
+              size="sm"
+              className="shrink-0"
+            >
+              {isConnectingLinear || linearLoading ? (
+                <>
+                  <SpinnerIcon className="animate-spin mr-1.5" />
+                  Connecting...
+                </>
+              ) : (
+                "Connect"
+              )}
+            </Button>
+          ) : (
+            <span className="text-xs text-muted-foreground">
+              Ask your admin to connect
+            </span>
+          ))}
+      </div>
+
+      {/* Team selector - shown when connected but no team selected */}
+      {showTeamSelector && (
+        <div className="ml-11 pt-2 pb-1">
+          <label className="text-xs font-medium text-muted-foreground mb-2 block">
+            Select a team to sync{" "}
+            <span className="text-muted-foreground/60">(optional)</span>
+          </label>
+          {teamsLoading ? (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <SpinnerIcon className="animate-spin" />
+              Loading teams...
+            </div>
+          ) : linearTeams && linearTeams.length > 0 ? (
+            <div className="flex flex-wrap gap-2">
+              {linearTeams.map((team) => (
+                <Button
+                  key={team.id}
+                  variant="outline"
+                  size="xs"
+                  onClick={() => setDefaultTeam.mutate(team.id)}
+                  disabled={setDefaultTeam.isPending}
+                >
+                  {setDefaultTeam.isPending ? (
+                    <SpinnerIcon className="animate-spin mr-1" />
+                  ) : null}
+                  {team.name} ({team.key})
+                </Button>
+              ))}
+            </div>
+          ) : (
+            <span className="text-xs text-muted-foreground">
+              No teams found
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Slack - Inline */}
+      <div className="flex items-center gap-3 py-2">
+        <div className="h-8 w-8 rounded-full bg-white flex items-center justify-center shadow-sm shrink-0">
+          <img
+            src="/slack-logo.png"
+            alt="Slack"
+            className="h-5 w-5 object-contain"
+          />
+        </div>
+        <div className="flex flex-col gap-0.5 flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium">Slack</span>
+            {slackStatus?.connected && (
+              <Badge
+                variant="secondary"
+                className="bg-primary/15 text-primary border-0 gap-1 text-xs"
+              >
+                <CheckIcon />
+                Connected
+              </Badge>
+            )}
+          </div>
+          <span className="text-xs text-muted-foreground truncate">
+            {slackStatus?.connected && slackStatus.workspaceName
+              ? `Workspace: ${slackStatus.workspaceName}`
+              : "Share meeting insights and get AI-powered suggestions"}
+          </span>
+        </div>
+        {!slackStatus?.connected &&
+          (canConnectOrgIntegrations ? (
+            <Button
+              onClick={handleConnectSlack}
+              disabled={isConnectingSlack || slackLoading}
+              size="sm"
+              className="shrink-0"
+            >
+              {isConnectingSlack || slackLoading ? (
+                <>
+                  <SpinnerIcon className="animate-spin mr-1.5" />
+                  Connecting...
+                </>
+              ) : (
+                "Connect"
+              )}
+            </Button>
+          ) : (
+            <span className="text-xs text-muted-foreground">
+              Ask your admin to connect
+            </span>
+          ))}
+      </div>
+
+      {showSlackChannels && slackStatus?.connected && (
+        <div className="ml-11 pt-2 pb-1">
+          <label className="text-xs font-medium text-muted-foreground mb-2 block">
+            Choose channels to monitor{" "}
+            <span className="text-muted-foreground/60">(optional)</span>
+          </label>
+          <p className="text-xs text-muted-foreground mb-2">
+            Collabute will watch these channels for tasks, decisions, and action
+            items. You can skip this and set it up later.
+          </p>
+          <SlackChannelPicker />
+        </div>
+      )}
+
+      {/* What Collabute does with integrations */}
+      <div className="flex flex-col gap-1.5 text-xs text-muted-foreground pt-1">
+        <p className="font-medium text-foreground text-xs">
+          What Collabute does with your connected accounts:
+        </p>
+        <ul className="list-disc pl-4 space-y-0.5">
+          <li>Syncs calendar events for meeting context</li>
+          <li>Monitors Slack channels for task-related messages</li>
+          <li>Creates Linear issues from meeting decisions</li>
+          <li>Never stores full message history or emails</li>
+        </ul>
+      </div>
+
+      {/* Actions */}
+      <div className="flex items-center justify-between pt-1">
+        <Button variant="ghost" size="sm" type="button" onClick={onSkip}>
+          Skip for now
+        </Button>
+        <Button type="button" onClick={onComplete}>
+          Continue
+          <ArrowRightIcon className="h-4 w-4 ml-1.5" />
+        </Button>
+      </div>
+    </div>
+  );
+}

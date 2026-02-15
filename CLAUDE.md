@@ -1,3 +1,8 @@
+---
+description: 
+alwaysApply: true
+---
+
 # Collabute Desktop
 
 ## Project Overview

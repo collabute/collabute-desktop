@@ -1,15 +1,9 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { meetingKeys } from "./query-keys";
-import type {
-  MeetingListResponse,
-  MeetingListQuery,
-  MeetingDetail,
-  MeetingTranscriptResponse,
-} from "../../shared/types";
+import type { MeetingListQuery } from "../../shared/types";
 
 /**
  * Fetch paginated meeting list with stale-while-revalidate
- * Shows cached data instantly, refreshes in background
  */
 export function useMeetings(filters?: MeetingListQuery) {
   return useQuery({
@@ -35,6 +29,8 @@ export function useMeeting(meetingId: string | null) {
     enabled: Boolean(meetingId),
     staleTime: 1 * 60 * 1000, // 1 minute
     gcTime: 15 * 60 * 1000, // 15 minutes
+    refetchOnWindowFocus: false,
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -51,17 +47,25 @@ export function useMeetingTranscript(meetingId: string | null) {
   });
 }
 
-/**
- * Prefetch meeting detail on hover for instant navigation
- */
-export function usePrefetchMeeting() {
-  const queryClient = useQueryClient();
-
-  return (meetingId: string) => {
-    queryClient.prefetchQuery({
-      queryKey: meetingKeys.detail(meetingId),
-      queryFn: () => window.collabute.meetings.getDetail(meetingId),
-      staleTime: 1 * 60 * 1000,
-    });
-  };
+export interface MeetingMessage {
+  role: "user" | "assistant";
+  content: string;
+  createdAt: string;
 }
+
+/**
+ * Fetch meeting AI conversation messages
+ */
+export function useMeetingMessages(meetingId: string | null) {
+  return useQuery({
+    queryKey: meetingKeys.messages(meetingId ?? ""),
+    queryFn: async () => {
+      const result = await window.collabute.meetings.getMessages(meetingId!);
+      return result?.messages ?? [];
+    },
+    enabled: Boolean(meetingId),
+    staleTime: 1 * 60 * 1000, // 1 minute
+    gcTime: 10 * 60 * 1000, // 10 minutes
+  });
+}
+

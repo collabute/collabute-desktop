@@ -31,10 +31,17 @@ export function MeetingChat({
   const [isLoading, setIsLoading] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const currentAssistantIdRef = useRef<string | null>(null);
+  const currentSessionIdRef = useRef<string | null>(null);
 
   // Subscribe to Q&A stream events
   useEffect(() => {
     const unsubscribe = window.collabute.qa.onStream((event) => {
+      // Filter by sessionId - only process events for our session
+      const currentSessionId = currentSessionIdRef.current;
+      if (event.sessionId && currentSessionId && event.sessionId !== currentSessionId) {
+        return;
+      }
+
       const assistantId = currentAssistantIdRef.current;
       if (!assistantId) return;
 
@@ -59,6 +66,7 @@ export function MeetingChat({
           );
           setIsLoading(false);
           currentAssistantIdRef.current = null;
+          currentSessionIdRef.current = null;
           break;
 
         case "error":
@@ -71,6 +79,7 @@ export function MeetingChat({
           );
           setIsLoading(false);
           currentAssistantIdRef.current = null;
+          currentSessionIdRef.current = null;
           break;
       }
     });
@@ -103,14 +112,17 @@ export function MeetingChat({
       };
 
       currentAssistantIdRef.current = assistantMessage.id;
+      currentSessionIdRef.current = crypto.randomUUID();
       setMessages((prev) => [...prev, userMessage, assistantMessage]);
       setIsLoading(true);
+
+      const sessionId = currentSessionIdRef.current;
 
       try {
         const result = await window.collabute.qa.askQuestion(meetingId, {
           question: trimmed,
           context: context,
-        });
+        }, sessionId);
 
         if (!result.success) {
           setMessages((prev) =>
@@ -122,6 +134,7 @@ export function MeetingChat({
           );
           setIsLoading(false);
           currentAssistantIdRef.current = null;
+          currentSessionIdRef.current = null;
         }
       } catch (err) {
         const errorMessage =
@@ -135,6 +148,7 @@ export function MeetingChat({
         );
         setIsLoading(false);
         currentAssistantIdRef.current = null;
+        currentSessionIdRef.current = null;
       }
     },
     [isLoading, meetingId, context]
@@ -175,19 +189,19 @@ export function MeetingChat({
               <div className="mt-6 w-full max-w-md">
                 <div className="grid grid-cols-2 gap-4">
                   {transcript.wordCount && (
-                    <div className="bg-neutral-800/50 border border-neutral-700 rounded-lg p-4 text-center">
-                      <p className="text-2xl font-semibold text-white">
+                    <div className="bg-muted/60 border border-border rounded-lg p-4 text-center">
+                      <p className="text-2xl font-semibold text-foreground">
                         {transcript.wordCount.toLocaleString()}
                       </p>
-                      <p className="text-sm text-neutral-400">Words</p>
+                      <p className="text-sm text-muted-foreground">Words</p>
                     </div>
                   )}
                   {transcript.durationSeconds && (
-                    <div className="bg-neutral-800/50 border border-neutral-700 rounded-lg p-4 text-center">
-                      <p className="text-2xl font-semibold text-white">
+                    <div className="bg-muted/60 border border-border rounded-lg p-4 text-center">
+                      <p className="text-2xl font-semibold text-foreground">
                         {Math.ceil(transcript.durationSeconds / 60)}
                       </p>
-                      <p className="text-sm text-neutral-400">Minutes</p>
+                      <p className="text-sm text-muted-foreground">Minutes</p>
                     </div>
                   )}
                 </div>
@@ -206,9 +220,9 @@ export function MeetingChat({
       </Conversation>
 
       {/* Simple input without recording controls - sticky at bottom */}
-      <div className="sticky bottom-0 border-t border-neutral-800 bg-background p-4">
+      <div className="sticky bottom-0 bg-background p-4">
         <div className="mx-auto max-w-3xl">
-          <div className="relative flex flex-col rounded-xl border border-neutral-700 bg-neutral-900 shadow-lg transition-colors focus-within:border-violet-500/50">
+          <div className="relative flex flex-col rounded-xl border border-border bg-card shadow-lg transition-colors focus-within:border-accent/50">
             <textarea
               ref={inputRef}
               value={input}
@@ -217,9 +231,9 @@ export function MeetingChat({
               placeholder="Ask about this meeting..."
               disabled={isLoading}
               rows={1}
-              className="max-h-48 min-h-[56px] w-full resize-none bg-transparent px-4 py-4 text-sm text-white placeholder:text-neutral-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+              className="max-h-48 min-h-[56px] w-full resize-none bg-transparent px-4 py-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
             />
-            <div className="flex items-center justify-end border-t border-neutral-800 px-3 py-2">
+            <div className="flex items-center justify-end border-t border-border px-3 py-2">
               <button
                 type="button"
                 onClick={() => handleSend(input)}
@@ -227,13 +241,13 @@ export function MeetingChat({
                 className={cn(
                   "flex h-8 w-8 items-center justify-center rounded-lg transition-all",
                   !input.trim() || isLoading
-                    ? "cursor-not-allowed text-neutral-600"
-                    : "bg-violet-600 text-white hover:bg-violet-500"
+                    ? "cursor-not-allowed text-muted-foreground"
+                    : "bg-accent text-white hover:bg-accent/90"
                 )}
                 aria-label="Send message"
               >
                 {isLoading ? (
-                  <div className="h-4 w-4 animate-spin rounded-full border-2 border-neutral-500 border-t-current" />
+                  <div className="h-4 w-4 animate-spin rounded-full border-2 border-muted-foreground border-t-current" />
                 ) : (
                   <svg
                     className="h-4 w-4"

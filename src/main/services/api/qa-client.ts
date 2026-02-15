@@ -1,4 +1,5 @@
 import type {
+  ChatMessagePart,
   QARequest,
   QAStatusResponse,
   QAStreamEvent,
@@ -10,6 +11,14 @@ interface QAClientConfig {
 }
 
 export type QAStreamCallback = (event: QAStreamEvent) => void;
+
+// File part type following Vercel AI SDK conventions
+export interface FilePart {
+  type: "file";
+  mediaType: string;
+  url: string; // data URL (base64 encoded)
+  filename?: string;
+}
 
 export class QAClient {
   private config: QAClientConfig;
@@ -83,10 +92,87 @@ export class QAClient {
     }
 
     console.log("[QAClient] Starting to process SSE stream...");
-    // Process SSE stream
-    this.processStream(response, onEvent);
+    // Don't await - let it process in background, but ensure it starts immediately
+    this.processStream(response, onEvent).catch((error) => {
+      console.error("[QAClient] Stream processing error:", error);
+      onEvent({
+        type: "error",
+        error: error instanceof Error ? error.message : "Stream processing error",
+      });
+    });
 
     // Return cleanup function
+    return () => {
+      console.log("[QAClient] Aborting stream");
+      controller.abort();
+    };
+  }
+
+  /**
+   * Ask a question with file attachments using JSON parts array
+   * Files are sent as data URLs in the parts array (Vercel AI SDK format)
+   * Returns a cleanup function to abort the stream
+   */
+  async askQuestionWithFiles(
+    meetingId: string,
+    request: QARequest,
+    fileParts: FilePart[],
+    onEvent: QAStreamCallback,
+  ): Promise<() => void> {
+    const controller = new AbortController();
+    const url = `${this.config.baseUrl}/api/meetings/${meetingId}/qa/stream`;
+
+    console.log("[QAClient] Asking question with files:", {
+      url,
+      meetingId,
+      question: request.question?.substring(0, 50),
+      fileCount: fileParts.length,
+    });
+
+    const parts: ChatMessagePart[] = [];
+
+    if (request.parts && request.parts.length > 0) {
+      parts.push(...request.parts);
+    } else if (request.question && request.question.trim()) {
+      parts.push({ type: "text", text: request.question });
+    }
+
+    parts.push(...fileParts);
+
+    const body: QARequest = {
+      ...request,
+      parts,
+    };
+
+    const response = await fetch(url, {
+      method: "POST",
+      headers: this.headers,
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+
+    console.log("[QAClient] Question response:", response.status, response.statusText);
+
+    if (!response.ok) {
+      if (response.status === 429) {
+        const data = await response.json();
+        console.warn("[QAClient] Rate limited:", data);
+        throw new QARateLimitError(data.message, data.retryAfter);
+      }
+      const errorText = await response.text().catch(() => "");
+      console.error("[QAClient] Question request failed:", response.status, errorText);
+      throw new Error(`Q&A request failed: ${response.statusText}`);
+    }
+
+    console.log("[QAClient] Starting to process SSE stream...");
+    this.processStream(response, onEvent).catch((error) => {
+      console.error("[QAClient] Stream processing error:", error);
+      onEvent({
+        type: "error",
+        error: error instanceof Error ? error.message : "Stream processing error",
+      });
+    });
+
     return () => {
       console.log("[QAClient] Aborting stream");
       controller.abort();
@@ -128,12 +214,17 @@ export class QAClient {
         // Keep the last incomplete line in buffer
         buffer = lines.pop() ?? "";
 
+        // Process all complete lines immediately
         for (const line of lines) {
+          if (line.trim() === "") continue; // Skip empty lines
+          
           if (line.startsWith("data: ")) {
             try {
               const event = JSON.parse(line.slice(6)) as QAStreamEvent;
               chunkCount++;
-              console.log("[QAClient] Stream event #" + chunkCount + ":", event.type);
+              console.log("[QAClient] Stream event #" + chunkCount + ":", event.type, event.type === "chunk" ? `(content length: ${event.content?.length ?? 0})` : "");
+              
+              // Send event immediately - don't wait
               onEvent(event);
 
               if (event.type === "done" || event.type === "error") {
@@ -144,6 +235,12 @@ export class QAClient {
               console.warn("[QAClient] Failed to parse SSE line:", line, parseError);
               // Skip invalid JSON lines
             }
+          } else if (line.startsWith(":")) {
+            // SSE comment line, ignore
+            continue;
+          } else if (line.trim() !== "") {
+            // Log unexpected lines for debugging
+            console.warn("[QAClient] Unexpected SSE line:", line.substring(0, 100));
           }
         }
       }

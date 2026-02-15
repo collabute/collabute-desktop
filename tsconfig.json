@@ -33,8 +33,9 @@
   "include": [
     "src/**/*.ts",
     "src/**/*.tsx",
+    "src/vite-env.d.ts",
     "forge.config.ts",
     "vite.*.ts"
   ],
-  "exclude": ["node_modules", "dist", ".vite"]
+  "exclude": ["node_modules", "dist", ".vite", "**/*.test.ts", "**/*.test.tsx"]
 }

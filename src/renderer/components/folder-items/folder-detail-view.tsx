@@ -1,29 +1,46 @@
 import { useState } from "react";
-import { ArrowLeft, Calendar, CheckSquare, Video, Loader2, Folder as FolderIcon } from "lucide-react";
+import {
+  CalendarIcon,
+  CheckSquareIcon,
+  VideoIcon,
+  SpinnerIcon,
+  FolderIcon,
+} from "@phosphor-icons/react";
 import { useFolderItems } from "../../hooks/use-folder-queries";
+import { EmptyState } from "../ui/empty-state";
 import { MeetingCard } from "../meetings/meeting-card";
-import type { Folder, FolderContentItem, MeetingSource, MeetingStatus, MeetingListItem } from "../../../shared/types";
+import type {
+  Folder,
+  FolderContentItem,
+  MeetingSource,
+  MeetingStatus,
+  MeetingListItem,
+} from "../../../shared/types";
 
 interface FolderDetailViewProps {
   folder: Folder;
-  onBack: () => void;
   onSelectMeeting: (meetingId: string) => void;
 }
 
 type ItemTypeFilter = "all" | "meeting" | "task" | "event";
 
-export function FolderDetailView({ folder, onBack, onSelectMeeting }: FolderDetailViewProps) {
+export function FolderDetailView({
+  folder,
+  onSelectMeeting,
+}: FolderDetailViewProps) {
   const { data, isLoading, error } = useFolderItems(folder.id);
   const [filter, setFilter] = useState<ItemTypeFilter>("all");
 
   const items: FolderContentItem[] = data?.items ?? [];
-  const filteredItems = filter === "all" 
-    ? items 
-    : items.filter((item: FolderContentItem) => item.type === filter);
+  const filteredItems =
+    filter === "all"
+      ? items
+      : items.filter((item: FolderContentItem) => item.type === filter);
 
   const counts = {
     all: items.length,
-    meeting: items.filter((i: FolderContentItem) => i.type === "meeting").length,
+    meeting: items.filter((i: FolderContentItem) => i.type === "meeting")
+      .length,
     task: items.filter((i: FolderContentItem) => i.type === "task").length,
     event: items.filter((i: FolderContentItem) => i.type === "event").length,
   };
@@ -31,10 +48,16 @@ export function FolderDetailView({ folder, onBack, onSelectMeeting }: FolderDeta
   if (isLoading) {
     return (
       <div className="flex flex-col h-full">
-        <FolderHeader folder={folder} onBack={onBack} filter={filter} setFilter={setFilter} counts={counts} />
+        <FolderFiltersBar
+          filter={filter}
+          setFilter={setFilter}
+          counts={counts}
+        />
         <div className="flex-1 flex items-center justify-center">
-          <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
-          <p className="mt-3 text-sm text-muted-foreground ml-2">Loading folder contents...</p>
+          <SpinnerIcon className="w-8 h-8 animate-spin text-muted-foreground" />
+          <p className="mt-3 text-sm text-muted-foreground ml-2">
+            Loading folder contents...
+          </p>
         </div>
       </div>
     );
@@ -43,11 +66,17 @@ export function FolderDetailView({ folder, onBack, onSelectMeeting }: FolderDeta
   if (error) {
     return (
       <div className="flex flex-col h-full">
-        <FolderHeader folder={folder} onBack={onBack} filter={filter} setFilter={setFilter} counts={counts} />
+        <FolderFiltersBar
+          filter={filter}
+          setFilter={setFilter}
+          counts={counts}
+        />
         <div className="flex-1 flex items-center justify-center">
           <div className="text-center">
             <p className="text-destructive">Failed to load folder contents</p>
-            <p className="text-sm text-muted-foreground mt-1">{error.message}</p>
+            <p className="text-sm text-muted-foreground mt-1">
+              {error.message}
+            </p>
           </div>
         </div>
       </div>
@@ -56,17 +85,17 @@ export function FolderDetailView({ folder, onBack, onSelectMeeting }: FolderDeta
 
   return (
     <div className="flex flex-col h-full">
-      <FolderHeader folder={folder} onBack={onBack} filter={filter} setFilter={setFilter} counts={counts} />
-      
+      <FolderFiltersBar filter={filter} setFilter={setFilter} counts={counts} />
+
       <div className="flex-1 overflow-y-auto p-6">
         {filteredItems.length === 0 ? (
-          <EmptyState filter={filter} />
+          <FolderEmptyState filter={filter} />
         ) : (
           <div className="space-y-3 max-w-3xl mx-auto">
             {filteredItems.map((item: FolderContentItem) => (
-              <FolderItemCard 
-                key={`${item.type}-${item.id}`} 
-                item={item} 
+              <FolderItemCard
+                key={`${item.type}-${item.id}`}
+                item={item}
                 onSelectMeeting={onSelectMeeting}
               />
             ))}
@@ -77,75 +106,70 @@ export function FolderDetailView({ folder, onBack, onSelectMeeting }: FolderDeta
   );
 }
 
-function FolderHeader({ 
-  folder, 
-  onBack, 
-  filter, 
-  setFilter, 
-  counts 
-}: { 
-  folder: Folder; 
-  onBack: () => void;
+function FolderFiltersBar({
+  filter,
+  setFilter,
+  counts,
+}: {
   filter: ItemTypeFilter;
   setFilter: (f: ItemTypeFilter) => void;
   counts: Record<ItemTypeFilter, number>;
 }) {
   return (
-    <div className="border-b border-border">
-      <div className="flex items-center justify-between px-6 py-4">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={onBack}
-            className="p-1 hover:bg-muted rounded-lg transition-colors"
+    <div className="border-b border-border px-2 py-3">
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex gap-1">
+          <FilterButton
+            active={filter === "all"}
+            onClick={() => setFilter("all")}
           >
-            <ArrowLeft className="w-5 h-5 text-muted-foreground" />
-          </button>
-          <div className="flex items-center gap-2">
-            <FolderIcon className="w-5 h-5" style={{ color: folder.color }} />
-            <h1 className="text-lg font-semibold text-foreground">{folder.name}</h1>
-          </div>
+            All ({counts.all})
+          </FilterButton>
+          <FilterButton
+            active={filter === "meeting"}
+            onClick={() => setFilter("meeting")}
+          >
+            <VideoIcon weight="fill" className="w-4 h-4 mr-1.5" />
+            Meetings ({counts.meeting})
+          </FilterButton>
+          <FilterButton
+            active={filter === "task"}
+            onClick={() => setFilter("task")}
+          >
+            <CheckSquareIcon weight="fill" className="w-4 h-4 mr-1.5" />
+            Tasks ({counts.task})
+          </FilterButton>
+          <FilterButton
+            active={filter === "event"}
+            onClick={() => setFilter("event")}
+          >
+            <CalendarIcon weight="fill" className="w-4 h-4 mr-1.5" />
+            Events ({counts.event})
+          </FilterButton>
         </div>
-        <span className="text-sm text-muted-foreground">
-          {counts.all} {counts.all === 1 ? 'item' : 'items'}
+        <span className="text-sm text-muted-foreground shrink-0">
+          {counts.all} {counts.all === 1 ? "item" : "items"}
         </span>
-      </div>
-
-      <div className="px-6 pb-4 flex gap-1">
-        <FilterButton active={filter === "all"} onClick={() => setFilter("all")}>
-          All ({counts.all})
-        </FilterButton>
-        <FilterButton active={filter === "meeting"} onClick={() => setFilter("meeting")}>
-          <Video className="w-4 h-4 mr-1.5" />
-          Meetings ({counts.meeting})
-        </FilterButton>
-        <FilterButton active={filter === "task"} onClick={() => setFilter("task")}>
-          <CheckSquare className="w-4 h-4 mr-1.5" />
-          Tasks ({counts.task})
-        </FilterButton>
-        <FilterButton active={filter === "event"} onClick={() => setFilter("event")}>
-          <Calendar className="w-4 h-4 mr-1.5" />
-          Events ({counts.event})
-        </FilterButton>
       </div>
     </div>
   );
 }
 
-function FilterButton({ 
-  children, 
-  active, 
-  onClick 
-}: { 
-  children: React.ReactNode; 
-  active: boolean; 
+function FilterButton({
+  children,
+  active,
+  onClick,
+}: {
+  children: React.ReactNode;
+  active: boolean;
   onClick: () => void;
 }) {
   return (
     <button
       onClick={onClick}
       className={`flex items-center px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-        active 
-          ? "bg-primary/15 text-primary" 
+        active
+          ? "bg-primary/15 text-primary"
           : "text-muted-foreground hover:bg-muted"
       }`}
     >
@@ -154,11 +178,11 @@ function FilterButton({
   );
 }
 
-function FolderItemCard({ 
-  item, 
-  onSelectMeeting 
-}: { 
-  item: FolderContentItem; 
+function FolderItemCard({
+  item,
+  onSelectMeeting,
+}: {
+  item: FolderContentItem;
   onSelectMeeting: (meetingId: string) => void;
 }) {
   if (item.type === "meeting") {
@@ -176,10 +200,7 @@ function FolderItemCard({
       hasTranscription: item.hasTranscription,
     };
     return (
-      <div 
-        className="cursor-pointer"
-        onClick={() => onSelectMeeting(item.id)}
-      >
+      <div className="cursor-pointer" onClick={() => onSelectMeeting(item.id)}>
         <MeetingCard
           meeting={meetingItem}
           onClick={() => onSelectMeeting(item.id)}
@@ -192,7 +213,7 @@ function FolderItemCard({
     return (
       <div className="flex items-center gap-3 p-4 rounded-lg border border-border bg-card hover:bg-muted transition-colors">
         <div className="p-2 rounded-full bg-primary/10">
-          <CheckSquare className="w-5 h-5 text-primary" />
+          <CheckSquareIcon weight="fill" className="w-5 h-5 text-primary" />
         </div>
         <div className="flex-1 min-w-0">
           <p className="font-medium text-foreground truncate">{item.title}</p>
@@ -211,7 +232,7 @@ function FolderItemCard({
   return (
     <div className="flex items-center gap-3 p-4 rounded-lg border border-border bg-card hover:bg-muted transition-colors">
       <div className="p-2 rounded-full bg-primary/10">
-        <Calendar className="w-5 h-5 text-primary" />
+        <CalendarIcon weight="fill" className="w-5 h-5 text-primary" />
       </div>
       <div className="flex-1 min-w-0">
         <p className="font-medium text-foreground truncate">{item.title}</p>
@@ -220,7 +241,8 @@ function FolderItemCard({
         </p>
         {item.attendees && item.attendees.length > 0 && (
           <p className="text-xs text-muted-foreground mt-1">
-            {item.attendees.length} attendee{item.attendees.length === 1 ? '' : 's'}
+            {item.attendees.length} attendee
+            {item.attendees.length === 1 ? "" : "s"}
           </p>
         )}
       </div>
@@ -243,7 +265,7 @@ function StatusBadge({ status }: { status: string }) {
 
   return (
     <span className={`px-2 py-0.5 rounded text-xs font-medium ${colorClass}`}>
-      {status.toLowerCase().replace("_", " ")}
+      {(status ?? "unknown").toLowerCase().replace("_", " ")}
     </span>
   );
 }
@@ -264,7 +286,7 @@ function PriorityBadge({ priority }: { priority: string }) {
   );
 }
 
-function EmptyState({ filter }: { filter: ItemTypeFilter }) {
+function FolderEmptyState({ filter }: { filter: ItemTypeFilter }) {
   const messages: Record<string, string> = {
     all: "No items in this folder yet.",
     meeting: "No meetings in this folder.",
@@ -273,14 +295,10 @@ function EmptyState({ filter }: { filter: ItemTypeFilter }) {
   };
 
   return (
-    <div className="flex flex-col items-center justify-center py-16">
-      <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-4">
-        <FolderIcon className="w-8 h-8 text-muted-foreground" />
-      </div>
-      <h3 className="text-lg font-medium text-foreground mb-1">Empty folder</h3>
-      <p className="text-sm text-muted-foreground text-center max-w-sm">
-        {messages[filter]}
-      </p>
-    </div>
+    <EmptyState
+      icon={FolderIcon}
+      title="Empty folder"
+      description={messages[filter]}
+    />
   );
 }

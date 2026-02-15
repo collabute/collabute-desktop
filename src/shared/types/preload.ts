@@ -20,6 +20,7 @@ import type {
   IntegrationStatus,
   CalendarEvent,
   CalendarEventReminder,
+  UpdateStatus,
   NotificationSettings,
   MeetingListQuery,
   MeetingListResponse,
@@ -38,15 +39,31 @@ import type {
   SuggestionApproveResponse,
   ExternalTask,
   TaskProviderType,
+  AssigneeSuggestion,
+  IntegrationsStatusSnapshot,
   LinearTeamMember,
   LinearIntegrationStatus,
   LinearTeam,
   SlackIntegrationStatus,
   SlackConnectResult,
   SlackChannel,
+  ChannelMonitor,
   SlackSuggestion,
   SlackSuggestionsListResponse,
   SlackSuggestionReadyPayload,
+  MeetingShareReadyPayload,
+  ShareLinkInfo,
+  TeamMember,
+  TeamInvitation,
+  OrgMemorySummary,
+  MeetingConnection,
+  OrgSettings,
+  ActivityLogEntry,
+  IntegrationSettings,
+  ReferralInfo,
+  ReferralHistoryItem,
+  CreditBalance,
+  CreditTransactionsResponse,
 } from "./index";
 
 type UnsubscribeFn = () => void;
@@ -55,6 +72,8 @@ export interface CollabuteAPI {
   permissions: {
     check: () => Promise<PermissionState>;
     request: (type: PermissionType) => Promise<PermissionStatus>;
+    startMonitoring: () => Promise<{ success: boolean }>;
+    stopMonitoring: () => Promise<{ success: boolean }>;
     onChanged: (callback: (state: PermissionState) => void) => UnsubscribeFn;
   };
 
@@ -67,23 +86,23 @@ export interface CollabuteAPI {
     validateSession: () => Promise<boolean>;
     refreshSession: () => Promise<boolean>;
     onLogin: (
-      callback: (data: { user: AuthUser; tokens: AuthTokens }) => void,
+      callback: (data: { user: AuthUser; tokens: AuthTokens }) => void
     ) => UnsubscribeFn;
     onLogout: (callback: () => void) => UnsubscribeFn;
     onError: (
-      callback: (error: { error: string; message: string }) => void,
+      callback: (error: { error: string; message: string }) => void
     ) => UnsubscribeFn;
   };
 
   recording: {
     start: (
-      options?: RecordingStartOptions,
+      options?: RecordingStartOptions
     ) => Promise<{ success: boolean; meetingId?: string; error?: string }>;
     stop: () => Promise<{ success: boolean; error?: string }>;
     pause: () => Promise<{ success: boolean }>;
     resume: () => Promise<{ success: boolean }>;
     onStateChanged: (
-      callback: (state: RecordingState) => void,
+      callback: (state: RecordingState) => void
     ) => UnsubscribeFn;
     onAudioLevel: (callback: (level: number) => void) => UnsubscribeFn;
   };
@@ -98,7 +117,9 @@ export interface CollabuteAPI {
 
   transcription: {
     onUpdate: (callback: (segment: TranscriptSegment) => void) => UnsubscribeFn;
-    onComplete: (callback: (meetingId: string) => void) => UnsubscribeFn;
+    onComplete: (
+      callback: (meetingId: string, title?: string) => void
+    ) => UnsubscribeFn;
   };
 
   qa: {
@@ -106,6 +127,18 @@ export interface CollabuteAPI {
     askQuestion: (
       meetingId: string,
       request: QARequest,
+      sessionId?: string
+    ) => Promise<{ success: boolean; error?: string }>;
+    askQuestionWithFiles: (
+      meetingId: string,
+      request: QARequest,
+      fileParts: Array<{
+        type: "file";
+        mediaType: string;
+        url: string;
+        filename?: string;
+      }>,
+      sessionId?: string
     ) => Promise<{ success: boolean; error?: string }>;
     onStream: (callback: (event: QAStreamEvent) => void) => UnsubscribeFn;
   };
@@ -113,6 +146,17 @@ export interface CollabuteAPI {
   chat: {
     sendMessage: (
       request: ChatRequest,
+      sessionId?: string
+    ) => Promise<{ success: boolean; error?: string }>;
+    sendMessageWithFiles: (
+      request: ChatRequest,
+      fileParts: Array<{
+        type: "file";
+        mediaType: string;
+        url: string;
+        filename?: string;
+      }>,
+      sessionId?: string
     ) => Promise<{ success: boolean; error?: string }>;
     onStream: (callback: (event: ChatStreamEvent) => void) => UnsubscribeFn;
   };
@@ -129,14 +173,21 @@ export interface CollabuteAPI {
     list: (query?: MeetingListQuery) => Promise<MeetingListResponse>;
     getDetail: (meetingId: string) => Promise<MeetingDetail>;
     getTranscript: (meetingId: string) => Promise<MeetingTranscriptResponse>;
+    getMessages: (meetingId: string) => Promise<{
+      messages: Array<{
+        role: "user" | "assistant";
+        content: string;
+        createdAt: string;
+      }>;
+    }>;
     regenerateSummary: (
-      meetingId: string,
+      meetingId: string
     ) => Promise<{ success: boolean; summary: string }>;
     onNotification: (
-      callback: (meeting: UpcomingMeeting) => void,
+      callback: (meeting: UpcomingMeeting) => void
     ) => UnsubscribeFn;
     onStartingSoon: (
-      callback: (meeting: UpcomingMeeting) => void,
+      callback: (meeting: UpcomingMeeting) => void
     ) => UnsubscribeFn;
   };
 
@@ -151,56 +202,76 @@ export interface CollabuteAPI {
     quit: () => void;
   };
 
+  network: {
+    getStatus: () => Promise<boolean>;
+    onStatusChange: (callback: (isOnline: boolean) => void) => UnsubscribeFn;
+  };
+
+  updates: {
+    check: () => Promise<UpdateStatus>;
+    download: () => Promise<{ success: boolean }>;
+    install: () => Promise<{ success: boolean }>;
+    getStatus: () => Promise<UpdateStatus>;
+    onStatusChanged: (
+      callback: (status: UpdateStatus) => void
+    ) => UnsubscribeFn;
+  };
+
   integrations: {
     connect: (
-      provider: IntegrationProvider,
+      provider: IntegrationProvider
     ) => Promise<{ success: boolean; error?: string }>;
     disconnect: (
-      provider: IntegrationProvider,
+      provider: IntegrationProvider
     ) => Promise<{ success: boolean; error?: string }>;
     getStatus: (provider: IntegrationProvider) => Promise<IntegrationStatus>;
+    getAllStatuses: () => Promise<IntegrationsStatusSnapshot>;
     onCallback: (
       callback: (data: {
         provider: string;
         success: boolean;
         email?: string;
         error?: string;
-      }) => void,
+      }) => void
     ) => UnsubscribeFn;
   };
 
   calendar: {
     getEvents: (hoursAhead?: number) => Promise<CalendarEvent[]>;
     dismissEvent: (
-      eventId: string,
+      eventId: string
     ) => Promise<{ success: boolean; error?: string }>;
     onReminder: (
-      callback: (reminder: CalendarEventReminder) => void,
+      callback: (reminder: CalendarEventReminder) => void
     ) => UnsubscribeFn;
   };
 
   googleCalendar: {
     getStatus: () => Promise<{ connected: boolean; email?: string }>;
-    connect: () => Promise<{ success: boolean; email?: string; error?: string }>;
+    connect: () => Promise<{
+      success: boolean;
+      email?: string;
+      error?: string;
+    }>;
     disconnect: () => Promise<{ success: boolean }>;
     onCallback: (
       callback: (result: {
         success: boolean;
         email?: string;
         error?: string;
-      }) => void,
+      }) => void
     ) => UnsubscribeFn;
   };
 
   notifications: {
     getSettings: () => Promise<NotificationSettings>;
     setSettings: (
-      settings: Partial<NotificationSettings>,
+      settings: Partial<NotificationSettings>
     ) => Promise<NotificationSettings>;
     show: (
       title: string,
       body: string,
-      options?: { silent?: boolean },
+      options?: { silent?: boolean }
     ) => Promise<{ success: boolean }>;
     onClicked: (
       callback: (data: {
@@ -208,7 +279,7 @@ export interface CollabuteAPI {
         eventId?: string;
         meetingUrl?: string;
         meetingId?: string;
-      }) => void,
+      }) => void
     ) => UnsubscribeFn;
   };
 
@@ -229,16 +300,16 @@ export interface CollabuteAPI {
     delete: (folderId: string) => Promise<{ success: boolean }>;
     addItems: (
       folderId: string,
-      items: FolderItem[],
+      items: FolderItem[]
     ) => Promise<{ added: number }>;
     removeItem: (
       folderId: string,
       itemType: FolderItemType,
-      itemId: string,
+      itemId: string
     ) => Promise<{ success: boolean }>;
     getItemFolders: (
       itemType: FolderItemType,
-      itemId: string,
+      itemId: string
     ) => Promise<string[]>;
     getItems: (folderId: string) => Promise<GetFolderItemsResponse | null>;
   };
@@ -254,7 +325,7 @@ export interface CollabuteAPI {
     markAllRead: () => Promise<{ updated: number }>;
     delete: (notificationId: string) => Promise<{ success: boolean }>;
     onNewNotification: (
-      callback: (notification: InboxNotification) => void,
+      callback: (notification: InboxNotification) => void
     ) => UnsubscribeFn;
   };
 
@@ -267,12 +338,12 @@ export interface CollabuteAPI {
     getPendingCount: () => Promise<number>;
     approve: (
       suggestionId: string,
-      modifications?: SuggestionModifications,
+      modifications?: SuggestionModifications
     ) => Promise<SuggestionApproveResponse>;
     reject: (suggestionId: string) => Promise<{ success: boolean }>;
     transformToUpdate: (
       suggestionId: string,
-      targetExternalTaskKey: string,
+      targetExternalTaskKey: string
     ) => Promise<TaskSuggestion | null>;
   };
 
@@ -283,6 +354,12 @@ export interface CollabuteAPI {
     }) => Promise<ExternalTask[]>;
     get: (taskId: string) => Promise<ExternalTask | null>;
     sync: () => Promise<{ success: boolean }>;
+    autoAssign: (taskId: string) => Promise<AssigneeSuggestion[]>;
+    update: (
+      taskId: string,
+      updates: Record<string, unknown>
+    ) => Promise<ExternalTask | null>;
+    getSyncStatus: () => Promise<{ inProgress: boolean }>;
   };
 
   linear: {
@@ -294,8 +371,166 @@ export interface CollabuteAPI {
     getTeamMembers: () => Promise<LinearTeamMember[]>;
   };
 
+  onboarding: {
+    complete: (data: {
+      name: string;
+      companyName: string;
+      role: string;
+    }) => Promise<{
+      success: boolean;
+      user?: { id: string; name: string; email: string };
+      organization?: { id: string; name: string; slug: string };
+      error?: string;
+    }>;
+    completePersonal: (data: {
+      name: string;
+      role: string;
+    }) => Promise<{ success: boolean; error?: string }>;
+    skip: () => Promise<{ success: boolean; error?: string }>;
+  };
+
+  referral: {
+    getInfo: () => Promise<ReferralInfo | null>;
+    getHistory: (options?: {
+      limit?: number;
+      offset?: number;
+    }) => Promise<ReferralHistoryItem[]>;
+    getCreditBalance: () => Promise<CreditBalance | null>;
+    getCreditTransactions: (options?: {
+      limit?: number;
+      offset?: number;
+    }) => Promise<CreditTransactionsResponse | null>;
+  };
+
+  team: {
+    listMembers: () => Promise<TeamMember[]>;
+    listInvitations: () => Promise<TeamInvitation[]>;
+    sendInvitation: (email: string) => Promise<{
+      success: boolean;
+      invitation?: TeamInvitation;
+      error?: string;
+    }>;
+    revokeInvitation: (invitationId: string) => Promise<{ success: boolean }>;
+    approveInvitation: (invitationId: string) => Promise<{
+      success: boolean;
+      invitation?: TeamInvitation;
+      error?: string;
+    }>;
+    rejectInvitation: (invitationId: string) => Promise<{ success: boolean }>;
+    updateMemberRole: (
+      memberId: string,
+      role: string
+    ) => Promise<{ success: boolean }>;
+    removeMember: (memberId: string) => Promise<{ success: boolean }>;
+  };
+
+  org: {
+    getSettings: () => Promise<OrgSettings | null>;
+    updateSettings: (
+      updates: Partial<OrgSettings>
+    ) => Promise<OrgSettings | null>;
+    getMyPermissions: () => Promise<{
+      role: string | null;
+      permissions: string[];
+      organizationId: string | null;
+    }>;
+    getActivityLog: (options?: {
+      limit?: number;
+      offset?: number;
+      resourceType?: string;
+    }) => Promise<ActivityLogEntry[]>;
+    listIntegrationSettings: () => Promise<IntegrationSettings[]>;
+    updateIntegrationSettings: (
+      integrationType: string,
+      updates: {
+        enabled?: boolean;
+        allowedRoles?: string[];
+        config?: Record<string, unknown>;
+      }
+    ) => Promise<IntegrationSettings>;
+  };
+
+  meetingShare: {
+    onShareReady: (
+      callback: (payload: MeetingShareReadyPayload) => void
+    ) => UnsubscribeFn;
+    shareToSlack: (meetingId: string) => Promise<{ success: boolean }>;
+    dismiss: (meetingId: string) => Promise<void>;
+    getShareLink: (meetingId: string) => Promise<ShareLinkInfo | null>;
+    createShareLink: (
+      meetingId: string,
+      accessMode?: "public" | "private"
+    ) => Promise<ShareLinkInfo | null>;
+  };
+
+  memory: {
+    getOrgSummary: () => Promise<OrgMemorySummary | null>;
+    getMeetingConnections: (meetingId: string) => Promise<MeetingConnection[]>;
+  };
+
+  feedback: {
+    upload: (data: {
+      sourceType: string;
+      title: string;
+      content: string;
+      files?: Array<{ name: string; data: number[]; type: string }>;
+    }) => Promise<{ success: boolean; error?: string }>;
+    list: (filters?: {
+      page?: number;
+      limit?: number;
+      sourceType?: string;
+    }) => Promise<unknown>;
+    get: (id: string) => Promise<unknown>;
+    search: (query: string) => Promise<unknown>;
+  };
+
+  insights: {
+    dashboard: () => Promise<unknown>;
+    painPoints: (options?: {
+      page?: number;
+      limit?: number;
+    }) => Promise<unknown>;
+    featureRequests: (options?: {
+      page?: number;
+      limit?: number;
+    }) => Promise<unknown>;
+    detail: (id: string) => Promise<unknown>;
+    trends: (timeRange?: string) => Promise<unknown>;
+  };
+
+  recommendations: {
+    list: (filters?: {
+      status?: string;
+      priority?: string;
+    }) => Promise<unknown>;
+    generate: () => Promise<unknown>;
+    approve: (
+      id: string,
+      options?: {
+        createTask?: boolean;
+        taskTitle?: string;
+        taskDescription?: string;
+      }
+    ) => Promise<unknown>;
+    reject: (id: string, reason?: string) => Promise<unknown>;
+  };
+
   shell: {
     openExternal: (url: string) => Promise<{ success: boolean }>;
+  };
+
+  posthog: {
+    /** Set session context for linking main process logs with session replay */
+    setSessionContext: (
+      sessionId: string | null,
+      distinctId: string | null
+    ) => Promise<{ success: boolean }>;
+    /** Log a message to PostHog from renderer (via main process OpenTelemetry) */
+    log: (
+      level: "trace" | "debug" | "info" | "warn" | "error" | "fatal",
+      message: string,
+      context?: Record<string, unknown>
+    ) => Promise<{ success: boolean }>;
   };
 
   slack: {
@@ -304,8 +539,33 @@ export interface CollabuteAPI {
     disconnect: () => Promise<{ success: boolean }>;
     getChannels: () => Promise<SlackChannel[]>;
     onCallback: (
-      callback: (result: SlackConnectResult) => void,
+      callback: (result: SlackConnectResult) => void
     ) => UnsubscribeFn;
+    monitors: {
+      list: () => Promise<ChannelMonitor[]>;
+      create: (input: {
+        channelId: string;
+        channelName?: string;
+        filterKeywords?: string[];
+      }) => Promise<{
+        success: boolean;
+        monitor?: ChannelMonitor;
+        error?: string;
+      }>;
+      update: (
+        id: string,
+        input: {
+          isActive?: boolean;
+          filterKeywords?: string[];
+          monitorThreads?: boolean;
+        }
+      ) => Promise<{
+        success: boolean;
+        monitor?: ChannelMonitor;
+        error?: string;
+      }>;
+      delete: (id: string) => Promise<{ success: boolean }>;
+    };
     suggestions: {
       list: (options?: {
         status?: string;
@@ -324,13 +584,28 @@ export interface CollabuteAPI {
           recipientId?: string;
           recipientName?: string;
           recipientType?: "user" | "channel";
-        },
+        }
       ) => Promise<{ success: boolean }>;
       getPendingCount: () => Promise<number>;
       onSuggestionReady: (
-        callback: (payload: SlackSuggestionReadyPayload) => void,
+        callback: (payload: SlackSuggestionReadyPayload) => void
       ) => UnsubscribeFn;
     };
+    matchParticipants: (
+      meetingId: string,
+      participantEmails: string[]
+    ) => Promise<{
+      success: boolean;
+      matches?: Array<{
+        participantEmail: string;
+        participantName: string;
+        slackUserId: string | null;
+        slackUserName: string | null;
+        slackAvatarUrl: string | null;
+        matchConfidence: "high" | "medium" | "low" | "none";
+      }>;
+      error?: string;
+    }>;
   };
 }
 

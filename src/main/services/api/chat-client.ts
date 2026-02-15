@@ -1,13 +1,16 @@
-import type { ChatStreamEvent } from "../../../shared/types";
+import type { ChatStreamEvent, ChatRequest, ChatMessagePart } from "../../../shared/types";
 
 interface ChatClientConfig {
   baseUrl: string;
   token: string;
 }
 
-export interface ChatRequest {
-  message: string;
-  conversationId?: string;
+// File part type following Vercel AI SDK conventions
+export interface FilePart {
+  type: 'file';
+  mediaType: string;
+  url: string; // data URL (base64 encoded)
+  filename?: string;
 }
 
 export type ChatStreamCallback = (event: ChatStreamEvent) => void;
@@ -60,7 +63,94 @@ export class ChatClient {
     }
 
     console.log("[ChatClient] Starting to process SSE stream...");
-    this.processStream(response, onEvent);
+    // Don't await - let it process in background, but ensure it starts immediately
+    this.processStream(response, onEvent).catch((error) => {
+      console.error("[ChatClient] Stream processing error:", error);
+      onEvent({
+        type: "error",
+        error: error instanceof Error ? error.message : "Stream processing error",
+      });
+    });
+
+    return () => {
+      console.log("[ChatClient] Aborting stream");
+      controller.abort();
+    };
+  }
+
+  /**
+   * Send a chat message with file attachments using JSON with parts array
+   * Files are sent as data URLs in the parts array (Vercel AI SDK format)
+   * Returns a cleanup function to abort the stream
+   */
+  async sendMessageWithFiles(
+    request: ChatRequest,
+    fileParts: FilePart[],
+    onEvent?: ChatStreamCallback,
+  ): Promise<() => void> {
+    const controller = new AbortController();
+    const url = `${this.config.baseUrl}/api/chat/stream`;
+
+    console.log("[ChatClient] Sending message with files:", {
+      url,
+      message: request.message?.substring(0, 50),
+      conversationId: request.conversationId,
+      fileCount: fileParts.length,
+    });
+
+    // Build parts array with request parts + file parts
+    const parts: ChatMessagePart[] = [];
+    
+    if (request.parts && request.parts.length > 0) {
+      parts.push(...request.parts);
+    } else if (request.message && request.message.trim()) {
+      parts.push({ type: 'text', text: request.message });
+    }
+    
+    // Add file parts
+    parts.push(...fileParts);
+
+    // Build request body
+    const body = {
+      message: request.message || '',
+      parts,
+      conversationId: request.conversationId,
+    };
+
+    // Log what we're sending for debugging
+    console.log("[ChatClient] JSON request with parts:", {
+      hasMessage: !!request.message,
+      hasConversationId: !!request.conversationId,
+      partsCount: parts.length,
+      filePartsCount: fileParts.length,
+    });
+
+    const response = await fetch(url, {
+      method: "POST",
+      headers: this.headers,
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+
+    console.log("[ChatClient] Response:", response.status, response.statusText);
+
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => "");
+      console.error("[ChatClient] Request failed:", response.status, errorText);
+      throw new Error(`Chat request failed: ${response.statusText}`);
+    }
+
+    if (onEvent) {
+      console.log("[ChatClient] Starting to process SSE stream...");
+      // Don't await - let it process in background, but ensure it starts immediately
+      this.processStream(response, onEvent).catch((error) => {
+        console.error("[ChatClient] Stream processing error:", error);
+        onEvent({
+          type: "error",
+          error: error instanceof Error ? error.message : "Stream processing error",
+        });
+      });
+    }
 
     return () => {
       console.log("[ChatClient] Aborting stream");
@@ -102,12 +192,17 @@ export class ChatClient {
 
         buffer = lines.pop() ?? "";
 
+        // Process all complete lines immediately
         for (const line of lines) {
+          if (line.trim() === "") continue; // Skip empty lines
+          
           if (line.startsWith("data: ")) {
             try {
               const event = JSON.parse(line.slice(6)) as ChatStreamEvent;
               chunkCount++;
-              console.log("[ChatClient] Stream event #" + chunkCount + ":", event.type);
+              console.log("[ChatClient] Stream event #" + chunkCount + ":", event.type, event.type === "chunk" ? `(content length: ${event.content?.length ?? 0})` : "");
+              
+              // Send event immediately - don't wait
               onEvent(event);
 
               if (event.type === "done" || event.type === "error") {
@@ -117,6 +212,12 @@ export class ChatClient {
             } catch (parseError) {
               console.warn("[ChatClient] Failed to parse SSE line:", line, parseError);
             }
+          } else if (line.startsWith(":")) {
+            // SSE comment line, ignore
+            continue;
+          } else if (line.trim() !== "") {
+            // Log unexpected lines for debugging
+            console.warn("[ChatClient] Unexpected SSE line:", line.substring(0, 100));
           }
         }
       }

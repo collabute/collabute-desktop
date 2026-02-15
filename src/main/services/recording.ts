@@ -1,4 +1,3 @@
-import { BrowserWindow } from "electron";
 import type {
   RecordingState,
   TranscriptSegment,
@@ -10,6 +9,8 @@ import type { AudioChunkWithData, CaptureConfig } from "./audio/types";
 import { DEFAULT_CAPTURE_CONFIG } from "./audio/types";
 import { AudioStreamClient } from "./websocket/audio-stream-client";
 import { MeetingApiClient, MeetingApiError } from "./api/meeting-api-client";
+import { timerRegistry } from "../utils/timer-registry";
+import { ipcBroadcaster } from "../utils/ipc-broadcaster";
 
 export type ChunkHandler = (chunk: AudioChunkWithData) => void;
 
@@ -17,6 +18,7 @@ export interface RecordingOptions {
   title?: string;
   captureConfig?: Partial<CaptureConfig>;
   serverUrl?: string;
+  wsUrl?: string;
   token?: string;
   enableStreaming?: boolean;
 }
@@ -34,6 +36,7 @@ export class RecordingService {
 
   private timerInterval: NodeJS.Timeout | null = null;
   private audioBridge: AudioBridge | null = null;
+  private sharedAudioBridge: AudioBridge | null = null;
   private streamClient: AudioStreamClient | null = null;
   private apiClient: MeetingApiClient | null = null;
   private currentMeeting: Meeting | null = null;
@@ -53,15 +56,14 @@ export class RecordingService {
   }
 
   /**
-   * Start a new meeting recording
-   * Flow:
-   * 1. Create meeting via REST API
-   * 2. Start meeting via REST API
-   * 3. Connect WebSocket
-   * 4. Start audio capture
+   * Start a new meeting recording.
+   * Optimized flow:
+   *   Phase 1 (parallel): quickStart API call + AudioBridge warmup
+   *   Phase 2 (parallel): WebSocket connect + AudioBridge start
+   *   Audio chunks are buffered until WebSocket connects.
    */
   async start(
-    options: RecordingOptions = {},
+    options: RecordingOptions = {}
   ): Promise<{ success: boolean; meetingId?: string; error?: string }> {
     if (this.state.status === "recording") {
       return { success: false, error: "Already recording" };
@@ -71,6 +73,7 @@ export class RecordingService {
       title = `Meeting ${new Date().toLocaleString()}`,
       captureConfig,
       serverUrl,
+      wsUrl,
       token,
       enableStreaming = true,
     } = options;
@@ -91,21 +94,43 @@ export class RecordingService {
     try {
       let meetingId: string | undefined;
 
+      const finalCaptureConfig: CaptureConfig = {
+        ...DEFAULT_CAPTURE_CONFIG,
+        ...captureConfig,
+      };
+
       if (enableStreaming && serverUrl && token) {
-        // Step 1: Create meeting via REST API
-        this.apiClient = new MeetingApiClient({ baseUrl: serverUrl, token });
+        // Reuse or create API client (singleton pattern)
+        if (!this.apiClient) {
+          this.apiClient = new MeetingApiClient({ baseUrl: serverUrl, token });
+        } else {
+          this.apiClient.updateBaseUrl(serverUrl);
+          this.apiClient.updateToken(token);
+        }
 
-        console.log("[RecordingService] Creating meeting...");
-        const meeting = await this.apiClient.createMeeting({
-          title,
-          source: "MANUAL",
-        });
+        const t0 = Date.now();
+        let meeting: Meeting;
 
-        console.log(
-          "[RecordingService] Meeting created:",
-          JSON.stringify(meeting, null, 2),
-        );
-        console.log("[RecordingService] Meeting ID:", meeting.id);
+        if (this.sharedAudioBridge?.hasProcess()) {
+          // Pre-warmed: only quickStart
+          this.audioBridge = this.sharedAudioBridge;
+          this.setupAudioBridgeHandlers();
+          meeting = await this.apiClient.quickStart({ title, source: "MANUAL" });
+        } else {
+          // Cold: quickStart + warmup in parallel
+          this.audioBridge = new AudioBridge();
+          this.setupAudioBridgeHandlers();
+          const [m] = await Promise.all([
+            this.apiClient.quickStart({ title, source: "MANUAL" }),
+            this.audioBridge.warmup(),
+          ]);
+          meeting = m;
+          this.sharedAudioBridge = this.audioBridge;
+        }
+
+        if (process.env.NODE_ENV === "development") {
+          console.log("[RecordingService] Phase 1:", Date.now() - t0, "ms");
+        }
 
         if (!meeting.id) {
           throw new Error("Meeting created but no ID returned from API");
@@ -113,80 +138,33 @@ export class RecordingService {
 
         meetingId = meeting.id;
         this.currentMeeting = meeting;
+        this.updateState({ meetingId: meeting.id, meetingName: meeting.title });
 
-        this.updateState({
-          meetingId: meeting.id,
-          meetingName: meeting.title,
-        });
-
-        // Step 2: Start meeting via REST API
-        console.log("[RecordingService] Starting meeting:", meeting.id);
-        await this.apiClient.startMeeting(meeting.id);
-
-        // Step 3: Connect WebSocket and join meeting room
+        // Phase 2: WebSocket connect + AudioBridge start (parallel)
+        const t1 = Date.now();
         this.streamClient = new AudioStreamClient();
+        this.setupStreamClientHandlers();
 
-        this.streamClient.on("transcription", (segment) => {
-          this.broadcastTranscription(segment);
-        });
+        await Promise.all([
+          this.streamClient.connect({
+            serverUrl,
+            wsBaseUrl: wsUrl,
+            token,
+            meetingId: meeting.id,
+          }),
+          this.audioBridge.start(finalCaptureConfig),
+        ]);
 
-        this.streamClient.on("error", (error) => {
-          console.error("[RecordingService] Stream error:", error.message);
-        });
-
-        this.streamClient.on("disconnected", (reason) => {
-          console.warn("[RecordingService] Stream disconnected:", reason);
-        });
-
-        this.streamClient.on("reconnected", () => {
-          console.log("[RecordingService] Stream reconnected");
-        });
-
-        await this.streamClient.connect({
-          serverUrl,
-          token,
-          meetingId: meeting.id,
-        });
+        if (process.env.NODE_ENV === "development") {
+          console.log("[RecordingService] Phase 2:", Date.now() - t1, "ms");
+          console.log("[RecordingService] Total:", Date.now() - t0, "ms");
+        }
+      } else {
+        // Non-streaming: just start audio capture
+        this.audioBridge = new AudioBridge();
+        this.setupAudioBridgeHandlers();
+        await this.audioBridge.start(finalCaptureConfig);
       }
-
-      // Step 4: Start audio capture
-      this.audioBridge = new AudioBridge();
-
-      this.audioBridge.on("chunk", (chunkWithData) => {
-        this.handleAudioChunk(chunkWithData);
-      });
-
-      this.audioBridge.on("error", (error) => {
-        console.error("[RecordingService] Audio error:", error.message);
-        this.handleAudioError();
-      });
-
-      this.audioBridge.on("log", (log) => {
-        if (log.level === "error") {
-          console.error("[CollabuteAudio]", log.message);
-        }
-      });
-
-      this.audioBridge.on("status", (status) => {
-        console.log(
-          "[RecordingService] Audio capture status:",
-          status.status,
-          status.isCapturing,
-        );
-        if (status.error) {
-          console.warn(
-            "[RecordingService] Audio capture errors:",
-            status.error,
-          );
-        }
-      });
-
-      const finalCaptureConfig: CaptureConfig = {
-        ...DEFAULT_CAPTURE_CONFIG,
-        ...captureConfig,
-      };
-
-      await this.audioBridge.start(finalCaptureConfig);
 
       this.updateState({
         status: "recording",
@@ -196,7 +174,6 @@ export class RecordingService {
       });
 
       this.startTimer();
-
       return { success: true, meetingId };
     } catch (error) {
       const message = this.getErrorMessage(error);
@@ -209,17 +186,13 @@ export class RecordingService {
       });
 
       this.cleanup();
-
       return { success: false, error: message };
     }
   }
 
   /**
-   * Stop the current meeting recording
-   * Flow:
-   * 1. Stop audio capture
-   * 2. Leave WebSocket room
-   * 3. End meeting via REST API (triggers backend processing)
+   * Stop the current meeting recording.
+   * Flow: stop audio → leave WebSocket → end meeting API
    */
   async stop(): Promise<{ success: boolean; error?: string }> {
     if (this.state.status !== "recording" && this.state.status !== "paused") {
@@ -231,7 +204,6 @@ export class RecordingService {
     this.updateState({ status: "stopping" });
 
     try {
-      // Step 1: Stop audio capture
       if (this.audioBridge) {
         await this.audioBridge.stop();
       }
@@ -240,7 +212,6 @@ export class RecordingService {
     }
 
     try {
-      // Step 2: Leave WebSocket room
       if (this.streamClient) {
         await this.streamClient.disconnect();
       }
@@ -249,13 +220,11 @@ export class RecordingService {
     }
 
     try {
-      // Step 3: End meeting via REST API (triggers backend processing)
       if (this.apiClient && meetingId) {
         await this.apiClient.endMeeting(meetingId);
       }
     } catch (error) {
       console.error("[RecordingService] Error ending meeting:", error);
-      // Don't fail the stop operation if API call fails
     }
 
     this.cleanup();
@@ -307,18 +276,97 @@ export class RecordingService {
     }
   }
 
+  /** Pre-warm native audio binary at app startup. Runs in background; does not block. */
+  prewarmAudioBridge(): void {
+    if (this.sharedAudioBridge?.hasProcess()) return;
+
+    void (async () => {
+      try {
+        const bridge = new AudioBridge();
+        await bridge.warmup();
+        this.sharedAudioBridge = bridge;
+        console.log("[RecordingService] Audio bridge pre-warmed");
+      } catch (error) {
+        console.error("[RecordingService] Pre-warm failed:", error);
+      }
+    })();
+  }
+
   isStreaming(): boolean {
     return this.streamClient?.getIsConnected() ?? false;
   }
 
+  // --- Handler setup (extracted for readability) ---
+
+  private setupAudioBridgeHandlers(): void {
+    if (!this.audioBridge) return;
+
+    this.audioBridge.on("chunk", (chunkWithData) => {
+      this.handleAudioChunk(chunkWithData);
+    });
+
+    this.audioBridge.on("error", (error) => {
+      console.error("[RecordingService] Audio error:", error.message);
+      this.handleAudioError();
+    });
+
+    this.audioBridge.on("log", (log) => {
+      if (log.level === "error") {
+        console.error("[CollabuteAudio]", log.message);
+      }
+    });
+
+    this.audioBridge.on("status", (status) => {
+      console.log(
+        "[RecordingService] Audio capture status:",
+        status.status,
+        status.isCapturing
+      );
+      if (status.error) {
+        console.warn("[RecordingService] Audio capture errors:", status.error);
+      }
+    });
+  }
+
+  private setupStreamClientHandlers(): void {
+    if (!this.streamClient) return;
+
+    this.streamClient.on("transcription", (segment) => {
+      this.broadcastTranscription(segment);
+    });
+
+    this.streamClient.on("error", (error) => {
+      console.error("[RecordingService] Stream error:", error.message);
+    });
+
+    this.streamClient.on("disconnected", (reason) => {
+      console.warn("[RecordingService] Stream disconnected:", reason);
+    });
+
+    this.streamClient.on("reconnected", () => {
+      console.log("[RecordingService] Stream reconnected");
+    });
+
+    this.streamClient.on("meetingStarted", (data) => {
+      const serverStart = new Date(data.startedAt).getTime();
+      const elapsed = Math.floor((Date.now() - serverStart) / 1000);
+      if (elapsed >= 0) {
+        console.log(
+          `[RecordingService] Syncing timer from backend: ${elapsed}s`
+        );
+        this.updateState({ elapsedSeconds: elapsed });
+      }
+    });
+  }
+
+  // --- Audio processing ---
+
   private handleAudioChunk(chunkWithData: AudioChunkWithData): void {
     const rmsLevel = this.calculateRmsLevel(chunkWithData.data);
-    this.updateState({ audioLevel: rmsLevel });
-    this.broadcastAudioLevel(rmsLevel);
+    this.updateAudioLevel(rmsLevel);
 
     const sequenceNum = this.streamClient?.getSequenceNumber() ?? 0;
 
-    // Log every 10th chunk to avoid spam
     if (sequenceNum % 10 === 0) {
       console.log("[RecordingService] Audio chunk:", {
         source: chunkWithData.chunk.source,
@@ -329,14 +377,11 @@ export class RecordingService {
       });
     }
 
-    // Stream to backend via WebSocket
-    if (this.streamClient?.getIsConnected()) {
+    // AudioStreamClient buffers chunks if not yet connected
+    if (this.streamClient) {
       this.streamClient.sendChunk(chunkWithData);
-    } else {
-      console.warn("[RecordingService] Stream not connected, dropping chunk");
     }
 
-    // Notify registered handlers
     this.chunkHandlers.forEach((handler) => {
       try {
         handler(chunkWithData);
@@ -348,18 +393,11 @@ export class RecordingService {
     this.broadcastAudioChunk(chunkWithData);
   }
 
-  private broadcastAudioLevel(level: number): void {
-    const windows = BrowserWindow.getAllWindows();
-    windows.forEach((win) => {
-      win.webContents.send(IPC_CHANNELS.AUDIO_LEVEL, level);
-    });
-  }
-
   private calculateRmsLevel(buffer: Buffer): number {
     const floatArray = new Float32Array(
       buffer.buffer,
       buffer.byteOffset,
-      buffer.length / 4,
+      buffer.length / 4
     );
     let sum = 0;
     for (let i = 0; i < floatArray.length; i++) {
@@ -369,41 +407,17 @@ export class RecordingService {
     return Math.min(1, rms * 3);
   }
 
-  private handleAudioError(): void {
-    if (this.state.status === "recording" || this.state.status === "starting") {
-      this.stop();
-    }
-  }
+  // --- Broadcasting ---
 
-  private startTimer(): void {
-    this.timerInterval = setInterval(() => {
-      this.updateState({
-        elapsedSeconds: this.state.elapsedSeconds + 1,
-      });
-    }, 1000);
-  }
-
-  private stopTimer(): void {
-    if (this.timerInterval) {
-      clearInterval(this.timerInterval);
-      this.timerInterval = null;
-    }
-  }
-
-  private updateState(partial: Partial<RecordingState>): void {
-    this.state = { ...this.state, ...partial };
-    this.broadcastState();
+  private broadcastAudioLevel(level: number): void {
+    ipcBroadcaster.broadcastDebounced(IPC_CHANNELS.AUDIO_LEVEL, 100, level);
   }
 
   private broadcastState(): void {
-    const windows = BrowserWindow.getAllWindows();
-    windows.forEach((win) => {
-      win.webContents.send(IPC_CHANNELS.RECORDING_STATE_CHANGED, this.state);
-    });
+    ipcBroadcaster.broadcast(IPC_CHANNELS.RECORDING_STATE_CHANGED, this.state);
   }
 
   private broadcastAudioChunk(chunkWithData: AudioChunkWithData): void {
-    const windows = BrowserWindow.getAllWindows();
     const metadata = {
       source: chunkWithData.chunk.source,
       timestamp: chunkWithData.chunk.timestamp,
@@ -411,9 +425,7 @@ export class RecordingService {
       sampleRate: chunkWithData.chunk.sampleRate,
       samples: chunkWithData.chunk.samples,
     };
-    windows.forEach((win) => {
-      win.webContents.send(IPC_CHANNELS.AUDIO_CHUNK, metadata);
-    });
+    ipcBroadcaster.broadcastBatched(IPC_CHANNELS.AUDIO_CHUNK, metadata);
   }
 
   private broadcastTranscription(segment: TranscriptSegment): void {
@@ -423,15 +435,58 @@ export class RecordingService {
       speaker: segment.speaker,
       isFinal: segment.isFinal,
     });
-    const windows = BrowserWindow.getAllWindows();
-    console.log(
-      "[RecordingService] Broadcasting to",
-      windows.length,
-      "windows",
-    );
-    windows.forEach((win) => {
-      win.webContents.send(IPC_CHANNELS.TRANSCRIPTION_UPDATE, segment);
-    });
+    ipcBroadcaster.broadcast(IPC_CHANNELS.TRANSCRIPTION_UPDATE, segment);
+  }
+
+  // --- Timer ---
+
+  private startTimer(): void {
+    if (this.timerInterval) {
+      timerRegistry.clearInterval(this.timerInterval);
+      this.timerInterval = null;
+    }
+
+    console.log("[RecordingService] Starting timer");
+    this.timerInterval = timerRegistry.setInterval(() => {
+      const newElapsed = this.state.elapsedSeconds + 1;
+      this.updateState({ elapsedSeconds: newElapsed });
+      if (newElapsed % 10 === 0) {
+        console.log(`[RecordingService] Timer: ${newElapsed}s elapsed`);
+      }
+    }, 1000);
+  }
+
+  private stopTimer(): void {
+    if (this.timerInterval) {
+      console.log("[RecordingService] Stopping timer");
+      timerRegistry.clearInterval(this.timerInterval);
+      this.timerInterval = null;
+    }
+  }
+
+  // --- State ---
+
+  private updateState(
+    partial: Partial<RecordingState>,
+    broadcast = true
+  ): void {
+    this.state = { ...this.state, ...partial };
+    if (broadcast) {
+      this.broadcastState();
+    }
+  }
+
+  private updateAudioLevel(level: number): void {
+    this.state.audioLevel = level;
+    this.broadcastAudioLevel(level);
+  }
+
+  // --- Error handling ---
+
+  private handleAudioError(): void {
+    if (this.state.status === "recording" || this.state.status === "starting") {
+      this.stop();
+    }
   }
 
   private getErrorMessage(error: unknown): string {
@@ -450,22 +505,36 @@ export class RecordingService {
     return "Unknown error";
   }
 
-  private cleanup(): void {
-    if (this.audioBridge) {
+  // --- Lifecycle ---
+
+  private releaseAudioBridge(): void {
+    if (!this.audioBridge) return;
+    this.audioBridge.removeAllListeners();
+    if (this.audioBridge !== this.sharedAudioBridge) {
       this.audioBridge.destroy();
-      this.audioBridge = null;
     }
+    this.audioBridge = null;
+  }
+
+  private cleanup(): void {
+    this.releaseAudioBridge();
     if (this.streamClient) {
       this.streamClient.destroy();
       this.streamClient = null;
     }
-    this.apiClient = null;
+    // apiClient is intentionally NOT cleaned up — reused as singleton
     this.currentMeeting = null;
   }
 
   destroy(): void {
     this.stopTimer();
+    if (this.sharedAudioBridge) {
+      this.sharedAudioBridge.destroy();
+      this.sharedAudioBridge = null;
+    }
     this.cleanup();
+    this.apiClient = null;
     this.chunkHandlers.clear();
+    ipcBroadcaster.cleanup();
   }
 }

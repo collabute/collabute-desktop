@@ -3,9 +3,10 @@ import {
   useEffect,
   useCallback,
   useState,
-  type HTMLAttributes,
   type ReactNode,
+  type HTMLAttributes,
 } from "react"
+import { motion, AnimatePresence, type HTMLMotionProps } from "framer-motion"
 import { cn } from "../../lib/utils"
 
 // Conversation container with auto-scroll
@@ -53,13 +54,15 @@ export function Conversation({ className, children, ...props }: ConversationProp
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className="h-full overflow-y-auto"
+        className="h-full overflow-y-auto scroll-smooth"
       >
         <div className="flex flex-col gap-6 p-4">{children}</div>
       </div>
-      {showScrollButton && (
-        <ScrollToBottomButton onClick={() => scrollToBottom("smooth")} />
-      )}
+      <AnimatePresence>
+        {showScrollButton && (
+          <ScrollToBottomButton onClick={() => scrollToBottom("smooth")} />
+        )}
+      </AnimatePresence>
     </div>
   )
 }
@@ -71,29 +74,46 @@ interface ScrollToBottomButtonProps {
 
 function ScrollToBottomButton({ onClick }: ScrollToBottomButtonProps) {
   return (
-    <button
+    <motion.button
       onClick={onClick}
-      className="absolute bottom-4 left-1/2 -translate-x-1/2 flex h-8 w-8 items-center justify-center rounded-full border border-neutral-700 bg-neutral-900 text-neutral-400 shadow-lg transition-all hover:bg-neutral-800 hover:text-neutral-200"
+      initial={{ opacity: 0, scale: 0.8, y: 10 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.8, y: 10 }}
+      whileHover={{ scale: 1.1, y: -2 }}
+      whileTap={{ scale: 0.9 }}
+      transition={{
+        type: "spring",
+        stiffness: 400,
+        damping: 25,
+      }}
+      className="absolute bottom-4 left-1/2 -translate-x-1/2 flex h-8 w-8 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-lg transition-colors hover:bg-muted hover:text-foreground"
       aria-label="Scroll to bottom"
     >
-      <svg
+      <motion.svg
         className="h-4 w-4"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
         strokeWidth="2"
+        animate={{ y: [0, 2, 0] }}
+        transition={{
+          duration: 1.5,
+          repeat: Infinity,
+          ease: "easeInOut",
+        }}
       >
         <polyline points="6 9 12 15 18 9" />
-      </svg>
-    </button>
+      </motion.svg>
+    </motion.button>
   )
 }
 
 // Empty state for conversation
-interface ConversationEmptyStateProps extends HTMLAttributes<HTMLDivElement> {
+interface ConversationEmptyStateProps extends Omit<HTMLMotionProps<"div">, "children"> {
   title?: string
   description?: string
   icon?: ReactNode
+  children?: ReactNode
 }
 
 export function ConversationEmptyState({
@@ -105,7 +125,10 @@ export function ConversationEmptyState({
   ...props
 }: ConversationEmptyStateProps) {
   return (
-    <div
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.3 }}
       className={cn(
         "flex h-full flex-col items-center justify-center gap-4 p-8 text-center",
         className
@@ -115,7 +138,17 @@ export function ConversationEmptyState({
       {children ?? (
         <>
           {icon ?? (
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-violet-500/10 text-violet-400">
+            <motion.div
+              initial={{ scale: 0, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{
+                type: "spring",
+                stiffness: 200,
+                damping: 20,
+                delay: 0.1,
+              }}
+              className="flex h-12 w-12 items-center justify-center rounded-full bg-accent/10 text-accent"
+            >
               <svg
                 className="h-6 w-6"
                 viewBox="0 0 24 24"
@@ -125,14 +158,19 @@ export function ConversationEmptyState({
               >
                 <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
               </svg>
-            </div>
+            </motion.div>
           )}
-          <div className="space-y-1">
-            <h3 className="font-medium text-neutral-200">{title}</h3>
-            <p className="text-sm text-neutral-500">{description}</p>
-          </div>
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.2 }}
+            className="space-y-1"
+          >
+            <h3 className="font-medium text-foreground">{title}</h3>
+            <p className="text-sm text-muted-foreground">{description}</p>
+          </motion.div>
         </>
       )}
-    </div>
+    </motion.div>
   )
 }

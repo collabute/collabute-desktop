@@ -1,9 +1,11 @@
 import { useEffect, useRef, useMemo, type RefObject } from "react";
-import { MagnifyingGlass, Clock } from "@phosphor-icons/react";
+import { MagnifyingGlassIcon, ClockIcon } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { DateBadge } from "../ui/date-badge";
+import { EmptyState } from "../ui/empty-state";
 import { useMeetings } from "../../hooks";
 import type { MeetingListItem } from "../../../shared/types";
+import { trackSearchAction } from "../../lib/analytics/helpers";
 
 interface SearchDropdownProps {
   query: string;
@@ -35,7 +37,7 @@ export function SearchDropdown({
     if (!query.trim()) return [];
 
     const normalizedQuery = query.toLowerCase();
-    return meetings
+    const results = meetings
       .filter(
         (m) =>
           m.title?.toLowerCase().includes(normalizedQuery) ||
@@ -46,6 +48,16 @@ export function SearchDropdown({
         const dateB = new Date(b.actualEnd || b.actualStart || b.createdAt).getTime();
         return dateB - dateA;
       });
+
+    // Track search query entered
+    if (query.trim()) {
+      trackSearchAction("QUERY_ENTERED", {
+        query: query.trim(),
+        resultCount: results.length,
+      });
+    }
+
+    return results;
   }, [meetings, query]);
 
   const displayedResults = filteredMeetings.slice(0, MAX_RESULTS);
@@ -86,14 +98,34 @@ export function SearchDropdown({
     return () => document.removeEventListener("keydown", handleEscape);
   }, [isOpen, onClose, inputRef]);
 
+  // Track search opened
+  useEffect(() => {
+    if (isOpen && query.trim()) {
+      trackSearchAction("OPENED", {
+        query: query.trim(),
+        trigger: "user_input",
+      });
+    }
+  }, [isOpen, query]);
+
   if (!isOpen || !query.trim()) return null;
 
   const handleSelectMeeting = (meetingId: string) => {
+    trackSearchAction("RESULT_CLICKED", {
+      query: query.trim(),
+      resultCount: totalResults,
+      meetingId,
+    });
     onSelectMeeting(meetingId);
     onClose();
   };
 
   const handleViewAll = () => {
+    trackSearchAction("RESULT_CLICKED", {
+      query: query.trim(),
+      resultCount: totalResults,
+      action: "view_all",
+    });
     onViewAll();
     onClose();
   };
@@ -101,12 +133,12 @@ export function SearchDropdown({
   return (
     <div
       ref={dropdownRef}
-      className="absolute top-full left-0 right-0 mt-1 bg-neutral-900 border border-neutral-800 rounded-lg shadow-xl z-50 overflow-hidden"
+      className="absolute top-full left-0 right-0 mt-1 bg-card border border-border rounded-lg shadow-xl z-50 overflow-hidden"
     >
       {isLoading ? (
         <LoadingSkeleton />
       ) : displayedResults.length === 0 ? (
-        <EmptyState query={query} />
+        <SearchEmptyState query={query} />
       ) : (
         <>
           <div className="py-1">
@@ -120,7 +152,7 @@ export function SearchDropdown({
           </div>
 
           {hasMore && (
-            <div className="border-t border-neutral-800 p-2">
+            <div className="border-t border-border p-2">
               <button
                 type="button"
                 onClick={handleViewAll}
@@ -156,18 +188,18 @@ function SearchResultItem({
       onClick={onClick}
       className={cn(
         "w-full flex items-center gap-3 px-3 py-2",
-        "text-left hover:bg-neutral-800/50 transition-colors",
-        "focus:outline-none focus:bg-neutral-800/50"
+        "text-left hover:bg-muted/60 transition-colors",
+        "focus:outline-none focus:bg-muted/60"
       )}
     >
       {meetingDate && <DateBadge date={meetingDate} className="w-8 h-8" />}
       <div className="flex-1 min-w-0">
-        <p className="text-sm text-neutral-200 truncate">
+        <p className="text-sm text-foreground truncate">
           {meeting.title ?? "Untitled Meeting"}
         </p>
         {timeAgo && (
-          <p className="text-[11px] text-neutral-500 flex items-center gap-1">
-            <Clock size={10} weight="bold" />
+          <p className="text-[11px] text-muted-foreground flex items-center gap-1">
+            <ClockIcon size={10} weight="bold" />
             {timeAgo}
           </p>
         )}
@@ -181,10 +213,10 @@ function LoadingSkeleton() {
     <div className="py-2 px-3 space-y-2">
       {[1, 2, 3].map((i) => (
         <div key={i} className="flex items-center gap-3 animate-pulse">
-          <div className="w-8 h-8 rounded bg-neutral-800" />
+          <div className="w-8 h-8 rounded bg-muted" />
           <div className="flex-1 space-y-1.5">
-            <div className="h-3.5 bg-neutral-800 rounded w-3/4" />
-            <div className="h-2.5 bg-neutral-800 rounded w-1/4" />
+            <div className="h-3.5 bg-muted rounded w-3/4" />
+            <div className="h-2.5 bg-muted rounded w-1/4" />
           </div>
         </div>
       ))}
@@ -192,17 +224,14 @@ function LoadingSkeleton() {
   );
 }
 
-function EmptyState({ query }: { query: string }) {
+function SearchEmptyState({ query }: { query: string }) {
   return (
-    <div className="flex flex-col items-center justify-center py-8 px-4">
-      <div className="w-10 h-10 rounded-full bg-neutral-800 flex items-center justify-center mb-2">
-        <MagnifyingGlass size={18} weight="bold" className="text-neutral-600" />
-      </div>
-      <p className="text-sm text-neutral-400 text-center">No meetings found</p>
-      <p className="text-xs text-neutral-500 text-center mt-0.5">
-        No results for "{query}"
-      </p>
-    </div>
+    <EmptyState
+      icon={MagnifyingGlassIcon}
+      title="No meetings found"
+      description={`No results for "${query}"`}
+      variant="compact"
+    />
   );
 }
 

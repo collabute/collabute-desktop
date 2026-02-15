@@ -1,0 +1,272 @@
+import { autoUpdater, UpdateInfo, ProgressInfo } from "electron-updater";
+import { app, BrowserWindow, dialog } from "electron";
+import { EventEmitter } from "events";
+import type { UpdateStatus } from "../../shared/types";
+
+/**
+ * Service for managing application updates via electron-updater.
+ * Supports checking for updates, downloading, and installing.
+ */
+export class UpdaterService extends EventEmitter {
+  private status: UpdateStatus = { status: "idle" };
+  private mainWindow: BrowserWindow | null = null;
+
+  constructor() {
+    super();
+    this.setupAutoUpdater();
+  }
+
+  private setupAutoUpdater(): void {
+    // Configure for generic server (Cloudflare R2)
+    // The URL will be set via environment variable or config
+    const updateUrl = process.env.COLLABUTE_UPDATE_URL;
+
+    if (updateUrl) {
+      autoUpdater.setFeedURL({
+        provider: "generic",
+        url: updateUrl,
+      });
+    }
+
+    // Don't auto-download - let user decide
+    autoUpdater.autoDownload = false;
+    autoUpdater.autoInstallOnAppQuit = true;
+
+    // Logging for debugging
+    autoUpdater.logger = {
+      info: (message) => console.log("[Updater] INFO:", message),
+      warn: (message) => console.warn("[Updater] WARN:", message),
+      error: (message) => console.error("[Updater] ERROR:", message),
+      debug: (message) => console.log("[Updater] DEBUG:", message),
+    };
+
+    // Event handlers
+    autoUpdater.on("checking-for-update", () => {
+      console.log("[Updater] Checking for updates...");
+      this.updateStatus({ status: "checking" });
+    });
+
+    autoUpdater.on("update-available", (info: UpdateInfo) => {
+      console.log("[Updater] Update available:", info.version);
+      this.updateStatus({
+        status: "available",
+        version: info.version,
+      });
+      this.emit("update-available", info);
+    });
+
+    autoUpdater.on("update-not-available", (info: UpdateInfo) => {
+      console.log("[Updater] No update available. Current:", info.version);
+      this.updateStatus({
+        status: "not-available",
+        version: info.version,
+      });
+      this.emit("update-not-available", info);
+    });
+
+    autoUpdater.on("download-progress", (progress: ProgressInfo) => {
+      console.log(
+        `[Updater] Download progress: ${progress.percent.toFixed(1)}%`
+      );
+      this.updateStatus({
+        status: "downloading",
+        progress: progress.percent,
+      });
+      this.emit("download-progress", progress);
+    });
+
+    autoUpdater.on("update-downloaded", (info: UpdateInfo) => {
+      console.log("[Updater] Update downloaded:", info.version);
+      this.updateStatus({
+        status: "downloaded",
+        version: info.version,
+      });
+      this.emit("update-downloaded", info);
+      this.promptInstall(info);
+    });
+
+    autoUpdater.on("error", (error: Error) => {
+      console.error("[Updater] Error:", error.message);
+      this.updateStatus({
+        status: "error",
+        error: error.message,
+      });
+      this.emit("error", error);
+    });
+  }
+
+  private updateStatus(newStatus: Partial<UpdateStatus>): void {
+    this.status = { ...this.status, ...newStatus };
+    this.emit("status-changed", this.status);
+  }
+
+  private async promptInstall(info: UpdateInfo): Promise<void> {
+    const window = this.mainWindow ?? BrowserWindow.getFocusedWindow();
+
+    const { response } = await dialog.showMessageBox(
+      window ?? (undefined as never),
+      {
+        type: "info",
+        title: "Update Ready",
+        message: `Version ${info.version} has been downloaded.`,
+        detail: "The update will be installed when you restart Collabute.",
+        buttons: ["Restart Now", "Later"],
+        defaultId: 0,
+        cancelId: 1,
+      }
+    );
+
+    if (response === 0) {
+      this.quitAndInstall();
+    }
+  }
+
+  /**
+   * Set the main window for dialogs
+   */
+  setMainWindow(window: BrowserWindow): void {
+    this.mainWindow = window;
+  }
+
+  /**
+   * Check for updates (can be called manually or on startup)
+   */
+  async checkForUpdates(silent = false): Promise<UpdateStatus> {
+    const updateUrl = process.env.COLLABUTE_UPDATE_URL;
+
+    if (!updateUrl) {
+      console.log("[Updater] No update URL configured, skipping check");
+      this.updateStatus({ status: "idle", error: "Update URL not configured" });
+      return this.status;
+    }
+
+    if (!app.isPackaged) {
+      const message = "Updates are disabled in development builds";
+      console.log(`[Updater] ${message}`);
+      this.updateStatus({ status: "not-available", error: message });
+      return this.status;
+    }
+
+    console.log("[Updater] Checking for updates at:", updateUrl);
+
+    return new Promise((resolve) => {
+      let isResolved = false;
+
+      const cleanup = () => {
+        autoUpdater.removeListener("update-available", onAvailable);
+        autoUpdater.removeListener("update-not-available", onNotAvailable);
+        autoUpdater.removeListener("error", onError);
+      };
+
+      const resolveStatus = (nextStatus: UpdateStatus) => {
+        if (isResolved) return;
+        isResolved = true;
+        cleanup();
+        resolve(nextStatus);
+      };
+
+      const handleError = async (error: Error) => {
+        const errorMessage =
+          error instanceof Error ? error.message : "Unknown error";
+        console.error("[Updater] Check failed:", errorMessage);
+        this.updateStatus({ status: "error", error: errorMessage });
+
+        if (!silent) {
+          const window = this.mainWindow ?? BrowserWindow.getFocusedWindow();
+          await dialog.showMessageBox(window ?? (undefined as never), {
+            type: "error",
+            title: "Update Check Failed",
+            message: "Could not check for updates.",
+            detail: errorMessage,
+          });
+        }
+
+        resolveStatus(this.status);
+      };
+
+      const onAvailable = () => resolveStatus(this.status);
+      const onNotAvailable = () => resolveStatus(this.status);
+      const onError = (error: Error) => {
+        void handleError(error);
+      };
+
+      autoUpdater.once("update-available", onAvailable);
+      autoUpdater.once("update-not-available", onNotAvailable);
+      autoUpdater.once("error", onError);
+
+      autoUpdater.checkForUpdates().catch((error) => {
+        if (isResolved) return;
+        const normalizedError =
+          error instanceof Error ? error : new Error("Unknown error");
+        void handleError(normalizedError);
+      });
+    });
+  }
+
+  /**
+   * Download the available update
+   */
+  async downloadUpdate(): Promise<void> {
+    console.log("[Updater] Starting download...");
+    await autoUpdater.downloadUpdate();
+  }
+
+  /**
+   * Quit and install the downloaded update
+   */
+  quitAndInstall(): void {
+    console.log("[Updater] Quitting and installing update...");
+    autoUpdater.quitAndInstall();
+  }
+
+  /**
+   * Get current update status
+   */
+  getStatus(): UpdateStatus {
+    return this.status;
+  }
+
+  /**
+   * Get current app version
+   */
+  getCurrentVersion(): string {
+    return app.getVersion();
+  }
+
+  /**
+   * Show dialog when no update is available (for manual check)
+   */
+  async showNoUpdateDialog(): Promise<void> {
+    const window = this.mainWindow ?? BrowserWindow.getFocusedWindow();
+    await dialog.showMessageBox(window ?? (undefined as never), {
+      type: "info",
+      title: "No Updates Available",
+      message: "You're running the latest version.",
+      detail: `Current version: ${this.getCurrentVersion()}`,
+    });
+  }
+
+  /**
+   * Show dialog when update is available (for manual check)
+   */
+  async showUpdateAvailableDialog(info: UpdateInfo): Promise<boolean> {
+    const window = this.mainWindow ?? BrowserWindow.getFocusedWindow();
+    const { response } = await dialog.showMessageBox(
+      window ?? (undefined as never),
+      {
+        type: "info",
+        title: "Update Available",
+        message: `Version ${info.version} is available.`,
+        detail: `Current version: ${this.getCurrentVersion()}\n\nWould you like to download it now?`,
+        buttons: ["Download", "Later"],
+        defaultId: 0,
+        cancelId: 1,
+      }
+    );
+
+    return response === 0;
+  }
+}
+
+// Singleton instance
+export const updaterService = new UpdaterService();

@@ -53,6 +53,20 @@ export interface RecordingState {
   audioLevel: number;
 }
 
+export interface UpdateStatus {
+  status:
+    | "idle"
+    | "checking"
+    | "available"
+    | "not-available"
+    | "downloading"
+    | "downloaded"
+    | "error";
+  version?: string;
+  progress?: number;
+  error?: string;
+}
+
 export interface RecordingConfig {
   sampleRate: number;
   channels: number;
@@ -70,6 +84,7 @@ export interface CaptureConfig {
 export interface RecordingStartOptions {
   title?: string;
   serverUrl?: string;
+  wsUrl?: string;
   token?: string;
   enableStreaming?: boolean;
   captureConfig?: CaptureConfig;
@@ -166,9 +181,24 @@ export interface MeetingListQuery {
   status?: MeetingStatus;
 }
 
+export interface MeetingTopic {
+  id: string;
+  name: string;
+  description: string;
+}
+
 export interface MeetingDetail extends MeetingListItem {
   brief: string | null;
   participants: MeetingParticipant[];
+  qualityScore: "productive" | "moderate" | "needs-attention" | null;
+  qualitySignals: QualitySignal[] | null;
+  topics?: MeetingTopic[];
+}
+
+export interface QualitySignal {
+  type: string;
+  message: string;
+  severity: "positive" | "neutral" | "warning";
 }
 
 export interface TranscriptSegmentResponse {
@@ -240,6 +270,134 @@ export interface AuthUser {
   name: string | null;
   organizationId: string | null;
   organizationName: string | null;
+  needsOnboarding?: boolean;
+  needsPersonalOnboarding?: boolean;
+  /** User role in the organization */
+  role?: string;
+  /** Effective permissions for the user */
+  permissions?: string[];
+}
+
+// Organization permissions (mirrored from gateway)
+export const OrgPermission = {
+  // Organization profile management
+  ORG_VIEW: "org:view",
+  ORG_UPDATE: "org:update",
+  ORG_DELETE: "org:delete",
+
+  // Member management
+  MEMBER_VIEW: "member:view",
+  MEMBER_INVITE: "member:invite",
+  MEMBER_REMOVE: "member:remove",
+  MEMBER_ROLE_UPDATE: "member:role_update",
+
+  // Integration management
+  INTEGRATION_VIEW: "integration:view",
+  INTEGRATION_CONNECT: "integration:connect",
+  INTEGRATION_DISCONNECT: "integration:disconnect",
+  INTEGRATION_CONFIGURE: "integration:configure",
+
+  // Meeting management
+  MEETING_VIEW: "meeting:view",
+  MEETING_CREATE: "meeting:create",
+  MEETING_DELETE: "meeting:delete",
+  MEETING_EXPORT: "meeting:export",
+  MEETING_SHARE: "meeting:share",
+
+  // Task management
+  TASK_VIEW: "task:view",
+  TASK_CREATE: "task:create",
+  TASK_DELETE: "task:delete",
+  TASK_SYNC: "task:sync",
+
+  // Activity/audit log
+  ACTIVITY_VIEW: "activity:view",
+
+  // Policies management
+  POLICY_VIEW: "policy:view",
+  POLICY_UPDATE: "policy:update",
+} as const;
+
+export type OrgPermissionValue =
+  (typeof OrgPermission)[keyof typeof OrgPermission];
+
+/**
+ * Check if user has a specific permission
+ */
+export function hasPermission(
+  user: AuthUser | null,
+  permission: OrgPermissionValue
+): boolean {
+  if (!user?.permissions) return false;
+  return user.permissions.includes(permission);
+}
+
+/**
+ * Check if user is admin or owner
+ */
+export function isAdminOrOwner(user: AuthUser | null): boolean {
+  if (!user?.role) return false;
+  return user.role === "admin" || user.role === "owner";
+}
+
+// Organization Settings Types
+export interface OrgSettings {
+  id: string;
+  organizationId: string;
+  displayName: string | null;
+  timezone: string | null;
+  allowMemberInvites: boolean;
+  requireAdminApproval: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface IntegrationSettings {
+  id: string;
+  organizationId: string;
+  integrationType: string;
+  enabled: boolean;
+  allowedRoles: string[];
+  config: Record<string, unknown>;
+  installedBy: string | null;
+  installedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ActivityLogEntry {
+  id: string;
+  organizationId: string;
+  actorId: string | null;
+  actorName: string | null;
+  actorEmail: string | null;
+  action: string;
+  resourceType: string;
+  resourceId: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+}
+
+// Team Management Types
+export interface TeamMember {
+  id: string;
+  userId: string;
+  name: string | null;
+  email: string;
+  role: string;
+  jobTitle: string | null;
+  image: string | null;
+  joinedAt: string;
+}
+
+export interface TeamInvitation {
+  id: string;
+  email: string;
+  role: string | null;
+  status: string;
+  expiresAt: string;
+  createdAt: string;
+  inviterName: string | null;
 }
 
 export interface AuthResponse {
@@ -252,6 +410,7 @@ export interface QARequest {
   question: string;
   contextMinutes?: number;
   context?: string; // Additional context like meeting brief/summary
+  parts?: ChatMessagePart[];
 }
 
 export interface QAStatusResponse {
@@ -264,12 +423,18 @@ export type QAStreamEventType = "chunk" | "done" | "error";
 
 export interface QAStreamEvent {
   type: QAStreamEventType;
+  sessionId?: string;
   content?: string;
   error?: string;
 }
 
 // General chat types (context-aware AI chat without meeting)
-export type ChatStreamEventType = "chunk" | "done" | "error" | "tool_call" | "tool_result";
+export type ChatStreamEventType =
+  | "chunk"
+  | "done"
+  | "error"
+  | "tool_call"
+  | "tool_result";
 
 export interface ToolCallInfo {
   id: string;
@@ -281,6 +446,7 @@ export interface ToolResultInfo {
   id: string;
   result: {
     type: string;
+    openByDefault?: boolean;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     [key: string]: any;
   };
@@ -288,6 +454,7 @@ export interface ToolResultInfo {
 
 export interface ChatStreamEvent {
   type: ChatStreamEventType;
+  sessionId?: string;
   content?: string;
   error?: string;
   toolCall?: ToolCallInfo;
@@ -297,7 +464,12 @@ export interface ChatStreamEvent {
 export interface ChatRequest {
   message: string;
   conversationId?: string;
+  parts?: ChatMessagePart[];
 }
+
+export type ChatMessagePart =
+  | { type: "text"; text: string }
+  | { type: "file"; mediaType: string; url: string; filename?: string };
 
 export const IPC_CHANNELS = {
   // Meeting lifecycle
@@ -311,6 +483,7 @@ export const IPC_CHANNELS = {
   MEETINGS_LIST: "meetings:list",
   MEETINGS_GET_DETAIL: "meetings:get-detail",
   MEETINGS_GET_TRANSCRIPT: "meetings:get-transcript",
+  MEETINGS_GET_MESSAGES: "meetings:get-messages",
   MEETINGS_REGENERATE_SUMMARY: "meetings:regenerate-summary",
 
   // Recording (audio capture control)
@@ -329,6 +502,8 @@ export const IPC_CHANNELS = {
   PERMISSIONS_CHECK: "permissions:check",
   PERMISSIONS_REQUEST: "permissions:request",
   PERMISSIONS_CHANGED: "permissions:changed",
+  PERMISSIONS_START_MONITORING: "permissions:start-monitoring",
+  PERMISSIONS_STOP_MONITORING: "permissions:stop-monitoring",
 
   // Tray
   TRAY_STATE_CHANGED: "tray:state-changed",
@@ -348,11 +523,13 @@ export const IPC_CHANNELS = {
 
   // Q&A
   QA_ASK: "qa:ask",
+  QA_ASK_WITH_FILES: "qa:ask-with-files",
   QA_STREAM: "qa:stream",
   QA_STATUS: "qa:status",
 
   // General Chat
   CHAT_SEND: "chat:send",
+  CHAT_SEND_WITH_FILES: "chat:send-with-files",
   CHAT_STREAM: "chat:stream",
 
   // Auth
@@ -376,6 +553,17 @@ export const IPC_CHANNELS = {
   // App
   APP_VERSION: "app:version",
   APP_QUIT: "app:quit",
+
+  // Network
+  NETWORK_STATUS: "network:status",
+  NETWORK_GET_STATUS: "network:get-status",
+
+  // Updates
+  UPDATE_CHECK: "update:check",
+  UPDATE_DOWNLOAD: "update:download",
+  UPDATE_INSTALL: "update:install",
+  UPDATE_STATUS: "update:status",
+  UPDATE_STATUS_CHANGED: "update:status-changed",
 
   // Integrations
   INTEGRATION_CONNECT: "integration:connect",
@@ -433,6 +621,9 @@ export const IPC_CHANNELS = {
   EXTERNAL_TASKS_LIST: "external-tasks:list",
   EXTERNAL_TASKS_GET: "external-tasks:get",
   EXTERNAL_TASKS_SYNC: "external-tasks:sync",
+  EXTERNAL_TASKS_AUTO_ASSIGN: "external-tasks:auto-assign",
+  EXTERNAL_TASKS_UPDATE: "external-tasks:update",
+  EXTERNAL_TASKS_SYNC_STATUS: "external-tasks:sync-status",
 
   // Linear Integration
   LINEAR_STATUS: "linear:status",
@@ -446,8 +637,15 @@ export const IPC_CHANNELS = {
   SLACK_STATUS: "slack:status",
   SLACK_CONNECT: "slack:connect",
   SLACK_DISCONNECT: "slack:disconnect",
+  INTEGRATIONS_ALL_STATUS: "integrations:all-status",
   SLACK_CHANNELS: "slack:channels",
   SLACK_CALLBACK: "slack:callback",
+
+  // Slack Channel Monitors
+  SLACK_MONITORS_LIST: "slack:monitors:list",
+  SLACK_MONITORS_CREATE: "slack:monitors:create",
+  SLACK_MONITORS_UPDATE: "slack:monitors:update",
+  SLACK_MONITORS_DELETE: "slack:monitors:delete",
 
   // Slack Suggestions
   SLACK_SUGGESTIONS_LIST: "slack:suggestions:list",
@@ -458,8 +656,72 @@ export const IPC_CHANNELS = {
   SLACK_SUGGESTIONS_PENDING_COUNT: "slack:suggestions:pending-count",
   SLACK_SUGGESTION_READY: "slack:suggestion:ready",
 
+  // Slack Participant Matching
+  SLACK_MATCH_PARTICIPANTS: "slack:match-participants",
+
   // Shell
   SHELL_OPEN_EXTERNAL: "shell:open-external",
+
+  // Onboarding
+  ONBOARDING_COMPLETE: "onboarding:complete",
+  ONBOARDING_COMPLETE_PERSONAL: "onboarding:complete-personal",
+  ONBOARDING_SKIP: "onboarding:skip",
+
+  // Referral
+  REFERRAL_GET_INFO: "referral:get-info",
+  REFERRAL_GET_HISTORY: "referral:get-history",
+  REFERRAL_CREDITS_BALANCE: "referral:credits-balance",
+  REFERRAL_CREDITS_TRANSACTIONS: "referral:credits-transactions",
+
+  // Team
+  TEAM_LIST_MEMBERS: "team:list-members",
+  TEAM_LIST_INVITATIONS: "team:list-invitations",
+  TEAM_SEND_INVITATION: "team:send-invitation",
+  TEAM_REVOKE_INVITATION: "team:revoke-invitation",
+  TEAM_UPDATE_MEMBER_ROLE: "team:update-member-role",
+  TEAM_REMOVE_MEMBER: "team:remove-member",
+  TEAM_APPROVE_INVITATION: "team:approve-invitation",
+  TEAM_REJECT_INVITATION: "team:reject-invitation",
+
+  // Organization Settings
+  ORG_GET_SETTINGS: "org:get-settings",
+  ORG_UPDATE_SETTINGS: "org:update-settings",
+  ORG_GET_ACTIVITY_LOG: "org:get-activity-log",
+  ORG_LIST_INTEGRATION_SETTINGS: "org:list-integration-settings",
+  ORG_UPDATE_INTEGRATION_SETTINGS: "org:update-integration-settings",
+  ORG_GET_MY_PERMISSIONS: "org:get-my-permissions",
+
+  // Meeting Share (post-meeting auto-share)
+  MEETING_SHARE_READY: "meeting:share-ready",
+  MEETING_SHARE_TO_SLACK: "meeting:share-to-slack",
+  MEETING_SHARE_DISMISS: "meeting:share-dismiss",
+
+  // Share Link (copyable URL)
+  MEETING_GET_SHARE_LINK: "meeting:get-share-link",
+  MEETING_CREATE_SHARE_LINK: "meeting:create-share-link",
+
+  // Feedback
+  FEEDBACK_UPLOAD: "feedback:upload",
+  FEEDBACK_LIST: "feedback:list",
+  FEEDBACK_GET: "feedback:get",
+  FEEDBACK_SEARCH: "feedback:search",
+
+  // Product Insights
+  INSIGHTS_DASHBOARD: "insights:dashboard",
+  INSIGHTS_PAIN_POINTS: "insights:pain-points",
+  INSIGHTS_FEATURE_REQUESTS: "insights:feature-requests",
+  INSIGHTS_DETAIL: "insights:detail",
+  INSIGHTS_TRENDS: "insights:trends",
+
+  // Build Recommendations
+  RECOMMENDATIONS_LIST: "recommendations:list",
+  RECOMMENDATIONS_GENERATE: "recommendations:generate",
+  RECOMMENDATIONS_APPROVE: "recommendations:approve",
+  RECOMMENDATIONS_REJECT: "recommendations:reject",
+
+  // PostHog Analytics (session linking)
+  POSTHOG_SET_SESSION_CONTEXT: "posthog:set-session-context",
+  POSTHOG_LOG: "posthog:log",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
@@ -476,6 +738,7 @@ export const WS_EVENTS = {
   },
   SERVER: {
     MEETING_JOINED: "meeting:joined",
+    MEETING_STARTED: "meeting:started",
     TRANSCRIPT_REALTIME: "transcript:realtime",
     CALENDAR_EVENT_REMINDER: "calendar:event-reminder",
     MEETING_STATUS_CHANGED: "meeting:status-changed",
@@ -486,6 +749,8 @@ export const WS_EVENTS = {
     TASK_UPDATED: "task:updated",
     // Slack suggestions (from communication-service via meeting-service)
     SLACK_SUGGESTION_READY: "slack:suggestion-ready",
+    // Post-meeting share content ready
+    MEETING_SHARE_READY: "meeting:share-ready",
   },
 } as const;
 
@@ -504,6 +769,12 @@ export interface TaskUpdatedEvent {
   taskId: string;
   externalKey: string;
   action: "created" | "updated" | "completed";
+}
+
+export interface MeetingStartedEvent {
+  meetingId: string;
+  title: string | null;
+  startedAt: string;
 }
 
 export interface MeetingStatusChangedEvent {
@@ -621,7 +892,7 @@ export interface AddItemsToFolderRequest {
 }
 
 export interface FolderMeetingContent {
-  type: 'meeting';
+  type: "meeting";
   id: string;
   title: string | null;
   source: string;
@@ -636,7 +907,7 @@ export interface FolderMeetingContent {
 }
 
 export interface FolderTaskContent {
-  type: 'task';
+  type: "task";
   id: string;
   title: string;
   status: string;
@@ -646,7 +917,7 @@ export interface FolderTaskContent {
 }
 
 export interface FolderEventContent {
-  type: 'event';
+  type: "event";
   id: string;
   title: string;
   startTime: string;
@@ -655,7 +926,10 @@ export interface FolderEventContent {
   attendees: string[];
 }
 
-export type FolderContentItem = FolderMeetingContent | FolderTaskContent | FolderEventContent;
+export type FolderContentItem =
+  | FolderMeetingContent
+  | FolderTaskContent
+  | FolderEventContent;
 
 export interface GetFolderItemsResponse {
   items: FolderContentItem[];
@@ -780,7 +1054,15 @@ export interface TaskSuggestion {
   duplicateIndicator?: DuplicateIndicator;
   relatedExternalTaskKeys?: string[];
   inferredLabels?: InferredLabel[];
+
+  // Triage metadata
+  triageTier?: TriageTier;
+  triageReason?: string;
+  triageScore?: number;
+  triagedAt?: string;
 }
+
+export type TriageTier = "critical" | "should-do" | "nice-to-have";
 
 export interface ConfidenceFactors {
   explicitAssignment: number;
@@ -859,6 +1141,9 @@ export interface ExternalTask {
   status: NormalizedTaskStatus;
   priority: NormalizedTaskPriority;
   assigneeUserId: string | null;
+  assigneeExternalId: string | null;
+  assigneeName: string | null;
+  assigneeAvatarUrl: string | null;
   dueDate: string | null;
   lastSyncedAt: string;
   createdAt: string;
@@ -867,6 +1152,27 @@ export interface ExternalTask {
 export interface ExternalTasksListResponse {
   tasks: ExternalTask[];
   total: number;
+}
+
+export type ExternalTasksErrorCode = "LINEAR_RECONNECT_REQUIRED";
+
+export interface ExternalTasksApiError {
+  code?: ExternalTasksErrorCode;
+  message?: string;
+}
+
+export interface AssigneeSuggestion {
+  memberExternalId: string;
+  memberName: string;
+  memberAvatarUrl: string | null;
+  memberEmail: string;
+  confidence: number;
+  reason: string;
+  signals: string[];
+}
+
+export interface AutoAssignResponse {
+  suggestions: AssigneeSuggestion[];
 }
 
 // Linear Integration Status
@@ -891,6 +1197,12 @@ export interface SlackIntegrationStatus {
   installedAt: string | null;
 }
 
+export interface IntegrationsStatusSnapshot {
+  google: GoogleCalendarStatus;
+  linear: LinearIntegrationStatus;
+  slack: SlackIntegrationStatus;
+}
+
 export interface SlackWorkspaceInfo {
   id: string;
   name: string;
@@ -907,6 +1219,18 @@ export interface SlackConnectResult {
   success: boolean;
   workspaceName?: string;
   error?: string;
+}
+
+export interface ChannelMonitor {
+  id: string;
+  organizationId: string;
+  channelId: string;
+  channelName: string | null;
+  isActive: boolean;
+  filterKeywords: string[] | null;
+  monitorThreads: boolean;
+  createdAt: string;
+  updatedAt: string;
 }
 
 // Slack Suggestion types (from communication-service)
@@ -939,10 +1263,119 @@ export interface SlackSuggestionsListResponse {
   offset: number;
 }
 
+// Post-meeting share payload (from meeting-service WebSocket)
+export interface MeetingShareReadyPayload {
+  meetingId: string;
+  title: string;
+  formattedMessage: string;
+  decisions: string[];
+  actionItems: string[];
+  qualityScore: "productive" | "moderate" | "needs-attention" | null;
+  qualitySignals: QualitySignal[];
+}
+
+// Slack recipient match (from participant matching)
+export interface SlackRecipientMatch {
+  participantEmail: string;
+  participantName: string;
+  slackUserId: string | null;
+  slackUserName: string | null;
+  slackAvatarUrl: string | null;
+  matchConfidence: "high" | "medium" | "low" | "none";
+}
+
+// Share link (copyable URL)
+export interface ShareLinkInfo {
+  token: string;
+  shareUrl: string;
+  accessMode: "public" | "private";
+  expiresAt: string;
+}
+
 // WebSocket notification payload (from meeting-service)
 export interface SlackSuggestionReadyPayload {
   id: string;
   contextType: string;
   contextId: string;
   preview: string;
+}
+
+// ─── Memory Traces ──────────────────────────────────────────
+
+export interface MemoryTrace {
+  id: string;
+  type: "meeting" | "decision" | "topic" | "task" | "outcome";
+  title: string;
+  date: string;
+  phrase?: string;
+}
+
+export interface OrgMemorySummary {
+  terminology: string[];
+  commonTopics: string[];
+  priorityBias: string;
+  lastUpdated: string;
+  health: {
+    totalNodes: number;
+    longTerm: number;
+    shortTerm: number;
+  };
+  activeTopics: {
+    name: string;
+    mentions: number;
+    trend: "up" | "down" | "stable";
+  }[];
+}
+
+export interface MeetingConnection {
+  id: string;
+  type: "meeting" | "decision";
+  title: string;
+  date: string;
+}
+
+// ─── Referral System ──────────────────────────────────────────
+
+export interface ReferralInfo {
+  referralCode: string;
+  referralUrl: string;
+  stats: {
+    totalReferrals: number;
+    pendingReferrals: number;
+    completedOnboarding: number;
+    convertedPaying: number;
+    totalCreditsEarnedCents: number;
+  };
+}
+
+export interface ReferralHistoryItem {
+  id: string;
+  referredUserName: string | null;
+  referredUserEmail: string | null;
+  referredOrganizationName: string | null;
+  status: string;
+  createdAt: string;
+  onboardedAt: string | null;
+  convertedAt: string | null;
+}
+
+export interface CreditBalance {
+  balanceCents: number;
+  lifetimeEarnedCents: number;
+  balanceFormatted: string;
+  lifetimeEarnedFormatted: string;
+}
+
+export interface CreditTransaction {
+  id: string;
+  type: string;
+  amountCents: number;
+  balanceAfterCents: number;
+  description: string;
+  createdAt: string;
+}
+
+export interface CreditTransactionsResponse {
+  transactions: CreditTransaction[];
+  total: number;
 }

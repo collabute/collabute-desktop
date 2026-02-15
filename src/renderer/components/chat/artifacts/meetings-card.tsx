@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Video, ChevronRight, Users, FileText } from 'lucide-react';
+import { VideoIcon, CaretRightIcon, UsersIcon } from '@phosphor-icons/react';
 import type { MeetingArtifactData } from '../types';
 import { cn } from '../../../lib/utils';
 import { DateBadge } from '../../ui/date-badge';
@@ -13,7 +13,7 @@ const STATUS_STYLES: Record<string, { text: string; label: string }> = {
   COMPLETED: { text: 'text-emerald-400', label: 'Completed' },
   PROCESSING: { text: 'text-orange-400', label: 'Processing' },
   IN_PROGRESS: { text: 'text-sky-400', label: 'Live' },
-  SCHEDULED: { text: 'text-neutral-400', label: 'Scheduled' },
+  SCHEDULED: { text: 'text-muted-foreground', label: 'Scheduled' },
   FAILED: { text: 'text-red-400', label: 'Failed' },
 };
 
@@ -42,13 +42,13 @@ export function MeetingsCard({ meetings, onViewMeeting }: MeetingsCardProps) {
         initial={{ opacity: 0, y: 10, scale: 0.95 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.3, ease: 'easeOut' }}
-        className="bg-neutral-900/80 rounded-xl p-4 border border-neutral-800"
+        className="bg-card rounded-xl p-4 border border-border"
       >
-        <div className="flex items-center gap-2 text-xs text-neutral-500 mb-2">
-          <Video className="w-3.5 h-3.5" />
+        <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
+          <VideoIcon weight="fill" className="w-3.5 h-3.5" />
           <span>Recent Meetings</span>
         </div>
-        <p className="text-sm text-neutral-400">No meetings found.</p>
+        <p className="text-sm text-muted-foreground">No meetings found.</p>
       </motion.div>
     );
   }
@@ -58,12 +58,12 @@ export function MeetingsCard({ meetings, onViewMeeting }: MeetingsCardProps) {
       initial={{ opacity: 0, y: 10, scale: 0.95 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.3, ease: 'easeOut' }}
-      className="bg-neutral-900/80 rounded-xl p-4 border border-neutral-800"
+      className="bg-card rounded-xl p-4 border border-border"
     >
-      <div className="flex items-center gap-2 text-xs text-neutral-500 mb-3">
-        <Video className="w-3.5 h-3.5" />
+      <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
+        <VideoIcon weight="fill" className="w-3.5 h-3.5" />
         <span>Recent Meetings</span>
-        <span className="ml-auto bg-neutral-800 px-1.5 py-0.5 rounded text-neutral-400">
+        <span className="ml-auto bg-muted px-1.5 py-0.5 rounded text-muted-foreground">
           {meetings.length}
         </span>
       </div>
@@ -81,7 +81,7 @@ export function MeetingsCard({ meetings, onViewMeeting }: MeetingsCardProps) {
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.2, delay: index * 0.05 }}
               onClick={() => onViewMeeting?.(meeting.id)}
-              className="w-full flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-neutral-800/50 transition-colors text-left group"
+              className="w-full flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-muted/60 transition-colors text-left group"
             >
               {/* Date Badge */}
               <DateBadge date={meetingDate} />
@@ -89,7 +89,7 @@ export function MeetingsCard({ meetings, onViewMeeting }: MeetingsCardProps) {
               {/* Content */}
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
-                  <p className="text-[13px] font-medium text-neutral-200 truncate">
+                  <p className="text-[13px] font-medium text-foreground truncate">
                     {meeting.title || 'Untitled Meeting'}
                   </p>
                   <span
@@ -102,19 +102,19 @@ export function MeetingsCard({ meetings, onViewMeeting }: MeetingsCardProps) {
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2 mt-0.5 text-[11px] text-neutral-500">
+                <div className="flex items-center gap-2 mt-0.5 text-[11px] text-muted-foreground">
                   <span>{formatTimeAgo(meeting)}</span>
 
                   {meeting.participantCount > 0 && (
                     <span className="flex items-center gap-1">
-                      <Users className="w-3 h-3" />
+                      <UsersIcon weight="fill" className="w-3 h-3" />
                       {meeting.participantCount}
                     </span>
                   )}
                 </div>
               </div>
 
-              <ChevronRight className="w-3.5 h-3.5 text-neutral-600 group-hover:text-neutral-400 transition-colors shrink-0" />
+              <CaretRightIcon weight="fill" className="w-3.5 h-3.5 text-muted-foreground group-hover:text-foreground transition-colors shrink-0" />
             </motion.button>
           );
         })}

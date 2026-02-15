@@ -4,37 +4,90 @@
 
 @layer base {
   :root {
-    /* Dark mode - softer background for reduced eye strain */
-    --background: #202020;
+    /* Linear-inspired dark theme */
+    --background: #121212;
     --foreground: #f5f5f5;
-    --card: #282828;
+    --card: #1b1c1d;
     --card-foreground: #f5f5f5;
-    --popover: #282828;
+    --popover: #1b1c1d;
     --popover-foreground: #f5f5f5;
-    --primary: #f59e0b;
-    --primary-foreground: #ffffff;
-    --secondary: #2a2a2a;
+    --primary: #ffffff;
+    --primary-foreground: #121212;
+    --secondary: #1e1e1e;
     --secondary-foreground: #f5f5f5;
-    --muted: #2a2a2a;
+    --muted: #1e1e1e;
     --muted-foreground: #a3a3a3;
-    --accent: #f59e0b;
+    --accent: #3a9ddd;
     --accent-foreground: #ffffff;
+    /* Semantic colors: accent=primary CTAs only; destructive=stop/remove; success=completion; recording=record indicator */
     --destructive: #ef4444;
     --destructive-foreground: #f5f5f5;
-    --border: #333333;
-    --input: #333333;
-    --ring: #f59e0b;
-    --radius: 0rem;
+    --recording: #ef4444;
+    --recording-foreground: #f5f5f5;
+    --success: #22c55e;
+    --success-foreground: #f5f5f5;
+    --warning: #f59e0b;
+    --warning-foreground: #121212;
+    --border: #2a2a2a;
+    --input: #2a2a2a;
+    --ring: #3a9ddd;
+    --radius: 0.5rem;
+
+    /* AI conversation card shadow (uses accent) */
+    --ai-card-shadow: 0 2px 24px -4px color-mix(in srgb, var(--accent) 8%, transparent),
+      0 0 48px -8px color-mix(in srgb, var(--accent) 5%, transparent);
 
     /* Sidebar specific */
-    --sidebar: #1a1a1a;
+    --sidebar: #0d0d0d;
     --sidebar-foreground: #f5f5f5;
-    --sidebar-primary: #f59e0b;
-    --sidebar-primary-foreground: #f5f5f5;
-    --sidebar-accent: #2a2a2a;
+    --sidebar-primary: #3a9ddd;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #1a1a1a;
     --sidebar-accent-foreground: #f5f5f5;
-    --sidebar-border: #2a2a2a;
-    --sidebar-ring: #f59e0b;
+    --sidebar-border: #1a1a1a;
+    --sidebar-ring: #3a9ddd;
+    color-scheme: dark;
+  }
+
+  [data-theme="light"] {
+    --background: #f6f7f9;
+    --foreground: #0f172a;
+    --card: #ffffff;
+    --card-foreground: #0f172a;
+    --popover: #ffffff;
+    --popover-foreground: #0f172a;
+    --primary: #111827;
+    --primary-foreground: #f8fafc;
+    --secondary: #f1f5f9;
+    --secondary-foreground: #0f172a;
+    --muted: #eef2f6;
+    --muted-foreground: #6b7280;
+    --accent: #3a9ddd;
+    --accent-foreground: #ffffff;
+    --destructive: #dc2626;
+    --destructive-foreground: #ffffff;
+    --recording: #dc2626;
+    --recording-foreground: #ffffff;
+    --success: #16a34a;
+    --success-foreground: #ffffff;
+    --warning: #d97706;
+    --warning-foreground: #ffffff;
+    --border: #e2e8f0;
+    --input: #e2e8f0;
+    --ring: #3a9ddd;
+
+    --ai-card-shadow: 0 2px 24px -4px color-mix(in srgb, var(--accent) 8%, transparent),
+      0 0 48px -8px color-mix(in srgb, var(--accent) 5%, transparent);
+
+    --sidebar: #f9fafb;
+    --sidebar-foreground: #0f172a;
+    --sidebar-primary: #3a9ddd;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #e9eef5;
+    --sidebar-accent-foreground: #0f172a;
+    --sidebar-border: #e2e8f0;
+    --sidebar-ring: #3a9ddd;
+    color-scheme: light;
   }
 
   *,
@@ -48,11 +101,24 @@
     border-color: var(--border);
   }
 
+  html,
   body {
-    @apply m-0 p-0 antialiased bg-background text-foreground;
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  body {
+    @apply antialiased bg-background text-foreground;
     font-family:
       -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial,
       sans-serif;
+  }
+
+  #root {
+    height: 100%;
+    min-height: 100%;
   }
 
   ::-webkit-scrollbar {
@@ -74,12 +140,102 @@
 }
 
 @layer components {
+  /* Type scale - 4 tiers: label, body, heading, title */
+  .text-label {
+    @apply text-[11px] font-medium text-muted-foreground uppercase tracking-wide;
+  }
+  .text-body {
+    @apply text-sm;
+  }
+  .text-heading {
+    @apply text-base font-medium;
+  }
+  .text-title {
+    @apply text-lg font-semibold;
+  }
+
   .drag-region {
     -webkit-app-region: drag;
   }
 
   .no-drag {
     -webkit-app-region: no-drag;
+  }
+
+  /* Streamdown markdown element styles */
+  [data-streamdown="paragraph"] {
+    @apply text-sm mb-2 leading-relaxed;
+  }
+  [data-streamdown="paragraph"]:last-child {
+    @apply mb-0;
+  }
+
+  [data-streamdown="unordered-list"] {
+    @apply list-disc pl-4 mb-2 text-sm;
+  }
+  [data-streamdown="ordered-list"] {
+    @apply list-decimal pl-4 mb-2 text-sm;
+  }
+  [data-streamdown="list-item"] {
+    @apply mb-1 text-foreground;
+  }
+
+  [data-streamdown="strong"] {
+    @apply font-semibold text-foreground;
+  }
+
+  [data-streamdown="inline-code"] {
+    @apply rounded bg-muted px-1.5 py-0.5 text-xs font-mono;
+    color: color-mix(in srgb, var(--accent) 80%, transparent);
+  }
+
+  [data-streamdown="code-block"] {
+    @apply mb-2 overflow-hidden rounded-lg;
+  }
+  [data-streamdown="code-block"]:last-child {
+    @apply mb-0;
+  }
+
+  [data-streamdown="blockquote"] {
+    @apply border-l-2 border-border pl-3 italic text-muted-foreground;
+  }
+
+  [data-streamdown="link"] {
+    @apply text-accent underline underline-offset-2 transition-colors;
+  }
+  [data-streamdown="link"]:hover {
+    color: color-mix(in srgb, var(--accent) 80%, transparent);
+  }
+
+  [data-streamdown="heading-1"] {
+    @apply text-lg font-medium text-foreground mt-5 mb-2;
+  }
+  [data-streamdown="heading-1"]:first-child {
+    @apply mt-0;
+  }
+  [data-streamdown="heading-2"] {
+    @apply text-base font-medium text-foreground mt-4 mb-2;
+  }
+  [data-streamdown="heading-3"] {
+    @apply text-sm font-medium text-foreground mt-3 mb-1.5;
+  }
+
+  /* Table styles */
+  [data-streamdown="table-wrapper"] {
+    @apply mb-2 block w-full overflow-x-auto rounded-lg border border-border;
+  }
+  [data-streamdown="table-header"] {
+    background-color: color-mix(in srgb, var(--muted) 60%, transparent);
+  }
+  [data-streamdown="table-header-cell"] {
+    @apply whitespace-nowrap px-3 py-2 text-left text-xs font-medium text-foreground;
+  }
+  [data-streamdown="table-cell"] {
+    @apply whitespace-nowrap px-3 py-2 text-xs text-muted-foreground;
+  }
+  [data-streamdown="table-row"] {
+    @apply border-b last:border-0;
+    border-color: color-mix(in srgb, var(--border) 60%, transparent);
   }
 }
 
@@ -95,6 +251,40 @@
 
   .animate-popover-in {
     animation: popoverIn 0.15s ease-out;
+  }
+
+  .animate-shimmer {
+    animation: shimmer 2s infinite;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.1) 50%,
+      transparent 100%
+    );
+    background-size: 200% 100%;
+  }
+
+  .ai-assigned-key-gradient {
+    background-image:
+      radial-gradient(circle at 22% 28%, rgba(186, 230, 253, 0.42), transparent 44%),
+      radial-gradient(circle at 78% 72%, rgba(147, 197, 253, 0.34), transparent 48%),
+      linear-gradient(135deg, #1e293b 0%, #334155 52%, #3b82f6 100%);
+    background-size: 170% 170%;
+    animation: aiKeyGradient 8s ease-in-out infinite;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      0 0 0 1px rgba(148, 163, 184, 0.15);
+  }
+
+  /* Respect reduced motion preference */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 
   @keyframes fadeIn {
@@ -116,6 +306,67 @@
     to {
       opacity: 1;
       transform: translateY(0);
+    }
+  }
+
+  @keyframes shimmer {
+    0% {
+      background-position: -200% 0;
+    }
+    100% {
+      background-position: 200% 0;
+    }
+  }
+
+  @keyframes aiKeyGradient {
+    0% {
+      background-position: 0% 50%;
+    }
+    100% {
+      background-position: 100% 50%;
+    }
+  }
+
+  @keyframes slideInFromRight {
+    from {
+      opacity: 0;
+      transform: translateX(20px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes slideInFromLeft {
+    from {
+      opacity: 0;
+      transform: translateX(-20px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes scaleIn {
+    from {
+      opacity: 0;
+      transform: scale(0.95);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes bounce {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-4px);
     }
   }
 }
