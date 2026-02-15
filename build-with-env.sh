@@ -75,6 +75,10 @@ echo "   Update URL: ${COLLABUTE_UPDATE_URL:-not configured}"
 echo "   PostHog: ${VITE_POSTHOG_HOST:-disabled} (key ${VITE_POSTHOG_API_KEY:+set})"
 echo ""
 
+# Install dependencies
+echo "📦 Installing dependencies..."
+bun install
+
 # Temporarily move .env to prevent sensitive keys from being embedded
 # Bun automatically loads .env files, which would embed secrets in the build
 # Only move for remote environments (dev/uat/production), keep for local
