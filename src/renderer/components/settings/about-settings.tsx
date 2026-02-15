@@ -111,7 +111,7 @@ export function AboutSettings() {
         <h3 className="text-label">
           App
         </h3>
-        <Card className="border-border">
+        <Card className="border-border py-0">
           <CardContent className="p-4 flex items-center justify-between gap-4">
             <div className="flex flex-col gap-1">
               <span className="text-sm font-medium text-foreground">
@@ -136,7 +136,7 @@ export function AboutSettings() {
         <h3 className="text-label">
           Updates
         </h3>
-        <Card className="border-border">
+        <Card className="border-border py-0">
           <CardContent className="p-4 space-y-3">
             <div className="flex items-start justify-between gap-4">
               <div className="flex flex-col gap-1">

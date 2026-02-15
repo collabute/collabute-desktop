@@ -73,7 +73,7 @@ function PermissionItem({
           className="gap-1.5"
         >
           {opensSystemPrefs && (
-            <ArrowSquareOutIcon weight="fill" className="h-3 w-3" />
+            <ArrowSquareOutIcon weight="regular" className="h-3 w-3" />
           )}
           {opensSystemPrefs ? "Open Preferences" : "Enable"}
         </Button>
@@ -153,19 +153,19 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
       id: "system",
       label: "System",
       description: "Match macOS appearance",
-      icon: <LaptopIcon weight="fill" className="h-4 w-4" />,
+      icon: <LaptopIcon weight="regular" className="h-4 w-4" />,
     },
     {
       id: "light",
       label: "Light",
       description: "Bright and clear",
-      icon: <SunIcon weight="fill" className="h-4 w-4" />,
+      icon: <SunIcon weight="regular" className="h-4 w-4" />,
     },
     {
       id: "dark",
       label: "Dark",
       description: "Dim and focused",
-      icon: <MoonIcon weight="fill" className="h-4 w-4" />,
+      icon: <MoonIcon weight="regular" className="h-4 w-4" />,
     },
   ];
 
@@ -184,7 +184,7 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
         <h3 className="text-label">
           Account
         </h3>
-        <Card className="border-border">
+        <Card className="border-border py-0">
           <CardContent className="p-4">
             <div className="flex items-center gap-4">
               <Avatar className="h-14 w-14">
@@ -214,7 +214,7 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
         <h3 className="text-label">
           Appearance
         </h3>
-        <Card className="border-border">
+        <Card className="border-border py-0">
           <CardContent className="p-4 space-y-4">
             <div>
               <div className="text-sm font-medium text-foreground">Theme</div>
@@ -271,13 +271,13 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
             aria-label="Refresh permission status"
           >
             <ArrowsCounterClockwiseIcon
-              weight="fill"
+              weight="regular"
               className={cn("h-3 w-3", isRefreshing && "animate-spin")}
             />
             Refresh
           </Button>
         </div>
-        <Card className="border-border">
+        <Card className="border-border py-0">
           <CardContent className="p-0 divide-y divide-border">
             <div className="px-4">
               <PermissionItem
@@ -322,7 +322,7 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
           disabled={isLoggingOut}
           className="w-full gap-2 hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
         >
-          <SignOutIcon weight="fill" className="h-4 w-4" />
+          <SignOutIcon weight="regular" className="h-4 w-4" />
           {isLoggingOut ? "Signing out..." : "Sign out"}
         </Button>
       </div>

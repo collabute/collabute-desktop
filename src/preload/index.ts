@@ -57,8 +57,13 @@ import type {
   SlackSuggestionsListResponse,
   SlackSuggestionReadyPayload,
   MeetingShareReadyPayload,
+  ShareLinkInfo,
   OrgMemorySummary,
   MeetingConnection,
+  ReferralInfo,
+  ReferralHistoryItem,
+  CreditBalance,
+  CreditTransactionsResponse,
 } from "../shared/types";
 
 type UnsubscribeFn = () => void;
@@ -858,6 +863,23 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.ONBOARDING_SKIP),
   },
 
+  referral: {
+    getInfo: (): Promise<ReferralInfo | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.REFERRAL_GET_INFO),
+
+    getHistory: (options?: { limit?: number; offset?: number }): Promise<ReferralHistoryItem[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.REFERRAL_GET_HISTORY, options),
+
+    getCreditBalance: (): Promise<CreditBalance | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.REFERRAL_CREDITS_BALANCE),
+
+    getCreditTransactions: (options?: {
+      limit?: number;
+      offset?: number;
+    }): Promise<CreditTransactionsResponse | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.REFERRAL_CREDITS_TRANSACTIONS, options),
+  },
+
   team: {
     listMembers: () => ipcRenderer.invoke(IPC_CHANNELS.TEAM_LIST_MEMBERS),
 
@@ -913,6 +935,17 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_SHARE_TO_SLACK, meetingId),
     dismiss: (meetingId: string): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_SHARE_DISMISS, meetingId),
+    getShareLink: (meetingId: string): Promise<ShareLinkInfo | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_GET_SHARE_LINK, meetingId),
+    createShareLink: (
+      meetingId: string,
+      accessMode: "public" | "private" = "public",
+    ): Promise<ShareLinkInfo | null> =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.MEETING_CREATE_SHARE_LINK,
+        meetingId,
+        accessMode,
+      ),
   },
 
   memory: {

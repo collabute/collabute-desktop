@@ -299,14 +299,14 @@ export function OrganizationSettings() {
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-2">
           <BuildingsIcon
-            weight="fill"
+            weight="regular"
             className="h-4 w-4 text-muted-foreground"
           />
           <h3 className={sectionHeading}>
             Organization Profile
           </h3>
         </div>
-        <Card className="border-border">
+        <Card className="border-border py-0">
           <CardContent className="p-4 space-y-4">
             <div className="space-y-2">
               <label className="text-xs font-medium text-muted-foreground">
@@ -357,14 +357,14 @@ export function OrganizationSettings() {
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-2">
           <ShieldCheckIcon
-            weight="fill"
+            weight="regular"
             className="h-4 w-4 text-muted-foreground"
           />
           <h3 className={sectionHeading}>
             Policies
           </h3>
         </div>
-        <Card className="border-border">
+        <Card className="border-border py-0">
           <CardContent className="p-4 space-y-4">
             <div className="flex items-center justify-between gap-4">
               <div>
@@ -428,14 +428,14 @@ export function OrganizationSettings() {
         <div className="flex flex-col gap-3">
           <div className="flex items-center gap-2">
             <ClockCounterClockwiseIcon
-              weight="fill"
+              weight="regular"
               className="h-4 w-4 text-muted-foreground"
             />
             <h3 className={sectionHeading}>
               Activity Log
             </h3>
           </div>
-          <Card className="border-border">
+          <Card className="border-border py-0">
             <CardContent className="p-0">
               {activityLoading ? (
                 <p className="px-4 py-3 text-xs text-muted-foreground">

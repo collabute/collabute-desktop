@@ -5,6 +5,7 @@ import {
   UsersIcon,
   BuildingsIcon,
   InfoIcon,
+  GiftIcon,
 } from "@phosphor-icons/react";
 import type { AuthUser } from "../../../shared/types";
 import { OrgPermission } from "../../../shared/types";
@@ -13,12 +14,13 @@ import { IntegrationsSettings } from "./integrations-settings";
 import { TeamSettings } from "./team-settings";
 import { OrganizationSettings } from "./organization-settings";
 import { AboutSettings } from "./about-settings";
+import { ReferSettings } from "./refer-settings";
 import { Tabs, type TabItem } from "../ui/tabs";
 import { trackEvent } from "../../lib/analytics/tracker";
-import { SETTINGS_EVENTS } from "../../lib/analytics/events";
+import { SETTINGS_EVENTS, REFERRAL_EVENTS } from "../../lib/analytics/events";
 import { useMyPermissions } from "../../hooks/use-org-settings";
 
-type TabId = "profile" | "integrations" | "team" | "organization" | "about";
+type TabId = "profile" | "integrations" | "team" | "refer" | "organization" | "about";
 
 interface SettingsViewProps {
   user: AuthUser | null;
@@ -49,6 +51,7 @@ export function SettingsView({
           icon: <UserIcon className="h-4 w-4" />,
         },
         { id: "team", label: "Team", icon: <UsersIcon className="h-4 w-4" /> },
+        { id: "refer", label: "Refer", icon: <GiftIcon className="h-4 w-4" /> },
         canViewOrg
           ? {
               id: "organization",
@@ -87,6 +90,8 @@ export function SettingsView({
       trackEvent(SETTINGS_EVENTS.TAB_VIEWED_INTEGRATIONS, {});
     } else if (activeTab === "team") {
       trackEvent(SETTINGS_EVENTS.TAB_VIEWED_TEAM, {});
+    } else if (activeTab === "refer") {
+      trackEvent(REFERRAL_EVENTS.TAB_VIEWED, {});
     } else if (activeTab === "organization") {
       trackEvent(SETTINGS_EVENTS.TAB_VIEWED_GENERAL, {});
     }
@@ -101,6 +106,8 @@ export function SettingsView({
         trackEvent(SETTINGS_EVENTS.TAB_VIEWED_INTEGRATIONS, {});
       else if (tabId === "team")
         trackEvent(SETTINGS_EVENTS.TAB_VIEWED_TEAM, {});
+      else if (tabId === "refer")
+        trackEvent(REFERRAL_EVENTS.TAB_VIEWED, {});
       setActiveTab(tabId);
     },
     [activeTab]
@@ -128,6 +135,7 @@ export function SettingsView({
         <div className="max-w-2xl p-6">
           {activeTab === "profile" && <ProfileSettings user={user} />}
           {activeTab === "team" && <TeamSettings />}
+          {activeTab === "refer" && <ReferSettings />}
           {activeTab === "integrations" && <IntegrationsSettings />}
           {activeTab === "organization" && <OrganizationSettings />}
           {activeTab === "about" && <AboutSettings />}
