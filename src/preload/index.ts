@@ -292,6 +292,13 @@ const collabuteAPI = {
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.CHAT_STREAM, handler);
     },
+
+    confirmAction: (payload: {
+      pendingId: string;
+      confirmed: boolean;
+      modifications?: Record<string, unknown>;
+    }) =>
+      ipcRenderer.invoke(IPC_CHANNELS.CHAT_CONFIRM_ACTION, payload),
   },
 
   tray: {

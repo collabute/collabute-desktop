@@ -4,6 +4,9 @@ import type {
   MeetingArtifactData,
   MeetingSummaryArtifactData,
   TaskSuggestionArtifactData,
+  TaskPreviewArtifactData,
+  BulkTaskPreviewArtifactData,
+  CalendarEventPreviewArtifactData,
   ConnectPromptArtifactData,
 } from "../types";
 import type {
@@ -16,6 +19,9 @@ import { CalendarEventsCard } from "./calendar-events-card";
 import { MeetingsCard } from "./meetings-card";
 import { MeetingSummaryCard } from "./meeting-summary-card";
 import { TaskSuggestionsCard } from "./task-suggestions-card";
+import { TaskPreviewCard } from "./task-preview-card";
+import { BulkTaskPreviewCard } from "./bulk-task-preview-card";
+import { CalendarEventPreviewCard } from "./calendar-event-preview-card";
 import { ConnectPromptCard } from "./connect-prompt-card";
 import { CollapsibleToolCall } from "./collapsible-tool-call";
 import { getToolIcon, getToolLabel } from "./types";
@@ -30,6 +36,12 @@ interface ArtifactRendererProps {
   onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   teamMembers?: LinearTeamMember[];
   onConnectIntegration?: (integrationType: string) => void;
+  onConfirmAction?: (
+    pendingId: string,
+    confirmed: boolean,
+    modifications?: Record<string, unknown>,
+  ) => Promise<{ success: boolean; result?: Record<string, unknown>; error?: string }>;
+  onRetryFailed?: (failedTitles: string[]) => void;
 }
 
 export function ArtifactRenderer({
@@ -39,6 +51,8 @@ export function ArtifactRenderer({
   onSuggestionReject,
   teamMembers,
   onConnectIntegration,
+  onConfirmAction,
+  onRetryFailed,
 }: ArtifactRendererProps) {
   const toolLabel = getToolLabel(artifact.toolName)
   const toolIcon = getToolIcon(artifact.toolName)
@@ -138,6 +152,46 @@ export function ArtifactRenderer({
             onReject={onSuggestionReject}
           />
         )
+      }
+
+      case "task_preview": {
+        const previewData = artifact.data as TaskPreviewArtifactData;
+        if (!previewData?.pendingId || !onConfirmAction) return null;
+        return (
+          <TaskPreviewCard
+            data={previewData}
+            teamMembers={teamMembers}
+            onConfirm={onConfirmAction}
+            onConnectIntegration={onConnectIntegration}
+          />
+        );
+      }
+
+      case "bulk_task_preview": {
+        const bulkData = artifact.data as BulkTaskPreviewArtifactData;
+        if (!bulkData?.pendingId || !onConfirmAction) return null;
+        return (
+          <BulkTaskPreviewCard
+            data={bulkData}
+            teamMembers={teamMembers}
+            onConfirm={onConfirmAction}
+            onConnectIntegration={onConnectIntegration}
+            onRetryFailed={onRetryFailed}
+          />
+        );
+      }
+
+      case "calendar_event_preview": {
+        const calendarData = artifact.data as CalendarEventPreviewArtifactData;
+        if (!calendarData) return null;
+        if (calendarData.pendingId && !onConfirmAction) return null;
+        return (
+          <CalendarEventPreviewCard
+            data={calendarData}
+            onConfirm={onConfirmAction ?? (async () => ({ success: false }))}
+            onConnectIntegration={onConnectIntegration}
+          />
+        );
       }
 
       case "connect_prompt": {

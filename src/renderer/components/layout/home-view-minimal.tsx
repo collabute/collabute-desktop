@@ -67,6 +67,8 @@ interface HomeViewMinimalProps {
   onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   teamMembers?: LinearTeamMember[];
   onOpenSettings?: () => void;
+  /** Opens settings to integrations tab (e.g. for Connect Linear) */
+  onConnectIntegration?: () => void;
 }
 
 export const HomeViewMinimal = memo(
@@ -86,6 +88,7 @@ export const HomeViewMinimal = memo(
     onSuggestionReject,
     teamMembers,
     onOpenSettings,
+    onConnectIntegration,
   }: HomeViewMinimalProps) {
     const [liveTranscript, setLiveTranscript] = useState<TranscriptSegment[]>(
       []
@@ -242,6 +245,7 @@ export const HomeViewMinimal = memo(
                   teamMembers={teamMembers}
                   isRecording={true}
                   onOpenSettings={onOpenSettings}
+                  onConnectIntegration={onConnectIntegration}
                 />
               )}
             </div>
@@ -305,6 +309,7 @@ export const HomeViewMinimal = memo(
                 teamMembers={teamMembers}
                 isRecording={false}
                 onOpenSettings={onOpenSettings}
+                onConnectIntegration={onConnectIntegration}
               />
             ) : upcomingEvents.length > 0 && !lastCompletedMeeting ? (
               // Collapsible "Your schedule" - progressive disclosure
@@ -688,6 +693,7 @@ function ChatView({
   teamMembers,
   isRecording = false,
   onOpenSettings,
+  onConnectIntegration,
 }: {
   messages: ChatMessage[];
   onSuggestionClick: (question: string) => void;
@@ -700,6 +706,7 @@ function ChatView({
   teamMembers?: LinearTeamMember[];
   isRecording?: boolean;
   onOpenSettings?: () => void;
+  onConnectIntegration?: () => void;
 }) {
   if (messages.length === 0) {
     return (
@@ -732,7 +739,17 @@ function ChatView({
             onSuggestionApprove={onSuggestionApprove}
             onSuggestionReject={onSuggestionReject}
             teamMembers={teamMembers}
-            onConnectIntegration={onOpenSettings}
+            onConnectIntegration={onConnectIntegration ?? onOpenSettings}
+            onConfirmAction={(pendingId, confirmed, modifications) =>
+              window.collabute.chat.confirmAction({
+                pendingId,
+                confirmed,
+                modifications,
+              })
+            }
+            onRetryFailed={(titles) =>
+              onSuggestionClick(`Retry creating these tasks: ${titles.join(", ")}`)
+            }
           />
         </motion.div>
       ))}
@@ -917,6 +934,8 @@ function ChatBubble({
   onSuggestionReject,
   teamMembers,
   onConnectIntegration,
+  onConfirmAction,
+  onRetryFailed,
 }: {
   message: ChatMessage;
   onViewMeeting?: (meetingId: string) => void;
@@ -927,6 +946,12 @@ function ChatBubble({
   onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   teamMembers?: LinearTeamMember[];
   onConnectIntegration?: () => void;
+  onConfirmAction?: (
+    pendingId: string,
+    confirmed: boolean,
+    modifications?: Record<string, unknown>
+  ) => Promise<{ success: boolean; result?: Record<string, unknown>; error?: string }>;
+  onRetryFailed?: (failedTitles: string[]) => void;
 }) {
   const isUser = message.role === "user";
 
@@ -1026,6 +1051,8 @@ function ChatBubble({
                   onSuggestionReject={onSuggestionReject}
                   teamMembers={teamMembers}
                   onConnectIntegration={onConnectIntegration}
+                  onConfirmAction={onConfirmAction}
+                  onRetryFailed={onRetryFailed}
                 />
               </motion.div>
             ))}

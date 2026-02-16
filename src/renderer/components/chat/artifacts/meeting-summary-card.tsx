@@ -87,7 +87,7 @@ export function MeetingSummaryCard({
     >
       {/* Header */}
       <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
-        <FileTextIcon weight="fill" className="w-3.5 h-3.5" />
+        <FileTextIcon className="shrink-0 transition-colors" />
         <span>Meeting Summary</span>
       </div>
 
@@ -110,12 +110,12 @@ export function MeetingSummaryCard({
 
         <div className="flex items-center gap-4 text-xs text-muted-foreground">
           <span className="flex items-center gap-1">
-            <CalendarIcon weight="fill" className="w-3 h-3" />
+            <CalendarIcon className="shrink-0 transition-colors" />
             {formatDate()}
           </span>
           {meeting.participantCount > 0 && (
             <span className="flex items-center gap-1">
-              <UsersIcon weight="fill" className="w-3 h-3" />
+              <UsersIcon className="shrink-0 transition-colors" />
               {meeting.participantCount} participants
             </span>
           )}
@@ -125,7 +125,7 @@ export function MeetingSummaryCard({
       {/* Summary Content */}
       {isProcessing ? (
         <div className="flex items-center gap-2 text-accent text-sm bg-accent/10 rounded-lg p-3">
-          <SpinnerIcon className="w-4 h-4 animate-spin" />
+          <SpinnerIcon className="animate-spin shrink-0" />
           <span>
             This meeting is still being processed. Summary will be available
             soon.
@@ -163,7 +163,7 @@ export function MeetingSummaryCard({
           className="w-full mt-3 flex items-center justify-center gap-2 py-2 rounded-lg bg-muted hover:bg-muted/80 transition-colors text-sm text-foreground"
         >
           <span>View Full Meeting</span>
-          <CaretRightIcon weight="fill" className="w-4 h-4" />
+          <CaretRightIcon className="shrink-0 transition-colors" />
         </motion.button>
       )}
     </motion.div>

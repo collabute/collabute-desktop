@@ -32,6 +32,7 @@ import {
   useMeetingMessages,
   useMeetingConnections,
   useSlackParticipantMatch,
+  useLinearTeamMembers,
 } from "../../hooks";
 import { useCreateShareLink } from "../../hooks/use-share-link";
 import type {
@@ -39,6 +40,7 @@ import type {
   MeetingTranscriptResponse,
   TranscriptSegment,
   RecordingState,
+  LinearTeamMember,
 } from "../../../shared/types";
 import { trackEvent } from "../../lib/analytics/tracker";
 import {
@@ -58,6 +60,10 @@ import {
   createSpeakerColorMap,
   formatSpeaker as formatSpeakerLabel,
 } from "../../lib/speaker-colors";
+import { ArtifactRenderer } from "../chat/artifacts";
+import { shouldHideArtifact } from "../../lib/artifact-filter";
+import { getArtifactType } from "../chat/artifacts/types";
+import type { Artifact } from "../chat/types";
 
 interface MeetingDetailProps {
   meetingId: string;
@@ -66,6 +72,8 @@ interface MeetingDetailProps {
   recording?: RecordingState | null;
   onStartRecording?: () => void;
   onStopRecording?: () => void;
+  /** Opens settings to integrations tab (e.g. for Connect Linear) */
+  onConnectIntegration?: () => void;
 }
 
 interface ChatMessage {
@@ -74,6 +82,7 @@ interface ChatMessage {
   content: string;
   isStreaming?: boolean;
   error?: string;
+  artifacts?: Artifact[];
 }
 
 export const MeetingDetail = memo(
@@ -84,6 +93,7 @@ export const MeetingDetail = memo(
     recording,
     onStartRecording,
     onStopRecording,
+    onConnectIntegration,
   }: MeetingDetailProps) {
     // Use cached meeting data with stale-while-revalidate
     const {
@@ -95,6 +105,7 @@ export const MeetingDetail = memo(
       useMeetingTranscript(meetingId);
     const { data: apiMessages = [] } = useMeetingMessages(meetingId);
     const { data: connections = [] } = useMeetingConnections(meetingId);
+    const { data: teamMembers = [] } = useLinearTeamMembers();
 
     // Get participant emails for Slack matching (participants may be undefined when seeded from list)
     const participantEmails =
@@ -224,6 +235,86 @@ export const MeetingDetail = memo(
           if (!assistantId) return;
 
           switch (event.type) {
+            case "tool_call":
+              if (event.toolCall) {
+                const newArtifact: Artifact = {
+                  id: event.toolCall.id,
+                  type: getArtifactType(event.toolCall.name),
+                  status: "loading",
+                  toolName: event.toolCall.name,
+                };
+                flushSync(() => {
+                  setChatMessages((prev) =>
+                    prev.map((msg) =>
+                      msg.id === assistantId
+                        ? {
+                            ...msg,
+                            artifacts: [...(msg.artifacts || []), newArtifact],
+                          }
+                        : msg
+                    )
+                  );
+                });
+              }
+              break;
+            case "tool_result":
+              if (event.toolResult) {
+                const toolResult = event.toolResult;
+                const result = toolResult.result;
+                const defaultExpanded =
+                  typeof result === "object" &&
+                  result !== null &&
+                  "openByDefault" in result &&
+                  (result as { openByDefault?: boolean }).openByDefault === true;
+                flushSync(() => {
+                  setChatMessages((prev) => {
+                    const assistantMessage = prev.find(
+                      (m) => m.id === assistantId
+                    );
+                    const existingArtifact = assistantMessage?.artifacts?.find(
+                      (a) => a.id === toolResult.id
+                    );
+                    if (!existingArtifact) return prev;
+                    const shouldHide = shouldHideArtifact(
+                      existingArtifact.toolName,
+                      result
+                    );
+                    if (shouldHide) {
+                      return prev.map((msg) =>
+                        msg.id === assistantId
+                          ? {
+                              ...msg,
+                              artifacts: msg.artifacts?.filter(
+                                (a) => a.id !== toolResult.id
+                              ),
+                            }
+                          : msg
+                      );
+                    }
+                    return prev.map((msg) =>
+                      msg.id === assistantId
+                        ? {
+                            ...msg,
+                            artifacts: msg.artifacts?.map((a) =>
+                              a.id === toolResult.id
+                                ? {
+                                    ...a,
+                                    status: "complete" as const,
+                                    data: result,
+                                    defaultExpanded,
+                                    type:
+                                      (result?.type as Artifact["type"]) ||
+                                      a.type,
+                                  }
+                                : a
+                            ),
+                          }
+                        : msg
+                    );
+                  });
+                });
+              }
+              break;
             case "chunk":
               if (event.content) {
                 flushSync(() => {
@@ -916,6 +1007,18 @@ export const MeetingDetail = memo(
                         <ChatMessagesList
                           messages={chatMessages}
                           userName={userName}
+                          teamMembers={teamMembers}
+                          onConfirmAction={(pendingId, confirmed, modifications) =>
+                            window.collabute.chat.confirmAction({
+                              pendingId,
+                              confirmed,
+                              modifications,
+                            })
+                          }
+                          onConnectIntegration={onConnectIntegration}
+                          onRetryFailed={(titles) =>
+                            handleSend(`Retry creating these tasks: ${titles.join(", ")}`)
+                          }
                         />
                       ) : (
                         <div className="py-4 text-center">
@@ -1010,7 +1113,8 @@ export const MeetingDetail = memo(
       prevProps.userName === nextProps.userName &&
       prevProps.recording === nextProps.recording &&
       prevProps.onStartRecording === nextProps.onStartRecording &&
-      prevProps.onStopRecording === nextProps.onStopRecording
+      prevProps.onStopRecording === nextProps.onStopRecording &&
+      prevProps.onConnectIntegration === nextProps.onConnectIntegration
     );
   }
 );
@@ -1620,9 +1724,21 @@ function LiveWaveformIcon({ className }: { className?: string }) {
 function ChatMessagesList({
   messages,
   userName,
+  teamMembers = [],
+  onConfirmAction,
+  onConnectIntegration,
+  onRetryFailed,
 }: {
   messages: ChatMessage[];
   userName?: string | null;
+  teamMembers?: LinearTeamMember[];
+  onConfirmAction?: (
+    pendingId: string,
+    confirmed: boolean,
+    modifications?: Record<string, unknown>
+  ) => Promise<{ success: boolean; result?: Record<string, unknown>; error?: string }>;
+  onConnectIntegration?: () => void;
+  onRetryFailed?: (failedTitles: string[]) => void;
 }) {
   const shouldReduceMotion = useReducedMotion();
   const userInitial = userName?.trim().charAt(0).toUpperCase();
@@ -1733,6 +1849,41 @@ function ChatMessagesList({
                         <span>{msg.error}</span>
                       </motion.div>
                     )}
+                    {msg.artifacts &&
+                      msg.artifacts
+                        .filter((artifact) => {
+                          if (
+                            artifact.status === "complete" &&
+                            artifact.data
+                          ) {
+                            const shouldHide = shouldHideArtifact(
+                              artifact.toolName,
+                              artifact.data as { type: string; [key: string]: unknown }
+                            );
+                            return !shouldHide;
+                          }
+                          return true;
+                        })
+                        .map((artifact, artifactIndex) => (
+                          <motion.div
+                            key={artifact.id}
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            transition={{
+                              duration: 0.15,
+                              delay: artifactIndex * 0.02,
+                            }}
+                            className="mt-2"
+                          >
+                            <ArtifactRenderer
+                              artifact={artifact}
+                              teamMembers={teamMembers}
+                              onConfirmAction={onConfirmAction}
+                              onConnectIntegration={onConnectIntegration}
+                              onRetryFailed={onRetryFailed}
+                            />
+                          </motion.div>
+                        ))}
                   </MessageContent>
                 )}
               </div>

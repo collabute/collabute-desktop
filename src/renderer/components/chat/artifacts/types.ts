@@ -11,6 +11,7 @@ export const TOOL_LABELS: Record<string, string> = {
   getMeetingTaskSuggestions: "Loading task suggestions",
   // Calendar
   getCalendarEventsForDate: "Checking calendar events",
+  prepareCreateCalendarEvent: "Create calendar event",
   // Gmail
   searchEmails: "Searching emails",
   // Linear
@@ -19,6 +20,11 @@ export const TOOL_LABELS: Record<string, string> = {
   getRecentActivity: "Getting recent activity",
   getOverdueTasks: "Finding overdue tasks",
   searchTasks: "Searching tasks",
+  prepareCreateTask: "Create task",
+  prepareBulkCreateTasks: "Create tasks",
+  prepareUpdateTask: "Update task",
+  prepareAssignTask: "Assign task",
+  confirmAction: "Confirm action",
   // Slack
   getSlackConversations: "Fetching Slack messages",
   searchSlackMessages: "Searching Slack",
@@ -38,6 +44,7 @@ interface ToolIconConfig {
 const TOOL_ICONS: Record<string, ToolIconConfig> = {
   getUpcomingEvents: { icon: CalendarIcon, className: "text-blue-400" },
   getCalendarEventsForDate: { icon: CalendarIcon, className: "text-blue-400" },
+  prepareCreateCalendarEvent: { icon: CalendarIcon, className: "text-blue-400" },
   getRecentMeetings: { icon: VideoIcon, className: "text-sky-400" },
   searchMeetings: { icon: VideoIcon, className: "text-sky-400" },
   getMeetingSummary: { icon: VideoIcon, className: "text-sky-400" },
@@ -49,6 +56,11 @@ const TOOL_ICONS: Record<string, ToolIconConfig> = {
   getRecentActivity: { icon: ListChecksIcon, className: "text-accent" },
   getOverdueTasks: { icon: ListChecksIcon, className: "text-accent" },
   searchTasks: { icon: ListChecksIcon, className: "text-accent" },
+  prepareCreateTask: { icon: ListChecksIcon, className: "text-accent" },
+  prepareBulkCreateTasks: { icon: ListChecksIcon, className: "text-accent" },
+  prepareUpdateTask: { icon: ListChecksIcon, className: "text-accent" },
+  prepareAssignTask: { icon: ListChecksIcon, className: "text-accent" },
+  confirmAction: { icon: ListChecksIcon, className: "text-accent" },
   getSlackConversations: { icon: ChatIcon, className: "text-green-400" },
   searchSlackMessages: { icon: ChatIcon, className: "text-green-400" },
   listSlackChannels: { icon: ChatIcon, className: "text-green-400" },
@@ -69,6 +81,8 @@ export const TOOL_TO_ARTIFACT_TYPE: Record<string, ArtifactType> = {
   getMeetingTaskSuggestions: "task_suggestions",
   // Calendar
   getCalendarEventsForDate: "calendar_events",
+  prepareCreateCalendarEvent: "calendar_event_preview",
+  prepareUpdateCalendarEvent: "calendar_event_preview",
   // Gmail
   searchEmails: "meetings", // Generic fallback
   // Linear
@@ -77,6 +91,11 @@ export const TOOL_TO_ARTIFACT_TYPE: Record<string, ArtifactType> = {
   getRecentActivity: "meetings",
   getOverdueTasks: "meetings",
   searchTasks: "meetings",
+  prepareCreateTask: "task_preview",
+  prepareBulkCreateTasks: "bulk_task_preview",
+  prepareUpdateTask: "task_preview",
+  prepareAssignTask: "task_preview",
+  confirmAction: "meetings",
   // Slack
   getSlackConversations: "meetings",
   searchSlackMessages: "meetings",

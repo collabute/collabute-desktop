@@ -87,6 +87,13 @@ export function shouldHideArtifact(
       return false;
     }
 
+    case 'task_preview':
+    case 'bulk_task_preview':
+    case 'calendar_event_preview': {
+      // Always show - user must confirm or cancel
+      return false;
+    }
+
     default:
       // For unknown types, be conservative and show them
       // Unless there's an explicit error

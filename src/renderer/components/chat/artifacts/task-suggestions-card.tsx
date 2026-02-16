@@ -39,7 +39,7 @@ export function TaskSuggestionsCard({
         className="bg-card rounded-xl p-4 border border-border"
       >
         <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
-          <ListChecksIcon weight="fill" className="w-3.5 h-3.5" />
+          <ListChecksIcon className="shrink-0 transition-colors" />
           <span>Action Items</span>
         </div>
         <p className="text-sm text-muted-foreground">No action items found.</p>
@@ -60,7 +60,7 @@ export function TaskSuggestionsCard({
     >
       {/* Header */}
       <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
-        <ListChecksIcon weight="fill" className="w-3.5 h-3.5" />
+        <ListChecksIcon className="shrink-0 transition-colors" />
         <span className="truncate">{headerText}</span>
         <span className="ml-auto bg-muted px-1.5 py-0.5 rounded text-muted-foreground shrink-0">
           {suggestions.length}

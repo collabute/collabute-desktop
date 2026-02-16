@@ -159,6 +159,11 @@ export interface CollabuteAPI {
       sessionId?: string
     ) => Promise<{ success: boolean; error?: string }>;
     onStream: (callback: (event: ChatStreamEvent) => void) => UnsubscribeFn;
+    confirmAction: (payload: {
+      pendingId: string;
+      confirmed: boolean;
+      modifications?: Record<string, unknown>;
+    }) => Promise<{ success: boolean; result?: Record<string, unknown>; error?: string }>;
   };
 
   tray: {
