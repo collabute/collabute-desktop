@@ -692,6 +692,13 @@ export const IPC_CHANNELS = {
   TEAM_APPROVE_INVITATION: "team:approve-invitation",
   TEAM_REJECT_INVITATION: "team:reject-invitation",
 
+  // Billing
+  BILLING_GET_STATUS: "billing:get-status",
+  BILLING_CREATE_CHECKOUT: "billing:create-checkout",
+  BILLING_CREATE_PORTAL: "billing:create-portal",
+  BILLING_SUCCESS: "billing:success",
+  BILLING_CANCEL: "billing:cancel",
+
   // Organization Settings
   ORG_GET_SETTINGS: "org:get-settings",
   ORG_UPDATE_SETTINGS: "org:update-settings",
@@ -1215,6 +1222,13 @@ export interface IntegrationsStatusSnapshot {
   google: GoogleCalendarStatus;
   linear: LinearIntegrationStatus;
   slack: SlackIntegrationStatus;
+}
+
+export interface BillingStatus {
+  subscribed: boolean;
+  status?: string;
+  currentPeriodEnd?: string;
+  seats?: number;
 }
 
 export interface SlackWorkspaceInfo {

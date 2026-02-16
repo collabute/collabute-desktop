@@ -64,6 +64,7 @@ import type {
   ReferralHistoryItem,
   CreditBalance,
   CreditTransactionsResponse,
+  BillingStatus,
 } from "../shared/types";
 
 type UnsubscribeFn = () => void;
@@ -947,6 +948,38 @@ const collabuteAPI = {
       offset?: number;
     }): Promise<CreditTransactionsResponse | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.REFERRAL_CREDITS_TRANSACTIONS, options),
+  },
+
+  billing: {
+    getStatus: (): Promise<BillingStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.BILLING_GET_STATUS),
+
+    createCheckout: (): Promise<{ url: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.BILLING_CREATE_CHECKOUT),
+
+    createPortal: (options?: {
+      returnUrl?: string;
+    }): Promise<{ url: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.BILLING_CREATE_PORTAL, options),
+
+    onSuccess: (
+      callback: (data: { sessionId?: string }) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        data: { sessionId?: string }
+      ) => callback(data);
+      ipcRenderer.on(IPC_CHANNELS.BILLING_SUCCESS, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.BILLING_SUCCESS, handler);
+    },
+
+    onCancel: (callback: () => void): UnsubscribeFn => {
+      const handler = () => callback();
+      ipcRenderer.on(IPC_CHANNELS.BILLING_CANCEL, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.BILLING_CANCEL, handler);
+    },
   },
 
   team: {

@@ -4296,6 +4296,104 @@ export function registerIpcHandlers(
   );
 
   // ============================================
+  // Billing handlers
+  // ============================================
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.BILLING_GET_STATUS,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { subscribed: false };
+      }
+
+      if (isOffline()) {
+        warnOffline("BILLING_GET_STATUS");
+        return { subscribed: false };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/billing/status`, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) return { subscribed: false };
+        return await response.json();
+      } catch (error) {
+        console.error("[Billing] Error getting status:", error);
+        return { subscribed: false };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.BILLING_CREATE_CHECKOUT,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("BILLING_CREATE_CHECKOUT");
+        throw new Error("Offline");
+      }
+
+      const response = await fetch(`${serverUrl}/api/billing/checkout`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.message ?? "Failed to create checkout");
+      }
+      return await response.json();
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.BILLING_CREATE_PORTAL,
+    async (_, options?: { returnUrl?: string }) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("BILLING_CREATE_PORTAL");
+        throw new Error("Offline");
+      }
+
+      const response = await fetch(`${serverUrl}/api/billing/portal`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+        body: JSON.stringify({ returnUrl: options?.returnUrl }),
+      });
+
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.message ?? "Failed to open billing portal");
+      }
+      return await response.json();
+    }
+  );
+
+  // ============================================
   // Meeting Share handlers
   // ============================================
 

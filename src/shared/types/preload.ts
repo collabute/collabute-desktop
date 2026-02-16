@@ -64,6 +64,7 @@ import type {
   ReferralHistoryItem,
   CreditBalance,
   CreditTransactionsResponse,
+  BillingStatus,
 } from "./index";
 
 type UnsubscribeFn = () => void;
@@ -405,6 +406,14 @@ export interface CollabuteAPI {
       limit?: number;
       offset?: number;
     }) => Promise<CreditTransactionsResponse | null>;
+  };
+
+  billing: {
+    getStatus: () => Promise<BillingStatus>;
+    createCheckout: () => Promise<{ url: string }>;
+    createPortal: (options?: { returnUrl?: string }) => Promise<{ url: string }>;
+    onSuccess: (callback: (data: { sessionId?: string }) => void) => UnsubscribeFn;
+    onCancel: (callback: () => void) => UnsubscribeFn;
   };
 
   team: {
