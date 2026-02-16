@@ -1,13 +1,14 @@
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Brain, X, ArrowUp, ArrowDown, Minus } from '@phosphor-icons/react';
+import { BrainIcon, XIcon, ArrowUpIcon, ArrowDownIcon, MinusIcon } from '@phosphor-icons/react';
 import { useOrgMemory } from '../../hooks';
 import { cn } from '../../lib/utils';
+import { EmptyState } from '../ui/empty-state';
 
 const TREND_ICONS = {
-  up: ArrowUp,
-  down: ArrowDown,
-  stable: Minus,
+  up: ArrowUpIcon,
+  down: ArrowDownIcon,
+  stable: MinusIcon,
 } as const;
 
 export function MemoryPopover() {
@@ -34,7 +35,7 @@ export function MemoryPopover() {
         onClick={() => setIsOpen((prev) => !prev)}
         className={cn(
           'relative flex items-center justify-center w-8 h-8 rounded-md',
-          'text-neutral-500 hover:text-neutral-300 hover:bg-neutral-800',
+          'text-muted-foreground hover:text-foreground hover:bg-muted',
           'transition-colors no-drag',
         )}
       >
@@ -50,7 +51,7 @@ export function MemoryPopover() {
               : undefined
           }
         >
-          <Brain size={16} weight="fill" />
+          <BrainIcon size={16} />
         </motion.div>
       </button>
 
@@ -63,26 +64,31 @@ export function MemoryPopover() {
             transition={{ duration: 0.15, ease: 'easeOut' }}
             className={cn(
               'absolute top-full right-0 mt-1 z-50',
-              'w-[320px] bg-neutral-900 border border-neutral-900 rounded-none',
+              'w-[320px] bg-popover border border-border rounded-none',
               'overflow-hidden',
             )}
           >
-            <div className="flex items-center justify-between px-3 py-2 border-b border-neutral-900">
-              <span className="text-[12px] font-medium text-neutral-300">
+            <div className="flex items-center justify-between px-3 py-2 border-b border-border">
+              <span className="text-[12px] font-medium text-foreground">
                 Org Memory
               </span>
               <button
                 onClick={() => setIsOpen(false)}
-                className="text-neutral-500 hover:text-neutral-300 transition-colors"
+                className="text-muted-foreground hover:text-foreground transition-colors"
               >
-                <X size={12} />
+                <XIcon size={12} />
               </button>
             </div>
 
             {isLoading ? (
               <PopoverSkeleton />
             ) : !hasMemory ? (
-              <EmptyState />
+              <EmptyState
+            icon={BrainIcon}
+            title="Memory builds as you use Collabute"
+            description="Meetings, decisions, and feedback train the system"
+            variant="compact"
+          />
             ) : (
               <PopoverContent memory={memory} />
             )}
@@ -106,10 +112,10 @@ function PopoverContent({ memory }: { memory: NonNullable<ReturnType<typeof useO
   const timeAgo = lastUpdated ? formatTimeAgo(lastUpdated) : 'never';
 
   return (
-    <div className="divide-y divide-neutral-900">
+    <div className="divide-y divide-border">
       {visibleTags.length > 0 && (
         <div className="px-3 py-2.5">
-          <p className="text-[10px] uppercase tracking-wider text-neutral-500 mb-1.5">
+          <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1.5">
             Terminology
           </p>
           <div className="flex flex-wrap gap-1">
@@ -119,13 +125,13 @@ function PopoverContent({ memory }: { memory: NonNullable<ReturnType<typeof useO
                 initial={{ opacity: 0, scale: 0.8 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ delay: i * 0.03 }}
-                className="px-1.5 py-0.5 text-[11px] text-neutral-400 bg-neutral-800 rounded-none"
+                className="px-1.5 py-0.5 text-[11px] text-muted-foreground bg-muted rounded-none"
               >
                 {tag}
               </motion.span>
             ))}
             {remaining > 0 && (
-              <span className="px-1.5 py-0.5 text-[11px] text-neutral-600">
+              <span className="px-1.5 py-0.5 text-[11px] text-muted-foreground">
                 +{remaining}
               </span>
             )}
@@ -135,7 +141,7 @@ function PopoverContent({ memory }: { memory: NonNullable<ReturnType<typeof useO
 
       {activeTopics.length > 0 && (
         <div className="px-3 py-2.5">
-          <p className="text-[10px] uppercase tracking-wider text-neutral-500 mb-1.5">
+          <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1.5">
             Active Topics
           </p>
           <div className="space-y-1">
@@ -146,19 +152,19 @@ function PopoverContent({ memory }: { memory: NonNullable<ReturnType<typeof useO
                   key={topic.name}
                   className="flex items-center justify-between text-[11px]"
                 >
-                  <span className="text-neutral-400 truncate mr-2">
+                  <span className="text-muted-foreground truncate mr-2">
                     {topic.name}
                   </span>
                   <div className="flex items-center gap-1 shrink-0">
                     {topic.mentions > 0 && (
-                      <span className="text-neutral-600">{topic.mentions}</span>
+                      <span className="text-muted-foreground">{topic.mentions}</span>
                     )}
                     <TrendIcon
                       size={10}
                       className={cn(
-                        topic.trend === 'up' && 'text-green-500',
-                        topic.trend === 'down' && 'text-red-500',
-                        topic.trend === 'stable' && 'text-neutral-600',
+                        topic.trend === 'up' && 'text-success',
+                        topic.trend === 'down' && 'text-destructive',
+                        topic.trend === 'stable' && 'text-muted-foreground',
                       )}
                     />
                   </div>
@@ -170,11 +176,11 @@ function PopoverContent({ memory }: { memory: NonNullable<ReturnType<typeof useO
       )}
 
       <div className="px-3 py-2.5">
-        <p className="text-[10px] uppercase tracking-wider text-neutral-500 mb-1.5">
+        <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1.5">
           Memory Health
         </p>
         <div className="flex items-center gap-2">
-          <div className="flex-1 h-1.5 bg-neutral-800 rounded-full overflow-hidden">
+          <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
             <motion.div
               initial={{ width: 0 }}
               animate={{ width: `${longTermPct}%` }}
@@ -182,22 +188,22 @@ function PopoverContent({ memory }: { memory: NonNullable<ReturnType<typeof useO
               className="h-full bg-blue-500/60 rounded-full"
             />
           </div>
-          <span className="text-[11px] text-neutral-500 shrink-0">
+          <span className="text-[11px] text-muted-foreground shrink-0">
             {health.totalNodes}
           </span>
         </div>
         <div className="flex gap-3 mt-1">
-          <span className="text-[10px] text-neutral-600">
+          <span className="text-[10px] text-muted-foreground">
             Long-term: {health.longTerm}
           </span>
-          <span className="text-[10px] text-neutral-600">
+          <span className="text-[10px] text-muted-foreground">
             Short: {health.shortTerm}
           </span>
         </div>
       </div>
 
       <div className="px-3 py-2">
-        <span className="text-[10px] text-neutral-600">
+        <span className="text-[10px] text-muted-foreground">
           Last learned: {timeAgo}
         </span>
       </div>
@@ -210,27 +216,14 @@ function PopoverSkeleton() {
     <div className="p-3 space-y-3">
       {[1, 2, 3].map((i) => (
         <div key={i} className="space-y-1.5">
-          <div className="h-2 w-16 bg-neutral-800 rounded-none animate-pulse" />
-          <div className="h-3 w-full bg-neutral-800 rounded-none animate-pulse" />
+          <div className="h-2 w-16 bg-muted rounded-none animate-pulse" />
+          <div className="h-3 w-full bg-muted rounded-none animate-pulse" />
         </div>
       ))}
     </div>
   );
 }
 
-function EmptyState() {
-  return (
-    <div className="px-3 py-6 text-center">
-      <Brain size={24} className="text-neutral-700 mx-auto mb-2" />
-      <p className="text-[12px] text-neutral-500">
-        Memory builds as you use Collabute
-      </p>
-      <p className="text-[10px] text-neutral-600 mt-1">
-        Meetings, decisions, and feedback train the system
-      </p>
-    </div>
-  );
-}
 
 function formatTimeAgo(dateStr: string): string {
   try {

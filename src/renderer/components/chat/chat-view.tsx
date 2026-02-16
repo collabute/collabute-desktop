@@ -1,11 +1,13 @@
 import { useEffect, useRef } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Streamdown } from "streamdown";
-import { File as FileIcon, Image as ImageIcon } from "@phosphor-icons/react";
+import { code } from "@streamdown/code";
+import { FileIcon, ImageIcon } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import type { ChatMessage, MessagePart } from "./types";
 import { isImageType, isPDFType, getFileTypeDisplayName } from "../../lib/file-utils";
 import { StreamingIndicator } from "./streaming-indicator";
+import { useTheme } from "../../lib/theme/theme-provider";
 
 interface ChatViewProps {
   messages: ChatMessage[];
@@ -42,7 +44,7 @@ export function ChatView({ messages, isLoading, className }: ChatViewProps) {
   }
 
   return (
-    <div ref={scrollRef} className={cn("space-y-4 overflow-y-auto", className)}>
+    <div ref={scrollRef} className={cn("space-y-12 overflow-y-auto", className)}>
       {messages.map((message, index) => (
         <ChatBubble key={message.id} message={message} index={index} />
       ))}
@@ -53,7 +55,7 @@ export function ChatView({ messages, isLoading, className }: ChatViewProps) {
           animate={{ opacity: 1, y: 0 }}
           className="flex justify-start"
         >
-          <div className="bg-neutral-900 rounded-2xl px-4 py-3">
+          <div className="bg-card rounded-2xl px-4 py-3">
             <StreamingIndicator />
           </div>
         </motion.div>
@@ -65,6 +67,7 @@ export function ChatView({ messages, isLoading, className }: ChatViewProps) {
 function ChatBubble({ message, index = 0 }: { message: ChatMessage; index?: number }) {
   const isUser = message.role === "user";
   const shouldReduceMotion = useReducedMotion();
+  const { resolvedTheme } = useTheme();
 
   // Get file parts from message
   const fileParts =
@@ -93,10 +96,10 @@ function ChatBubble({ message, index = 0 }: { message: ChatMessage; index?: numb
     >
       <div
         className={cn(
-          "max-w-[85%] rounded-2xl px-4 py-3",
+          "max-w-[85%] px-4 py-3",
           isUser
-            ? "bg-accent text-white"
-            : "bg-neutral-900 text-neutral-200"
+            ? "rounded-[var(--radius)] bg-accent text-white"
+            : "rounded-2xl bg-card text-foreground"
         )}
       >
         {isUser ? (
@@ -117,26 +120,17 @@ function ChatBubble({ message, index = 0 }: { message: ChatMessage; index?: numb
         ) : message.content ? (
           <div
             className={cn(
-              "prose prose-sm prose-invert max-w-none text-neutral-200",
-              "[&_p]:text-sm [&_p]:mb-2 [&_p:last-child]:mb-0",
-              "[&_ul]:list-disc [&_ul]:list-inside [&_ul]:text-sm [&_ul]:space-y-1 [&_ul]:mb-2",
-              "[&_ol]:list-decimal [&_ol]:list-inside [&_ol]:text-sm [&_ol]:space-y-1 [&_ol]:mb-2",
-              "[&_li]:text-neutral-200",
-              "[&_strong]:font-semibold [&_strong]:text-white",
-              "[&_code]:bg-neutral-800 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:text-xs [&_code]:text-accent/80",
-              "[&_pre]:bg-neutral-800 [&_pre]:p-3 [&_pre]:rounded-lg [&_pre]:overflow-x-auto [&_pre]:text-xs [&_pre]:mb-2",
-              "[&_a]:text-accent hover:[&_a]:underline",
-              // Table styles - horizontal scroll wrapper
-              "[&_table]:block [&_table]:overflow-x-auto [&_table]:whitespace-nowrap [&_table]:mb-3 [&_table]:text-xs",
-              "[&_table]:border [&_table]:border-neutral-700 [&_table]:rounded-lg",
-              "[&_thead]:bg-neutral-800",
-              "[&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:font-medium [&_th]:text-neutral-300 [&_th]:border-b [&_th]:border-neutral-700",
-              "[&_td]:px-3 [&_td]:py-2 [&_td]:border-b [&_td]:border-neutral-800",
-              "[&_tr:last-child_td]:border-b-0",
-              "[&_tbody_tr:hover]:bg-neutral-800/50"
+              "prose prose-sm max-w-none text-foreground",
+              resolvedTheme === "dark" && "prose-invert",
             )}
           >
-            <Streamdown parseIncompleteMarkdown={message.isStreaming}>
+            <Streamdown
+              parseIncompleteMarkdown={message.isStreaming}
+              plugins={{ code }}
+              caret="block"
+              isAnimating={message.isStreaming}
+              linkSafety={{ enabled: true }}
+            >
               {message.content}
             </Streamdown>
           </div>
@@ -163,7 +157,7 @@ function FilePartPreview({
 
   if (isImage) {
     return (
-      <div className="relative overflow-hidden rounded-lg border border-white/20">
+      <div className="relative overflow-hidden rounded-lg border border-border/60">
         <img
           src={part.url}
           alt={part.filename ?? "Image attachment"}
@@ -180,7 +174,7 @@ function FilePartPreview({
 
   if (isPDF) {
     return (
-      <div className="flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-2">
+      <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/40 px-3 py-2">
         <FileIcon size={18} weight="fill" className="text-red-300 shrink-0" />
         <div className="flex flex-col min-w-0">
           <span className="text-xs font-medium truncate">
@@ -194,11 +188,11 @@ function FilePartPreview({
 
   // Generic file preview
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-2">
+    <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/40 px-3 py-2">
       {isImageType(part.mediaType) ? (
         <ImageIcon size={18} weight="fill" className="text-blue-300 shrink-0" />
       ) : (
-        <FileIcon size={18} weight="fill" className="text-neutral-300 shrink-0" />
+        <FileIcon size={18} weight="fill" className="text-muted-foreground shrink-0" />
       )}
       <div className="flex flex-col min-w-0">
         <span className="text-xs font-medium truncate">

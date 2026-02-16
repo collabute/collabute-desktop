@@ -12,12 +12,10 @@ export function LoadingArtifact({
   progress,
 }: LoadingArtifactProps) {
   return (
-    <div style={{ minHeight: "60px" }}> {/* Reserve space to prevent layout shift */}
-      <ToolCallProgress
-        toolName={toolName}
-        status={status}
-        progress={progress}
-      />
-    </div>
-  );
+    <ToolCallProgress
+      toolName={toolName}
+      status={status}
+      progress={progress}
+    />
+  )
 }

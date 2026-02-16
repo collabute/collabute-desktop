@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, memo } from "react";
 import { cn } from "../../lib/utils";
 import type { TranscriptSegment } from "../../../shared/types";
 
@@ -49,6 +49,12 @@ function formatSpeaker(
   // Handle "unknown" or any other format
   if (speaker === "unknown") return "Speaker";
 
+  // Handle malformed speaker values that contain meeting ID and timestamp (e.g., "29504994:34")
+  // These appear to be segment IDs incorrectly used as speaker labels
+  if (speaker.includes(":") && /^\d+:\d+$/.test(speaker)) {
+    return "Speaker";
+  }
+
   return speaker || "Speaker";
 }
 
@@ -58,7 +64,7 @@ function formatTimestamp(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
-export function TranscriptPopover({
+export const TranscriptPopover = memo(function TranscriptPopover({
   isOpen,
   onClose,
   anchorRef,
@@ -174,22 +180,22 @@ export function TranscriptPopover({
       className={cn(
         "absolute bottom-full left-0 right-0 mb-2 mx-3",
         "max-h-80 overflow-hidden rounded-xl",
-        "border border-neutral-700 bg-neutral-900/95 backdrop-blur-sm",
+        "border border-border bg-popover backdrop-blur-sm",
         "shadow-xl shadow-black/20",
         "animate-popover-in",
       )}
     >
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-neutral-800 px-4 py-2.5">
+      <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
         <div className="flex items-center gap-2">
           <div className="h-2 w-2 animate-pulse rounded-full bg-red-500" />
-          <span className="text-sm font-medium text-neutral-200">
+          <span className="text-sm font-medium text-foreground">
             Live Transcript
           </span>
         </div>
         <button
           onClick={onClose}
-          className="rounded-md p-1 text-neutral-500 hover:bg-neutral-800 hover:text-neutral-300 transition-colors"
+          className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
           aria-label="Close transcript"
         >
           <CloseIcon />
@@ -199,10 +205,10 @@ export function TranscriptPopover({
       {/* Content */}
       <div
         ref={contentRef}
-        className="max-h-64 overflow-y-auto px-4 py-3 scrollbar-thin scrollbar-track-transparent scrollbar-thumb-neutral-700"
+        className="max-h-64 overflow-y-auto px-4 py-3"
       >
         {segments.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-8 text-neutral-500">
+          <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">
             <WaveformIcon />
             <p className="mt-2 text-sm">Waiting for speech...</p>
           </div>
@@ -216,7 +222,14 @@ export function TranscriptPopover({
       </div>
     </div>
   );
-}
+}, (prevProps, nextProps) => {
+  // Only re-render if isOpen changes
+  return (
+    prevProps.isOpen === nextProps.isOpen &&
+    prevProps.onClose === nextProps.onClose &&
+    prevProps.anchorRef === nextProps.anchorRef
+  )
+})
 
 interface TranscriptEntryProps {
   segment: DisplaySegment;
@@ -238,14 +251,14 @@ function TranscriptEntry({ segment }: TranscriptEntryProps) {
         >
           {segment.speaker}
         </span>
-        <span className="text-xs text-neutral-600">
+        <span className="text-xs text-muted-foreground">
           {formatTimestamp(segment.timestamp)}
         </span>
         {!segment.isFinal && (
-          <span className="text-xs italic text-neutral-500">typing...</span>
+          <span className="text-xs italic text-muted-foreground">typing...</span>
         )}
       </div>
-      <p className="text-sm leading-relaxed text-neutral-300">{segment.text}</p>
+      <p className="text-sm leading-relaxed text-foreground">{segment.text}</p>
     </div>
   );
 }

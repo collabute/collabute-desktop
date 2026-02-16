@@ -1,5 +1,5 @@
 import { useState, useRef } from "react";
-import { Clock, Folder as FolderIcon } from "@phosphor-icons/react";
+import { ClockIcon, FolderIcon, UsersIcon } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { DateBadge } from "../ui/date-badge";
 import { FolderPicker } from "../folders";
@@ -32,7 +32,10 @@ function formatRelativeTime(dateStr: string): string {
   return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-function formatDuration(startStr: string | null, endStr: string | null): string {
+function formatDuration(
+  startStr: string | null,
+  endStr: string | null
+): string {
   if (!startStr || !endStr) return "";
 
   const start = new Date(startStr);
@@ -47,31 +50,30 @@ function formatDuration(startStr: string | null, endStr: string | null): string 
 }
 
 export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
-  const [showMenu, setShowMenu] = useState(false);
   const [showFolderPicker, setShowFolderPicker] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
 
-  // TanStack Query hooks - no props needed
   const { data: folders = [] } = useFolders();
-  const { data: meetingFolderIds = [] } = useItemFolderIds("meeting", meeting.id);
+  const { data: meetingFolderIds = [] } = useItemFolderIds(
+    "meeting",
+    meeting.id
+  );
   const toggleFolder = useToggleItemFolder();
 
   const duration = formatDuration(meeting.actualStart, meeting.actualEnd);
-  const meetingDate = meeting.actualStart || meeting.scheduledStart || meeting.createdAt;
+  const meetingDate =
+    meeting.actualStart || meeting.scheduledStart || meeting.createdAt;
+  const startTimeLabel = formatMeetingTime(
+    meeting.actualStart || meeting.scheduledStart
+  );
   const timeAgo = meeting.actualEnd
     ? formatRelativeTime(meeting.actualEnd)
     : meeting.createdAt
       ? formatRelativeTime(meeting.createdAt)
       : "";
 
-  const handleMenuClick = (e: React.MouseEvent) => {
+  const handleFolderClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    setShowMenu(!showMenu);
-  };
-
-  const handleAddToFolder = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setShowMenu(false);
     setShowFolderPicker(true);
   };
 
@@ -84,15 +86,18 @@ export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
     });
   };
 
+  const firstFolder = folders.find((f) => meetingFolderIds.includes(f.id));
+  const isInFolder = meetingFolderIds.length > 0;
+
   return (
     <div className="relative group">
       <button
         type="button"
         onClick={onClick}
         className={cn(
-          "w-full text-left px-3 py-2.5 rounded-lg",
-          "hover:bg-neutral-800/50 transition-colors",
-          "focus:outline-none focus:ring-1 focus:ring-neutral-700"
+          "w-full text-left rounded-lg bg-transparent px-3 py-2.5",
+          "transition-colors hover:bg-muted",
+          "focus:outline-none focus:ring-1 focus:ring-ring"
         )}
       >
         <div className="flex items-center gap-3">
@@ -100,19 +105,30 @@ export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
           {meetingDate && <DateBadge date={meetingDate} />}
 
           {/* Content */}
-          <div className="flex-1 min-w-0">
-            <h3 className="text-[13px] font-medium text-neutral-200 truncate">
-              {meeting.title ?? "Untitled Meeting"}
-            </h3>
-
-            <div className="flex items-center gap-2 mt-0.5 text-[11px] text-neutral-500">
-              {timeAgo && <span>{timeAgo}</span>}
-              {duration && (
+          <div className="flex-1 min-w-0 space-y-1">
+            <div className="min-w-0">
+              <h3 className="text-[12px] font-medium text-foreground truncate">
+                {meeting.title ?? "Untitled Meeting"}
+              </h3>
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+                {(startTimeLabel || timeAgo) && (
+                  <span className="flex items-center gap-1">
+                    <ClockIcon className="w-3 h-3" />
+                    {[startTimeLabel, timeAgo].filter(Boolean).join(" ")}
+                  </span>
+                )}
+                {duration && (
+                  <span className="flex items-center gap-1">
+                    <ClockIcon className="w-3 h-3" />
+                    {duration}
+                  </span>
+                )}
                 <span className="flex items-center gap-1">
-                  <Clock size={12} weight="fill" />
-                  {duration}
+                  <UsersIcon className="w-3 h-3" />
+                  {pluralize(meeting.participantCount, "participant")}
                 </span>
-              )}
+                <span>{pluralize(meeting.taskCount, "task")}</span>
+              </div>
             </div>
           </div>
 
@@ -120,34 +136,28 @@ export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
           <button
             ref={menuButtonRef}
             type="button"
-            onClick={handleMenuClick}
+            onClick={handleFolderClick}
             className={cn(
-              "p-1 rounded transition-opacity shrink-0",
-              meetingFolderIds.length > 0
-                ? "text-amber-400 opacity-100"
-                : "text-neutral-600 hover:text-neutral-400 opacity-0 group-hover:opacity-100"
+              "flex items-center gap-1.5 rounded shrink-0 text-[10px] transition-opacity",
+              isInFolder
+                ? "opacity-100 text-muted-foreground"
+                : "text-accent opacity-0 group-hover:opacity-100 hover:text-accent/90"
             )}
+            style={
+              isInFolder && firstFolder
+                ? { color: firstFolder.color }
+                : undefined
+            }
           >
-            <FolderIcon size={14} weight="fill" />
+            <FolderIcon size={14} className="shrink-0" />
+            {isInFolder && firstFolder ? (
+              <span className="truncate max-w-24">{firstFolder.name}</span>
+            ) : (
+              <span className="whitespace-nowrap">Add to folder</span>
+            )}
           </button>
         </div>
       </button>
-
-      {/* Action Menu Dropdown */}
-      {showMenu && (
-        <div
-          className="absolute right-0 top-12 z-40 w-44 bg-popover border border-border rounded-lg shadow-lg py-1"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <button
-            onClick={handleAddToFolder}
-            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-foreground hover:bg-muted transition-colors"
-          >
-            <FolderIcon size={16} weight="fill" />
-            Add to folder
-          </button>
-        </div>
-      )}
 
       {/* Folder Picker */}
       <FolderPicker
@@ -158,14 +168,20 @@ export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
         onClose={() => setShowFolderPicker(false)}
         anchorRef={menuButtonRef}
       />
-
-      {/* Click outside to close menu */}
-      {showMenu && (
-        <div
-          className="fixed inset-0 z-30"
-          onClick={() => setShowMenu(false)}
-        />
-      )}
     </div>
   );
+}
+
+function formatMeetingTime(dateStr: string | null): string {
+  if (!dateStr) return "";
+
+  const date = new Date(dateStr);
+  return date.toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function pluralize(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }

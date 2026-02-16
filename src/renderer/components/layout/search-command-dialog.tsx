@@ -1,0 +1,136 @@
+import { useEffect, useMemo } from "react";
+import { ClockIcon, VideoCameraIcon } from "@phosphor-icons/react";
+import {
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "../ui/command";
+import { DateBadge } from "../ui/date-badge";
+import { useMeetings } from "../../hooks";
+import { trackSearchAction } from "../../lib/analytics/helpers";
+import type { MeetingListItem } from "../../../shared/types";
+
+interface SearchCommandDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSelectMeeting: (meetingId: string) => void;
+  onViewAll: () => void;
+}
+
+function formatRelativeTime(dateStr: string): string {
+  const date = new Date(dateStr);
+  const now = new Date();
+  const diffMs = now.getTime() - date.getTime();
+  const diffMins = Math.floor(diffMs / 60000);
+  const diffHours = Math.floor(diffMs / 3600000);
+  const diffDays = Math.floor(diffMs / 86400000);
+
+  if (diffMins < 1) return "Just now";
+  if (diffMins < 60) return `${diffMins}m ago`;
+  if (diffHours < 24) return `${diffHours}h ago`;
+  if (diffDays === 1) return "Yesterday";
+  if (diffDays < 7) return `${diffDays}d ago`;
+
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+export function SearchCommandDialog({
+  open,
+  onOpenChange,
+  onSelectMeeting,
+  onViewAll,
+}: SearchCommandDialogProps) {
+  const { data, isLoading } = useMeetings();
+  const meetings = data?.meetings ?? [];
+
+  useEffect(() => {
+    if (open) {
+      trackSearchAction("OPENED_FROM_DASHBOARD", { trigger: "search_icon" });
+    }
+  }, [open]);
+
+  const sortedMeetings = useMemo(() => {
+    return [...meetings].sort((a, b) => {
+      const dateA = new Date(a.actualEnd || a.actualStart || a.createdAt).getTime();
+      const dateB = new Date(b.actualEnd || b.actualStart || b.createdAt).getTime();
+      return dateB - dateA;
+    });
+  }, [meetings]);
+
+  const handleSelect = (meetingId: string) => {
+    trackSearchAction("RESULT_CLICKED", {
+      query: "",
+      resultCount: meetings.length,
+      meetingId,
+    });
+    onSelectMeeting(meetingId);
+    onOpenChange(false);
+  };
+
+  const handleViewAll = () => {
+    trackSearchAction("RESULT_CLICKED", {
+      query: "",
+      resultCount: meetings.length,
+      action: "view_all",
+    });
+    onViewAll();
+    onOpenChange(false);
+  };
+
+  return (
+    <CommandDialog open={open} onOpenChange={onOpenChange}>
+      <CommandInput placeholder="Search meetings... ⌘K" />
+      <CommandList>
+        <CommandEmpty>No meetings found.</CommandEmpty>
+        <CommandGroup heading="Meetings">
+          {isLoading ? (
+            <div className="py-6 text-center text-sm text-muted-foreground">
+              Loading...
+            </div>
+          ) : (
+            sortedMeetings.slice(0, 10).map((meeting) => {
+              const meetingDate =
+                meeting.actualStart || meeting.scheduledStart || meeting.createdAt;
+              const timeAgo = meeting.actualEnd
+                ? formatRelativeTime(meeting.actualEnd)
+                : meeting.createdAt
+                  ? formatRelativeTime(meeting.createdAt)
+                  : "";
+              const title = meeting.title ?? "Untitled Meeting";
+
+              return (
+                <CommandItem
+                  key={meeting.id}
+                  value={`${title} ${meeting.id}`}
+                  onSelect={() => handleSelect(meeting.id)}
+                >
+                  {meetingDate && (
+                    <DateBadge date={meetingDate} className="w-8 h-8 shrink-0" />
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm text-foreground truncate">{title}</p>
+                    {timeAgo && (
+                      <p className="text-[11px] text-muted-foreground flex items-center gap-1">
+                        <ClockIcon size={10} />
+                        {timeAgo}
+                      </p>
+                    )}
+                  </div>
+                </CommandItem>
+              );
+            })
+          )}
+        </CommandGroup>
+        {!isLoading && meetings.length > 0 && (
+          <CommandItem onSelect={handleViewAll} className="text-muted-foreground">
+            <VideoCameraIcon size={16} />
+            View all meetings
+          </CommandItem>
+        )}
+      </CommandList>
+    </CommandDialog>
+  );
+}

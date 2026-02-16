@@ -10,12 +10,15 @@ import type {
   FolderItemType,
 } from "../../shared/types";
 
+const THIRTY_MINUTES = 30 * 60 * 1000;
+
 // Query keys
+const folderKeyRoot = ["folders"] as const;
 export const folderKeys = {
-  all: ["folders"] as const,
-  list: () => [...folderKeys.all, "list"] as const,
+  all: folderKeyRoot,
+  list: () => [...folderKeyRoot, "list"] as const,
   itemFolders: (itemType: FolderItemType, itemId: string) =>
-    [...folderKeys.all, "item", itemType, itemId] as const,
+    [...folderKeyRoot, "item", itemType, itemId] as const,
 };
 
 /** Fetch all folders */
@@ -23,6 +26,8 @@ export function useFolders() {
   return useQuery({
     queryKey: folderKeys.list(),
     queryFn: () => window.collabute.folders.list(),
+    staleTime: THIRTY_MINUTES,
+    gcTime: 60 * 60 * 1000, // 1 hour — folders rarely change
   });
 }
 
@@ -32,6 +37,8 @@ export function useItemFolderIds(itemType: FolderItemType, itemId: string) {
     queryKey: folderKeys.itemFolders(itemType, itemId),
     queryFn: () => window.collabute.folders.getItemFolders(itemType, itemId),
     enabled: Boolean(itemId),
+    staleTime: THIRTY_MINUTES,
+    gcTime: 60 * 60 * 1000,
   });
 }
 
@@ -214,7 +221,7 @@ export function useToggleItemFolder() {
 
 /** Query key for folder items */
 const folderItemsKey = (folderId: string) =>
-  [...folderKeys.all, "items", folderId] as const;
+  [...folderKeyRoot, "items", folderId] as const;
 
 /** Fetch items in a folder */
 export function useFolderItems(folderId: string) {
@@ -222,5 +229,7 @@ export function useFolderItems(folderId: string) {
     queryKey: folderItemsKey(folderId),
     queryFn: () => window.collabute.folders.getItems(folderId),
     enabled: Boolean(folderId),
+    staleTime: THIRTY_MINUTES,
+    gcTime: 60 * 60 * 1000,
   });
 }

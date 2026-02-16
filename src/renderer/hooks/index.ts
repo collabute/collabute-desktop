@@ -1,12 +1,19 @@
 // Query key factories
-export { meetingKeys, calendarKeys, feedbackKeys, insightsKeys, recommendationsKeys } from "./query-keys";
+export {
+  meetingKeys,
+  calendarKeys,
+  feedbackKeys,
+  insightsKeys,
+  recommendationsKeys,
+} from "./query-keys";
 
 // Meeting queries
 export {
   useMeetings,
   useMeeting,
   useMeetingTranscript,
-  usePrefetchMeeting,
+  useMeetingMessages,
+  type MeetingMessage,
 } from "./use-meeting-queries";
 
 // Calendar queries
@@ -68,6 +75,7 @@ export {
   useLinearTeams,
   useSetLinearDefaultTeam,
   useLinearTeamMembers,
+  useExternalTasksSyncStatus,
 } from "./use-external-task-queries";
 
 // Team queries
@@ -80,7 +88,11 @@ export {
 } from "./use-team-queries";
 
 // Memory queries
-export { memoryKeys, useOrgMemory, useMeetingConnections } from './use-org-memory';
+export {
+  memoryKeys,
+  useOrgMemory,
+  useMeetingConnections,
+} from "./use-org-memory";
 
 // Slack queries
 export {
@@ -97,6 +109,16 @@ export {
   useSkipSlackSuggestion,
   useEditSlackSuggestion,
 } from "./use-slack-queries";
+
+// Unified integrations status
+export {
+  integrationsStatusKeys,
+  fetchIntegrationsStatus,
+  useIntegrationsStatus,
+} from "./use-integrations-status";
+
+// Slack participant matching
+export { useSlackParticipantMatch } from "./use-slack-participant-match";
 
 // Feedback queries
 export {
@@ -125,3 +147,8 @@ export {
 
 // PostHog analytics
 export { usePostHogPageview } from "./use-posthog-pageview";
+export { usePostHogSessionSync } from "./use-posthog-session-sync";
+
+// Network status
+export { useNetworkStatus } from "./use-network-status";
+export { useConnectivity } from "./use-connectivity";

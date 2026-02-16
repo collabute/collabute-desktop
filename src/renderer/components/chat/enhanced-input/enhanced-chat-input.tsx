@@ -9,16 +9,25 @@ import {
   type HTMLAttributes,
 } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { PaperPlaneTilt, Paperclip, Record, Stop, X } from "@phosphor-icons/react";
+import {
+  PaperPlaneTiltIcon,
+  PaperclipIcon,
+  RecordIcon,
+  StopIcon,
+  XIcon,
+} from "@phosphor-icons/react";
 import { useDropzone } from "react-dropzone";
 import { cn } from "../../../lib/utils";
 import type { RecordingState } from "../../../../shared/types";
 import { TranscriptPopover } from "../transcript-popover";
-import { useCommandPalette, type Command, type CommandContext } from "../../../hooks/use-command-palette";
+import {
+  useCommandPalette,
+  type Command,
+  type CommandContext,
+} from "../../../hooks/use-command-palette";
 import { useCommandExecutor } from "../../../hooks/use-command-executor";
 import { CommandPalette } from "./command-palette";
 import { trackRecordingAction } from "../../../lib/analytics/helpers";
-import { RECORDING_EVENTS } from "../../../lib/analytics/events";
 
 type ChatStatus = "idle" | "submitted" | "streaming" | "error";
 
@@ -29,25 +38,26 @@ export interface EnhancedChatInputProps extends Omit<
   // Core
   onSend: (message: string, attachments?: File[]) => void;
   isLoading: boolean;
-  
+
   // Recording (simplified - no mic selector)
   recording?: RecordingState | null;
   onStartRecording?: () => void; // No deviceId parameter - uses default/system mic
   onStopRecording?: () => void;
-  
+
   // Context
   meetingId?: string | null;
   contextType?: "home" | "meeting";
-  
+
   // Features
   showSuggestions?: boolean;
   showCommands?: boolean;
   showAttachments?: boolean;
   showRecording?: boolean;
-  
+  hideRecordingIndicator?: boolean;
+
   // Placeholder
   placeholder?: string;
-  
+
   // Command execution callbacks
   onNavigate?: (path: string, params?: Record<string, string>) => void;
   onAction?: (action: string, payload: unknown) => void;
@@ -66,6 +76,7 @@ export function EnhancedChatInput({
   showCommands = true,
   showAttachments = true,
   showRecording = true,
+  hideRecordingIndicator = false,
   placeholder,
   onNavigate,
   onAction,
@@ -153,7 +164,7 @@ export function EnhancedChatInput({
       e?.preventDefault();
       const trimmed = input.trim();
       if (!trimmed || isLoading) return;
-      
+
       try {
         onSend(trimmed, attachments.length > 0 ? attachments : undefined);
         setInput("");
@@ -186,7 +197,10 @@ export function EnhancedChatInput({
           if (selectedCommand) {
             const { args } = parseCommand(input);
             executeCommand(selectedCommand, args).catch((error: unknown) => {
-              console.error("[EnhancedChatInput] Error executing command:", error);
+              console.error(
+                "[EnhancedChatInput] Error executing command:",
+                error,
+              );
               setInput("");
             });
           }
@@ -199,8 +213,8 @@ export function EnhancedChatInput({
         }
       }
 
-      // Cmd/Ctrl + R to toggle recording
-      if ((e.metaKey || e.ctrlKey) && e.key === "r") {
+      // Ctrl + R to toggle recording
+      if (e.ctrlKey && !e.metaKey && e.key.toLowerCase() === "r") {
         e.preventDefault();
         if (showRecording && onStartRecording && onStopRecording) {
           if (isRecording) {
@@ -302,32 +316,43 @@ export function EnhancedChatInput({
     return validFiles;
   }, []);
 
-  const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
+  const handleFileSelect = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const files = Array.from(e.target.files || []);
+      if (files.length === 0) return;
 
-    const validFiles = validateFiles(files);
-    setAttachments((prev) => [...prev, ...validFiles].slice(0, 5)); // Max 5 files
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
-  }, [validateFiles]);
+      const validFiles = validateFiles(files);
+      setAttachments((prev) => [...prev, ...validFiles].slice(0, 5)); // Max 5 files
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+    },
+    [validateFiles],
+  );
 
   // Drag-and-drop handler
-  const onDrop = useCallback((acceptedFiles: File[]) => {
-    if (!showAttachments) return;
-    const validFiles = validateFiles(acceptedFiles);
-    setAttachments((prev) => [...prev, ...validFiles].slice(0, 5)); // Max 5 files
-  }, [showAttachments, validateFiles]);
+  const onDrop = useCallback(
+    (acceptedFiles: File[]) => {
+      if (!showAttachments) return;
+      const validFiles = validateFiles(acceptedFiles);
+      setAttachments((prev) => [...prev, ...validFiles].slice(0, 5)); // Max 5 files
+    },
+    [showAttachments, validateFiles],
+  );
 
-  const { getRootProps, getInputProps: getDropzoneInputProps, isDragActive } = useDropzone({
+  const {
+    getRootProps,
+    getInputProps: _getDropzoneInputProps,
+    isDragActive,
+  } = useDropzone({
     onDrop,
     noClick: true, // Don't trigger file dialog on click
     accept: {
       "image/*": [".png", ".jpeg", ".jpg", ".gif", ".webp"],
       "application/pdf": [".pdf"],
       "application/msword": [".doc"],
-      "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+        [".docx"],
       "text/*": [".txt", ".md"],
       "audio/*": [".mp3", ".wav", ".m4a", ".ogg"],
     },
@@ -368,7 +393,9 @@ export function EnhancedChatInput({
       {...(showAttachments ? getRootProps() : {})}
       className={cn(
         "relative bg-background p-4",
-        isDragActive && showAttachments && "ring-2 ring-accent ring-offset-2 ring-offset-background",
+        isDragActive &&
+          showAttachments &&
+          "ring-2 ring-accent ring-offset-2 ring-offset-background",
         className,
       )}
     >
@@ -385,7 +412,7 @@ export function EnhancedChatInput({
       {isDragActive && showAttachments && (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-accent/10 backdrop-blur-sm rounded-lg">
           <div className="flex flex-col items-center gap-2 text-accent">
-            <Paperclip size={32} weight="fill" />
+            <PaperclipIcon size={32} weight="fill" />
             <p className="text-sm font-medium">Drop files here to attach</p>
           </div>
         </div>
@@ -423,7 +450,10 @@ export function EnhancedChatInput({
                   const { args } = parseCommand(input);
                   await executeCommand(command, args);
                 } catch (error) {
-                  console.error("[EnhancedChatInput] Error selecting command:", error);
+                  console.error(
+                    "[EnhancedChatInput] Error selecting command:",
+                    error,
+                  );
                   setInput("");
                 }
               }}
@@ -448,7 +478,7 @@ export function EnhancedChatInput({
                 aria-label="Attach file"
                 title="Attach file"
               >
-                <Paperclip size={18} weight="regular" />
+                <PaperclipIcon size={18} weight="regular" />
               </button>
             )}
 
@@ -491,16 +521,20 @@ export function EnhancedChatInput({
                   audioLevel={audioLevel}
                   onToggleRecording={handleRecordingToggle}
                   onToggleTranscript={
-                    contextType === "meeting"
+                    contextType === "meeting" && !hideRecordingIndicator
                       ? () => setIsTranscriptOpen((prev) => !prev)
                       : undefined
                   }
                   transcriptButtonRef={transcriptButtonRef}
+                  hideIndicator={hideRecordingIndicator}
                 />
               )}
 
               {/* Submit button */}
-              <SubmitButton disabled={!input.trim() || isLoading} status={status} />
+              <SubmitButton
+                disabled={!input.trim() || isLoading}
+                status={status}
+              />
             </div>
           </div>
 
@@ -509,20 +543,27 @@ export function EnhancedChatInput({
             <div className="flex items-center gap-4">
               {showCommands && !isCommandMode && (
                 <span className="flex items-center gap-1.5">
-                  <kbd className="px-1.5 py-0.5 bg-muted/60 rounded text-[10px] font-medium">/</kbd>
+                  <kbd className="px-1.5 py-0.5 bg-muted/60 rounded text-[10px] font-medium">
+                    /
+                  </kbd>
                   <span>for commands</span>
                 </span>
               )}
               {isCommandMode && suggestions.length > 0 && (
                 <span className="text-muted-foreground">
-                  {suggestions.length} command{suggestions.length !== 1 ? "s" : ""} available
+                  {suggestions.length} command
+                  {suggestions.length !== 1 ? "s" : ""} available
                 </span>
               )}
               {showRecording && onStartRecording && !isCommandMode && (
                 <span className="flex items-center gap-1.5">
-                  <kbd className="px-1.5 py-0.5 bg-muted/60 rounded text-[10px] font-medium">⌘</kbd>
+                  <kbd className="px-1.5 py-0.5 bg-muted/60 rounded text-[10px] font-medium">
+                    ⌃
+                  </kbd>
                   <span>+</span>
-                  <kbd className="px-1.5 py-0.5 bg-muted/60 rounded text-[10px] font-medium">R</kbd>
+                  <kbd className="px-1.5 py-0.5 bg-muted/60 rounded text-[10px] font-medium">
+                    R
+                  </kbd>
                   <span>to record</span>
                 </span>
               )}
@@ -547,6 +588,7 @@ interface RecordingButtonProps {
   onToggleRecording: () => void;
   onToggleTranscript?: () => void;
   transcriptButtonRef: React.RefObject<HTMLButtonElement>;
+  hideIndicator?: boolean;
 }
 
 function RecordingButton({
@@ -556,6 +598,7 @@ function RecordingButton({
   onToggleRecording,
   onToggleTranscript,
   transcriptButtonRef,
+  hideIndicator = false,
 }: RecordingButtonProps) {
   if (isProcessing) {
     return (
@@ -580,7 +623,7 @@ function RecordingButton({
         aria-label="Start recording"
         title="Start recording (⌘R)"
       >
-        <Record size={18} weight="fill" />
+        <RecordIcon size={18} weight="fill" />
       </motion.button>
     );
   }
@@ -592,55 +635,57 @@ function RecordingButton({
       animate={{ opacity: 1, scale: 1 }}
       className="flex items-center gap-1 shrink-0"
     >
-      {/* Recording indicator - pulsing red icon, clickable for transcript if available */}
-      {onToggleTranscript ? (
-        <motion.button
-          ref={transcriptButtonRef}
-          type="button"
-          onClick={onToggleTranscript}
-          whileHover={{ scale: 1.1 }}
-          whileTap={{ scale: 0.9 }}
-          animate={{
-            boxShadow: [
-              "0 0 0px rgba(239, 68, 68, 0)",
-              "0 0 8px rgba(239, 68, 68, 0.5)",
-              "0 0 0px rgba(239, 68, 68, 0)",
-            ],
-          }}
-          transition={{
-            boxShadow: {
-              duration: 1.5,
-              repeat: Infinity,
-              ease: "easeInOut",
-            },
-          }}
-          className="flex h-8 w-8 items-center justify-center rounded-md bg-destructive/20 text-destructive hover:bg-destructive/30 transition-colors"
-          aria-label="Show live transcript"
-          title="Show live transcript (click to view)"
-        >
-          <Record size={16} weight="fill" />
-        </motion.button>
-      ) : (
-        <motion.div
-          animate={{
-            boxShadow: [
-              "0 0 0px rgba(239, 68, 68, 0)",
-              "0 0 8px rgba(239, 68, 68, 0.5)",
-              "0 0 0px rgba(239, 68, 68, 0)",
-            ],
-          }}
-          transition={{
-            boxShadow: {
-              duration: 1.5,
-              repeat: Infinity,
-              ease: "easeInOut",
-            },
-          }}
-          className="flex h-8 w-8 items-center justify-center rounded-md bg-destructive/20 text-destructive"
-          title="Recording"
-        >
-          <Record size={16} weight="fill" />
-        </motion.div>
+      {/* Recording indicator - pulsing red icon, hidden when transcript is already inline */}
+      {!hideIndicator && (
+        onToggleTranscript ? (
+          <motion.button
+            ref={transcriptButtonRef}
+            type="button"
+            onClick={onToggleTranscript}
+            whileHover={{ scale: 1.1 }}
+            whileTap={{ scale: 0.9 }}
+            animate={{
+              boxShadow: [
+                "0 0 0px rgba(239, 68, 68, 0)",
+                "0 0 8px rgba(239, 68, 68, 0.5)",
+                "0 0 0px rgba(239, 68, 68, 0)",
+              ],
+            }}
+            transition={{
+              boxShadow: {
+                duration: 1.5,
+                repeat: Infinity,
+                ease: "easeInOut",
+              },
+            }}
+            className="flex h-8 w-8 items-center justify-center rounded-md bg-destructive/20 text-destructive hover:bg-destructive/30 transition-colors"
+            aria-label="Show live transcript"
+            title="Show live transcript (click to view)"
+          >
+            <RecordIcon size={16} weight="fill" />
+          </motion.button>
+        ) : (
+          <motion.div
+            animate={{
+              boxShadow: [
+                "0 0 0px rgba(239, 68, 68, 0)",
+                "0 0 8px rgba(239, 68, 68, 0.5)",
+                "0 0 0px rgba(239, 68, 68, 0)",
+              ],
+            }}
+            transition={{
+              boxShadow: {
+                duration: 1.5,
+                repeat: Infinity,
+                ease: "easeInOut",
+              },
+            }}
+            className="flex h-8 w-8 items-center justify-center rounded-md bg-destructive/20 text-destructive"
+            title="Recording"
+          >
+            <RecordIcon size={16} weight="fill" />
+          </motion.div>
+        )
       )}
 
       {/* Stop button */}
@@ -653,7 +698,7 @@ function RecordingButton({
         aria-label="Stop recording"
         title="Stop recording"
       >
-        <Stop size={14} weight="fill" />
+        <StopIcon size={14} weight="fill" />
       </motion.button>
     </motion.div>
   );
@@ -698,7 +743,7 @@ function SubmitButton({ disabled, status }: SubmitButtonProps) {
             exit={{ scale: 0 }}
             transition={{ duration: 0.15 }}
           >
-            <PaperPlaneTilt size={18} weight="fill" />
+            <PaperPlaneTiltIcon  />
           </motion.div>
         )}
       </AnimatePresence>
@@ -747,12 +792,14 @@ function AttachmentPreview({ file, onRemove }: AttachmentPreviewProps) {
         />
       ) : (
         <div className="flex h-8 w-8 items-center justify-center rounded bg-muted">
-          <Paperclip size={16} weight="regular" />
+          <PaperclipIcon size={16} weight="regular" />
         </div>
       )}
       <div className="flex flex-col min-w-0">
         <span className="truncate font-medium">{file.name}</span>
-        <span className="text-muted-foreground">{formatFileSize(file.size)}</span>
+        <span className="text-muted-foreground">
+          {formatFileSize(file.size)}
+        </span>
       </div>
       <button
         type="button"
@@ -760,7 +807,7 @@ function AttachmentPreview({ file, onRemove }: AttachmentPreviewProps) {
         className="ml-1 rounded p-0.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
         aria-label="Remove attachment"
       >
-        <X size={14} weight="bold" />
+        <XIcon size={14} weight="bold" />
       </button>
     </div>
   );

@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion"
-import { ChevronDown, ChevronUp, Brain } from "lucide-react"
+import { CaretDownIcon, CaretUpIcon, BrainIcon } from "@phosphor-icons/react"
 
 interface ThinkingStep {
   id: string
@@ -33,12 +33,12 @@ export function ThinkingSteps({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0 }}
       transition={{ duration: shouldReduceMotion ? 0 : 0.2 }}
-      className={`bg-neutral-900/30 rounded-lg border border-neutral-800/50 overflow-hidden ${className || ""}`}
+      className={`bg-muted/30 rounded-lg border border-border/60 overflow-hidden ${className || ""}`}
     >
       {/* Header */}
       <button
         onClick={() => setIsExpanded(!isExpanded)}
-        className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-neutral-800/30 transition-colors"
+        className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-muted/40 transition-colors"
       >
         <motion.div
           animate={isThinking && !shouldReduceMotion ? { rotate: 360 } : {}}
@@ -48,9 +48,9 @@ export function ThinkingSteps({
             ease: "linear",
           }}
         >
-          <Brain className="w-4 h-4 text-accent" />
+          <BrainIcon weight="fill" className="w-4 h-4 text-accent" />
         </motion.div>
-        <span className="text-xs text-neutral-400 flex-1">
+        <span className="text-xs text-muted-foreground flex-1">
           {isThinking ? "AI is thinking..." : "Thinking steps"}
         </span>
         <motion.div
@@ -58,9 +58,9 @@ export function ThinkingSteps({
           transition={{ duration: shouldReduceMotion ? 0 : 0.2 }}
         >
           {isExpanded ? (
-            <ChevronUp className="w-3 h-3 text-neutral-500" />
+            <CaretUpIcon weight="fill" className="w-3 h-3 text-muted-foreground" />
           ) : (
-            <ChevronDown className="w-3 h-3 text-neutral-500" />
+            <CaretDownIcon weight="fill" className="w-3 h-3 text-muted-foreground" />
           )}
         </motion.div>
       </button>
@@ -77,7 +77,7 @@ export function ThinkingSteps({
           >
             <div className="px-3 py-2 space-y-2">
               {steps.length === 0 && isThinking ? (
-                <div className="text-xs text-neutral-500 italic">
+                <div className="text-xs text-muted-foreground italic">
                   Preparing reasoning steps...
                 </div>
               ) : (
@@ -90,11 +90,11 @@ export function ThinkingSteps({
                       duration: shouldReduceMotion ? 0 : 0.2,
                       delay: index * 0.05,
                     }}
-                    className="flex items-start gap-2 text-xs text-neutral-400"
+                    className="flex items-start gap-2 text-xs text-muted-foreground"
                   >
                     {/* Connection line */}
                     {index > 0 && (
-                      <div className="absolute left-5 top-0 bottom-0 w-px bg-neutral-800" />
+                      <div className="absolute left-5 top-0 bottom-0 w-px bg-border" />
                     )}
                     {/* Step indicator */}
                     <div className="relative flex-shrink-0 w-2 h-2 rounded-full bg-accent mt-1.5" />

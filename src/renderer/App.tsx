@@ -1,5 +1,22 @@
-import { useEffect, useState, useCallback, useRef } from "react";
-import { Sparkle, ChatCircle, Calendar, CheckSquare } from "@phosphor-icons/react";
+import {
+  useEffect,
+  useState,
+  useCallback,
+  useRef,
+  useMemo,
+  startTransition,
+  useDeferredValue,
+  lazy,
+  Suspense,
+} from "react";
+import {
+  HouseIcon,
+  VideoCameraIcon,
+  ListChecksIcon,
+  TrayIcon,
+  GearIcon,
+  FolderIcon,
+} from "@phosphor-icons/react";
 import type {
   PermissionState,
   RecordingState,
@@ -8,51 +25,131 @@ import type {
   MeetingShareReadyPayload,
 } from "../shared/types";
 import type { RecentMeetingData } from "./components/chat/recent-meeting-card";
-import { SettingsView } from "./components/settings";
 import {
   Sidebar,
   SidebarMinimal,
   HomeView,
   HomeViewMinimal,
-  TopBar,
+  MainContentHeader,
+  ConnectionStatusBanner,
+  OfflineOverlay,
 } from "./components/layout";
-import {
-  MeetingsView,
-  MeetingsViewMinimal,
-  MeetingDetailView,
-  MeetingDetailMinimal,
-} from "./components/meetings";
-import { TasksView } from "./components/tasks";
 import { CreateFolderModal } from "./components/folders";
 import { FolderDetailView } from "./components/folder-items/folder-detail-view";
-import { OnboardingView } from "./components/onboarding";
-import { PersonalOnboardingView } from "./components/onboarding/personal-onboarding-view";
-import { InviteModal } from "./components/settings/invite-modal";
-import { MeetingShareModal } from "./components/meetings/meeting-share-modal";
-import { InsightsContainerView } from "./components/insights/insights-container-view";
-import { useChat, useMeetingInvalidation, usePostHogPageview } from "./hooks";
+import { OnboardingView, PermissionsSetupStep } from "./components/onboarding";
+import {
+  useChat,
+  useMeetingInvalidation,
+  usePostHogPageview,
+  usePostHogSessionSync,
+  useConnectivity,
+  meetingKeys,
+  calendarKeys,
+  inboxKeys,
+  suggestionKeys,
+  externalTaskKeys,
+  integrationsStatusKeys,
+  fetchIntegrationsStatus,
+} from "./hooks";
 import { identifyUser, resetUser } from "./lib/posthog";
 import { trackEvent } from "./lib/analytics/tracker";
 import { trackRecordingAction } from "./lib/analytics/helpers";
-import { SESSION_EVENTS, AUTH_EVENTS, RECORDING_EVENTS, TRANSCRIPT_EVENTS, DASHBOARD_EVENTS, MEETING_LIBRARY_EVENTS } from "./lib/analytics/events";
+import {
+  SESSION_EVENTS,
+  AUTH_EVENTS,
+  TRANSCRIPT_EVENTS,
+  DASHBOARD_EVENTS,
+  MEETING_LIBRARY_EVENTS,
+} from "./lib/analytics/events";
+import { useQueryClient } from "@tanstack/react-query";
+import { performanceMetrics } from "./lib/performance/metrics";
+import { ORG_QUERY_KEYS } from "./hooks/use-org-settings";
+import { cn } from "./lib/utils";
+
+// Lazy load heavy views for code splitting
+const SettingsView = lazy(() =>
+  import("./components/settings").then((module) => ({
+    default: module.SettingsView,
+  }))
+);
+const MeetingsView = lazy(() =>
+  import("./components/meetings").then((module) => ({
+    default: module.MeetingsView,
+  }))
+);
+const MeetingsViewMinimal = lazy(() =>
+  import("./components/meetings").then((module) => ({
+    default: module.MeetingsViewMinimal,
+  }))
+);
+const MeetingDetail = lazy(() =>
+  import("./components/meetings").then((module) => ({
+    default: module.MeetingDetail,
+  }))
+);
+const TasksView = lazy(() =>
+  import("./components/tasks").then((module) => ({
+    default: module.TasksView,
+  }))
+);
+const TaskDetail = lazy(() =>
+  import("./components/tasks").then((module) => ({
+    default: module.TaskDetail,
+  }))
+);
+const InboxView = lazy(() =>
+  import("./components/inbox").then((module) => ({
+    default: module.InboxView,
+  }))
+);
+const InviteModal = lazy(() =>
+  import("./components/settings/invite-modal").then((module) => ({
+    default: module.InviteModal,
+  }))
+);
+// const InsightsContainerView = lazy(() =>
+//   import("./components/insights/insights-container-view").then((module) => ({
+//     default: module.InsightsContainerView,
+//   })),
+// );
 
 // Feature flag for new minimal UI
 const USE_MINIMAL_UI = true;
 
-type ActiveView = "home" | "meetings" | "tasks" | "insights" | "settings";
+type ActiveView =
+  | "home"
+  | "meetings"
+  | "tasks"
+  | "inbox"
+  | "insights"
+  | "settings";
 
 export function App() {
-  const [_permissions, setPermissions] = useState<PermissionState | null>(null);
+  const queryClient = useQueryClient();
+
+  // Track app-level performance
+  useEffect(() => {
+    performanceMetrics.markRenderStart("App");
+    return () => {
+      performanceMetrics.markRenderEnd("App");
+    };
+  }, []);
+  const [permissions, setPermissions] = useState<PermissionState | null>(null);
   const [recording, setRecording] = useState<RecordingState | null>(null);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
+  const [needsPermissions, setNeedsPermissions] = useState(false);
+  const [permissionsContext, setPermissionsContext] = useState<
+    "recording" | "initial"
+  >("initial");
   const [authError, setAuthError] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<ActiveView>("home");
   const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(
-    null,
+    null
   );
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [isCreateFolderOpen, setIsCreateFolderOpen] = useState(false);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [needsPersonalOnboarding, setNeedsPersonalOnboarding] = useState(false);
@@ -60,12 +157,22 @@ export function App() {
   const [lastCompletedMeeting, setLastCompletedMeeting] =
     useState<RecentMeetingData | null>(null);
   const [chatMeetingId, setChatMeetingId] = useState<string | null>(null);
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [globalSearchQuery, setGlobalSearchQuery] = useState("");
-  const [sharePayload, setSharePayload] =
+  const deferredSearchQuery = useDeferredValue(globalSearchQuery); // Defer search query for non-critical updates
+  // Share payload from real-time event - kept for potential future use (auto-navigation)
+  const [_sharePayload, setSharePayload] =
     useState<MeetingShareReadyPayload | null>(null);
-  const [settingsTab, setSettingsTab] = useState<"profile" | "integrations" | "team">("profile");
+  const [settingsTab, setSettingsTab] = useState<
+    "profile" | "integrations" | "team" | "organization" | "about"
+  >("profile");
   const prevRecordingStatus = useRef<string | null>(null);
+  const recordingStateRef = useRef<RecordingState | null>(null);
+  const userRef = useRef<AuthUser | null>(null);
+
+  // Keep userRef in sync with user state for use in event handlers
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
 
   // Use chatMeetingId if set (for "Ask AI" on recent meeting), otherwise use active recording
   const meetingId = chatMeetingId ?? recording?.meetingId ?? null;
@@ -75,6 +182,8 @@ export function App() {
     sendMessage,
     clearMessages,
   } = useChat({ meetingId });
+
+  const { isConnected } = useConnectivity();
 
   // Keep meeting cache in sync with recording/transcript events
   useMeetingInvalidation();
@@ -90,6 +199,9 @@ export function App() {
     }
     if (activeView === "meetings" && selectedMeetingId) {
       return `meeting_detail`;
+    }
+    if (activeView === "tasks" && selectedTaskId) {
+      return `task_detail`;
     }
     if (activeView === "settings") {
       return `settings_${settingsTab}`;
@@ -119,6 +231,9 @@ export function App() {
     }
   }, [user, isAuthenticated]);
 
+  // Sync PostHog session context to main process for log linking
+  usePostHogSessionSync(isAuthenticated);
+
   useEffect(() => {
     // Track session start
     trackEvent(SESSION_EVENTS.STARTED, {
@@ -135,7 +250,7 @@ export function App() {
         // Always validate session on startup - this ensures we check with WorkOS and database
         // even if tokens exist in storage, they might be expired or invalid
         const hasValidSession = await window.collabute.auth.validateSession();
-        
+
         if (hasValidSession) {
           const freshUser = await window.collabute.auth.getUser();
           if (freshUser) {
@@ -143,8 +258,72 @@ export function App() {
             setIsAuthenticated(true);
             setNeedsOnboarding(freshUser?.needsOnboarding ?? false);
             setNeedsPersonalOnboarding(
-              freshUser?.needsPersonalOnboarding ?? false,
+              freshUser?.needsPersonalOnboarding ?? false
             );
+
+            // Check if required permissions are missing (only if not in onboarding flow)
+            if (
+              !freshUser?.needsOnboarding &&
+              !freshUser?.needsPersonalOnboarding
+            ) {
+              const permState = await window.collabute.permissions.check();
+              const missingRequired =
+                permState.microphone !== "granted" ||
+                permState.screen !== "granted";
+              setNeedsPermissions(missingRequired);
+            }
+
+            // Prefetch org permissions so settings tab renders instantly
+            const prefetchCoreQueries = async () => {
+              await Promise.allSettled([
+                queryClient.prefetchQuery({
+                  queryKey: ORG_QUERY_KEYS.orgPermissions,
+                  queryFn: () => window.collabute.org.getMyPermissions(),
+                  staleTime: 5 * 60 * 1000,
+                }),
+                queryClient.prefetchQuery({
+                  queryKey: meetingKeys.list(),
+                  queryFn: () =>
+                    window.collabute.meetings.list({ page: 1, limit: 100 }),
+                  staleTime: 2 * 60 * 1000,
+                }),
+                queryClient.prefetchQuery({
+                  queryKey: inboxKeys.unreadCount(),
+                  queryFn: () => window.collabute.inbox.getUnreadCount(),
+                  staleTime: 30 * 1000,
+                }),
+                queryClient.prefetchQuery({
+                  queryKey: suggestionKeys.pendingCount(),
+                  queryFn: () => window.collabute.suggestions.getPendingCount(),
+                  staleTime: 60 * 1000,
+                }),
+                queryClient.prefetchQuery({
+                  queryKey: calendarKeys.events(24),
+                  queryFn: () => window.collabute.calendar.getEvents(24),
+                  staleTime: 1 * 60 * 1000,
+                }),
+                queryClient.prefetchQuery({
+                  queryKey: integrationsStatusKeys.snapshot(),
+                  queryFn: fetchIntegrationsStatus,
+                  staleTime: 3 * 60 * 1000,
+                }),
+                // Tasks + suggestions — warm the tasks tab
+                queryClient.prefetchQuery({
+                  queryKey: externalTaskKeys.list(),
+                  queryFn: () => window.collabute.externalTasks.list(),
+                  staleTime: 2 * 60 * 1000,
+                }),
+                queryClient.prefetchQuery({
+                  queryKey: suggestionKeys.list({ status: "PENDING" }),
+                  queryFn: () =>
+                    window.collabute.suggestions.list({ status: "PENDING" }),
+                  staleTime: 2 * 60 * 1000,
+                }),
+              ]);
+            };
+
+            void prefetchCoreQueries();
+
             // Track login for existing session
             trackEvent(AUTH_EVENTS.LOGGED_IN, {
               userId: freshUser.id,
@@ -176,15 +355,43 @@ export function App() {
     // Store the last meeting ID when recording to track it after stop
     let lastRecordingMeetingId: string | null = null;
 
+    // Initialize ref with current recording state
+    recordingStateRef.current = recording;
+
     const unsubRecording = window.collabute.recording.onStateChanged(
       async (state) => {
         const previousStatus = prevRecordingStatus.current;
-        prevRecordingStatus.current = state.status;
+        const previousRecordingState = recordingStateRef.current;
 
-        // Track the meeting ID while recording
-        if (state.status === "recording" && state.meetingId) {
+        // Capture meeting ID when it becomes available (only log once)
+        // Priority: current state > previous state > already captured value
+        if (state.meetingId && state.meetingId !== lastRecordingMeetingId) {
+          // New meeting ID from current state - capture it
           lastRecordingMeetingId = state.meetingId;
+          console.log(
+            "[App] Captured meeting ID:",
+            lastRecordingMeetingId,
+            "status:",
+            state.status
+          );
+        } else if (
+          !state.meetingId &&
+          (state.status === "stopping" || state.status === "idle") &&
+          previousRecordingState?.meetingId &&
+          previousRecordingState.meetingId !== lastRecordingMeetingId
+        ) {
+          // Capture from previous state before it's cleared
+          lastRecordingMeetingId = previousRecordingState.meetingId;
+          console.log(
+            "[App] Captured meeting ID from previous state:",
+            lastRecordingMeetingId,
+            "currentStatus:",
+            state.status
+          );
         }
+        // If neither has it, keep the already captured value (lastRecordingMeetingId)
+
+        prevRecordingStatus.current = state.status;
 
         // Track recording state transitions
         if (previousStatus !== state.status) {
@@ -194,7 +401,10 @@ export function App() {
               meetingId: state.meetingId ?? undefined,
               meetingName: state.meetingName ?? undefined,
             });
-          } else if (state.status === "idle" && previousStatus === "recording") {
+          } else if (
+            state.status === "idle" &&
+            previousStatus === "recording"
+          ) {
             // Recording stopped
             trackRecordingAction("STOPPED_MEETING_ENDED", {
               meetingId: lastRecordingMeetingId ?? undefined,
@@ -204,61 +414,121 @@ export function App() {
             trackRecordingAction("PAUSED", {
               meetingId: state.meetingId ?? undefined,
             });
-          } else if (state.status === "recording" && previousStatus === "paused") {
+          } else if (
+            state.status === "recording" &&
+            previousStatus === "paused"
+          ) {
             trackRecordingAction("RESUMED", {
               meetingId: state.meetingId ?? undefined,
             });
           }
         }
 
+        // Navigate to meeting detail when recording starts (fallback for tray-initiated recordings)
+        if (
+          state.status === "recording" &&
+          state.meetingId &&
+          previousStatus !== "recording"
+        ) {
+          startTransition(() => {
+            setSelectedMeetingId(state.meetingId!);
+            setActiveView("meetings");
+          });
+        }
+
         setRecording(state);
+        // Update ref so next state change can access previous state
+        recordingStateRef.current = state;
 
         // When recording stops (transitions from 'recording' or 'stopping' to 'idle'), fetch meeting details
         if (
           (previousStatus === "recording" || previousStatus === "stopping") &&
-          state.status === "idle" &&
-          lastRecordingMeetingId
+          state.status === "idle"
         ) {
+          // Try to get meeting ID from tracked variable (captured before state cleared)
+          // The meetingId is cleared when status becomes "idle", so we rely on lastRecordingMeetingId
           const meetingIdToFetch = lastRecordingMeetingId;
-          lastRecordingMeetingId = null;
 
-          // Fetch details in background for RecentMeetingCard
-          try {
-            console.log(
-              "[App] Recording stopped, fetching meeting details:",
-              meetingIdToFetch,
-            );
-            const meetingDetail =
-              await window.collabute.meetings.getDetail(meetingIdToFetch);
+          if (meetingIdToFetch) {
+            lastRecordingMeetingId = null;
 
-            const recentMeeting: RecentMeetingData = {
-              id: meetingDetail.id,
-              title: meetingDetail.title,
-              status: meetingDetail.status as
-                | "PROCESSING"
-                | "COMPLETED"
-                | "FAILED",
-              actualStart: meetingDetail.actualStart,
-              actualEnd: meetingDetail.actualEnd,
-              participantCount: meetingDetail.participantCount,
-              hasTranscription: meetingDetail.hasTranscription,
+            // Fetch details in background for RecentMeetingCard
+            const fetchMeetingDetails = async (retryCount = 0) => {
+              try {
+                console.log(
+                  `[App] Recording stopped, fetching meeting details (attempt ${retryCount + 1}):`,
+                  meetingIdToFetch
+                );
+                const meetingDetail =
+                  await window.collabute.meetings.getDetail(meetingIdToFetch);
+
+                const recentMeeting: RecentMeetingData = {
+                  id: meetingDetail.id,
+                  title: meetingDetail.title,
+                  status: meetingDetail.status as
+                    | "PROCESSING"
+                    | "COMPLETED"
+                    | "FAILED",
+                  actualStart: meetingDetail.actualStart,
+                  actualEnd: meetingDetail.actualEnd,
+                  participantCount: meetingDetail.participantCount,
+                  hasTranscription: meetingDetail.hasTranscription,
+                };
+
+                // Use startTransition for non-critical UI update
+                startTransition(() => {
+                  setLastCompletedMeeting(recentMeeting);
+                });
+                console.log("[App] Set last completed meeting:", recentMeeting);
+              } catch (error) {
+                console.error("[App] Failed to fetch meeting details:", error);
+                // If first attempt fails and meeting might not be ready yet, retry after delay
+                if (retryCount === 0) {
+                  console.log(
+                    "[App] Retrying meeting detail fetch after delay..."
+                  );
+                  setTimeout(() => fetchMeetingDetails(1), 2000);
+                } else {
+                  // After retry fails, show card with partial data from what we know
+                  console.log(
+                    "[App] Showing meeting card with partial data after retry failure"
+                  );
+                  const partialMeeting: RecentMeetingData = {
+                    id: meetingIdToFetch,
+                    title: null,
+                    status: "PROCESSING",
+                    actualStart: state.startTime
+                      ? new Date(state.startTime).toISOString()
+                      : null,
+                    actualEnd: null,
+                    participantCount: 0,
+                    hasTranscription: false,
+                  };
+                  startTransition(() => {
+                    setLastCompletedMeeting(partialMeeting);
+                  });
+                }
+              }
             };
 
-            setLastCompletedMeeting(recentMeeting);
-            console.log("[App] Set last completed meeting:", recentMeeting);
-          } catch (error) {
-            console.error("[App] Failed to fetch meeting details:", error);
+            fetchMeetingDetails();
+          } else {
+            console.warn(
+              "[App] Recording stopped but no meeting ID available to fetch"
+            );
           }
         }
-      },
+      }
     );
 
     // Listen for transcript completion to update UI
     const unsubTranscriptComplete = window.collabute.transcription.onComplete(
-      (completedMeetingId) => {
+      (completedMeetingId, title) => {
         console.log(
           "[App] Transcript complete for meeting:",
           completedMeetingId,
+          "title:",
+          title
         );
 
         // Track transcript completion
@@ -266,22 +536,32 @@ export function App() {
           meetingId: completedMeetingId,
         });
 
-        // Update recent meeting card if it matches
-        setLastCompletedMeeting((prev) => {
-          if (prev?.id === completedMeetingId) {
-            return { ...prev, status: "COMPLETED", hasTranscription: true };
-          }
-          return prev;
+        // Update recent meeting card if it matches (non-critical update)
+        startTransition(() => {
+          setLastCompletedMeeting((prev) => {
+            if (prev?.id === completedMeetingId) {
+              return {
+                ...prev,
+                status: "COMPLETED",
+                hasTranscription: true,
+                title: title ?? prev.title,
+              };
+            }
+            return prev;
+          });
         });
-      },
+      }
     );
 
     // Listen for post-meeting share ready events
     const unsubShareReady = window.collabute.meetingShare.onShareReady(
       (payload) => {
         console.log("[App] Meeting share ready:", payload.meetingId);
-        setSharePayload(payload);
-      },
+        // Non-critical UI update
+        startTransition(() => {
+          setSharePayload(payload);
+        });
+      }
     );
 
     // Listen for notification clicks to navigate
@@ -291,7 +571,7 @@ export function App() {
           setSelectedMeetingId(data.meetingId);
           setActiveView("meetings");
         }
-      },
+      }
     );
 
     const unsubLogin = window.collabute.auth.onLogin(({ user: authUser }) => {
@@ -309,7 +589,8 @@ export function App() {
     });
 
     const unsubLogout = window.collabute.auth.onLogout(() => {
-      const userId = user?.id;
+      // Use ref to get current user ID (avoids stale closure and dependency issues)
+      const userId = userRef.current?.id;
       setUser(null);
       setIsAuthenticated(false);
       // Track logout event
@@ -321,6 +602,12 @@ export function App() {
 
     const unsubAuthError = window.collabute.auth.onError((error) => {
       setAuthError(error.message);
+    });
+
+    // Keep permissions state current via monitoring
+    window.collabute.permissions.startMonitoring();
+    const unsubPermissions = window.collabute.permissions.onChanged((state) => {
+      setPermissions(state);
     });
 
     return () => {
@@ -335,28 +622,25 @@ export function App() {
       unsubLogin();
       unsubLogout();
       unsubAuthError();
+      unsubPermissions();
+      window.collabute.permissions.stopMonitoring();
     };
-  }, [user]);
+  }, []); // Run only on mount - user tracking via userRef to avoid re-running initialization
 
   const handleStartRecording = useCallback(async () => {
-    // Simplified - uses system default microphone (no device selection)
-    const currentPermissions = await window.collabute.permissions.check();
+    // Use cached permissions (updated every 2s by monitoring service)
+    const missingRequired =
+      permissions?.microphone !== "granted" ||
+      permissions?.screen !== "granted";
 
-    if (currentPermissions.microphone !== "granted") {
-      const micStatus =
-        await window.collabute.permissions.request("microphone");
-      if (micStatus !== "granted") {
-        console.error("Microphone permission denied");
-        trackRecordingAction("STARTED_MANUAL", {
-          errorType: "permission_denied",
-          errorMessage: "Microphone permission denied",
-        });
-        return;
-      }
-    }
-
-    if (currentPermissions.screen !== "granted") {
-      await window.collabute.permissions.request("screen");
+    if (missingRequired) {
+      setPermissionsContext("recording");
+      setNeedsPermissions(true);
+      trackRecordingAction("STARTED_MANUAL", {
+        errorType: "permission_missing",
+        errorMessage: "Required permissions not granted - showing setup",
+      });
+      return;
     }
 
     const startTime = Date.now();
@@ -365,11 +649,14 @@ export function App() {
       captureConfig: {
         captureSystemAudio: true,
         captureMicrophone: true,
-        // No microphoneDeviceId - uses system default
       },
     });
 
     if (result.success) {
+      if (result.meetingId) {
+        setSelectedMeetingId(result.meetingId);
+        setActiveView("meetings");
+      }
       trackRecordingAction("STARTED_MANUAL", {
         meetingId: result.meetingId,
         audioSource: "both",
@@ -386,7 +673,7 @@ export function App() {
         errorMessage: result.error,
       });
     }
-  }, []);
+  }, [permissions]);
 
   const handleStopRecording = useCallback(async () => {
     const recordingDuration = recording?.elapsedSeconds;
@@ -397,9 +684,28 @@ export function App() {
     await window.collabute.recording.stop();
   }, [recording]);
 
+  // Tray menu: Start meeting / Stop recording
+  useEffect(() => {
+    const unsubStart = window.collabute.tray.onStartRecording(() => {
+      handleStartRecording();
+    });
+    const unsubStop = window.collabute.tray.onStopRecording(() => {
+      handleStopRecording();
+    });
+    return () => {
+      unsubStart();
+      unsubStop();
+    };
+  }, [handleStartRecording, handleStopRecording]);
+
   const handleNewChat = useCallback(() => {
     setActiveView("home");
-  }, []);
+    setSelectedFolder(null);
+    setSelectedMeetingId(null);
+    setSelectedTaskId(null);
+    setChatMeetingId(null);
+    clearMessages();
+  }, [clearMessages]);
 
   const handleSelectMeeting = useCallback((id: string) => {
     trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {
@@ -412,6 +718,7 @@ export function App() {
     setActiveView(view);
     setSelectedFolder(null);
     setSelectedMeetingId(null);
+    setSelectedTaskId(null);
     // Track dashboard view change
     trackEvent(DASHBOARD_EVENTS.VIEWED, {
       view,
@@ -423,7 +730,7 @@ export function App() {
     (message: string, attachments?: File[]) => {
       sendMessage(message, attachments);
     },
-    [sendMessage],
+    [sendMessage]
   );
 
   const handleSelectFolder = useCallback((folder: Folder) => {
@@ -452,7 +759,7 @@ export function App() {
       clearMessages(); // Clear previous messages when switching to a new meeting
       sendMessage("Summarize this meeting"); // Pre-fill with a helpful prompt
     },
-    [clearMessages, sendMessage],
+    [clearMessages, sendMessage]
   );
 
   // Handler for dismissing the recent meeting card
@@ -461,25 +768,101 @@ export function App() {
     setChatMeetingId(null); // Also clear the chat meeting context
   }, []);
 
-  const handleToggleSidebar = useCallback(() => {
-    setIsSidebarCollapsed((prev) => !prev);
-  }, []);
-
-  // Determine if we can go back
-  const canGoBack =
-    selectedMeetingId !== null ||
-    selectedFolder !== null ||
-    activeView === "settings";
-
   const handleGlobalBack = useCallback(() => {
-    if (selectedMeetingId) {
+    if (selectedTaskId) {
+      setSelectedTaskId(null);
+    } else if (selectedMeetingId) {
       setSelectedMeetingId(null);
     } else if (selectedFolder) {
       setSelectedFolder(null);
     } else if (activeView === "settings") {
       setActiveView("home");
     }
-  }, [selectedMeetingId, selectedFolder, activeView]);
+  }, [selectedTaskId, selectedMeetingId, selectedFolder, activeView]);
+
+  // Determine if we can go back
+  const canGoBack =
+    selectedTaskId !== null ||
+    selectedMeetingId !== null ||
+    selectedFolder !== null ||
+    activeView === "settings";
+
+  // Page header: title + icon in topbar (computed from view state)
+  const pageHeader = useMemo(() => {
+    const iconSize = 16;
+    if (selectedTaskId) {
+      return {
+        title: "Task",
+        icon: <ListChecksIcon size={iconSize} weight="regular" />,
+        onBack: handleGlobalBack,
+      };
+    }
+    if (selectedMeetingId) {
+      return {
+        title: "Meeting",
+        icon: <VideoCameraIcon size={iconSize} weight="regular" />,
+        onBack: handleGlobalBack,
+      };
+    }
+    if (selectedFolder && !selectedMeetingId) {
+      return {
+        title: selectedFolder.name,
+        icon: (
+          <FolderIcon
+            size={iconSize}
+            weight="regular"
+            style={{ color: selectedFolder.color }}
+          />
+        ),
+        onBack: handleBackFromFolder,
+      };
+    }
+    switch (activeView) {
+      case "home":
+        return {
+          title: "Home",
+          icon: <HouseIcon size={iconSize} weight="regular" />,
+          onBack: undefined,
+        };
+      case "meetings":
+        return {
+          title: "Meetings",
+          icon: <VideoCameraIcon size={iconSize} weight="regular" />,
+          onBack: undefined,
+        };
+      case "tasks":
+        return {
+          title: "Tasks",
+          icon: <ListChecksIcon size={iconSize} weight="regular" />,
+          onBack: undefined,
+        };
+      case "inbox":
+        return {
+          title: "Inbox",
+          icon: <TrayIcon size={iconSize} weight="regular" />,
+          onBack: undefined,
+        };
+      case "settings":
+        return {
+          title: "Settings",
+          icon: <GearIcon size={iconSize} weight="regular" />,
+          onBack: handleGlobalBack,
+        };
+      default:
+        return {
+          title: "Home",
+          icon: <HouseIcon size={iconSize} weight="regular" />,
+          onBack: undefined,
+        };
+    }
+  }, [
+    activeView,
+    selectedFolder,
+    selectedTaskId,
+    selectedMeetingId,
+    handleGlobalBack,
+    handleBackFromFolder,
+  ]);
 
   // OS back button support (Cmd+[ and mouse back button)
   useEffect(() => {
@@ -508,23 +891,43 @@ export function App() {
     };
   }, [canGoBack, handleGlobalBack]);
 
-  if (loading) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-background">
-        <div className="flex flex-col items-center gap-4">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-muted border-t-primary" />
-          <p className="text-sm text-muted-foreground">Loading...</p>
-        </div>
+  // Loading fallback component for Suspense
+  const LoadingFallback = ({
+    message = "Loading...",
+  }: {
+    message?: string;
+  }) => (
+    <div className="flex h-full items-center justify-center bg-background">
+      <div className="flex flex-col items-center gap-4">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-muted border-t-primary" />
+        <p className="text-sm text-muted-foreground">{message}</p>
       </div>
-    );
+    </div>
+  );
+
+  const withOfflineOverlay = (content: React.ReactNode) => (
+    <div
+      className={cn(
+        "relative h-screen w-full",
+        !isConnected && "pointer-events-none select-none"
+      )}
+      aria-hidden={!isConnected}
+    >
+      {content}
+      <OfflineOverlay isVisible={!isConnected} />
+    </div>
+  );
+
+  if (loading) {
+    return withOfflineOverlay(<LoadingFallback message="Initializing..." />);
   }
 
   if (!isAuthenticated) {
-    return <LoginScreen authError={authError} />;
+    return withOfflineOverlay(<LoginScreen authError={authError} />);
   }
 
   if (needsOnboarding) {
-    return (
+    return withOfflineOverlay(
       <OnboardingView
         userName={user?.name ?? undefined}
         onComplete={async () => {
@@ -532,23 +935,85 @@ export function App() {
           const freshUser = await window.collabute.auth.getUser();
           setUser(freshUser);
           setNeedsOnboarding(false);
+
+          // Check permissions after onboarding
+          const permState = await window.collabute.permissions.check();
+          const missingRequired =
+            permState.microphone !== "granted" ||
+            permState.screen !== "granted";
+          setNeedsPermissions(missingRequired);
         }}
       />
     );
   }
 
   if (needsPersonalOnboarding) {
-    return (
-      <PersonalOnboardingView
+    return withOfflineOverlay(
+      <OnboardingView
         userName={user?.name ?? undefined}
         organizationName={user?.organizationName ?? undefined}
+        isPersonalOnboarding
         onComplete={async () => {
           await window.collabute.auth.validateSession();
           const freshUser = await window.collabute.auth.getUser();
           setUser(freshUser);
           setNeedsPersonalOnboarding(false);
+
+          // Check permissions after personal onboarding
+          const permState = await window.collabute.permissions.check();
+          const missingRequired =
+            permState.microphone !== "granted" ||
+            permState.screen !== "granted";
+          setNeedsPermissions(missingRequired);
         }}
       />
+    );
+  }
+
+  if (needsPermissions) {
+    return withOfflineOverlay(
+      <div className="flex h-screen w-full bg-background">
+        {/* Left side - Permissions setup */}
+        <div className="w-[40%] flex flex-col justify-center px-12 py-8">
+          {/* Progress indicator */}
+          <div className="absolute top-8 left-12">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span className="text-foreground font-medium">Permissions</span>
+              <span className="text-muted-foreground">•</span>
+              <span>Required for recording</span>
+            </div>
+          </div>
+
+          <PermissionsSetupStep
+            context={permissionsContext}
+            onComplete={() => {
+              setNeedsPermissions(false);
+              setPermissionsContext("initial"); // Reset for next time
+            }}
+          />
+        </div>
+
+        {/* Right side - Visual element */}
+        <div className="w-[60%] flex items-center justify-center bg-gradient-to-br from-muted/30 via-background to-background">
+          <div className="relative">
+            <div className="absolute inset-0 flex items-center justify-center">
+              <div className="h-64 w-64 rounded-full bg-gradient-to-br from-accent/20 via-primary/10 to-transparent blur-3xl animate-pulse" />
+            </div>
+            <div className="relative flex flex-col items-center gap-4">
+              <div className="flex h-20 w-20 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
+                <img
+                  src="/logo.png"
+                  alt="Collabute"
+                  className="h-12 w-12 rounded-lg object-contain"
+                />
+              </div>
+              <p className="text-sm text-muted-foreground text-center max-w-[200px]">
+                Grant permissions to start recording your meetings
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
     );
   }
 
@@ -556,31 +1021,19 @@ export function App() {
   const SidebarComponent = USE_MINIMAL_UI ? SidebarMinimal : Sidebar;
   const HomeComponent = USE_MINIMAL_UI ? HomeViewMinimal : HomeView;
   const MeetingsComponent = USE_MINIMAL_UI ? MeetingsViewMinimal : MeetingsView;
-  const MeetingDetailComponent = USE_MINIMAL_UI
-    ? MeetingDetailMinimal
-    : MeetingDetailView;
 
   return (
-    <div className="flex flex-col h-screen bg-background text-neutral-100">
-      {/* Global Top Bar */}
-      <TopBar
-        activeView={activeView}
-        canGoBack={canGoBack}
-        onBack={handleGlobalBack}
-        onToggleSidebar={handleToggleSidebar}
-        isSidebarCollapsed={isSidebarCollapsed}
-        searchQuery={globalSearchQuery}
-        onSearchChange={setGlobalSearchQuery}
-        onStartRecording={
-          recording?.status !== "recording" ? handleStartRecording : undefined
-        }
-        onSelectMeeting={handleViewMeeting}
-        onViewAllResults={() => setActiveView("meetings")}
-      />
-
-      {/* Main content area with sidebar */}
-      <div className="flex flex-1 overflow-hidden">
-        {!isSidebarCollapsed && (
+    <div className="flex flex-col h-screen min-h-0 bg-background text-foreground">
+      <ConnectionStatusBanner isOnline={isConnected} />
+      <div
+        className={cn(
+          "flex flex-col min-h-0 flex-1",
+          !isConnected && "pointer-events-none select-none"
+        )}
+        aria-hidden={!isConnected}
+      >
+        {/* Main content area with sidebar */}
+        <div className="flex flex-1 overflow-hidden">
           <SidebarComponent
             user={user}
             activeView={activeView}
@@ -596,72 +1049,173 @@ export function App() {
             onCreateFolder={() => setIsCreateFolderOpen(true)}
             onSelectFolder={handleSelectFolder}
             selectedFolderId={selectedFolder?.id}
+            searchQuery={globalSearchQuery}
+            onSearchChange={(query) => setGlobalSearchQuery(query)}
+            onSelectMeeting={handleViewMeeting}
+            onViewAllResults={() => setActiveView("meetings")}
           />
-        )}
 
-        <main className="flex-1 flex flex-col overflow-hidden relative">
-          {activeView === "settings" ? (
-            <SettingsView 
-              user={user} 
-              onBack={() => setActiveView("home")} 
-              initialTab={settingsTab}
+          <main className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
+            <MainContentHeader
+              recording={recording}
+              onStartRecording={
+                recording?.status !== "recording"
+                  ? handleStartRecording
+                  : undefined
+              }
+              onStopRecording={handleStopRecording}
+              onNewConversation={handleNewChat}
+              pageTitle={pageHeader.title}
+              pageIcon={pageHeader.icon}
+              onBack={pageHeader.onBack}
             />
-          ) : selectedFolder ? (
-            selectedMeetingId ? (
-              <MeetingDetailComponent meetingId={selectedMeetingId} />
-            ) : (
-              <FolderDetailView
-                folder={selectedFolder}
-                onBack={handleBackFromFolder}
-                onSelectMeeting={handleSelectMeetingFromFolder}
-              />
-            )
-          ) : (
-            <>
-              {activeView === "home" && (
-                <HomeComponent
-                  user={user}
-                  recording={recording}
-                  messages={messages}
-                  isLoading={isChatLoading}
-                  onSendMessage={handleSendMessage}
-                  onStartRecording={handleStartRecording}
-                  onStopRecording={handleStopRecording}
-                  lastCompletedMeeting={lastCompletedMeeting}
-                  onViewMeeting={handleViewMeeting}
-                  onAskAboutMeeting={handleAskAboutMeeting}
-                  onDismissLastMeeting={handleDismissLastMeeting}
-                  onOpenSettings={() => setActiveView("settings")}
-                />
-              )}
-              {activeView === "meetings" &&
-                (selectedMeetingId ? (
-                  <MeetingDetailComponent meetingId={selectedMeetingId} />
-                ) : (
-                  <MeetingsComponent
-                    onSelectMeeting={handleSelectMeeting}
-                    searchQuery={globalSearchQuery}
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+              {activeView === "settings" ? (
+                <Suspense
+                  fallback={<LoadingFallback message="Loading settings..." />}
+                >
+                  <SettingsView
+                    user={user}
+                    onBack={() => setActiveView("home")}
+                    initialTab={settingsTab}
                   />
-                ))}
-              {activeView === "tasks" && <TasksView />}
-              {activeView === "insights" && <InsightsContainerView />}
-            </>
-          )}
-        </main>
+                </Suspense>
+              ) : selectedFolder ? (
+                selectedMeetingId ? (
+                  <Suspense
+                    fallback={<LoadingFallback message="Loading meeting..." />}
+                  >
+                    <MeetingDetail
+                      meetingId={selectedMeetingId}
+                      isLiveRecording={
+                        recording?.status === "recording" &&
+                        recording?.meetingId === selectedMeetingId
+                      }
+                      userName={user?.name}
+                      recording={recording}
+                      onStartRecording={handleStartRecording}
+                      onStopRecording={handleStopRecording}
+                    />
+                  </Suspense>
+                ) : (
+                  <FolderDetailView
+                    folder={selectedFolder}
+                    onSelectMeeting={handleSelectMeetingFromFolder}
+                  />
+                )
+              ) : (
+                <>
+                  {activeView === "home" && (
+                    <HomeComponent
+                      user={user}
+                      recording={recording}
+                      messages={messages}
+                      isLoading={isChatLoading}
+                      onSendMessage={handleSendMessage}
+                      onStartRecording={handleStartRecording}
+                      onStopRecording={handleStopRecording}
+                      lastCompletedMeeting={lastCompletedMeeting}
+                      onViewMeeting={handleViewMeeting}
+                      onAskAboutMeeting={handleAskAboutMeeting}
+                      onDismissLastMeeting={handleDismissLastMeeting}
+                      onOpenSettings={() => setActiveView("settings")}
+                    />
+                  )}
+                  {activeView === "meetings" &&
+                    (selectedMeetingId ? (
+                      <Suspense
+                        fallback={
+                          <LoadingFallback message="Loading meeting..." />
+                        }
+                      >
+                        <MeetingDetail
+                          meetingId={selectedMeetingId}
+                          isLiveRecording={
+                            recording?.status === "recording" &&
+                            recording?.meetingId === selectedMeetingId
+                          }
+                          userName={user?.name}
+                          recording={recording}
+                          onStartRecording={handleStartRecording}
+                          onStopRecording={handleStopRecording}
+                        />
+                      </Suspense>
+                    ) : (
+                      <Suspense
+                        fallback={
+                          <LoadingFallback message="Loading meetings..." />
+                        }
+                      >
+                        <MeetingsComponent
+                          onSelectMeeting={handleSelectMeeting}
+                          searchQuery={deferredSearchQuery}
+                        />
+                      </Suspense>
+                    ))}
+                  {activeView === "tasks" && (
+                    <Suspense
+                      fallback={<LoadingFallback message="Loading tasks..." />}
+                    >
+                      {selectedTaskId ? (
+                        <TaskDetail taskId={selectedTaskId} />
+                      ) : (
+                        <TasksView
+                          onSettingsClick={(tab) => {
+                            if (tab) setSettingsTab(tab);
+                            setActiveView("settings");
+                          }}
+                          onSelectTask={(taskId) => setSelectedTaskId(taskId)}
+                        />
+                      )}
+                    </Suspense>
+                  )}
+                  {activeView === "inbox" && (
+                    <Suspense
+                      fallback={<LoadingFallback message="Loading inbox..." />}
+                    >
+                      <InboxView
+                        onNotificationAction={(notification) => {
+                          // Navigate to meeting when notification has meeting source
+                          if (
+                            notification.sourceType === "MEETING" &&
+                            notification.sourceId
+                          ) {
+                            setSelectedMeetingId(notification.sourceId);
+                            setActiveView("meetings");
+                          }
+                        }}
+                      />
+                    </Suspense>
+                  )}
+                  {/* TODO: Re-enable after fixing backend issues
+                {activeView === "insights" && (
+                  <Suspense
+                    fallback={<LoadingFallback message="Loading insights..." />}
+                  >
+                    <InsightsContainerView />
+                  </Suspense>
+                )}
+                */}
+                </>
+              )}
+            </div>
+          </main>
+        </div>
       </div>
 
       <CreateFolderModal
         isOpen={isCreateFolderOpen}
         onClose={() => setIsCreateFolderOpen(false)}
       />
-      <InviteModal
-        isOpen={isInviteModalOpen}
-        onClose={() => setIsInviteModalOpen(false)}
-      />
-      <MeetingShareModal
-        payload={sharePayload}
-        onClose={() => setSharePayload(null)}
-      />
+      {isInviteModalOpen && (
+        <Suspense fallback={null}>
+          <InviteModal
+            isOpen={isInviteModalOpen}
+            onClose={() => setIsInviteModalOpen(false)}
+          />
+        </Suspense>
+      )}
+      <OfflineOverlay isVisible={!isConnected} />
     </div>
   );
 }
@@ -681,138 +1235,58 @@ function LoginScreen({ authError }: { authError: string | null }) {
   };
 
   return (
-    <div className="flex h-screen flex-col bg-background">
-      {/* Invisible draggable header bar */}
-      <div className="h-8 w-full drag-region shrink-0" />
-      
+    <div className="relative flex h-screen bg-background">
+      {/* Invisible draggable header overlay (doesn't consume layout height) */}
+      <div className="absolute inset-x-0 top-0 h-8 drag-region z-20" />
+
       <div className="flex flex-1">
         {/* Left side - Content */}
         <div className="flex flex-1 flex-col items-center justify-center px-12 py-16">
-        <div className="w-full max-w-md space-y-8">
-          {/* Logo and heading */}
-          <div className="space-y-4">
-            <div className="flex items-center gap-3">
-              <img
-                src="/logo.png"
-                alt="Collabute"
-                className="h-12 w-12 rounded-lg object-contain"
-              />
+          <div className="w-full max-w-md space-y-8">
+            {/* Heading */}
+            <div className="space-y-4">
               <h1 className="text-3xl font-semibold text-foreground">
-                Collabute
+                Proactive AI Teammate for Product Teams
               </h1>
             </div>
-            
-            <div className="space-y-2">
-              <h2 className="text-xl font-medium text-foreground">
-                Your AI assistant that lives in your daily tools
-              </h2>
-            </div>
-          </div>
 
-          {/* Features grid */}
-          <div className="grid grid-cols-2 gap-4">
-            <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
-              <ChatCircle className="h-5 w-5 shrink-0 text-accent mt-0.5" />
-              <div className="space-y-0.5">
-                <p className="text-xs font-medium text-foreground">Smart Context</p>
-                <p className="text-xs text-muted-foreground">
-                  Understands your org
-                </p>
+            {/* Error message */}
+            {authError && (
+              <div className="rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                {authError}
               </div>
-            </div>
-            <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
-              <Calendar className="h-5 w-5 shrink-0 text-accent mt-0.5" />
-              <div className="space-y-0.5">
-                <p className="text-xs font-medium text-foreground">Meetings</p>
-                <p className="text-xs text-muted-foreground">
-                  Records & transcribes
-                </p>
-              </div>
-            </div>
-            <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
-              <CheckSquare className="h-5 w-5 shrink-0 text-accent mt-0.5" />
-              <div className="space-y-0.5">
-                <p className="text-xs font-medium text-foreground">Tasks</p>
-                <p className="text-xs text-muted-foreground">
-                  Auto-extracted & synced
-                </p>
-              </div>
-            </div>
-            <div className="flex items-start gap-3 rounded-lg border border-border bg-card/50 p-3">
-              <Sparkle className="h-5 w-5 shrink-0 text-accent mt-0.5" />
-              <div className="space-y-0.5">
-                <p className="text-xs font-medium text-foreground">AI Assistant</p>
-                <p className="text-xs text-muted-foreground">
-                  Learns from your work
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Error message */}
-          {authError && (
-            <div className="rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-              {authError}
-            </div>
-          )}
-
-          {/* Login button */}
-          <button
-            onClick={handleLogin}
-            disabled={isLoggingIn}
-            className="w-full flex items-center justify-center gap-2 rounded-lg border border-transparent bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-all hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-          >
-            {isLoggingIn ? (
-              <>
-                <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />
-                <span>Opening browser...</span>
-              </>
-            ) : (
-              <span>Login with Collabute</span>
             )}
-          </button>
 
-          <p className="text-center text-xs text-muted-foreground">
-            Your browser will open to complete authentication
-          </p>
-        </div>
-      </div>
+            {/* Login button */}
+            <button
+              onClick={handleLogin}
+              disabled={isLoggingIn}
+              className="w-full flex items-center justify-center gap-2 rounded-lg border border-transparent bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-all hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              {isLoggingIn ? (
+                <>
+                  <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />
+                  <span>Opening browser...</span>
+                </>
+              ) : (
+                <span>Login with Collabute</span>
+              )}
+            </button>
 
-      {/* Right side - Visual element */}
-      <div className="hidden w-[45%] items-center justify-center bg-gradient-to-br from-muted/30 via-background to-background lg:flex">
-        <div className="relative">
-          {/* Animated gradient orb */}
-          <div className="absolute inset-0 flex items-center justify-center">
-            <div className="h-64 w-64 rounded-full bg-gradient-to-br from-accent/20 via-primary/10 to-transparent blur-3xl animate-pulse" />
-          </div>
-          
-          {/* Icon grid */}
-          <div className="relative grid grid-cols-3 gap-8 p-12">
-            <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
-              <ChatCircle className="h-8 w-8 text-muted-foreground" />
-            </div>
-            <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
-              <img
-                src="/logo.png"
-                alt="Collabute"
-                className="h-10 w-10 rounded-lg object-contain"
-              />
-            </div>
-            <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
-              <Calendar className="h-8 w-8 text-muted-foreground" />
-            </div>
-            <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
-              <CheckSquare className="h-8 w-8 text-muted-foreground" />
-            </div>
-            <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
-              <Sparkle className="h-8 w-8 text-accent" weight="fill" />
-            </div>
-            <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
-              <ChatCircle className="h-8 w-8 text-muted-foreground" />
-            </div>
+            <p className="text-center text-xs text-muted-foreground">
+              Continue securely in your browser to complete WorkOS login
+            </p>
           </div>
         </div>
-      </div>
+
+        {/* Right side - full-height splash image */}
+        <div className="hidden w-1/2 overflow-hidden lg:block">
+          <img
+            src="/app-splash.jpg"
+            alt="Collabute splash"
+            className="h-full w-full object-cover"
+          />
+        </div>
       </div>
     </div>
   );

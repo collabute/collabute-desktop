@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { ListTodo } from 'lucide-react';
+import { ListChecksIcon } from '@phosphor-icons/react';
 import type {
   TaskSuggestion,
   SuggestionModifications,
@@ -36,13 +36,13 @@ export function TaskSuggestionsCard({
         initial={{ opacity: 0, y: 10, scale: 0.95 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.3, ease: 'easeOut' }}
-        className="bg-neutral-900/80 rounded-xl p-4 border border-neutral-800"
+        className="bg-card rounded-xl p-4 border border-border"
       >
-        <div className="flex items-center gap-2 text-xs text-neutral-500 mb-2">
-          <ListTodo className="w-3.5 h-3.5" />
+        <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
+          <ListChecksIcon weight="fill" className="w-3.5 h-3.5" />
           <span>Action Items</span>
         </div>
-        <p className="text-sm text-neutral-400">No action items found.</p>
+        <p className="text-sm text-muted-foreground">No action items found.</p>
       </motion.div>
     );
   }
@@ -56,13 +56,13 @@ export function TaskSuggestionsCard({
       initial={{ opacity: 0, y: 10, scale: 0.95 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.3, ease: 'easeOut' }}
-      className="bg-neutral-900/80 rounded-xl p-4 border border-neutral-800"
+      className="bg-card rounded-xl p-4 border border-border"
     >
       {/* Header */}
-      <div className="flex items-center gap-2 text-xs text-neutral-500 mb-3">
-        <ListTodo className="w-3.5 h-3.5" />
+      <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
+        <ListChecksIcon weight="fill" className="w-3.5 h-3.5" />
         <span className="truncate">{headerText}</span>
-        <span className="ml-auto bg-neutral-800 px-1.5 py-0.5 rounded text-neutral-400 shrink-0">
+        <span className="ml-auto bg-muted px-1.5 py-0.5 rounded text-muted-foreground shrink-0">
           {suggestions.length}
         </span>
       </div>

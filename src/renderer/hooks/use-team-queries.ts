@@ -1,5 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
+const THIRTY_MINUTES = 30 * 60 * 1000;
+
 export const teamKeys = {
   all: ["team"] as const,
   members: () => [...teamKeys.all, "members"] as const,
@@ -10,6 +12,8 @@ export function useTeamMembers() {
   return useQuery({
     queryKey: teamKeys.members(),
     queryFn: () => window.collabute.team.listMembers(),
+    staleTime: THIRTY_MINUTES,
+    gcTime: 60 * 60 * 1000, // 1 hour — team rarely changes
   });
 }
 
@@ -17,6 +21,8 @@ export function useTeamInvitations() {
   return useQuery({
     queryKey: teamKeys.invitations(),
     queryFn: () => window.collabute.team.listInvitations(),
+    staleTime: THIRTY_MINUTES,
+    gcTime: 60 * 60 * 1000,
   });
 }
 
@@ -39,6 +45,54 @@ export function useRevokeInvitation() {
       window.collabute.team.revokeInvitation(invitationId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: teamKeys.invitations() });
+    },
+  });
+}
+
+export function useApproveInvitation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (invitationId: string) =>
+      window.collabute.team.approveInvitation(invitationId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: teamKeys.invitations() });
+    },
+  });
+}
+
+export function useRejectInvitation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (invitationId: string) =>
+      window.collabute.team.rejectInvitation(invitationId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: teamKeys.invitations() });
+    },
+  });
+}
+
+export function useUpdateMemberRole() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ memberId, role }: { memberId: string; role: string }) =>
+      window.collabute.team.updateMemberRole(memberId, role),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: teamKeys.members() });
+    },
+  });
+}
+
+export function useRemoveMember() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (memberId: string) =>
+      window.collabute.team.removeMember(memberId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: teamKeys.members() });
     },
   });
 }

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useState, memo } from "react"
 import { AnimatePresence } from "framer-motion"
 import type { RecordingState } from "../../../shared/types"
 import { useChat } from "../../hooks/use-chat"
+import { useThrottledAudioLevel } from "../../hooks/use-throttled-audio-level"
 import { Conversation, ConversationEmptyState } from "./conversation"
 import { ChatMessage } from "./message"
 import { PromptInput } from "./prompt-input"
@@ -13,14 +14,14 @@ interface ChatInterfaceProps {
   onStopRecording: () => Promise<void>
 }
 
-export function ChatInterface({
+export const ChatInterface = memo(function ChatInterface({
   recording,
   onStartRecording,
   onStopRecording,
 }: ChatInterfaceProps) {
   const meetingId = recording?.meetingId ?? null
   const hasActiveRecording = recording?.status === "recording" && !!meetingId
-  const [audioLevel, setAudioLevel] = useState(0)
+  const [rawAudioLevel, setRawAudioLevel] = useState(0)
 
   console.log("[ChatInterface] Render state:", {
     recordingStatus: recording?.status,
@@ -33,13 +34,16 @@ export function ChatInterface({
     meetingId,
   })
 
-  // Subscribe to audio level updates for real-time indicator
+  // Subscribe to audio level updates and throttle them
   useEffect(() => {
     const unsubscribe = window.collabute.recording.onAudioLevel((level) => {
-      setAudioLevel(level)
+      setRawAudioLevel(level)
     })
     return () => unsubscribe()
   }, [])
+
+  // Throttle audio level updates to max 30fps
+  const audioLevel = useThrottledAudioLevel(rawAudioLevel, 30)
 
   // Clear messages when meeting changes
   useEffect(() => {
@@ -122,7 +126,8 @@ export function ChatInterface({
           </ConversationEmptyState>
         ) : (
           <AnimatePresence mode="popLayout">
-            {messages.map((message) => (
+            {/* Limit to last 100 messages for performance (virtual scrolling) */}
+            {messages.slice(-100).map((message) => (
               <ChatMessage
                 key={message.id}
                 message={message}
@@ -142,7 +147,15 @@ export function ChatInterface({
       />
     </div>
   )
-}
+}, (prevProps, nextProps) => {
+  // Custom comparison - only re-render if recording status or meetingId changes
+  return (
+    prevProps.recording?.status === nextProps.recording?.status &&
+    prevProps.recording?.meetingId === nextProps.recording?.meetingId &&
+    prevProps.onStartRecording === nextProps.onStartRecording &&
+    prevProps.onStopRecording === nextProps.onStopRecording
+  )
+})
 
 // Re-export components for external use
 export { ChatMessage } from "./message"

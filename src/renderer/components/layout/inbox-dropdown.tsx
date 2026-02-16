@@ -1,14 +1,15 @@
 import { useEffect, useRef, type RefObject } from "react";
 import {
-  Bell,
-  CheckCircle,
-  WarningCircle,
-  VideoCamera,
-  FileText,
-  ListChecks,
-  ArrowsClockwise,
+  BellIcon,
+  CheckCircleIcon,
+  WarningCircleIcon,
+  VideoCameraIcon,
+  FileTextIcon,
+  ListChecksIcon,
+  ArrowsClockwiseIcon,
 } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
+import { EmptyState } from "../ui/empty-state";
 import {
   useInboxNotifications,
   useMarkNotificationsRead,
@@ -89,11 +90,11 @@ export function InboxDropdown({ isOpen, onClose, anchorRef }: InboxDropdownProps
   return (
     <div
       ref={dropdownRef}
-      className="absolute top-full right-0 mt-1 w-80 bg-neutral-900 border border-neutral-800 rounded-lg shadow-xl z-50 overflow-hidden"
+      className="absolute top-full right-0 mt-1 w-80 bg-card border border-border rounded-lg shadow-xl z-50 overflow-hidden"
     >
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-800">
-        <h3 className="font-medium text-white">Inbox</h3>
+      <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+        <h3 className="font-medium text-foreground">Inbox</h3>
         {unreadCount > 0 && (
           <button
             type="button"
@@ -111,9 +112,13 @@ export function InboxDropdown({ isOpen, onClose, anchorRef }: InboxDropdownProps
         {isLoading ? (
           <LoadingState />
         ) : notifications.length === 0 ? (
-          <EmptyState />
+          <EmptyState
+            icon={BellIcon}
+            title="No notifications yet"
+            description="You'll be notified when your meetings are processed"
+          />
         ) : (
-          <div className="divide-y divide-neutral-800">
+          <div className="divide-y divide-border">
             {notifications.map((notification) => (
               <NotificationItem
                 key={notification.id}
@@ -127,10 +132,10 @@ export function InboxDropdown({ isOpen, onClose, anchorRef }: InboxDropdownProps
 
       {/* Footer */}
       {notifications.length > 0 && (
-        <div className="border-t border-neutral-800 p-2">
+        <div className="border-t border-border p-2">
           <button
             type="button"
-            className="w-full py-2 text-sm text-neutral-400 hover:text-neutral-200 transition-colors"
+            className="w-full py-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
           >
             View all notifications
           </button>
@@ -143,27 +148,12 @@ export function InboxDropdown({ isOpen, onClose, anchorRef }: InboxDropdownProps
 function LoadingState() {
   return (
     <div className="flex flex-col items-center justify-center py-12 px-4">
-      <ArrowsClockwise size={24} className="text-neutral-600 animate-spin" />
-      <p className="text-sm text-neutral-500 mt-2">Loading...</p>
+      <ArrowsClockwiseIcon size={24} className="text-muted-foreground animate-spin" />
+      <p className="text-sm text-muted-foreground mt-2">Loading...</p>
     </div>
   );
 }
 
-function EmptyState() {
-  return (
-    <div className="flex flex-col items-center justify-center py-12 px-4">
-      <div className="w-12 h-12 rounded-full bg-neutral-800 flex items-center justify-center mb-3">
-        <Bell size={24} weight="fill" className="text-neutral-600" />
-      </div>
-      <p className="text-sm text-neutral-400 text-center">
-        No notifications yet
-      </p>
-      <p className="text-xs text-neutral-500 text-center mt-1">
-        You'll be notified when your meetings are processed
-      </p>
-    </div>
-  );
-}
 
 function NotificationItem({
   notification,
@@ -175,19 +165,19 @@ function NotificationItem({
   const getIcon = () => {
     switch (notification.type) {
       case "TRANSCRIPT_READY":
-        return <FileText size={16} weight="fill" className="text-emerald-400" />;
+        return <FileTextIcon size={16} weight="fill" className="text-emerald-400" />;
       case "MEETING_COMPLETED":
-        return <VideoCamera size={16} weight="fill" className="text-sky-400" />;
+        return <VideoCameraIcon size={16} weight="fill" className="text-sky-400" />;
       case "TASK_CREATED":
       case "TASK_APPROVED":
       case "TASK_UPDATED":
-        return <CheckCircle size={16} weight="fill" className="text-amber-400" />;
+        return <CheckCircleIcon size={16} weight="fill" className="text-amber-400" />;
       case "SUGGESTION_CREATED":
-        return <ListChecks size={16} weight="fill" className="text-purple-400" />;
+        return <ListChecksIcon size={16} weight="fill" className="text-purple-400" />;
       case "SYNC_COMPLETED":
-        return <ArrowsClockwise size={16} weight="fill" className="text-teal-400" />;
+        return <ArrowsClockwiseIcon size={16} weight="fill" className="text-teal-400" />;
       default:
-        return <WarningCircle size={16} weight="fill" className="text-neutral-400" />;
+        return <WarningCircleIcon size={16} weight="fill" className="text-muted-foreground" />;
     }
   };
 
@@ -211,8 +201,8 @@ function NotificationItem({
       type="button"
       onClick={onClick}
       className={cn(
-        "w-full flex items-start gap-3 px-4 py-3 text-left hover:bg-neutral-800/50 transition-colors",
-        !notification.read && "bg-neutral-800/30"
+        "w-full flex items-start gap-3 px-4 py-3 text-left hover:bg-muted/60 transition-colors",
+        !notification.read && "bg-muted/40"
       )}
     >
       <div className="shrink-0 mt-0.5">{getIcon()}</div>
@@ -220,17 +210,17 @@ function NotificationItem({
         <p
           className={cn(
             "text-sm",
-            notification.read ? "text-neutral-300" : "text-white font-medium"
+            notification.read ? "text-muted-foreground" : "text-foreground font-medium"
           )}
         >
           {notification.title}
         </p>
         {notification.description && (
-          <p className="text-xs text-neutral-500 mt-0.5 line-clamp-2">
+          <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">
             {notification.description}
           </p>
         )}
-        <p className="text-[11px] text-neutral-600 mt-1">
+        <p className="text-[11px] text-muted-foreground mt-1">
           {formatTime(notification.createdAt)}
         </p>
       </div>

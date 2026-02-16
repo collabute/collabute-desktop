@@ -1,4 +1,5 @@
-import type { ArtifactType } from "../types";
+import { CalendarIcon, VideoIcon, EnvelopeIcon, ChatIcon, ListChecksIcon, SparkleIcon, type Icon as PhosphorIcon } from "@phosphor-icons/react"
+import type { ArtifactType } from "../types"
 
 // Tool name to human-readable label mapping
 export const TOOL_LABELS: Record<string, string> = {
@@ -27,7 +28,36 @@ export const TOOL_LABELS: Record<string, string> = {
   getSlackUserInfo: "Getting user info",
   getSlackThreadReplies: "Fetching thread replies",
   sendSlackMessage: "Sending message",
-};
+}
+
+interface ToolIconConfig {
+  icon: PhosphorIcon
+  className: string
+}
+
+const TOOL_ICONS: Record<string, ToolIconConfig> = {
+  getUpcomingEvents: { icon: CalendarIcon, className: "text-blue-400" },
+  getCalendarEventsForDate: { icon: CalendarIcon, className: "text-blue-400" },
+  getRecentMeetings: { icon: VideoIcon, className: "text-sky-400" },
+  searchMeetings: { icon: VideoIcon, className: "text-sky-400" },
+  getMeetingSummary: { icon: VideoIcon, className: "text-sky-400" },
+  getTaskSuggestions: { icon: ListChecksIcon, className: "text-accent" },
+  getMeetingTaskSuggestions: { icon: ListChecksIcon, className: "text-accent" },
+  searchEmails: { icon: EnvelopeIcon, className: "text-red-400" },
+  getProjectStatus: { icon: ListChecksIcon, className: "text-accent" },
+  getMyTasks: { icon: ListChecksIcon, className: "text-accent" },
+  getRecentActivity: { icon: ListChecksIcon, className: "text-accent" },
+  getOverdueTasks: { icon: ListChecksIcon, className: "text-accent" },
+  searchTasks: { icon: ListChecksIcon, className: "text-accent" },
+  getSlackConversations: { icon: ChatIcon, className: "text-green-400" },
+  searchSlackMessages: { icon: ChatIcon, className: "text-green-400" },
+  listSlackChannels: { icon: ChatIcon, className: "text-green-400" },
+  getSlackChannelInfo: { icon: ChatIcon, className: "text-green-400" },
+  listSlackUsers: { icon: ChatIcon, className: "text-green-400" },
+  getSlackUserInfo: { icon: ChatIcon, className: "text-green-400" },
+  getSlackThreadReplies: { icon: ChatIcon, className: "text-green-400" },
+  sendSlackMessage: { icon: ChatIcon, className: "text-green-400" },
+}
 
 // Tool name to artifact type mapping
 export const TOOL_TO_ARTIFACT_TYPE: Record<string, ArtifactType> = {
@@ -66,4 +96,8 @@ export function getToolLabel(toolName: string): string {
 // Get artifact type for a tool
 export function getArtifactType(toolName: string): ArtifactType {
   return TOOL_TO_ARTIFACT_TYPE[toolName] || "meetings";
+}
+
+export function getToolIcon(toolName: string): ToolIconConfig {
+  return TOOL_ICONS[toolName] || { icon: SparkleIcon, className: "text-muted-foreground" }
 }

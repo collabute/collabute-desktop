@@ -5,24 +5,24 @@ import { groupCommandsByCategory } from "../../../utils/command-helpers";
 import type { Command, CommandContext } from "../../../hooks/use-command-palette";
 import type { IconProps } from "@phosphor-icons/react";
 import {
-  FileText,
-  CheckSquare,
-  ChatCircle,
-  Calendar,
-  Question,
-  VideoCamera,
-  Folder,
-  MagnifyingGlass,
-  Record,
-  Share,
-  ArrowClockwise,
-  Download,
-  X,
-  ListBullets,
-  Brain,
-  Clock,
-  Users,
-  Hash,
+  FileTextIcon,
+  CheckSquareIcon,
+  ChatCircleIcon,
+  CalendarIcon,
+  QuestionIcon,
+  VideoCameraIcon,
+  FolderIcon,
+  MagnifyingGlassIcon,
+  RecordIcon,
+  ShareIcon,
+  ArrowClockwiseIcon,
+  DownloadIcon,
+  XIcon,
+  ListBulletsIcon,
+  BrainIcon,
+  ClockIcon,
+  UsersIcon,
+  HashIcon,
 } from "@phosphor-icons/react";
 
 interface CommandPaletteProps {
@@ -38,45 +38,45 @@ interface CommandPaletteProps {
 
 const COMMAND_ICONS: Record<string, React.ComponentType<IconProps>> = {
   // Meeting commands
-  meetings: Calendar,
-  meeting: VideoCamera,
-  upcoming: Clock,
-  record: Record,
-  summary: FileText,
-  transcript: FileText,
-  share: Share,
-  regenerate: ArrowClockwise,
-  export: Download,
+  meetings: CalendarIcon,
+  meeting: VideoCameraIcon,
+  upcoming: ClockIcon,
+  record: RecordIcon,
+  summary: FileTextIcon,
+  transcript: FileTextIcon,
+  share: ShareIcon,
+  regenerate: ArrowClockwiseIcon,
+  export: DownloadIcon,
   
   // Task commands
-  tasks: CheckSquare,
-  task: CheckSquare,
-  todo: CheckSquare,
-  suggestions: ListBullets,
+  tasks: CheckSquareIcon,
+  task: CheckSquareIcon,
+  todo: CheckSquareIcon,
+  suggestions: ListBulletsIcon,
   
   // Decision & Memory commands
-  decisions: ChatCircle,
-  topics: Hash,
-  memory: Brain,
+  decisions: ChatCircleIcon,
+  topics: HashIcon,
+  memory: BrainIcon,
   
   // Organization commands
-  folders: Folder,
-  folder: Folder,
-  search: MagnifyingGlass,
+  folders: FolderIcon,
+  folder: FolderIcon,
+  search: MagnifyingGlassIcon,
   
   // Q&A commands
-  ask: Question,
-  keypoints: ListBullets,
-  participants: Users,
-  timeline: Clock,
+  ask: QuestionIcon,
+  keypoints: ListBulletsIcon,
+  participants: UsersIcon,
+  timeline: ClockIcon,
   
   // Extract commands (meeting context)
-  "decisions-meeting": ChatCircle,
-  "tasks-meeting": CheckSquare,
+  "decisions-meeting": ChatCircleIcon,
+  "tasks-meeting": CheckSquareIcon,
   
   // Common commands
-  help: Question,
-  clear: X,
+  help: QuestionIcon,
+  clear: XIcon,
 };
 
 export function CommandPalette({
@@ -163,7 +163,7 @@ export function CommandPalette({
                   {/* Commands in category */}
                   {commands.map((command) => {
                     const index = currentIndex++;
-                    const Icon = COMMAND_ICONS[command.id] || Question;
+                    const Icon = COMMAND_ICONS[command.id] || QuestionIcon;
                     const isSelected = index === selectedIndex;
 
                     return (

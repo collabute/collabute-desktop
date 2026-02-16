@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, X } from "lucide-react";
+import { CaretDownIcon, CaretUpIcon, XIcon } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import type { RecordingState, TranscriptSegment } from "../../../shared/types";
 
@@ -50,6 +50,12 @@ function formatSpeaker(
 
   // Handle "unknown" or any other format
   if (speaker === "unknown") return "Speaker";
+
+  // Handle malformed speaker values that contain meeting ID and timestamp (e.g., "29504994:34")
+  // These appear to be segment IDs incorrectly used as speaker labels
+  if (speaker.includes(":") && /^\d+:\d+$/.test(speaker)) {
+    return "Speaker";
+  }
 
   return speaker || "Speaker";
 }
@@ -183,9 +189,9 @@ export function MeetingPanel({
               className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
             >
               {isExpanded ? (
-                <ChevronDown className="w-4 h-4" />
+                <CaretDownIcon weight="fill" className="w-4 h-4" />
               ) : (
-                <ChevronUp className="w-4 h-4" />
+                <CaretUpIcon weight="fill" className="w-4 h-4" />
               )}
             </button>
             <button
@@ -196,7 +202,7 @@ export function MeetingPanel({
               }}
               className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
             >
-              <X className="w-4 h-4" />
+              <XIcon weight="fill" className="w-4 h-4" />
             </button>
           </div>
         </div>

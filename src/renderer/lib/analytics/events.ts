@@ -349,6 +349,7 @@ export const LINEAR_EVENTS = {
   TICKET_UPDATED: "Linear_Ticket_Updated",
   PROJECT_SELECTED: "Linear_Project_Selected",
   TEAM_SELECTED: "Linear_Team_Selected",
+  DISCONNECTED: "Linear_Disconnected",
 } as const;
 
 export const SLACK_EVENTS = {
@@ -397,6 +398,14 @@ export const SETTINGS_EVENTS = {
   UPGRADED_PLAN: "Settings_Upgraded_Plan",
   DOWNGRADED_PLAN: "Settings_Downgraded_Plan",
   CANCELLED_SUBSCRIPTION: "Settings_Cancelled_Subscription",
+} as const;
+
+// Referral
+export const REFERRAL_EVENTS = {
+  TAB_VIEWED: "Referral_Tab_Viewed",
+  LINK_COPIED: "Referral_Link_Copied",
+  HISTORY_VIEWED: "Referral_History_Viewed",
+  CREDITS_VIEWED: "Referral_Credits_Viewed",
 } as const;
 
 // Error & Performance
@@ -458,5 +467,6 @@ export type AnalyticsEventName =
   | typeof SLACK_EVENTS[keyof typeof SLACK_EVENTS]
   | typeof NOTIFICATION_EVENTS[keyof typeof NOTIFICATION_EVENTS]
   | typeof SETTINGS_EVENTS[keyof typeof SETTINGS_EVENTS]
+  | typeof REFERRAL_EVENTS[keyof typeof REFERRAL_EVENTS]
   | typeof ERROR_EVENTS[keyof typeof ERROR_EVENTS]
   | typeof PERFORMANCE_EVENTS[keyof typeof PERFORMANCE_EVENTS];

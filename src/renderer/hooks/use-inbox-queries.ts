@@ -22,6 +22,8 @@ export function useInboxNotifications(options?: {
   return useQuery({
     queryKey: inboxKeys.list({ unreadOnly: options?.unreadOnly }),
     queryFn: () => window.collabute.inbox.list(options),
+    staleTime: 30 * 1000, // 30 seconds — real-time data
+    gcTime: 5 * 60 * 1000,
     refetchInterval: 60000, // Refresh every minute
   });
 }
@@ -31,6 +33,8 @@ export function useInboxUnreadCount() {
   return useQuery({
     queryKey: inboxKeys.unreadCount(),
     queryFn: () => window.collabute.inbox.getUnreadCount(),
+    staleTime: 15 * 1000, // 15 seconds — badge count needs freshness
+    gcTime: 5 * 60 * 1000,
     refetchInterval: 30000, // Refresh every 30 seconds
   });
 }

@@ -1,6 +1,11 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
-  content: ["./index.html", "./src/renderer/**/*.{js,ts,jsx,tsx}"],
+  darkMode: ["selector", '[data-theme="dark"]'],
+  content: [
+    "./index.html",
+    "./src/renderer/**/*.{js,ts,jsx,tsx}",
+    "./node_modules/streamdown/dist/*.js",
+  ],
   theme: {
     extend: {
       colors: {
@@ -33,6 +38,18 @@ module.exports = {
         destructive: {
           DEFAULT: "var(--destructive)",
           foreground: "var(--destructive-foreground)",
+        },
+        recording: {
+          DEFAULT: "var(--recording)",
+          foreground: "var(--recording-foreground)",
+        },
+        success: {
+          DEFAULT: "var(--success)",
+          foreground: "var(--success-foreground)",
+        },
+        warning: {
+          DEFAULT: "var(--warning)",
+          foreground: "var(--warning-foreground)",
         },
         border: "var(--border)",
         input: "var(--input)",

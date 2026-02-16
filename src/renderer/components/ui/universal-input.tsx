@@ -77,8 +77,8 @@ export function UniversalInput({
     <div
       className={cn(
         "flex items-center gap-2 h-12 px-3 rounded-full",
-        "bg-neutral-900 border border-neutral-800",
-        "transition-colors focus-within:border-neutral-700",
+        "bg-card border border-border",
+        "transition-colors focus-within:border-ring",
         className
       )}
     >
@@ -93,7 +93,7 @@ export function UniversalInput({
       />
 
       {/* Divider */}
-      <div className="w-px h-5 bg-neutral-800" />
+      <div className="w-px h-5 bg-border" />
 
       {/* Input */}
       <input
@@ -104,7 +104,7 @@ export function UniversalInput({
         onKeyDown={handleKeyDown}
         placeholder={placeholder || defaultPlaceholder}
         disabled={isLoading}
-        className="flex-1 bg-transparent text-sm text-neutral-200 placeholder:text-neutral-500 focus:outline-none disabled:opacity-50"
+        className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none disabled:opacity-50"
       />
 
       {/* Right section: Quick action or Send */}
@@ -158,7 +158,7 @@ function LeftSection({
       <button
         type="button"
         onClick={onMicSelect || onClick}
-        className="flex items-center gap-1 text-neutral-400 hover:text-neutral-200 transition-colors"
+        className="flex items-center gap-1 text-muted-foreground hover:text-foreground transition-colors"
       >
         <MicIcon className="w-4 h-4" />
         <ChevronDownIcon className="w-3 h-3" />
@@ -168,7 +168,7 @@ function LeftSection({
 
   // Meeting or general context
   return (
-    <div className="text-neutral-500">
+    <div className="text-muted-foreground">
       <ChatIcon className="w-4 h-4" />
     </div>
   );
@@ -199,7 +199,7 @@ function RightSection({
         type="button"
         onClick={onSubmit}
         disabled={isLoading}
-        className="flex items-center justify-center w-8 h-8 rounded-full bg-amber-600 text-white hover:bg-amber-500 disabled:opacity-50 transition-colors"
+        className="flex items-center justify-center w-8 h-8 rounded-full bg-accent text-white hover:bg-accent/90 disabled:opacity-50 transition-colors"
       >
         {isLoading ? <LoadingSpinner /> : <SendIcon className="w-4 h-4" />}
       </button>
@@ -212,7 +212,7 @@ function RightSection({
       <button
         type="button"
         onClick={onShowTranscript}
-        className="flex items-center gap-1.5 px-3 h-8 rounded-full text-sm text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800 transition-colors"
+        className="flex items-center gap-1.5 px-3 h-8 rounded-full text-sm text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
       >
         <TranscriptIcon className="w-4 h-4" />
         <span>Transcript</span>
@@ -226,7 +226,7 @@ function RightSection({
       <button
         type="button"
         onClick={quickAction.onClick}
-        className="flex items-center gap-1.5 px-3 h-8 rounded-full text-sm text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800 transition-colors"
+        className="flex items-center gap-1.5 px-3 h-8 rounded-full text-sm text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
       >
         {quickAction.icon}
         <span>{quickAction.label}</span>
@@ -236,7 +236,7 @@ function RightSection({
 
   // Show keyboard shortcut hint
   return (
-    <span className="text-xs text-neutral-600 px-2">⌘K</span>
+    <span className="text-xs text-muted-foreground px-2">⌘K</span>
   );
 }
 

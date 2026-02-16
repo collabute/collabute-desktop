@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from "react";
-import { X, Send } from "lucide-react";
+import { XIcon, PaperPlaneTiltIcon } from "@phosphor-icons/react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { useSendInvitation } from "../../hooks/use-team-queries";
@@ -88,7 +88,7 @@ export function InviteModal({ isOpen, onClose }: InviteModalProps) {
             onClick={onClose}
             className="p-1 text-muted-foreground hover:text-foreground transition-colors rounded"
           >
-            <X className="w-4 h-4" />
+            <XIcon weight="regular" className="w-4 h-4" />
           </button>
         </div>
 
@@ -133,7 +133,7 @@ export function InviteModal({ isOpen, onClose }: InviteModalProps) {
                 "Sending..."
               ) : (
                 <>
-                  <Send className="w-3.5 h-3.5 mr-1.5" />
+                  <PaperPlaneTiltIcon weight="regular" className="w-3.5 h-3.5 mr-1.5" />
                   Send Invite
                 </>
               )}

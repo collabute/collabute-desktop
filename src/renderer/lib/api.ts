@@ -3,9 +3,15 @@
  */
 
 import { trackError, trackPerformance } from "./analytics/tracker";
-import { ERROR_EVENTS, PERFORMANCE_EVENTS } from "./analytics/events";
 
-const getApiUrl = (): string => {
+export class NetworkOfflineError extends Error {
+  constructor() {
+    super("Offline");
+    this.name = "NetworkOfflineError";
+  }
+}
+
+export const getApiUrl = (): string => {
   return import.meta.env.VITE_API_URL ?? "http://localhost:8080";
 };
 
@@ -27,6 +33,17 @@ export async function apiFetch(
 ): Promise<Response> {
   const { requireAuth = true, headers = {}, ...fetchOptions } = options;
   const url = `${getApiUrl()}${endpoint}`;
+
+  if (!navigator.onLine) {
+    const error = new NetworkOfflineError();
+    trackError(error, {
+      component: "api",
+      action: "fetch",
+      endpoint,
+      errorType: "offline",
+    });
+    throw error;
+  }
 
   const requestHeaders: Record<string, string> = {
     "Content-Type": "application/json",
@@ -56,7 +73,7 @@ export async function apiFetch(
     });
 
     const latency = Date.now() - startTime;
-    
+
     // Track performance
     trackPerformance("api_latency", latency, {
       endpoint,
@@ -66,7 +83,9 @@ export async function apiFetch(
 
     if (!response.ok) {
       const errorText = await response.text().catch(() => "");
-      const error = new Error(`API request failed: ${response.status} ${errorText}`);
+      const error = new Error(
+        `API request failed: ${response.status} ${errorText}`
+      );
       trackError(error, {
         component: "api",
         action: "fetch",
@@ -86,9 +105,19 @@ export async function apiFetch(
       method: fetchOptions.method || "GET",
       status: "error",
     });
-    
-    if (error instanceof Error) {
-      if (error.message.includes("Failed to fetch") || error.message.includes("network")) {
+
+    if (error instanceof NetworkOfflineError) {
+      trackError(error, {
+        component: "api",
+        action: "fetch",
+        endpoint,
+        errorType: "offline",
+      });
+    } else if (error instanceof Error) {
+      if (
+        error.message.includes("Failed to fetch") ||
+        error.message.includes("network")
+      ) {
         trackError(error, {
           component: "api",
           action: "fetch",
@@ -119,10 +148,7 @@ export async function apiGet<T>(endpoint: string): Promise<T> {
 /**
  * POST JSON data with auth
  */
-export async function apiPost<T>(
-  endpoint: string,
-  data: unknown
-): Promise<T> {
+export async function apiPost<T>(endpoint: string, data: unknown): Promise<T> {
   const response = await apiFetch(endpoint, {
     method: "POST",
     body: JSON.stringify(data),
@@ -133,10 +159,7 @@ export async function apiPost<T>(
 /**
  * PATCH JSON data with auth
  */
-export async function apiPatch<T>(
-  endpoint: string,
-  data: unknown
-): Promise<T> {
+export async function apiPatch<T>(endpoint: string, data: unknown): Promise<T> {
   const response = await apiFetch(endpoint, {
     method: "PATCH",
     body: JSON.stringify(data),
@@ -161,6 +184,17 @@ export async function apiUpload<T>(
 ): Promise<T> {
   const url = `${getApiUrl()}${endpoint}`;
   const token = await getAuthToken();
+
+  if (!navigator.onLine) {
+    const error = new NetworkOfflineError();
+    trackError(error, {
+      component: "api",
+      action: "upload",
+      endpoint,
+      errorType: "offline",
+    });
+    throw error;
+  }
 
   if (!token) {
     const error = new Error("Not authenticated");
@@ -215,9 +249,12 @@ export async function apiUpload<T>(
       status: "error",
       type: "upload",
     });
-    
+
     if (error instanceof Error) {
-      if (error.message.includes("Failed to fetch") || error.message.includes("network")) {
+      if (
+        error.message.includes("Failed to fetch") ||
+        error.message.includes("network")
+      ) {
         trackError(error, {
           component: "api",
           action: "upload",

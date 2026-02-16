@@ -1,5 +1,10 @@
 import { useState, useEffect } from "react";
-import { Check, Loader2, MessageSquare, ArrowRight } from "lucide-react";
+import {
+  CheckIcon,
+  SpinnerIcon,
+  ChatIcon,
+  ArrowRightIcon,
+} from "@phosphor-icons/react";
 import { Button } from "../ui/button";
 import { Card, CardContent } from "../ui/card";
 import {
@@ -9,6 +14,8 @@ import {
 } from "../../hooks/use-slack-queries";
 import { useQueryClient } from "@tanstack/react-query";
 import { SlackChannelPicker } from "../slack/slack-channel-picker";
+import { toast } from "../../lib/toast";
+import { useMyPermissions } from "../../hooks/use-org-settings";
 
 interface SlackSetupStepProps {
   onComplete: () => void;
@@ -20,9 +27,11 @@ export function SlackSetupStep({ onComplete, onSkip }: SlackSetupStepProps) {
   const queryClient = useQueryClient();
   const connectSlack = useConnectSlack();
   const [showChannels, setShowChannels] = useState(false);
-  const [connectionState, setConnectionState] = useState<
-    "idle" | "opening" | "waiting"
-  >("idle");
+  const [isConnecting, setIsConnecting] = useState(false);
+
+  const { data: permissions } = useMyPermissions();
+  const canConnectOrgIntegrations =
+    permissions?.role === "admin" || permissions?.role === "owner";
 
   const isConnected = slackStatus?.connected ?? false;
 
@@ -30,19 +39,18 @@ export function SlackSetupStep({ onComplete, onSkip }: SlackSetupStepProps) {
   useEffect(() => {
     if (isConnected && !showChannels) {
       setShowChannels(true);
-      setConnectionState("idle");
       // Refetch to ensure we have latest data
       queryClient.refetchQueries({ queryKey: slackKeys.status() });
     }
   }, [isConnected, showChannels, queryClient]);
 
   const handleConnect = () => {
-    setConnectionState("opening");
-    connectSlack.mutate();
-    // After a short delay, assume browser opened
-    setTimeout(() => {
-      setConnectionState((prev) => (prev === "opening" ? "waiting" : prev));
-    }, 1000);
+    setIsConnecting(true);
+    connectSlack.mutate(undefined, {
+      onError: (err) =>
+        toast.error(err instanceof Error ? err.message : "Failed to connect Slack"),
+    });
+    setTimeout(() => setIsConnecting(false), 2500);
   };
 
   return (
@@ -75,37 +83,41 @@ export function SlackSetupStep({ onComplete, onSkip }: SlackSetupStepProps) {
                   : "Not connected"}
               </span>
             </div>
-            {isConnected && <Check className="h-5 w-5 text-primary ml-auto" />}
+            {isConnected && (
+              <CheckIcon />
+            )}
           </div>
 
-          {!isConnected && (
-            <Button
-              onClick={handleConnect}
-              disabled={connectSlack.isPending || isLoading}
-              className="w-full"
-            >
-              {connectSlack.isPending || connectionState !== "idle" ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                  {connectionState === "opening"
-                    ? "Opening browser..."
-                    : connectionState === "waiting"
-                      ? "Waiting for connection..."
-                      : "Connecting..."}
-                </>
-              ) : (
-                <>
-                  <MessageSquare className="h-4 w-4 mr-2" />
-                  Connect Slack
-                </>
-              )}
-            </Button>
-          )}
+          {!isConnected &&
+            (canConnectOrgIntegrations ? (
+              <Button
+                onClick={handleConnect}
+                disabled={isConnecting || isLoading}
+                className="w-full"
+              >
+                {isConnecting || isLoading ? (
+                  <>
+                    <SpinnerIcon className="animate-spin mr-2" />
+                    Connecting...
+                  </>
+                ) : (
+                  <>
+                    <ChatIcon className="h-4 w-4 mr-2" />
+                    Connect Slack
+                  </>
+                )}
+              </Button>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Ask your admin to connect Slack for your organization.
+              </p>
+            ))}
 
           {showChannels && (
             <div className="mt-4 pt-4 border-t border-border">
               <label className="text-xs font-medium text-muted-foreground mb-2 block">
-                Choose channels to monitor <span className="text-muted-foreground/60">(optional)</span>
+                Choose channels to monitor{" "}
+                <span className="text-muted-foreground/60">(optional)</span>
               </label>
               <p className="text-xs text-muted-foreground mb-3">
                 Collabute will watch these channels for tasks, decisions, and
@@ -137,7 +149,7 @@ export function SlackSetupStep({ onComplete, onSkip }: SlackSetupStepProps) {
         </Button>
         <Button onClick={onComplete}>
           Continue
-          <ArrowRight className="h-4 w-4 ml-1.5" />
+          <ArrowRightIcon  className="h-4 w-4 ml-1.5" />
         </Button>
       </div>
     </div>

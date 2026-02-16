@@ -5,6 +5,7 @@ import {
 } from "@tanstack/react-query";
 import { trackEvent } from "../lib/analytics/tracker";
 import { INTEGRATION_EVENTS, SLACK_EVENTS } from "../lib/analytics/events";
+import { integrationsStatusKeys } from "./use-integrations-status";
 
 // Query keys
 export const slackKeys = {
@@ -28,6 +29,9 @@ export function useSlackStatus() {
   return useQuery({
     queryKey: slackKeys.status(),
     queryFn: () => window.collabute.slack.getStatus(),
+    staleTime: 3 * 60 * 1000, // 3 minutes
+    gcTime: 15 * 60 * 1000,
+    refetchOnWindowFocus: true,
   });
 }
 
@@ -43,6 +47,7 @@ export function useConnectSlack() {
         integrationType: "slack",
       });
       queryClient.invalidateQueries({ queryKey: slackKeys.status() });
+      queryClient.invalidateQueries({ queryKey: integrationsStatusKeys.snapshot() });
     },
     onError: (error) => {
       trackEvent(INTEGRATION_EVENTS.FAILED_AUTH, {
@@ -64,6 +69,7 @@ export function useDisconnectSlack() {
       queryClient.invalidateQueries({ queryKey: slackKeys.status() });
       queryClient.invalidateQueries({ queryKey: slackKeys.channels() });
       queryClient.invalidateQueries({ queryKey: slackKeys.suggestions.all() });
+      queryClient.invalidateQueries({ queryKey: integrationsStatusKeys.snapshot() });
     },
   });
 }
@@ -92,6 +98,8 @@ export function useSlackMonitors() {
     queryKey: slackKeys.monitors(),
     queryFn: () => window.collabute.slack.monitors.list(),
     enabled: status?.connected ?? false,
+    staleTime: 5 * 60 * 1000, // 5 minutes
+    gcTime: 15 * 60 * 1000,
   });
 }
 
@@ -156,6 +164,8 @@ export function useSlackSuggestions(options?: {
   return useQuery({
     queryKey: slackKeys.suggestions.list(options),
     queryFn: () => window.collabute.slack.suggestions.list(options),
+    staleTime: 30 * 1000, // 30 seconds — suggestions can change quickly
+    gcTime: 5 * 60 * 1000,
   });
 }
 
@@ -169,6 +179,8 @@ export function useSlackSuggestionsForContext(contextType: string, contextId: st
       contextId,
     }),
     enabled: Boolean(contextType && contextId),
+    staleTime: 30 * 1000,
+    gcTime: 5 * 60 * 1000,
   });
 }
 
@@ -178,6 +190,8 @@ export function useSlackSuggestion(suggestionId: string) {
     queryKey: slackKeys.suggestions.detail(suggestionId),
     queryFn: () => window.collabute.slack.suggestions.get(suggestionId),
     enabled: Boolean(suggestionId),
+    staleTime: 30 * 1000,
+    gcTime: 5 * 60 * 1000,
   });
 }
 
