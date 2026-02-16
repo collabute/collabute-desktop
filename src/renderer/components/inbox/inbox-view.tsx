@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo } from "react";
 import {
   CheckCircleIcon,
   WarningCircleIcon,
@@ -9,6 +9,7 @@ import {
   TrashIcon,
   CheckIcon,
   TrayIcon,
+  SpinnerIcon,
 } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { EmptyState } from "../ui/empty-state";
@@ -27,16 +28,17 @@ import type {
 } from "../../../shared/types";
 
 /* ─────────────────────────────────────────────────────────
- * INBOX LAYOUT – aligned with app design language
+ * INBOX LAYOUT – aligned with Meetings/Tasks design language
  *
- * Spacing: px-6 (page), py-3 (header), py-6 (content)
- * Typography: text-title (page), text-[13px] (row title), text-[11px] (meta)
- * List: space-y-1, row px-3 py-2.5 (matches MeetingCardMinimal)
+ * Structure: Header (tabs + actions) | Content (grouped list)
+ * Spacing: px-2 py-4 (matches meetings-view-minimal)
+ * Typography: text-label (section headers), text-[12px] (row title), text-[10px] (meta)
+ * Row: px-3 py-2.5, space-y-0.5 (matches MeetingCardMinimal)
  * ───────────────────────────────────────────────────────── */
 
 const LAYOUT = {
   pageX: "px-2",
-  contentY: "py-6",
+  contentY: "py-4",
   rowPadding: "px-3 py-2.5",
   rowGap: "gap-3",
   iconSizeRow: 18,
@@ -44,6 +46,8 @@ const LAYOUT = {
 } as const;
 
 type InboxFilter = "all" | "unread";
+
+type DateGroup = "today" | "yesterday" | "this_week" | "older";
 
 interface InboxViewProps {
   onNotificationAction?: (notification: InboxNotification) => void;
@@ -105,6 +109,32 @@ function formatNotificationTime(dateStr: string): string {
   return date.toLocaleDateString();
 }
 
+function getDateGroup(dateStr: string): DateGroup {
+  const date = new Date(dateStr);
+  const now = new Date();
+  const todayStart = new Date(now);
+  todayStart.setHours(0, 0, 0, 0);
+  const yesterdayStart = new Date(todayStart);
+  yesterdayStart.setDate(yesterdayStart.getDate() - 1);
+  const weekStart = new Date(todayStart);
+  weekStart.setDate(weekStart.getDate() - 7);
+
+  const dateStart = new Date(date);
+  dateStart.setHours(0, 0, 0, 0);
+
+  if (dateStart.getTime() >= todayStart.getTime()) return "today";
+  if (dateStart.getTime() >= yesterdayStart.getTime()) return "yesterday";
+  if (dateStart.getTime() >= weekStart.getTime()) return "this_week";
+  return "older";
+}
+
+const DATE_GROUP_LABELS: Record<DateGroup, string> = {
+  today: "Today",
+  yesterday: "Yesterday",
+  this_week: "This week",
+  older: "Older",
+};
+
 function NotificationRow({
   notification,
   onClick,
@@ -151,7 +181,7 @@ function NotificationRow({
         "group flex items-start rounded-lg transition-colors cursor-pointer",
         LAYOUT.rowGap,
         LAYOUT.rowPadding,
-        "hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        "hover:bg-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
         !notification.read && "bg-muted/30"
       )}
     >
@@ -166,7 +196,7 @@ function NotificationRow({
       <div className="flex-1 min-w-0">
         <p
           className={cn(
-            "text-[13px] leading-snug",
+            "text-[12px] leading-snug",
             notification.read
               ? "text-muted-foreground"
               : "text-foreground font-medium"
@@ -175,11 +205,11 @@ function NotificationRow({
           {notification.title}
         </p>
         {notification.description && (
-          <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2">
+          <p className="text-[10px] text-muted-foreground mt-0.5 line-clamp-2">
             {notification.description}
           </p>
         )}
-        <p className="text-[11px] text-muted-foreground mt-1">
+        <p className="text-[10px] text-muted-foreground mt-1">
           {formatNotificationTime(notification.createdAt)}
         </p>
       </div>
@@ -231,9 +261,6 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
 
   const handleNotificationClick = useCallback(
     (notification: InboxNotification) => {
-      if (!notification.read) {
-        // Mark as read is handled in NotificationRow
-      }
       onNotificationAction?.(notification);
     },
     [onNotificationAction]
@@ -253,12 +280,26 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
     },
   ];
 
+  const groupedNotifications = useMemo(() => {
+    const groups = new Map<DateGroup, InboxNotification[]>();
+    const order: DateGroup[] = ["today", "yesterday", "this_week", "older"];
+
+    for (const n of notifications) {
+      const group = getDateGroup(n.createdAt);
+      const list = groups.get(group) ?? [];
+      list.push(n);
+      groups.set(group, list);
+    }
+
+    return order
+      .filter((key) => (groups.get(key)?.length ?? 0) > 0)
+      .map((key) => ({ group: key, items: groups.get(key)! }));
+  }, [notifications]);
+
   return (
-    <div className="flex flex-col h-full overflow-hidden">
-      {/* Tabs + actions bar (title/icon in topbar) */}
-      <div
-        className={cn("shrink-0 border-b border-border", LAYOUT.pageX, "py-2")}
-      >
+    <div className="flex flex-col h-full bg-background">
+      {/* Header: tabs + actions (matches Tasks view) */}
+      <div className={cn("shrink-0 border-b border-border", LAYOUT.pageX, "py-2")}>
         <div className="flex items-center justify-between">
           <Tabs
             tabs={tabs}
@@ -271,7 +312,7 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
               type="button"
               onClick={handleMarkAllRead}
               disabled={markAllAsRead.isPending}
-              className="text-sm font-medium text-primary hover:text-primary/90 transition-colors disabled:opacity-50"
+              className="text-sm text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
             >
               Mark all as read
             </button>
@@ -279,50 +320,51 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
         </div>
       </div>
 
-      {/* Notifications list */}
+      {/* Content (matches meetings-view-minimal) */}
       <main
         className={cn("flex-1 overflow-y-auto", LAYOUT.pageX, LAYOUT.contentY)}
       >
-        <div className="max-w-2xl mx-auto">
-          {isLoading ? (
-            <div className="flex flex-col items-center justify-center py-16">
-              <ArrowsClockwiseIcon
-                size={32}
-                weight="bold"
-                className="text-muted-foreground animate-spin"
-              />
-              <p className="text-sm text-muted-foreground mt-3">
-                Loading notifications...
-              </p>
-            </div>
-          ) : notifications.length === 0 ? (
-            <EmptyState
-              icon={TrayIcon}
-              title={
-                filter === "unread"
-                  ? "No unread notifications"
-                  : "No notifications yet"
-              }
-              description={
-                filter === "unread"
-                  ? "You're all caught up"
-                  : "You'll be notified when your meetings are processed and tasks are updated"
-              }
-            />
-          ) : (
-            <div className="space-y-1">
-              {notifications.map((notification) => (
-                <NotificationRow
-                  key={notification.id}
-                  notification={notification}
-                  onClick={() => handleNotificationClick(notification)}
-                  onMarkRead={() => {}}
-                  onDelete={() => {}}
-                />
-              ))}
-            </div>
-          )}
-        </div>
+        {isLoading ? (
+          <div className="flex flex-col items-center justify-center py-16">
+            <SpinnerIcon className="w-8 h-8 animate-spin text-muted-foreground" />
+            <p className="mt-3 text-sm text-muted-foreground">
+              Loading notifications...
+            </p>
+          </div>
+        ) : notifications.length === 0 ? (
+          <EmptyState
+            icon={TrayIcon}
+            title={
+              filter === "unread"
+                ? "No unread notifications"
+                : "No notifications yet"
+            }
+            description={
+              filter === "unread"
+                ? "You're all caught up"
+                : "You'll be notified when your meetings are processed and tasks are updated"
+            }
+          />
+        ) : (
+          <div className="w-full space-y-8">
+            {groupedNotifications.map(({ group, items }) => (
+              <section key={group}>
+                <h2 className="text-label mb-3">{DATE_GROUP_LABELS[group]}</h2>
+                <div className="space-y-0.5">
+                  {items.map((notification) => (
+                    <NotificationRow
+                      key={notification.id}
+                      notification={notification}
+                      onClick={() => handleNotificationClick(notification)}
+                      onMarkRead={() => {}}
+                      onDelete={() => {}}
+                    />
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
       </main>
     </div>
   );

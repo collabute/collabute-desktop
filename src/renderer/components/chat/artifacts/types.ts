@@ -1,5 +1,13 @@
-import { CalendarIcon, VideoIcon, EnvelopeIcon, ChatIcon, ListChecksIcon, SparkleIcon, type Icon as PhosphorIcon } from "@phosphor-icons/react"
-import type { ArtifactType } from "../types"
+import {
+  CalendarIcon,
+  VideoIcon,
+  EnvelopeIcon,
+  ChatIcon,
+  ListChecksIcon,
+  SparkleIcon,
+  type Icon as PhosphorIcon,
+} from "@phosphor-icons/react";
+import type { ArtifactType } from "../types";
 
 // Tool name to human-readable label mapping
 export const TOOL_LABELS: Record<string, string> = {
@@ -14,6 +22,7 @@ export const TOOL_LABELS: Record<string, string> = {
   prepareCreateCalendarEvent: "Create calendar event",
   // Gmail
   searchEmails: "Searching emails",
+  prepareCreateEmail: "Send email",
   // Linear
   getProjectStatus: "Checking project status",
   getMyTasks: "Fetching your tasks",
@@ -34,23 +43,27 @@ export const TOOL_LABELS: Record<string, string> = {
   getSlackUserInfo: "Getting user info",
   getSlackThreadReplies: "Fetching thread replies",
   sendSlackMessage: "Sending message",
-}
+};
 
 interface ToolIconConfig {
-  icon: PhosphorIcon
-  className: string
+  icon: PhosphorIcon;
+  className: string;
 }
 
 const TOOL_ICONS: Record<string, ToolIconConfig> = {
   getUpcomingEvents: { icon: CalendarIcon, className: "text-blue-400" },
   getCalendarEventsForDate: { icon: CalendarIcon, className: "text-blue-400" },
-  prepareCreateCalendarEvent: { icon: CalendarIcon, className: "text-blue-400" },
+  prepareCreateCalendarEvent: {
+    icon: CalendarIcon,
+    className: "text-blue-400",
+  },
   getRecentMeetings: { icon: VideoIcon, className: "text-sky-400" },
   searchMeetings: { icon: VideoIcon, className: "text-sky-400" },
   getMeetingSummary: { icon: VideoIcon, className: "text-sky-400" },
   getTaskSuggestions: { icon: ListChecksIcon, className: "text-accent" },
   getMeetingTaskSuggestions: { icon: ListChecksIcon, className: "text-accent" },
   searchEmails: { icon: EnvelopeIcon, className: "text-red-400" },
+  prepareCreateEmail: { icon: EnvelopeIcon, className: "text-red-400" },
   getProjectStatus: { icon: ListChecksIcon, className: "text-accent" },
   getMyTasks: { icon: ListChecksIcon, className: "text-accent" },
   getRecentActivity: { icon: ListChecksIcon, className: "text-accent" },
@@ -69,7 +82,7 @@ const TOOL_ICONS: Record<string, ToolIconConfig> = {
   getSlackUserInfo: { icon: ChatIcon, className: "text-green-400" },
   getSlackThreadReplies: { icon: ChatIcon, className: "text-green-400" },
   sendSlackMessage: { icon: ChatIcon, className: "text-green-400" },
-}
+};
 
 // Tool name to artifact type mapping
 export const TOOL_TO_ARTIFACT_TYPE: Record<string, ArtifactType> = {
@@ -85,6 +98,7 @@ export const TOOL_TO_ARTIFACT_TYPE: Record<string, ArtifactType> = {
   prepareUpdateCalendarEvent: "calendar_event_preview",
   // Gmail
   searchEmails: "meetings", // Generic fallback
+  prepareCreateEmail: "email_preview",
   // Linear
   getProjectStatus: "meetings",
   getMyTasks: "meetings",
@@ -118,5 +132,10 @@ export function getArtifactType(toolName: string): ArtifactType {
 }
 
 export function getToolIcon(toolName: string): ToolIconConfig {
-  return TOOL_ICONS[toolName] || { icon: SparkleIcon, className: "text-muted-foreground" }
+  return (
+    TOOL_ICONS[toolName] || {
+      icon: SparkleIcon,
+      className: "text-muted-foreground",
+    }
+  );
 }

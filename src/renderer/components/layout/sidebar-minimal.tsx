@@ -270,7 +270,7 @@ export function SidebarMinimal({
                 <>
                   <span className="flex-1 text-left">{label}</span>
                   {badge !== undefined && badge > 0 && (
-                    <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-primary text-primary-foreground font-medium">
+                    <span className="text-[11px] text-muted-foreground tabular-nums">
                       {badge}
                     </span>
                   )}

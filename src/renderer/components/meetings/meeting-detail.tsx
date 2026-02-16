@@ -43,6 +43,7 @@ import type {
   LinearTeamMember,
 } from "../../../shared/types";
 import { trackEvent } from "../../lib/analytics/tracker";
+import { toast } from "../../lib/toast";
 import {
   SUMMARY_EVENTS,
   AI_PROCESSING_EVENTS,
@@ -644,19 +645,23 @@ export const MeetingDetail = memo(
             meetingId,
             accessMode,
           });
-          if (result?.shareUrl) {
-            await navigator.clipboard.writeText(result.shareUrl);
-            setIsLinkCopied(true);
-            setTimeout(() => setIsLinkCopied(false), 2000);
-            trackEvent("Meeting_Shared", {
-              meetingId,
-              meetingName: meeting?.title,
-              method: "copy_link",
-              accessMode,
-            });
+          if (!result?.shareUrl) {
+            toast.error("Could not create share link. Please try again.");
+            return;
           }
+          await window.collabute.clipboard.writeText(result.shareUrl);
+          setIsLinkCopied(true);
+          setTimeout(() => setIsLinkCopied(false), 2000);
+          toast.success("Link copied");
+          trackEvent("Meeting_Shared", {
+            meetingId,
+            meetingName: meeting?.title,
+            method: "copy_link",
+            accessMode,
+          });
         } catch (error) {
           console.error("[MeetingDetail] Error copying share link:", error);
+          toast.error("Failed to copy share link. Please try again.");
         }
       },
       [meetingId, meeting?.title, createShareLink]

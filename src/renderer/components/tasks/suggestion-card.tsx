@@ -28,6 +28,8 @@ interface SuggestionCardProps {
   onTransformToUpdate?: (suggestionId: string, targetExternalTaskId: string) => void;
   isApproving?: boolean;
   isRejecting?: boolean;
+  isApproved?: boolean;
+  isRejected?: boolean;
   isTransforming?: boolean;
 }
 
@@ -68,6 +70,17 @@ const TYPE_LABELS: Record<string, string> = {
   LINK_TASKS: "Link Tasks",
 };
 
+/** Provider logo paths - extend as new providers are added */
+const PROVIDER_LOGOS: Record<string, string> = {
+  LINEAR: "/linear-icon.png",
+  // JIRA, ASANA, MONDAY: add paths when assets are available
+};
+
+function getProviderLogo(providerType: string | null | undefined): string | null {
+  if (!providerType) return null;
+  return PROVIDER_LOGOS[providerType.toUpperCase()] ?? null;
+}
+
 function formatRelativeTime(dateStr: string): string {
   const date = new Date(dateStr);
   const now = new Date();
@@ -90,11 +103,14 @@ export function SuggestionCard({
   onTransformToUpdate,
   isApproving,
   isRejecting,
+  isApproved,
+  isRejected,
   isTransforming,
 }: SuggestionCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [dismissedDuplicate, setDismissedDuplicate] = useState(false);
   const isLoading = isApproving || isRejecting || isTransforming;
+  const isSuccess = isApproved || isRejected;
 
   // Track suggestion viewed
   useEffect(() => {
@@ -113,6 +129,8 @@ export function SuggestionCard({
     !dismissedDuplicate &&
     onTransformToUpdate;
 
+  const providerLogo = getProviderLogo(suggestion.providerType);
+
   return (
     <div
       className={cn(
@@ -121,101 +139,171 @@ export function SuggestionCard({
       )}
     >
       {/* Main content */}
-      <button
-        type="button"
-        onClick={() => setExpanded(!expanded)}
-        className="w-full text-left p-4"
-      >
-        <div className="flex items-start gap-3">
-          {/* Icon */}
-          <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-            <SparkleIcon size={16} weight="fill" className="text-primary" />
-          </div>
-
-          {/* Content */}
-          <div className="flex-1 min-w-0">
+      <div className="p-4">
+        <div className="min-w-0">
+          <button
+            type="button"
+            onClick={() => setExpanded(!expanded)}
+            className="w-full text-left"
+          >
             <div className="flex items-center gap-2 flex-wrap">
-              <Badge variant="secondary" className="text-[10px]">
-                {TYPE_LABELS[suggestion.type] || suggestion.type}
-              </Badge>
-              {suggestion.inferredLabels?.map((label, i) => (
-                <Badge
-                  key={i}
-                  variant="outline"
-                  className={cn("text-[10px] gap-1", getLabelStyle(label))}
-                >
-                  {LABEL_ICONS[label.value?.toLowerCase()]}
-                  {label.value}
-                </Badge>
-              ))}
-              {suggestion.suggestedPriority && (
-                <Badge
-                  variant="outline"
-                  className={cn("text-[10px]", priorityClass)}
-                >
-                  {suggestion.suggestedPriority}
-                </Badge>
+              {/* AI sparkle replaces "New Task" label */}
+              <div className="w-6 h-6 rounded-md bg-primary/10 flex items-center justify-center shrink-0">
+                <SparkleIcon size={12} weight="fill" className="text-primary" />
+              </div>
+              {providerLogo && (
+                <img
+                  src={providerLogo}
+                  alt={suggestion.providerType ?? "Provider"}
+                  className="w-5 h-5 object-contain shrink-0"
+                />
               )}
-              {suggestion.suggestedAssigneeLinearId && (
-                <Badge
-                  variant="outline"
-                  className="text-[10px] gap-1 text-primary bg-primary/10 border-primary/20"
-                >
-                  <SparkleIcon size={10} weight="fill" />
-                  Auto Assign
-                </Badge>
+                {suggestion.inferredLabels?.map((label, i) => (
+                  <Badge
+                    key={i}
+                    variant="outline"
+                    className={cn("text-[10px] gap-1", getLabelStyle(label))}
+                  >
+                    {LABEL_ICONS[label.value?.toLowerCase()]}
+                    {label.value}
+                  </Badge>
+                ))}
+                {suggestion.suggestedPriority && (
+                  <Badge
+                    variant="outline"
+                    className={cn("text-[10px]", priorityClass)}
+                  >
+                    {suggestion.suggestedPriority}
+                  </Badge>
+                )}
+                {suggestion.suggestedAssigneeLinearId && (
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] gap-1 text-primary bg-primary/10 border-primary/20"
+                  >
+                    <SparkleIcon size={10} weight="fill" />
+                    Auto Assign
+                  </Badge>
+                )}
+                <ConfidenceBreakdown
+                  confidence={suggestion.confidence}
+                  factors={suggestion.confidenceFactors}
+                />
+              </div>
+
+              <h3 className="font-medium text-sm text-foreground mt-2">
+                {suggestion.suggestedTitle || suggestion.title}
+              </h3>
+
+              {suggestion.suggestedDescription && (
+                <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
+                  {suggestion.suggestedDescription}
+                </p>
               )}
-              <ConfidenceBreakdown
-                confidence={suggestion.confidence}
-                factors={suggestion.confidenceFactors}
-              />
-            </div>
+            </button>
 
-            <h3 className="font-medium text-sm text-foreground mt-2">
-              {suggestion.suggestedTitle || suggestion.title}
-            </h3>
-
-            {suggestion.suggestedDescription && (
-              <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
-                {suggestion.suggestedDescription}
-              </p>
-            )}
-
-            {/* Suggested assignee and due date */}
-            <div className="flex items-center gap-3 mt-2 flex-wrap">
-              {suggestion.suggestedAssigneeName && (
-                <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                  <UserIcon size={11} className="text-muted-foreground" />
-                  {suggestion.suggestedAssigneeName}
-                  {suggestion.suggestedAssigneeLinearId && (
-                    <span className="inline-flex items-center gap-0.5 ml-1 px-1.5 py-0 rounded text-[9px] font-medium text-primary bg-primary/10">
-                      <SparkleIcon size={8} weight="fill" />
-                      Auto Assign
+            {/* Metadata and actions - same row */}
+            <div className="flex items-center justify-between gap-3 mt-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setExpanded(!expanded)}
+                className="flex items-center gap-3 flex-wrap text-left min-w-0"
+              >
+                  {suggestion.suggestedAssigneeName && (
+                    <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+                      <UserIcon size={11} className="text-muted-foreground" />
+                      {suggestion.suggestedAssigneeName}
+                      {suggestion.suggestedAssigneeLinearId && (
+                        <span className="inline-flex items-center gap-0.5 ml-1 px-1.5 py-0 rounded text-[9px] font-medium text-primary bg-primary/10">
+                          <SparkleIcon size={8} weight="fill" />
+                          Auto Assign
+                        </span>
+                      )}
                     </span>
                   )}
-                </span>
-              )}
-              {suggestion.suggestedDueDate && (
-                <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                  <CalendarIcon size={11} className="text-muted-foreground" />
-                  {suggestion.rawDueDateExpression && (
-                    <span className="text-muted-foreground">
-                      {suggestion.rawDueDateExpression} →{" "}
+                  {suggestion.suggestedDueDate && (
+                    <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+                      <CalendarIcon size={11} className="text-muted-foreground" />
+                      {suggestion.rawDueDateExpression && (
+                        <span className="text-muted-foreground">
+                          {suggestion.rawDueDateExpression} →{" "}
+                        </span>
+                      )}
+                      {new Date(suggestion.suggestedDueDate).toLocaleDateString(
+                        "en-US",
+                        { month: "short", day: "numeric" }
+                      )}
                     </span>
                   )}
-                  {new Date(suggestion.suggestedDueDate).toLocaleDateString(
-                    "en-US",
-                    { month: "short", day: "numeric" }
-                  )}
-                </span>
-              )}
-              <span className="text-[11px] text-muted-foreground">
-                {formatRelativeTime(suggestion.createdAt)}
-              </span>
+                  <span className="text-[11px] text-muted-foreground">
+                    {formatRelativeTime(suggestion.createdAt)}
+                  </span>
+                </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {isSuccess ? (
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-[11px] font-medium",
+                      "bg-emerald-500 text-white"
+                    )}
+                  >
+                    <CheckCircleIcon size={12} weight="fill" />
+                    {isApproved ? "Created" : "Dismissed"}
+                  </span>
+                ) : (
+                  <>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        trackTicketAction("SUGGESTION_REJECTED", {
+                          suggestionId: suggestion.id,
+                          meetingId: suggestion.sourceMeetingId ?? undefined,
+                          integrationType:
+                            suggestion.providerType?.toLowerCase() ?? undefined,
+                        });
+                        onReject(suggestion.id);
+                      }}
+                      disabled={isLoading}
+                      className="h-7 px-2 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                    >
+                      {isRejecting ? (
+                        <ArrowsClockwiseIcon size={12} className="animate-spin" />
+                      ) : (
+                        <XCircleIcon size={12} />
+                      )}
+                      <span className="text-[11px]">Reject</span>
+                    </Button>
+                    <Button
+                      variant="default"
+                      size="sm"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        trackTicketAction("SUGGESTION_ACCEPTED", {
+                          suggestionId: suggestion.id,
+                          meetingId: suggestion.sourceMeetingId ?? undefined,
+                          integrationType:
+                            suggestion.providerType?.toLowerCase() ?? undefined,
+                        });
+                        onApprove(suggestion.id);
+                      }}
+                      disabled={isLoading}
+                      className="h-7 px-2.5 gap-1"
+                    >
+                      {isApproving ? (
+                        <ArrowsClockwiseIcon size={12} className="animate-spin" />
+                      ) : (
+                        <CheckCircleIcon size={12} weight="fill" />
+                      )}
+                      <span className="text-[11px]">Approve</span>
+                    </Button>
+                  </>
+                )}
+              </div>
             </div>
           </div>
         </div>
-      </button>
 
       {/* Expanded details */}
       {expanded && (
@@ -326,53 +414,6 @@ export function SuggestionCard({
         />
       )}
 
-      {/* Actions */}
-      <div className="flex items-center gap-2 p-3 border-t border-border bg-muted/60">
-        <Button
-          variant="default"
-          size="sm"
-          onClick={(e) => {
-            e.stopPropagation();
-            trackTicketAction("SUGGESTION_ACCEPTED", {
-              suggestionId: suggestion.id,
-              meetingId: suggestion.sourceMeetingId ?? undefined,
-              integrationType: suggestion.providerType?.toLowerCase() ?? undefined,
-            });
-            onApprove(suggestion.id);
-          }}
-          disabled={isLoading}
-          className="flex-1 gap-1.5"
-        >
-          {isApproving ? (
-            <ArrowsClockwiseIcon size={14} className="animate-spin" />
-          ) : (
-            <CheckCircleIcon size={14} weight="fill" />
-          )}
-          Approve
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={(e) => {
-            e.stopPropagation();
-            trackTicketAction("SUGGESTION_REJECTED", {
-              suggestionId: suggestion.id,
-              meetingId: suggestion.sourceMeetingId ?? undefined,
-              integrationType: suggestion.providerType?.toLowerCase() ?? undefined,
-            });
-            onReject(suggestion.id);
-          }}
-          disabled={isLoading}
-          className="flex-1 gap-1.5 hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
-        >
-          {isRejecting ? (
-            <ArrowsClockwiseIcon size={14} className="animate-spin" />
-          ) : (
-            <XCircleIcon size={14} />
-          )}
-          Reject
-        </Button>
-      </div>
     </div>
   );
 }

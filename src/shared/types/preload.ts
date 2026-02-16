@@ -524,6 +524,10 @@ export interface CollabuteAPI {
     openExternal: (url: string) => Promise<{ success: boolean }>;
   };
 
+  clipboard: {
+    writeText: (text: string) => Promise<void>;
+  };
+
   posthog: {
     /** Set session context for linking main process logs with session replay */
     setSessionContext: (

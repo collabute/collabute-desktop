@@ -1,4 +1,5 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useLayoutEffect } from "react";
+import { createPortal } from "react-dom";
 import { SparkleIcon, InfoIcon } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import type { ConfidenceFactors } from "../../../shared/types";
@@ -41,38 +42,32 @@ export function ConfidenceBreakdown({
   factors,
 }: ConfidenceBreakdownProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [position, setPosition] = useState({ top: 0, left: 0 });
   const triggerRef = useRef<HTMLButtonElement>(null);
 
-  return (
-    <div className="relative inline-block">
-      <button
-        ref={triggerRef}
-        type="button"
+  useLayoutEffect(() => {
+    if (isOpen && factors && triggerRef.current) {
+      const rect = triggerRef.current.getBoundingClientRect();
+      setPosition({
+        top: rect.bottom + 8,
+        left: rect.left,
+      });
+    }
+  }, [isOpen, factors]);
+
+  const popupContent =
+    isOpen && factors ? (
+      <div
+        className={cn(
+          "fixed w-64 p-3 rounded-lg z-[100]",
+          "border border-border bg-popover backdrop-blur-sm",
+          "shadow-xl shadow-black/10",
+          "animate-in fade-in-0 zoom-in-95 duration-150"
+        )}
+        style={{ top: position.top, left: position.left }}
         onMouseEnter={() => setIsOpen(true)}
         onMouseLeave={() => setIsOpen(false)}
-        onClick={(e) => {
-          e.stopPropagation();
-          setIsOpen(!isOpen);
-        }}
-        className="text-[10px] text-muted-foreground flex items-center gap-1 hover:text-foreground transition-colors"
       >
-        <SparkleIcon size={10} weight="fill" />
-        {Math.round(confidence * 100)}% confidence
-        {factors && <InfoIcon size={10} className="opacity-50" />}
-      </button>
-
-      {isOpen && factors && (
-        <div
-          className={cn(
-            "absolute left-0 top-full mt-2 z-50",
-            "w-64 p-3 rounded-lg",
-            "border border-border bg-popover backdrop-blur-sm",
-            "shadow-xl shadow-black/10",
-            "animate-in fade-in-0 zoom-in-95 duration-150"
-          )}
-          onMouseEnter={() => setIsOpen(true)}
-          onMouseLeave={() => setIsOpen(false)}
-        >
           <div className="flex items-center gap-2 mb-3">
             <SparkleIcon size={14} weight="fill" className="text-primary" />
             <span className="text-xs font-medium text-foreground">
@@ -135,7 +130,28 @@ export function ConfidenceBreakdown({
             </div>
           </div>
         </div>
-      )}
+    ) : null;
+
+  return (
+    <div className="relative inline-block">
+      <button
+        ref={triggerRef}
+        type="button"
+        onMouseEnter={() => setIsOpen(true)}
+        onMouseLeave={() => setIsOpen(false)}
+        onClick={(e) => {
+          e.stopPropagation();
+          setIsOpen(!isOpen);
+        }}
+        className="text-[10px] text-muted-foreground flex items-center gap-1 hover:text-foreground transition-colors"
+      >
+        <SparkleIcon size={10} weight="fill" />
+        {Math.round(confidence * 100)}% confidence
+        {factors && <InfoIcon size={10} className="opacity-50" />}
+      </button>
+
+      {popupContent &&
+        createPortal(popupContent, document.body)}
     </div>
   );
 }

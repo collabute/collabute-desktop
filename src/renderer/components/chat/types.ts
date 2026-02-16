@@ -2,12 +2,12 @@ import type { MemoryTrace, TaskSuggestion } from "../../../shared/types";
 
 // Message part types following Vercel AI SDK conventions
 export interface TextPart {
-  type: 'text';
+  type: "text";
   text: string;
 }
 
 export interface FilePart {
-  type: 'file';
+  type: "file";
   mediaType: string;
   url: string;
   filename?: string;
@@ -24,6 +24,7 @@ export type ArtifactType =
   | "task_preview"
   | "bulk_task_preview"
   | "calendar_event_preview"
+  | "email_preview"
   | "connect_prompt";
 export type ArtifactStatus = "loading" | "complete" | "error";
 
@@ -133,6 +134,21 @@ export interface CalendarEventPreviewArtifactData {
   error?: string;
 }
 
+export interface EmailPreviewArtifactData {
+  type: "email_preview";
+  pendingId: string;
+  notConnected?: boolean;
+  email?: {
+    to: string[];
+    subject: string;
+    body: string;
+    cc?: string[];
+    bcc?: string[];
+  };
+  requiresConfirmation: boolean;
+  error?: string;
+}
+
 export interface Artifact {
   id: string;
   type: ArtifactType;
@@ -147,6 +163,7 @@ export interface Artifact {
     | TaskPreviewArtifactData
     | BulkTaskPreviewArtifactData
     | CalendarEventPreviewArtifactData
+    | EmailPreviewArtifactData
     | ConnectPromptArtifactData
     | unknown;
   error?: string;

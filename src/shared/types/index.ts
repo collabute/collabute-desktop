@@ -709,6 +709,9 @@ export const IPC_CHANNELS = {
   MEETING_GET_SHARE_LINK: "meeting:get-share-link",
   MEETING_CREATE_SHARE_LINK: "meeting:create-share-link",
 
+  // Clipboard (main process for reliability)
+  CLIPBOARD_WRITE_TEXT: "clipboard:write-text",
+
   // Feedback
   FEEDBACK_UPLOAD: "feedback:upload",
   FEEDBACK_LIST: "feedback:list",

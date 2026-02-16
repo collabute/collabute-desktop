@@ -883,6 +883,11 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.SHELL_OPEN_EXTERNAL, url),
   },
 
+  clipboard: {
+    writeText: (text: string): Promise<void> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CLIPBOARD_WRITE_TEXT, text),
+  },
+
   posthog: {
     setSessionContext: (
       sessionId: string | null,

@@ -62,51 +62,8 @@ export function useApproveSuggestion() {
   return useMutation({
     mutationFn: (suggestionId: string) =>
       window.collabute.suggestions.approve(suggestionId),
-    onMutate: async (suggestionId) => {
-      // Cancel outgoing refetches
-      await queryClient.cancelQueries({ queryKey: suggestionKeys.all });
-
-      // Snapshot previous value
-      const previousSuggestions = queryClient.getQueryData<TaskSuggestion[]>(
-        suggestionKeys.list({ status: "PENDING" })
-      );
-      const previousCount = queryClient.getQueryData<number>(
-        suggestionKeys.pendingCount()
-      );
-
-      // Optimistic update - mark as approved
-      queryClient.setQueryData<TaskSuggestion[]>(
-        suggestionKeys.list({ status: "PENDING" }),
-        (old) => old?.filter((s) => s.id !== suggestionId)
-      );
-
-      // Decrement pending count
-      queryClient.setQueryData<number>(
-        suggestionKeys.pendingCount(),
-        (old) => Math.max(0, (old ?? 0) - 1)
-      );
-
-      return { previousSuggestions, previousCount };
-    },
-    onError: (_, __, context) => {
-      // Rollback on error
-      if (context?.previousSuggestions) {
-        queryClient.setQueryData(
-          suggestionKeys.list({ status: "PENDING" }),
-          context.previousSuggestions
-        );
-      }
-      if (context?.previousCount !== undefined) {
-        queryClient.setQueryData(
-          suggestionKeys.pendingCount(),
-          context.previousCount
-        );
-      }
-    },
     onSettled: () => {
-      // Refetch to ensure consistency
       queryClient.invalidateQueries({ queryKey: suggestionKeys.all });
-      // Also refresh inbox as there might be a new notification
       queryClient.invalidateQueries({ queryKey: inboxKeys.all });
     },
   });
@@ -119,43 +76,6 @@ export function useRejectSuggestion() {
   return useMutation({
     mutationFn: (suggestionId: string) =>
       window.collabute.suggestions.reject(suggestionId),
-    onMutate: async (suggestionId) => {
-      await queryClient.cancelQueries({ queryKey: suggestionKeys.all });
-
-      const previousSuggestions = queryClient.getQueryData<TaskSuggestion[]>(
-        suggestionKeys.list({ status: "PENDING" })
-      );
-      const previousCount = queryClient.getQueryData<number>(
-        suggestionKeys.pendingCount()
-      );
-
-      // Optimistic update - remove from pending
-      queryClient.setQueryData<TaskSuggestion[]>(
-        suggestionKeys.list({ status: "PENDING" }),
-        (old) => old?.filter((s) => s.id !== suggestionId)
-      );
-
-      queryClient.setQueryData<number>(
-        suggestionKeys.pendingCount(),
-        (old) => Math.max(0, (old ?? 0) - 1)
-      );
-
-      return { previousSuggestions, previousCount };
-    },
-    onError: (_, __, context) => {
-      if (context?.previousSuggestions) {
-        queryClient.setQueryData(
-          suggestionKeys.list({ status: "PENDING" }),
-          context.previousSuggestions
-        );
-      }
-      if (context?.previousCount !== undefined) {
-        queryClient.setQueryData(
-          suggestionKeys.pendingCount(),
-          context.previousCount
-        );
-      }
-    },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: suggestionKeys.all });
     },

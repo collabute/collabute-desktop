@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow } from "electron";
+import { app, shell, BrowserWindow, clipboard } from "electron";
 import { IPC_CHANNELS } from "../../shared/types";
 import type {
   PermissionType,
@@ -125,6 +125,14 @@ export function registerIpcHandlers(
     () => {
       permissionsService.stopMonitoring();
       return { success: true };
+    }
+  );
+
+  // Clipboard (main process — reliable in Electron)
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.CLIPBOARD_WRITE_TEXT,
+    (_, text: string) => {
+      clipboard.writeText(text);
     }
   );
 

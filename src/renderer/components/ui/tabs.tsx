@@ -73,7 +73,7 @@ export function Tabs<T extends string>({
           )}
           {tab.label}
           {tab.badge != null && (
-            <span className="ml-0.5 px-1 py-0.5 text-[9px] rounded-full bg-primary text-primary-foreground font-medium min-w-[1rem] text-center">
+            <span className="ml-0.5 text-[11px] text-muted-foreground tabular-nums">
               {tab.badge}
             </span>
           )}

@@ -191,7 +191,7 @@ export function Sidebar({
           <ListChecksIcon className="w-4 h-4" />
           Tasks
           {pendingCount > 0 && (
-            <span className="ml-auto px-1.5 py-0.5 text-[10px] rounded-full bg-primary text-primary-foreground font-medium">
+            <span className="ml-auto text-[11px] text-muted-foreground tabular-nums">
               {pendingCount}
             </span>
           )}
@@ -211,7 +211,7 @@ export function Sidebar({
           <TrayIcon className="w-4 h-4" />
           Inbox
           {inboxUnreadCount > 0 && (
-            <span className="ml-auto px-1.5 py-0.5 text-[10px] rounded-full bg-primary text-primary-foreground font-medium">
+            <span className="ml-auto text-[11px] text-muted-foreground tabular-nums">
               {inboxUnreadCount > 99 ? "99+" : inboxUnreadCount}
             </span>
           )}

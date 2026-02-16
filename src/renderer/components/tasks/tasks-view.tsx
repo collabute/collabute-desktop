@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   SparkleIcon,
   ListChecksIcon,
@@ -64,6 +64,8 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
+  const [approvedId, setApprovedId] = useState<string | null>(null);
+  const [rejectedId, setRejectedId] = useState<string | null>(null);
   const [transformingId, setTransformingId] = useState<string | null>(null);
 
   // Suggestions
@@ -104,11 +106,11 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
 
   const handleApprove = async (id: string) => {
     setApprovingId(id);
+    setApprovedId(null);
     const suggestion = suggestions.find((s) => s.id === id);
     try {
       const result = await approveMutation.mutateAsync(id);
-      toast.success("Task created");
-      // Track ticket creation after successful approval
+      setApprovedId(id);
       if (result?.result?.externalTaskId) {
         trackTicketAction("CREATED_LINEAR", {
           ticketId: result.result.externalTaskId,
@@ -124,15 +126,24 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
 
   const handleReject = async (id: string) => {
     setRejectingId(id);
-    const _suggestion = suggestions.find((s) => s.id === id);
+    setRejectedId(null);
     try {
       await rejectMutation.mutateAsync(id);
-      toast.success("Suggestion dismissed");
-      // Tracking already done in SuggestionCard onClick
+      setRejectedId(id);
     } finally {
       setRejectingId(null);
     }
   };
+
+  // Clear success state when suggestion is removed from list (after refetch)
+  useEffect(() => {
+    if (approvedId && !suggestions.some((s) => s.id === approvedId)) {
+      setApprovedId(null);
+    }
+    if (rejectedId && !suggestions.some((s) => s.id === rejectedId)) {
+      setRejectedId(null);
+    }
+  }, [suggestions, approvedId, rejectedId]);
 
   const handleTransformToUpdate = async (
     suggestionId: string,
@@ -308,6 +319,8 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
                 onTransformToUpdate={handleTransformToUpdate}
                 approvingId={approvingId}
                 rejectingId={rejectingId}
+                approvedId={approvedId}
+                rejectedId={rejectedId}
                 transformingId={transformingId}
               />
             )
@@ -421,6 +434,8 @@ function TriagedSuggestionsList({
   onTransformToUpdate,
   approvingId,
   rejectingId,
+  approvedId,
+  rejectedId,
   transformingId,
 }: {
   suggestions: TaskSuggestion[];
@@ -429,6 +444,8 @@ function TriagedSuggestionsList({
   onTransformToUpdate: (id: string, key: string) => void;
   approvingId: string | null;
   rejectingId: string | null;
+  approvedId: string | null;
+  rejectedId: string | null;
   transformingId: string | null;
 }) {
   // Check if any suggestions have triage data
@@ -447,6 +464,8 @@ function TriagedSuggestionsList({
             onTransformToUpdate={onTransformToUpdate}
             isApproving={approvingId === suggestion.id}
             isRejecting={rejectingId === suggestion.id}
+            isApproved={approvedId === suggestion.id}
+            isRejected={rejectedId === suggestion.id}
             isTransforming={transformingId === suggestion.id}
           />
         ))}
@@ -493,6 +512,8 @@ function TriagedSuggestionsList({
                 onTransformToUpdate={onTransformToUpdate}
                 isApproving={approvingId === suggestion.id}
                 isRejecting={rejectingId === suggestion.id}
+                isApproved={approvedId === suggestion.id}
+                isRejected={rejectedId === suggestion.id}
                 isTransforming={transformingId === suggestion.id}
               />
             ))}
@@ -510,6 +531,8 @@ function TriagedSuggestionsList({
           onTransformToUpdate={onTransformToUpdate}
           isApproving={approvingId === suggestion.id}
           isRejecting={rejectingId === suggestion.id}
+          isApproved={approvedId === suggestion.id}
+          isRejected={rejectedId === suggestion.id}
           isTransforming={transformingId === suggestion.id}
         />
       ))}
