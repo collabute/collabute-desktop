@@ -19,6 +19,7 @@ import { useInboxUnreadCount } from "../../hooks/use-inbox-queries";
 import { useLinearStatus } from "../../hooks/use-external-task-queries";
 import { useSlackStatus } from "../../hooks/use-slack-queries";
 import { OrgProfileDropdown } from "./org-profile-dropdown";
+import { OrgLogo } from "./org-logo";
 import { SearchCommandDialog } from "./search-command-dialog";
 import type { AuthUser, Folder } from "../../../shared/types";
 
@@ -214,11 +215,7 @@ export function SidebarMinimal({
               isCompact ? "p-1.5" : "flex-1 min-w-0 gap-2 py-1 px-2 text-left"
             )}
           >
-            <img
-              src="/logo.png"
-              alt=""
-              className="w-6 h-6 rounded-md object-contain shrink-0"
-            />
+            <OrgLogo user={user} alt="" />
             {!isCompact && (
               <>
                 <span className="font-medium text-foreground truncate">
