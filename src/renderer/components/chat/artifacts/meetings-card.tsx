@@ -45,7 +45,7 @@ export function MeetingsCard({ meetings, onViewMeeting }: MeetingsCardProps) {
         className="bg-card rounded-xl p-4 border border-border"
       >
         <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
-          <VideoIcon weight="fill" className="w-3.5 h-3.5" />
+          <VideoIcon className="shrink-0 transition-colors" />
           <span>Recent Meetings</span>
         </div>
         <p className="text-sm text-muted-foreground">No meetings found.</p>
@@ -61,7 +61,7 @@ export function MeetingsCard({ meetings, onViewMeeting }: MeetingsCardProps) {
       className="bg-card rounded-xl p-4 border border-border"
     >
       <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
-        <VideoIcon weight="fill" className="w-3.5 h-3.5" />
+        <VideoIcon className="shrink-0 transition-colors" />
         <span>Recent Meetings</span>
         <span className="ml-auto bg-muted px-1.5 py-0.5 rounded text-muted-foreground">
           {meetings.length}
@@ -107,14 +107,14 @@ export function MeetingsCard({ meetings, onViewMeeting }: MeetingsCardProps) {
 
                   {meeting.participantCount > 0 && (
                     <span className="flex items-center gap-1">
-                      <UsersIcon weight="fill" className="w-3 h-3" />
+                      <UsersIcon className="shrink-0 transition-colors" />
                       {meeting.participantCount}
                     </span>
                   )}
                 </div>
               </div>
 
-              <CaretRightIcon weight="fill" className="w-3.5 h-3.5 text-muted-foreground group-hover:text-foreground transition-colors shrink-0" />
+              <CaretRightIcon className="shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
             </motion.button>
           );
         })}

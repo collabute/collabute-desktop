@@ -292,6 +292,13 @@ const collabuteAPI = {
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.CHAT_STREAM, handler);
     },
+
+    confirmAction: (payload: {
+      pendingId: string;
+      confirmed: boolean;
+      modifications?: Record<string, unknown>;
+    }) =>
+      ipcRenderer.invoke(IPC_CHANNELS.CHAT_CONFIRM_ACTION, payload),
   },
 
   tray: {
@@ -874,6 +881,11 @@ const collabuteAPI = {
   shell: {
     openExternal: (url: string): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.SHELL_OPEN_EXTERNAL, url),
+  },
+
+  clipboard: {
+    writeText: (text: string): Promise<void> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CLIPBOARD_WRITE_TEXT, text),
   },
 
   posthog: {

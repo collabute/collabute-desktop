@@ -1,6 +1,6 @@
 # Auto-update config for electron-updater (required when using electron-forge)
-# electron-builder generates this automatically; we must provide it manually
+# URL is overridden at runtime by COLLABUTE_UPDATE_URL (Vercel Blob base URL)
 provider: generic
-url: https://release.collabute.com
+url: https://placeholder.vercel-storage.com
 channel: latest
 updaterCacheDirName: Collabute-updater

@@ -4,6 +4,10 @@ import type {
   MeetingArtifactData,
   MeetingSummaryArtifactData,
   TaskSuggestionArtifactData,
+  TaskPreviewArtifactData,
+  BulkTaskPreviewArtifactData,
+  CalendarEventPreviewArtifactData,
+  EmailPreviewArtifactData,
   ConnectPromptArtifactData,
 } from "../types";
 import type {
@@ -16,6 +20,10 @@ import { CalendarEventsCard } from "./calendar-events-card";
 import { MeetingsCard } from "./meetings-card";
 import { MeetingSummaryCard } from "./meeting-summary-card";
 import { TaskSuggestionsCard } from "./task-suggestions-card";
+import { TaskPreviewCard } from "./task-preview-card";
+import { BulkTaskPreviewCard } from "./bulk-task-preview-card";
+import { CalendarEventPreviewCard } from "./calendar-event-preview-card";
+import { EmailPreviewCard } from "./email-preview-card";
 import { ConnectPromptCard } from "./connect-prompt-card";
 import { CollapsibleToolCall } from "./collapsible-tool-call";
 import { getToolIcon, getToolLabel } from "./types";
@@ -25,11 +33,21 @@ interface ArtifactRendererProps {
   onViewMeeting?: (meetingId: string) => void;
   onSuggestionApprove?: (
     id: string,
-    modifications?: SuggestionModifications,
+    modifications?: SuggestionModifications
   ) => Promise<SuggestionApproveResponse>;
   onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   teamMembers?: LinearTeamMember[];
   onConnectIntegration?: (integrationType: string) => void;
+  onConfirmAction?: (
+    pendingId: string,
+    confirmed: boolean,
+    modifications?: Record<string, unknown>
+  ) => Promise<{
+    success: boolean;
+    result?: Record<string, unknown>;
+    error?: string;
+  }>;
+  onRetryFailed?: (failedTitles: string[]) => void;
 }
 
 export function ArtifactRenderer({
@@ -39,15 +57,15 @@ export function ArtifactRenderer({
   onSuggestionReject,
   teamMembers,
   onConnectIntegration,
+  onConfirmAction,
+  onRetryFailed,
 }: ArtifactRendererProps) {
-  const toolLabel = getToolLabel(artifact.toolName)
-  const toolIcon = getToolIcon(artifact.toolName)
+  const toolLabel = getToolLabel(artifact.toolName);
+  const toolIcon = getToolIcon(artifact.toolName);
 
   // Loading state
   if (artifact.status === "loading") {
-    return (
-      <LoadingArtifact toolName={artifact.toolName} status="loading" />
-    )
+    return <LoadingArtifact toolName={artifact.toolName} status="loading" />;
   }
 
   // Error state
@@ -63,7 +81,7 @@ export function ArtifactRenderer({
           Failed to load: {artifact.error || "Unknown error"}
         </div>
       </CollapsibleToolCall>
-    )
+    );
   }
 
   // Complete state - render based on type with smooth reveal animation
@@ -77,7 +95,7 @@ export function ArtifactRenderer({
         const events = Array.isArray(resultData)
           ? resultData
           : resultData?.events || [];
-        return <CalendarEventsCard events={events} />
+        return <CalendarEventsCard events={events} />;
       }
 
       case "meetings": {
@@ -88,7 +106,9 @@ export function ArtifactRenderer({
         const meetings = Array.isArray(resultData)
           ? resultData
           : resultData?.meetings || [];
-        return <MeetingsCard meetings={meetings} onViewMeeting={onViewMeeting} />
+        return (
+          <MeetingsCard meetings={meetings} onViewMeeting={onViewMeeting} />
+        );
       }
 
       case "meeting_summary": {
@@ -106,12 +126,12 @@ export function ArtifactRenderer({
             <div className="text-xs text-muted-foreground bg-muted/60 rounded-lg px-3 py-2">
               No meeting found.
             </div>
-          )
+          );
         }
 
         return (
           <MeetingSummaryCard meeting={meeting} onViewMeeting={onViewMeeting} />
-        )
+        );
       }
 
       case "task_suggestions": {
@@ -137,7 +157,60 @@ export function ArtifactRenderer({
             onApprove={onSuggestionApprove}
             onReject={onSuggestionReject}
           />
-        )
+        );
+      }
+
+      case "task_preview": {
+        const previewData = artifact.data as TaskPreviewArtifactData;
+        if (!previewData?.pendingId || !onConfirmAction) return null;
+        return (
+          <TaskPreviewCard
+            data={previewData}
+            teamMembers={teamMembers}
+            onConfirm={onConfirmAction}
+            onConnectIntegration={onConnectIntegration}
+          />
+        );
+      }
+
+      case "bulk_task_preview": {
+        const bulkData = artifact.data as BulkTaskPreviewArtifactData;
+        if (!bulkData?.pendingId || !onConfirmAction) return null;
+        return (
+          <BulkTaskPreviewCard
+            data={bulkData}
+            teamMembers={teamMembers}
+            onConfirm={onConfirmAction}
+            onConnectIntegration={onConnectIntegration}
+            onRetryFailed={onRetryFailed}
+          />
+        );
+      }
+
+      case "calendar_event_preview": {
+        const calendarData = artifact.data as CalendarEventPreviewArtifactData;
+        if (!calendarData) return null;
+        if (calendarData.pendingId && !onConfirmAction) return null;
+        return (
+          <CalendarEventPreviewCard
+            data={calendarData}
+            onConfirm={onConfirmAction ?? (async () => ({ success: false }))}
+            onConnectIntegration={onConnectIntegration}
+          />
+        );
+      }
+
+      case "email_preview": {
+        const emailData = artifact.data as EmailPreviewArtifactData;
+        if (!emailData) return null;
+        if (emailData.pendingId && !onConfirmAction) return null;
+        return (
+          <EmailPreviewCard
+            data={emailData}
+            onConfirm={onConfirmAction ?? (async () => ({ success: false }))}
+            onConnectIntegration={onConnectIntegration}
+          />
+        );
       }
 
       case "connect_prompt": {
@@ -157,7 +230,7 @@ export function ArtifactRenderer({
           !("notConnected" in resultData) ||
           !resultData.notConnected
         ) {
-          return null
+          return null;
         }
 
         // Handle both old and new formats
@@ -174,26 +247,34 @@ export function ArtifactRenderer({
                 : undefined
             }
           />
-        )
+        );
       }
 
       default:
-        return null
+        return null;
     }
-  }
+  };
 
-  const completeContent = renderCompleteArtifact()
+  const completeContent = renderCompleteArtifact();
 
-  if (!completeContent) return null
+  if (!completeContent) return null;
+
+  // Preview artifacts (task, calendar, email) need Confirm/Cancel visible — always expand
+  const needsConfirmation =
+    artifact.type === "task_preview" ||
+    artifact.type === "bulk_task_preview" ||
+    artifact.type === "calendar_event_preview" ||
+    artifact.type === "email_preview";
+  const defaultExpanded = needsConfirmation || artifact.defaultExpanded;
 
   return (
     <CollapsibleToolCall
       label={toolLabel}
       icon={toolIcon.icon}
       iconClassName={toolIcon.className}
-      defaultExpanded={artifact.defaultExpanded}
+      defaultExpanded={defaultExpanded}
     >
       {completeContent}
     </CollapsibleToolCall>
-  )
+  );
 }

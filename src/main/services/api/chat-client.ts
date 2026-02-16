@@ -115,6 +115,7 @@ export class ChatClient {
       message: request.message || '',
       parts,
       conversationId: request.conversationId,
+      meetingId: request.meetingId,
     };
 
     // Log what we're sending for debugging

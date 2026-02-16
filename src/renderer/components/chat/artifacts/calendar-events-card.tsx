@@ -48,7 +48,7 @@ export function CalendarEventsCard({ events }: CalendarEventsCardProps) {
         className="bg-card rounded-xl p-4 border border-border"
       >
         <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
-          <CalendarIcon weight="fill" className="w-3.5 h-3.5" />
+          <CalendarIcon className="shrink-0 transition-colors" />
           <span>Upcoming Events</span>
         </div>
         <p className="text-sm text-muted-foreground">No upcoming events found.</p>
@@ -64,7 +64,7 @@ export function CalendarEventsCard({ events }: CalendarEventsCardProps) {
       className="bg-card rounded-xl p-4 border border-border"
     >
       <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
-        <CalendarIcon weight="fill" className="w-3.5 h-3.5" />
+        <CalendarIcon className="shrink-0 transition-colors" />
         <span>Upcoming Events</span>
         <span className="ml-auto bg-muted px-1.5 py-0.5 rounded text-muted-foreground">
           {events.length}
@@ -87,7 +87,7 @@ export function CalendarEventsCard({ events }: CalendarEventsCardProps) {
               </p>
               {event.attendees?.length > 0 && (
                 <div className="flex items-center gap-1 mt-1 text-xs text-muted-foreground">
-                  <UsersIcon weight="fill" className="w-3 h-3" />
+                  <UsersIcon className="shrink-0 transition-colors" />
                   <span>{event.attendees.length} attendee{event.attendees.length !== 1 ? 's' : ''}</span>
                 </div>
               )}
@@ -99,7 +99,7 @@ export function CalendarEventsCard({ events }: CalendarEventsCardProps) {
                 onClick={() => handleJoinMeeting(event.meetingUrl!)}
                 className="flex items-center gap-1.5 px-3 py-1.5 bg-accent hover:bg-accent/90 rounded-lg text-xs font-medium text-white transition-colors shrink-0"
               >
-                <ArrowSquareOutIcon weight="fill" className="w-3 h-3" />
+                <ArrowSquareOutIcon className="shrink-0 transition-colors" />
                 Join
               </button>
             )}

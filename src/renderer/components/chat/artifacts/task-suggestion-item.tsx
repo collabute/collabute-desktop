@@ -18,6 +18,7 @@ import type {
 } from "../../../../shared/types";
 import { cn } from "../../../lib/utils";
 import { trackTicketAction } from "../../../lib/analytics/helpers";
+import { DatePicker } from "../../ui/date-picker";
 
 type ItemState =
   | "pending"
@@ -181,8 +182,7 @@ export function TaskSuggestionItem({
         className="flex items-center gap-3 px-3 py-2.5 bg-emerald-900/20 border border-emerald-800/50 rounded-lg"
       >
         <CheckIcon
-          weight="fill"
-          className="w-4 h-4 text-emerald-400 shrink-0"
+          className="shrink-0 text-success transition-colors"
         />
         <span className="text-sm text-foreground truncate flex-1">
           {suggestion.suggestedTitle || suggestion.title}
@@ -201,7 +201,7 @@ export function TaskSuggestionItem({
             className="flex items-center gap-1 text-xs text-emerald-400 hover:text-emerald-300 transition-colors"
           >
             {approvalResult.externalTaskKey}
-            <ArrowSquareOutIcon weight="fill" className="w-3 h-3" />
+            <ArrowSquareOutIcon className="shrink-0 transition-colors" />
           </a>
         )}
       </motion.div>
@@ -217,8 +217,7 @@ export function TaskSuggestionItem({
         className="flex items-center gap-3 px-3 py-2.5 bg-muted/40 border border-border/60 rounded-lg"
       >
         <XIcon
-          weight="fill"
-          className="w-4 h-4 text-muted-foreground shrink-0"
+          className="shrink-0 text-muted-foreground transition-colors"
         />
         <span className="text-sm text-muted-foreground line-through truncate flex-1">
           {suggestion.suggestedTitle || suggestion.title}
@@ -238,8 +237,7 @@ export function TaskSuggestionItem({
       >
         <div className="flex items-start gap-2 mb-2">
           <WarningCircleIcon
-            weight="fill"
-            className="w-4 h-4 text-red-400 shrink-0 mt-0.5"
+            className="shrink-0 text-destructive transition-colors mt-0.5"
           />
           <div className="flex-1 min-w-0">
             <p className="text-sm text-foreground truncate">
@@ -254,7 +252,7 @@ export function TaskSuggestionItem({
             onClick={() => handleApprove()}
             className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-400 hover:text-red-300 bg-red-900/30 hover:bg-red-900/50 rounded transition-colors"
           >
-            <ArrowCounterClockwiseIcon weight="fill" className="w-3 h-3" />
+            <ArrowCounterClockwiseIcon className="shrink-0 transition-colors" />
             Retry
           </button>
         </div>
@@ -271,8 +269,7 @@ export function TaskSuggestionItem({
         className="flex items-center gap-3 px-3 py-3 bg-card border border-border rounded-lg"
       >
         <SpinnerIcon
-          weight="fill"
-          className="w-4 h-4 text-accent animate-spin shrink-0"
+          className="animate-spin shrink-0 transition-colors"
         />
         <span className="text-sm text-muted-foreground">Creating task...</span>
       </motion.div>
@@ -337,15 +334,12 @@ export function TaskSuggestionItem({
             <label className="block text-xs text-muted-foreground mb-1">
               Due Date
             </label>
-            <input
-              type="date"
-              value={editDueDate ? editDueDate.split("T")[0] : ""}
-              onChange={(e) =>
-                setEditDueDate(
-                  e.target.value ? `${e.target.value}T00:00:00Z` : ""
-                )
+            <DatePicker
+              value={editDueDate ? editDueDate.split("T")[0] : undefined}
+              onChange={(v) =>
+                setEditDueDate(v ? `${v}T00:00:00Z` : "")
               }
-              className="w-full px-2.5 py-1.5 text-sm bg-muted border border-border rounded text-foreground focus:outline-none focus:border-accent"
+              placeholder="mm/dd/yyyy"
             />
           </div>
         </div>
@@ -453,7 +447,7 @@ export function TaskSuggestionItem({
           onClick={() => setState("editing")}
           className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-foreground bg-muted hover:bg-muted/80 rounded transition-colors"
         >
-          <PencilSimpleIcon weight="fill" className="w-3 h-3" />
+          <PencilSimpleIcon className="shrink-0 transition-colors" />
           Edit
         </button>
         <button

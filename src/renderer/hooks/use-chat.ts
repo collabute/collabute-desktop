@@ -259,14 +259,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
     }
   }, [])
 
-  // Subscribe to Q&A stream events (for meeting-specific Q&A)
-  useEffect(() => {
-    // QAStreamEvent is compatible with ChatStreamEvent for chunk/done/error
-    const unsubscribe = window.collabute.qa.onStream(handleStreamEvent as (event: { type: string; content?: string; error?: string }) => void)
-    return () => unsubscribe()
-  }, [handleStreamEvent])
-
-  // Subscribe to general chat stream events (includes tool_call/tool_result)
+  // Subscribe to chat stream events (includes tool_call/tool_result)
   useEffect(() => {
     const unsubscribe = window.collabute.chat.onStream(handleStreamEvent)
     return () => unsubscribe()
@@ -392,52 +385,42 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
       });
 
       try {
+        // Always use Chat API (with full tools) - meeting view gets meetingId for context
+        const requestParts: ChatMessagePart[] | undefined = attachmentContext
+          ? [{ type: 'text', text: attachmentContext }]
+          : undefined
+
+        const chatRequest = {
+          message: messageForApi,
+          parts: requestParts,
+          conversationId: conversationIdRef.current ?? undefined,
+          meetingId: meetingId ?? undefined,
+        }
+
         let result: { success: boolean; error?: string }
-
-        if (meetingId) {
-          // Use meeting-specific Q&A API
-          // Include inlined text file content so Claude can see it
-          console.log('[useChat] Sending question to QA API', { 
-            meetingId, 
-            question: trimmedQuestion.substring(0, 50),
-            hasTextFileContext: attachmentContext.length > 0,
+        if (fileParts.length > 0 || requestParts) {
+          console.log('[useChat] Sending message with files to Chat API', {
+            message: messageForApi.substring(0, 50),
+            conversationId: conversationIdRef.current,
+            meetingId: meetingId ?? undefined,
+            binaryFileCount: fileParts.length,
+            textFileCount: textFiles.length,
           })
-          result = await window.collabute.qa.askQuestion(meetingId, {
-            question: trimmedQuestion,
-            context: attachmentContext || undefined,
-          }, sessionId)
+          result = await window.collabute.chat.sendMessageWithFiles(
+            chatRequest,
+            fileParts,
+            sessionId
+          )
         } else {
-          // Use general chat API with conversation history
-          // Only binary file parts (images, PDFs) go as attachments
-          // Text files (.md, .txt) are sent as text parts
-          const requestParts: ChatMessagePart[] | undefined = attachmentContext
-            ? [{ type: 'text', text: attachmentContext }]
-            : undefined
-
-          if (fileParts.length > 0 || requestParts) {
-            console.log('[useChat] Sending message with binary files to Chat API', {
-              message: messageForApi.substring(0, 50),
-              conversationId: conversationIdRef.current,
-              binaryFileCount: fileParts.length,
-              textFileCount: textFiles.length,
-            })
-            result = await window.collabute.chat.sendMessageWithFiles({
-              message: messageForApi,
-              parts: requestParts,
-              conversationId: conversationIdRef.current ?? undefined,
-            }, fileParts, sessionId)
-          } else {
-            console.log('[useChat] Sending message to Chat API', {
-              message: messageForApi.substring(0, 50),
-              conversationId: conversationIdRef.current,
-              textFileCount: textFiles.length,
-            })
-            result = await window.collabute.chat.sendMessage({
-              message: messageForApi,
-              parts: requestParts,
-              conversationId: conversationIdRef.current ?? undefined,
-            }, sessionId)
-          }
+          console.log('[useChat] Sending message to Chat API', {
+            message: messageForApi.substring(0, 50),
+            conversationId: conversationIdRef.current,
+            meetingId: meetingId ?? undefined,
+          })
+          result = await window.collabute.chat.sendMessage(
+            chatRequest,
+            sessionId
+          )
         }
 
         console.log('[useChat] API response:', result)
