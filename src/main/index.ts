@@ -644,7 +644,11 @@ class CollabuteApp {
     this.mainWindow.on("close", (event) => {
       // On macOS, don't quit on window close - hide instead
       // BUT: allow closing if app is quitting (e.g., Cmd+Q)
-      if (process.platform === "darwin" && !this.isQuitting) {
+      if (
+        process.platform === "darwin" &&
+        !this.isQuitting &&
+        !updaterService.isInstallingUpdate()
+      ) {
         event.preventDefault();
         this.mainWindow?.hide();
         return;

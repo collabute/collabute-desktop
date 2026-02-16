@@ -123,7 +123,9 @@ export function IntegrationsSetupStep({
     setIsConnectingSlack(true);
     connectSlack.mutate(undefined, {
       onError: (err) =>
-        toast.error(err instanceof Error ? err.message : "Failed to connect Slack"),
+        toast.error(
+          err instanceof Error ? err.message : "Failed to connect Slack"
+        ),
     });
     setTimeout(() => setIsConnectingSlack(false), 2500);
   };
@@ -238,7 +240,11 @@ export function IntegrationsSetupStep({
                     syncTasks.mutate();
                   },
                   onError: (err) =>
-                    toast.error(err instanceof Error ? err.message : "Failed to connect Linear"),
+                    toast.error(
+                      err instanceof Error
+                        ? err.message
+                        : "Failed to connect Linear"
+                    ),
                 });
                 setTimeout(() => setIsConnectingLinear(false), 2500);
               }}
@@ -299,8 +305,8 @@ export function IntegrationsSetupStep({
         </div>
       )}
 
-      {/* Slack - Inline */}
-      <div className="flex items-center gap-3 py-2">
+      {/* Slack - commented out for now */}
+      {/* <div className="flex items-center gap-3 py-2">
         <div className="h-8 w-8 rounded-full bg-white flex items-center justify-center shadow-sm shrink-0">
           <img
             src="/slack-logo.png"
@@ -363,7 +369,7 @@ export function IntegrationsSetupStep({
           </p>
           <SlackChannelPicker />
         </div>
-      )}
+      )} */}
 
       {/* What Collabute does with integrations */}
       <div className="flex flex-col gap-1.5 text-xs text-muted-foreground pt-1">
@@ -372,7 +378,7 @@ export function IntegrationsSetupStep({
         </p>
         <ul className="list-disc pl-4 space-y-0.5">
           <li>Syncs calendar events for meeting context</li>
-          <li>Monitors Slack channels for task-related messages</li>
+          {/* <li>Monitors Slack channels for task-related messages</li> */}
           <li>Creates Linear issues from meeting decisions</li>
           <li>Never stores full message history or emails</li>
         </ul>

@@ -4321,7 +4321,18 @@ export function registerIpcHandlers(
           },
         });
 
-        if (!response.ok) return { subscribed: false };
+        if (!response.ok) {
+          if (response.status === 403) {
+            // Non-billing roles may be forbidden from billing status even when
+            // the organization is subscribed. Mark as access-restricted so UI
+            // does not hard-block users incorrectly.
+            return { subscribed: false, status: "access_restricted" };
+          }
+          console.warn(
+            `[Billing] Status request failed: ${response.status} ${response.statusText}`
+          );
+          return { subscribed: false };
+        }
         return await response.json();
       } catch (error) {
         console.error("[Billing] Error getting status:", error);

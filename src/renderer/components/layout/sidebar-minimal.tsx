@@ -23,7 +23,13 @@ import { OrgLogo } from "./org-logo";
 import { SearchCommandDialog } from "./search-command-dialog";
 import type { AuthUser, Folder } from "../../../shared/types";
 
-type ActiveView = "home" | "meetings" | "tasks" | "inbox" | "insights" | "settings";
+type ActiveView =
+  | "home"
+  | "meetings"
+  | "tasks"
+  | "inbox"
+  | "insights"
+  | "settings";
 
 interface SidebarMinimalProps {
   user: AuthUser | null;
@@ -164,13 +170,14 @@ export function SidebarMinimal({
         onClick: () => onSettingsClick("integrations"),
       });
     }
-    if (!slackStatus?.connected) {
-      missingIntegrations.push({
-        name: "Slack",
-        logo: "/slack-logo.png",
-        onClick: () => onSettingsClick("integrations"),
-      });
-    }
+    // Slack commented out for now
+    // if (!slackStatus?.connected) {
+    //   missingIntegrations.push({
+    //     name: "Slack",
+    //     logo: "/slack-logo.png",
+    //     onClick: () => onSettingsClick("integrations"),
+    //   });
+    // }
   }
 
   const orgName = user?.organizationName || "Collabute";
