@@ -75,7 +75,7 @@ case $ENVIRONMENT in
     ;;
   production)
     export COLLABUTE_API_URL="https://api.collabute.com"
-    export COLLABUTE_WS_URL="https://ws.collabute.com"
+    export COLLABUTE_WS_URL="https://collabute-meeting-service-prod.up.railway.app"
     export COLLABUTE_UPDATE_URL="${COLLABUTE_UPDATE_URL:-https://releases.collabute.com}"
     export VITE_API_URL="$COLLABUTE_API_URL"
     export VITE_POSTHOG_API_KEY="${VITE_POSTHOG_API_KEY:-phc_vwVfxLQmovEAV2b6HqVomFrLb57Oz2m4Sp9GdQM3zMw}"
