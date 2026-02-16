@@ -18,6 +18,7 @@ import { usePendingSuggestionCount } from "../../hooks/use-suggestion-queries";
 import { useInboxUnreadCount } from "../../hooks/use-inbox-queries";
 import { useUpdateStatus } from "../../hooks/use-update-status";
 import { SearchDropdown } from "./search-dropdown";
+import { SidebarUpdateCard } from "./sidebar-update-card";
 import { trackSearchAction } from "../../lib/analytics/helpers";
 import type { AuthUser, Folder } from "../../../shared/types";
 
@@ -92,7 +93,6 @@ export function Sidebar({
   const showUpdateBanner = ["available", "downloading", "downloaded"].includes(
     updateStatus.status
   );
-  const updateProgress = Math.min(100, Math.max(0, updateStatus.progress ?? 0));
 
   const getTotalCount = (folder: Folder): number => {
     return folder.counts.meetings + folder.counts.tasks + folder.counts.events;
@@ -191,7 +191,7 @@ export function Sidebar({
           <ListChecksIcon className="w-4 h-4" />
           Tasks
           {pendingCount > 0 && (
-            <span className="ml-auto px-1.5 py-0.5 text-[10px] rounded-full bg-primary text-primary-foreground font-medium">
+            <span className="ml-auto text-[11px] text-muted-foreground tabular-nums">
               {pendingCount}
             </span>
           )}
@@ -211,7 +211,7 @@ export function Sidebar({
           <TrayIcon className="w-4 h-4" />
           Inbox
           {inboxUnreadCount > 0 && (
-            <span className="ml-auto px-1.5 py-0.5 text-[10px] rounded-full bg-primary text-primary-foreground font-medium">
+            <span className="ml-auto text-[11px] text-muted-foreground tabular-nums">
               {inboxUnreadCount > 99 ? "99+" : inboxUnreadCount}
             </span>
           )}
@@ -279,54 +279,14 @@ export function Sidebar({
         )}
       </div>
 
-      {/* User Profile & Settings */}
+      {/* Update card — distinct from integration cards (left accent bar, gradient, update icon) */}
       {showUpdateBanner && (
         <div className="px-3 py-2 border-t border-sidebar-border">
-          <div className="bg-sidebar-accent rounded-lg p-3 space-y-2">
-            <div className="text-label">Update</div>
-            {updateStatus.status === "available" && (
-              <>
-                <p className="text-sm font-medium text-sidebar-foreground">
-                  Version {updateStatus.version ?? "new"} available
-                </p>
-                <button
-                  onClick={download}
-                  className="w-full flex items-center justify-center px-3 py-1.5 rounded-lg text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
-                >
-                  Download update
-                </button>
-              </>
-            )}
-            {updateStatus.status === "downloading" && (
-              <>
-                <p className="text-sm font-medium text-sidebar-foreground">
-                  Downloading update...
-                </p>
-                <div className="h-1.5 bg-sidebar-border rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-primary rounded-full transition-all"
-                    style={{ width: `${updateProgress}%` }}
-                  />
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {updateProgress.toFixed(0)}% complete
-                </p>
-              </>
-            )}
-            {updateStatus.status === "downloaded" && (
-              <>
-                <p className="text-sm font-medium text-sidebar-foreground">
-                  Update ready to install
-                </p>
-                <button
-                  onClick={install}
-                  className="w-full flex items-center justify-center px-3 py-1.5 rounded-lg text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
-                >
-                  Restart now
-                </button>
-              </>
-            )}
-          </div>
+          <SidebarUpdateCard
+            status={updateStatus}
+            onDownload={download}
+            onInstall={install}
+          />
         </div>
       )}
 

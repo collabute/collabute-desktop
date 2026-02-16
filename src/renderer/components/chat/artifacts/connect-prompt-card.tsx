@@ -1,6 +1,9 @@
 import { motion } from "framer-motion";
 import { LinkIcon, CalendarIcon, EnvelopeIcon, ChatIcon } from "@phosphor-icons/react";
 import type { IntegrationType } from "../types";
+import { Card, CardContent } from "../../ui/card";
+import { Button } from "../../ui/button";
+import { cn } from "../../../lib/utils";
 
 interface ConnectPromptCardProps {
   integrationType: IntegrationType;
@@ -20,18 +23,18 @@ const INTEGRATION_CONFIG: Record<
   },
   google: {
     icon: CalendarIcon,
-    color: "text-blue-400",
-    bgColor: "bg-blue-500/10",
+    color: "text-accent",
+    bgColor: "bg-accent/10",
   },
   gmail: {
     icon: EnvelopeIcon,
-    color: "text-red-400",
-    bgColor: "bg-red-500/10",
+    color: "text-accent",
+    bgColor: "bg-accent/10",
   },
   slack: {
     icon: ChatIcon,
-    color: "text-green-400",
-    bgColor: "bg-green-500/10",
+    color: "text-accent",
+    bgColor: "bg-accent/10",
   },
 };
 
@@ -46,31 +49,39 @@ export function ConnectPromptCard({
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 10, scale: 0.95 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ duration: 0.3, ease: "easeOut" }}
-      className="bg-card rounded-xl p-4 border border-border"
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
     >
-      <div className="flex items-start gap-3">
-        <div className={`${config.bgColor} p-2 rounded-lg shrink-0`}>
-          <Icon weight="fill" className={`w-5 h-5 ${config.color}`} />
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-foreground">{message}</p>
-          <p className="text-xs text-muted-foreground mt-1">
-            Connect {integrationName} to access this feature
-          </p>
-          {onConnect && (
-            <button
-              type="button"
-              onClick={onConnect}
-              className="mt-3 px-4 py-2 bg-muted hover:bg-muted/80 rounded-lg text-xs font-medium text-foreground transition-colors"
+      <Card className="border-border py-0 overflow-hidden">
+        <CardContent className="p-4">
+          <div className="flex items-start gap-3">
+            <div
+              className={cn(
+                "h-10 w-10 rounded-full flex items-center justify-center shrink-0 border border-border",
+                config.bgColor
+              )}
             >
-              Connect {integrationName}
-            </button>
-          )}
-        </div>
-      </div>
+              <Icon className={cn(config.color, "transition-colors hover:opacity-90")} />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-foreground">{message}</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                Connect {integrationName} to access this feature
+              </p>
+              {onConnect && (
+                <Button
+                  variant="default"
+                  size="sm"
+                  onClick={onConnect}
+                  className="mt-3"
+                >
+                  Connect {integrationName}
+                </Button>
+              )}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
     </motion.div>
   );
 }

@@ -17,7 +17,7 @@ export class UpdaterService extends EventEmitter {
   }
 
   private setupAutoUpdater(): void {
-    // Configure for generic server (Cloudflare R2)
+    // Configure for generic server (Vercel Blob)
     // The URL will be set via environment variable or config
     const updateUrl = process.env.COLLABUTE_UPDATE_URL;
 
@@ -128,6 +128,8 @@ export class UpdaterService extends EventEmitter {
     this.mainWindow = window;
   }
 
+  private static readonly CHECK_TIMEOUT_MS = 30_000;
+
   /**
    * Check for updates (can be called manually or on startup)
    */
@@ -162,6 +164,7 @@ export class UpdaterService extends EventEmitter {
         if (isResolved) return;
         isResolved = true;
         cleanup();
+        clearTimeout(timeoutId);
         resolve(nextStatus);
       };
 
@@ -194,6 +197,20 @@ export class UpdaterService extends EventEmitter {
       autoUpdater.once("update-not-available", onNotAvailable);
       autoUpdater.once("error", onError);
 
+      const timeoutId = setTimeout(() => {
+        if (isResolved) return;
+        console.warn(
+          "[Updater] Check timed out after",
+          UpdaterService.CHECK_TIMEOUT_MS,
+          "ms"
+        );
+        this.updateStatus({
+          status: "error",
+          error: "Update check timed out. Please check your connection.",
+        });
+        resolveStatus(this.status);
+      }, UpdaterService.CHECK_TIMEOUT_MS);
+
       autoUpdater.checkForUpdates().catch((error) => {
         if (isResolved) return;
         const normalizedError =
@@ -212,11 +229,12 @@ export class UpdaterService extends EventEmitter {
   }
 
   /**
-   * Quit and install the downloaded update
+   * Quit and install the downloaded update.
+   * isForceRunAfter: true ensures the app relaunches after install (fixes macOS restart not happening).
    */
   quitAndInstall(): void {
     console.log("[Updater] Quitting and installing update...");
-    autoUpdater.quitAndInstall();
+    autoUpdater.quitAndInstall(false, true);
   }
 
   /**

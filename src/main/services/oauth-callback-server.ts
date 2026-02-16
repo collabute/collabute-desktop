@@ -11,6 +11,32 @@ interface OAuthCallbackResult {
   state?: string;
 }
 
+/* ─────────────────────────────────────────────────────────
+ * OAUTH CALLBACK PAGES — Design tokens (matches app index.css)
+ *
+ * Animation storyboard:
+ *    0ms   card initial: opacity 0, scale 0.96
+ *  150ms   card visible: opacity 1, scale 1 (ease-out)
+ * ───────────────────────────────────────────────────────── */
+const OAUTH_TOKENS = {
+  bg: "#121212",
+  card: "#1b1c1d",
+  border: "#2a2a2a",
+  muted: "#1e1e1e",
+  fg: "#f5f5f5",
+  mutedFg: "#a3a3a3",
+  hintFg: "#737373",
+  success: "#22c55e",
+  successBg: "rgba(34, 197, 94, 0.15)",
+  successBorder: "rgba(34, 197, 94, 0.3)",
+  error: "#ef4444",
+  errorBg: "rgba(239, 68, 68, 0.15)",
+  errorBorder: "rgba(239, 68, 68, 0.3)",
+  radius: "0.5rem",
+  radiusSm: "0.375rem",
+  cardAppearMs: 150,
+} as const;
+
 const successPage = `
 <!DOCTYPE html>
 <html lang="en">
@@ -20,277 +46,227 @@ const successPage = `
     <title>Connected to Collabute</title>
     <style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
-
       body {
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-        background: linear-gradient(135deg, #0a0a0a 0%, #171717 100%);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        background: ${OAUTH_TOKENS.bg};
         min-height: 100vh;
         display: flex;
         justify-content: center;
         align-items: center;
-        color: white;
+        color: ${OAUTH_TOKENS.fg};
+        -webkit-font-smoothing: antialiased;
       }
-
+      .page { width: 100%; max-width: 420px; padding: 1.5rem; }
       .card {
-        background: rgba(255, 255, 255, 0.03);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 24px;
-        padding: 48px;
-        max-width: 420px;
-        width: 90%;
-        text-align: center;
-        backdrop-filter: blur(20px);
+        background: ${OAUTH_TOKENS.card};
+        border: 1px solid ${OAUTH_TOKENS.border};
+        border-radius: ${OAUTH_TOKENS.radius};
+        overflow: hidden;
+        animation: cardAppear ${OAUTH_TOKENS.cardAppearMs}ms ease-out forwards;
       }
-
-      .logo {
-        margin-bottom: 24px;
+      @keyframes cardAppear {
+        from { opacity: 0; transform: scale(0.96); }
+        to { opacity: 1; transform: scale(1); }
       }
-
-      .logo svg {
-        filter: drop-shadow(0 4px 12px rgba(139, 92, 246, 0.3));
+      @media (prefers-reduced-motion: reduce) {
+        .card { animation: none; }
       }
-
-      .success-icon {
-        width: 64px;
-        height: 64px;
-        background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+      .card-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 1rem 1.25rem;
+        gap: 1rem;
+      }
+      .card-left { display: flex; align-items: center; gap: 1rem; }
+      .icon-wrap {
+        width: 2.5rem; height: 2.5rem;
         border-radius: 50%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        margin: 0 auto 24px;
-        box-shadow: 0 8px 24px rgba(34, 197, 94, 0.3);
+        display: flex; align-items: center; justify-content: center;
+        flex-shrink: 0;
+        font-size: 1.25rem; font-weight: 500;
+        background: ${OAUTH_TOKENS.successBg};
+        color: ${OAUTH_TOKENS.success};
+        border: 1px solid ${OAUTH_TOKENS.successBorder};
       }
-
-      .success-icon svg {
-        width: 32px;
-        height: 32px;
+      .card-text { display: flex; flex-direction: column; gap: 0.125rem; }
+      .card-title { font-size: 0.875rem; font-weight: 500; color: ${OAUTH_TOKENS.fg}; }
+      .card-desc { font-size: 0.75rem; color: ${OAUTH_TOKENS.mutedFg}; line-height: 1.4; }
+      .status-badge {
+        font-size: 0.75rem; font-weight: 500;
+        padding: 0.25rem 0.5rem;
+        border-radius: ${OAUTH_TOKENS.radiusSm};
+        background: ${OAUTH_TOKENS.successBg};
+        color: ${OAUTH_TOKENS.success};
+        border: 1px solid ${OAUTH_TOKENS.successBorder};
       }
-
-      h1 {
-        font-size: 24px;
-        font-weight: 600;
-        margin-bottom: 12px;
-        background: linear-gradient(135deg, #fff 0%, #a1a1aa 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        background-clip: text;
-      }
-
-      p {
-        color: #71717a;
-        font-size: 15px;
-        line-height: 1.6;
-        margin-bottom: 8px;
-      }
-
-      .services {
-        display: flex;
-        justify-content: center;
-        gap: 12px;
-        margin: 24px 0;
-      }
-
-      .service-badge {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        background: rgba(255, 255, 255, 0.05);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        padding: 8px 16px;
-        border-radius: 100px;
-        font-size: 13px;
-        color: #d4d4d8;
-      }
-
-      .service-badge img {
-        width: 18px;
-        height: 18px;
-      }
-
-      .divider {
-        height: 1px;
-        background: rgba(255, 255, 255, 0.08);
-        margin: 24px 0;
-      }
-
       .hint {
-        font-size: 13px;
-        color: #52525b;
+        font-size: 0.8125rem;
+        color: ${OAUTH_TOKENS.hintFg};
+        padding: 0.875rem 1rem;
+        background: ${OAUTH_TOKENS.muted};
+        border-top: 1px solid ${OAUTH_TOKENS.border};
       }
-
-      .brand {
-        margin-top: 32px;
-        font-size: 13px;
-        color: #3f3f46;
+      .actions { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 1rem; }
+      .btn {
+        display: inline-flex; align-items: center; justify-content: center;
+        padding: 0.5rem 1rem;
+        border-radius: ${OAUTH_TOKENS.radius};
+        font-size: 0.875rem; font-weight: 500;
+        cursor: pointer;
+        transition: background 0.15s ease, color 0.15s ease;
+        text-decoration: none; border: none; width: 100%;
       }
-
-      .brand strong {
-        color: #71717a;
-      }
+      .btn-primary { background: #ffffff; color: #121212; }
+      .btn-primary:hover { background: rgba(255, 255, 255, 0.9); }
     </style>
   </head>
   <body>
-    <div class="card">
-      <div class="success-icon">
-        <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="20 6 9 17 4 12"></polyline>
-        </svg>
-      </div>
-
-      <h1>Successfully Connected</h1>
-      <p>Your Google account has been linked to Collabute.</p>
-
-      <div class="services">
-        <div class="service-badge">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-            <rect x="3" y="4" width="18" height="18" rx="2" stroke="#60a5fa" stroke-width="2"/>
-            <line x1="3" y1="10" x2="21" y2="10" stroke="#60a5fa" stroke-width="2"/>
-            <line x1="9" y1="4" x2="9" y2="10" stroke="#60a5fa" stroke-width="2"/>
-          </svg>
-          Calendar
+    <div class="page">
+      <div class="card">
+        <div class="card-inner">
+          <div class="card-left">
+            <div class="icon-wrap">✓</div>
+            <div class="card-text">
+              <span class="card-title">Google</span>
+              <span class="card-desc">Calendar & Gmail connected to your account.</span>
+            </div>
+          </div>
+          <span class="status-badge">Connected</span>
         </div>
-        <div class="service-badge">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-            <rect x="2" y="4" width="20" height="16" rx="2" stroke="#f87171" stroke-width="2"/>
-            <polyline points="22,6 12,13 2,6" stroke="#f87171" stroke-width="2" fill="none"/>
-          </svg>
-          Gmail
-        </div>
+        <div class="hint">You can close this window and return to the app.</div>
       </div>
-
-      <div class="divider"></div>
-
-      <p class="hint">You can close this window and return to the app.</p>
-
-      <div class="brand">
-        Powered by <strong>Collabute</strong>
+      <div class="actions">
+        <button class="btn btn-primary" onclick="window.close()">Close Window</button>
       </div>
     </div>
   </body>
 </html>
 `;
 
-const errorPage = (errorMessage: string) => `
+const errorPage = (errorMessage: string) => {
+  const safeError = errorMessage
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+  return `
 <!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Connection Failed</title>
+    <title>Connection Failed - Collabute</title>
     <style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
-
       body {
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-        background: linear-gradient(135deg, #0a0a0a 0%, #171717 100%);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        background: ${OAUTH_TOKENS.bg};
         min-height: 100vh;
         display: flex;
         justify-content: center;
         align-items: center;
-        color: white;
+        color: ${OAUTH_TOKENS.fg};
+        -webkit-font-smoothing: antialiased;
       }
-
+      .page { width: 100%; max-width: 420px; padding: 1.5rem; }
       .card {
-        background: rgba(255, 255, 255, 0.03);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 24px;
-        padding: 48px;
-        max-width: 420px;
-        width: 90%;
-        text-align: center;
-        backdrop-filter: blur(20px);
+        background: ${OAUTH_TOKENS.card};
+        border: 1px solid ${OAUTH_TOKENS.border};
+        border-radius: ${OAUTH_TOKENS.radius};
+        overflow: hidden;
+        animation: cardAppear ${OAUTH_TOKENS.cardAppearMs}ms ease-out forwards;
       }
-
-      .error-icon {
-        width: 64px;
-        height: 64px;
-        background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
-        border-radius: 50%;
+      @keyframes cardAppear {
+        from { opacity: 0; transform: scale(0.96); }
+        to { opacity: 1; transform: scale(1); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .card { animation: none; }
+      }
+      .card-inner {
         display: flex;
         align-items: center;
-        justify-content: center;
-        margin: 0 auto 24px;
-        box-shadow: 0 8px 24px rgba(239, 68, 68, 0.3);
+        justify-content: space-between;
+        padding: 1rem 1.25rem;
+        gap: 1rem;
       }
-
-      .error-icon svg {
-        width: 32px;
-        height: 32px;
+      .card-left { display: flex; align-items: center; gap: 1rem; }
+      .icon-wrap {
+        width: 2.5rem; height: 2.5rem;
+        border-radius: 50%;
+        display: flex; align-items: center; justify-content: center;
+        flex-shrink: 0;
+        font-size: 1.25rem; font-weight: 500;
+        background: ${OAUTH_TOKENS.errorBg};
+        color: ${OAUTH_TOKENS.error};
+        border: 1px solid ${OAUTH_TOKENS.errorBorder};
       }
-
-      h1 {
-        font-size: 24px;
-        font-weight: 600;
-        margin-bottom: 12px;
-        color: #fecaca;
+      .card-text { display: flex; flex-direction: column; gap: 0.125rem; }
+      .card-title { font-size: 0.875rem; font-weight: 500; color: ${OAUTH_TOKENS.fg}; }
+      .card-desc { font-size: 0.75rem; color: ${OAUTH_TOKENS.mutedFg}; line-height: 1.4; }
+      .status-badge {
+        font-size: 0.75rem; font-weight: 500;
+        padding: 0.25rem 0.5rem;
+        border-radius: ${OAUTH_TOKENS.radiusSm};
+        background: ${OAUTH_TOKENS.errorBg};
+        color: ${OAUTH_TOKENS.error};
+        border: 1px solid ${OAUTH_TOKENS.errorBorder};
       }
-
-      p {
-        color: #71717a;
-        font-size: 15px;
-        line-height: 1.6;
-        margin-bottom: 8px;
+      .hint {
+        font-size: 0.8125rem;
+        color: ${OAUTH_TOKENS.hintFg};
+        padding: 0.875rem 1rem;
+        background: ${OAUTH_TOKENS.muted};
+        border-top: 1px solid ${OAUTH_TOKENS.border};
       }
-
-      .error-message {
+      .error-detail {
+        font-size: 0.75rem;
+        color: #fca5a5;
+        padding: 0.5rem 0.75rem;
         background: rgba(239, 68, 68, 0.1);
         border: 1px solid rgba(239, 68, 68, 0.2);
-        border-radius: 12px;
-        padding: 12px 16px;
-        margin: 20px 0;
-        font-size: 13px;
-        color: #fca5a5;
-        font-family: monospace;
+        border-radius: ${OAUTH_TOKENS.radiusSm};
+        margin: 0 1rem 0.875rem;
       }
-
-      .divider {
-        height: 1px;
-        background: rgba(255, 255, 255, 0.08);
-        margin: 24px 0;
+      .actions { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 1rem; }
+      .btn {
+        display: inline-flex; align-items: center; justify-content: center;
+        padding: 0.5rem 1rem;
+        border-radius: ${OAUTH_TOKENS.radius};
+        font-size: 0.875rem; font-weight: 500;
+        cursor: pointer;
+        transition: background 0.15s ease, color 0.15s ease;
+        text-decoration: none; border: none; width: 100%;
       }
-
-      .hint {
-        font-size: 13px;
-        color: #52525b;
-      }
-
-      .brand {
-        margin-top: 32px;
-        font-size: 13px;
-        color: #3f3f46;
-      }
-
-      .brand strong {
-        color: #71717a;
-      }
+      .btn-primary { background: #ffffff; color: #121212; }
+      .btn-primary:hover { background: rgba(255, 255, 255, 0.9); }
     </style>
   </head>
   <body>
-    <div class="card">
-      <div class="error-icon">
-        <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="18" y1="6" x2="6" y2="18"></line>
-          <line x1="6" y1="6" x2="18" y2="18"></line>
-        </svg>
+    <div class="page">
+      <div class="card">
+        <div class="card-inner">
+          <div class="card-left">
+            <div class="icon-wrap">✕</div>
+            <div class="card-text">
+              <span class="card-title">Google</span>
+              <span class="card-desc">We couldn't connect your account.</span>
+            </div>
+          </div>
+          <span class="status-badge">Failed</span>
+        </div>
+        <div class="error-detail">${safeError}</div>
+        <div class="hint">Please close this window and try again from the app.</div>
       </div>
-
-      <h1>Connection Failed</h1>
-      <p>We couldn't connect your Google account.</p>
-
-      <div class="error-message">${errorMessage}</div>
-
-      <div class="divider"></div>
-
-      <p class="hint">Please close this window and try again from the app.</p>
-
-      <div class="brand">
-        Powered by <strong>Collabute</strong>
+      <div class="actions">
+        <button class="btn btn-primary" onclick="window.close()">Close Window</button>
       </div>
     </div>
   </body>
 </html>
 `;
+};
 
 /**
  * Local HTTP server for receiving OAuth callbacks.

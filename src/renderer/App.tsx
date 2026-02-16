@@ -1095,6 +1095,10 @@ export function App() {
                       recording={recording}
                       onStartRecording={handleStartRecording}
                       onStopRecording={handleStopRecording}
+                      onConnectIntegration={() => {
+                        setSettingsTab("integrations");
+                        setActiveView("settings");
+                      }}
                     />
                   </Suspense>
                 ) : (
@@ -1119,6 +1123,10 @@ export function App() {
                       onAskAboutMeeting={handleAskAboutMeeting}
                       onDismissLastMeeting={handleDismissLastMeeting}
                       onOpenSettings={() => setActiveView("settings")}
+                      onConnectIntegration={() => {
+                        setSettingsTab("integrations");
+                        setActiveView("settings");
+                      }}
                     />
                   )}
                   {activeView === "meetings" &&
@@ -1138,6 +1146,10 @@ export function App() {
                           recording={recording}
                           onStartRecording={handleStartRecording}
                           onStopRecording={handleStopRecording}
+                          onConnectIntegration={() => {
+                            setSettingsTab("integrations");
+                            setActiveView("settings");
+                          }}
                         />
                       </Suspense>
                     ) : (

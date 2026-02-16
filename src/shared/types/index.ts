@@ -419,13 +419,20 @@ export interface QAStatusResponse {
   transcriptAvailable: boolean;
 }
 
-export type QAStreamEventType = "chunk" | "done" | "error";
+export type QAStreamEventType =
+  | "chunk"
+  | "done"
+  | "error"
+  | "tool_call"
+  | "tool_result";
 
 export interface QAStreamEvent {
   type: QAStreamEventType;
   sessionId?: string;
   content?: string;
   error?: string;
+  toolCall?: ToolCallInfo;
+  toolResult?: ToolResultInfo;
 }
 
 // General chat types (context-aware AI chat without meeting)
@@ -464,6 +471,7 @@ export interface ChatStreamEvent {
 export interface ChatRequest {
   message: string;
   conversationId?: string;
+  meetingId?: string;
   parts?: ChatMessagePart[];
 }
 
@@ -531,6 +539,7 @@ export const IPC_CHANNELS = {
   CHAT_SEND: "chat:send",
   CHAT_SEND_WITH_FILES: "chat:send-with-files",
   CHAT_STREAM: "chat:stream",
+  CHAT_CONFIRM_ACTION: "chat:confirm-action",
 
   // Auth
   AUTH_LOGIN: "auth:login",
@@ -699,6 +708,9 @@ export const IPC_CHANNELS = {
   // Share Link (copyable URL)
   MEETING_GET_SHARE_LINK: "meeting:get-share-link",
   MEETING_CREATE_SHARE_LINK: "meeting:create-share-link",
+
+  // Clipboard (main process for reliability)
+  CLIPBOARD_WRITE_TEXT: "clipboard:write-text",
 
   // Feedback
   FEEDBACK_UPLOAD: "feedback:upload",
@@ -1119,6 +1131,8 @@ export interface LinearTeamMember {
   displayName?: string;
   avatarUrl?: string;
   active: boolean;
+  /** Linear user ID for assigneeExternalId */
+  externalId?: string;
 }
 
 // External Task Types (Linear, Jira, etc.)

@@ -36,14 +36,14 @@ export function CollapsibleToolCall({
         onClick={() => setIsExpanded((prev) => !prev)}
         className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
       >
-        <Icon className={cn("h-3.5 w-3.5", iconClassName)} />
+        <Icon className={cn("shrink-0 transition-colors", iconClassName)} />
         <span className="flex-1 truncate">{label}</span>
         <motion.div
           animate={{ rotate: isExpanded ? 90 : 0 }}
           transition={{ duration: shouldReduceMotion ? 0 : 0.15 }}
           className="text-muted-foreground"
         >
-          <CaretRightIcon weight="fill" className="h-3.5 w-3.5" />
+          <CaretRightIcon className="shrink-0 transition-colors" />
         </motion.div>
       </button>
 

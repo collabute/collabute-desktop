@@ -2,12 +2,12 @@ import type { MemoryTrace, TaskSuggestion } from "../../../shared/types";
 
 // Message part types following Vercel AI SDK conventions
 export interface TextPart {
-  type: 'text';
+  type: "text";
   text: string;
 }
 
 export interface FilePart {
-  type: 'file';
+  type: "file";
   mediaType: string;
   url: string;
   filename?: string;
@@ -21,6 +21,10 @@ export type ArtifactType =
   | "meetings"
   | "meeting_summary"
   | "task_suggestions"
+  | "task_preview"
+  | "bulk_task_preview"
+  | "calendar_event_preview"
+  | "email_preview"
   | "connect_prompt";
 export type ArtifactStatus = "loading" | "complete" | "error";
 
@@ -71,6 +75,80 @@ export interface ConnectPromptArtifactData {
   message: string;
 }
 
+export interface TaskPreviewArtifactData {
+  type: "task_preview";
+  action: "create" | "update" | "assign";
+  pendingId: string;
+  notConnected?: boolean;
+  task?: {
+    title: string;
+    description?: string;
+    priority?: string;
+    assigneeEmail?: string;
+    assigneeName?: string;
+    dueDate?: string;
+  };
+  taskIdentifier?: string;
+  currentValues?: Record<string, unknown>;
+  proposedChanges?: Record<string, unknown>;
+  currentAssignee?: string | null;
+  proposedAssignee?: { name: string; email: string };
+  requiresConfirmation: boolean;
+  error?: string;
+}
+
+export interface BulkTaskPreviewArtifactData {
+  type: "bulk_task_preview";
+  action: "create";
+  pendingId: string;
+  notConnected?: boolean;
+  tasks: Array<{
+    title: string;
+    description?: string;
+    priority?: string;
+    assigneeEmail?: string;
+    assigneeName?: string;
+    dueDate?: string;
+  }>;
+  count: number;
+  requiresConfirmation: boolean;
+  error?: string;
+}
+
+export interface CalendarEventPreviewArtifactData {
+  type: "calendar_event_preview";
+  action?: "create" | "update";
+  pendingId: string;
+  notConnected?: boolean;
+  event?: {
+    title: string;
+    startTime: string;
+    endTime: string;
+    attendees?: string[];
+    description?: string;
+    location?: string;
+  };
+  currentValues?: Record<string, unknown>;
+  proposedChanges?: Record<string, unknown>;
+  requiresConfirmation: boolean;
+  error?: string;
+}
+
+export interface EmailPreviewArtifactData {
+  type: "email_preview";
+  pendingId: string;
+  notConnected?: boolean;
+  email?: {
+    to: string[];
+    subject: string;
+    body: string;
+    cc?: string[];
+    bcc?: string[];
+  };
+  requiresConfirmation: boolean;
+  error?: string;
+}
+
 export interface Artifact {
   id: string;
   type: ArtifactType;
@@ -82,6 +160,10 @@ export interface Artifact {
     | MeetingArtifactData[]
     | MeetingSummaryArtifactData
     | TaskSuggestionArtifactData
+    | TaskPreviewArtifactData
+    | BulkTaskPreviewArtifactData
+    | CalendarEventPreviewArtifactData
+    | EmailPreviewArtifactData
     | ConnectPromptArtifactData
     | unknown;
   error?: string;

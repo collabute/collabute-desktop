@@ -520,6 +520,12 @@ class CollabuteApp {
   }
 
   private createMainWindow(): void {
+    // Guard: avoid duplicate windows when activate fires before onReady finishes
+    // (macOS can emit activate while onReady is awaiting authService.initialize())
+    if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+      return;
+    }
+
     const primaryDisplay = screen.getPrimaryDisplay();
     const { width: screenWidth, height: screenHeight } =
       primaryDisplay.workAreaSize;

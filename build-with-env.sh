@@ -1,16 +1,31 @@
 #!/bin/bash
 
 # Build script for Collabute Desktop with environment variables
-# Usage: ./build-with-env.sh <environment>
+# Usage: ./build-with-env.sh <environment> [version-bump]
 #   environment: dev, uat, production, or local (default: local)
-#   environment: dev, uat, production, or local (default: local)
+#   version-bump: major, minor, patch, or skip (optional; prompts if omitted)
+#   For CI: VERSION_BUMP=patch ./build-with-env.sh production
 
 set -e
 
-# Load release configuration (R2 credentials, update URL)
-if [ -f .env.release ]; then
-  export $(grep -v '^#' .env.release | xargs)
+# Load release configuration (handles values with spaces, e.g. SIGN_IDENTITY)
+load_env_release() {
+  [ ! -f .env.release ] && return
+  while IFS= read -r line || [ -n "$line" ]; do
+    [[ "$line" =~ ^[[:space:]]*# ]] && continue
+    [[ -z "${line// }" ]] && continue
+    if [[ "$line" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
+      key="${BASH_REMATCH[1]}"
+      value="${BASH_REMATCH[2]}"
+      [[ "$value" =~ ^\"(.*)\"$ ]] && value="${BASH_REMATCH[1]}"
+      export "$key=$value"
+    fi
+  done < .env.release
   echo "📦 Loaded .env.release configuration"
+}
+
+if [ -f .env.release ]; then
+  load_env_release
 fi
 
 # Function to restore .env on exit (success or failure)
@@ -21,12 +36,6 @@ restore_env() {
   fi
 }
 trap restore_env EXIT
-
-# Load release configuration (R2 credentials, update URL)
-if [ -f .env.release ]; then
-  export $(grep -v '^#' .env.release | xargs)
-  echo "📦 Loaded .env.release configuration"
-fi
 
 # Function to restore .env on exit (success or failure)
 restore_env() {
@@ -46,16 +55,7 @@ case $ENVIRONMENT in
   dev)
     export COLLABUTE_API_URL="https://collabute-gateway-dev.up.railway.app"
     export COLLABUTE_WS_URL="https://collabute-meeting-service-dev.up.railway.app"
-    export COLLABUTE_UPDATE_URL="${COLLABUTE_UPDATE_URL:-}"
-    export VITE_API_URL="$COLLABUTE_API_URL"
-    export VITE_POSTHOG_API_KEY="${VITE_POSTHOG_API_KEY:-phc_vwVfxLQmovEAV2b6HqVomFrLb57Oz2m4Sp9GdQM3zMw}"
-    export VITE_POSTHOG_HOST="${VITE_POSTHOG_HOST:-https://us.i.posthog.com}"
-    BUILD_SUFFIX="Dev"
-    ;;
-  dev)
-    export COLLABUTE_API_URL="https://collabute-gateway-dev.up.railway.app"
-    export COLLABUTE_WS_URL="https://collabute-meeting-service-dev.up.railway.app"
-    export COLLABUTE_UPDATE_URL="${COLLABUTE_UPDATE_URL:-}"
+    export COLLABUTE_UPDATE_URL="${COLLABUTE_UPDATE_BASE_URL:+${COLLABUTE_UPDATE_BASE_URL}/dev}"
     export VITE_API_URL="$COLLABUTE_API_URL"
     export VITE_POSTHOG_API_KEY="${VITE_POSTHOG_API_KEY:-phc_vwVfxLQmovEAV2b6HqVomFrLb57Oz2m4Sp9GdQM3zMw}"
     export VITE_POSTHOG_HOST="${VITE_POSTHOG_HOST:-https://us.i.posthog.com}"
@@ -64,10 +64,7 @@ case $ENVIRONMENT in
   uat)
     export COLLABUTE_API_URL="https://collabute-gateway-uat.up.railway.app"
     export COLLABUTE_WS_URL="https://collabute-meeting-service-uat.up.railway.app"
-    export VITE_API_URL="$COLLABUTE_API_URL"
-    export VITE_POSTHOG_API_KEY="${VITE_POSTHOG_API_KEY:-phc_vwVfxLQmovEAV2b6HqVomFrLb57Oz2m4Sp9GdQM3zMw}"
-    export VITE_POSTHOG_HOST="${VITE_POSTHOG_HOST:-https://us.i.posthog.com}"
-    BUILD_SUFFIX="UAT"
+    export COLLABUTE_UPDATE_URL="${COLLABUTE_UPDATE_BASE_URL:+${COLLABUTE_UPDATE_BASE_URL}/uat}"
     export VITE_API_URL="$COLLABUTE_API_URL"
     export VITE_POSTHOG_API_KEY="${VITE_POSTHOG_API_KEY:-phc_vwVfxLQmovEAV2b6HqVomFrLb57Oz2m4Sp9GdQM3zMw}"
     export VITE_POSTHOG_HOST="${VITE_POSTHOG_HOST:-https://us.i.posthog.com}"
@@ -76,12 +73,7 @@ case $ENVIRONMENT in
   production)
     export COLLABUTE_API_URL="https://api.collabute.com"
     export COLLABUTE_WS_URL="https://collabute-meeting-service-prod.up.railway.app"
-    export COLLABUTE_UPDATE_URL="${COLLABUTE_UPDATE_URL:-https://releases.collabute.com}"
-    export VITE_API_URL="$COLLABUTE_API_URL"
-    export VITE_POSTHOG_API_KEY="${VITE_POSTHOG_API_KEY:-phc_vwVfxLQmovEAV2b6HqVomFrLb57Oz2m4Sp9GdQM3zMw}"
-    export VITE_POSTHOG_HOST="${VITE_POSTHOG_HOST:-https://us.i.posthog.com}"
-    BUILD_SUFFIX="Production"
-    export COLLABUTE_UPDATE_URL="${COLLABUTE_UPDATE_URL:-https://releases.collabute.com}"
+    export COLLABUTE_UPDATE_URL="${COLLABUTE_UPDATE_BASE_URL:+${COLLABUTE_UPDATE_BASE_URL}/production}"
     export VITE_API_URL="$COLLABUTE_API_URL"
     export VITE_POSTHOG_API_KEY="${VITE_POSTHOG_API_KEY:-phc_vwVfxLQmovEAV2b6HqVomFrLb57Oz2m4Sp9GdQM3zMw}"
     export VITE_POSTHOG_HOST="${VITE_POSTHOG_HOST:-https://us.i.posthog.com}"
@@ -90,10 +82,7 @@ case $ENVIRONMENT in
   local)
     export COLLABUTE_API_URL="http://localhost:8080"
     export COLLABUTE_WS_URL="http://localhost:3001"
-    export VITE_API_URL="$COLLABUTE_API_URL"
-    export VITE_POSTHOG_API_KEY="${VITE_POSTHOG_API_KEY:-phc_vwVfxLQmovEAV2b6HqVomFrLb57Oz2m4Sp9GdQM3zMw}"
-    export VITE_POSTHOG_HOST="${VITE_POSTHOG_HOST:-https://us.i.posthog.com}"
-    BUILD_SUFFIX="Local"
+    export COLLABUTE_UPDATE_URL=""
     export VITE_API_URL="$COLLABUTE_API_URL"
     export VITE_POSTHOG_API_KEY="${VITE_POSTHOG_API_KEY:-phc_vwVfxLQmovEAV2b6HqVomFrLb57Oz2m4Sp9GdQM3zMw}"
     export VITE_POSTHOG_HOST="${VITE_POSTHOG_HOST:-https://us.i.posthog.com}"
@@ -107,6 +96,54 @@ case $ENVIRONMENT in
     ;;
 esac
 
+BUILD_OUT_DIR="out/make/${ENVIRONMENT}"
+
+# Version bump (interactive or via VERSION_BUMP / second arg)
+bump_version() {
+  local bump=$1
+  node -e "
+    const fs = require('fs');
+    const bump = process.argv[1];
+    const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+    const parts = pkg.version.split('.').map(Number);
+    const [major, minor, patch] = parts.length >= 3 ? parts : [parts[0] || 0, parts[1] || 0, parts[2] || 0];
+    if (bump === 'major') {
+      pkg.version = (major + 1) + '.0.0';
+    } else if (bump === 'minor') {
+      pkg.version = major + '.' + (minor + 1) + '.0';
+    } else if (bump === 'patch') {
+      pkg.version = major + '.' + minor + '.' + (patch + 1);
+    }
+    fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2));
+    console.log('Bumped to', pkg.version);
+  " "$bump"
+}
+
+VERSION_BUMP=${VERSION_BUMP:-${2:-}}
+if [ -z "$VERSION_BUMP" ] && [ -t 0 ]; then
+  echo ""
+  echo "📌 Current version: $(node -p "require('./package.json').version")"
+  echo "   Version bump: (1) major  (2) minor  (3) patch  (4) skip"
+  read -r -p "   Choice [1-4]: " choice
+  case $choice in
+    1) VERSION_BUMP=major ;;
+    2) VERSION_BUMP=minor ;;
+    3) VERSION_BUMP=patch ;;
+    4) VERSION_BUMP=skip ;;
+    *) VERSION_BUMP=skip ;;
+  esac
+fi
+
+if [ -n "$VERSION_BUMP" ] && [ "$VERSION_BUMP" != "skip" ]; then
+  if [[ "$VERSION_BUMP" =~ ^(major|minor|patch)$ ]]; then
+    echo "📦 Bumping version ($VERSION_BUMP)..."
+    bump_version "$VERSION_BUMP"
+  else
+    echo "⚠️  Invalid VERSION_BUMP: $VERSION_BUMP (use major, minor, patch)"
+  fi
+fi
+
+echo ""
 echo "📝 Configuration:"
 echo "   API URL: $COLLABUTE_API_URL"
 echo "   WS URL:  $COLLABUTE_WS_URL"
@@ -269,125 +306,16 @@ EOF
   
   echo "✅ Generated out/make/latest-mac.yml"
   cat out/make/latest-mac.yml
-else
-  echo "⚠️  ZIP file not found, skipping latest-mac.yml generation"
-fi
 
-echo ""
-# Build process depends on whether we have Apple credentials
-if [ -n "$APPLE_ID" ] && [ -n "$APPLE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
-  # Production build: Use forge make which handles signing and DMG creation
-  echo "🔨 Building and signing app with Apple credentials..."
-  bun run make
-else
-  # Development build: Package, sign with entitlements, then create DMG
-  echo "🔨 Packaging app..."
-  bun run package
-  
-  echo "🔏 Signing app with entitlements for development..."
-  # Sign the app with entitlements so microphone/screen permissions work
-  # Sign components in correct order (frameworks/helpers first, then main app)
-  APP_PATH="out/Collabute-darwin-arm64/Collabute.app"
-  if [ -d "$APP_PATH" ]; then
-    # Sign frameworks and helpers first
-    find "$APP_PATH/Contents/Frameworks" -type f -name "*.dylib" -exec codesign --force --sign - {} \; 2>/dev/null || true
-    find "$APP_PATH/Contents/Frameworks" -type d -name "*.framework" -exec codesign --force --sign - {} \; 2>/dev/null || true
-    find "$APP_PATH/Contents/Frameworks" -type d -name "*.app" -exec codesign --force --sign - {} \; 2>/dev/null || true
-    
-    # Sign the main app with entitlements
-    codesign --force --sign - \
-      --entitlements ./entitlements.mac.plist \
-      "$APP_PATH" 2>&1
-    
-    if [ $? -eq 0 ]; then
-      echo "✅ App signed with entitlements"
-      # Verify the signature
-      codesign -dv "$APP_PATH" 2>&1 | head -5
-    else
-      echo "⚠️  Signing failed - continuing without signing"
-    fi
-  fi
-  
-  echo "📦 Creating DMG..."
-  mkdir -p out/make
-  DMG_NAME="Collabute-macOS-arm64-${BUILD_SUFFIX}.dmg"
-  
-  # Create a temporary folder for DMG contents with Applications symlink
-  DMG_STAGING="out/dmg-staging"
-  rm -rf "$DMG_STAGING"
-  mkdir -p "$DMG_STAGING"
-  
-  # Copy the app and create Applications symlink
-  cp -R "out/Collabute-darwin-arm64/Collabute.app" "$DMG_STAGING/"
-  ln -s /Applications "$DMG_STAGING/Applications"
-  
-  # Create DMG from staging folder
-  hdiutil create -volname "Collabute" -srcfolder "$DMG_STAGING" \
-    -ov -format UDZO "out/make/${DMG_NAME}"
-  
-  # Clean up staging
-  rm -rf "$DMG_STAGING"
-  
-  # Also create ZIP
-  echo "📦 Creating ZIP..."
-  mkdir -p "out/make/zip/darwin/arm64"
-  ZIP_NAME="Collabute-macOS-arm64-${BUILD_SUFFIX}.zip"
-  cd out/Collabute-darwin-arm64
-  zip -r -y "../make/zip/darwin/arm64/${ZIP_NAME}" Collabute.app
-  cd ../..
-fi
-
-# For production builds (forge make), rename the output files
-# Dev builds already have correct names from manual creation above
-if [ -n "$APPLE_ID" ] && [ -n "$APPLE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
-  DMG_FILE=$(find out/make -name "*.dmg" -type f | head -n 1)
-  ZIP_FILE=$(find out/make -name "*.zip" -type f | head -n 1)
-
-  if [ -n "$DMG_FILE" ]; then
-    DMG_DIR=$(dirname "$DMG_FILE")
-    NEW_DMG_NAME="Collabute-macOS-arm64-${BUILD_SUFFIX}.dmg"
-    mv "$DMG_FILE" "$DMG_DIR/$NEW_DMG_NAME"
-    echo "✅ DMG created: $DMG_DIR/$NEW_DMG_NAME"
-    ls -lh "$DMG_DIR/$NEW_DMG_NAME"
-  fi
-
-  if [ -n "$ZIP_FILE" ]; then
-    ZIP_DIR=$(dirname "$ZIP_FILE")
-    NEW_ZIP_NAME="Collabute-macOS-arm64-${BUILD_SUFFIX}.zip"
-    mv "$ZIP_FILE" "$ZIP_DIR/$NEW_ZIP_NAME"
-    echo "✅ ZIP created: $ZIP_DIR/$NEW_ZIP_NAME"
-    ls -lh "$ZIP_DIR/$NEW_ZIP_NAME"
-  fi
-else
-  # Show the dev build output
-  echo "✅ DMG created: out/make/Collabute-macOS-arm64-${BUILD_SUFFIX}.dmg"
-  ls -lh "out/make/Collabute-macOS-arm64-${BUILD_SUFFIX}.dmg" 2>/dev/null || true
-  echo "✅ ZIP created: out/make/zip/darwin/arm64/Collabute-macOS-arm64-${BUILD_SUFFIX}.zip"
-  ls -lh "out/make/zip/darwin/arm64/Collabute-macOS-arm64-${BUILD_SUFFIX}.zip" 2>/dev/null || true
-fi
-
-# Generate latest-mac.yml for auto-updates
-echo "📝 Generating latest-mac.yml for auto-updates..."
-VERSION=$(node -p "require('./package.json').version")
-ZIP_PATH="out/make/zip/darwin/arm64/Collabute-macOS-arm64-${BUILD_SUFFIX}.zip"
-
-if [ -f "$ZIP_PATH" ]; then
-  ZIP_SIZE=$(stat -f%z "$ZIP_PATH" 2>/dev/null || stat -c%s "$ZIP_PATH" 2>/dev/null)
-  ZIP_SHA512=$(shasum -a 512 "$ZIP_PATH" | cut -d ' ' -f 1)
-  
-  cat > "out/make/latest-mac.yml" << EOF
-version: ${VERSION}
-files:
-  - url: Collabute-macOS-arm64-${BUILD_SUFFIX}.zip
-    sha512: ${ZIP_SHA512}
-    size: ${ZIP_SIZE}
-path: Collabute-macOS-arm64-${BUILD_SUFFIX}.zip
-sha512: ${ZIP_SHA512}
-releaseDate: $(date -u +"%Y-%m-%dT%H:%M:%S.000Z")
-EOF
-  
-  echo "✅ Generated out/make/latest-mac.yml"
-  cat out/make/latest-mac.yml
+  # Copy release files to env-specific folder
+  echo ""
+  echo "📁 Copying to ${BUILD_OUT_DIR}/..."
+  mkdir -p "$BUILD_OUT_DIR"
+  cp "out/make/latest-mac.yml" "$BUILD_OUT_DIR/"
+  cp "out/make/Collabute-macOS-arm64-${BUILD_SUFFIX}.dmg" "$BUILD_OUT_DIR/" 2>/dev/null || true
+  cp "out/make/zip/darwin/arm64/Collabute-macOS-arm64-${BUILD_SUFFIX}.zip" "$BUILD_OUT_DIR/" 2>/dev/null || true
+  echo "✅ Release files in ${BUILD_OUT_DIR}/"
+  ls -la "$BUILD_OUT_DIR/"
 else
   echo "⚠️  ZIP file not found, skipping latest-mac.yml generation"
 fi
@@ -395,15 +323,10 @@ fi
 echo ""
 echo "✅ Build complete!"
 echo ""
-echo "📦 Files to upload to your release server (Cloudflare R2):"
-echo "   1. out/make/zip/darwin/arm64/Collabute-macOS-arm64-${BUILD_SUFFIX}.zip"
-echo "   2. out/make/latest-mac.yml"
-echo "   3. out/make/Collabute-macOS-arm64-${BUILD_SUFFIX}.dmg (for manual downloads)"
-echo ""
-echo "📦 Files to upload to your release server (Cloudflare R2):"
-echo "   1. out/make/zip/darwin/arm64/Collabute-macOS-arm64-${BUILD_SUFFIX}.zip"
-echo "   2. out/make/latest-mac.yml"
-echo "   3. out/make/Collabute-macOS-arm64-${BUILD_SUFFIX}.dmg (for manual downloads)"
+echo "📦 Files in ${BUILD_OUT_DIR}/ (upload with: bun run upload-release ${ENVIRONMENT}):"
+echo "   1. ${BUILD_OUT_DIR}/Collabute-macOS-arm64-${BUILD_SUFFIX}.zip"
+echo "   2. ${BUILD_OUT_DIR}/latest-mac.yml"
+echo "   3. ${BUILD_OUT_DIR}/Collabute-macOS-arm64-${BUILD_SUFFIX}.dmg (for manual downloads)"
 echo ""
 echo "ℹ️  Note: Recipients may need to run the following after mounting/extracting:"
 echo "ℹ️  Note: Recipients may need to run the following after mounting/extracting:"

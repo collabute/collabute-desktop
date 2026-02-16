@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow } from "electron";
+import { app, shell, BrowserWindow, clipboard } from "electron";
 import { IPC_CHANNELS } from "../../shared/types";
 import type {
   PermissionType,
@@ -125,6 +125,14 @@ export function registerIpcHandlers(
     () => {
       permissionsService.stopMonitoring();
       return { success: true };
+    }
+  );
+
+  // Clipboard (main process — reliable in Electron)
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.CLIPBOARD_WRITE_TEXT,
+    (_, text: string) => {
+      clipboard.writeText(text);
     }
   );
 
@@ -698,6 +706,94 @@ export function registerIpcHandlers(
         return { success: true };
       } catch (error) {
         console.error("[Chat] Error with files:", error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
+      }
+    }
+  );
+
+  // Chat confirm action (human-in-the-loop for task create/update/assign)
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.CHAT_CONFIRM_ACTION,
+    async (
+      _,
+      payload: {
+        pendingId: string;
+        confirmed: boolean;
+        modifications?: Record<string, unknown>;
+      }
+    ) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("CHAT_CONFIRM_ACTION");
+        return { success: false, error: "Offline" };
+      }
+
+      const fetchWithAuthRetry = async (
+        input: string,
+        init?: RequestInit
+      ): Promise<Response> => {
+        let lastError: Error | null = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const res = await fetch(input, {
+              ...init,
+              headers: {
+                ...init?.headers,
+                Authorization: `Bearer ${tokens!.accessToken}`,
+                "Content-Type": "application/json",
+              },
+            });
+            if (res.status === 401 && attempt === 0) {
+              const refreshed = await authService.refreshSession();
+              if (refreshed) {
+                const newTokens = authService.getTokens();
+                if (newTokens?.accessToken) {
+                  (tokens as { accessToken: string }).accessToken =
+                    newTokens.accessToken;
+                  continue;
+                }
+              }
+            }
+            return res;
+          } catch (e) {
+            lastError = e instanceof Error ? e : new Error(String(e));
+          }
+        }
+        throw lastError ?? new Error("Request failed");
+      };
+
+      try {
+        const response = await fetchWithAuthRetry(
+          `${serverUrl}/api/chat/confirm-action`,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              pendingId: payload.pendingId,
+              confirmed: payload.confirmed,
+              modifications: payload.modifications ?? {},
+            }),
+          }
+        );
+
+        const data = (await response.json()) as Record<string, unknown>;
+        if (!response.ok) {
+          return {
+            success: false,
+            error: (data.error as string) ?? "Failed to confirm action",
+          };
+        }
+        return { success: true, result: data };
+      } catch (error) {
+        console.error("[Chat] Confirm action error:", error);
         return {
           success: false,
           error: error instanceof Error ? error.message : "Unknown error",

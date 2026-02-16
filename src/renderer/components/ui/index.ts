@@ -39,6 +39,14 @@ export {
 } from "./dialog";
 export { Tabs, type TabItem } from "./tabs";
 export { BackButton } from "./back-button";
+export { DatePicker } from "./date-picker";
+export { Calendar } from "./calendar";
+export {
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+  PopoverAnchor,
+} from "./popover";
 export {
   Command,
   CommandDialog,
