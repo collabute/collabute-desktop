@@ -229,11 +229,12 @@ export class UpdaterService extends EventEmitter {
   }
 
   /**
-   * Quit and install the downloaded update
+   * Quit and install the downloaded update.
+   * isForceRunAfter: true ensures the app relaunches after install (fixes macOS restart not happening).
    */
   quitAndInstall(): void {
     console.log("[Updater] Quitting and installing update...");
-    autoUpdater.quitAndInstall();
+    autoUpdater.quitAndInstall(false, true);
   }
 
   /**
