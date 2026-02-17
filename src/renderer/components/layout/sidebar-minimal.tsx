@@ -18,6 +18,7 @@ import { usePendingSuggestionCount } from "../../hooks/use-suggestion-queries";
 import { useInboxUnreadCount } from "../../hooks/use-inbox-queries";
 import { useLinearStatus } from "../../hooks/use-external-task-queries";
 import { useSlackStatus } from "../../hooks/use-slack-queries";
+import { useMyPermissions } from "../../hooks/use-org-settings";
 import { OrgProfileDropdown } from "./org-profile-dropdown";
 import { OrgLogo } from "./org-logo";
 import { SearchCommandDialog } from "./search-command-dialog";
@@ -82,7 +83,15 @@ export function SidebarMinimal({
   const { data: pendingCount = 0 } = usePendingSuggestionCount();
   const { data: inboxUnreadCount = 0 } = useInboxUnreadCount();
   const { data: linearStatus, isFetched: linearFetched } = useLinearStatus();
-  const { data: slackStatus, isFetched: slackFetched } = useSlackStatus();
+  const { isFetched: slackFetched } = useSlackStatus();
+  const { data: permissions } = useMyPermissions();
+  const isOrgUser = Boolean(
+    user?.organizationId || permissions?.organizationId
+  );
+  const canManageOrgIntegrations =
+    permissions?.role === "admin" || permissions?.role === "owner";
+  // Linear/Slack are org-managed. Members should not see connect prompts.
+  const showOrgIntegrationCards = !isOrgUser || canManageOrgIntegrations;
 
   useEffect(() => {
     if (!onSelectMeeting || !onViewAllResults) return;
@@ -163,7 +172,7 @@ export function SidebarMinimal({
         onClick: () => onSettingsClick("integrations"),
       });
     }
-    if (!linearStatus?.connected) {
+    if (showOrgIntegrationCards && !linearStatus?.connected) {
       missingIntegrations.push({
         name: "Linear",
         logo: "/linear-icon.png",
@@ -171,7 +180,7 @@ export function SidebarMinimal({
       });
     }
     // Slack commented out for now
-    // if (!slackStatus?.connected) {
+    // if (showOrgIntegrationCards && !slackStatus?.connected) {
     //   missingIntegrations.push({
     //     name: "Slack",
     //     logo: "/slack-logo.png",

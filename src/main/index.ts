@@ -489,7 +489,7 @@ class CollabuteApp {
             [
               "default-src 'self' data:",
               // In dev, Vite's React plugin injects an inline HMR preamble script
-              `script-src 'self' 'unsafe-eval'${MAIN_WINDOW_VITE_DEV_SERVER_URL ? " 'unsafe-inline'" : ""}`,
+              `script-src 'self' 'unsafe-eval' https://*.posthog.com https://us.i.posthog.com https://eu.i.posthog.com https://us-assets.i.posthog.com https://eu-assets.i.posthog.com${MAIN_WINDOW_VITE_DEV_SERVER_URL ? " 'unsafe-inline'" : ""}`,
               "style-src 'self' 'unsafe-inline'",
               "connect-src 'self' https://api.workos.com https://*.workos.com https://*.posthog.com https://us.i.posthog.com wss://*.posthog.com ws://localhost:* wss://localhost:* http://localhost:* https://*.up.railway.app https://api.collabute.com https://*.collabute.com wss://api.collabute.com wss://*.collabute.com https://*.collabute.ai wss://*.collabute.ai",
               "img-src 'self' data: blob: https://*.workos.com https://*.workoscdn.com https://workoscdn.com https://*.googleusercontent.com https://cdn.workos.com https://lh3.googleusercontent.com https://*.posthog.com https://*.linear.app https://public.linear.app",

@@ -31,7 +31,11 @@ export function SubscriptionSetupStep({ onComplete }: SubscriptionSetupStepProps
   const { data: status, isLoading, refetch, isRefetching } = useBillingStatus();
   const createCheckout = useCreateCheckout();
   const createPortal = useCreatePortal();
-  const { data: permissions } = useMyPermissions();
+  const {
+    data: permissions,
+    isLoading: isPermissionsLoading,
+    isError: isPermissionsError,
+  } = useMyPermissions();
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
 
   useEffect(() => {
@@ -80,10 +84,6 @@ export function SubscriptionSetupStep({ onComplete }: SubscriptionSetupStepProps
   }, [onComplete, refetch]);
 
   const handleStartTrial = useCallback(async () => {
-    if (!canManageBilling) {
-      toast.error("Ask your org admin to subscribe");
-      return;
-    }
     try {
       const { url } = await createCheckout.mutateAsync();
       if (url) {
@@ -94,13 +94,9 @@ export function SubscriptionSetupStep({ onComplete }: SubscriptionSetupStepProps
         err instanceof Error ? err.message : "Failed to open checkout";
       toast.error(message);
     }
-  }, [canManageBilling, createCheckout]);
+  }, [createCheckout]);
 
   const handleUpdatePayment = useCallback(async () => {
-    if (!canManageBilling) {
-      toast.error("Ask your org admin to update billing");
-      return;
-    }
     try {
       const { url } = await createPortal.mutateAsync({
         returnUrl: "collabute://billing/success",
@@ -113,7 +109,7 @@ export function SubscriptionSetupStep({ onComplete }: SubscriptionSetupStepProps
         err instanceof Error ? err.message : "Failed to open billing portal";
       toast.error(message);
     }
-  }, [canManageBilling, createPortal]);
+  }, [createPortal]);
 
   const cardTitle = useMemo(
     () =>
@@ -171,28 +167,44 @@ export function SubscriptionSetupStep({ onComplete }: SubscriptionSetupStepProps
             </div>
           ) : (
             <div className="space-y-3">
-              {canManageBilling ? (
-                <Button
-                  className="w-full gap-2"
-                  onClick={isPastDue ? handleUpdatePayment : handleStartTrial}
-                  disabled={createCheckout.isPending || createPortal.isPending}
-                >
-                  {isPastDue ? (
-                    <>
-                      <ArrowSquareOutIcon className="h-4 w-4" />
-                      Update payment
-                    </>
-                  ) : (
-                    <>
-                      <CreditCardIcon className="h-4 w-4" />
-                      Start free trial
-                    </>
-                  )}
-                </Button>
-              ) : (
+              <Button
+                className="w-full gap-2"
+                onClick={isPastDue ? handleUpdatePayment : handleStartTrial}
+                disabled={
+                  createCheckout.isPending ||
+                  createPortal.isPending ||
+                  isPermissionsLoading
+                }
+                title={
+                  isPermissionsLoading
+                    ? "Checking access..."
+                    : undefined
+                }
+              >
+                {isPastDue ? (
+                  <>
+                    <ArrowSquareOutIcon className="h-4 w-4" />
+                    Update payment
+                  </>
+                ) : (
+                  <>
+                    <CreditCardIcon className="h-4 w-4" />
+                    Start free trial
+                  </>
+                )}
+              </Button>
+
+              {!canManageBilling && !isPermissionsLoading && (
                 <div className="rounded-lg border border-border bg-card/60 p-3 text-xs text-muted-foreground">
-                  Ask your org admin to subscribe, then add or approve you in Team
-                  settings. Once they do, click the button below to refresh access.
+                  If you're not an org admin, ask an admin to start the trial, then
+                  add or approve you in Team settings.
+                </div>
+              )}
+
+              {isPermissionsError && (
+                <div className="rounded-lg border border-border bg-card/60 p-3 text-xs text-muted-foreground">
+                  Could not verify your org role yet. You can still try starting the
+                  trial — if you're not allowed, we'll show an error.
                 </div>
               )}
 
