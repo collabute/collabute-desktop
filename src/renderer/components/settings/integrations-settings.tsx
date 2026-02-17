@@ -24,10 +24,10 @@ import {
   useSyncExternalTasks,
 } from "../../hooks/use-external-task-queries";
 import { toast } from "../../lib/toast";
-import {
-  useConnectSlack,
-  useDisconnectSlack,
-} from "../../hooks/use-slack-queries";
+// import {
+//   useConnectSlack,
+//   useDisconnectSlack,
+// } from "../../hooks/use-slack-queries";
 import {
   useMyPermissions,
   useIntegrationSettings,
@@ -37,13 +37,14 @@ import {
   useIntegrationsStatus,
   integrationsStatusKeys,
 } from "../../hooks/use-integrations-status";
+import { useBillingEntitlement } from "../../hooks/use-billing-queries";
 import { Switch } from "../ui/switch";
-import { SlackChannelPicker } from "../slack/slack-channel-picker";
+// import { SlackChannelPicker } from "../slack/slack-channel-picker";
 import { trackEvent } from "../../lib/analytics/tracker";
 import {
   INTEGRATION_EVENTS,
   LINEAR_EVENTS,
-  SLACK_EVENTS,
+  // SLACK_EVENTS,
 } from "../../lib/analytics/events";
 
 const ORG_ROLES = ["member", "admin", "owner"] as const;
@@ -233,12 +234,12 @@ export function IntegrationsSettings() {
     teamName: null,
     lastSyncedAt: null,
   };
-  const slackStatus = integrationsStatus?.slack ?? {
-    connected: false,
-    workspaceName: null,
-    workspaceId: null,
-    installedAt: null,
-  };
+  // const slackStatus = integrationsStatus?.slack ?? {
+  //   connected: false,
+  //   workspaceName: null,
+  //   workspaceId: null,
+  //   installedAt: null,
+  // };
   const linearConnected = linearStatus.connected;
 
   // Linear integration
@@ -254,10 +255,10 @@ export function IntegrationsSettings() {
   } = useLinearTeams(linearConnected && shouldLoadLinearTeams);
   const setDefaultTeam = useSetLinearDefaultTeam();
 
-  // Slack integration
-  const connectSlack = useConnectSlack();
-  const disconnectSlack = useDisconnectSlack();
-  const [isConnectingSlack, setIsConnectingSlack] = useState(false);
+  // // Slack integration
+  // const connectSlack = useConnectSlack();
+  // const disconnectSlack = useDisconnectSlack();
+  // const [isConnectingSlack, setIsConnectingSlack] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Org integrations (Slack, Linear) — only admins/owners can connect/configure
@@ -267,6 +268,12 @@ export function IntegrationsSettings() {
   const canConfigureOrgIntegrations =
     permissions?.permissions?.includes("integration:configure") ??
     canConnectOrgIntegrations;
+  const { data: entitlement } = useBillingEntitlement();
+  const canUsePremiumIntegrations =
+    entitlement?.gates.canUsePremiumIntegrations ?? true;
+  const premiumDisabledReason = entitlement?.subscribed
+    ? "Premium plan required"
+    : "Subscribe to unlock Linear and Slack";
 
   useEffect(() => {
     if (linearConnected && !linearStatus.teamId) {
@@ -518,9 +525,15 @@ export function IntegrationsSettings() {
                     },
                   });
                 }}
-                connectDisabled={!canConnectOrgIntegrations}
-                connectDisabledReason="Ask your admin to connect"
+                connectDisabledReason={
+                  !canUsePremiumIntegrations
+                    ? premiumDisabledReason
+                    : "Ask your admin to connect"
+                }
                 disconnectDisabled={!canConnectOrgIntegrations}
+                connectDisabled={
+                  !canUsePremiumIntegrations || !canConnectOrgIntegrations
+                }
               />
             )}
           </div>
@@ -677,9 +690,15 @@ export function IntegrationsSettings() {
                   },
                 });
               }}
-              connectDisabled={!canConnectOrgIntegrations}
-              connectDisabledReason="Ask your admin to connect"
+              connectDisabledReason={
+                !canUsePremiumIntegrations
+                  ? premiumDisabledReason
+                  : "Ask your admin to connect"
+              }
               disconnectDisabled={!canConnectOrgIntegrations}
+              connectDisabled={
+                !canUsePremiumIntegrations || !canConnectOrgIntegrations
+              }
             />
           </div>
           {slackStatus?.connected && (

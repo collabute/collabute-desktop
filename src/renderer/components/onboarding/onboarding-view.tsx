@@ -5,8 +5,6 @@ import { OnboardingForm } from "./onboarding-form";
 import { OnboardingGraph } from "./onboarding-graph";
 // import { IntegrationsSetupStep } from "./integrations-setup-step"; // Step 2 commented out
 
-type OnboardingStep = "profile" | "integrations";
-
 interface OnboardingViewProps {
   userName?: string;
   organizationName?: string;
@@ -20,7 +18,6 @@ export function OnboardingView({
   isPersonalOnboarding = false,
   onComplete,
 }: OnboardingViewProps) {
-  const [step, setStep] = useState<OnboardingStep>("profile");
   const [formData, setFormData] = useState({
     name: userName ?? "",
     companyName: organizationName ?? "",
@@ -137,48 +134,46 @@ export function OnboardingView({
           </div>
         </div>
 
-        {step === "profile" && (
-          <div className="max-w-md mx-auto w-full">
-            <div className="mb-8">
-              <h1 className="text-2xl font-semibold text-foreground mb-2">
-                Welcome to {organizationName ?? "Collabute"}
-              </h1>
-              <p className="text-sm text-muted-foreground">
-                {isPersonalOnboarding
-                  ? "You've been invited to join the team. Let's set up your profile."
-                  : "Let's set up your workspace. This helps us personalize your experience."}
-              </p>
-            </div>
-
-            {error && (
-              <div className="mb-4 p-3 bg-destructive/10 border border-destructive/20 text-destructive text-sm rounded">
-                {error}
-              </div>
-            )}
-
-            <OnboardingForm
-              initialName={userName ?? ""}
-              organizationName={
-                isPersonalOnboarding ? organizationName : undefined
-              }
-              onSubmit={handleSubmit}
-              onFieldChange={handleFieldChange}
-              isSubmitting={isSubmitting}
-            />
-
-            <div className="mt-4 flex justify-center">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleSkip}
-                disabled={isSkipping || isSubmitting}
-                className="text-xs text-muted-foreground hover:text-foreground"
-              >
-                {isSkipping ? "Skipping..." : "Skip for now"}
-              </Button>
-            </div>
+        <div className="max-w-md mx-auto w-full">
+          <div className="mb-8">
+            <h1 className="text-2xl font-semibold text-foreground mb-2">
+              Welcome to {organizationName ?? "Collabute"}
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              {isPersonalOnboarding
+                ? "You've been invited to join the team. Let's set up your profile."
+                : "Let's set up your workspace. This helps us personalize your experience."}
+            </p>
           </div>
-        )}
+
+          {error && (
+            <div className="mb-4 p-3 bg-destructive/10 border border-destructive/20 text-destructive text-sm rounded">
+              {error}
+            </div>
+          )}
+
+          <OnboardingForm
+            initialName={userName ?? ""}
+            organizationName={
+              isPersonalOnboarding ? organizationName : undefined
+            }
+            onSubmit={handleSubmit}
+            onFieldChange={handleFieldChange}
+            isSubmitting={isSubmitting}
+          />
+
+          <div className="mt-4 flex justify-center">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleSkip}
+              disabled={isSkipping || isSubmitting}
+              className="text-xs text-muted-foreground hover:text-foreground"
+            >
+              {isSkipping ? "Skipping..." : "Skip for now"}
+            </Button>
+          </div>
+        </div>
 
         {/* Step 2 (integrations) commented out — finalize at step 1 */}
         {/* {step === "integrations" && (

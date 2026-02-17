@@ -13,7 +13,7 @@ interface ProfileDropdownProps {
   isOpen: boolean;
   onClose: () => void;
   onSettingsClick: (
-    tab?: "profile" | "integrations" | "team" | "organization" | "about"
+    tab?: "profile" | "integrations" | "team" | "billing" | "organization" | "about"
   ) => void;
   onInviteClick?: () => void;
   onLogout: () => void;

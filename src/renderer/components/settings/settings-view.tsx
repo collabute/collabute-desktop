@@ -39,7 +39,6 @@ interface SettingsViewProps {
 
 export function SettingsView({
   user,
-  onBack,
   initialTab = "profile",
 }: SettingsViewProps) {
   const [activeTab, setActiveTab] = useState<TabId>(initialTab);

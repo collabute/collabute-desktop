@@ -5,7 +5,6 @@ import {
   FileTextIcon,
   ArrowsCounterClockwiseIcon,
   ClockIcon,
-  UsersIcon,
   CalendarIcon,
   SquaresFourIcon,
   SparkleIcon,
@@ -23,6 +22,7 @@ import { StreamingIndicator } from "../chat/streaming-indicator";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { ConnectionPill } from "../memory";
 import { MeetingShareCompact } from "./meeting-share-compact";
+import { ParticipantAvatarStack } from "./participant-avatar-stack";
 import {
   useFolders,
   useItemFolderIds,
@@ -37,6 +37,7 @@ import {
 import { useCreateShareLink } from "../../hooks/use-share-link";
 import type {
   QAStreamEvent,
+  MeetingParticipantPreview,
   MeetingTranscriptResponse,
   TranscriptSegment,
   RecordingState,
@@ -120,6 +121,70 @@ export const MeetingDetail = memo(
       participantEmails,
       meeting?.status === "COMPLETED" && participantEmails.length > 0
     );
+    const participantPreview = useMemo<MeetingParticipantPreview[]>(() => {
+      const merged = new Map<string, MeetingParticipantPreview>();
+
+      const push = (candidate: MeetingParticipantPreview) => {
+        const normalizedEmail = candidate.email?.trim().toLowerCase() ?? null;
+        const normalizedName =
+          candidate.displayName?.trim().toLowerCase() ?? null;
+        const key =
+          normalizedEmail ??
+          (normalizedName ? `name:${normalizedName}` : null);
+        if (!key) return;
+
+        const existing = merged.get(key);
+        if (!existing) {
+          merged.set(key, candidate);
+          return;
+        }
+
+        if (!existing.avatarUrl && candidate.avatarUrl) {
+          merged.set(key, {
+            ...existing,
+            avatarUrl: candidate.avatarUrl,
+            avatarSource: "google",
+          });
+        }
+
+        if (!existing.displayName && candidate.displayName) {
+          merged.set(key, {
+            ...merged.get(key)!,
+            displayName: candidate.displayName,
+          });
+        }
+      };
+
+      // Preferred source in detail: Slack match avatars.
+      for (const match of slackMatches) {
+        push({
+          email: match.participantEmail,
+          displayName: match.participantName,
+          avatarUrl: match.slackAvatarUrl,
+          avatarSource: match.slackAvatarUrl ? "google" : "fallback",
+        });
+      }
+
+      for (const participant of meeting?.participants ?? []) {
+        push({
+          email: participant.email,
+          displayName: participant.displayName,
+          avatarUrl: participant.avatarUrl ?? null,
+          avatarSource: participant.avatarUrl ? "google" : "fallback",
+        });
+      }
+
+      for (const preview of meeting?.participantsPreview ?? []) {
+        push({
+          email: preview.email,
+          displayName: preview.displayName,
+          avatarUrl: preview.avatarUrl,
+          avatarSource: preview.avatarUrl ? "google" : "fallback",
+        });
+      }
+
+      return Array.from(merged.values()).slice(0, 5);
+    }, [slackMatches, meeting?.participants, meeting?.participantsPreview]);
 
     // Local UI state
     const [showFolderPicker, setShowFolderPicker] = useState(false);
@@ -738,7 +803,10 @@ export const MeetingDetail = memo(
     };
 
     const duration = getDuration();
-    const participantCount = (meeting.participants ?? []).length;
+    const participantCount = Math.max(
+      (meeting.participants ?? []).length,
+      meeting.participantCount ?? 0
+    );
 
     return (
       <div className="flex flex-col h-full bg-background">
@@ -849,13 +917,17 @@ export const MeetingDetail = memo(
                     )}
 
                     {participantCount > 0 && (
-                      <span className="inline-flex items-center gap-1.5">
-                        <UsersIcon
-                          weight="fill"
-                          className="w-3 h-3"
-                          aria-hidden="true"
-                        />
-                        {participantCount}
+                      <span className="inline-flex items-center gap-2">
+                        {participantPreview.length > 0 && (
+                          <ParticipantAvatarStack
+                            participants={participantPreview}
+                            totalCount={participantCount}
+                            size="md"
+                            maxVisible={5}
+                            tooltipPlacement="top"
+                          />
+                        )}
+                        <span>{participantCount}</span>
                       </span>
                     )}
 

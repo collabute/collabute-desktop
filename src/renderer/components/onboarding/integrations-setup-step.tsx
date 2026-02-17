@@ -9,8 +9,7 @@ import {
   useSetLinearDefaultTeam,
   useSyncExternalTasks,
 } from "../../hooks/use-external-task-queries";
-import { useSlackStatus, useConnectSlack } from "../../hooks/use-slack-queries";
-import { SlackChannelPicker } from "../slack/slack-channel-picker";
+import { useSlackStatus } from "../../hooks/use-slack-queries";
 import { toast } from "../../lib/toast";
 import { useMyPermissions } from "../../hooks/use-org-settings";
 
@@ -40,11 +39,9 @@ export function IntegrationsSetupStep({
   const setDefaultTeam = useSetLinearDefaultTeam();
 
   // Slack integration
-  const { data: slackStatus, isLoading: slackLoading } = useSlackStatus();
-  const connectSlack = useConnectSlack();
+  const { data: slackStatus } = useSlackStatus();
   const [showSlackChannels, setShowSlackChannels] = useState(false);
   const [isConnectingLinear, setIsConnectingLinear] = useState(false);
-  const [isConnectingSlack, setIsConnectingSlack] = useState(false);
 
   // Org integrations — only admins/owners can connect
   const { data: permissions } = useMyPermissions();
@@ -117,17 +114,6 @@ export function IntegrationsSetupStep({
     } finally {
       setIsConnectingGoogle(false);
     }
-  };
-
-  const handleConnectSlack = () => {
-    setIsConnectingSlack(true);
-    connectSlack.mutate(undefined, {
-      onError: (err) =>
-        toast.error(
-          err instanceof Error ? err.message : "Failed to connect Slack"
-        ),
-    });
-    setTimeout(() => setIsConnectingSlack(false), 2500);
   };
 
   return (

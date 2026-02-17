@@ -90,6 +90,21 @@ export interface RecordingStartOptions {
   captureConfig?: CaptureConfig;
 }
 
+export interface RecordingStartResponse {
+  success: boolean;
+  meetingId?: string;
+  error?: string;
+  code?: string;
+  activeMeetingId?: string;
+  activeMeetingName?: string;
+}
+
+export interface RecordingControlResponse {
+  success: boolean;
+  error?: string;
+  code?: string;
+}
+
 // API Types aligned with backend (uppercase enums to match Prisma schema)
 export type MeetingSource = "MANUAL" | "GOOGLE_MEET" | "ZOOM";
 
@@ -151,6 +166,15 @@ export interface MeetingParticipant {
   matchConfidence: number | null;
   joinedAt: string | null;
   leftAt: string | null;
+  avatarUrl?: string | null;
+  avatarSource?: "google" | "fallback";
+}
+
+export interface MeetingParticipantPreview {
+  email: string | null;
+  displayName: string | null;
+  avatarUrl: string | null;
+  avatarSource: "google" | "fallback";
 }
 
 export interface MeetingListItem {
@@ -165,6 +189,7 @@ export interface MeetingListItem {
   participantCount: number;
   taskCount: number;
   hasTranscription: boolean;
+  participantsPreview?: MeetingParticipantPreview[];
 }
 
 export interface MeetingListResponse {
@@ -499,6 +524,7 @@ export const IPC_CHANNELS = {
   RECORDING_STOP: "recording:stop",
   RECORDING_PAUSE: "recording:pause",
   RECORDING_RESUME: "recording:resume",
+  RECORDING_GET_STATE: "recording:get-state",
   RECORDING_STATE_CHANGED: "recording:state-changed",
 
   // Audio
@@ -694,6 +720,7 @@ export const IPC_CHANNELS = {
 
   // Billing
   BILLING_GET_STATUS: "billing:get-status",
+  BILLING_GET_ENTITLEMENT: "billing:get-entitlement",
   BILLING_CREATE_CHECKOUT: "billing:create-checkout",
   BILLING_CREATE_PORTAL: "billing:create-portal",
   BILLING_SUCCESS: "billing:success",
@@ -1229,6 +1256,30 @@ export interface BillingStatus {
   status?: string;
   currentPeriodEnd?: string;
   seats?: number;
+}
+
+export interface BillingEntitlement {
+  subscribed: boolean;
+  memberCount: number;
+  usagePeriod: {
+    periodStart: string;
+    periodEnd: string;
+  };
+  freeQuota: {
+    meetingsLimit: number;
+    aiActionsLimit: number;
+  };
+  usage: {
+    meetingsUsed: number;
+    aiActionsUsed: number;
+  };
+  gates: {
+    canRecord: boolean;
+    canUseAI: boolean;
+    canUsePremiumIntegrations: boolean;
+    reason?: string;
+  };
+  requiresSubscription: boolean;
 }
 
 export interface SlackWorkspaceInfo {

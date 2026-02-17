@@ -8,6 +8,8 @@ import type {
   AuthUser,
   RecordingState,
   RecordingStartOptions,
+  RecordingStartResponse,
+  RecordingControlResponse,
   TranscriptSegment,
   TrayStateInfo,
   UpcomingMeeting,
@@ -65,6 +67,7 @@ import type {
   CreditBalance,
   CreditTransactionsResponse,
   BillingStatus,
+  BillingEntitlement,
 } from "../shared/types";
 
 type UnsubscribeFn = () => void;
@@ -147,17 +150,20 @@ const collabuteAPI = {
   recording: {
     start: (
       options?: RecordingStartOptions
-    ): Promise<{ success: boolean; meetingId?: string; error?: string }> =>
+    ): Promise<RecordingStartResponse> =>
       ipcRenderer.invoke(IPC_CHANNELS.RECORDING_START, options),
 
-    stop: (): Promise<{ success: boolean; error?: string }> =>
+    stop: (): Promise<RecordingControlResponse> =>
       ipcRenderer.invoke(IPC_CHANNELS.RECORDING_STOP),
 
-    pause: (): Promise<{ success: boolean }> =>
+    pause: (): Promise<RecordingControlResponse> =>
       ipcRenderer.invoke(IPC_CHANNELS.RECORDING_PAUSE),
 
-    resume: (): Promise<{ success: boolean }> =>
+    resume: (): Promise<RecordingControlResponse> =>
       ipcRenderer.invoke(IPC_CHANNELS.RECORDING_RESUME),
+
+    getState: (): Promise<RecordingState> =>
+      ipcRenderer.invoke(IPC_CHANNELS.RECORDING_GET_STATE),
 
     onStateChanged: (
       callback: (state: RecordingState) => void
@@ -953,6 +959,9 @@ const collabuteAPI = {
   billing: {
     getStatus: (): Promise<BillingStatus> =>
       ipcRenderer.invoke(IPC_CHANNELS.BILLING_GET_STATUS),
+
+    getEntitlement: (): Promise<BillingEntitlement> =>
+      ipcRenderer.invoke(IPC_CHANNELS.BILLING_GET_ENTITLEMENT),
 
     createCheckout: (): Promise<{ url: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.BILLING_CREATE_CHECKOUT),

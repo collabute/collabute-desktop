@@ -59,16 +59,16 @@ const PRIORITY_COLORS: Record<string, string> = {
   NONE: "text-muted-foreground bg-muted/60",
 };
 
-const TYPE_LABELS: Record<string, string> = {
-  CREATE_TASK: "New Task",
-  UPDATE_TASK: "Update Task",
-  CHANGE_STATUS: "Status Change",
-  CHANGE_PRIORITY: "Priority Change",
-  UPDATE_DUE_DATE: "Due Date",
-  ASSIGN_TASK: "Assignment",
-  ADD_COMMENT: "Comment",
-  LINK_TASKS: "Link Tasks",
-};
+// const TYPE_LABELS: Record<string, string> = {
+//   CREATE_TASK: "New Task",
+//   UPDATE_TASK: "Update Task",
+//   CHANGE_STATUS: "Status Change",
+//   CHANGE_PRIORITY: "Priority Change",
+//   UPDATE_DUE_DATE: "Due Date",
+//   ASSIGN_TASK: "Assignment",
+//   ADD_COMMENT: "Comment",
+//   LINK_TASKS: "Link Tasks",
+// };
 
 /** Provider logo paths - extend as new providers are added */
 const PROVIDER_LOGOS: Record<string, string> = {

@@ -240,6 +240,13 @@ export function registerIpcHandlers(
     }
   );
 
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.RECORDING_GET_STATE,
+    async () => {
+      return recordingService.getState();
+    }
+  );
+
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.MEETING_GET, async () => {
     return recordingService.getCurrentMeeting();
   });
@@ -4342,6 +4349,161 @@ export function registerIpcHandlers(
   );
 
   ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.BILLING_GET_ENTITLEMENT,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        const now = new Date();
+        const periodStart = new Date(
+          Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0)
+        );
+        const periodEnd = new Date(
+          Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1, 0, 0, 0, 0)
+        );
+        return {
+          subscribed: false,
+          memberCount: 0,
+          usagePeriod: {
+            periodStart: periodStart.toISOString(),
+            periodEnd: periodEnd.toISOString(),
+          },
+          freeQuota: { meetingsLimit: 10, aiActionsLimit: 100 },
+          usage: { meetingsUsed: 0, aiActionsUsed: 0 },
+          gates: {
+            canRecord: false,
+            canUseAI: false,
+            canUsePremiumIntegrations: false,
+            reason: "NOT_AUTHENTICATED",
+          },
+          requiresSubscription: false,
+        };
+      }
+
+      if (isOffline()) {
+        warnOffline("BILLING_GET_ENTITLEMENT");
+        const now = new Date();
+        const periodStart = new Date(
+          Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0)
+        );
+        const periodEnd = new Date(
+          Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1, 0, 0, 0, 0)
+        );
+        return {
+          subscribed: false,
+          memberCount: 0,
+          usagePeriod: {
+            periodStart: periodStart.toISOString(),
+            periodEnd: periodEnd.toISOString(),
+          },
+          freeQuota: { meetingsLimit: 10, aiActionsLimit: 100 },
+          usage: { meetingsUsed: 0, aiActionsUsed: 0 },
+          gates: {
+            canRecord: false,
+            canUseAI: false,
+            canUsePremiumIntegrations: false,
+            reason: "OFFLINE",
+          },
+          requiresSubscription: false,
+        };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/billing/entitlement`, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) {
+          const text = await response.text().catch(() => "");
+          console.warn(
+            `[Billing] Entitlement request failed: ${response.status} ${response.statusText} ${text}`
+          );
+          return {
+            subscribed: false,
+            memberCount: 0,
+            usagePeriod: {
+              periodStart: new Date(
+                Date.UTC(
+                  new Date().getUTCFullYear(),
+                  new Date().getUTCMonth(),
+                  1,
+                  0,
+                  0,
+                  0,
+                  0
+                )
+              ).toISOString(),
+              periodEnd: new Date(
+                Date.UTC(
+                  new Date().getUTCFullYear(),
+                  new Date().getUTCMonth() + 1,
+                  1,
+                  0,
+                  0,
+                  0,
+                  0
+                )
+              ).toISOString(),
+            },
+            freeQuota: { meetingsLimit: 10, aiActionsLimit: 100 },
+            usage: { meetingsUsed: 0, aiActionsUsed: 0 },
+            gates: {
+              canRecord: false,
+              canUseAI: false,
+              canUsePremiumIntegrations: false,
+              reason: "ENTITLEMENT_UNAVAILABLE",
+            },
+            requiresSubscription: false,
+          };
+        }
+        return await response.json();
+      } catch (error) {
+        console.error("[Billing] Error getting entitlement:", error);
+        return {
+          subscribed: false,
+          memberCount: 0,
+          usagePeriod: {
+            periodStart: new Date(
+              Date.UTC(
+                new Date().getUTCFullYear(),
+                new Date().getUTCMonth(),
+                1,
+                0,
+                0,
+                0,
+                0
+              )
+            ).toISOString(),
+            periodEnd: new Date(
+              Date.UTC(
+                new Date().getUTCFullYear(),
+                new Date().getUTCMonth() + 1,
+                1,
+                0,
+                0,
+                0,
+                0
+              )
+            ).toISOString(),
+          },
+          freeQuota: { meetingsLimit: 10, aiActionsLimit: 100 },
+          usage: { meetingsUsed: 0, aiActionsUsed: 0 },
+          gates: {
+            canRecord: false,
+            canUseAI: false,
+            canUsePremiumIntegrations: false,
+            reason: "ENTITLEMENT_ERROR",
+          },
+          requiresSubscription: false,
+        };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.BILLING_CREATE_CHECKOUT,
     async () => {
       const serverUrl = storageService.getResolvedApiUrl();
@@ -4366,6 +4528,9 @@ export function registerIpcHandlers(
 
       if (!response.ok) {
         const err = await response.json().catch(() => ({}));
+        if (response.status === 403) {
+          throw new Error("Only organization admins/owners can manage billing.");
+        }
         throw new Error(err.message ?? "Failed to create checkout");
       }
       return await response.json();
@@ -4398,6 +4563,9 @@ export function registerIpcHandlers(
 
       if (!response.ok) {
         const err = await response.json().catch(() => ({}));
+        if (response.status === 403) {
+          throw new Error("Only organization admins/owners can manage billing.");
+        }
         throw new Error(err.message ?? "Failed to open billing portal");
       }
       return await response.json();

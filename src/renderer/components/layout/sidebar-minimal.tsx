@@ -10,6 +10,11 @@ import {
   MagnifyingGlassIcon,
   PlusIcon,
   TrayIcon,
+  PauseIcon,
+  PlayIcon,
+  StopIcon,
+  ArrowSquareOutIcon,
+  ArrowUpIcon,
 } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { EmptyState } from "../ui/empty-state";
@@ -19,10 +24,14 @@ import { useInboxUnreadCount } from "../../hooks/use-inbox-queries";
 import { useLinearStatus } from "../../hooks/use-external-task-queries";
 import { useSlackStatus } from "../../hooks/use-slack-queries";
 import { useMyPermissions } from "../../hooks/use-org-settings";
+import { useBillingEntitlement } from "../../hooks/use-billing-queries";
+import { trackEvent } from "../../lib/analytics/tracker";
+import { SETTINGS_EVENTS } from "../../lib/analytics/events";
 import { OrgProfileDropdown } from "./org-profile-dropdown";
 import { OrgLogo } from "./org-logo";
 import { SearchCommandDialog } from "./search-command-dialog";
-import type { AuthUser, Folder } from "../../../shared/types";
+import { formatRecordingDuration } from "../../lib/recording-format";
+import type { AuthUser, Folder, RecordingState } from "../../../shared/types";
 
 type ActiveView =
   | "home"
@@ -37,7 +46,7 @@ interface SidebarMinimalProps {
   activeView: ActiveView;
   onViewChange: (view: ActiveView) => void;
   onSettingsClick: (
-    tab?: "profile" | "integrations" | "team" | "organization" | "about"
+    tab?: "profile" | "integrations" | "team" | "billing" | "organization" | "about"
   ) => void;
   onInviteClick?: () => void;
   onNewChat?: () => void;
@@ -49,9 +58,14 @@ interface SidebarMinimalProps {
   onSelectMeeting?: (meetingId: string) => void;
   onViewAllResults?: () => void;
   isCompact?: boolean;
+  recording?: RecordingState | null;
+  onStopRecording?: () => void;
+  onPauseRecording?: () => void;
+  onResumeRecording?: () => void;
+  onOpenCurrentMeeting?: () => void;
 }
 
-const SIDEBAR_WIDTH = { expanded: 200, compact: 56 };
+const SIDEBAR_WIDTH = { expanded: 216, compact: 56 };
 const SIDEBAR_TRANSITION = {
   type: "spring" as const,
   stiffness: 400,
@@ -70,6 +84,11 @@ export function SidebarMinimal({
   onSelectMeeting,
   onViewAllResults,
   isCompact = false,
+  recording,
+  onStopRecording,
+  onPauseRecording,
+  onResumeRecording,
+  onOpenCurrentMeeting,
 }: SidebarMinimalProps) {
   const [foldersExpanded, setFoldersExpanded] = useState(true); 
   const [showOrgDropdown, setShowOrgDropdown] = useState(false);
@@ -79,19 +98,25 @@ export function SidebarMinimal({
     connected: boolean;
   }>({ loaded: false, connected: false });
   const orgButtonRef = useRef<HTMLButtonElement>(null);
+  const billingCardTrackedRef = useRef(false);
   const { data: folders = [] } = useFolders();
   const { data: pendingCount = 0 } = usePendingSuggestionCount();
   const { data: inboxUnreadCount = 0 } = useInboxUnreadCount();
   const { data: linearStatus, isFetched: linearFetched } = useLinearStatus();
   const { isFetched: slackFetched } = useSlackStatus();
   const { data: permissions } = useMyPermissions();
+  const { data: entitlement } = useBillingEntitlement();
   const isOrgUser = Boolean(
     user?.organizationId || permissions?.organizationId
   );
   const canManageOrgIntegrations =
     permissions?.role === "admin" || permissions?.role === "owner";
+  const canUsePremiumIntegrations =
+    entitlement?.gates.canUsePremiumIntegrations ?? true;
+  const showBillingCard = isOrgUser && canManageOrgIntegrations;
   // Linear/Slack are org-managed. Members should not see connect prompts.
-  const showOrgIntegrationCards = !isOrgUser || canManageOrgIntegrations;
+  const showOrgIntegrationCards =
+    canUsePremiumIntegrations && (!isOrgUser || canManageOrgIntegrations);
 
   useEffect(() => {
     if (!onSelectMeeting || !onViewAllResults) return;
@@ -190,6 +215,35 @@ export function SidebarMinimal({
   }
 
   const orgName = user?.organizationName || "Collabute";
+  const recordingStatus = recording?.status ?? "idle";
+  const isRecordingActive = ["starting", "recording", "paused", "stopping"].includes(
+    recordingStatus
+  );
+  const canPause = recordingStatus === "recording" && Boolean(onPauseRecording);
+  const canResume = recordingStatus === "paused" && Boolean(onResumeRecording);
+  const canStop = ["recording", "paused", "starting", "stopping"].includes(
+    recordingStatus
+  );
+  const statusLabel =
+    recordingStatus === "paused"
+      ? "Paused"
+      : recordingStatus === "starting"
+        ? "Starting"
+        : recordingStatus === "stopping"
+          ? "Stopping"
+          : "Recording";
+
+  useEffect(() => {
+    if (!showBillingCard || !entitlement || billingCardTrackedRef.current) return;
+    billingCardTrackedRef.current = true;
+    trackEvent(SETTINGS_EVENTS.SIDEBAR_BILLING_CARD_VIEWED, {
+      subscribed: entitlement.subscribed,
+      memberCount: entitlement.memberCount,
+      meetingsUsed: entitlement.usage.meetingsUsed,
+      aiActionsUsed: entitlement.usage.aiActionsUsed,
+      requiresSubscription: entitlement.requiresSubscription,
+    });
+  }, [showBillingCard, entitlement]);
 
   const navButtonClass = (id: ActiveView) =>
     cn(
@@ -233,7 +287,7 @@ export function SidebarMinimal({
           >
             <OrgLogo user={user} alt="" />
             {!isCompact && (
-              <>
+              <div className="flex items-center justify-between w-full">
                 <span className="font-medium text-foreground truncate">
                   {orgName}
                 </span>
@@ -241,7 +295,7 @@ export function SidebarMinimal({
                   size={12}
                   className="text-muted-foreground shrink-0"
                 />
-              </>
+              </div>
             )}
           </button>
           <OrgProfileDropdown
@@ -389,6 +443,49 @@ export function SidebarMinimal({
           )}
         </div>
 
+        {showBillingCard && entitlement && (
+          <div className="shrink-0 px-2 py-2 border-t border-border">
+            <button
+              type="button"
+              onClick={() => {
+                trackEvent(SETTINGS_EVENTS.SIDEBAR_BILLING_CTA_CLICKED, {
+                  subscribed: entitlement.subscribed,
+                  memberCount: entitlement.memberCount,
+                  meetingsUsed: entitlement.usage.meetingsUsed,
+                  aiActionsUsed: entitlement.usage.aiActionsUsed,
+                  requiresSubscription: entitlement.requiresSubscription,
+                });
+                onSettingsClick("billing");
+              }}
+              className={cn(
+                "w-full rounded-lg border border-border bg-card/70 hover:bg-muted transition-colors",
+                isCompact
+                  ? "px-1.5 py-1.5 flex items-center justify-center text-[9px] font-medium text-foreground"
+                  : "px-2.5 py-2 flex items-center justify-between"
+              )}
+              title={entitlement.subscribed ? "Manage plan" : "Upgrade"}
+            >
+              {isCompact ? (
+                <span>{entitlement.subscribed ? "Plan" : "Upgrade"}</span>
+              ) : (
+                <>
+                  <div className="flex flex-col text-left leading-tight">
+                    <span className="text-[11px] font-medium text-foreground">
+                      {entitlement.subscribed ? "Manage plan" : "Upgrade"}
+                    </span>
+                    <span className="text-[9px] text-muted-foreground">
+                      {entitlement.subscribed ? "currently pro tier" : "currently free tier"}
+                    </span>
+                  </div>
+                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary/20 text-primary">
+                    <ArrowUpIcon size={10} weight="bold" />
+                  </span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
+
         {/* Connect section */}
         {missingIntegrations.length > 0 && (
           <div className="shrink-0">
@@ -399,7 +496,7 @@ export function SidebarMinimal({
                   type="button"
                   onClick={integration.onClick}
                   className={cn(
-                    "flex items-center gap-2 w-full bg-muted hover:bg-muted-foreground/5 rounded-lg transition-colors group text-left",
+                    "flex items-center gap-2 w-full bg-card/70 hover:bg-muted rounded-lg transition-colors group text-left",
                     isCompact ? "justify-center py-3 px-2" : "py-3 px-3"
                   )}
                   title={isCompact ? `Connect ${integration.name}` : undefined}
@@ -419,6 +516,83 @@ export function SidebarMinimal({
                   </div>
                 </button>
               ))}
+            </div>
+          </div>
+        )}
+
+        {!isCompact && isRecordingActive && (
+          <div className="shrink-0 border-t border-border/80 px-3 py-3">
+            <div className="rounded-xl bg-muted/35 px-3 py-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className={cn(
+                      "h-2 w-2 rounded-full shrink-0",
+                      recordingStatus === "paused"
+                        ? "bg-amber-400"
+                        : recordingStatus === "stopping"
+                          ? "bg-muted-foreground"
+                          : "bg-destructive animate-pulse"
+                    )}
+                  />
+                  <span className="text-[10px] text-muted-foreground uppercase tracking-[0.12em]">
+                    {statusLabel}
+                  </span>
+                </div>
+                <span className="text-[11px] text-foreground/90 tabular-nums">
+                  {formatRecordingDuration(recording?.elapsedSeconds ?? 0)}
+                </span>
+              </div>
+
+              <div className="mt-2 text-[12px] text-foreground truncate">
+                {recording?.meetingName ?? "Current meeting"}
+              </div>
+
+              <div className="mt-2.5 flex items-center gap-1.5">
+                {canPause && (
+                  <button
+                    type="button"
+                    onClick={onPauseRecording}
+                    className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-background transition-colors"
+                    aria-label="Pause recording"
+                    title="Pause recording"
+                  >
+                    <PauseIcon size={14} />
+                  </button>
+                )}
+                {canResume && (
+                  <button
+                    type="button"
+                    onClick={onResumeRecording}
+                    className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-background transition-colors"
+                    aria-label="Resume recording"
+                    title="Resume recording"
+                  >
+                    <PlayIcon size={14} weight="fill" />
+                  </button>
+                )}
+                {canStop && (
+                  <button
+                    type="button"
+                    onClick={onStopRecording}
+                    disabled={!onStopRecording}
+                    className="p-1.5 rounded-md text-destructive hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    aria-label="Stop recording"
+                    title="Stop recording"
+                  >
+                    <StopIcon size={14} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onOpenCurrentMeeting}
+                  disabled={!recording?.meetingId || !onOpenCurrentMeeting}
+                  className="ml-auto inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-muted-foreground hover:text-foreground hover:bg-background transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <ArrowSquareOutIcon size={12} />
+                  View current
+                </button>
+              </div>
             </div>
           </div>
         )}

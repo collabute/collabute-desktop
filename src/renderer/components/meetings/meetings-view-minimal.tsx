@@ -1,24 +1,14 @@
-import { useEffect, useState, useRef, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import {
   SpinnerIcon,
   CalendarIcon,
-  ClockIcon,
-  FolderIcon,
-  UsersIcon,
 } from "@phosphor-icons/react";
-import { cn } from "../../lib/utils";
-import { DateBadge } from "../ui/date-badge";
 import { EmptyState } from "../ui/empty-state";
-import { FolderPicker } from "../folders";
-import {
-  useFolders,
-  useItemFolderIds,
-  useToggleItemFolder,
-  useMeetings,
-} from "../../hooks";
+import { useMeetings } from "../../hooks";
 import type { MeetingListItem, MeetingStatus } from "../../../shared/types";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { MEETING_LIBRARY_EVENTS } from "../../lib/analytics/events";
+import { MeetingCardMinimal } from "./meeting-card-minimal";
 
 interface MeetingsViewMinimalProps {
   onSelectMeeting: (meetingId: string) => void;
@@ -26,10 +16,31 @@ interface MeetingsViewMinimalProps {
 }
 
 const ITEMS_PER_LOAD = 5;
+const UPCOMING_PAST_TOLERANCE_MS = 2 * 60 * 1000;
 
 // Status categories
 const RECENT_STATUSES: MeetingStatus[] = ["COMPLETED", "PROCESSING", "FAILED"];
 const UPCOMING_STATUSES: MeetingStatus[] = ["SCHEDULED", "IN_PROGRESS"];
+
+function toTimestamp(value: string | null | undefined): number | null {
+  if (!value) return null;
+  const timestamp = new Date(value).getTime();
+  return Number.isNaN(timestamp) ? null : timestamp;
+}
+
+function getUpcomingReferenceTime(meeting: MeetingListItem): number | null {
+  return toTimestamp(meeting.actualStart) ?? toTimestamp(meeting.scheduledStart);
+}
+
+function getRecentReferenceTime(meeting: MeetingListItem): number {
+  return (
+    toTimestamp(meeting.actualEnd) ??
+    toTimestamp(meeting.actualStart) ??
+    toTimestamp(meeting.scheduledStart) ??
+    toTimestamp(meeting.createdAt) ??
+    0
+  );
+}
 
 export function MeetingsViewMinimal({
   onSelectMeeting,
@@ -37,6 +48,7 @@ export function MeetingsViewMinimal({
 }: MeetingsViewMinimalProps) {
   const [recentLimit, setRecentLimit] = useState(ITEMS_PER_LOAD);
   const [upcomingLimit, setUpcomingLimit] = useState(ITEMS_PER_LOAD);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   // Use cached meeting data with stale-while-revalidate
   const { data, isLoading } = useMeetings();
@@ -56,6 +68,17 @@ export function MeetingsViewMinimal({
     setUpcomingLimit(ITEMS_PER_LOAD);
   }, [searchQuery]);
 
+  // Keep time-based sections fresh even when query data is cached.
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 60 * 1000);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, []);
+
   // Filter and categorize meetings
   const { recentMeetings, upcomingMeetings, totalRecent, totalUpcoming } =
     useMemo(() => {
@@ -72,24 +95,31 @@ export function MeetingsViewMinimal({
       }
 
       // Split into recent and upcoming
-      const recent = filtered
-        .filter((m) => RECENT_STATUSES.includes(m.status))
-        .sort((a, b) => {
-          const dateA = new Date(
-            a.actualEnd || a.actualStart || a.createdAt
-          ).getTime();
-          const dateB = new Date(
-            b.actualEnd || b.actualStart || b.createdAt
-          ).getTime();
-          return dateB - dateA; // Most recent first
-        });
+      const isUpcomingMeeting = (meeting: MeetingListItem): boolean => {
+        if (!UPCOMING_STATUSES.includes(meeting.status)) return false;
+
+        const startTime = getUpcomingReferenceTime(meeting);
+        if (startTime === null) return false;
+
+        return startTime >= nowMs - UPCOMING_PAST_TOLERANCE_MS;
+      };
 
       const upcoming = filtered
-        .filter((m) => UPCOMING_STATUSES.includes(m.status))
+        .filter(isUpcomingMeeting)
         .sort((a, b) => {
-          const dateA = new Date(a.scheduledStart || a.createdAt).getTime();
-          const dateB = new Date(b.scheduledStart || b.createdAt).getTime();
+          const dateA =
+            getUpcomingReferenceTime(a) ?? getRecentReferenceTime(a);
+          const dateB =
+            getUpcomingReferenceTime(b) ?? getRecentReferenceTime(b);
           return dateA - dateB; // Soonest first
+        });
+
+      const recent = filtered
+        .filter((m) => RECENT_STATUSES.includes(m.status) || !isUpcomingMeeting(m))
+        .sort((a, b) => {
+          const dateA = getRecentReferenceTime(a);
+          const dateB = getRecentReferenceTime(b);
+          return dateB - dateA; // Most recent first
         });
 
       return {
@@ -98,7 +128,7 @@ export function MeetingsViewMinimal({
         totalRecent: recent.length,
         totalUpcoming: upcoming.length,
       };
-    }, [allMeetings, searchQuery, recentLimit, upcomingLimit]);
+    }, [allMeetings, searchQuery, recentLimit, upcomingLimit, nowMs]);
 
   const hasMoreRecent = recentLimit < totalRecent;
   const hasMoreUpcoming = upcomingLimit < totalUpcoming;
@@ -199,135 +229,6 @@ export function MeetingsViewMinimal({
   );
 }
 
-// Minimal meeting card
-function MeetingCardMinimal({
-  meeting,
-  onClick,
-}: {
-  meeting: MeetingListItem;
-  onClick: () => void;
-}) {
-  const [showFolderPicker, setShowFolderPicker] = useState(false);
-  const folderButtonRef = useRef<HTMLButtonElement>(null);
-
-  const { data: folders = [] } = useFolders();
-  const { data: meetingFolderIds = [] } = useItemFolderIds(
-    "meeting",
-    meeting.id
-  );
-  const toggleFolder = useToggleItemFolder();
-
-  const duration = formatDuration(meeting.actualStart, meeting.actualEnd);
-  const meetingDate =
-    meeting.actualStart || meeting.scheduledStart || meeting.createdAt;
-  const timeAgo = meeting.actualEnd
-    ? formatRelativeTime(meeting.actualEnd)
-    : meeting.createdAt
-      ? formatRelativeTime(meeting.createdAt)
-      : "";
-  const startTimeLabel = formatMeetingTime(
-    meeting.actualStart || meeting.scheduledStart
-  );
-
-  const handleFolderClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setShowFolderPicker(true);
-  };
-
-  const handleToggleFolder = (folderId: string, isSelected: boolean) => {
-    toggleFolder.mutate({
-      folderId,
-      itemType: "meeting",
-      itemId: meeting.id,
-      isSelected,
-    });
-  };
-
-  const firstFolder = folders.find((f) => meetingFolderIds.includes(f.id));
-  const isInFolder = meetingFolderIds.length > 0;
-
-  return (
-    <div className="relative group">
-      <button
-        type="button"
-        onClick={onClick}
-        className={cn(
-          "w-full text-left rounded-lg bg-transparent px-3 py-2.5",
-          "transition-colors hover:bg-muted",
-          "focus:outline-none focus:ring-1 focus:ring-ring"
-        )}
-      >
-        <div className="flex items-center gap-3">
-          {/* Date Badge */}
-          {meetingDate && <DateBadge date={meetingDate} />}
-
-          {/* Content */}
-          <div className="flex-1 min-w-0 space-y-1">
-            <div className="min-w-0">
-              <h3 className="text-[12px] font-medium text-foreground truncate">
-                {meeting.title ?? "Untitled Meeting"}
-              </h3>
-              <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
-                {(startTimeLabel || timeAgo) && (
-                  <span className="flex items-center gap-1">
-                    <ClockIcon className="w-3 h-3" />
-                    {[startTimeLabel, timeAgo].filter(Boolean).join(" ")}
-                  </span>
-                )}
-                {duration && (
-                  <span className="flex items-center gap-1">
-                    <ClockIcon className="w-3 h-3" />
-                    {duration}
-                  </span>
-                )}
-                <span className="flex items-center gap-1">
-                  <UsersIcon className="w-3 h-3" />
-                  {pluralize(meeting.participantCount, "participant")}
-                </span>
-                <span>{pluralize(meeting.taskCount, "task")}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Right: folder */}
-          <button
-            ref={folderButtonRef}
-            type="button"
-            onClick={handleFolderClick}
-            className={cn(
-              "flex items-center gap-1.5 rounded shrink-0 text-[10px] transition-opacity",
-              isInFolder
-                ? "opacity-100 text-muted-foreground"
-                : "text-accent opacity-0 group-hover:opacity-100 hover:text-accent/90"
-            )}
-            style={
-              isInFolder && firstFolder
-                ? { color: firstFolder.color }
-                : undefined
-            }
-          >
-            <FolderIcon className="w-3.5 h-3.5 shrink-0" />
-            {isInFolder && firstFolder ? (
-              <span className="truncate max-w-24">{firstFolder.name}</span>
-            ) : (
-              <span className="whitespace-nowrap">Add to folder</span>
-            )}
-          </button>
-        </div>
-      </button>
-
-      <FolderPicker
-        folders={folders}
-        selectedFolderIds={meetingFolderIds}
-        onToggleFolder={handleToggleFolder}
-        isOpen={showFolderPicker}
-        onClose={() => setShowFolderPicker(false)}
-        anchorRef={folderButtonRef}
-      />
-    </div>
-  );
-}
-
 function MeetingsEmptyState({ searchQuery }: { searchQuery: string }) {
   const description = searchQuery.trim()
     ? `No meetings found for "${searchQuery}"`
@@ -340,53 +241,4 @@ function MeetingsEmptyState({ searchQuery }: { searchQuery: string }) {
       description={description}
     />
   );
-}
-
-// Helper functions
-function formatRelativeTime(dateStr: string): string {
-  const date = new Date(dateStr);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffMins = Math.floor(diffMs / 60000);
-  const diffHours = Math.floor(diffMs / 3600000);
-  const diffDays = Math.floor(diffMs / 86400000);
-
-  if (diffMins < 1) return "Just now";
-  if (diffMins < 60) return `${diffMins}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  if (diffDays === 1) return "Yesterday";
-  if (diffDays < 7) return `${diffDays}d ago`;
-
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
-function formatDuration(
-  startStr: string | null,
-  endStr: string | null
-): string {
-  if (!startStr || !endStr) return "";
-
-  const start = new Date(startStr);
-  const end = new Date(endStr);
-  const diffMs = end.getTime() - start.getTime();
-  const diffMins = Math.floor(diffMs / 60000);
-
-  if (diffMins < 60) return `${diffMins}m`;
-  const hours = Math.floor(diffMins / 60);
-  const mins = diffMins % 60;
-  return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
-}
-
-function formatMeetingTime(dateStr: string | null): string {
-  if (!dateStr) return "";
-
-  const date = new Date(dateStr);
-  return date.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
-function pluralize(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }

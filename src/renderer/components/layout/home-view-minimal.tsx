@@ -5,6 +5,7 @@ import {
   CalendarIcon,
   UsersIcon,
   CaretDownIcon,
+  CaretRightIcon,
   SparkleIcon,
   ArrowSquareOutIcon,
   FolderPlusIcon,
@@ -16,7 +17,6 @@ import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { cn } from "../../lib/utils";
 import { StreamingIndicator } from "../chat/streaming-indicator";
 import { Message, MessageContent, MessageResponse } from "../chat/message";
-import { DateBadge } from "../ui/date-badge";
 import { BackButton } from "../ui/back-button";
 import { useCalendarEvents } from "../../hooks";
 import { trackEvent } from "../../lib/analytics/tracker";
@@ -26,6 +26,7 @@ import type {
   RecordingState,
   TranscriptSegment,
   CalendarEvent,
+  MeetingListItem,
   SuggestionModifications,
   SuggestionApproveResponse,
   LinearTeamMember,
@@ -42,6 +43,7 @@ import {
   RecentMeetingCard,
   type RecentMeetingData,
 } from "../chat/recent-meeting-card";
+import { MeetingCardMinimal } from "../meetings/meeting-card-minimal";
 import { EnhancedChatInput } from "../chat/enhanced-input/enhanced-chat-input";
 import {
   createSpeakerColorMap,
@@ -563,85 +565,57 @@ function UpcomingEventsSection({
       {/* Events List */}
       <div className="space-y-0.5">
         {displayEvents.map((e) => (
-          <div
+          <MeetingCardMinimal
             key={e.id}
-            className="group flex items-center gap-2 px-3 py-2.5 rounded-lg hover:bg-muted/60 transition-colors"
-          >
-            <button
-              type="button"
-              onClick={() => setViewingEvent(e)}
-              className="flex-1 flex items-center gap-3 text-left"
-            >
-              <DateBadge date={e.startTime} />
-
-              {/* Event Info */}
-              <div className="flex-1 min-w-0">
-                <p className="text-[13px] font-medium text-foreground truncate">
-                  {e.title}
-                </p>
-                <p className="text-[11px] text-muted-foreground mt-0.5">
-                  {formatTime(e.startTime)}
-                </p>
-              </div>
-            </button>
-
-            {/* Action buttons - visible on hover */}
-            <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-              {/* Start Recording */}
-              <div className="relative group/tooltip">
+            meeting={toUpcomingMeetingCard(e)}
+            onClick={() => setViewingEvent(e)}
+            showFolderControl={false}
+            metadataOverride={formatTime(e.startTime)}
+            footerActions={
+              <>
                 <button
                   type="button"
-                  onClick={(evt) => {
-                    evt.stopPropagation();
+                  onClick={() => setViewingEvent(e)}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-[12px] text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+                >
+                  <span>View details</span>
+                  <CaretRightIcon size={12} weight="bold" />
+                </button>
+                <div className="w-px bg-border/80" />
+                <button
+                  type="button"
+                  onClick={() => {
                     onSelectEvent(e);
                     onStartRecording();
                   }}
-                  className="p-1.5 text-muted-foreground hover:text-accent hover:bg-accent/20 rounded transition-colors"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-[12px] text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
                 >
-                  <MicrophoneIcon size={14} weight="fill" />
+                  <MicrophoneIcon size={12} weight="fill" />
+                  <span>Record</span>
                 </button>
-                <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 text-[10px] font-medium text-popover-foreground bg-popover rounded shadow-lg whitespace-nowrap opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity">
-                  Record
-                </span>
-              </div>
-
-              {/* Join meeting - only show if has meeting URL */}
-              {e.meetingUrl && (
-                <div className="relative group/tooltip">
-                  <button
-                    type="button"
-                    onClick={(evt) => {
-                      evt.stopPropagation();
-                      window.collabute.shell.openExternal(e.meetingUrl!);
-                    }}
-                    className="p-1.5 text-muted-foreground hover:text-accent hover:bg-accent/20 rounded transition-colors"
-                  >
-                    <ArrowSquareOutIcon size={14} weight="bold" />
-                  </button>
-                  <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 text-[10px] font-medium text-popover-foreground bg-popover rounded shadow-lg whitespace-nowrap opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity">
-                    Join
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {/* Arrow indicator */}
-            <button
-              type="button"
-              onClick={() => setViewingEvent(e)}
-              className="p-1 text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <CaretDownIcon
-                size={14}
-                weight="bold"
-                className="rotate-[-90deg]"
-              />
-            </button>
-          </div>
+              </>
+            }
+          />
         ))}
       </div>
     </div>
   );
+}
+
+function toUpcomingMeetingCard(event: CalendarEvent): MeetingListItem {
+  return {
+    id: event.id,
+    title: event.title || "Untitled Meeting",
+    source: "MANUAL",
+    status: "SCHEDULED",
+    scheduledStart: event.startTime,
+    actualStart: null,
+    actualEnd: null,
+    createdAt: event.startTime,
+    participantCount: event.attendees.length,
+    taskCount: 0,
+    hasTranscription: false,
+  };
 }
 
 // Empty state when no events - suggestions for general AI chat

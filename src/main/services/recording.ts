@@ -1,5 +1,7 @@
 import type {
   RecordingState,
+  RecordingStartResponse,
+  RecordingControlResponse,
   TranscriptSegment,
   Meeting,
 } from "../../shared/types";
@@ -64,9 +66,22 @@ export class RecordingService {
    */
   async start(
     options: RecordingOptions = {}
-  ): Promise<{ success: boolean; meetingId?: string; error?: string }> {
-    if (this.state.status === "recording") {
-      return { success: false, error: "Already recording" };
+  ): Promise<RecordingStartResponse> {
+    if (this.state.status !== "idle") {
+      return {
+        success: false,
+        error: "A meeting is already being recorded.",
+        code: "ALREADY_RECORDING",
+        activeMeetingId: this.state.meetingId ?? undefined,
+        activeMeetingName: this.state.meetingName ?? undefined,
+      };
+    }
+
+    if (this.hasDanglingCapture()) {
+      console.warn(
+        "[RecordingService] Detected dangling capture while idle. Resetting audio bridges before start."
+      );
+      await this.resetAudioBridges();
     }
 
     const {
@@ -82,6 +97,7 @@ export class RecordingService {
       return {
         success: false,
         error: "Server URL and token required for streaming",
+        code: "INVALID_RECORDING_CONFIG",
       };
     }
 
@@ -176,8 +192,12 @@ export class RecordingService {
       this.startTimer();
       return { success: true, meetingId };
     } catch (error) {
-      const message = this.getErrorMessage(error);
-      console.error("[RecordingService] Failed to start:", message);
+      const normalizedError = this.normalizeStartError(error);
+      console.error("[RecordingService] Failed to start:", normalizedError.error);
+
+      if (normalizedError.code === "AUDIO_CAPTURE_RUNNING") {
+        await this.resetAudioBridges();
+      }
 
       this.updateState({
         status: "idle",
@@ -186,7 +206,7 @@ export class RecordingService {
       });
 
       this.cleanup();
-      return { success: false, error: message };
+      return normalizedError;
     }
   }
 
@@ -194,9 +214,16 @@ export class RecordingService {
    * Stop the current meeting recording.
    * Flow: stop audio → leave WebSocket → end meeting API
    */
-  async stop(): Promise<{ success: boolean; error?: string }> {
+  async stop(): Promise<RecordingControlResponse> {
     if (this.state.status !== "recording" && this.state.status !== "paused") {
-      return { success: false, error: "Not recording" };
+      if (this.hasDanglingCapture()) {
+        console.warn(
+          "[RecordingService] Stop requested while idle but capture is active. Resetting audio bridges."
+        );
+        await this.resetAudioBridges();
+        return { success: true };
+      }
+      return { success: false, error: "Not recording", code: "NOT_RECORDING" };
     }
 
     const meetingId = this.state.meetingId;
@@ -242,9 +269,13 @@ export class RecordingService {
     return { success: true };
   }
 
-  async pause(): Promise<{ success: boolean }> {
+  async pause(): Promise<RecordingControlResponse> {
     if (this.state.status !== "recording") {
-      return { success: false };
+      return {
+        success: false,
+        error: "Recording state is syncing. Try again in a moment.",
+        code: "INVALID_STATE",
+      };
     }
 
     this.stopTimer();
@@ -253,9 +284,13 @@ export class RecordingService {
     return { success: true };
   }
 
-  async resume(): Promise<{ success: boolean }> {
+  async resume(): Promise<RecordingControlResponse> {
     if (this.state.status !== "paused") {
-      return { success: false };
+      return {
+        success: false,
+        error: "Recording state is syncing. Try again in a moment.",
+        code: "INVALID_STATE",
+      };
     }
 
     this.updateState({ status: "recording", isPaused: false });
@@ -489,20 +524,58 @@ export class RecordingService {
     }
   }
 
-  private getErrorMessage(error: unknown): string {
+  private normalizeStartError(error: unknown): RecordingStartResponse {
     if (error instanceof MeetingApiError) {
+      if (error.status === 409) {
+        return {
+          success: false,
+          error: "A meeting is already being recorded.",
+          code: "ALREADY_RECORDING",
+          activeMeetingId: this.state.meetingId ?? undefined,
+          activeMeetingName: this.state.meetingName ?? undefined,
+        };
+      }
       if (error.isUnauthorized()) {
-        return "Authentication failed. Please log in again.";
+        return {
+          success: false,
+          error: "Authentication failed. Please log in again.",
+          code: "AUTHENTICATION_FAILED",
+        };
       }
       if (error.isRateLimited()) {
-        return `Rate limited. Please try again in ${error.retryAfter ?? 60} seconds.`;
+        return {
+          success: false,
+          error: `Rate limited. Please try again in ${error.retryAfter ?? 60} seconds.`,
+          code: "RATE_LIMITED",
+        };
       }
-      return error.message;
+      return {
+        success: false,
+        error: error.message,
+        code: "MEETING_API_ERROR",
+      };
     }
     if (error instanceof Error) {
-      return error.message;
+      if (/audio capture already running/i.test(error.message)) {
+        return {
+          success: false,
+          error: "Audio capture is still active from a previous meeting.",
+          code: "AUDIO_CAPTURE_RUNNING",
+          activeMeetingId: this.state.meetingId ?? undefined,
+          activeMeetingName: this.state.meetingName ?? undefined,
+        };
+      }
+      return {
+        success: false,
+        error: error.message,
+        code: "RECORDING_START_FAILED",
+      };
     }
-    return "Unknown error";
+    return {
+      success: false,
+      error: "Unknown error",
+      code: "UNKNOWN_ERROR",
+    };
   }
 
   // --- Lifecycle ---
@@ -524,6 +597,30 @@ export class RecordingService {
     }
     // apiClient is intentionally NOT cleaned up — reused as singleton
     this.currentMeeting = null;
+  }
+
+  private hasDanglingCapture(): boolean {
+    return Boolean(
+      this.audioBridge?.isCapturing() || this.sharedAudioBridge?.isCapturing()
+    );
+  }
+
+  private async resetAudioBridges(): Promise<void> {
+    const bridges = new Set<AudioBridge>();
+    if (this.audioBridge) bridges.add(this.audioBridge);
+    if (this.sharedAudioBridge) bridges.add(this.sharedAudioBridge);
+
+    for (const bridge of bridges) {
+      try {
+        await bridge.stop();
+      } catch (error) {
+        console.warn("[RecordingService] Failed to stop bridge during reset:", error);
+      }
+      bridge.destroy();
+    }
+
+    this.audioBridge = null;
+    this.sharedAudioBridge = null;
   }
 
   destroy(): void {

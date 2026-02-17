@@ -20,9 +20,11 @@ import {
 import type {
   PermissionState,
   RecordingState,
+  RecordingStartResponse,
   AuthUser,
   Folder,
   MeetingShareReadyPayload,
+  BillingEntitlement,
 } from "../shared/types";
 import type { RecentMeetingData } from "./components/chat/recent-meeting-card";
 import {
@@ -39,7 +41,6 @@ import { FolderDetailView } from "./components/folder-items/folder-detail-view";
 import {
   OnboardingView,
   PermissionsSetupStep,
-  SubscriptionSetupStep,
 } from "./components/onboarding";
 import {
   useChat,
@@ -69,6 +70,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { performanceMetrics } from "./lib/performance/metrics";
 import { ORG_QUERY_KEYS } from "./hooks/use-org-settings";
 import { cn } from "./lib/utils";
+import { toast } from "./lib/toast";
+import { RecordingConflictDialog } from "./components/recording/recording-conflict-dialog";
 
 // Lazy load heavy views for code splitting
 const SettingsView = lazy(() =>
@@ -145,7 +148,10 @@ export function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [needsPermissions, setNeedsPermissions] = useState(false);
-  const [needsSubscription, setNeedsSubscription] = useState(false);
+  const [entitlement, setEntitlement] = useState<BillingEntitlement | null>(
+    null
+  );
+  const entitlementRef = useRef<BillingEntitlement | null>(null);
   const [permissionsContext, setPermissionsContext] = useState<
     "recording" | "initial"
   >("initial");
@@ -168,31 +174,98 @@ export function App() {
   const [_sharePayload, setSharePayload] =
     useState<MeetingShareReadyPayload | null>(null);
   const [settingsTab, setSettingsTab] = useState<
-    "profile" | "integrations" | "team" | "organization" | "about"
+    "profile" | "integrations" | "team" | "billing" | "organization" | "about"
   >("profile");
+  const [recordingConflict, setRecordingConflict] = useState<{
+    meetingId: string | null;
+    meetingName: string | null;
+    elapsedSeconds: number;
+  } | null>(null);
+  const [isRestartingRecording, setIsRestartingRecording] = useState(false);
   const prevRecordingStatus = useRef<string | null>(null);
   const recordingStateRef = useRef<RecordingState | null>(null);
   const userRef = useRef<AuthUser | null>(null);
 
   const checkSubscriptionRequired = useCallback(async (): Promise<boolean> => {
     try {
-      const billingStatus = await window.collabute.billing.getStatus();
-      const isAccessRestricted = billingStatus.status === "access_restricted";
-      const shouldBlock = !billingStatus.subscribed && !isAccessRestricted;
-      setNeedsSubscription(shouldBlock);
-      return shouldBlock;
+      const nextEntitlement = await window.collabute.billing.getEntitlement();
+      setEntitlement(nextEntitlement);
+      return nextEntitlement.requiresSubscription;
     } catch (error) {
-      console.error("[App] Failed to check billing status:", error);
-      // Fail closed: keep app behind paywall if billing cannot be verified.
-      setNeedsSubscription(true);
-      return true;
+      console.error("[App] Failed to check billing entitlement:", error);
+      return entitlementRef.current?.requiresSubscription ?? false;
     }
   }, []);
+
+  const showSubscriptionGate = useCallback(
+    (reason?: string) => {
+      const reasonCopy =
+        reason === "TEAM_SIZE_REQUIRES_SUBSCRIPTION"
+          ? "Add billing to continue after adding teammates."
+          : reason === "FREE_QUOTA_EXCEEDED"
+            ? "You reached the free plan limit. Start a trial to continue."
+            : "Start a free trial to continue.";
+      setActiveView("settings");
+      console.warn("[App] Subscription gate triggered:", reason ?? "unknown");
+      window.collabute.notifications
+        .show("Subscription required", reasonCopy)
+        .catch(() => {
+          // Non-fatal notification failures should not block flow.
+        });
+    },
+    []
+  );
 
   // Keep userRef in sync with user state for use in event handlers
   useEffect(() => {
     userRef.current = user;
   }, [user]);
+
+  // Keep entitlementRef in sync so stable callbacks can read latest value.
+  useEffect(() => {
+    entitlementRef.current = entitlement;
+  }, [entitlement]);
+
+  const openCurrentMeeting = useCallback((meetingId?: string | null) => {
+    const targetMeetingId = meetingId ?? recordingStateRef.current?.meetingId;
+    if (!targetMeetingId) {
+      return false;
+    }
+    startTransition(() => {
+      setSelectedMeetingId(targetMeetingId);
+      setActiveView("meetings");
+    });
+    return true;
+  }, []);
+
+  const hydrateRecordingState = useCallback(async () => {
+    try {
+      const currentState = await window.collabute.recording.getState();
+      setRecording(currentState);
+      recordingStateRef.current = currentState;
+      prevRecordingStatus.current = currentState.status;
+    } catch (error) {
+      console.error("[App] Failed to hydrate recording state:", error);
+    }
+  }, []);
+
+  const buildRecordingConflictPayload = useCallback(
+    (result?: RecordingStartResponse) => {
+      const activeState = recordingStateRef.current;
+      return {
+        meetingId:
+          result?.activeMeetingId ??
+          activeState?.meetingId ??
+          null,
+        meetingName:
+          result?.activeMeetingName ??
+          activeState?.meetingName ??
+          "Current recording session",
+        elapsedSeconds: activeState?.elapsedSeconds ?? 0,
+      };
+    },
+    []
+  );
 
   // Use chatMeetingId if set (for "Ask AI" on recent meeting), otherwise use active recording
   const meetingId = chatMeetingId ?? recording?.meetingId ?? null;
@@ -266,6 +339,7 @@ export function App() {
           window.collabute.permissions.check(),
         ]);
         setPermissions(permState);
+        await hydrateRecordingState();
 
         // Always validate session on startup - this ensures we check with WorkOS and database
         // even if tokens exist in storage, they might be expired or invalid
@@ -610,7 +684,6 @@ export function App() {
       setIsAuthenticated(true);
       setNeedsOnboarding(authUser?.needsOnboarding ?? false);
       setNeedsPersonalOnboarding(authUser?.needsPersonalOnboarding ?? false);
-      setNeedsSubscription(false);
       setAuthError(null);
 
       if (!authUser?.needsOnboarding && !authUser?.needsPersonalOnboarding) {
@@ -636,7 +709,7 @@ export function App() {
       const userId = userRef.current?.id;
       setUser(null);
       setIsAuthenticated(false);
-      setNeedsSubscription(false);
+      setEntitlement(null);
       // Track logout event
       trackEvent(AUTH_EVENTS.LOGGED_OUT, {
         userId,
@@ -669,7 +742,7 @@ export function App() {
       unsubPermissions();
       window.collabute.permissions.stopMonitoring();
     };
-  }, [checkSubscriptionRequired]); // Run only on mount lifecycle; stable callback dependency
+  }, [checkSubscriptionRequired, hydrateRecordingState]); // Run only on mount lifecycle; stable callback dependency
 
   useEffect(() => {
     if (
@@ -705,11 +778,20 @@ export function App() {
     needsPermissions,
   ]);
 
-  const handleStartRecording = useCallback(async () => {
-    if (needsSubscription) {
-      console.warn("[App] Recording blocked: subscription required");
-      setActiveView("home");
-      return;
+  useEffect(() => {
+    const handleWindowFocus = () => {
+      void hydrateRecordingState();
+    };
+    window.addEventListener("focus", handleWindowFocus);
+    return () => {
+      window.removeEventListener("focus", handleWindowFocus);
+    };
+  }, [hydrateRecordingState]);
+
+  const startRecordingIntent = useCallback(async () => {
+    if (entitlement && !entitlement.gates.canRecord) {
+      showSubscriptionGate(entitlement.gates.reason);
+      return false;
     }
 
     // Use cached permissions (updated every 2s by monitoring service)
@@ -724,7 +806,7 @@ export function App() {
         errorType: "permission_missing",
         errorMessage: "Required permissions not granted - showing setup",
       });
-      return;
+      return false;
     }
 
     const startTime = Date.now();
@@ -750,37 +832,102 @@ export function App() {
         },
         duration: Date.now() - startTime,
       });
+      return true;
     } else {
       console.error("Failed to start recording:", result.error);
+      if (
+        result.code === "ALREADY_RECORDING" ||
+        result.code === "AUDIO_CAPTURE_RUNNING"
+      ) {
+        setRecordingConflict(buildRecordingConflictPayload(result));
+        return false;
+      }
+      toast.error(result.error || "Recording state is syncing. Try again in a moment.");
       trackRecordingAction("STOPPED_ERROR", {
         errorType: "recording_start_failed",
         errorMessage: result.error,
       });
+      return false;
     }
-  }, [needsSubscription, permissions]);
+  }, [
+    entitlement,
+    permissions,
+    showSubscriptionGate,
+    buildRecordingConflictPayload,
+  ]);
 
-  const handleStopRecording = useCallback(async () => {
+  const stopRecordingIntent = useCallback(async () => {
     const recordingDuration = recording?.elapsedSeconds;
     trackRecordingAction("STOPPED_MANUAL", {
       meetingId: recording?.meetingId ?? undefined,
       recordingDuration,
     });
-    await window.collabute.recording.stop();
+    const result = await window.collabute.recording.stop();
+    if (!result.success) {
+      toast.error(result.error || "Couldn't stop recording. Please try again.");
+      return false;
+    }
+    return true;
   }, [recording]);
+
+  const pauseRecordingIntent = useCallback(async () => {
+    const result = await window.collabute.recording.pause();
+    if (!result.success) {
+      toast.error(result.error || "Recording state is syncing. Try again in a moment.");
+      return false;
+    }
+    return true;
+  }, []);
+
+  const resumeRecordingIntent = useCallback(async () => {
+    const result = await window.collabute.recording.resume();
+    if (!result.success) {
+      toast.error(result.error || "Recording state is syncing. Try again in a moment.");
+      return false;
+    }
+    return true;
+  }, []);
 
   // Tray menu: Start meeting / Stop recording
   useEffect(() => {
     const unsubStart = window.collabute.tray.onStartRecording(() => {
-      handleStartRecording();
+      void startRecordingIntent();
     });
     const unsubStop = window.collabute.tray.onStopRecording(() => {
-      handleStopRecording();
+      void stopRecordingIntent();
     });
     return () => {
       unsubStart();
       unsubStop();
     };
-  }, [handleStartRecording, handleStopRecording]);
+  }, [startRecordingIntent, stopRecordingIntent]);
+
+  const handleContinueCurrentRecording = useCallback(() => {
+    if (recordingConflict?.meetingId) {
+      openCurrentMeeting(recordingConflict.meetingId);
+    } else {
+      const opened = openCurrentMeeting();
+      if (!opened) {
+        toast.info("Use “Stop & start new” to reset the recorder and continue.");
+      }
+    }
+    setRecordingConflict(null);
+  }, [openCurrentMeeting, recordingConflict?.meetingId]);
+
+  const handleStopAndStartNewRecording = useCallback(async () => {
+    if (isRestartingRecording) {
+      return;
+    }
+    setIsRestartingRecording(true);
+    setRecordingConflict(null);
+    const stopped = await stopRecordingIntent();
+    if (!stopped) {
+      setIsRestartingRecording(false);
+      return;
+    }
+    await startRecordingIntent();
+    setIsRestartingRecording(false);
+  }, [isRestartingRecording, startRecordingIntent, stopRecordingIntent]);
 
   const handleNewChat = useCallback(() => {
     setActiveView("home");
@@ -812,9 +959,13 @@ export function App() {
 
   const handleSendMessage = useCallback(
     (message: string, attachments?: File[]) => {
+      if (entitlement && !entitlement.gates.canUseAI) {
+        showSubscriptionGate(entitlement.gates.reason);
+        return;
+      }
       sendMessage(message, attachments);
     },
-    [sendMessage]
+    [entitlement, sendMessage, showSubscriptionGate]
   );
 
   const handleSelectFolder = useCallback((folder: Folder) => {
@@ -839,11 +990,15 @@ export function App() {
   // Handler for "Ask AI about this meeting" from recent meeting card
   const handleAskAboutMeeting = useCallback(
     (id: string) => {
+      if (entitlement && !entitlement.gates.canUseAI) {
+        showSubscriptionGate(entitlement.gates.reason);
+        return;
+      }
       setChatMeetingId(id);
       clearMessages(); // Clear previous messages when switching to a new meeting
       sendMessage("Summarize this meeting"); // Pre-fill with a helpful prompt
     },
-    [clearMessages, sendMessage]
+    [clearMessages, entitlement, sendMessage, showSubscriptionGate]
   );
 
   // Handler for dismissing the recent meeting card
@@ -1108,16 +1263,6 @@ export function App() {
     );
   }
 
-  if (needsSubscription) {
-    return withOfflineOverlay(
-      <SubscriptionSetupStep
-        onComplete={() => {
-          setNeedsSubscription(false);
-        }}
-      />
-    );
-  }
-
   // Choose components based on feature flag
   const SidebarComponent = USE_MINIMAL_UI ? SidebarMinimal : Sidebar;
   const HomeComponent = USE_MINIMAL_UI ? HomeViewMinimal : HomeView;
@@ -1154,17 +1299,22 @@ export function App() {
             onSearchChange={(query) => setGlobalSearchQuery(query)}
             onSelectMeeting={handleViewMeeting}
             onViewAllResults={() => setActiveView("meetings")}
+            recording={recording}
+            onStopRecording={stopRecordingIntent}
+            onPauseRecording={pauseRecordingIntent}
+            onResumeRecording={resumeRecordingIntent}
+            onOpenCurrentMeeting={() => openCurrentMeeting()}
           />
 
           <main className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
             <MainContentHeader
               recording={recording}
               onStartRecording={
-                recording?.status !== "recording"
-                  ? handleStartRecording
+                !recording || recording.status === "idle"
+                  ? startRecordingIntent
                   : undefined
               }
-              onStopRecording={handleStopRecording}
+              onStopRecording={stopRecordingIntent}
               onNewConversation={handleNewChat}
               pageTitle={pageHeader.title}
               pageIcon={pageHeader.icon}
@@ -1194,8 +1344,8 @@ export function App() {
                       }
                       userName={user?.name}
                       recording={recording}
-                      onStartRecording={handleStartRecording}
-                      onStopRecording={handleStopRecording}
+                      onStartRecording={startRecordingIntent}
+                      onStopRecording={stopRecordingIntent}
                       onConnectIntegration={() => {
                         setSettingsTab("integrations");
                         setActiveView("settings");
@@ -1217,8 +1367,8 @@ export function App() {
                       messages={messages}
                       isLoading={isChatLoading}
                       onSendMessage={handleSendMessage}
-                      onStartRecording={handleStartRecording}
-                      onStopRecording={handleStopRecording}
+                      onStartRecording={startRecordingIntent}
+                      onStopRecording={stopRecordingIntent}
                       lastCompletedMeeting={lastCompletedMeeting}
                       onViewMeeting={handleViewMeeting}
                       onAskAboutMeeting={handleAskAboutMeeting}
@@ -1245,8 +1395,8 @@ export function App() {
                           }
                           userName={user?.name}
                           recording={recording}
-                          onStartRecording={handleStartRecording}
-                          onStopRecording={handleStopRecording}
+                          onStartRecording={startRecordingIntent}
+                          onStopRecording={stopRecordingIntent}
                           onConnectIntegration={() => {
                             setSettingsTab("integrations");
                             setActiveView("settings");
@@ -1328,6 +1478,18 @@ export function App() {
           />
         </Suspense>
       )}
+      <RecordingConflictDialog
+        open={recordingConflict !== null}
+        meetingName={recordingConflict?.meetingName}
+        elapsedSeconds={recordingConflict?.elapsedSeconds ?? 0}
+        onContinueCurrent={handleContinueCurrentRecording}
+        onStopAndStartNew={handleStopAndStartNewRecording}
+        onOpenChange={(open) => {
+          if (!open) {
+            setRecordingConflict(null);
+          }
+        }}
+      />
       <OfflineOverlay isVisible={!isConnected} />
     </div>
   );

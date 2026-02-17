@@ -20,7 +20,7 @@ import { useUpdateStatus } from "../../hooks/use-update-status";
 import { SearchDropdown } from "./search-dropdown";
 import { SidebarUpdateCard } from "./sidebar-update-card";
 import { trackSearchAction } from "../../lib/analytics/helpers";
-import type { AuthUser, Folder } from "../../../shared/types";
+import type { AuthUser, Folder, RecordingState } from "../../../shared/types";
 
 type ActiveView = "home" | "meetings" | "tasks" | "inbox" | "insights" | "settings";
 
@@ -29,7 +29,7 @@ interface SidebarProps {
   activeView: ActiveView;
   onViewChange: (view: ActiveView) => void;
   onSettingsClick: (
-    tab?: "profile" | "integrations" | "team" | "organization" | "about"
+    tab?: "profile" | "integrations" | "team" | "billing" | "organization" | "about"
   ) => void;
   onNewChat: () => void;
   onCreateFolder?: () => void;
@@ -42,6 +42,11 @@ interface SidebarProps {
   onSelectMeeting?: (meetingId: string) => void;
   onViewAllResults?: () => void;
   isCompact?: boolean;
+  recording?: RecordingState | null;
+  onStopRecording?: () => void;
+  onPauseRecording?: () => void;
+  onResumeRecording?: () => void;
+  onOpenCurrentMeeting?: () => void;
 }
 
 export function Sidebar({

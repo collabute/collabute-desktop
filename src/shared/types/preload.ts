@@ -6,6 +6,8 @@ import type {
   AuthUser,
   RecordingState,
   RecordingStartOptions,
+  RecordingStartResponse,
+  RecordingControlResponse,
   TranscriptSegment,
   TrayStateInfo,
   UpcomingMeeting,
@@ -65,6 +67,7 @@ import type {
   CreditBalance,
   CreditTransactionsResponse,
   BillingStatus,
+  BillingEntitlement,
 } from "./index";
 
 type UnsubscribeFn = () => void;
@@ -98,10 +101,11 @@ export interface CollabuteAPI {
   recording: {
     start: (
       options?: RecordingStartOptions
-    ) => Promise<{ success: boolean; meetingId?: string; error?: string }>;
-    stop: () => Promise<{ success: boolean; error?: string }>;
-    pause: () => Promise<{ success: boolean }>;
-    resume: () => Promise<{ success: boolean }>;
+    ) => Promise<RecordingStartResponse>;
+    stop: () => Promise<RecordingControlResponse>;
+    pause: () => Promise<RecordingControlResponse>;
+    resume: () => Promise<RecordingControlResponse>;
+    getState: () => Promise<RecordingState>;
     onStateChanged: (
       callback: (state: RecordingState) => void
     ) => UnsubscribeFn;
@@ -410,6 +414,7 @@ export interface CollabuteAPI {
 
   billing: {
     getStatus: () => Promise<BillingStatus>;
+    getEntitlement: () => Promise<BillingEntitlement>;
     createCheckout: () => Promise<{ url: string }>;
     createPortal: (options?: { returnUrl?: string }) => Promise<{ url: string }>;
     onSuccess: (callback: (data: { sessionId?: string }) => void) => UnsubscribeFn;
