@@ -19,12 +19,30 @@ interface SubscriptionSetupStepProps {
   onComplete: () => void;
 }
 
+type BillingAccessState = "allowed" | "denied" | "unknown";
+
 function formatDate(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
     year: "numeric",
   });
+}
+
+function getBillingActionErrorMessage(error: unknown): string {
+  const rawMessage =
+    error instanceof Error ? error.message : "Failed to open checkout";
+  const lowerMessage = rawMessage.toLowerCase();
+  if (
+    lowerMessage.includes("403") ||
+    lowerMessage.includes("forbidden") ||
+    lowerMessage.includes("missing required permissions") ||
+    lowerMessage.includes("org:update") ||
+    lowerMessage.includes("admin")
+  ) {
+    return "Only organization admins/owners can manage billing.";
+  }
+  return rawMessage;
 }
 
 export function SubscriptionSetupStep({ onComplete }: SubscriptionSetupStepProps) {
@@ -55,12 +73,25 @@ export function SubscriptionSetupStep({ onComplete }: SubscriptionSetupStepProps
 
   const canManageBillingFromPermissions =
     permissions?.permissions?.includes(OrgPermission.ORG_UPDATE) ?? false;
+  const isAdminOrOwnerFromPermissions =
+    permissions?.role === "admin" || permissions?.role === "owner";
   const canManageBillingFromUser =
     currentUser?.permissions?.includes(OrgPermission.ORG_UPDATE) === true ||
     currentUser?.role === "admin" ||
     currentUser?.role === "owner";
   const canManageBilling =
-    canManageBillingFromPermissions || canManageBillingFromUser;
+    canManageBillingFromPermissions ||
+    isAdminOrOwnerFromPermissions ||
+    canManageBillingFromUser;
+  const isPermissionsAuthoritative =
+    !isPermissionsLoading && !isPermissionsError && permissions !== undefined;
+  const isResolvedMember = permissions?.role === "member";
+  const billingAccessState: BillingAccessState = canManageBilling
+    ? "allowed"
+    : isPermissionsAuthoritative && isResolvedMember
+      ? "denied"
+      : "unknown";
+  const isBillingAccessDenied = billingAccessState === "denied";
 
   const isAccessRestricted = status?.status === "access_restricted";
   const isPastDue = status?.status === "past_due";
@@ -83,20 +114,44 @@ export function SubscriptionSetupStep({ onComplete }: SubscriptionSetupStepProps
     return unsubSuccess;
   }, [onComplete, refetch]);
 
+  useEffect(() => {
+    console.info("[SubscriptionSetup] Billing access state", {
+      accessState: billingAccessState,
+      permissionsRole: permissions?.role ?? null,
+      hasOrgUpdateFromPermissions: canManageBillingFromPermissions,
+      hasManageFromUser: canManageBillingFromUser,
+      permissionsAuthoritative: isPermissionsAuthoritative,
+      permissionsError: isPermissionsError,
+    });
+  }, [
+    billingAccessState,
+    permissions?.role,
+    canManageBillingFromPermissions,
+    canManageBillingFromUser,
+    isPermissionsAuthoritative,
+    isPermissionsError,
+  ]);
+
   const handleStartTrial = useCallback(async () => {
+    if (isBillingAccessDenied) {
+      toast.error("Only organization admins/owners can manage billing.");
+      return;
+    }
     try {
       const { url } = await createCheckout.mutateAsync();
       if (url) {
         await window.collabute.shell.openExternal(url);
       }
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Failed to open checkout";
-      toast.error(message);
+      toast.error(getBillingActionErrorMessage(err));
     }
-  }, [createCheckout]);
+  }, [createCheckout, isBillingAccessDenied]);
 
   const handleUpdatePayment = useCallback(async () => {
+    if (isBillingAccessDenied) {
+      toast.error("Only organization admins/owners can manage billing.");
+      return;
+    }
     try {
       const { url } = await createPortal.mutateAsync({
         returnUrl: "collabute://billing/success",
@@ -105,11 +160,9 @@ export function SubscriptionSetupStep({ onComplete }: SubscriptionSetupStepProps
         await window.collabute.shell.openExternal(url);
       }
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Failed to open billing portal";
-      toast.error(message);
+      toast.error(getBillingActionErrorMessage(err));
     }
-  }, [createPortal]);
+  }, [createPortal, isBillingAccessDenied]);
 
   const cardTitle = useMemo(
     () =>
@@ -173,11 +226,11 @@ export function SubscriptionSetupStep({ onComplete }: SubscriptionSetupStepProps
                 disabled={
                   createCheckout.isPending ||
                   createPortal.isPending ||
-                  isPermissionsLoading
+                  isBillingAccessDenied
                 }
                 title={
-                  isPermissionsLoading
-                    ? "Checking access..."
+                  isBillingAccessDenied
+                    ? "Only organization admins/owners can manage billing."
                     : undefined
                 }
               >
@@ -194,14 +247,14 @@ export function SubscriptionSetupStep({ onComplete }: SubscriptionSetupStepProps
                 )}
               </Button>
 
-              {!canManageBilling && !isPermissionsLoading && (
+              {isBillingAccessDenied && (
                 <div className="rounded-lg border border-border bg-card/60 p-3 text-xs text-muted-foreground">
-                  If you're not an org admin, ask an admin to start the trial, then
-                  add or approve you in Team settings.
+                  Ask your organization admin/owner to start the trial, then
+                  click refresh after they add or approve you in Team settings.
                 </div>
               )}
 
-              {isPermissionsError && (
+              {isPermissionsError && billingAccessState === "unknown" && (
                 <div className="rounded-lg border border-border bg-card/60 p-3 text-xs text-muted-foreground">
                   Could not verify your org role yet. You can still try starting the
                   trial — if you're not allowed, we'll show an error.

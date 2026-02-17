@@ -71,7 +71,7 @@ export function SidebarMinimal({
   onViewAllResults,
   isCompact = false,
 }: SidebarMinimalProps) {
-  const [foldersExpanded, setFoldersExpanded] = useState(true);
+  const [foldersExpanded, setFoldersExpanded] = useState(true); 
   const [showOrgDropdown, setShowOrgDropdown] = useState(false);
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [calendarStatus, setCalendarStatus] = useState<{
