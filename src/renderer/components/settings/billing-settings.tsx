@@ -151,44 +151,46 @@ export function BillingSettings() {
               )}
             </div>
 
-            <div className="rounded-lg border border-border bg-card/40 p-3 space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-sm font-medium text-foreground">Usage</p>
-                <p className="text-[11px] text-muted-foreground">
-                  {subscribed ? "Tracked this period" : "Usage on free tier"}
-                </p>
-              </div>
+            {!subscribed && (
+              <div className="rounded-lg border border-border bg-card/40 p-3 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-sm font-medium text-foreground">Usage</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Usage on free tier
+                  </p>
+                </div>
 
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-muted-foreground">Meetings</span>
-                  <span className="text-foreground tabular-nums">
-                    {meetingsUsed}/{meetingsLimit}
-                  </span>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-muted-foreground">Meetings</span>
+                    <span className="text-foreground tabular-nums">
+                      {meetingsUsed}/{meetingsLimit}
+                    </span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                    <div
+                      className="h-full bg-primary"
+                      style={{ width: `${meetingsPct}%` }}
+                    />
+                  </div>
                 </div>
-                <div className="h-1.5 rounded-full bg-muted overflow-hidden">
-                  <div
-                    className="h-full bg-primary"
-                    style={{ width: `${meetingsPct}%` }}
-                  />
-                </div>
-              </div>
 
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-muted-foreground">AI actions</span>
-                  <span className="text-foreground tabular-nums">
-                    {aiUsed}/{aiLimit}
-                  </span>
-                </div>
-                <div className="h-1.5 rounded-full bg-muted overflow-hidden">
-                  <div
-                    className="h-full bg-primary"
-                    style={{ width: `${aiPct}%` }}
-                  />
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-muted-foreground">AI actions</span>
+                    <span className="text-foreground tabular-nums">
+                      {aiUsed}/{aiLimit}
+                    </span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                    <div
+                      className="h-full bg-primary"
+                      style={{ width: `${aiPct}%` }}
+                    />
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
 
             <div className="flex items-center justify-between gap-3">
               <p className="text-xs text-muted-foreground">

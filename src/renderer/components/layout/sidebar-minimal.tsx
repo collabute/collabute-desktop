@@ -114,6 +114,7 @@ export function SidebarMinimal({
   const canUsePremiumIntegrations =
     entitlement?.gates.canUsePremiumIntegrations ?? true;
   const showBillingCard = isOrgUser && canManageOrgIntegrations;
+  const showUpgradeCard = showBillingCard && Boolean(entitlement && !entitlement.subscribed);
   // Linear/Slack are org-managed. Members should not see connect prompts.
   const showOrgIntegrationCards =
     canUsePremiumIntegrations && (!isOrgUser || canManageOrgIntegrations);
@@ -234,7 +235,7 @@ export function SidebarMinimal({
           : "Recording";
 
   useEffect(() => {
-    if (!showBillingCard || !entitlement || billingCardTrackedRef.current) return;
+    if (!showUpgradeCard || !entitlement || billingCardTrackedRef.current) return;
     billingCardTrackedRef.current = true;
     trackEvent(SETTINGS_EVENTS.SIDEBAR_BILLING_CARD_VIEWED, {
       subscribed: entitlement.subscribed,
@@ -243,7 +244,7 @@ export function SidebarMinimal({
       aiActionsUsed: entitlement.usage.aiActionsUsed,
       requiresSubscription: entitlement.requiresSubscription,
     });
-  }, [showBillingCard, entitlement]);
+  }, [showUpgradeCard, entitlement]);
 
   const navButtonClass = (id: ActiveView) =>
     cn(
@@ -443,7 +444,7 @@ export function SidebarMinimal({
           )}
         </div>
 
-        {showBillingCard && entitlement && (
+        {showUpgradeCard && entitlement && (
           <div className="shrink-0 px-2 py-2 border-t border-border">
             <button
               type="button"
