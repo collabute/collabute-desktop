@@ -18,12 +18,19 @@ import { usePendingSuggestionCount } from "../../hooks/use-suggestion-queries";
 import { useInboxUnreadCount } from "../../hooks/use-inbox-queries";
 import { useLinearStatus } from "../../hooks/use-external-task-queries";
 import { useSlackStatus } from "../../hooks/use-slack-queries";
+import { useMyPermissions } from "../../hooks/use-org-settings";
 import { OrgProfileDropdown } from "./org-profile-dropdown";
 import { OrgLogo } from "./org-logo";
 import { SearchCommandDialog } from "./search-command-dialog";
 import type { AuthUser, Folder } from "../../../shared/types";
 
-type ActiveView = "home" | "meetings" | "tasks" | "inbox" | "insights" | "settings";
+type ActiveView =
+  | "home"
+  | "meetings"
+  | "tasks"
+  | "inbox"
+  | "insights"
+  | "settings";
 
 interface SidebarMinimalProps {
   user: AuthUser | null;
@@ -64,7 +71,7 @@ export function SidebarMinimal({
   onViewAllResults,
   isCompact = false,
 }: SidebarMinimalProps) {
-  const [foldersExpanded, setFoldersExpanded] = useState(true);
+  const [foldersExpanded, setFoldersExpanded] = useState(true); 
   const [showOrgDropdown, setShowOrgDropdown] = useState(false);
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [calendarStatus, setCalendarStatus] = useState<{
@@ -76,7 +83,15 @@ export function SidebarMinimal({
   const { data: pendingCount = 0 } = usePendingSuggestionCount();
   const { data: inboxUnreadCount = 0 } = useInboxUnreadCount();
   const { data: linearStatus, isFetched: linearFetched } = useLinearStatus();
-  const { data: slackStatus, isFetched: slackFetched } = useSlackStatus();
+  const { isFetched: slackFetched } = useSlackStatus();
+  const { data: permissions } = useMyPermissions();
+  const isOrgUser = Boolean(
+    user?.organizationId || permissions?.organizationId
+  );
+  const canManageOrgIntegrations =
+    permissions?.role === "admin" || permissions?.role === "owner";
+  // Linear/Slack are org-managed. Members should not see connect prompts.
+  const showOrgIntegrationCards = !isOrgUser || canManageOrgIntegrations;
 
   useEffect(() => {
     if (!onSelectMeeting || !onViewAllResults) return;
@@ -157,20 +172,21 @@ export function SidebarMinimal({
         onClick: () => onSettingsClick("integrations"),
       });
     }
-    if (!linearStatus?.connected) {
+    if (showOrgIntegrationCards && !linearStatus?.connected) {
       missingIntegrations.push({
         name: "Linear",
         logo: "/linear-icon.png",
         onClick: () => onSettingsClick("integrations"),
       });
     }
-    if (!slackStatus?.connected) {
-      missingIntegrations.push({
-        name: "Slack",
-        logo: "/slack-logo.png",
-        onClick: () => onSettingsClick("integrations"),
-      });
-    }
+    // Slack commented out for now
+    // if (showOrgIntegrationCards && !slackStatus?.connected) {
+    //   missingIntegrations.push({
+    //     name: "Slack",
+    //     logo: "/slack-logo.png",
+    //     onClick: () => onSettingsClick("integrations"),
+    //   });
+    // }
   }
 
   const orgName = user?.organizationName || "Collabute";

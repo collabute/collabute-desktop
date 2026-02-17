@@ -36,7 +36,11 @@ import {
 } from "./components/layout";
 import { CreateFolderModal } from "./components/folders";
 import { FolderDetailView } from "./components/folder-items/folder-detail-view";
-import { OnboardingView, PermissionsSetupStep } from "./components/onboarding";
+import {
+  OnboardingView,
+  PermissionsSetupStep,
+  SubscriptionSetupStep,
+} from "./components/onboarding";
 import {
   useChat,
   useMeetingInvalidation,
@@ -141,6 +145,7 @@ export function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [needsPermissions, setNeedsPermissions] = useState(false);
+  const [needsSubscription, setNeedsSubscription] = useState(false);
   const [permissionsContext, setPermissionsContext] = useState<
     "recording" | "initial"
   >("initial");
@@ -168,6 +173,21 @@ export function App() {
   const prevRecordingStatus = useRef<string | null>(null);
   const recordingStateRef = useRef<RecordingState | null>(null);
   const userRef = useRef<AuthUser | null>(null);
+
+  const checkSubscriptionRequired = useCallback(async (): Promise<boolean> => {
+    try {
+      const billingStatus = await window.collabute.billing.getStatus();
+      const isAccessRestricted = billingStatus.status === "access_restricted";
+      const shouldBlock = !billingStatus.subscribed && !isAccessRestricted;
+      setNeedsSubscription(shouldBlock);
+      return shouldBlock;
+    } catch (error) {
+      console.error("[App] Failed to check billing status:", error);
+      // Fail closed: keep app behind paywall if billing cannot be verified.
+      setNeedsSubscription(true);
+      return true;
+    }
+  }, []);
 
   // Keep userRef in sync with user state for use in event handlers
   useEffect(() => {
@@ -273,7 +293,8 @@ export function App() {
               setNeedsPermissions(missingRequired);
             }
 
-            // Prefetch org permissions so settings tab renders instantly
+            // Prefetch org permissions so settings tab renders instantly.
+            // Runs only after subscription check passes.
             const prefetchCoreQueries = async () => {
               await Promise.allSettled([
                 queryClient.prefetchQuery({
@@ -322,7 +343,17 @@ export function App() {
               ]);
             };
 
-            void prefetchCoreQueries();
+            const onboardingRequired =
+              freshUser?.needsOnboarding || freshUser?.needsPersonalOnboarding;
+            const missingRequiredPermissions =
+              permState.microphone !== "granted" || permState.screen !== "granted";
+
+            if (!onboardingRequired && !missingRequiredPermissions) {
+              const subscriptionRequired = await checkSubscriptionRequired();
+              if (!subscriptionRequired) {
+                void prefetchCoreQueries();
+              }
+            }
 
             // Track login for existing session
             trackEvent(AUTH_EVENTS.LOGGED_IN, {
@@ -574,12 +605,24 @@ export function App() {
       }
     );
 
-    const unsubLogin = window.collabute.auth.onLogin(({ user: authUser }) => {
+    const unsubLogin = window.collabute.auth.onLogin(async ({ user: authUser }) => {
       setUser(authUser);
       setIsAuthenticated(true);
       setNeedsOnboarding(authUser?.needsOnboarding ?? false);
       setNeedsPersonalOnboarding(authUser?.needsPersonalOnboarding ?? false);
+      setNeedsSubscription(false);
       setAuthError(null);
+
+      if (!authUser?.needsOnboarding && !authUser?.needsPersonalOnboarding) {
+        const permState = await window.collabute.permissions.check();
+        const missingRequired =
+          permState.microphone !== "granted" || permState.screen !== "granted";
+        setNeedsPermissions(missingRequired);
+        if (!missingRequired) {
+          await checkSubscriptionRequired();
+        }
+      }
+
       // Track login event
       trackEvent(AUTH_EVENTS.LOGGED_IN, {
         userId: authUser.id,
@@ -593,6 +636,7 @@ export function App() {
       const userId = userRef.current?.id;
       setUser(null);
       setIsAuthenticated(false);
+      setNeedsSubscription(false);
       // Track logout event
       trackEvent(AUTH_EVENTS.LOGGED_OUT, {
         userId,
@@ -625,9 +669,49 @@ export function App() {
       unsubPermissions();
       window.collabute.permissions.stopMonitoring();
     };
-  }, []); // Run only on mount - user tracking via userRef to avoid re-running initialization
+  }, [checkSubscriptionRequired]); // Run only on mount lifecycle; stable callback dependency
+
+  useEffect(() => {
+    if (
+      !isAuthenticated ||
+      needsOnboarding ||
+      needsPersonalOnboarding ||
+      needsPermissions
+    ) {
+      return;
+    }
+
+    const handleVisibility = async () => {
+      if (document.visibilityState === "visible") {
+        await checkSubscriptionRequired();
+      }
+    };
+
+    const handleFocus = () => {
+      void checkSubscriptionRequired();
+    };
+
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("focus", handleFocus);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [
+    checkSubscriptionRequired,
+    isAuthenticated,
+    needsOnboarding,
+    needsPersonalOnboarding,
+    needsPermissions,
+  ]);
 
   const handleStartRecording = useCallback(async () => {
+    if (needsSubscription) {
+      console.warn("[App] Recording blocked: subscription required");
+      setActiveView("home");
+      return;
+    }
+
     // Use cached permissions (updated every 2s by monitoring service)
     const missingRequired =
       permissions?.microphone !== "granted" ||
@@ -673,7 +757,7 @@ export function App() {
         errorMessage: result.error,
       });
     }
-  }, [permissions]);
+  }, [needsSubscription, permissions]);
 
   const handleStopRecording = useCallback(async () => {
     const recordingDuration = recording?.elapsedSeconds;
@@ -942,6 +1026,9 @@ export function App() {
             permState.microphone !== "granted" ||
             permState.screen !== "granted";
           setNeedsPermissions(missingRequired);
+          if (!missingRequired) {
+            await checkSubscriptionRequired();
+          }
         }}
       />
     );
@@ -965,6 +1052,9 @@ export function App() {
             permState.microphone !== "granted" ||
             permState.screen !== "granted";
           setNeedsPermissions(missingRequired);
+          if (!missingRequired) {
+            await checkSubscriptionRequired();
+          }
         }}
       />
     );
@@ -986,9 +1076,10 @@ export function App() {
 
           <PermissionsSetupStep
             context={permissionsContext}
-            onComplete={() => {
+            onComplete={async () => {
               setNeedsPermissions(false);
               setPermissionsContext("initial"); // Reset for next time
+              await checkSubscriptionRequired();
             }}
           />
         </div>
@@ -1014,6 +1105,16 @@ export function App() {
           </div>
         </div>
       </div>
+    );
+  }
+
+  if (needsSubscription) {
+    return withOfflineOverlay(
+      <SubscriptionSetupStep
+        onComplete={() => {
+          setNeedsSubscription(false);
+        }}
+      />
     );
   }
 
@@ -1254,40 +1355,48 @@ function LoginScreen({ authError }: { authError: string | null }) {
       <div className="flex flex-1">
         {/* Left side - Content */}
         <div className="flex flex-1 flex-col items-center justify-center px-12 py-16">
-          <div className="w-full max-w-md space-y-8">
-            {/* Heading */}
+          <div className="w-full max-w-md space-y-9">
             <div className="space-y-4">
-              <h1 className="text-3xl font-semibold text-foreground">
-                Proactive AI Teammate for Product Teams
+              <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
+                Collabute Desktop
+              </p>
+              <h1 className="text-3xl font-semibold leading-tight text-foreground">
+                Proactive AI teammate for product teams
               </h1>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                Sign in with your organization email address. Personal email
+                accounts are not supported.
+              </p>
             </div>
 
-            {/* Error message */}
-            {authError && (
-              <div className="rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-                {authError}
-              </div>
-            )}
-
-            {/* Login button */}
-            <button
-              onClick={handleLogin}
-              disabled={isLoggingIn}
-              className="w-full flex items-center justify-center gap-2 rounded-lg border border-transparent bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-all hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-            >
-              {isLoggingIn ? (
-                <>
-                  <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />
-                  <span>Opening browser...</span>
-                </>
-              ) : (
-                <span>Login with Collabute</span>
+            <div className="space-y-4 rounded-xl border border-border/80 bg-card/50 p-5 shadow-sm">
+              {/* Error message */}
+              {authError && (
+                <div className="rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                  {authError}
+                </div>
               )}
-            </button>
 
-            <p className="text-center text-xs text-muted-foreground">
-              Continue securely in your browser to complete WorkOS login
-            </p>
+              {/* Login button */}
+              <button
+                onClick={handleLogin}
+                disabled={isLoggingIn}
+                className="w-full flex items-center justify-center gap-2 rounded-lg border border-transparent bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-all hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              >
+                {isLoggingIn ? (
+                  <>
+                    <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />
+                    <span>Opening browser...</span>
+                  </>
+                ) : (
+                  <span>Login with Collabute</span>
+                )}
+              </button>
+
+              <p className="text-center text-xs text-muted-foreground">
+                Continue securely in your browser to complete WorkOS login.
+              </p>
+            </div>
           </div>
         </div>
 

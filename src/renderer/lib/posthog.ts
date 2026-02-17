@@ -1,10 +1,11 @@
 /**
  * PostHog Analytics initialization
- * Uses the full bundle (module.full.no-external.js) due to Electron's context isolation
+ * Uses the full browser bundle so external extensions (replay/error autocapture)
+ * can lazy-load correctly in Electron.
  */
 
 // eslint-disable-next-line import/no-unresolved
-import posthog from "posthog-js/dist/module.full.no-external.js";
+import posthog from "posthog-js/dist/module.full.js";
 
 let isInitialized = false;
 
@@ -92,6 +93,22 @@ export function initPostHog(): void {
       capture_exceptions: true,
       // Enable dead clicks tracking (clicks that don't do anything)
       capture_dead_clicks: true,
+      loaded: (ph) => {
+        // Force start replay to avoid silent skips from sampling/linked-flag triggers.
+        ph.startSessionRecording({
+          sampling: true,
+          linked_flag: true,
+          url_trigger: true,
+          event_trigger: true,
+        });
+
+        // Ensure uncaught errors and rejections are automatically captured.
+        ph.startExceptionAutocapture({
+          capture_unhandled_errors: true,
+          capture_unhandled_rejections: true,
+          capture_console_errors: true,
+        });
+      },
     });
 
     isInitialized = true;
@@ -214,8 +231,64 @@ export function getSessionReplayUrl(
 export function startSessionRecording(): void {
   const ph = getPostHog();
   if (ph) {
-    ph.startSessionRecording();
+    // Force replay start, bypassing linked-flag/sampling gates when needed.
+    ph.startSessionRecording({
+      sampling: true,
+      linked_flag: true,
+      url_trigger: true,
+      event_trigger: true,
+    });
   }
+}
+
+/**
+ * Log replay diagnostics (dev only) to verify SDK runtime state.
+ */
+export function logPostHogDiagnostics(label = "runtime"): void {
+  if (!import.meta.env.DEV) return;
+
+  const ph = getPostHog();
+  if (!ph) {
+    console.info("[PostHog][diag]", label, "not_initialized");
+    return;
+  }
+
+  const phAny = ph as unknown as {
+    config?: { disable_external_dependency_loading?: boolean };
+    sessionRecording?: { status?: string; started?: boolean };
+  };
+  const w = window as unknown as {
+    __PosthogExtensions__?: {
+      rrweb?: { record?: unknown };
+      initSessionRecording?: unknown;
+      loadExternalDependency?: unknown;
+    };
+  };
+
+  const diagnostics = {
+    recordingStarted: ph.sessionRecordingStarted(),
+    sessionId: ph.get_session_id() ?? null,
+    distinctId: ph.get_distinct_id() ?? null,
+    replayUrl: ph.get_session_replay_url({ withTimestamp: true }) ?? null,
+    remoteReplayConfig:
+      (ph.get_property("$session_recording_remote_config") as
+        | Record<string, unknown>
+        | null
+        | undefined) ?? null,
+    internalReplayStatus: phAny.sessionRecording?.status ?? null,
+    internalReplayStarted: phAny.sessionRecording?.started ?? null,
+    disableExternalDependencyLoading:
+      phAny.config?.disable_external_dependency_loading ?? null,
+    hasPosthogExtensionLoader: Boolean(w.__PosthogExtensions__?.loadExternalDependency),
+    hasPosthogRrweb: Boolean(w.__PosthogExtensions__?.rrweb?.record),
+    hasPosthogInitSessionRecording: Boolean(
+      w.__PosthogExtensions__?.initSessionRecording
+    ),
+  };
+
+  console.info("[PostHog][diag]", label, diagnostics);
+  // Also emit JSON for Electron's forwarded console logs (avoids [object Object]).
+  console.info("[PostHog][diag:json]", JSON.stringify({ label, ...diagnostics }));
 }
 
 /**
@@ -269,14 +342,10 @@ export function captureException(
 
   const errorObj = typeof error === "string" ? new Error(error) : error;
 
-  // Use PostHog's native exception capture for better stack trace parsing
-  ph.capture("$exception", {
-    $exception_type: errorObj.name,
-    $exception_message: errorObj.message,
-    $exception_stack_trace_raw: errorObj.stack,
+  // Use PostHog's native exception API so issues appear in Error Tracking.
+  ph.captureException(errorObj, {
     $exception_level: severity,
     $exception_source: "renderer",
-    // Include context
     ...context,
   });
 }

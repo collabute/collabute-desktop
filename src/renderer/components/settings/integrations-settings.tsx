@@ -621,12 +621,11 @@ export function IntegrationsSettings() {
         </CardContent>
       </Card>
 
-      {/* Slack Integration Card */}
-      <Card className="border-border py-0">
+      {/* Slack Integration Card — commented out for now */}
+      {/* <Card className="border-border py-0">
         <CardContent className="p-0">
           <div className="flex items-center justify-between p-4">
             <div className="flex items-center gap-4">
-              {/* Slack Logo */}
               <div className="h-10 w-10 rounded-full bg-neutral-800 dark:bg-white flex items-center justify-center shadow-sm border border-border">
                 <img
                   src="/slack-logo.png"
@@ -634,8 +633,6 @@ export function IntegrationsSettings() {
                   className="h-6 w-6 object-contain"
                 />
               </div>
-
-              {/* Info */}
               <div className="flex flex-col gap-0.5">
                 <span className="text-sm font-medium text-foreground">
                   Slack
@@ -647,7 +644,6 @@ export function IntegrationsSettings() {
                 </span>
               </div>
             </div>
-
             <IntegrationButton
               isConnected={slackStatus?.connected ?? false}
               isLoading={false}
@@ -686,8 +682,6 @@ export function IntegrationsSettings() {
               disconnectDisabled={!canConnectOrgIntegrations}
             />
           </div>
-
-          {/* Channel picker - shown when Slack is connected */}
           {slackStatus?.connected && (
             <div className="border-t border-border px-4 py-3">
               <label className="text-xs font-medium text-muted-foreground mb-2 block">
@@ -702,7 +696,7 @@ export function IntegrationsSettings() {
             canConfigure={canConfigureOrgIntegrations}
           />
         </CardContent>
-      </Card>
+      </Card> */}
     </div>
   );
 }

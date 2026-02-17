@@ -1,9 +1,9 @@
 import { useState, useCallback } from "react";
-import { CaretLeftIcon } from "@phosphor-icons/react";
+// import { CaretLeftIcon } from "@phosphor-icons/react"; // Step 2 commented out
 import { Button } from "../ui/button";
 import { OnboardingForm } from "./onboarding-form";
 import { OnboardingGraph } from "./onboarding-graph";
-import { IntegrationsSetupStep } from "./integrations-setup-step";
+// import { IntegrationsSetupStep } from "./integrations-setup-step"; // Step 2 commented out
 
 type OnboardingStep = "profile" | "integrations";
 
@@ -54,13 +54,9 @@ export function OnboardingView({
         : await window.collabute.onboarding.complete(data);
 
       if (result.success) {
-        if (isPersonalOnboarding) {
-          // Personal onboarding skips integrations step
-          await window.collabute.auth.validateSession();
-          onComplete();
-        } else {
-          setStep("integrations");
-        }
+        // Step 2 (integrations) commented out — finalize at step 1, then mic permissions
+        await window.collabute.auth.validateSession();
+        onComplete();
       } else {
         const errorMsg = result.error ?? "Failed to complete onboarding";
         if (errorMsg.includes("network") || errorMsg.includes("fetch")) {
@@ -136,13 +132,7 @@ export function OnboardingView({
             {isPersonalOnboarding ? (
               <span className="text-foreground font-medium">Profile Setup</span>
             ) : (
-              <>
-                <span className="text-foreground font-medium">
-                  Step {step === "profile" ? "1" : "2"} of 2
-                </span>
-                <span className="text-muted-foreground">•</span>
-                <span>{step === "profile" ? "Profile" : "Integrations"}</span>
-              </>
+              <span className="text-foreground font-medium">Profile Setup</span>
             )}
           </div>
         </div>
@@ -190,9 +180,9 @@ export function OnboardingView({
           </div>
         )}
 
-        {step === "integrations" && (
+        {/* Step 2 (integrations) commented out — finalize at step 1 */}
+        {/* {step === "integrations" && (
           <div className="max-w-md mx-auto w-full">
-            {/* Back button */}
             <Button
               variant="ghost"
               size="sm"
@@ -207,7 +197,7 @@ export function OnboardingView({
               onSkip={handleSkip}
             />
           </div>
-        )}
+        )} */}
       </div>
 
       {/* Right side - 3D Graph */}

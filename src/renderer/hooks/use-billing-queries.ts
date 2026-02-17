@@ -14,6 +14,7 @@ export function useBillingStatus() {
     queryFn: (): Promise<BillingStatus> => window.collabute.billing.getStatus(),
     staleTime: FIVE_MINUTES,
     gcTime: 10 * 60 * 1000,
+    refetchOnMount: "always", // Fresh data when opening Billing tab (e.g. after webhook/checkout)
   });
 }
 

@@ -71,7 +71,7 @@ case $ENVIRONMENT in
     BUILD_SUFFIX="UAT"
     ;;
   production)
-    export COLLABUTE_API_URL="https://api.collabute.com"
+    export COLLABUTE_API_URL="https://api.collabute.ai"
     export COLLABUTE_WS_URL="https://collabute-meeting-service-prod.up.railway.app"
     export COLLABUTE_UPDATE_URL="${COLLABUTE_UPDATE_BASE_URL:+${COLLABUTE_UPDATE_BASE_URL}/production}"
     export VITE_API_URL="$COLLABUTE_API_URL"

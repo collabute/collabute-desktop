@@ -4,7 +4,12 @@
  */
 
 import { useEffect, useRef } from "react";
-import { getSessionId, getDistinctId } from "../lib/posthog";
+import {
+  getSessionId,
+  getDistinctId,
+  startSessionRecording,
+  logPostHogDiagnostics,
+} from "../lib/posthog";
 
 /**
  * Syncs the PostHog session context to the main process
@@ -26,6 +31,10 @@ export function usePostHogSessionSync(isAuthenticated: boolean): void {
 
     // Initial sync
     const syncSessionContext = () => {
+      // Re-arm replay after authentication in case project-side controls blocked it pre-login.
+      startSessionRecording();
+      logPostHogDiagnostics("session_sync");
+
       const sessionId = getSessionId();
       const distinctId = getDistinctId();
 

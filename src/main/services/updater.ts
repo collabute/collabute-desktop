@@ -10,6 +10,7 @@ import type { UpdateStatus } from "../../shared/types";
 export class UpdaterService extends EventEmitter {
   private status: UpdateStatus = { status: "idle" };
   private mainWindow: BrowserWindow | null = null;
+  private isInstallInProgress = false;
 
   constructor() {
     super();
@@ -233,8 +234,16 @@ export class UpdaterService extends EventEmitter {
    * isForceRunAfter: true ensures the app relaunches after install (fixes macOS restart not happening).
    */
   quitAndInstall(): void {
+    this.isInstallInProgress = true;
     console.log("[Updater] Quitting and installing update...");
     autoUpdater.quitAndInstall(false, true);
+  }
+
+  /**
+   * Whether an update install has started and app quit should be allowed.
+   */
+  isInstallingUpdate(): boolean {
+    return this.isInstallInProgress;
   }
 
   /**
