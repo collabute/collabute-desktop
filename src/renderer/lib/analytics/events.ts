@@ -349,6 +349,9 @@ export const LINEAR_EVENTS = {
   TICKET_UPDATED: "Linear_Ticket_Updated",
   PROJECT_SELECTED: "Linear_Project_Selected",
   TEAM_SELECTED: "Linear_Team_Selected",
+  AUTO_ASSIGN_RECONNECT_REQUIRED: "Linear_AutoAssign_Reconnect_Required",
+  AUTO_ASSIGN_AGENT_INSTALL_REQUIRED:
+    "Linear_AutoAssign_AgentInstall_Required",
   DISCONNECTED: "Linear_Disconnected",
 } as const;
 

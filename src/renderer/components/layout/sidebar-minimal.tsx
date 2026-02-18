@@ -445,7 +445,7 @@ export function SidebarMinimal({
         </div>
 
         {showUpgradeCard && entitlement && (
-          <div className="shrink-0 px-2 py-2 border-t border-border">
+          <div className="shrink-0 px-2 py-2 ">
             <button
               type="button"
               onClick={() => {

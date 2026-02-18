@@ -1306,7 +1306,7 @@ export function App() {
             onOpenCurrentMeeting={() => openCurrentMeeting()}
           />
 
-          <main className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
+          <main className="flex-1 flex flex-col min-h-0 overflow-hidden relative pl-2">
             <MainContentHeader
               recording={recording}
               onStartRecording={

@@ -41,8 +41,8 @@ class RootErrorBoundary extends Component<
             justifyContent: "center",
             gap: "1rem",
             padding: "2rem",
-            background: "#121212",
-            color: "#f5f5f5",
+            background: "#1a1a1a",
+            color: "#e7e7e7",
             fontFamily: "system-ui, sans-serif",
           }}
         >
@@ -54,7 +54,7 @@ class RootErrorBoundary extends Component<
               maxWidth: "28rem",
               textAlign: "center",
               fontSize: "0.875rem",
-              color: "#a3a3a3",
+              color: "#a8a8a8",
               margin: 0,
             }}
           >
@@ -67,9 +67,9 @@ class RootErrorBoundary extends Component<
               padding: "0.5rem 1rem",
               fontSize: "0.875rem",
               fontWeight: 500,
-              background: "#1e1e1e",
-              color: "#f5f5f5",
-              border: "1px solid #2a2a2a",
+              background: "#262626",
+              color: "#e7e7e7",
+              border: "1px solid #333333",
               borderRadius: "0.5rem",
               cursor: "pointer",
             }}

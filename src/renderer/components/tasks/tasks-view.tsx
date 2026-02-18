@@ -369,6 +369,7 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
                 key={task.id}
                 task={task}
                 onClick={() => onSelectTask?.(task.id)}
+                onSettingsClick={onSettingsClick}
               />
             ))
           )}

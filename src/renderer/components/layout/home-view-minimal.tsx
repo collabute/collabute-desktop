@@ -19,6 +19,7 @@ import { StreamingIndicator } from "../chat/streaming-indicator";
 import { Message, MessageContent, MessageResponse } from "../chat/message";
 import { BackButton } from "../ui/back-button";
 import { useCalendarEvents } from "../../hooks";
+import { useTeamMembers } from "../../hooks/use-team-queries";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { TRANSCRIPT_EVENTS } from "../../lib/analytics/events";
 import type {
@@ -49,6 +50,7 @@ import {
   createSpeakerColorMap,
   formatSpeaker as formatSpeakerLabel,
 } from "../../lib/speaker-colors";
+import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 
 interface HomeViewMinimalProps {
   user: AuthUser | null;
@@ -103,6 +105,30 @@ export const HomeViewMinimal = memo(
 
     // Use cached calendar events with stale-while-revalidate
     const { data: upcomingEvents = [] } = useCalendarEvents(24);
+    const { data: members = [] } = useTeamMembers();
+
+    const currentUserProfile = useMemo(() => {
+      if (!user) {
+        return { displayName: "User", avatarUrl: null as string | null };
+      }
+
+      const normalizedEmail = user.email.trim().toLowerCase();
+      const matchedMember =
+        members.find((member) => member.userId === user.id) ??
+        members.find((member) => member.email.trim().toLowerCase() === normalizedEmail);
+
+      const fallbackNameFromEmail = normalizedEmail.split("@")[0]?.trim() || "User";
+      const displayName =
+        matchedMember?.name?.trim() ||
+        user.name?.trim() ||
+        fallbackNameFromEmail ||
+        "User";
+
+      return {
+        displayName,
+        avatarUrl: matchedMember?.image ?? null,
+      };
+    }, [members, user]);
 
     const isRecording = recording?.status === "recording";
     const isStarting = recording?.status === "starting";
@@ -240,6 +266,8 @@ export const HomeViewMinimal = memo(
               ) : (
                 <ChatView
                   messages={messages}
+                  currentUserName={currentUserProfile.displayName}
+                  currentUserAvatarUrl={currentUserProfile.avatarUrl}
                   onSuggestionClick={(q) => onSendMessage(q)}
                   onViewMeeting={onViewMeeting}
                   onSuggestionApprove={onSuggestionApprove}
@@ -304,6 +332,8 @@ export const HomeViewMinimal = memo(
             {messages.length > 0 ? (
               <ChatView
                 messages={messages}
+                currentUserName={currentUserProfile.displayName}
+                currentUserAvatarUrl={currentUserProfile.avatarUrl}
                 onSuggestionClick={(q) => onSendMessage(q)}
                 onViewMeeting={onViewMeeting}
                 onSuggestionApprove={onSuggestionApprove}
@@ -660,6 +690,8 @@ function EmptyState({
 // Chat view component
 function ChatView({
   messages,
+  currentUserName,
+  currentUserAvatarUrl,
   onSuggestionClick,
   onViewMeeting,
   onSuggestionApprove,
@@ -670,6 +702,8 @@ function ChatView({
   onConnectIntegration,
 }: {
   messages: ChatMessage[];
+  currentUserName: string;
+  currentUserAvatarUrl: string | null;
   onSuggestionClick: (question: string) => void;
   onViewMeeting?: (meetingId: string) => void;
   onSuggestionApprove?: (
@@ -709,6 +743,8 @@ function ChatView({
         >
           <ChatBubble
             message={message}
+            currentUserName={currentUserName}
+            currentUserAvatarUrl={currentUserAvatarUrl}
             onViewMeeting={onViewMeeting}
             onSuggestionApprove={onSuggestionApprove}
             onSuggestionReject={onSuggestionReject}
@@ -903,6 +939,8 @@ function FilePartBubble({
 // Chat bubble with artifacts support
 function ChatBubble({
   message,
+  currentUserName,
+  currentUserAvatarUrl,
   onViewMeeting,
   onSuggestionApprove,
   onSuggestionReject,
@@ -912,6 +950,8 @@ function ChatBubble({
   onRetryFailed,
 }: {
   message: ChatMessage;
+  currentUserName: string;
+  currentUserAvatarUrl: string | null;
   onViewMeeting?: (meetingId: string) => void;
   onSuggestionApprove?: (
     id: string,
@@ -928,6 +968,13 @@ function ChatBubble({
   onRetryFailed?: (failedTitles: string[]) => void;
 }) {
   const isUser = message.role === "user";
+  const userInitials = currentUserName
+    .split(/\s+/)
+    .map((namePart) => namePart[0])
+    .filter(Boolean)
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
   // Get file parts from message
   const fileParts =
@@ -943,22 +990,37 @@ function ChatBubble({
   if (isUser) {
     return (
       <Message from="user">
-        <MessageContent from="user">
-          <div className="flex flex-col gap-2">
-            {/* Render file attachments first */}
-            {fileParts.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {fileParts.map((part, index) => (
-                  <FilePartBubble key={index} part={part} />
-                ))}
+        <div className="flex w-full items-start justify-end gap-3">
+          <div className="flex min-w-0 flex-col items-end gap-1">
+            <span className="max-w-[200px] truncate text-[11px] font-medium text-accent/90">
+              {currentUserName}
+            </span>
+            <MessageContent from="user">
+              <div className="flex flex-col gap-2">
+                {/* Render file attachments first */}
+                {fileParts.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {fileParts.map((part, index) => (
+                      <FilePartBubble key={index} part={part} />
+                    ))}
+                  </div>
+                )}
+                {/* Render text content */}
+                {textContent && (
+                  <span className="text-sm whitespace-pre-wrap">{textContent}</span>
+                )}
               </div>
-            )}
-            {/* Render text content */}
-            {textContent && (
-              <span className="text-sm whitespace-pre-wrap">{textContent}</span>
-            )}
+            </MessageContent>
           </div>
-        </MessageContent>
+          <Avatar className="h-8 w-8 shrink-0">
+            {currentUserAvatarUrl ? (
+              <AvatarImage src={currentUserAvatarUrl} alt={currentUserName} />
+            ) : null}
+            <AvatarFallback className="bg-accent/20 text-accent text-[11px] font-semibold">
+              {userInitials || "U"}
+            </AvatarFallback>
+          </Avatar>
+        </div>
       </Message>
     );
   }
@@ -966,71 +1028,82 @@ function ChatBubble({
   // Assistant message - with artifacts
   return (
     <Message from="assistant">
-      <div className="space-y-2">
-        {/* Text content */}
-        {(message.content || message.isStreaming) && (
-          <MessageContent from="assistant" isStreaming={message.isStreaming}>
-            {message.content ? (
-              <MessageResponse isStreaming={message.isStreaming}>
-                {message.content}
-              </MessageResponse>
-            ) : (
-              <StreamingIndicator />
-            )}
-            {message.error && (
-              <motion.div
-                initial={{ opacity: 0, y: -4 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="flex items-center gap-2 text-red-400 text-xs mt-2"
-              >
-                <span>{message.error}</span>
-              </motion.div>
-            )}
-          </MessageContent>
-        )}
+      <div className="flex w-full items-start gap-3">
+        <div className="h-8 w-8 shrink-0 rounded-full bg-gradient-to-r from-cyan-400 via-primary to-accent p-[1px]">
+          <div className="flex h-full w-full items-center justify-center rounded-full bg-transparent">
+            <SparkleIcon size={14} weight="fill" className="text-foreground" />
+          </div>
+        </div>
+        <div className="min-w-0 flex-1 space-y-2">
+          <span className="block max-w-[200px] truncate text-[11px] font-medium text-foreground/80">
+            Collabute
+          </span>
 
-        {/* Artifacts rendered after text */}
-        <AnimatePresence mode="wait">
-          {message.artifacts
-            ?.filter((artifact) => {
-              // Filter out artifacts that should be hidden (defensive measure)
-              // Only filter completed artifacts - loading artifacts should still show
-              if (artifact.status === "complete" && artifact.data) {
-                // Check if this completed artifact should be hidden
-                // artifact.data matches ToolResultInfo['result'] structure
-                const shouldHide = shouldHideArtifact(
-                  artifact.toolName,
-                  artifact.data as { type: string; [key: string]: unknown }
-                );
-                return !shouldHide;
-              }
-              // Keep loading artifacts and error artifacts visible
-              return true;
-            })
-            .map((artifact, index) => (
-              <motion.div
-                key={artifact.id}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{
-                  duration: 0.15,
-                  delay: index * 0.02, // Reduced delay
-                }}
-              >
-                <ArtifactRenderer
-                  artifact={artifact}
-                  onViewMeeting={onViewMeeting}
-                  onSuggestionApprove={onSuggestionApprove}
-                  onSuggestionReject={onSuggestionReject}
-                  teamMembers={teamMembers}
-                  onConnectIntegration={onConnectIntegration}
-                  onConfirmAction={onConfirmAction}
-                  onRetryFailed={onRetryFailed}
-                />
-              </motion.div>
-            ))}
-        </AnimatePresence>
+          {/* Text content */}
+          {(message.content || message.isStreaming) && (
+            <MessageContent from="assistant" isStreaming={message.isStreaming}>
+              {message.content ? (
+                <MessageResponse isStreaming={message.isStreaming}>
+                  {message.content}
+                </MessageResponse>
+              ) : (
+                <StreamingIndicator />
+              )}
+              {message.error && (
+                <motion.div
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="flex items-center gap-2 text-red-400 text-xs mt-2"
+                >
+                  <span>{message.error}</span>
+                </motion.div>
+              )}
+            </MessageContent>
+          )}
+
+          {/* Artifacts rendered after text */}
+          <AnimatePresence mode="wait">
+            {message.artifacts
+              ?.filter((artifact) => {
+                // Filter out artifacts that should be hidden (defensive measure)
+                // Only filter completed artifacts - loading artifacts should still show
+                if (artifact.status === "complete" && artifact.data) {
+                  // Check if this completed artifact should be hidden
+                  // artifact.data matches ToolResultInfo['result'] structure
+                  const shouldHide = shouldHideArtifact(
+                    artifact.toolName,
+                    artifact.data as { type: string; [key: string]: unknown }
+                  );
+                  return !shouldHide;
+                }
+                // Keep loading artifacts and error artifacts visible
+                return true;
+              })
+              .map((artifact, index) => (
+                <motion.div
+                  key={artifact.id}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{
+                    duration: 0.15,
+                    delay: index * 0.02, // Reduced delay
+                  }}
+                >
+                  <ArtifactRenderer
+                    artifact={artifact}
+                    onViewMeeting={onViewMeeting}
+                    onSuggestionApprove={onSuggestionApprove}
+                    onSuggestionReject={onSuggestionReject}
+                    teamMembers={teamMembers}
+                    onConnectIntegration={onConnectIntegration}
+                    onConfirmAction={onConfirmAction}
+                    onRetryFailed={onRetryFailed}
+                  />
+                </motion.div>
+              ))}
+          </AnimatePresence>
+        </div>
       </div>
     </Message>
   );
