@@ -43,6 +43,8 @@ export class RecordingService {
   private apiClient: MeetingApiClient | null = null;
   private currentMeeting: Meeting | null = null;
   private chunkHandlers: Set<ChunkHandler> = new Set();
+  private stateChangeHandlers: Set<(state: RecordingState) => void> =
+    new Set();
 
   getState(): RecordingState {
     return { ...this.state };
@@ -55,6 +57,11 @@ export class RecordingService {
   onChunk(handler: ChunkHandler): () => void {
     this.chunkHandlers.add(handler);
     return () => this.chunkHandlers.delete(handler);
+  }
+
+  onStateChanged(handler: (state: RecordingState) => void): () => void {
+    this.stateChangeHandlers.add(handler);
+    return () => this.stateChangeHandlers.delete(handler);
   }
 
   /**
@@ -506,6 +513,13 @@ export class RecordingService {
     broadcast = true
   ): void {
     this.state = { ...this.state, ...partial };
+    this.stateChangeHandlers.forEach((handler) => {
+      try {
+        handler(this.getState());
+      } catch (error) {
+        console.error("[RecordingService] State change handler error:", error);
+      }
+    });
     if (broadcast) {
       this.broadcastState();
     }

@@ -17,6 +17,7 @@ import { Button } from "../ui/button";
 import { Card, CardContent } from "../ui/card";
 import { Avatar, AvatarFallback } from "../ui/avatar";
 import { Badge } from "../ui/badge";
+import { Switch } from "../ui/switch";
 import { useTheme, type ThemeMode } from "../../lib/theme/theme-provider";
 import { cn } from "../../lib/utils";
 import { trackEvent } from "../../lib/analytics/tracker";
@@ -84,6 +85,8 @@ function PermissionItem({
 
 export function ProfileSettings({ user }: ProfileSettingsProps) {
   const [permissions, setPermissions] = useState<PermissionState | null>(null);
+  const [recordingPillEnabled, setRecordingPillEnabled] = useState(true);
+  const [isUpdatingPillPreference, setIsUpdatingPillPreference] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const { mode, setMode } = useTheme();
@@ -109,6 +112,23 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
       window.collabute.permissions.stopMonitoring();
     };
   }, [loadPermissions]);
+
+  useEffect(() => {
+    let mounted = true;
+    void window.collabute.ui
+      .getPreferences()
+      .then((preferences) => {
+        if (mounted) {
+          setRecordingPillEnabled(preferences.recordingPillEnabled);
+        }
+      })
+      .catch(() => {
+        // Keep default when preferences are temporarily unavailable.
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const handleRefreshPermissions = useCallback(async () => {
     setIsRefreshing(true);
@@ -140,6 +160,22 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
       trackEvent(SETTINGS_EVENTS.CHANGED_THEME_LIGHT, {});
     } else if (nextMode === "dark") {
       trackEvent(SETTINGS_EVENTS.CHANGED_THEME_DARK, {});
+    }
+  };
+
+  const handleRecordingPillToggle = async (enabled: boolean) => {
+    if (isUpdatingPillPreference) return;
+    setRecordingPillEnabled(enabled);
+    setIsUpdatingPillPreference(true);
+    try {
+      const updated = await window.collabute.ui.setPreferences({
+        recordingPillEnabled: enabled,
+      });
+      setRecordingPillEnabled(updated.recordingPillEnabled);
+    } catch {
+      setRecordingPillEnabled((prev) => !prev);
+    } finally {
+      setIsUpdatingPillPreference(false);
     }
   };
 
@@ -251,6 +287,33 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
                   </span>
                 </button>
               ))}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Recording */}
+      <div className="flex flex-col gap-3">
+        <h3 className="text-label">
+          Recording
+        </h3>
+        <Card className="border-border py-0">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex flex-col">
+                <span className="text-sm font-medium text-foreground">
+                  Floating recording pill
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  Show a draggable macOS overlay while a meeting is recording.
+                </span>
+              </div>
+              <Switch
+                checked={recordingPillEnabled}
+                onCheckedChange={handleRecordingPillToggle}
+                disabled={isUpdatingPillPreference}
+                aria-label="Toggle floating recording pill"
+              />
             </div>
           </CardContent>
         </Card>

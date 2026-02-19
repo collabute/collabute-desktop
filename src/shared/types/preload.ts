@@ -24,6 +24,7 @@ import type {
   CalendarEventReminder,
   UpdateStatus,
   NotificationSettings,
+  UiPreferences,
   MeetingListQuery,
   MeetingListResponse,
   MeetingDetail,
@@ -210,6 +211,14 @@ export interface CollabuteAPI {
   app: {
     getVersion: () => Promise<string>;
     quit: () => void;
+  };
+
+  ui: {
+    getPreferences: () => Promise<UiPreferences>;
+    setPreferences: (
+      updates: Partial<UiPreferences>
+    ) => Promise<UiPreferences>;
+    dismissRecordingPill: () => Promise<{ success: boolean }>;
   };
 
   network: {

@@ -59,6 +59,16 @@ const PRIORITY_COLORS: Record<string, string> = {
   NONE: "text-muted-foreground bg-muted/60",
 };
 
+const PLACEHOLDER_TEXT_VALUES = new Set(["<unknown>", "unknown", "n/a"]);
+
+function normalizeDisplayText(value: string | null | undefined): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  if (PLACEHOLDER_TEXT_VALUES.has(trimmed.toLowerCase())) return undefined;
+  return trimmed;
+}
+
 // const TYPE_LABELS: Record<string, string> = {
 //   CREATE_TASK: "New Task",
 //   UPDATE_TASK: "Update Task",
@@ -130,6 +140,15 @@ export function SuggestionCard({
     onTransformToUpdate;
 
   const providerLogo = getProviderLogo(suggestion.providerType);
+  const displayLabels =
+    suggestion.inferredLabels
+      ?.map((label) => {
+        const normalizedValue = normalizeDisplayText(label.value);
+        if (!normalizedValue) return null;
+        return { ...label, value: normalizedValue };
+      })
+      .filter((label): label is InferredLabel => Boolean(label)) ?? [];
+  const displayAssigneeName = normalizeDisplayText(suggestion.suggestedAssigneeName);
 
   return (
     <div
@@ -158,7 +177,7 @@ export function SuggestionCard({
                   className="w-5 h-5 object-contain shrink-0"
                 />
               )}
-                {suggestion.inferredLabels?.map((label, i) => (
+                {displayLabels.map((label, i) => (
                   <Badge
                     key={i}
                     variant="outline"
@@ -209,10 +228,10 @@ export function SuggestionCard({
                 onClick={() => setExpanded(!expanded)}
                 className="flex items-center gap-3 flex-wrap text-left min-w-0"
               >
-                  {suggestion.suggestedAssigneeName && (
+                  {displayAssigneeName && (
                     <span className="text-[11px] text-muted-foreground flex items-center gap-1">
                       <UserIcon size={11} className="text-muted-foreground" />
-                      {suggestion.suggestedAssigneeName}
+                      {displayAssigneeName}
                       {suggestion.suggestedAssigneeLinearId && (
                         <span className="inline-flex items-center gap-0.5 ml-1 px-1.5 py-0 rounded text-[9px] font-medium text-primary bg-primary/10">
                           <SparkleIcon size={8} weight="fill" />

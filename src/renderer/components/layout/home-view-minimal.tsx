@@ -50,7 +50,6 @@ import {
   createSpeakerColorMap,
   formatSpeaker as formatSpeakerLabel,
 } from "../../lib/speaker-colors";
-import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 
 interface HomeViewMinimalProps {
   user: AuthUser | null;
@@ -126,7 +125,6 @@ export const HomeViewMinimal = memo(
 
       return {
         displayName,
-        avatarUrl: matchedMember?.image ?? null,
       };
     }, [members, user]);
 
@@ -235,7 +233,7 @@ export const HomeViewMinimal = memo(
         <div className="flex flex-col h-full bg-background">
           {/* Main content area */}
           <div ref={scrollRef} className="flex-1 overflow-y-auto px-6 py-4">
-            <div className="max-w-2xl mx-auto">
+            <div className="max-w-4xl mx-auto">
               <div className="flex justify-end pb-3">
                 <button
                   type="button"
@@ -267,7 +265,6 @@ export const HomeViewMinimal = memo(
                 <ChatView
                   messages={messages}
                   currentUserName={currentUserProfile.displayName}
-                  currentUserAvatarUrl={currentUserProfile.avatarUrl}
                   onSuggestionClick={(q) => onSendMessage(q)}
                   onViewMeeting={onViewMeeting}
                   onSuggestionApprove={onSuggestionApprove}
@@ -315,7 +312,7 @@ export const HomeViewMinimal = memo(
       <div className="flex flex-col h-full bg-background">
         {/* Main content */}
         <div ref={scrollRef} className="flex-1 overflow-y-auto">
-          <div className="max-w-2xl mx-auto px-6 py-8 space-y-6">
+          <div className="max-w-4xl mx-auto px-6 py-8 space-y-6">
             {/* Recent meeting card - shown after a meeting ends */}
             <AnimatePresence>
               {lastCompletedMeeting && (
@@ -333,7 +330,6 @@ export const HomeViewMinimal = memo(
               <ChatView
                 messages={messages}
                 currentUserName={currentUserProfile.displayName}
-                currentUserAvatarUrl={currentUserProfile.avatarUrl}
                 onSuggestionClick={(q) => onSendMessage(q)}
                 onViewMeeting={onViewMeeting}
                 onSuggestionApprove={onSuggestionApprove}
@@ -691,7 +687,6 @@ function EmptyState({
 function ChatView({
   messages,
   currentUserName,
-  currentUserAvatarUrl,
   onSuggestionClick,
   onViewMeeting,
   onSuggestionApprove,
@@ -703,7 +698,6 @@ function ChatView({
 }: {
   messages: ChatMessage[];
   currentUserName: string;
-  currentUserAvatarUrl: string | null;
   onSuggestionClick: (question: string) => void;
   onViewMeeting?: (meetingId: string) => void;
   onSuggestionApprove?: (
@@ -728,7 +722,7 @@ function ChatView({
   const shouldReduceMotion = useReducedMotion();
 
   return (
-    <div className="space-y-12">
+    <div className="space-y-7">
       {/* Limit to last 100 messages for performance (virtual scrolling) */}
       {messages.slice(-100).map((message, index) => (
         <motion.div
@@ -744,7 +738,6 @@ function ChatView({
           <ChatBubble
             message={message}
             currentUserName={currentUserName}
-            currentUserAvatarUrl={currentUserAvatarUrl}
             onViewMeeting={onViewMeeting}
             onSuggestionApprove={onSuggestionApprove}
             onSuggestionReject={onSuggestionReject}
@@ -804,7 +797,7 @@ function ChatEmptyState({
         )}
       </div>
       <h3 className="text-lg font-medium text-foreground mb-2">{title}</h3>
-      <p className="text-muted-foreground text-sm mb-6 text-center max-w-sm">
+      <p className="text-muted-foreground text-[13px] leading-5 mb-6 text-center max-w-sm">
         {description}
       </p>
       <div className="flex flex-wrap gap-2 justify-center max-w-md">
@@ -813,7 +806,7 @@ function ChatEmptyState({
             key={suggestion}
             type="button"
             onClick={() => onSuggestionClick(suggestion)}
-            className="px-3 py-1.5 text-sm text-muted-foreground bg-muted rounded-md hover:bg-muted/80 hover:text-foreground transition-colors"
+            className="px-3 py-1.5 text-[13px] text-muted-foreground bg-muted rounded-md hover:bg-muted/80 hover:text-foreground transition-colors"
           >
             {suggestion}
           </button>
@@ -940,7 +933,6 @@ function FilePartBubble({
 function ChatBubble({
   message,
   currentUserName,
-  currentUserAvatarUrl,
   onViewMeeting,
   onSuggestionApprove,
   onSuggestionReject,
@@ -951,7 +943,6 @@ function ChatBubble({
 }: {
   message: ChatMessage;
   currentUserName: string;
-  currentUserAvatarUrl: string | null;
   onViewMeeting?: (meetingId: string) => void;
   onSuggestionApprove?: (
     id: string,
@@ -968,13 +959,6 @@ function ChatBubble({
   onRetryFailed?: (failedTitles: string[]) => void;
 }) {
   const isUser = message.role === "user";
-  const userInitials = currentUserName
-    .split(/\s+/)
-    .map((namePart) => namePart[0])
-    .filter(Boolean)
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
 
   // Get file parts from message
   const fileParts =
@@ -990,36 +974,31 @@ function ChatBubble({
   if (isUser) {
     return (
       <Message from="user">
-        <div className="flex w-full items-start justify-end gap-3">
-          <div className="flex min-w-0 flex-col items-end gap-1">
-            <span className="max-w-[200px] truncate text-[11px] font-medium text-accent/90">
-              {currentUserName}
-            </span>
-            <MessageContent from="user">
-              <div className="flex flex-col gap-2">
-                {/* Render file attachments first */}
-                {fileParts.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {fileParts.map((part, index) => (
-                      <FilePartBubble key={index} part={part} />
-                    ))}
-                  </div>
-                )}
-                {/* Render text content */}
-                {textContent && (
-                  <span className="text-sm whitespace-pre-wrap">{textContent}</span>
-                )}
-              </div>
-            </MessageContent>
-          </div>
-          <Avatar className="h-8 w-8 shrink-0">
-            {currentUserAvatarUrl ? (
-              <AvatarImage src={currentUserAvatarUrl} alt={currentUserName} />
-            ) : null}
-            <AvatarFallback className="bg-accent/20 text-accent text-[11px] font-semibold">
-              {userInitials || "U"}
-            </AvatarFallback>
-          </Avatar>
+        <div className="flex min-w-0 flex-col items-end gap-1">
+          <span className="max-w-[200px] truncate text-[11px] font-medium text-accent/90">
+            {currentUserName}
+          </span>
+          <MessageContent
+            from="user"
+            className="px-3 py-2 text-[13px] leading-5"
+          >
+            <div className="flex flex-col gap-2">
+              {/* Render file attachments first */}
+              {fileParts.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {fileParts.map((part, index) => (
+                    <FilePartBubble key={index} part={part} />
+                  ))}
+                </div>
+              )}
+              {/* Render text content */}
+              {textContent && (
+                <span className="text-[13px] leading-5 whitespace-pre-wrap">
+                  {textContent}
+                </span>
+              )}
+            </div>
+          </MessageContent>
         </div>
       </Message>
     );
@@ -1028,82 +1007,79 @@ function ChatBubble({
   // Assistant message - with artifacts
   return (
     <Message from="assistant">
-      <div className="flex w-full items-start gap-3">
-        <div className="h-8 w-8 shrink-0 rounded-full bg-gradient-to-r from-cyan-400 via-primary to-accent p-[1px]">
-          <div className="flex h-full w-full items-center justify-center rounded-full bg-transparent">
-            <SparkleIcon size={14} weight="fill" className="text-foreground" />
-          </div>
-        </div>
-        <div className="min-w-0 flex-1 space-y-2">
-          <span className="block max-w-[200px] truncate text-[11px] font-medium text-foreground/80">
-            Collabute
-          </span>
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <span className="block max-w-[200px] truncate text-[11px] font-medium text-foreground/80">
+          Collabute
+        </span>
 
-          {/* Text content */}
-          {(message.content || message.isStreaming) && (
-            <MessageContent from="assistant" isStreaming={message.isStreaming}>
-              {message.content ? (
-                <MessageResponse isStreaming={message.isStreaming}>
-                  {message.content}
-                </MessageResponse>
-              ) : (
-                <StreamingIndicator />
-              )}
-              {message.error && (
-                <motion.div
-                  initial={{ opacity: 0, y: -4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="flex items-center gap-2 text-red-400 text-xs mt-2"
-                >
-                  <span>{message.error}</span>
-                </motion.div>
-              )}
-            </MessageContent>
-          )}
+        {/* Text content */}
+        {(message.content || message.isStreaming) && (
+          <MessageContent
+            from="assistant"
+            isStreaming={message.isStreaming}
+            className="text-[13px] leading-5"
+          >
+            {message.content ? (
+              <MessageResponse isStreaming={message.isStreaming}>
+                {message.content}
+              </MessageResponse>
+            ) : (
+              <StreamingIndicator />
+            )}
+            {message.error && (
+              <motion.div
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="flex items-center gap-2 text-red-400 text-xs mt-2"
+              >
+                <span>{message.error}</span>
+              </motion.div>
+            )}
+          </MessageContent>
+        )}
 
-          {/* Artifacts rendered after text */}
-          <AnimatePresence mode="wait">
-            {message.artifacts
-              ?.filter((artifact) => {
-                // Filter out artifacts that should be hidden (defensive measure)
-                // Only filter completed artifacts - loading artifacts should still show
-                if (artifact.status === "complete" && artifact.data) {
-                  // Check if this completed artifact should be hidden
-                  // artifact.data matches ToolResultInfo['result'] structure
-                  const shouldHide = shouldHideArtifact(
-                    artifact.toolName,
-                    artifact.data as { type: string; [key: string]: unknown }
-                  );
-                  return !shouldHide;
-                }
-                // Keep loading artifacts and error artifacts visible
-                return true;
-              })
-              .map((artifact, index) => (
-                <motion.div
-                  key={artifact.id}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{
-                    duration: 0.15,
-                    delay: index * 0.02, // Reduced delay
-                  }}
-                >
-                  <ArtifactRenderer
-                    artifact={artifact}
-                    onViewMeeting={onViewMeeting}
-                    onSuggestionApprove={onSuggestionApprove}
-                    onSuggestionReject={onSuggestionReject}
-                    teamMembers={teamMembers}
-                    onConnectIntegration={onConnectIntegration}
-                    onConfirmAction={onConfirmAction}
-                    onRetryFailed={onRetryFailed}
-                  />
-                </motion.div>
-              ))}
-          </AnimatePresence>
-        </div>
+        {/* Artifacts rendered after text */}
+        <AnimatePresence mode="wait">
+          {message.artifacts
+            ?.filter((artifact) => {
+              // Filter out artifacts that should be hidden (defensive measure)
+              // Only filter completed artifacts - loading artifacts should still show
+              if (artifact.status === "complete" && artifact.data) {
+                // Check if this completed artifact should be hidden
+                // artifact.data matches ToolResultInfo['result'] structure
+                const shouldHide = shouldHideArtifact(
+                  artifact.toolName,
+                  artifact.data as { type: string; [key: string]: unknown }
+                );
+                return !shouldHide;
+              }
+              // Keep loading artifacts and error artifacts visible
+              return true;
+            })
+            .map((artifact, index) => (
+              <motion.div
+                key={artifact.id}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{
+                  duration: 0.15,
+                  delay: index * 0.02, // Reduced delay
+                }}
+              >
+                <ArtifactRenderer
+                  artifact={artifact}
+                  onViewMeeting={onViewMeeting}
+                  onSuggestionApprove={onSuggestionApprove}
+                  onSuggestionReject={onSuggestionReject}
+                  teamMembers={teamMembers}
+                  onConnectIntegration={onConnectIntegration}
+                  onConfirmAction={onConfirmAction}
+                  onRetryFailed={onRetryFailed}
+                />
+              </motion.div>
+            ))}
+        </AnimatePresence>
       </div>
     </Message>
   );

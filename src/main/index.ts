@@ -23,7 +23,7 @@ import { UserNotificationClient } from "./services/websocket/user-notification-c
 import { NetworkMonitor } from "./services/network-monitor";
 import { TrayManager } from "./tray/tray-manager";
 import { updaterService } from "./services/updater";
-import { IPC_CHANNELS } from "../shared/types";
+import { IPC_CHANNELS, type RecordingState, type UiPreferences } from "../shared/types";
 import { ipcHandlerRegistry } from "./utils/ipc-handler-registry";
 import { timerRegistry } from "./utils/timer-registry";
 import { ipcBroadcaster } from "./utils/ipc-broadcaster";
@@ -64,7 +64,14 @@ declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string;
 declare const MAIN_WINDOW_VITE_NAME: string;
 
 class CollabuteApp {
+  private static readonly UI_PREFERENCES_KEY = "ui_preferences";
+  private static readonly DEFAULT_UI_PREFERENCES: UiPreferences = {
+    recordingPillEnabled: true,
+    recordingPillPosition: null,
+  };
+
   private mainWindow: BrowserWindow | null = null;
+  private recordingPillWindow: BrowserWindow | null = null;
   private trayManager: TrayManager | null = null;
   private permissionsService: PermissionsService;
   private storageService: StorageService;
@@ -73,6 +80,9 @@ class CollabuteApp {
   private notificationService: NotificationService;
   private userNotificationClient: UserNotificationClient;
   private networkMonitor: NetworkMonitor;
+  private uiPreferences: UiPreferences;
+  private recordingPillDismissed = false;
+  private previousRecordingStatus: RecordingState["status"] = "idle";
   private isQuitting = false;
   private logStream: fs.WriteStream | null = null;
 
@@ -84,6 +94,7 @@ class CollabuteApp {
     this.notificationService = new NotificationService(this.storageService);
     this.userNotificationClient = new UserNotificationClient();
     this.networkMonitor = new NetworkMonitor();
+    this.uiPreferences = this.loadUiPreferences();
 
     // Global error handlers for main process
     process.on("unhandledRejection", (reason) => {
@@ -215,6 +226,26 @@ class CollabuteApp {
         void this.connectUserNotifications(user.id, tokens.accessToken);
       }
     });
+
+    this.recordingService.onStateChanged((state) => {
+      const wasActive =
+        this.previousRecordingStatus === "starting" ||
+        this.previousRecordingStatus === "recording" ||
+        this.previousRecordingStatus === "paused";
+      const isActive =
+        state.status === "starting" ||
+        state.status === "recording" ||
+        state.status === "paused";
+
+      if (!wasActive && isActive) {
+        this.recordingPillDismissed = false;
+      }
+      if (!isActive) {
+        this.recordingPillDismissed = false;
+      }
+      this.previousRecordingStatus = state.status;
+      this.syncRecordingPillVisibility(state);
+    });
   }
 
   private async connectUserNotifications(
@@ -248,6 +279,148 @@ class CollabuteApp {
     } catch (error) {
       console.error("[App] Calendar sync failed:", error);
     }
+  }
+
+  private loadUiPreferences(): UiPreferences {
+    const raw = this.storageService.getSecure(CollabuteApp.UI_PREFERENCES_KEY);
+    if (!raw) {
+      return CollabuteApp.DEFAULT_UI_PREFERENCES;
+    }
+
+    try {
+      const parsed = JSON.parse(raw) as Partial<UiPreferences>;
+      return {
+        recordingPillEnabled:
+          parsed.recordingPillEnabled ??
+          CollabuteApp.DEFAULT_UI_PREFERENCES.recordingPillEnabled,
+        recordingPillPosition:
+          parsed.recordingPillPosition ??
+          CollabuteApp.DEFAULT_UI_PREFERENCES.recordingPillPosition,
+      };
+    } catch {
+      return CollabuteApp.DEFAULT_UI_PREFERENCES;
+    }
+  }
+
+  private persistUiPreferences(): void {
+    this.storageService.setSecure(
+      CollabuteApp.UI_PREFERENCES_KEY,
+      JSON.stringify(this.uiPreferences)
+    );
+  }
+
+  private shouldShowRecordingPill(state: RecordingState): boolean {
+    if (!this.uiPreferences.recordingPillEnabled) return false;
+    if (this.recordingPillDismissed) return false;
+    return (
+      state.status === "starting" ||
+      state.status === "recording" ||
+      state.status === "paused"
+    );
+  }
+
+  private syncRecordingPillVisibility(state = this.recordingService.getState()): void {
+    if (!this.shouldShowRecordingPill(state)) {
+      if (this.recordingPillWindow && !this.recordingPillWindow.isDestroyed()) {
+        this.recordingPillWindow.hide();
+      }
+      return;
+    }
+
+    if (!this.recordingPillWindow || this.recordingPillWindow.isDestroyed()) {
+      this.createRecordingPillWindow();
+      return;
+    }
+
+    if (!this.recordingPillWindow.isVisible()) {
+      this.recordingPillWindow.showInactive();
+    }
+  }
+
+  private createRecordingPillWindow(): void {
+    if (this.recordingPillWindow && !this.recordingPillWindow.isDestroyed()) {
+      return;
+    }
+
+    const primaryDisplay = screen.getPrimaryDisplay();
+    const workArea = primaryDisplay.workArea;
+    const width = 156;
+    const height = 30;
+
+    const defaultX = Math.floor(workArea.x + workArea.width - width - 24);
+    const defaultY = Math.floor(workArea.y + 28);
+    const x = this.uiPreferences.recordingPillPosition?.x ?? defaultX;
+    const y = this.uiPreferences.recordingPillPosition?.y ?? defaultY;
+
+    const isProd = !MAIN_WINDOW_VITE_DEV_SERVER_URL;
+    const preloadPath = isProd
+      ? path.join(app.getAppPath(), ".vite", "build", "preload.js")
+      : path.join(__dirname, "preload.js");
+
+    this.recordingPillWindow = new BrowserWindow({
+      width,
+      height,
+      x,
+      y,
+      minWidth: width,
+      minHeight: height,
+      maxWidth: width,
+      maxHeight: height,
+      frame: false,
+      transparent: true,
+      hasShadow: true,
+      resizable: false,
+      movable: true,
+      fullscreenable: false,
+      minimizable: false,
+      maximizable: false,
+      closable: false,
+      focusable: true,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      show: false,
+      webPreferences: {
+        preload: preloadPath,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
+    });
+
+    this.recordingPillWindow.setAlwaysOnTop(true, "floating");
+    this.recordingPillWindow.setVisibleOnAllWorkspaces(true, {
+      visibleOnFullScreen: true,
+    });
+
+    this.recordingPillWindow.on("moved", () => {
+      if (!this.recordingPillWindow || this.recordingPillWindow.isDestroyed()) {
+        return;
+      }
+      const [nextX, nextY] = this.recordingPillWindow.getPosition();
+      this.uiPreferences = {
+        ...this.uiPreferences,
+        recordingPillPosition: { x: nextX, y: nextY },
+      };
+      this.persistUiPreferences();
+    });
+
+    this.recordingPillWindow.on("closed", () => {
+      this.recordingPillWindow = null;
+    });
+
+    if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
+      this.recordingPillWindow.loadURL(
+        `${MAIN_WINDOW_VITE_DEV_SERVER_URL}?overlay=recording-pill`
+      );
+    } else {
+      this.recordingPillWindow.loadURL(
+        "collabute-app://./index.html?overlay=recording-pill"
+      );
+    }
+
+    this.recordingPillWindow.once("ready-to-show", () => {
+      this.recordingPillWindow?.showInactive();
+    });
   }
 
   async initialize(): Promise<void> {
@@ -417,7 +590,21 @@ class CollabuteApp {
       this.recordingService,
       this.authService,
       this.notificationService,
-      this.networkMonitor
+      this.networkMonitor,
+      {
+        onUiPreferencesChanged: (preferences) => {
+          const wasEnabled = this.uiPreferences.recordingPillEnabled;
+          this.uiPreferences = preferences;
+          if (!wasEnabled && preferences.recordingPillEnabled) {
+            this.recordingPillDismissed = false;
+          }
+          this.syncRecordingPillVisibility();
+        },
+        onRecordingPillDismiss: () => {
+          this.recordingPillDismissed = true;
+          this.syncRecordingPillVisibility();
+        },
+      }
     );
 
     this.networkMonitor.start();
@@ -492,7 +679,7 @@ class CollabuteApp {
               `script-src 'self' 'unsafe-eval' https://*.posthog.com https://us.i.posthog.com https://eu.i.posthog.com https://us-assets.i.posthog.com https://eu-assets.i.posthog.com${MAIN_WINDOW_VITE_DEV_SERVER_URL ? " 'unsafe-inline'" : ""}`,
               "style-src 'self' 'unsafe-inline'",
               "connect-src 'self' https://api.workos.com https://*.workos.com https://*.posthog.com https://us.i.posthog.com wss://*.posthog.com ws://localhost:* wss://localhost:* http://localhost:* https://*.up.railway.app https://api.collabute.com https://*.collabute.com wss://api.collabute.com wss://*.collabute.com https://*.collabute.ai wss://*.collabute.ai",
-              "img-src 'self' data: blob: https://*.workos.com https://*.workoscdn.com https://workoscdn.com https://*.googleusercontent.com https://cdn.workos.com https://lh3.googleusercontent.com https://*.posthog.com https://*.linear.app https://public.linear.app",
+              "img-src 'self' data: blob: https://*.workos.com https://*.workoscdn.com https://workoscdn.com https://*.googleusercontent.com https://cdn.workos.com https://lh3.googleusercontent.com https://*.posthog.com https://*.linear.app https://public.linear.app https://logo.clearbit.com",
               "font-src 'self' data: https://*.posthog.com",
               "worker-src 'self' blob:",
             ].join("; "),
@@ -537,6 +724,8 @@ class CollabuteApp {
     if (this.mainWindow) {
       this.notificationService.setMainWindow(this.mainWindow);
     }
+
+    this.syncRecordingPillVisibility();
   }
 
   private createMainWindow(): void {
@@ -934,6 +1123,10 @@ class CollabuteApp {
   private onBeforeQuit(): void {
     // Mark that we're quitting - this allows window close to proceed on macOS
     this.isQuitting = true;
+    if (this.recordingPillWindow && !this.recordingPillWindow.isDestroyed()) {
+      this.recordingPillWindow.destroy();
+      this.recordingPillWindow = null;
+    }
 
     // Cleanup all services and resources
     this.recordingService.destroy();

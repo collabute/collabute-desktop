@@ -245,7 +245,7 @@ else
   
   # Clean up staging
   rm -rf "$DMG_STAGING"
-  
+
   # Also create ZIP
   echo "📦 Creating ZIP..."
   mkdir -p "out/make/zip/darwin/arm64"

@@ -8,7 +8,6 @@ import {
   CalendarIcon,
   SquaresFourIcon,
   SparkleIcon,
-  UserIcon,
 } from "@phosphor-icons/react";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
@@ -108,6 +107,7 @@ export const MeetingDetail = memo(
     const { data: apiMessages = [] } = useMeetingMessages(meetingId);
     const { data: connections = [] } = useMeetingConnections(meetingId);
     const { data: teamMembers = [] } = useLinearTeamMembers();
+    const currentUserName = userName?.trim() || "User";
 
     // Get participant emails for Slack matching (participants may be undefined when seeded from list)
     const participantEmails =
@@ -1083,7 +1083,7 @@ export const MeetingDetail = memo(
                       {chatMessages.length > 0 ? (
                         <ChatMessagesList
                           messages={chatMessages}
-                          userName={userName}
+                          currentUserName={currentUserName}
                           teamMembers={teamMembers}
                           onConfirmAction={(pendingId, confirmed, modifications) =>
                             window.collabute.chat.confirmAction({
@@ -1800,14 +1800,14 @@ function LiveWaveformIcon({ className }: { className?: string }) {
 // Chat messages list component
 function ChatMessagesList({
   messages,
-  userName,
+  currentUserName,
   teamMembers = [],
   onConfirmAction,
   onConnectIntegration,
   onRetryFailed,
 }: {
   messages: ChatMessage[];
-  userName?: string | null;
+  currentUserName: string;
   teamMembers?: LinearTeamMember[];
   onConfirmAction?: (
     pendingId: string,
@@ -1818,11 +1818,9 @@ function ChatMessagesList({
   onRetryFailed?: (failedTitles: string[]) => void;
 }) {
   const shouldReduceMotion = useReducedMotion();
-  const userInitial = userName?.trim().charAt(0).toUpperCase();
-  const showUserIcon = !userInitial;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {messages.map((msg, index) => {
         const isAssistant = msg.role === "assistant";
         const isLastMessage = index === messages.length - 1;
@@ -1841,37 +1839,10 @@ function ChatMessagesList({
                 ease: [0.4, 0, 0.2, 1],
               }}
               className={cn(
-                "flex gap-3 items-start",
+                "flex gap-2.5 items-start",
                 msg.role === "user" && "flex-row-reverse justify-end"
               )}
             >
-              {/* Avatar */}
-              <div className="shrink-0 mt-0.5">
-                {msg.role === "user" ? (
-                  <div
-                    className="h-8 w-8 rounded-full bg-accent flex items-center justify-center text-white text-xs font-medium"
-                    aria-hidden="true"
-                  >
-                    {showUserIcon ? (
-                      <UserIcon className="w-4 h-4" weight="fill" />
-                    ) : (
-                      userInitial
-                    )}
-                  </div>
-                ) : (
-                  <div
-                    className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center"
-                    aria-hidden="true"
-                  >
-                    <SparkleIcon
-                      className="w-4 h-4 text-primary"
-                      weight="fill"
-                      aria-hidden="true"
-                    />
-                  </div>
-                )}
-              </div>
-
               {/* Content block */}
               <div
                 className={cn(
@@ -1881,16 +1852,19 @@ function ChatMessagesList({
               >
                 <span
                   className={cn(
-                    "text-xs font-medium block mb-1.5",
-                    msg.role === "user" ? "text-accent" : "text-primary",
+                    "text-xs font-medium block mb-1 max-w-[200px] truncate",
+                    msg.role === "user" ? "text-accent/90" : "text-foreground/80",
                     msg.role === "user" && "text-right"
                   )}
                 >
-                  {msg.role === "user" ? "You" : "AI"}
+                  {msg.role === "user" ? currentUserName : "Collabute"}
                 </span>
                 {msg.role === "user" ? (
-                  <MessageContent from="user">
-                    <span className="text-sm whitespace-pre-wrap">
+                  <MessageContent
+                    from="user"
+                    className="px-3 py-2 text-[13px] leading-5"
+                  >
+                    <span className="text-[13px] leading-5 whitespace-pre-wrap">
                       {msg.content}
                     </span>
                   </MessageContent>
@@ -1898,6 +1872,7 @@ function ChatMessagesList({
                   <MessageContent
                     from="assistant"
                     isStreaming={msg.isStreaming}
+                    className="text-[13px] leading-5"
                   >
                     {msg.content ? (
                       <>
@@ -1969,7 +1944,7 @@ function ChatMessagesList({
             {/* Divider between Q+A pairs */}
             {showDivider && (
               <div
-                className="my-6 border-t border-dashed border-border/30"
+                className="my-4 border-t border-dashed border-border/30"
                 aria-hidden="true"
               />
             )}

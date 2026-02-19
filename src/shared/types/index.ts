@@ -588,6 +588,9 @@ export const IPC_CHANNELS = {
   // App
   APP_VERSION: "app:version",
   APP_QUIT: "app:quit",
+  UI_PREFERENCES_GET: "ui:preferences:get",
+  UI_PREFERENCES_SET: "ui:preferences:set",
+  RECORDING_PILL_DISMISS: "recording-pill:dismiss",
 
   // Network
   NETWORK_STATUS: "network:status",
@@ -893,6 +896,11 @@ export interface NotificationSettings {
   sound: boolean;
   meetingReminders: boolean;
   reminderMinutesBefore: number[];
+}
+
+export interface UiPreferences {
+  recordingPillEnabled: boolean;
+  recordingPillPosition: { x: number; y: number } | null;
 }
 
 // Folder/Collection Types

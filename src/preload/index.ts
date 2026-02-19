@@ -26,6 +26,7 @@ import type {
   CalendarEventReminder,
   UpdateStatus,
   NotificationSettings,
+  UiPreferences,
   MeetingListQuery,
   MeetingListResponse,
   MeetingDetail,
@@ -401,6 +402,19 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.APP_VERSION),
 
     quit: (): void => ipcRenderer.send(IPC_CHANNELS.APP_QUIT),
+  },
+
+  ui: {
+    getPreferences: (): Promise<UiPreferences> =>
+      ipcRenderer.invoke(IPC_CHANNELS.UI_PREFERENCES_GET),
+
+    setPreferences: (
+      updates: Partial<UiPreferences>
+    ): Promise<UiPreferences> =>
+      ipcRenderer.invoke(IPC_CHANNELS.UI_PREFERENCES_SET, updates),
+
+    dismissRecordingPill: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.RECORDING_PILL_DISMISS),
   },
 
   network: {

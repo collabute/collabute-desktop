@@ -9,6 +9,7 @@ import type {
   ChatStreamEvent,
   IntegrationProvider,
   NotificationSettings,
+  UiPreferences,
   MeetingListQuery,
   MeetingListResponse,
   MeetingDetail,
@@ -57,8 +58,33 @@ export function registerIpcHandlers(
   recordingService: RecordingService,
   authService: AuthService,
   notificationService: NotificationService,
-  networkMonitor: NetworkMonitor
+  networkMonitor: NetworkMonitor,
+  options?: {
+    onUiPreferencesChanged?: (preferences: UiPreferences) => void;
+    onRecordingPillDismiss?: () => void;
+  }
 ): void {
+  const UI_PREFERENCES_KEY = "ui_preferences";
+  const DEFAULT_UI_PREFERENCES: UiPreferences = {
+    recordingPillEnabled: true,
+    recordingPillPosition: null,
+  };
+
+  const parseUiPreferences = (raw: string | null): UiPreferences => {
+    if (!raw) return DEFAULT_UI_PREFERENCES;
+    try {
+      const parsed = JSON.parse(raw) as Partial<UiPreferences>;
+      return {
+        recordingPillEnabled:
+          parsed.recordingPillEnabled ?? DEFAULT_UI_PREFERENCES.recordingPillEnabled,
+        recordingPillPosition:
+          parsed.recordingPillPosition ?? DEFAULT_UI_PREFERENCES.recordingPillPosition,
+      };
+    } catch {
+      return DEFAULT_UI_PREFERENCES;
+    }
+  };
+
   const isOffline = () => !networkMonitor.isOnline();
   const warnOffline = (label: string) => {
     console.warn(`[IPC] Offline: ${label}`);
@@ -183,6 +209,35 @@ export function registerIpcHandlers(
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.APP_QUIT, () => {
     app.quit();
+  });
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UI_PREFERENCES_GET, () => {
+    return parseUiPreferences(storageService.getSecure(UI_PREFERENCES_KEY));
+  });
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.UI_PREFERENCES_SET,
+    (_, updates: Partial<UiPreferences>) => {
+      const current = parseUiPreferences(
+        storageService.getSecure(UI_PREFERENCES_KEY)
+      );
+      const next: UiPreferences = {
+        ...current,
+        ...updates,
+        recordingPillPosition:
+          updates.recordingPillPosition === undefined
+            ? current.recordingPillPosition
+            : updates.recordingPillPosition,
+      };
+      storageService.setSecure(UI_PREFERENCES_KEY, JSON.stringify(next));
+      options?.onUiPreferencesChanged?.(next);
+      return next;
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.RECORDING_PILL_DISMISS, () => {
+    options?.onRecordingPillDismiss?.();
+    return { success: true };
   });
 
   // Update handlers
@@ -1711,6 +1766,43 @@ export function registerIpcHandlers(
   // Suggestions handlers (AI task suggestions)
   // ============================================
 
+  const PLACEHOLDER_TEXT_VALUES = new Set([
+    "<unknown>",
+    "unknown",
+    "n/a",
+  ]);
+
+  const normalizeDisplayText = (
+    value: string | null | undefined
+  ): string | undefined => {
+    if (typeof value !== "string") return undefined;
+    const trimmed = value.trim();
+    if (!trimmed) return undefined;
+    if (PLACEHOLDER_TEXT_VALUES.has(trimmed.toLowerCase())) return undefined;
+    return trimmed;
+  };
+
+  const normalizeSuggestion = (suggestion: TaskSuggestion): TaskSuggestion => {
+    const inferredLabels =
+      suggestion.inferredLabels
+        ?.map((label) => {
+          const normalizedValue = normalizeDisplayText(label.value);
+          if (!normalizedValue) return null;
+          return { ...label, value: normalizedValue };
+        })
+        .filter((label): label is NonNullable<typeof label> => Boolean(label)) ??
+      undefined;
+
+    return {
+      ...suggestion,
+      suggestedAssigneeName: normalizeDisplayText(suggestion.suggestedAssigneeName),
+      inferredLabels: inferredLabels?.length ? inferredLabels : undefined,
+    };
+  };
+
+  const normalizeSuggestions = (suggestions: TaskSuggestion[]): TaskSuggestion[] =>
+    suggestions.map(normalizeSuggestion);
+
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SUGGESTIONS_LIST,
     async (
@@ -1756,7 +1848,7 @@ export function registerIpcHandlers(
           "[Suggestions] Received data:",
           JSON.stringify(data, null, 2)
         );
-        return data.suggestions ?? [];
+        return normalizeSuggestions(data.suggestions ?? []);
       } catch (error) {
         console.error("[Suggestions] Error fetching list:", error);
         return [];
@@ -1920,7 +2012,8 @@ export function registerIpcHandlers(
           return null;
         }
 
-        return (await response.json()) as TaskSuggestion;
+        const suggestion = (await response.json()) as TaskSuggestion;
+        return normalizeSuggestion(suggestion);
       } catch (error) {
         console.error("[Suggestions] Error fetching:", error);
         return null;
@@ -1969,7 +2062,10 @@ export function registerIpcHandlers(
         }
 
         const data = await response.json();
-        return data.suggestion as TaskSuggestion;
+        if (!data?.suggestion) {
+          return null;
+        }
+        return normalizeSuggestion(data.suggestion as TaskSuggestion);
       } catch (error) {
         console.error("[Suggestions] Error transforming:", error);
         return null;
