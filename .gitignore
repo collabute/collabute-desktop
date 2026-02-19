@@ -115,6 +115,7 @@ Thumbs.db
 .env.local
 .env.*.local
 .env.release
+.env.backup.*
 
 # Apple signing/certificates (never commit)
 certs/

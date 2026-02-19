@@ -111,8 +111,8 @@ export function SidebarMinimal({
   );
   const canManageOrgIntegrations =
     permissions?.role === "admin" || permissions?.role === "owner";
-  const canUsePremiumIntegrations =
-    entitlement?.gates.canUsePremiumIntegrations ?? true;
+  // Linear available on free tier while Google integrations are under maintenance
+  const canUsePremiumIntegrations = true;
   const showBillingCard = isOrgUser && canManageOrgIntegrations;
   const showUpgradeCard = showBillingCard && Boolean(entitlement && !entitlement.subscribed);
   // Linear/Slack are org-managed. Members should not see connect prompts.
@@ -189,6 +189,8 @@ export function SidebarMinimal({
     name: string;
     logo: string;
     onClick: () => void;
+    disabled?: boolean;
+    buttonLabel?: string;
   }> = [];
   if (integrationsLoaded) {
     if (!calendarStatus.connected) {
@@ -196,6 +198,8 @@ export function SidebarMinimal({
         name: "Calendar",
         logo: "/google-calendar-logo.png",
         onClick: () => onSettingsClick("integrations"),
+        disabled: true,
+        buttonLabel: "Soon",
       });
     }
     if (showOrgIntegrationCards && !linearStatus?.connected) {
@@ -495,14 +499,31 @@ export function SidebarMinimal({
                 <button
                   key={integration.name}
                   type="button"
-                  onClick={integration.onClick}
+                  onClick={integration.disabled ? undefined : integration.onClick}
+                  disabled={integration.disabled}
                   className={cn(
-                    "flex items-center gap-2 w-full bg-card/70 hover:bg-muted rounded-lg transition-colors group text-left",
+                    "flex items-center gap-2 w-full bg-card/70 rounded-lg transition-colors group text-left",
+                    !integration.disabled && "hover:bg-muted",
+                    integration.disabled && "cursor-not-allowed opacity-70",
                     isCompact ? "justify-center py-3 px-2" : "py-3 px-3"
                   )}
-                  title={isCompact ? `Connect ${integration.name}` : undefined}
+                  title={
+                    isCompact
+                      ? integration.disabled
+                        ? undefined
+                        : `Connect ${integration.name}`
+                      : undefined
+                  }
                 >
-                  <div className="w-5 h-5 rounded bg-background flex items-center justify-center shrink-0 opacity-90 group-hover:opacity-100 transition-opacity border border-border/50">
+                  <div
+                    className={cn(
+                      "w-5 h-5 rounded flex items-center justify-center shrink-0 opacity-90 transition-opacity border border-border/50",
+                      !integration.disabled && "group-hover:opacity-100",
+                      integration.name === "Linear"
+                        ? "bg-neutral-800 dark:bg-white"
+                        : "bg-background"
+                    )}
+                  >
                     <img
                       src={integration.logo}
                       alt=""
@@ -512,8 +533,15 @@ export function SidebarMinimal({
                   <span className="flex-1 text-[12px] font-medium text-foreground truncate min-w-0">
                     {integration.name}
                   </span>
-                  <div className="flex items-center shrink-0 px-2.5 py-1 rounded-md border border-border bg-background/50 text-[11px] font-medium text-foreground group-hover:bg-primary group-hover:text-primary-foreground group-hover:border-primary transition-colors">
-                    <span>Connect</span>
+                  <div
+                    className={cn(
+                      "flex items-center shrink-0 px-2.5 py-1 rounded-md border text-[11px] font-medium",
+                      integration.disabled
+                        ? "border-border bg-muted/50 text-muted-foreground"
+                        : "border-border bg-background/50 text-foreground group-hover:bg-primary group-hover:text-primary-foreground group-hover:border-primary"
+                    )}
+                  >
+                    <span>{integration.buttonLabel ?? "Connect"}</span>
                   </div>
                 </button>
               ))}

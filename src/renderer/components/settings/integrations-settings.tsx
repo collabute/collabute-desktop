@@ -269,8 +269,8 @@ export function IntegrationsSettings() {
     permissions?.permissions?.includes("integration:configure") ??
     canConnectOrgIntegrations;
   const { data: entitlement } = useBillingEntitlement();
-  const canUsePremiumIntegrations =
-    entitlement?.gates.canUsePremiumIntegrations ?? true;
+  // Linear available on free tier while Google integrations are under maintenance
+  const canUsePremiumIntegrations = true;
   const premiumDisabledReason = entitlement?.subscribed
     ? "Premium plan required"
     : "Subscribe to unlock Linear and Slack";
@@ -403,52 +403,57 @@ export function IntegrationsSettings() {
         </div>
       )}
 
-      {/* Google Integration Card */}
-      <Card className="border-border py-0">
-        <CardContent className="p-0">
-          <div className="flex items-center justify-between p-4">
-            <div className="flex items-center gap-4">
-              {/* Logos - white bg in dark mode, dark bg in light mode for contrast */}
-              <div className="flex items-center">
-                <div className="h-10 w-10 rounded-full bg-neutral-800 dark:bg-white flex items-center justify-center shadow-sm border border-border">
-                  <img
-                    src="/google-calendar-logo.png"
-                    alt="Google Calendar"
-                    className="h-6 w-6 object-contain"
-                  />
+      {/* Google Integration Card — disabled: under maintenance */}
+      <div title="Google integrations are under maintenance">
+        <Card className="border-border py-0">
+          <CardContent className="p-0">
+            <div className="flex items-center justify-between p-4">
+              <div className="flex items-center gap-4">
+                {/* Logos - white bg in dark mode, dark bg in light mode for contrast */}
+                <div className="flex items-center">
+                  <div className="h-10 w-10 rounded-full bg-neutral-800 dark:bg-white flex items-center justify-center shadow-sm border border-border">
+                    <img
+                      src="/google-calendar-logo.png"
+                      alt="Google Calendar"
+                      className="h-6 w-6 object-contain"
+                    />
+                  </div>
+                  <div className="h-10 w-10 rounded-full bg-neutral-800 dark:bg-white flex items-center justify-center shadow-sm border border-border -ml-5">
+                    <img
+                      src="/gmail-logo.webp"
+                      alt="Gmail"
+                      className="h-6 w-6 object-contain"
+                    />
+                  </div>
                 </div>
-                <div className="h-10 w-10 rounded-full bg-neutral-800 dark:bg-white flex items-center justify-center shadow-sm border border-border -ml-5">
-                  <img
-                    src="/gmail-logo.webp"
-                    alt="Gmail"
-                    className="h-6 w-6 object-contain"
-                  />
+
+                {/* Info */}
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-sm font-medium text-foreground">
+                    Google
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {googleStatus.connected
+                      ? `Calendar & Gmail (${googleStatus.email ?? "connected"})`
+                      : "Calendar events and email context"}
+                  </span>
                 </div>
               </div>
 
-              {/* Info */}
-              <div className="flex flex-col gap-0.5">
-                <span className="text-sm font-medium text-foreground">
-                  Google
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {googleStatus.connected
-                    ? `Calendar & Gmail (${googleStatus.email ?? "connected"})`
-                    : "Calendar events and email context"}
-                </span>
-              </div>
+              <IntegrationButton
+                isConnected={googleStatus.connected}
+                isLoading={false}
+                isActionPending={isConnecting || isDisconnecting}
+                onConnect={handleConnect}
+                onDisconnect={handleDisconnect}
+                connectDisabled
+                connectDisabledReason="Google integrations are under maintenance"
+                disconnectDisabled
+              />
             </div>
-
-            <IntegrationButton
-              isConnected={googleStatus.connected}
-              isLoading={false}
-              isActionPending={isConnecting || isDisconnecting}
-              onConnect={handleConnect}
-              onDisconnect={handleDisconnect}
-            />
-          </div>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      </div>
 
       {/* Linear Integration Card */}
       <Card className="border-border py-0">
