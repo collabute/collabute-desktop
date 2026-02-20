@@ -47,6 +47,7 @@ import type {
   LinearTeamMember,
   LinearIntegrationStatus,
   LinearTeam,
+  VercelIntegrationStatus,
   SlackIntegrationStatus,
   SlackConnectResult,
   SlackChannel,
@@ -59,7 +60,9 @@ import type {
   TeamMember,
   TeamInvitation,
   OrgMemorySummary,
-  MeetingConnection,
+  MemorySearchRequest,
+  MemorySearchResponse,
+  MeetingConnectionsResponse,
   OrgSettings,
   ActivityLogEntry,
   IntegrationSettings,
@@ -390,6 +393,12 @@ export interface CollabuteAPI {
     getTeamMembers: () => Promise<LinearTeamMember[]>;
   };
 
+  vercel: {
+    getStatus: () => Promise<VercelIntegrationStatus>;
+    connect: () => Promise<{ success: boolean; error?: string }>;
+    disconnect: () => Promise<{ success: boolean }>;
+  };
+
   onboarding: {
     complete: (data: {
       name: string;
@@ -493,7 +502,10 @@ export interface CollabuteAPI {
 
   memory: {
     getOrgSummary: () => Promise<OrgMemorySummary | null>;
-    getMeetingConnections: (meetingId: string) => Promise<MeetingConnection[]>;
+    search: (request: MemorySearchRequest) => Promise<MemorySearchResponse>;
+    getMeetingConnections: (
+      meetingId: string
+    ) => Promise<MeetingConnectionsResponse | null>;
   };
 
   feedback: {

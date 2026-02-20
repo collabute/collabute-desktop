@@ -494,6 +494,11 @@ class CollabuteApp {
         }
       }
 
+      // Marketplace link claim: collabute://integrations/vercel/claim?pendingId=...
+      if (parsed.host === "integrations" && parsed.pathname === "/vercel/claim") {
+        void this.handleVercelPendingClaim(parsed);
+      }
+
       // Billing: collabute://billing/success or collabute://billing/cancel
       if (parsed.host === "billing") {
         const path = parsed.pathname === "/" ? "" : parsed.pathname;
@@ -574,6 +579,90 @@ class CollabuteApp {
             error: error instanceof Error ? error.message : "Unknown error",
           }
         );
+      }
+    }
+  }
+
+  private async handleVercelPendingClaim(parsed: URL): Promise<void> {
+    const pendingId = parsed.searchParams.get("pendingId");
+    if (!pendingId) {
+      console.error("[Vercel] Pending claim callback missing pendingId");
+      return;
+    }
+
+    const tokens = this.authService.getTokens();
+    if (!tokens?.accessToken) {
+      this.notificationService.showNotification(
+        "Vercel link requires sign-in",
+        "Please sign in to Collabute, then retry linking your Vercel installation."
+      );
+      if (this.mainWindow) {
+        this.mainWindow.show();
+        this.mainWindow.focus();
+      }
+      return;
+    }
+
+    const serverUrl = this.storageService.getResolvedApiUrl();
+
+    try {
+      const response = await fetch(
+        `${serverUrl}/api/vercel/oauth/pending/${encodeURIComponent(pendingId)}/claim`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        }
+      );
+
+      if (!response.ok) {
+        const errorText = await response.text().catch(() => "Unknown error");
+        console.error("[Vercel] Failed to claim pending link:", errorText);
+        this.notificationService.showNotification(
+          "Vercel link failed",
+          "We could not link this Vercel installation. Open settings and try again."
+        );
+        if (this.mainWindow) {
+          this.mainWindow.webContents.send(IPC_CHANNELS.INTEGRATION_CALLBACK, {
+            provider: "vercel",
+            success: false,
+            error: errorText,
+          });
+          this.mainWindow.show();
+          this.mainWindow.focus();
+        }
+        return;
+      }
+
+      await this.authService.refreshSession().catch(() => undefined);
+
+      if (this.mainWindow) {
+        this.mainWindow.webContents.send(IPC_CHANNELS.INTEGRATION_CALLBACK, {
+          provider: "vercel",
+          success: true,
+        });
+        this.mainWindow.show();
+        this.mainWindow.focus();
+      }
+
+      this.notificationService.showNotification(
+        "Vercel linked",
+        "Your Vercel installation is now connected to Collabute."
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unknown error";
+      console.error("[Vercel] Pending claim failed:", message);
+      this.notificationService.showNotification(
+        "Vercel link failed",
+        "Network error while linking Vercel. Please try again."
+      );
+      if (this.mainWindow) {
+        this.mainWindow.webContents.send(IPC_CHANNELS.INTEGRATION_CALLBACK, {
+          provider: "vercel",
+          success: false,
+          error: message,
+        });
       }
     }
   }

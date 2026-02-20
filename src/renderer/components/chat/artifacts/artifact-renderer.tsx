@@ -9,6 +9,12 @@ import type {
   CalendarEventPreviewArtifactData,
   EmailPreviewArtifactData,
   ConnectPromptArtifactData,
+  VercelProjectSelectionArtifactData,
+  VercelDeploymentStatusArtifactData,
+  VercelBuildLogSummaryArtifactData,
+  VercelRuntimeIncidentSummaryArtifactData,
+  VercelBillingSummaryArtifactData,
+  DisambiguationPromptArtifactData,
 } from "../types";
 import type {
   SuggestionModifications,
@@ -27,6 +33,14 @@ import { EmailPreviewCard } from "./email-preview-card";
 import { ConnectPromptCard } from "./connect-prompt-card";
 import { CollapsibleToolCall } from "./collapsible-tool-call";
 import { getToolIcon, getToolLabel } from "./types";
+import {
+  VercelBillingSummaryCard,
+  VercelBuildLogSummaryCard,
+  VercelDeploymentStatusCard,
+  VercelProjectSelectionCard,
+  VercelRuntimeIncidentSummaryCard,
+} from "./vercel-artifact-cards";
+import { DisambiguationPromptCard } from "./disambiguation-prompt-card";
 
 interface ArtifactRendererProps {
   artifact: Artifact;
@@ -48,6 +62,10 @@ interface ArtifactRendererProps {
     error?: string;
   }>;
   onRetryFailed?: (failedTitles: string[]) => void;
+  onDisambiguationSelect?: (
+    pendingId: string,
+    optionId: string
+  ) => Promise<void>;
 }
 
 export function ArtifactRenderer({
@@ -59,6 +77,7 @@ export function ArtifactRenderer({
   onConnectIntegration,
   onConfirmAction,
   onRetryFailed,
+  onDisambiguationSelect,
 }: ArtifactRendererProps) {
   const toolLabel = getToolLabel(artifact.toolName);
   const toolIcon = getToolIcon(artifact.toolName);
@@ -213,6 +232,17 @@ export function ArtifactRenderer({
         );
       }
 
+      case "disambiguation_prompt": {
+        const promptData = artifact.data as DisambiguationPromptArtifactData;
+        if (!promptData?.pendingId) return null;
+        return (
+          <DisambiguationPromptCard
+            data={promptData}
+            onSelect={onDisambiguationSelect}
+          />
+        );
+      }
+
       case "connect_prompt": {
         // Check if artifact.data has the connect prompt structure
         const resultData = artifact.data as
@@ -250,6 +280,36 @@ export function ArtifactRenderer({
         );
       }
 
+      case "vercel_project_selection": {
+        const data = artifact.data as VercelProjectSelectionArtifactData;
+        if (!data) return null;
+        return <VercelProjectSelectionCard data={data} />;
+      }
+
+      case "vercel_deployment_status": {
+        const data = artifact.data as VercelDeploymentStatusArtifactData;
+        if (!data) return null;
+        return <VercelDeploymentStatusCard data={data} />;
+      }
+
+      case "vercel_build_log_summary": {
+        const data = artifact.data as VercelBuildLogSummaryArtifactData;
+        if (!data) return null;
+        return <VercelBuildLogSummaryCard data={data} />;
+      }
+
+      case "vercel_runtime_incident_summary": {
+        const data = artifact.data as VercelRuntimeIncidentSummaryArtifactData;
+        if (!data) return null;
+        return <VercelRuntimeIncidentSummaryCard data={data} />;
+      }
+
+      case "vercel_billing_summary": {
+        const data = artifact.data as VercelBillingSummaryArtifactData;
+        if (!data) return null;
+        return <VercelBillingSummaryCard data={data} />;
+      }
+
       default:
         return null;
     }
@@ -265,7 +325,20 @@ export function ArtifactRenderer({
     artifact.type === "bulk_task_preview" ||
     artifact.type === "calendar_event_preview" ||
     artifact.type === "email_preview";
-  const defaultExpanded = needsConfirmation || artifact.defaultExpanded;
+  const isHighSignalOpsArtifact =
+    artifact.type === "vercel_deployment_status" ||
+    artifact.type === "vercel_build_log_summary" ||
+    artifact.type === "vercel_runtime_incident_summary" ||
+    artifact.type === "vercel_billing_summary";
+  const isDisambiguationPrompt =
+    artifact.type === "disambiguation_prompt" ||
+    artifact.toolName === "requestDisambiguation" ||
+    artifact.toolName === "resolveDisambiguationSelection";
+  const defaultExpanded =
+    needsConfirmation ||
+    isHighSignalOpsArtifact ||
+    isDisambiguationPrompt ||
+    artifact.defaultExpanded;
 
   return (
     <CollapsibleToolCall

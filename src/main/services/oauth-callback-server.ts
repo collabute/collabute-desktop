@@ -129,7 +129,7 @@ const successPage = `
             <div class="icon-wrap">✓</div>
             <div class="card-text">
               <span class="card-title">Google</span>
-              <span class="card-desc">Calendar & Gmail connected to your account.</span>
+              <span class="card-desc">Google Calendar connected to your account.</span>
             </div>
           </div>
           <span class="status-badge">Connected</span>

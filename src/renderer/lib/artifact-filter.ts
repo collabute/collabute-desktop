@@ -1,5 +1,25 @@
 import type { ToolResultInfo } from "../../shared/types";
 
+const ALWAYS_VISIBLE_TOOLS = new Set<string>([
+  "prepareCreateTask",
+  "prepareBulkCreateTasks",
+  "prepareUpdateTask",
+  "prepareAssignTask",
+  "prepareCreateCalendarEvent",
+  "prepareUpdateCalendarEvent",
+  "prepareCreateEmail",
+  "requestDisambiguation",
+  "resolveDisambiguationSelection",
+]);
+
+const ALWAYS_VISIBLE_RESULT_TYPES = new Set<string>([
+  "task_preview",
+  "bulk_task_preview",
+  "calendar_event_preview",
+  "email_preview",
+  "disambiguation_prompt",
+]);
+
 /**
  * Determines if an artifact should be hidden from the user based on its result.
  * Hides artifacts that return empty results, errors, or irrelevant connection status.
@@ -12,18 +32,27 @@ export function shouldHideArtifact(
   toolName: string,
   result: ToolResultInfo["result"]
 ): boolean {
+  const resultType = result?.type;
+  const isAlwaysVisible =
+    ALWAYS_VISIBLE_TOOLS.has(toolName) ||
+    (typeof resultType === "string" && ALWAYS_VISIBLE_RESULT_TYPES.has(resultType));
+
   // Always show artifacts with errors if they're user-facing actions
   // But hide background tool calls that failed
 
   // Check for error states
   if (result.error) {
-    // Hide errors from background tool calls
-    // Keep errors for explicitly requested tools (user will see them in the response)
+    // Keep errors for user-facing actions so users can still confirm/cancel or connect integrations.
+    if (isAlwaysVisible) {
+      return false;
+    }
+
+    // Hide errors from background tool calls.
     return true;
   }
 
   // Check result type and content
-  switch (result.type) {
+  switch (resultType) {
     case "meetings": {
       // Hide if meetings array is empty
       const meetings = result.meetings;

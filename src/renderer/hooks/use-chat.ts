@@ -1,10 +1,15 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import type { ChatMessage, Artifact, MessagePart } from '../components/chat/types'
+import type { ChatMessage, Artifact, MessagePart, AssistantMessagePart } from '../components/chat/types'
 import type { ChatStreamEvent, ChatMessagePart } from '../../shared/types'
 import { getArtifactType } from '../components/chat/artifacts'
 import { convertFilesToDataURLs, shouldInlineAsText, readFileAsText } from '../lib/file-utils'
 import { buildAttachmentContext, buildAttachmentMessage } from '../lib/chat-attachments'
 import { shouldHideArtifact } from '../lib/artifact-filter'
+import {
+  buildRetrievalConfig,
+  isRetrievalContractErrorMessage,
+  validateRetrievalConfig,
+} from '../../shared/retrieval-contract'
 import { trackEvent } from '../lib/analytics/tracker'
 import { CHAT_EVENTS, AI_CHAT_EVENTS } from '../lib/analytics/events'
 import {
@@ -24,6 +29,11 @@ interface UseChatReturn {
   isLoading: boolean
   error: string | null
   sendMessage: (question: string, attachments?: File[]) => Promise<void>
+  submitSelection: (
+    pendingId: string,
+    optionId: string,
+    optionLabel?: string
+  ) => Promise<void>
   clearMessages: () => void
   clearError: () => void
 }
@@ -39,6 +49,43 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
   const currentContextKeyRef = useRef<string>(getConversationContextKey(meetingId))
   const activeConversationContextRef = useRef<string | null>(null)
   const hasTrackedStreamingRef = useRef<Set<string>>(new Set())
+
+  const appendAssistantPart = useCallback(
+    (
+      assistantId: string,
+      part:
+        | AssistantMessagePart
+        | ((existing: AssistantMessagePart[]) => AssistantMessagePart[]),
+    ) => {
+      setMessages((prev) =>
+        prev.map((msg) => {
+          if (msg.id !== assistantId) return msg
+          const existing = msg.assistantParts || []
+          const nextParts =
+            typeof part === 'function'
+              ? part(existing)
+              : [...existing, part]
+          return { ...msg, assistantParts: nextParts }
+        })
+      )
+    },
+    []
+  )
+
+  const withTimeout = useCallback(
+    async <T>(promise: Promise<T>, ms: number, errorMessage: string): Promise<T> => {
+      let timeoutId: ReturnType<typeof setTimeout> | null = null
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error(errorMessage)), ms)
+      })
+      try {
+        return await Promise.race([promise, timeoutPromise])
+      } finally {
+        if (timeoutId) clearTimeout(timeoutId)
+      }
+    },
+    []
+  )
 
   // Sync conversation context when meetingId changes
   useEffect(() => {
@@ -167,6 +214,12 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
                 : msg
             )
           )
+          appendAssistantPart(assistantId, {
+            id: `part-tool-call-${event.toolCall.id}`,
+            type: 'tool_call',
+            toolCallId: event.toolCall.id,
+            toolName: event.toolCall.name,
+          })
         }
         break
 
@@ -233,6 +286,23 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
                 : msg
             );
           });
+          appendAssistantPart(assistantId, (existing) => {
+            const hasMatchingCall = existing.some(
+              (part) =>
+                (part.type === 'tool_call' || part.type === 'tool_result') &&
+                part.toolCallId === toolResult.id
+            )
+            if (hasMatchingCall) return existing
+            return [
+              ...existing,
+              {
+                id: `part-tool-result-${toolResult.id}`,
+                type: 'tool_result',
+                toolCallId: toolResult.id,
+                toolName: 'unknown',
+              },
+            ]
+          })
         }
         break
 
@@ -253,6 +323,50 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
                 : msg
             )
           )
+          appendAssistantPart(assistantId, (existing) => {
+            const last = existing[existing.length - 1]
+            if (last?.type === 'text_chunk') {
+              const nextText = `${last.text}${event.content ?? ''}`
+              return [
+                ...existing.slice(0, -1),
+                {
+                  ...last,
+                  text: nextText,
+                },
+              ]
+            }
+            const initialText = event.content ?? ''
+            return [
+              ...existing,
+              {
+                id: `part-text-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                type: 'text_chunk',
+                text: initialText,
+              },
+            ]
+          })
+        }
+        break
+
+      case 'retrieval_summary':
+        if (event.retrievalSummary) {
+          setMessages((prev) =>
+            prev.map((msg) =>
+              msg.id === assistantId
+                ? { ...msg, retrievalSummary: event.retrievalSummary }
+                : msg
+            )
+          )
+          appendAssistantPart(assistantId, (existing) => {
+            if (existing.some((p) => p.type === 'retrieval_summary')) return existing
+            return [
+              ...existing,
+              {
+                id: `part-retrieval-${Date.now()}`,
+                type: 'retrieval_summary',
+              },
+            ]
+          })
         }
         break
 
@@ -355,6 +469,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
         timestamp: Date.now(),
         isStreaming: true,
         artifacts: [],
+        assistantParts: [],
       }
 
       currentAssistantIdRef.current = assistantMessage.id
@@ -390,11 +505,21 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
           ? [{ type: 'text', text: attachmentContext }]
           : undefined
 
+        const retrievalQuery = trimmedQuestion || messageForApi
+        const retrieval = buildRetrievalConfig(retrievalQuery, meetingId ? "meeting" : "home", {
+          meetingId: meetingId ?? undefined,
+        })
+        const retrievalError = validateRetrievalConfig(retrieval)
+        if (retrievalError) {
+          throw new Error(retrievalError)
+        }
+
         const chatRequest = {
           message: messageForApi,
           parts: requestParts,
           conversationId: conversationIdRef.current ?? undefined,
           meetingId: meetingId ?? undefined,
+          retrieval,
         }
 
         let result: { success: boolean; error?: string }
@@ -427,14 +552,19 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
 
         if (!result.success) {
           console.error('[useChat] API returned failure:', result.error)
+          const errorMessage = result.error ?? 'Failed to get response'
           setMessages((prev) =>
             prev.map((msg) =>
               msg.id === assistantMessage.id
-                ? { ...msg, isStreaming: false, error: result.error }
+                ? { ...msg, isStreaming: false, error: errorMessage }
                 : msg
             )
           )
-          setError(result.error ?? 'Failed to get response')
+          setError(
+            isRetrievalContractErrorMessage(errorMessage)
+              ? `Retrieval contract validation failed: ${errorMessage}`
+              : errorMessage
+          )
           setIsLoading(false)
           currentAssistantIdRef.current = null
           currentSessionIdRef.current = null
@@ -445,14 +575,17 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
       } catch (err) {
         console.error('[useChat] API threw exception:', err)
         const errorMessage = err instanceof Error ? err.message : 'Unknown error'
+        const surfacedError = isRetrievalContractErrorMessage(errorMessage)
+          ? `Retrieval contract validation failed: ${errorMessage}`
+          : errorMessage
         setMessages((prev) =>
           prev.map((msg) =>
             msg.id === assistantMessage.id
-              ? { ...msg, isStreaming: false, error: errorMessage }
+              ? { ...msg, isStreaming: false, error: surfacedError }
               : msg
           )
         )
-        setError(errorMessage)
+        setError(surfacedError)
         setIsLoading(false)
         currentAssistantIdRef.current = null
         currentSessionIdRef.current = null
@@ -484,6 +617,95 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
     isLoading,
     error,
     sendMessage,
+    submitSelection: async (
+      pendingId: string,
+      optionId: string,
+      optionLabel?: string
+    ) => {
+      if (isLoading) return
+      const userSelectionMessage: ChatMessage = {
+        id: `user-selection-${Date.now()}`,
+        role: 'user',
+        content: `Selected: ${optionLabel?.trim() || optionId}`,
+        timestamp: Date.now(),
+      }
+      const assistantMessage: ChatMessage = {
+        id: `assistant-${Date.now()}`,
+        role: 'assistant',
+        content: '',
+        timestamp: Date.now(),
+        isStreaming: true,
+        artifacts: [],
+        assistantParts: [],
+      }
+      currentAssistantIdRef.current = assistantMessage.id
+      currentSessionIdRef.current = crypto.randomUUID()
+      setMessages((prev) => [...prev, userSelectionMessage, assistantMessage])
+      setIsLoading(true)
+      setError(null)
+
+      const contextKey = getConversationContextKey(meetingId)
+      const conversationId = getConversationIdForContext(
+        conversationIdByContextRef.current,
+        contextKey
+      )
+      conversationIdRef.current = conversationId
+      activeConversationContextRef.current = contextKey
+
+      const retrieval = buildRetrievalConfig(
+        'continue with selection',
+        meetingId ? 'meeting' : 'home',
+        { meetingId: meetingId ?? undefined }
+      )
+      const request = {
+        message: `Selected option: ${optionLabel?.trim() || optionId}`,
+        conversationId: conversationIdRef.current ?? undefined,
+        meetingId: meetingId ?? undefined,
+        selection: { pendingId, optionId },
+        retrieval,
+      }
+      try {
+        const result = await withTimeout(
+          window.collabute.chat.sendMessage(
+            request,
+            currentSessionIdRef.current
+          ),
+          15000,
+          'Selection timed out. Please try again.'
+        )
+
+        if (!result.success) {
+          const errorMessage = result.error ?? 'Failed to apply selection'
+          setMessages((prev) =>
+            prev.map((msg) =>
+              msg.id === assistantMessage.id
+                ? { ...msg, isStreaming: false, error: errorMessage }
+                : msg
+            )
+          )
+          setError(errorMessage)
+          setIsLoading(false)
+          currentAssistantIdRef.current = null
+          currentSessionIdRef.current = null
+          throw new Error(errorMessage)
+        }
+      } catch (error) {
+        const errorMessage =
+          error instanceof Error ? error.message : 'Failed to apply selection'
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg.id === assistantMessage.id
+              ? { ...msg, isStreaming: false, error: errorMessage }
+              : msg
+          )
+        )
+        setError(errorMessage)
+        setIsLoading(false)
+        currentAssistantIdRef.current = null
+        currentSessionIdRef.current = null
+        throw new Error(errorMessage)
+      }
+    },
     clearMessages,
     clearError,
   }

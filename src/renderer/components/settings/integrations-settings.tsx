@@ -8,6 +8,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "../../lib/utils";
 import { Card, CardContent } from "../ui/card";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
   Select,
@@ -23,6 +24,10 @@ import {
   useSetLinearDefaultTeam,
   useSyncExternalTasks,
 } from "../../hooks/use-external-task-queries";
+import {
+  useConnectVercel,
+  useDisconnectVercel,
+} from "../../hooks/use-vercel-queries";
 import { toast } from "../../lib/toast";
 // import {
 //   useConnectSlack,
@@ -49,13 +54,31 @@ import {
 
 const ORG_ROLES = ["member", "admin", "owner"] as const;
 
+function formatRelativeTimestamp(timestamp: string | null): string | null {
+  if (!timestamp) return null;
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return null;
+
+  const diffMs = Date.now() - date.getTime();
+  const diffMins = Math.floor(diffMs / 60000);
+  const diffHours = Math.floor(diffMs / 3600000);
+  const diffDays = Math.floor(diffMs / 86400000);
+
+  if (diffMins < 1) return "just now";
+  if (diffMins < 60) return `${diffMins}m ago`;
+  if (diffHours < 24) return `${diffHours}h ago`;
+  if (diffDays < 7) return `${diffDays}d ago`;
+
+  return date.toLocaleDateString();
+}
+
 /** Who can use this integration — shown only to admins when connected */
 function IntegrationAccessControl({
   integrationType,
   isConnected,
   canConfigure,
 }: {
-  integrationType: "linear" | "slack";
+  integrationType: "linear" | "slack" | "vercel";
   isConnected: boolean;
   canConfigure: boolean;
 }) {
@@ -234,6 +257,14 @@ export function IntegrationsSettings() {
     teamName: null,
     lastSyncedAt: null,
   };
+  const vercelStatus = integrationsStatus?.vercel ?? {
+    connected: false,
+    accountName: null,
+    accountEmail: null,
+    scope: null,
+    expiresAt: null,
+    installedAt: null,
+  };
   // const slackStatus = integrationsStatus?.slack ?? {
   //   connected: false,
   //   workspaceName: null,
@@ -254,6 +285,9 @@ export function IntegrationsSettings() {
     refetch: refetchTeams,
   } = useLinearTeams(linearConnected && shouldLoadLinearTeams);
   const setDefaultTeam = useSetLinearDefaultTeam();
+  const connectVercel = useConnectVercel();
+  const disconnectVercel = useDisconnectVercel();
+  const [isConnectingVercel, setIsConnectingVercel] = useState(false);
 
   // // Slack integration
   // const connectSlack = useConnectSlack();
@@ -269,11 +303,13 @@ export function IntegrationsSettings() {
     permissions?.permissions?.includes("integration:configure") ??
     canConnectOrgIntegrations;
   const { data: entitlement } = useBillingEntitlement();
+  const isGoogleMaintenanceMode = !import.meta.env.DEV;
   // Linear available on free tier while Google integrations are under maintenance
   const canUsePremiumIntegrations = true;
   const premiumDisabledReason = entitlement?.subscribed
     ? "Premium plan required"
-    : "Subscribe to unlock Linear and Slack";
+    : "Subscribe to unlock Linear, Slack, and Vercel";
+  const vercelExpiresAgo = formatRelativeTimestamp(vercelStatus.expiresAt);
 
   useEffect(() => {
     if (linearConnected && !linearStatus.teamId) {
@@ -290,6 +326,23 @@ export function IntegrationsSettings() {
         setErrorMessage(result.error ?? "Connection failed");
       }
       setIsConnecting(false);
+      void invalidateIntegrationsStatus();
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [invalidateIntegrationsStatus]);
+
+  useEffect(() => {
+    const unsubscribe = window.collabute.integrations.onCallback((result) => {
+      if (result.provider !== "vercel") return;
+
+      if (!result.success) {
+        setErrorMessage(result.error ?? "Vercel linking failed");
+      }
+
+      setIsConnectingVercel(false);
       void invalidateIntegrationsStatus();
     });
 
@@ -403,39 +456,30 @@ export function IntegrationsSettings() {
         </div>
       )}
 
-      {/* Google Integration Card — disabled: under maintenance */}
-      <div title="Google integrations are under maintenance">
+      {/* Google Integration Card */}
+      <div title={isGoogleMaintenanceMode ? "Google integrations are under maintenance" : undefined}>
         <Card className="border-border py-0">
           <CardContent className="p-0">
             <div className="flex items-center justify-between p-4">
               <div className="flex items-center gap-4">
-                {/* Logos - white bg in dark mode, dark bg in light mode for contrast */}
-                <div className="flex items-center">
-                  <div className="h-10 w-10 rounded-full bg-neutral-800 dark:bg-white flex items-center justify-center shadow-sm border border-border">
-                    <img
-                      src="/google-calendar-logo.png"
-                      alt="Google Calendar"
-                      className="h-6 w-6 object-contain"
-                    />
-                  </div>
-                  <div className="h-10 w-10 rounded-full bg-neutral-800 dark:bg-white flex items-center justify-center shadow-sm border border-border -ml-5">
-                    <img
-                      src="/gmail-logo.webp"
-                      alt="Gmail"
-                      className="h-6 w-6 object-contain"
-                    />
-                  </div>
+                {/* Logo - white bg in dark mode, dark bg in light mode for contrast */}
+                <div className="h-10 w-10 rounded-full bg-neutral-800 dark:bg-white flex items-center justify-center shadow-sm border border-border">
+                  <img
+                    src="/google-calendar-logo.png"
+                    alt="Google Calendar"
+                    className="h-6 w-6 object-contain"
+                  />
                 </div>
 
                 {/* Info */}
                 <div className="flex flex-col gap-0.5">
                   <span className="text-sm font-medium text-foreground">
-                    Google
+                    Google Calendar
                   </span>
                   <span className="text-xs text-muted-foreground">
                     {googleStatus.connected
-                      ? `Calendar & Gmail (${googleStatus.email ?? "connected"})`
-                      : "Calendar events and email context"}
+                      ? `Calendar connected (${googleStatus.email ?? "connected"})`
+                      : "Read upcoming calendar events for reminders"}
                   </span>
                 </div>
               </div>
@@ -446,9 +490,13 @@ export function IntegrationsSettings() {
                 isActionPending={isConnecting || isDisconnecting}
                 onConnect={handleConnect}
                 onDisconnect={handleDisconnect}
-                connectDisabled
-                connectDisabledReason="Google integrations are under maintenance"
-                disconnectDisabled
+                connectDisabled={isGoogleMaintenanceMode}
+                connectDisabledReason={
+                  isGoogleMaintenanceMode
+                    ? "Google integrations are under maintenance"
+                    : undefined
+                }
+                disconnectDisabled={isGoogleMaintenanceMode}
               />
             </div>
           </CardContent>
@@ -634,6 +682,113 @@ export function IntegrationsSettings() {
           <IntegrationAccessControl
             integrationType="linear"
             isConnected={linearConnected}
+            canConfigure={canConfigureOrgIntegrations}
+          />
+        </CardContent>
+      </Card>
+
+      {/* Vercel Integration Card */}
+      <Card className="border-border py-0">
+        <CardContent className="p-0">
+          <div className="flex items-center justify-between p-4">
+            <div className="flex items-center gap-4">
+              <div className="h-10 w-10 rounded-full bg-white flex items-center justify-center shadow-sm border border-border">
+                <img
+                  src="/vercel-logo.svg"
+                  alt="Vercel"
+                  className="h-7 w-7 object-contain"
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="text-sm font-medium text-foreground">
+                  Vercel
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {vercelStatus.connected
+                    ? `Connected${vercelStatus.accountEmail ? ` (${vercelStatus.accountEmail})` : ""}`
+                    : "Deployments, build logs, and runtime incidents"}
+                </span>
+                {vercelStatus.connected ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {vercelExpiresAgo ? (
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          "text-[10px]",
+                          vercelStatus.expiresAt &&
+                            new Date(vercelStatus.expiresAt).getTime() <
+                              Date.now() + 1000 * 60 * 60 * 24
+                            ? "border-warning/40 text-warning"
+                            : ""
+                        )}
+                      >
+                        Expires {vercelExpiresAgo}
+                      </Badge>
+                    ) : null}
+                    {Array.isArray(vercelStatus.scope) &&
+                    vercelStatus.scope.length > 0 ? (
+                      <Badge variant="outline" className="text-[10px]">
+                        {vercelStatus.scope.length} scope
+                        {vercelStatus.scope.length === 1 ? "" : "s"}
+                      </Badge>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+
+            <IntegrationButton
+              isConnected={vercelStatus.connected}
+              isLoading={false}
+              isActionPending={isConnectingVercel || disconnectVercel.isPending}
+              onConnect={() => {
+                trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
+                  integrationType: "vercel",
+                });
+                trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
+                  integrationType: "vercel",
+                });
+                setIsConnectingVercel(true);
+                connectVercel.mutate(undefined, {
+                  onSuccess: (result) => {
+                    if (result.success) {
+                      toast.success("Vercel connected");
+                      void invalidateIntegrationsStatus();
+                    } else {
+                      toast.error(result.error ?? "Failed to connect Vercel");
+                    }
+                  },
+                  onError: (err) =>
+                    toast.error(
+                      err instanceof Error
+                        ? err.message
+                        : "Failed to connect Vercel"
+                    ),
+                  onSettled: () => setIsConnectingVercel(false),
+                });
+              }}
+              onDisconnect={() => {
+                disconnectVercel.mutate(undefined, {
+                  onSuccess: () => {
+                    void invalidateIntegrationsStatus();
+                  },
+                });
+              }}
+              connectDisabledReason={
+                !canUsePremiumIntegrations
+                  ? premiumDisabledReason
+                  : "Ask your admin to connect"
+              }
+              disconnectDisabled={!canConnectOrgIntegrations}
+              connectDisabled={
+                !canUsePremiumIntegrations || !canConnectOrgIntegrations
+              }
+            />
+          </div>
+
+          <IntegrationAccessControl
+            integrationType="vercel"
+            isConnected={vercelStatus.connected}
             canConfigure={canConfigureOrgIntegrations}
           />
         </CardContent>

@@ -51,7 +51,7 @@ const TASK_FILTERS: { value: TaskFilter; label: string }[] = [
 
 type TasksViewProps = {
   onSettingsClick?: (
-    tab?: "profile" | "integrations" | "team" | "billing" | "organization" | "about"
+    tab?: "profile" | "integrations" | "team" | "refer" | "billing" | "organization" | "about"
   ) => void;
   onSelectTask?: (taskId: string) => void;
 };
@@ -576,7 +576,7 @@ function NotConnectedState({
   onSettingsClick,
 }: {
   onSettingsClick?: (
-    tab?: "profile" | "integrations" | "team" | "billing" | "organization" | "about"
+    tab?: "profile" | "integrations" | "team" | "refer" | "billing" | "organization" | "about"
   ) => void;
 }) {
   return (

@@ -117,6 +117,14 @@ export {
   useIntegrationsStatus,
 } from "./use-integrations-status";
 
+// Vercel queries
+export {
+  vercelKeys,
+  useVercelStatus,
+  useConnectVercel,
+  useDisconnectVercel,
+} from "./use-vercel-queries";
+
 // Slack participant matching
 export { useSlackParticipantMatch } from "./use-slack-participant-match";
 

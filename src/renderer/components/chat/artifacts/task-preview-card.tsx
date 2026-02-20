@@ -114,13 +114,54 @@ export function TaskPreviewCard({
         if (Object.keys(modifications).length === 0) modifications = undefined;
       }
 
+      if (data.action === "create") {
+        try {
+          const linearStatus = await window.collabute.linear.getStatus();
+          if (!linearStatus.connected) {
+            setError("Linear is not connected. Reconnect Linear in Settings > Integrations.");
+            setState("pending");
+            return;
+          }
+          if (!linearStatus.teamId) {
+            setError(
+              "No default Linear team is selected. Choose a default team in Settings > Integrations, then try again."
+            );
+            setState("pending");
+            return;
+          }
+        } catch (statusError) {
+          console.warn("[TaskPreviewCard] Failed to verify Linear status:", statusError);
+        }
+      }
+
       const res = await onConfirm(data.pendingId, true, modifications);
       if (res.success && res.result) {
         const r = res.result as Record<string, unknown>;
         if (r.type === "task_cancelled") {
           setState("cancelled");
         } else if (r.type === "task_executed" && r.error) {
-          setError((r.error as string) ?? "Failed");
+          let nextError = (r.error as string) ?? "Failed";
+          if (
+            data.action === "create" &&
+            nextError.toLowerCase() === "failed to create task"
+          ) {
+            try {
+              const linearStatus = await window.collabute.linear.getStatus();
+              if (!linearStatus.connected) {
+                nextError =
+                  "Linear is not connected. Reconnect Linear in Settings > Integrations.";
+              } else if (!linearStatus.teamId) {
+                nextError =
+                  "No default Linear team is selected. Choose a default team in Settings > Integrations, then try again.";
+              }
+            } catch (statusError) {
+              console.warn(
+                "[TaskPreviewCard] Failed to enrich create-task error with Linear status:",
+                statusError
+              );
+            }
+          }
+          setError(nextError);
           setState("pending");
         } else {
           setResult(r);

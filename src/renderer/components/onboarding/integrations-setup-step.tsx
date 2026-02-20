@@ -126,25 +126,16 @@ export function IntegrationsSetupStep({
 
       {/* Google Calendar - Inline */}
       <div className="flex items-center gap-3 py-2">
-        <div className="flex items-center shrink-0">
-          <div className="h-8 w-8 rounded-full bg-white flex items-center justify-center shadow-sm">
-            <img
-              src="/google-calendar-logo.png"
-              alt="Google Calendar"
-              className="h-5 w-5 object-contain"
-            />
-          </div>
-          <div className="h-8 w-8 rounded-full bg-white flex items-center justify-center shadow-sm -ml-3">
-            <img
-              src="/gmail-logo.webp"
-              alt="Gmail"
-              className="h-5 w-5 object-contain"
-            />
-          </div>
+        <div className="h-8 w-8 rounded-full bg-white flex items-center justify-center shadow-sm shrink-0">
+          <img
+            src="/google-calendar-logo.png"
+            alt="Google Calendar"
+            className="h-5 w-5 object-contain"
+          />
         </div>
         <div className="flex flex-col gap-0.5 flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-medium">Google</span>
+            <span className="text-sm font-medium">Google Calendar</span>
             {googleState === "connected" && (
               <Badge
                 variant="secondary"
@@ -157,8 +148,8 @@ export function IntegrationsSetupStep({
           </div>
           <span className="text-xs text-muted-foreground truncate">
             {googleState === "connected"
-              ? `Calendar & Gmail (${connectedEmail})`
-              : "Calendar events and email context"}
+              ? `Calendar connected (${connectedEmail})`
+              : "Read upcoming calendar events for reminders"}
           </span>
         </div>
         {googleState !== "connected" && (
@@ -366,7 +357,7 @@ export function IntegrationsSetupStep({
           <li>Syncs calendar events for meeting context</li>
           {/* <li>Monitors Slack channels for task-related messages</li> */}
           <li>Creates Linear issues from meeting decisions</li>
-          <li>Never stores full message history or emails</li>
+          <li>Never modifies your Google Calendar events</li>
         </ul>
       </div>
 

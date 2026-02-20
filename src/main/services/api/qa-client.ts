@@ -35,6 +35,31 @@ export class QAClient {
     };
   }
 
+  private async parseApiError(response: Response): Promise<{
+    code?: string;
+    message: string;
+  }> {
+    const text = await response.text().catch(() => "");
+    if (!text) {
+      return { message: `Q&A request failed (${response.status})` };
+    }
+
+    try {
+      const json = JSON.parse(text) as {
+        code?: string;
+        error?: string;
+        message?: string;
+        retryAfter?: number;
+      };
+      return {
+        code: json.code,
+        message: json.error ?? json.message ?? text,
+      };
+    } catch {
+      return { message: text };
+    }
+  }
+
   async getStatus(meetingId: string): Promise<QAStatusResponse> {
     const url = `${this.config.baseUrl}/api/meetings/${meetingId}/qa/status`;
     console.log("[QAClient] Getting status:", url);
@@ -86,9 +111,12 @@ export class QAClient {
         console.warn("[QAClient] Rate limited:", data);
         throw new QARateLimitError(data.message, data.retryAfter);
       }
-      const errorText = await response.text().catch(() => "");
+      const errorData = await this.parseApiError(response);
+      const errorText = errorData.code
+        ? `${errorData.code}: ${errorData.message}`
+        : errorData.message;
       console.error("[QAClient] Question request failed:", response.status, errorText);
-      throw new Error(`Q&A request failed: ${response.statusText}`);
+      throw new Error(errorText);
     }
 
     console.log("[QAClient] Starting to process SSE stream...");
@@ -159,9 +187,12 @@ export class QAClient {
         console.warn("[QAClient] Rate limited:", data);
         throw new QARateLimitError(data.message, data.retryAfter);
       }
-      const errorText = await response.text().catch(() => "");
+      const errorData = await this.parseApiError(response);
+      const errorText = errorData.code
+        ? `${errorData.code}: ${errorData.message}`
+        : errorData.message;
       console.error("[QAClient] Question request failed:", response.status, errorText);
-      throw new Error(`Q&A request failed: ${response.statusText}`);
+      throw new Error(errorText);
     }
 
     console.log("[QAClient] Starting to process SSE stream...");

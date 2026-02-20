@@ -27,9 +27,17 @@ type ActiveView = "home" | "meetings" | "tasks" | "inbox" | "insights" | "settin
 interface SidebarProps {
   user: AuthUser | null;
   activeView: ActiveView;
+  activeSettingsTab?:
+    | "profile"
+    | "team"
+    | "refer"
+    | "billing"
+    | "organization"
+    | "integrations"
+    | "about";
   onViewChange: (view: ActiveView) => void;
   onSettingsClick: (
-    tab?: "profile" | "integrations" | "team" | "billing" | "organization" | "about"
+    tab?: "profile" | "integrations" | "team" | "refer" | "billing" | "organization" | "about"
   ) => void;
   onNewChat: () => void;
   onCreateFolder?: () => void;
@@ -52,6 +60,7 @@ interface SidebarProps {
 export function Sidebar({
   user,
   activeView,
+  activeSettingsTab = "profile",
   onViewChange,
   onSettingsClick,
   onCreateFolder,
@@ -102,6 +111,59 @@ export function Sidebar({
   const getTotalCount = (folder: Folder): number => {
     return folder.counts.meetings + folder.counts.tasks + folder.counts.events;
   };
+
+  if (activeView === "settings") {
+    const settingsTabs: Array<{
+      id:
+        | "profile"
+        | "team"
+        | "refer"
+        | "billing"
+        | "organization"
+        | "integrations"
+        | "about";
+      label: string;
+    }> = [
+      { id: "profile", label: "Profile" },
+      { id: "integrations", label: "Integrations" },
+      { id: "team", label: "Team" },
+      { id: "refer", label: "Refer" },
+      { id: "billing", label: "Billing" },
+      { id: "organization", label: "Organization" },
+      { id: "about", label: "About" },
+    ];
+
+    return (
+      <aside className="w-[220px] bg-sidebar border-r border-sidebar-border flex flex-col h-full">
+        <div className="h-8 drag-region shrink-0" />
+        <div className="px-3 py-2 border-b border-sidebar-border">
+          <button
+            onClick={() => onViewChange("home")}
+            className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors"
+          >
+            <HouseIcon className="w-4 h-4" />
+            Back to Home
+          </button>
+        </div>
+        <nav className="px-3 py-2 space-y-1">
+          {settingsTabs.map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => onSettingsClick(tab.id)}
+              className={cn(
+                "w-full flex items-center gap-3 px-3 py-2 rounded-lg font-medium text-sm transition-colors",
+                activeSettingsTab === tab.id
+                  ? "bg-primary/15 text-primary"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </nav>
+      </aside>
+    );
+  }
 
   return (
     <aside className="w-[220px] bg-sidebar border-r border-sidebar-border flex flex-col h-full">
@@ -160,7 +222,7 @@ export function Sidebar({
             "w-full flex items-center gap-3 px-3 py-2 rounded-lg font-medium text-sm transition-colors",
             activeView === "home"
               ? "bg-primary/15 text-primary"
-              : "text-muted-foreground hover:bg-sidebar-accent"
+              : "text-muted-foreground hover:text-foreground"
           )}
         >
           <HouseIcon className="w-4 h-4" />
@@ -175,7 +237,7 @@ export function Sidebar({
             "w-full flex items-center gap-3 px-3 py-2 rounded-lg font-medium text-sm transition-colors",
             activeView === "meetings"
               ? "bg-primary/15 text-primary"
-              : "text-muted-foreground hover:bg-sidebar-accent"
+              : "text-muted-foreground hover:text-foreground"
           )}
         >
           <VideoIcon className="w-4 h-4" />
@@ -190,7 +252,7 @@ export function Sidebar({
             "w-full flex items-center gap-3 px-3 py-2 rounded-lg font-medium text-sm transition-colors",
             activeView === "tasks"
               ? "bg-primary/15 text-primary"
-              : "text-muted-foreground hover:bg-sidebar-accent"
+              : "text-muted-foreground hover:text-foreground"
           )}
         >
           <ListChecksIcon className="w-4 h-4" />
@@ -210,7 +272,7 @@ export function Sidebar({
             "w-full flex items-center gap-3 px-3 py-2 rounded-lg font-medium text-sm transition-colors",
             activeView === "inbox"
               ? "bg-primary/15 text-primary"
-              : "text-muted-foreground hover:bg-sidebar-accent"
+              : "text-muted-foreground hover:text-foreground"
           )}
         >
           <TrayIcon className="w-4 h-4" />
@@ -316,7 +378,7 @@ export function Sidebar({
 
         <button
           onClick={() => onSettingsClick()}
-          className="w-full flex items-center gap-2 px-2 py-1.5 text-sm text-muted-foreground hover:text-foreground hover:bg-sidebar-accent rounded-lg transition-colors"
+          className="w-full flex items-center gap-2 px-2 py-1.5 text-sm text-muted-foreground hover:text-foreground rounded-lg transition-colors"
         >
           <GearIcon className="w-4 h-4" />
           Settings

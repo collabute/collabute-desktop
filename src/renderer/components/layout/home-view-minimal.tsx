@@ -28,11 +28,16 @@ import type {
   TranscriptSegment,
   CalendarEvent,
   MeetingListItem,
+  RetrievalSummaryPayload,
   SuggestionModifications,
   SuggestionApproveResponse,
   LinearTeamMember,
 } from "../../../shared/types";
-import type { ChatMessage, MessagePart } from "../chat/types";
+import type {
+  ChatMessage,
+  MessagePart,
+  DisambiguationPromptArtifactData,
+} from "../chat/types";
 import { ArtifactRenderer } from "../chat/artifacts";
 import {
   isImageType,
@@ -46,10 +51,47 @@ import {
 } from "../chat/recent-meeting-card";
 import { MeetingCardMinimal } from "../meetings/meeting-card-minimal";
 import { EnhancedChatInput } from "../chat/enhanced-input/enhanced-chat-input";
+import { DisambiguationAccordion } from "../chat/disambiguation/disambiguation-accordion";
 import {
   createSpeakerColorMap,
   formatSpeaker as formatSpeakerLabel,
 } from "../../lib/speaker-colors";
+
+function getLatestDisambiguationPrompt(
+  messages: ChatMessage[]
+): DisambiguationPromptArtifactData | null {
+  for (let messageIndex = messages.length - 1; messageIndex >= 0; messageIndex -= 1) {
+    const message = messages[messageIndex];
+    if (message.role !== "assistant" || !message.artifacts?.length) continue;
+
+    for (
+      let artifactIndex = message.artifacts.length - 1;
+      artifactIndex >= 0;
+      artifactIndex -= 1
+    ) {
+      const artifact = message.artifacts[artifactIndex];
+      if (artifact.status !== "complete" || !artifact.data) continue;
+
+      const data = artifact.data as { type?: string };
+      if (data.type === "disambiguation_prompt") {
+        return artifact.data as DisambiguationPromptArtifactData;
+      }
+    }
+  }
+
+  return null;
+}
+
+function shouldSuppressInlineDisambiguationArtifact(artifact: {
+  type: string;
+  toolName: string;
+}): boolean {
+  return (
+    artifact.type === "disambiguation_prompt" ||
+    artifact.toolName === "requestDisambiguation" ||
+    artifact.toolName === "resolveDisambiguationSelection"
+  );
+}
 
 interface HomeViewMinimalProps {
   user: AuthUser | null;
@@ -57,6 +99,11 @@ interface HomeViewMinimalProps {
   messages: ChatMessage[];
   isLoading: boolean;
   onSendMessage: (message: string, attachments?: File[]) => void;
+  onSubmitSelection?: (
+    pendingId: string,
+    optionId: string,
+    optionLabel?: string
+  ) => Promise<void>;
   onStartRecording: () => void; // Simplified - uses system default microphone
   onStopRecording: () => void;
   lastCompletedMeeting?: RecentMeetingData | null;
@@ -83,6 +130,7 @@ export const HomeViewMinimal = memo(
     onSendMessage,
     onStartRecording,
     onStopRecording,
+    onSubmitSelection,
     lastCompletedMeeting,
     onViewMeeting,
     onAskAboutMeeting,
@@ -266,6 +314,7 @@ export const HomeViewMinimal = memo(
                   messages={messages}
                   currentUserName={currentUserProfile.displayName}
                   onSuggestionClick={(q) => onSendMessage(q)}
+                  onDisambiguationSelect={onSubmitSelection}
                   onViewMeeting={onViewMeeting}
                   onSuggestionApprove={onSuggestionApprove}
                   onSuggestionReject={onSuggestionReject}
@@ -367,6 +416,15 @@ export const HomeViewMinimal = memo(
           showCommands={true}
           showSuggestions={true}
           placeholder="Ask anything"
+          topContent={
+            onSubmitSelection ? (
+              <DisambiguationAccordion
+                prompt={getLatestDisambiguationPrompt(messages)}
+                disabled={isLoading}
+                onSelect={onSubmitSelection}
+              />
+            ) : null
+          }
           onNavigate={(path, params) => {
             if (path === "meeting" && params?.id) {
               onViewMeeting?.(params.id);
@@ -695,6 +753,7 @@ function ChatView({
   isRecording = false,
   onOpenSettings,
   onConnectIntegration,
+  onDisambiguationSelect,
 }: {
   messages: ChatMessage[];
   currentUserName: string;
@@ -709,6 +768,10 @@ function ChatView({
   isRecording?: boolean;
   onOpenSettings?: () => void;
   onConnectIntegration?: () => void;
+  onDisambiguationSelect?: (
+    pendingId: string,
+    optionId: string
+  ) => Promise<void>;
 }) {
   if (messages.length === 0) {
     return (
@@ -753,6 +816,7 @@ function ChatView({
             onRetryFailed={(titles) =>
               onSuggestionClick(`Retry creating these tasks: ${titles.join(", ")}`)
             }
+            onDisambiguationSelect={onDisambiguationSelect}
           />
         </motion.div>
       ))}
@@ -940,6 +1004,7 @@ function ChatBubble({
   onConnectIntegration,
   onConfirmAction,
   onRetryFailed,
+  onDisambiguationSelect,
 }: {
   message: ChatMessage;
   currentUserName: string;
@@ -957,6 +1022,10 @@ function ChatBubble({
     modifications?: Record<string, unknown>
   ) => Promise<{ success: boolean; result?: Record<string, unknown>; error?: string }>;
   onRetryFailed?: (failedTitles: string[]) => void;
+  onDisambiguationSelect?: (
+    pendingId: string,
+    optionId: string
+  ) => Promise<void>;
 }) {
   const isUser = message.role === "user";
 
@@ -1004,84 +1073,214 @@ function ChatBubble({
     );
   }
 
-  // Assistant message - with artifacts
+  const visibleArtifacts =
+    message.artifacts?.filter((artifact) => {
+      if (
+        shouldSuppressInlineDisambiguationArtifact({
+          type: artifact.type,
+          toolName: artifact.toolName,
+        })
+      ) {
+        return false;
+      }
+
+      if (artifact.status === "complete" && artifact.data) {
+        const shouldHide = shouldHideArtifact(
+          artifact.toolName,
+          artifact.data as { type: string; [key: string]: unknown }
+        );
+        return !shouldHide;
+      }
+      return true;
+    }) ?? [];
+
+  // Assistant message - render in timeline order if assistantParts exist
   return (
     <Message from="assistant">
       <div className="min-w-0 flex-1 space-y-1.5">
-        <span className="block max-w-[200px] truncate text-[11px] font-medium text-foreground/80">
-          Collabute
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="block max-w-[200px] truncate text-[11px] font-medium text-foreground/80">
+            Collabute
+          </span>
+          {message.retrievalSummary?.fallback.used && (
+            <span className="inline-flex items-center rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+              Fallback used
+            </span>
+          )}
+        </div>
 
-        {/* Text content */}
-        {(message.content || message.isStreaming) && (
-          <MessageContent
-            from="assistant"
-            isStreaming={message.isStreaming}
-            className="text-[13px] leading-5"
-          >
-            {message.content ? (
-              <MessageResponse isStreaming={message.isStreaming}>
-                {message.content}
-              </MessageResponse>
-            ) : (
-              <StreamingIndicator />
-            )}
-            {message.error && (
-              <motion.div
-                initial={{ opacity: 0, y: -4 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="flex items-center gap-2 text-red-400 text-xs mt-2"
+        {message.assistantParts && message.assistantParts.length > 0 ? (
+          <AnimatePresence mode="wait">
+            {message.assistantParts.map((part, index, parts) => {
+              if (part.type === "text_chunk") {
+                return (
+                  <MessageContent
+                    key={part.id}
+                    from="assistant"
+                    isStreaming={message.isStreaming}
+                    className="text-[13px] leading-5"
+                  >
+                    {part.text ? (
+                      <MessageResponse isStreaming={message.isStreaming}>
+                        {part.text}
+                      </MessageResponse>
+                    ) : (
+                      <StreamingIndicator />
+                    )}
+                  </MessageContent>
+                );
+              }
+              if (part.type === "retrieval_summary") {
+                return (
+                  <RetrievalEvidence
+                    key={part.id}
+                    summary={message.retrievalSummary}
+                  />
+                );
+              }
+              if (part.type === "tool_call" || part.type === "tool_result") {
+                const firstPartIndex = parts.findIndex(
+                  (candidate) =>
+                    (candidate.type === "tool_call" ||
+                      candidate.type === "tool_result") &&
+                    candidate.toolCallId === part.toolCallId
+                );
+                if (firstPartIndex !== index) return null;
+                const artifact = visibleArtifacts.find(
+                  (entry) => entry.id === part.toolCallId
+                );
+                if (!artifact) return null;
+                return (
+                  <motion.div
+                    key={part.id}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.15, delay: index * 0.02 }}
+                  >
+                    <ArtifactRenderer
+                      artifact={artifact}
+                      onViewMeeting={onViewMeeting}
+                      onSuggestionApprove={onSuggestionApprove}
+                      onSuggestionReject={onSuggestionReject}
+                      teamMembers={teamMembers}
+                      onConnectIntegration={onConnectIntegration}
+                      onConfirmAction={onConfirmAction}
+                      onRetryFailed={onRetryFailed}
+                      onDisambiguationSelect={onDisambiguationSelect}
+                    />
+                  </motion.div>
+                );
+              }
+              return null;
+            })}
+          </AnimatePresence>
+        ) : (
+          <>
+            {(message.content || message.isStreaming) && (
+              <MessageContent
+                from="assistant"
+                isStreaming={message.isStreaming}
+                className="text-[13px] leading-5"
               >
-                <span>{message.error}</span>
-              </motion.div>
+                {message.content ? (
+                  <MessageResponse isStreaming={message.isStreaming}>
+                    {message.content}
+                  </MessageResponse>
+                ) : (
+                  <StreamingIndicator />
+                )}
+              </MessageContent>
             )}
-          </MessageContent>
+            <RetrievalEvidence summary={message.retrievalSummary} />
+            <AnimatePresence mode="wait">
+              {visibleArtifacts.map((artifact, index) => (
+                <motion.div
+                  key={artifact.id}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.15, delay: index * 0.02 }}
+                >
+                  <ArtifactRenderer
+                    artifact={artifact}
+                    onViewMeeting={onViewMeeting}
+                    onSuggestionApprove={onSuggestionApprove}
+                    onSuggestionReject={onSuggestionReject}
+                    teamMembers={teamMembers}
+                    onConnectIntegration={onConnectIntegration}
+                    onConfirmAction={onConfirmAction}
+                    onRetryFailed={onRetryFailed}
+                    onDisambiguationSelect={onDisambiguationSelect}
+                  />
+                </motion.div>
+              ))}
+            </AnimatePresence>
+          </>
         )}
 
-        {/* Artifacts rendered after text */}
-        <AnimatePresence mode="wait">
-          {message.artifacts
-            ?.filter((artifact) => {
-              // Filter out artifacts that should be hidden (defensive measure)
-              // Only filter completed artifacts - loading artifacts should still show
-              if (artifact.status === "complete" && artifact.data) {
-                // Check if this completed artifact should be hidden
-                // artifact.data matches ToolResultInfo['result'] structure
-                const shouldHide = shouldHideArtifact(
-                  artifact.toolName,
-                  artifact.data as { type: string; [key: string]: unknown }
-                );
-                return !shouldHide;
-              }
-              // Keep loading artifacts and error artifacts visible
-              return true;
-            })
-            .map((artifact, index) => (
-              <motion.div
-                key={artifact.id}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{
-                  duration: 0.15,
-                  delay: index * 0.02, // Reduced delay
-                }}
-              >
-                <ArtifactRenderer
-                  artifact={artifact}
-                  onViewMeeting={onViewMeeting}
-                  onSuggestionApprove={onSuggestionApprove}
-                  onSuggestionReject={onSuggestionReject}
-                  teamMembers={teamMembers}
-                  onConnectIntegration={onConnectIntegration}
-                  onConfirmAction={onConfirmAction}
-                  onRetryFailed={onRetryFailed}
-                />
-              </motion.div>
-            ))}
-        </AnimatePresence>
+        {message.error && (
+          <motion.div
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="flex items-center gap-2 text-red-400 text-xs mt-2"
+          >
+            <span>{message.error}</span>
+          </motion.div>
+        )}
       </div>
     </Message>
+  );
+}
+
+function RetrievalEvidence({
+  summary,
+}: {
+  summary?: RetrievalSummaryPayload;
+}) {
+  if (!summary) return null;
+
+  const memoryItems = summary.memory.items.slice(0, 3);
+  const traces = summary.memory.traces.slice(0, 2);
+
+  return (
+    <div className="rounded-md border border-border/60 bg-muted/30 px-3 py-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-medium text-foreground/80">
+          Memory used
+        </span>
+        <span className="text-[10px] text-muted-foreground">
+          max {summary.memory.maxScore.toFixed(2)}
+        </span>
+      </div>
+      {memoryItems.length > 0 ? (
+        <div className="mt-1.5 space-y-1">
+          {memoryItems.map((item) => (
+            <div key={item.id} className="text-[11px] text-muted-foreground">
+              <span className="font-medium text-foreground/80">
+                {item.source}
+              </span>{" "}
+              ({item.score.toFixed(2)}) {item.text}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="mt-1.5 text-[11px] text-muted-foreground">
+          No memory evidence matched.
+        </div>
+      )}
+      {traces.length > 0 && (
+        <div className="mt-2 space-y-1 border-t border-border/40 pt-2">
+          {traces.map((trace) => (
+            <div key={trace.nodeId} className="text-[10px] text-muted-foreground">
+              <span className="font-medium text-foreground/80">Trace:</span>{" "}
+              {trace.relationPath?.join(" -> ") || trace.nodeId} ·{" "}
+              {trace.whySelected}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 

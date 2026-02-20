@@ -15,6 +15,7 @@ import { cn } from "../../lib/utils";
 import { EmptyState } from "../ui/empty-state";
 import { Tabs } from "../ui/tabs";
 import { EnhancedChatInput } from "../chat/enhanced-input/enhanced-chat-input";
+import { DisambiguationAccordion } from "../chat/disambiguation/disambiguation-accordion";
 import { FolderPicker } from "../folders";
 import { MessageResponse, MessageContent } from "../chat/message";
 import { StreamingIndicator } from "../chat/streaming-indicator";
@@ -36,6 +37,8 @@ import {
 import { useCreateShareLink } from "../../hooks/use-share-link";
 import type {
   QAStreamEvent,
+  MeetingConnection,
+  RetrievalSummaryPayload,
   MeetingParticipantPreview,
   MeetingTranscriptResponse,
   TranscriptSegment,
@@ -58,13 +61,56 @@ import {
   buildAttachmentMessage,
 } from "../../lib/chat-attachments";
 import {
+  buildRetrievalConfig,
+  isRetrievalContractErrorMessage,
+  validateRetrievalConfig,
+} from "../../../shared/retrieval-contract";
+import {
   createSpeakerColorMap,
   formatSpeaker as formatSpeakerLabel,
 } from "../../lib/speaker-colors";
 import { ArtifactRenderer } from "../chat/artifacts";
 import { shouldHideArtifact } from "../../lib/artifact-filter";
 import { getArtifactType } from "../chat/artifacts/types";
-import type { Artifact } from "../chat/types";
+import type {
+  Artifact,
+  AssistantMessagePart,
+  DisambiguationPromptArtifactData,
+} from "../chat/types";
+
+function getLatestMeetingDisambiguationPrompt(
+  messages: ChatMessage[]
+): DisambiguationPromptArtifactData | null {
+  for (let messageIndex = messages.length - 1; messageIndex >= 0; messageIndex -= 1) {
+    const message = messages[messageIndex];
+    if (message.role !== "assistant" || !message.artifacts?.length) continue;
+
+    for (
+      let artifactIndex = message.artifacts.length - 1;
+      artifactIndex >= 0;
+      artifactIndex -= 1
+    ) {
+      const artifact = message.artifacts[artifactIndex];
+      if (artifact.status !== "complete" || !artifact.data) continue;
+      const data = artifact.data as { type?: string };
+      if (data.type === "disambiguation_prompt") {
+        return artifact.data as DisambiguationPromptArtifactData;
+      }
+    }
+  }
+  return null;
+}
+
+function shouldSuppressInlineDisambiguationArtifact(artifact: {
+  type: string;
+  toolName: string;
+}): boolean {
+  return (
+    artifact.type === "disambiguation_prompt" ||
+    artifact.toolName === "requestDisambiguation" ||
+    artifact.toolName === "resolveDisambiguationSelection"
+  );
+}
 
 interface MeetingDetailProps {
   meetingId: string;
@@ -84,6 +130,8 @@ interface ChatMessage {
   isStreaming?: boolean;
   error?: string;
   artifacts?: Artifact[];
+  retrievalSummary?: QAStreamEvent["retrievalSummary"];
+  assistantParts?: AssistantMessagePart[];
 }
 
 export const MeetingDetail = memo(
@@ -105,7 +153,7 @@ export const MeetingDetail = memo(
     const { data: transcript, isLoading: isTranscriptLoading } =
       useMeetingTranscript(meetingId);
     const { data: apiMessages = [] } = useMeetingMessages(meetingId);
-    const { data: connections = [] } = useMeetingConnections(meetingId);
+    const { data: meetingConnections } = useMeetingConnections(meetingId);
     const { data: teamMembers = [] } = useLinearTeamMembers();
     const currentUserName = userName?.trim() || "User";
 
@@ -186,6 +234,33 @@ export const MeetingDetail = memo(
       return Array.from(merged.values()).slice(0, 5);
     }, [slackMatches, meeting?.participants, meeting?.participantsPreview]);
 
+    const connections = useMemo<MeetingConnection[]>(() => {
+      if (!meetingConnections?.nodes?.length) {
+        return [];
+      }
+
+      const allowedTypes = new Set<MeetingConnection["type"]>([
+        "meeting",
+        "decision",
+      ]);
+      const seen = new Set<string>();
+      const items: MeetingConnection[] = [];
+
+      for (const node of meetingConnections.nodes) {
+        if (!allowedTypes.has(node.type as MeetingConnection["type"])) continue;
+        if (seen.has(node.id)) continue;
+        seen.add(node.id);
+        items.push({
+          id: node.id,
+          type: node.type as MeetingConnection["type"],
+          title: node.title || node.textSnippet || "Untitled",
+          date: node.date || meetingConnections.meeting.date || "",
+        });
+      }
+
+      return items.slice(0, 12);
+    }, [meetingConnections]);
+
     // Local UI state
     const [showFolderPicker, setShowFolderPicker] = useState(false);
     const [activeTab, setActiveTab] = useState<
@@ -204,6 +279,26 @@ export const MeetingDetail = memo(
     const liveTranscriptScrollRef = useRef<HTMLDivElement>(null);
     const scrollScheduledRef = useRef(false);
     const autoScrollEnabledRef = useRef(true);
+
+    const appendAssistantPart = useCallback(
+      (
+        assistantId: string,
+        part:
+          | AssistantMessagePart
+          | ((existing: AssistantMessagePart[]) => AssistantMessagePart[]),
+      ) => {
+        setChatMessages((prev) =>
+          prev.map((msg) => {
+            if (msg.id !== assistantId) return msg;
+            const existing = msg.assistantParts ?? [];
+            const nextParts =
+              typeof part === "function" ? part(existing) : [...existing, part];
+            return { ...msg, assistantParts: nextParts };
+          })
+        );
+      },
+      []
+    );
 
     // Folder hooks
     const { data: folders = [] } = useFolders();
@@ -321,6 +416,12 @@ export const MeetingDetail = memo(
                     )
                   );
                 });
+                appendAssistantPart(assistantId, {
+                  id: `part-tool-call-${event.toolCall.id}`,
+                  type: "tool_call",
+                  toolCallId: event.toolCall.id,
+                  toolName: event.toolCall.name,
+                });
               }
               break;
             case "tool_result":
@@ -379,6 +480,23 @@ export const MeetingDetail = memo(
                     );
                   });
                 });
+                appendAssistantPart(assistantId, (existing) => {
+                  const hasMatchingCall = existing.some(
+                    (part) =>
+                      (part.type === "tool_call" || part.type === "tool_result") &&
+                      part.toolCallId === toolResult.id
+                  );
+                  if (hasMatchingCall) return existing;
+                  return [
+                    ...existing,
+                    {
+                      id: `part-tool-result-${toolResult.id}`,
+                      type: "tool_result",
+                      toolCallId: toolResult.id,
+                      toolName: "unknown",
+                    },
+                  ];
+                });
               }
               break;
             case "chunk":
@@ -391,6 +509,25 @@ export const MeetingDetail = memo(
                         : msg
                     )
                   );
+                });
+                appendAssistantPart(assistantId, (existing) => {
+                  const last = existing[existing.length - 1];
+                  if (last?.type === "text_chunk") {
+                    return [
+                      ...existing.slice(0, -1),
+                      { ...last, text: `${last.text}${event.content ?? ""}` },
+                    ];
+                  }
+                  return [
+                    ...existing,
+                    {
+                      id: `part-text-${Date.now()}-${Math.random()
+                        .toString(36)
+                        .slice(2, 7)}`,
+                      type: "text_chunk",
+                      text: event.content ?? "",
+                    },
+                  ];
                 });
                 // Throttled scroll to bottom during streaming — only if user hasn't scrolled up
                 if (
@@ -410,6 +547,29 @@ export const MeetingDetail = memo(
                     }
                   });
                 }
+              }
+              break;
+            case "retrieval_summary":
+              if (event.retrievalSummary) {
+                setChatMessages((prev) =>
+                  prev.map((msg) =>
+                    msg.id === assistantId
+                      ? { ...msg, retrievalSummary: event.retrievalSummary }
+                      : msg
+                  )
+                );
+                appendAssistantPart(assistantId, (existing) => {
+                  if (existing.some((part) => part.type === "retrieval_summary")) {
+                    return existing;
+                  }
+                  return [
+                    ...existing,
+                    {
+                      id: `part-retrieval-${Date.now()}`,
+                      type: "retrieval_summary",
+                    },
+                  ];
+                });
               }
               break;
             case "done":
@@ -507,6 +667,7 @@ export const MeetingDetail = memo(
           role: "assistant",
           content: "",
           isStreaming: true,
+          assistantParts: [],
         };
 
         currentAssistantIdRef.current = assistantMessage.id;
@@ -535,10 +696,18 @@ export const MeetingDetail = memo(
             binaryFiles.length > 0
               ? await convertFilesToDataURLs(binaryFiles)
               : [];
+          const retrievalQuery = trimmedMessage || messageForApi;
           const request = {
             question: messageForApi,
             context: meeting.brief || undefined,
+            retrieval: buildRetrievalConfig(retrievalQuery, "meeting", {
+              meetingId,
+            }),
           };
+          const retrievalError = validateRetrievalConfig(request.retrieval);
+          if (retrievalError) {
+            throw new Error(retrievalError);
+          }
 
           const result =
             fileParts.length > 0
@@ -555,20 +724,121 @@ export const MeetingDetail = memo(
                 );
 
           if (!result.success) {
+            const errorMessage = result.error ?? "Failed to get response";
             setChatMessages((prev) =>
               prev.map((msg) =>
                 msg.id === assistantMessage.id
-                  ? { ...msg, isStreaming: false, error: result.error }
+                  ? { ...msg, isStreaming: false, error: errorMessage }
+                  : msg
+              )
+            );
+            if (isRetrievalContractErrorMessage(errorMessage)) {
+              toast.error(`Retrieval contract validation failed: ${errorMessage}`);
+            }
+            setIsChatLoading(false);
+            currentAssistantIdRef.current = null;
+            currentSessionIdRef.current = null;
+          }
+        } catch (err) {
+          const rawErrorMessage =
+            err instanceof Error ? err.message : "Unknown error";
+          const errorMessage = isRetrievalContractErrorMessage(rawErrorMessage)
+            ? `Retrieval contract validation failed: ${rawErrorMessage}`
+            : rawErrorMessage;
+          setChatMessages((prev) =>
+            prev.map((msg) =>
+              msg.id === assistantMessage.id
+                ? { ...msg, isStreaming: false, error: errorMessage }
+                : msg
+            )
+          );
+          if (isRetrievalContractErrorMessage(rawErrorMessage)) {
+            toast.error(errorMessage);
+          }
+          setIsChatLoading(false);
+          currentAssistantIdRef.current = null;
+          currentSessionIdRef.current = null;
+        }
+      },
+      [isChatLoading, meeting, meetingId]
+    );
+
+    const withTimeout = useCallback(
+      async <T,>(promise: Promise<T>, ms: number, errorMessage: string): Promise<T> => {
+        let timeoutId: ReturnType<typeof setTimeout> | null = null;
+        const timeoutPromise = new Promise<never>((_, reject) => {
+          timeoutId = setTimeout(() => reject(new Error(errorMessage)), ms);
+        });
+        try {
+          return await Promise.race([promise, timeoutPromise]);
+        } finally {
+          if (timeoutId) clearTimeout(timeoutId);
+        }
+      },
+      []
+    );
+
+    const handleSubmitSelection = useCallback(
+      async (pendingId: string, optionId: string, optionLabel?: string) => {
+        if (isChatLoading || !meeting) {
+          throw new Error("Chat is currently busy. Please retry in a moment.");
+        }
+
+        setActiveTab("ai");
+
+        const userMessage: ChatMessage = {
+          id: `user-selection-${Date.now()}`,
+          role: "user",
+          content: `Selected: ${optionLabel?.trim() || optionId}`,
+        };
+
+        const assistantMessage: ChatMessage = {
+          id: `assistant-selection-${Date.now()}`,
+          role: "assistant",
+          content: "",
+          isStreaming: true,
+          assistantParts: [],
+        };
+
+        currentAssistantIdRef.current = assistantMessage.id;
+        currentSessionIdRef.current = crypto.randomUUID();
+        setChatMessages((prev) => [...prev, userMessage, assistantMessage]);
+        setIsChatLoading(true);
+
+        const sessionId = currentSessionIdRef.current;
+        const selectionRequest = {
+          question: `Selected option: ${optionLabel?.trim() || optionId}`,
+          context: meeting.brief || undefined,
+          selection: { pendingId, optionId },
+          retrieval: buildRetrievalConfig("continue with selection", "meeting", {
+            meetingId,
+          }),
+        };
+
+        try {
+          const result = await withTimeout(
+            window.collabute.qa.askQuestion(meetingId, selectionRequest, sessionId),
+            15000,
+            "Selection timed out. Please retry."
+          );
+
+          if (!result.success) {
+            const errorMessage = result.error ?? "Failed to apply selection";
+            setChatMessages((prev) =>
+              prev.map((msg) =>
+                msg.id === assistantMessage.id
+                  ? { ...msg, isStreaming: false, error: errorMessage }
                   : msg
               )
             );
             setIsChatLoading(false);
             currentAssistantIdRef.current = null;
             currentSessionIdRef.current = null;
+            throw new Error(errorMessage);
           }
-        } catch (err) {
+        } catch (error) {
           const errorMessage =
-            err instanceof Error ? err.message : "Unknown error";
+            error instanceof Error ? error.message : "Failed to apply selection";
           setChatMessages((prev) =>
             prev.map((msg) =>
               msg.id === assistantMessage.id
@@ -579,9 +849,10 @@ export const MeetingDetail = memo(
           setIsChatLoading(false);
           currentAssistantIdRef.current = null;
           currentSessionIdRef.current = null;
+          throw new Error(errorMessage);
         }
       },
-      [isChatLoading, meeting, meetingId]
+      [isChatLoading, meeting, meetingId, withTimeout]
     );
 
     const handleAiChatScroll = useCallback(() => {
@@ -1167,6 +1438,13 @@ export const MeetingDetail = memo(
             className="mx-auto max-w-4xl min-h-[72px]"
             isLoading={isChatLoading}
             onSend={handleSend}
+            topContent={
+              <DisambiguationAccordion
+                prompt={getLatestMeetingDisambiguationPrompt(chatMessages)}
+                disabled={isChatLoading}
+                onSelect={handleSubmitSelection}
+              />
+            }
             contextType="meeting"
             meetingId={meetingId}
             showRecording={isLiveRecording}
@@ -1825,6 +2103,26 @@ function ChatMessagesList({
         const isAssistant = msg.role === "assistant";
         const isLastMessage = index === messages.length - 1;
         const showDivider = isAssistant && !isLastMessage;
+        const visibleArtifacts =
+          msg.artifacts?.filter((artifact) => {
+            if (
+              shouldSuppressInlineDisambiguationArtifact({
+                type: artifact.type,
+                toolName: artifact.toolName,
+              })
+            ) {
+              return false;
+            }
+
+            if (artifact.status === "complete" && artifact.data) {
+              const shouldHide = shouldHideArtifact(
+                artifact.toolName,
+                artifact.data as { type: string; [key: string]: unknown }
+              );
+              return !shouldHide;
+            }
+            return true;
+          }) ?? [];
 
         return (
           <div key={msg.id}>
@@ -1859,6 +2157,11 @@ function ChatMessagesList({
                 >
                   {msg.role === "user" ? currentUserName : "Collabute"}
                 </span>
+                {msg.role === "assistant" && msg.retrievalSummary?.fallback.used && (
+                  <span className="mb-1 inline-flex items-center rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+                    Fallback used
+                  </span>
+                )}
                 {msg.role === "user" ? (
                   <MessageContent
                     from="user"
@@ -1869,54 +2172,96 @@ function ChatMessagesList({
                     </span>
                   </MessageContent>
                 ) : (
-                  <MessageContent
-                    from="assistant"
-                    isStreaming={msg.isStreaming}
-                    className="text-[13px] leading-5"
-                  >
-                    {msg.content ? (
+                  <div className="space-y-2">
+                    {msg.assistantParts && msg.assistantParts.length > 0 ? (
+                      msg.assistantParts.map((part, partIndex, parts) => {
+                        if (part.type === "text_chunk") {
+                          return (
+                            <MessageContent
+                              key={part.id}
+                              from="assistant"
+                              isStreaming={msg.isStreaming}
+                              className="text-[13px] leading-5"
+                            >
+                              {part.text ? (
+                                <MessageResponse isStreaming={msg.isStreaming}>
+                                  {part.text}
+                                </MessageResponse>
+                              ) : (
+                                <StreamingIndicator />
+                              )}
+                            </MessageContent>
+                          );
+                        }
+
+                        if (part.type === "retrieval_summary") {
+                          return (
+                            <MeetingRetrievalEvidence
+                              key={part.id}
+                              summary={msg.retrievalSummary}
+                            />
+                          );
+                        }
+
+                        if (part.type === "tool_call" || part.type === "tool_result") {
+                          const firstPartIndex = parts.findIndex(
+                            (candidate) =>
+                              (candidate.type === "tool_call" ||
+                                candidate.type === "tool_result") &&
+                              candidate.toolCallId === part.toolCallId
+                          );
+                          if (firstPartIndex !== partIndex) return null;
+                          const artifact = visibleArtifacts.find(
+                            (entry) => entry.id === part.toolCallId
+                          );
+                          if (!artifact) return null;
+                          return (
+                            <motion.div
+                              key={part.id}
+                              initial={{ opacity: 0 }}
+                              animate={{ opacity: 1 }}
+                              transition={{ duration: 0.15, delay: partIndex * 0.02 }}
+                            >
+                              <ArtifactRenderer
+                                artifact={artifact}
+                                teamMembers={teamMembers}
+                                onConfirmAction={onConfirmAction}
+                                onConnectIntegration={onConnectIntegration}
+                                onRetryFailed={onRetryFailed}
+                              />
+                            </motion.div>
+                          );
+                        }
+                        return null;
+                      })
+                    ) : (
                       <>
-                        <MessageResponse isStreaming={msg.isStreaming}>
-                          {msg.content}
-                        </MessageResponse>
-                        {msg.isStreaming && (
-                          <span
-                            className="inline-flex items-center gap-1 mt-1 text-xs text-muted-foreground"
-                            aria-live="polite"
-                          >
-                            <span className="inline-block w-0.5 h-3 bg-accent animate-pulse" />
-                            Thinking...
-                          </span>
-                        )}
-                      </>
-                    ) : msg.isStreaming ? (
-                      <StreamingIndicator />
-                    ) : null}
-                    {msg.error && (
-                      <motion.div
-                        initial={{ opacity: 0, y: -4 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className="flex items-center gap-2 text-red-400 text-xs mt-2"
-                      >
-                        <span>{msg.error}</span>
-                      </motion.div>
-                    )}
-                    {msg.artifacts &&
-                      msg.artifacts
-                        .filter((artifact) => {
-                          if (
-                            artifact.status === "complete" &&
-                            artifact.data
-                          ) {
-                            const shouldHide = shouldHideArtifact(
-                              artifact.toolName,
-                              artifact.data as { type: string; [key: string]: unknown }
-                            );
-                            return !shouldHide;
-                          }
-                          return true;
-                        })
-                        .map((artifact, artifactIndex) => (
+                        <MessageContent
+                          from="assistant"
+                          isStreaming={msg.isStreaming}
+                          className="text-[13px] leading-5"
+                        >
+                          {msg.content ? (
+                            <>
+                              <MessageResponse isStreaming={msg.isStreaming}>
+                                {msg.content}
+                              </MessageResponse>
+                              {msg.isStreaming && (
+                                <span
+                                  className="inline-flex items-center gap-1 mt-1 text-xs text-muted-foreground"
+                                  aria-live="polite"
+                                >
+                                  <span className="inline-block w-0.5 h-3 bg-accent animate-pulse" />
+                                  Thinking...
+                                </span>
+                              )}
+                            </>
+                          ) : msg.isStreaming ? (
+                            <StreamingIndicator />
+                          ) : null}
+                        </MessageContent>
+                        <MeetingRetrievalEvidence summary={msg.retrievalSummary} />
+                        {visibleArtifacts.map((artifact, artifactIndex) => (
                           <motion.div
                             key={artifact.id}
                             initial={{ opacity: 0 }}
@@ -1936,7 +2281,18 @@ function ChatMessagesList({
                             />
                           </motion.div>
                         ))}
-                  </MessageContent>
+                      </>
+                    )}
+                    {msg.error && (
+                      <motion.div
+                        initial={{ opacity: 0, y: -4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="flex items-center gap-2 text-red-400 text-xs mt-2"
+                      >
+                        <span>{msg.error}</span>
+                      </motion.div>
+                    )}
+                  </div>
                 )}
               </div>
             </motion.div>
@@ -1951,6 +2307,57 @@ function ChatMessagesList({
           </div>
         );
       })}
+    </div>
+  );
+}
+
+function MeetingRetrievalEvidence({
+  summary,
+}: {
+  summary?: RetrievalSummaryPayload;
+}) {
+  if (!summary) return null;
+
+  const memoryItems = summary.memory.items.slice(0, 3);
+  const traces = summary.memory.traces.slice(0, 2);
+
+  return (
+    <div className="mt-2 rounded-md border border-border/60 bg-muted/30 px-3 py-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-medium text-foreground/80">
+          Memory used
+        </span>
+        <span className="text-[10px] text-muted-foreground">
+          max {summary.memory.maxScore.toFixed(2)}
+        </span>
+      </div>
+      {memoryItems.length > 0 ? (
+        <div className="mt-1.5 space-y-1">
+          {memoryItems.map((item) => (
+            <div key={item.id} className="text-[11px] text-muted-foreground">
+              <span className="font-medium text-foreground/80">
+                {item.source}
+              </span>{" "}
+              ({item.score.toFixed(2)}) {item.text}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="mt-1.5 text-[11px] text-muted-foreground">
+          No memory evidence matched.
+        </div>
+      )}
+      {traces.length > 0 && (
+        <div className="mt-2 space-y-1 border-t border-border/40 pt-2">
+          {traces.map((trace) => (
+            <div key={trace.nodeId} className="text-[10px] text-muted-foreground">
+              <span className="font-medium text-foreground/80">Trace:</span>{" "}
+              {trace.relationPath?.join(" -> ") || trace.nodeId} ·{" "}
+              {trace.whySelected}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

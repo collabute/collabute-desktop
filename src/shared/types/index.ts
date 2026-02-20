@@ -431,11 +431,86 @@ export interface AuthResponse {
 }
 
 // Q&A Types
+export type RetrievalMode = "memory_first";
+export type RetrievalContextScope = "home" | "meeting";
+export type RetrievalFallbackReason =
+  | "no_memory_items"
+  | "low_confidence"
+  | "insufficient_coverage";
+export type RetrievalItemType =
+  | "meeting"
+  | "decision"
+  | "topic"
+  | "task"
+  | "outcome"
+  | "feedback"
+  | "insight";
+export type RetrievalItemSource =
+  | "neo4j_memory"
+  | "meeting_transcript"
+  | "task_service"
+  | "feedback_store";
+
+export interface RetrievalThresholds {
+  minScoreToAnswer: number;
+  minItemsToSkipFallback: number;
+}
+
+export interface RetrievalLimits {
+  memoryTopK: number;
+  fallbackTopK: number;
+}
+
+export interface RetrievalConfig {
+  mode: RetrievalMode;
+  contextScope: RetrievalContextScope;
+  query: string;
+  meetingId?: string;
+  thresholds: RetrievalThresholds;
+  limits: RetrievalLimits;
+}
+
+export interface RetrievalItem {
+  id: string;
+  type: RetrievalItemType;
+  text: string;
+  score: number;
+  source: RetrievalItemSource;
+  timestamp?: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface RetrievalTrace {
+  nodeId: string;
+  relationPath?: string[];
+  whySelected: string;
+}
+
+export interface RetrievalSummaryPayload {
+  mode: RetrievalMode;
+  contextScope: RetrievalContextScope;
+  memory: {
+    items: RetrievalItem[];
+    traces: RetrievalTrace[];
+    maxScore: number;
+  };
+  fallback: {
+    used: boolean;
+    reason?: RetrievalFallbackReason;
+    items: RetrievalItem[];
+  };
+}
+
 export interface QARequest {
-  question: string;
+  question?: string;
   contextMinutes?: number;
   context?: string; // Additional context like meeting brief/summary
   parts?: ChatMessagePart[];
+  selection?: {
+    pendingId: string;
+    optionId: string;
+  };
+  retrieval: RetrievalConfig;
 }
 
 export interface QAStatusResponse {
@@ -449,7 +524,8 @@ export type QAStreamEventType =
   | "done"
   | "error"
   | "tool_call"
-  | "tool_result";
+  | "tool_result"
+  | "retrieval_summary";
 
 export interface QAStreamEvent {
   type: QAStreamEventType;
@@ -458,6 +534,7 @@ export interface QAStreamEvent {
   error?: string;
   toolCall?: ToolCallInfo;
   toolResult?: ToolResultInfo;
+  retrievalSummary?: RetrievalSummaryPayload;
 }
 
 // General chat types (context-aware AI chat without meeting)
@@ -466,7 +543,8 @@ export type ChatStreamEventType =
   | "done"
   | "error"
   | "tool_call"
-  | "tool_result";
+  | "tool_result"
+  | "retrieval_summary";
 
 export interface ToolCallInfo {
   id: string;
@@ -491,13 +569,19 @@ export interface ChatStreamEvent {
   error?: string;
   toolCall?: ToolCallInfo;
   toolResult?: ToolResultInfo;
+  retrievalSummary?: RetrievalSummaryPayload;
 }
 
 export interface ChatRequest {
-  message: string;
+  message?: string;
   conversationId?: string;
   meetingId?: string;
   parts?: ChatMessagePart[];
+  selection?: {
+    pendingId: string;
+    optionId: string;
+  };
+  retrieval: RetrievalConfig;
 }
 
 export type ChatMessagePart =
@@ -670,6 +754,11 @@ export const IPC_CHANNELS = {
   LINEAR_TEAMS: "linear:teams",
   LINEAR_SET_DEFAULT_TEAM: "linear:set-default-team",
   LINEAR_TEAM_MEMBERS: "linear:team-members",
+
+  // Vercel Integration
+  VERCEL_STATUS: "vercel:status",
+  VERCEL_CONNECT: "vercel:connect",
+  VERCEL_DISCONNECT: "vercel:disconnect",
 
   // Slack Integration
   SLACK_STATUS: "slack:status",
@@ -850,6 +939,7 @@ export type IntegrationProvider =
   | "google-calendar"
   | "slack"
   | "linear"
+  | "vercel"
   | "zoom"
   | "outlook"
   | "notion";
@@ -1017,7 +1107,9 @@ export type InboxNotificationType =
   | "TASK_CREATED"
   | "MEETING_COMPLETED"
   | "TRANSCRIPT_READY"
-  | "SYNC_COMPLETED";
+  | "SYNC_COMPLETED"
+  | "VERCEL_DEPLOY_FAILED"
+  | "VERCEL_RUNTIME_ERROR_SPIKE";
 
 export type NotificationSourceType =
   | "MEETING"
@@ -1253,10 +1345,25 @@ export interface SlackIntegrationStatus {
   installedAt: string | null;
 }
 
+export interface VercelIntegrationStatus {
+  connected: boolean;
+  accountName: string | null;
+  accountEmail: string | null;
+  scope: string[] | null;
+  capabilities: {
+    billingRead: boolean;
+    runtimeLogsRead: boolean;
+    deploymentsRead: boolean;
+  } | null;
+  expiresAt: string | null;
+  installedAt: string | null;
+}
+
 export interface IntegrationsStatusSnapshot {
   google: GoogleCalendarStatus;
   linear: LinearIntegrationStatus;
   slack: SlackIntegrationStatus;
+  vercel: VercelIntegrationStatus;
 }
 
 export interface BillingStatus {
@@ -1419,6 +1526,89 @@ export interface MeetingConnection {
   type: "meeting" | "decision";
   title: string;
   date: string;
+}
+
+export interface MemorySearchFilters {
+  types?: RetrievalItemType[];
+  since?: string;
+  until?: string;
+}
+
+export interface MemorySearchRequest {
+  query: string;
+  contextScope: RetrievalContextScope;
+  meetingId?: string;
+  topK?: number;
+  includeGraph?: boolean;
+  filters?: MemorySearchFilters;
+}
+
+export interface MemorySearchDiagnostics {
+  expansionTerms: string[];
+  latencyMs: number;
+  stages: Record<string, number>;
+}
+
+export interface MemorySearchResponse {
+  mode: RetrievalMode;
+  contextScope: RetrievalContextScope;
+  query: string;
+  memory: {
+    items: RetrievalItem[];
+    traces: RetrievalTrace[];
+    maxScore: number;
+  };
+  fallback: {
+    used: boolean;
+    reason?: RetrievalFallbackReason;
+    items: RetrievalItem[];
+  };
+  diagnostics: MemorySearchDiagnostics;
+}
+
+export interface MeetingConnectionsNode {
+  id: string;
+  type: RetrievalItemType | "meeting";
+  title: string;
+  textSnippet?: string;
+  score: number;
+  source: RetrievalItemSource;
+  date?: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface MeetingConnectionsEdge {
+  from: string;
+  to: string;
+  type: string;
+  weight?: number;
+  pathIndex?: number;
+}
+
+export interface MeetingConnectionsPath {
+  nodeIds: string[];
+  relationPath: string[];
+  score: number;
+  whySelected: string;
+}
+
+export interface MeetingConnectionsSummary {
+  totalNodes: number;
+  totalEdges: number;
+  maxScore: number;
+  generatedAt: string;
+}
+
+export interface MeetingConnectionsResponse {
+  meeting: {
+    id: string;
+    title: string;
+    date?: string;
+  };
+  nodes: MeetingConnectionsNode[];
+  edges: MeetingConnectionsEdge[];
+  paths: MeetingConnectionsPath[];
+  summary: MeetingConnectionsSummary;
 }
 
 // ─── Referral System ──────────────────────────────────────────

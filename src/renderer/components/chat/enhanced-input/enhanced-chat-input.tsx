@@ -7,6 +7,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
   type HTMLAttributes,
+  type ReactNode,
 } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -62,6 +63,7 @@ export interface EnhancedChatInputProps extends Omit<
   onNavigate?: (path: string, params?: Record<string, string>) => void;
   onAction?: (action: string, payload: unknown) => void;
   onClearChat?: () => void;
+  topContent?: ReactNode;
 }
 
 export function EnhancedChatInput({
@@ -81,6 +83,7 @@ export function EnhancedChatInput({
   onNavigate,
   onAction,
   onClearChat,
+  topContent,
   className,
   ...props
 }: EnhancedChatInputProps) {
@@ -419,6 +422,7 @@ export function EnhancedChatInput({
       )}
 
       <form onSubmit={handleSubmit} className="mx-auto max-w-3xl" {...props}>
+        {topContent}
         {/* Attachment previews */}
         {attachments.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-2">

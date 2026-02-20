@@ -62,6 +62,24 @@ export function BulkTaskPreviewCard({
         };
       }
 
+      try {
+        const linearStatus = await window.collabute.linear.getStatus();
+        if (!linearStatus.connected) {
+          setError("Linear is not connected. Reconnect Linear in Settings > Integrations.");
+          setState("pending");
+          return;
+        }
+        if (!linearStatus.teamId) {
+          setError(
+            "No default Linear team is selected. Choose a default team in Settings > Integrations, then try again."
+          );
+          setState("pending");
+          return;
+        }
+      } catch (statusError) {
+        console.warn("[BulkTaskPreviewCard] Failed to verify Linear status:", statusError);
+      }
+
       const res = await onConfirm(data.pendingId, true, modifications);
       if (res.success && res.result) {
         const r = res.result as Record<string, unknown>;

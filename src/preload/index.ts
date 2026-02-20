@@ -52,6 +52,7 @@ import type {
   LinearIntegrationStatus,
   LinearTeam,
   LinearTeamMember,
+  VercelIntegrationStatus,
   SlackIntegrationStatus,
   SlackConnectResult,
   SlackChannel,
@@ -62,7 +63,9 @@ import type {
   MeetingShareReadyPayload,
   ShareLinkInfo,
   OrgMemorySummary,
-  MeetingConnection,
+  MemorySearchRequest,
+  MemorySearchResponse,
+  MeetingConnectionsResponse,
   ReferralInfo,
   ReferralHistoryItem,
   CreditBalance,
@@ -753,6 +756,17 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.LINEAR_TEAM_MEMBERS),
   },
 
+  vercel: {
+    getStatus: (): Promise<VercelIntegrationStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.VERCEL_STATUS),
+
+    connect: (): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.VERCEL_CONNECT),
+
+    disconnect: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.VERCEL_DISCONNECT),
+  },
+
   slack: {
     getStatus: (): Promise<SlackIntegrationStatus> =>
       ipcRenderer.invoke(IPC_CHANNELS.SLACK_STATUS),
@@ -1095,7 +1109,11 @@ const collabuteAPI = {
   memory: {
     getOrgSummary: (): Promise<OrgMemorySummary | null> =>
       ipcRenderer.invoke("memory:get-org-summary"),
-    getMeetingConnections: (meetingId: string): Promise<MeetingConnection[]> =>
+    search: (request: MemorySearchRequest): Promise<MemorySearchResponse> =>
+      ipcRenderer.invoke("memory:search", request),
+    getMeetingConnections: (
+      meetingId: string
+    ): Promise<MeetingConnectionsResponse | null> =>
       ipcRenderer.invoke("memory:get-meeting-connections", meetingId),
   },
 

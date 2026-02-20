@@ -38,10 +38,7 @@ import {
 } from "./components/layout";
 import { CreateFolderModal } from "./components/folders";
 import { FolderDetailView } from "./components/folder-items/folder-detail-view";
-import {
-  OnboardingView,
-  PermissionsSetupStep,
-} from "./components/onboarding";
+import { OnboardingView, PermissionsSetupStep } from "./components/onboarding";
 import {
   useChat,
   useMeetingInvalidation,
@@ -174,7 +171,13 @@ export function App() {
   const [_sharePayload, setSharePayload] =
     useState<MeetingShareReadyPayload | null>(null);
   const [settingsTab, setSettingsTab] = useState<
-    "profile" | "integrations" | "team" | "billing" | "organization" | "about"
+    | "profile"
+    | "integrations"
+    | "team"
+    | "refer"
+    | "billing"
+    | "organization"
+    | "about"
   >("profile");
   const [recordingConflict, setRecordingConflict] = useState<{
     meetingId: string | null;
@@ -197,24 +200,21 @@ export function App() {
     }
   }, []);
 
-  const showSubscriptionGate = useCallback(
-    (reason?: string) => {
-      const reasonCopy =
-        reason === "TEAM_SIZE_REQUIRES_SUBSCRIPTION"
-          ? "Add billing to continue after adding teammates."
-          : reason === "FREE_QUOTA_EXCEEDED"
-            ? "You reached the free plan limit. Start a trial to continue."
-            : "Start a free trial to continue.";
-      setActiveView("settings");
-      console.warn("[App] Subscription gate triggered:", reason ?? "unknown");
-      window.collabute.notifications
-        .show("Subscription required", reasonCopy)
-        .catch(() => {
-          // Non-fatal notification failures should not block flow.
-        });
-    },
-    []
-  );
+  const showSubscriptionGate = useCallback((reason?: string) => {
+    const reasonCopy =
+      reason === "TEAM_SIZE_REQUIRES_SUBSCRIPTION"
+        ? "Add billing to continue after adding teammates."
+        : reason === "FREE_QUOTA_EXCEEDED"
+          ? "You reached the free plan limit. Start a trial to continue."
+          : "Start a free trial to continue.";
+    setActiveView("settings");
+    console.warn("[App] Subscription gate triggered:", reason ?? "unknown");
+    window.collabute.notifications
+      .show("Subscription required", reasonCopy)
+      .catch(() => {
+        // Non-fatal notification failures should not block flow.
+      });
+  }, []);
 
   // Keep userRef in sync with user state for use in event handlers
   useEffect(() => {
@@ -253,10 +253,7 @@ export function App() {
     (result?: RecordingStartResponse) => {
       const activeState = recordingStateRef.current;
       return {
-        meetingId:
-          result?.activeMeetingId ??
-          activeState?.meetingId ??
-          null,
+        meetingId: result?.activeMeetingId ?? activeState?.meetingId ?? null,
         meetingName:
           result?.activeMeetingName ??
           activeState?.meetingName ??
@@ -273,6 +270,7 @@ export function App() {
     messages,
     isLoading: isChatLoading,
     sendMessage,
+    submitSelection,
     clearMessages,
   } = useChat({ meetingId });
 
@@ -420,7 +418,8 @@ export function App() {
             const onboardingRequired =
               freshUser?.needsOnboarding || freshUser?.needsPersonalOnboarding;
             const missingRequiredPermissions =
-              permState.microphone !== "granted" || permState.screen !== "granted";
+              permState.microphone !== "granted" ||
+              permState.screen !== "granted";
 
             if (!onboardingRequired && !missingRequiredPermissions) {
               const subscriptionRequired = await checkSubscriptionRequired();
@@ -679,30 +678,33 @@ export function App() {
       }
     );
 
-    const unsubLogin = window.collabute.auth.onLogin(async ({ user: authUser }) => {
-      setUser(authUser);
-      setIsAuthenticated(true);
-      setNeedsOnboarding(authUser?.needsOnboarding ?? false);
-      setNeedsPersonalOnboarding(authUser?.needsPersonalOnboarding ?? false);
-      setAuthError(null);
+    const unsubLogin = window.collabute.auth.onLogin(
+      async ({ user: authUser }) => {
+        setUser(authUser);
+        setIsAuthenticated(true);
+        setNeedsOnboarding(authUser?.needsOnboarding ?? false);
+        setNeedsPersonalOnboarding(authUser?.needsPersonalOnboarding ?? false);
+        setAuthError(null);
 
-      if (!authUser?.needsOnboarding && !authUser?.needsPersonalOnboarding) {
-        const permState = await window.collabute.permissions.check();
-        const missingRequired =
-          permState.microphone !== "granted" || permState.screen !== "granted";
-        setNeedsPermissions(missingRequired);
-        if (!missingRequired) {
-          await checkSubscriptionRequired();
+        if (!authUser?.needsOnboarding && !authUser?.needsPersonalOnboarding) {
+          const permState = await window.collabute.permissions.check();
+          const missingRequired =
+            permState.microphone !== "granted" ||
+            permState.screen !== "granted";
+          setNeedsPermissions(missingRequired);
+          if (!missingRequired) {
+            await checkSubscriptionRequired();
+          }
         }
-      }
 
-      // Track login event
-      trackEvent(AUTH_EVENTS.LOGGED_IN, {
-        userId: authUser.id,
-        organizationId: authUser.organizationId ?? undefined,
-        timestamp: Date.now(),
-      });
-    });
+        // Track login event
+        trackEvent(AUTH_EVENTS.LOGGED_IN, {
+          userId: authUser.id,
+          organizationId: authUser.organizationId ?? undefined,
+          timestamp: Date.now(),
+        });
+      }
+    );
 
     const unsubLogout = window.collabute.auth.onLogout(() => {
       // Use ref to get current user ID (avoids stale closure and dependency issues)
@@ -842,7 +844,9 @@ export function App() {
         setRecordingConflict(buildRecordingConflictPayload(result));
         return false;
       }
-      toast.error(result.error || "Recording state is syncing. Try again in a moment.");
+      toast.error(
+        result.error || "Recording state is syncing. Try again in a moment."
+      );
       trackRecordingAction("STOPPED_ERROR", {
         errorType: "recording_start_failed",
         errorMessage: result.error,
@@ -873,7 +877,9 @@ export function App() {
   const pauseRecordingIntent = useCallback(async () => {
     const result = await window.collabute.recording.pause();
     if (!result.success) {
-      toast.error(result.error || "Recording state is syncing. Try again in a moment.");
+      toast.error(
+        result.error || "Recording state is syncing. Try again in a moment."
+      );
       return false;
     }
     return true;
@@ -882,7 +888,9 @@ export function App() {
   const resumeRecordingIntent = useCallback(async () => {
     const result = await window.collabute.recording.resume();
     if (!result.success) {
-      toast.error(result.error || "Recording state is syncing. Try again in a moment.");
+      toast.error(
+        result.error || "Recording state is syncing. Try again in a moment."
+      );
       return false;
     }
     return true;
@@ -908,7 +916,9 @@ export function App() {
     } else {
       const opened = openCurrentMeeting();
       if (!opened) {
-        toast.info("Use “Stop & start new” to reset the recorder and continue.");
+        toast.info(
+          "Use “Stop & start new” to reset the recorder and continue."
+        );
       }
     }
     setRecordingConflict(null);
@@ -1283,6 +1293,7 @@ export function App() {
           <SidebarComponent
             user={user}
             activeView={activeView}
+            activeSettingsTab={settingsTab}
             onViewChange={handleViewChange}
             onSettingsClick={(tab) => {
               if (tab) {
@@ -1325,11 +1336,7 @@ export function App() {
                 <Suspense
                   fallback={<LoadingFallback message="Loading settings..." />}
                 >
-                  <SettingsView
-                    user={user}
-                    onBack={() => setActiveView("home")}
-                    initialTab={settingsTab}
-                  />
+                  <SettingsView user={user} initialTab={settingsTab} />
                 </Suspense>
               ) : selectedFolder ? (
                 selectedMeetingId ? (
@@ -1367,6 +1374,7 @@ export function App() {
                       messages={messages}
                       isLoading={isChatLoading}
                       onSendMessage={handleSendMessage}
+                      onSubmitSelection={submitSelection}
                       onStartRecording={startRecordingIntent}
                       onStopRecording={stopRecordingIntent}
                       lastCompletedMeeting={lastCompletedMeeting}
@@ -1519,9 +1527,6 @@ function LoginScreen({ authError }: { authError: string | null }) {
         <div className="flex flex-1 flex-col items-center justify-center px-12 py-16">
           <div className="w-full max-w-md space-y-9">
             <div className="space-y-4">
-              <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
-                Collabute Desktop
-              </p>
               <h1 className="text-3xl font-semibold leading-tight text-foreground">
                 Proactive AI teammate for product teams
               </h1>
@@ -1531,34 +1536,28 @@ function LoginScreen({ authError }: { authError: string | null }) {
               </p>
             </div>
 
-            <div className="space-y-4 rounded-xl border border-border/80 bg-card/50 p-5 shadow-sm">
-              {/* Error message */}
-              {authError && (
-                <div className="rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-                  {authError}
-                </div>
+            {/* Error message */}
+            {authError && (
+              <div className="rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                {authError}
+              </div>
+            )}
+
+            {/* Login button */}
+            <button
+              onClick={handleLogin}
+              disabled={isLoggingIn}
+              className="w-full flex items-center justify-center gap-2 rounded-lg border border-transparent bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-all hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              {isLoggingIn ? (
+                <>
+                  <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />
+                  <span>Opening browser...</span>
+                </>
+              ) : (
+                <span>Login with Collabute</span>
               )}
-
-              {/* Login button */}
-              <button
-                onClick={handleLogin}
-                disabled={isLoggingIn}
-                className="w-full flex items-center justify-center gap-2 rounded-lg border border-transparent bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-all hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-              >
-                {isLoggingIn ? (
-                  <>
-                    <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />
-                    <span>Opening browser...</span>
-                  </>
-                ) : (
-                  <span>Login with Collabute</span>
-                )}
-              </button>
-
-              <p className="text-center text-xs text-muted-foreground">
-                Continue securely in your browser to complete WorkOS login.
-              </p>
-            </div>
+            </button>
           </div>
         </div>
 
