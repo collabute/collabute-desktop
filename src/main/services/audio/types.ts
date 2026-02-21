@@ -20,6 +20,9 @@ export interface CaptureConfig {
   captureSystemAudio: boolean
   captureMicrophone: boolean
   microphoneDeviceId?: string
+  enableEchoCancellation: boolean
+  enableNoiseSuppression: boolean
+  enableAutoGainControl: boolean
 }
 
 export interface AudioDevice {
@@ -56,4 +59,7 @@ export const DEFAULT_CAPTURE_CONFIG: CaptureConfig = {
   chunkDurationMs: 500,
   captureSystemAudio: true,
   captureMicrophone: true,
+  enableEchoCancellation: true,
+  enableNoiseSuppression: true,
+  enableAutoGainControl: true,
 }

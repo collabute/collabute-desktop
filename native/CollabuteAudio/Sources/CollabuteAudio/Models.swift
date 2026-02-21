@@ -25,13 +25,19 @@ struct CaptureConfig: Codable {
     let captureSystemAudio: Bool
     let captureMicrophone: Bool
     let microphoneDeviceId: String?
+    let enableEchoCancellation: Bool
+    let enableNoiseSuppression: Bool
+    let enableAutoGainControl: Bool
     
     static let `default` = CaptureConfig(
         sampleRate: 16000,
         chunkDurationMs: 500,
         captureSystemAudio: true,
         captureMicrophone: true,
-        microphoneDeviceId: nil
+        microphoneDeviceId: nil,
+        enableEchoCancellation: true,
+        enableNoiseSuppression: true,
+        enableAutoGainControl: true
     )
 }
 

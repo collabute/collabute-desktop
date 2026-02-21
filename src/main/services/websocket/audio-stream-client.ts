@@ -5,6 +5,7 @@ import type {
   TranscriptSegment,
   AudioChunkPayload,
   MeetingStartedEvent,
+  AudioEchoRiskPayload,
 } from "../../../shared/types";
 import { WS_EVENTS } from "../../../shared/types";
 import { timerRegistry } from "../../utils/timer-registry";
@@ -16,6 +17,7 @@ type AudioStreamEvents = {
   reconnected: [];
   error: [Error];
   transcription: [TranscriptSegment];
+  echoRisk: [AudioEchoRiskPayload];
   meetingJoined: [{ meetingId: string }];
   meetingStarted: [MeetingStartedEvent];
 };
@@ -187,6 +189,13 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
           isFinal: segment.isFinal,
         });
         this.emit("transcription", segment);
+      }
+    );
+
+    this.socket.on(
+      WS_EVENTS.SERVER.AUDIO_ECHO_RISK,
+      (payload: AudioEchoRiskPayload) => {
+        this.emit("echoRisk", payload);
       }
     );
 

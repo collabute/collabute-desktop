@@ -78,7 +78,12 @@ export const RecordingIndicator = memo(function RecordingIndicator({ recording, 
         setSegments((prev) => {
           const displaySegment: DisplaySegment = {
             id: segment.id,
-            speaker: formatSpeaker(segment.speaker, segment.source),
+            speaker: formatSpeaker(
+              segment.speaker,
+              segment.source,
+              undefined,
+              segment.isOverlap
+            ),
             text: segment.text,
             timestamp: segment.startTime,
             isFinal: segment.isFinal,

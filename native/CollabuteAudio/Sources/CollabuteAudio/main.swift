@@ -5,6 +5,7 @@ import AVFoundation
 final class AudioCaptureManager {
     private var systemCapture: SystemAudioCapture?
     private var micCapture: MicrophoneCapture?
+    private var processingPipeline: AudioProcessingPipeline?
     private var isCapturing = false
     private var config: CaptureConfig = .default
     
@@ -17,6 +18,7 @@ final class AudioCaptureManager {
         
         self.config = config
         isCapturing = true
+        processingPipeline = AudioProcessingPipeline(config: config)
         
         var errors: [String] = []
         var systemStarted = false
@@ -79,6 +81,7 @@ final class AudioCaptureManager {
         
         systemCapture = nil
         micCapture = nil
+        processingPipeline = nil
         isCapturing = false
         
         sendStatus(status: "stopped", isCapturing: false)
@@ -96,13 +99,32 @@ final class AudioCaptureManager {
                 Logger.info("First \(sourceKey) chunk: \(data.count) bytes, \(chunk.samples) samples")
             }
             
-            let header = ChunkHeader(type: "chunk", chunk: chunk, dataLength: data.count)
+            var outputData = data
+            var outputChunk = chunk
+
+            if chunk.source == .system {
+                processingPipeline?.ingestSystemAudio(data)
+            } else if chunk.source == .microphone {
+                if let pipeline = processingPipeline {
+                    outputData = pipeline.processMicrophoneAudio(data)
+                    outputChunk = AudioChunk(
+                        source: chunk.source,
+                        timestamp: chunk.timestamp,
+                        duration: chunk.duration,
+                        sampleRate: chunk.sampleRate,
+                        channels: chunk.channels,
+                        samples: outputData.count / MemoryLayout<Float>.size
+                    )
+                }
+            }
+
+            let header = ChunkHeader(type: "chunk", chunk: outputChunk, dataLength: outputData.count)
             
             guard let headerData = try? JSONEncoder().encode(header),
                   let headerString = String(data: headerData, encoding: .utf8) else { return }
             
             let headerLine = "HEADER:\(headerString)\n"
-            let dataLine = "DATA:\(data.base64EncodedString())\n"
+            let dataLine = "DATA:\(outputData.base64EncodedString())\n"
             
             FileHandle.standardOutput.write(headerLine.data(using: .utf8)!)
             FileHandle.standardOutput.write(dataLine.data(using: .utf8)!)

@@ -79,6 +79,9 @@ export interface CaptureConfig {
   captureSystemAudio?: boolean;
   captureMicrophone?: boolean;
   microphoneDeviceId?: string;
+  enableEchoCancellation?: boolean;
+  enableNoiseSuppression?: boolean;
+  enableAutoGainControl?: boolean;
 }
 
 export interface RecordingStartOptions {
@@ -261,6 +264,17 @@ export interface TranscriptSegment {
   confidence: number;
   isFinal: boolean;
   source: "microphone" | "system";
+  attributionMode?: "source_forced" | "diarized" | "overlap" | "suppressed";
+  attributionConfidence?: number;
+  isOverlap?: boolean;
+  suppressedReason?: "loopback_echo" | "low_snr";
+}
+
+export interface AudioEchoRiskPayload {
+  meetingId: string;
+  riskLevel: "low" | "medium" | "high";
+  correlation: number;
+  recommendedAction: "switch_to_headset";
 }
 
 // Audio chunk payload aligned with backend AudioChunkSchema
@@ -614,6 +628,7 @@ export const IPC_CHANNELS = {
   // Audio
   AUDIO_LEVEL: "audio:level",
   AUDIO_CHUNK: "audio:chunk",
+  AUDIO_ECHO_RISK: "audio:echo-risk",
   AUDIO_LIST_DEVICES: "audio:list-devices",
 
   // Permissions
@@ -878,6 +893,7 @@ export const WS_EVENTS = {
     MEETING_JOINED: "meeting:joined",
     MEETING_STARTED: "meeting:started",
     TRANSCRIPT_REALTIME: "transcript:realtime",
+    AUDIO_ECHO_RISK: "audio:echo-risk",
     CALENDAR_EVENT_REMINDER: "calendar:event-reminder",
     MEETING_STATUS_CHANGED: "meeting:status-changed",
     ERROR: "error",
@@ -921,6 +937,8 @@ export interface MeetingStatusChangedEvent {
   previousStatus: MeetingStatus;
   newStatus: MeetingStatus;
 }
+
+export interface AudioEchoRiskEvent extends AudioEchoRiskPayload {}
 
 export interface NotificationClickData {
   type: "meeting-reminder" | "transcript-ready";

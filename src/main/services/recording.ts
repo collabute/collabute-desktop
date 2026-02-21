@@ -4,6 +4,7 @@ import type {
   RecordingControlResponse,
   TranscriptSegment,
   Meeting,
+  AudioEchoRiskPayload,
 } from "../../shared/types";
 import { IPC_CHANNELS } from "../../shared/types";
 import { AudioBridge } from "./audio/audio-bridge";
@@ -377,6 +378,10 @@ export class RecordingService {
       this.broadcastTranscription(segment);
     });
 
+    this.streamClient.on("echoRisk", (payload) => {
+      this.broadcastEchoRisk(payload);
+    });
+
     this.streamClient.on("error", (error) => {
       console.error("[RecordingService] Stream error:", error.message);
     });
@@ -478,6 +483,10 @@ export class RecordingService {
       isFinal: segment.isFinal,
     });
     ipcBroadcaster.broadcast(IPC_CHANNELS.TRANSCRIPTION_UPDATE, segment);
+  }
+
+  private broadcastEchoRisk(payload: AudioEchoRiskPayload): void {
+    ipcBroadcaster.broadcast(IPC_CHANNELS.AUDIO_ECHO_RISK, payload);
   }
 
   // --- Timer ---

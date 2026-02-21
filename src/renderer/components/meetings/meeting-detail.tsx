@@ -1899,7 +1899,12 @@ function groupConsecutiveSegments(
   const blocks: SpeakerBlock[] = [];
 
   for (const seg of segments) {
-    const speaker = formatSpeakerLabel(seg.speaker, seg.source, selfName);
+    const speaker = formatSpeakerLabel(
+      seg.speaker,
+      seg.source,
+      selfName,
+      seg.isOverlap
+    );
     const last = blocks.at(-1);
 
     if (last && last.speaker === speaker) {

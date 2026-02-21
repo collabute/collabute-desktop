@@ -18,6 +18,7 @@ import type {
   ChatRequest,
   ChatStreamEvent,
   AudioDevice,
+  AudioEchoRiskPayload,
   IntegrationProvider,
   IntegrationStatus,
   CalendarEvent,
@@ -114,6 +115,9 @@ export interface CollabuteAPI {
       callback: (state: RecordingState) => void
     ) => UnsubscribeFn;
     onAudioLevel: (callback: (level: number) => void) => UnsubscribeFn;
+    onEchoRisk: (
+      callback: (payload: AudioEchoRiskPayload) => void
+    ) => UnsubscribeFn;
   };
 
   audio: {
