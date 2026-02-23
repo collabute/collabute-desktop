@@ -19,6 +19,7 @@ import { DisambiguationAccordion } from "../chat/disambiguation/disambiguation-a
 import { FolderPicker } from "../folders";
 import { MessageResponse, MessageContent } from "../chat/message";
 import { StreamingIndicator } from "../chat/streaming-indicator";
+import { ChainOfThought } from "../chat/chain-of-thought";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { ConnectionPill } from "../memory";
 import { MeetingShareCompact } from "./meeting-share-compact";
@@ -71,6 +72,7 @@ import {
 } from "../../lib/speaker-colors";
 import { ArtifactRenderer } from "../chat/artifacts";
 import { shouldHideArtifact } from "../../lib/artifact-filter";
+import { normalizeAssistantToolTrace } from "../../lib/assistant-trace";
 import { getArtifactType } from "../chat/artifacts/types";
 import type {
   Artifact,
@@ -481,6 +483,12 @@ export const MeetingDetail = memo(
                   });
                 });
                 appendAssistantPart(assistantId, (existing) => {
+                  const matchingCall = existing.find(
+                    (
+                      part
+                    ): part is Extract<AssistantMessagePart, { type: "tool_call" }> =>
+                      part.type === "tool_call" && part.toolCallId === toolResult.id
+                  );
                   const hasMatchingCall = existing.some(
                     (part) =>
                       (part.type === "tool_call" || part.type === "tool_result") &&
@@ -493,7 +501,7 @@ export const MeetingDetail = memo(
                       id: `part-tool-result-${toolResult.id}`,
                       type: "tool_result",
                       toolCallId: toolResult.id,
-                      toolName: "unknown",
+                      toolName: matchingCall?.toolName ?? "unknown",
                     },
                   ];
                 });
@@ -2128,6 +2136,11 @@ function ChatMessagesList({
             }
             return true;
           }) ?? [];
+        const traceSteps = normalizeAssistantToolTrace({
+          assistantParts: msg.assistantParts,
+          artifacts: msg.artifacts,
+          isStreaming: Boolean(msg.isStreaming),
+        });
 
         return (
           <div key={msg.id}>
@@ -2178,6 +2191,12 @@ function ChatMessagesList({
                   </MessageContent>
                 ) : (
                   <div className="space-y-2">
+                    {traceSteps.length > 0 && (
+                      <ChainOfThought
+                        steps={traceSteps}
+                        isStreaming={msg.isStreaming}
+                      />
+                    )}
                     {msg.assistantParts && msg.assistantParts.length > 0 ? (
                       msg.assistantParts.map((part, partIndex, parts) => {
                         if (part.type === "text_chunk") {

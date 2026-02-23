@@ -21,8 +21,13 @@ function formatSpeaker(
   source: "system" | "microphone",
   isOverlap?: boolean,
 ): string {
-  // Microphone source is always "You"
-  if (source === "microphone") return isOverlap ? "You (Overlap)" : "You";
+  // Microphone source is "You" only when backend explicitly labels the local speaker
+  if (
+    source === "microphone" &&
+    (speaker === "me" || speaker === "0" || speaker === "speaker_0")
+  ) {
+    return isOverlap ? "You (Overlap)" : "You";
+  }
 
   // Handle various speaker label formats
   if (speaker === "me" || speaker === "0" || speaker === "speaker_0") {

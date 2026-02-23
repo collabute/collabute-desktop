@@ -878,7 +878,6 @@ export function App() {
   useEffect(() => {
     const rawFlag =
       import.meta.env.VITE_AUDIO_ECHO_RISK_PROMPT_ENABLED ??
-      process.env.AUDIO_ECHO_RISK_PROMPT_ENABLED ??
       "true";
     const isEnabled = String(rawFlag).toLowerCase() !== "false";
     if (!isEnabled) return;

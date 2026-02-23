@@ -17,6 +17,7 @@ import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { cn } from "../../lib/utils";
 import { StreamingIndicator } from "../chat/streaming-indicator";
 import { Message, MessageContent, MessageResponse } from "../chat/message";
+import { ChainOfThought } from "../chat/chain-of-thought";
 import { BackButton } from "../ui/back-button";
 import { useCalendarEvents } from "../../hooks";
 import { useTeamMembers } from "../../hooks/use-team-queries";
@@ -45,6 +46,7 @@ import {
   getFileTypeDisplayName,
 } from "../../lib/file-utils";
 import { shouldHideArtifact } from "../../lib/artifact-filter";
+import { normalizeAssistantToolTrace } from "../../lib/assistant-trace";
 import {
   RecentMeetingCard,
   type RecentMeetingData,
@@ -1098,6 +1100,11 @@ function ChatBubble({
       }
       return true;
     }) ?? [];
+  const traceSteps = normalizeAssistantToolTrace({
+    assistantParts: message.assistantParts,
+    artifacts: message.artifacts,
+    isStreaming: Boolean(message.isStreaming),
+  });
 
   // Assistant message - render in timeline order if assistantParts exist
   return (
@@ -1113,6 +1120,13 @@ function ChatBubble({
             </span>
           )}
         </div>
+        {traceSteps.length > 0 && (
+          <ChainOfThought
+            steps={traceSteps}
+            isStreaming={message.isStreaming}
+            className="mb-1"
+          />
+        )}
 
         {message.assistantParts && message.assistantParts.length > 0 ? (
           <AnimatePresence mode="wait">

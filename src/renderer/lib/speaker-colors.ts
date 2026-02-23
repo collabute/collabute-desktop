@@ -64,7 +64,10 @@ function formatSpeaker(
   isOverlap?: boolean,
 ): string {
   const self = selfName ?? "You";
-  if (source === "microphone") {
+  if (
+    source === "microphone" &&
+    (speaker === "me" || speaker === "0" || speaker === "speaker_0")
+  ) {
     return isOverlap ? `${self} (Overlap)` : self;
   }
 

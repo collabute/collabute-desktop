@@ -6,6 +6,10 @@ import { convertFilesToDataURLs, shouldInlineAsText, readFileAsText } from '../l
 import { buildAttachmentContext, buildAttachmentMessage } from '../lib/chat-attachments'
 import { shouldHideArtifact } from '../lib/artifact-filter'
 import {
+  applyMeetingDateRetrievalOverrides,
+  getMeetingQueryEnhancements,
+} from '../lib/meeting-query-hints'
+import {
   buildRetrievalConfig,
   isRetrievalContractErrorMessage,
   validateRetrievalConfig,
@@ -96,7 +100,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
       contextKey
     )
     // Only log on actual meetingId changes, not every render
-    if (process.env.NODE_ENV === 'development') {
+    if (import.meta.env.DEV) {
       console.log('[useChat] Meeting context changed, conversation context:', {
         meetingId,
         contextKey,
@@ -128,10 +132,10 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
         if (contextKey === currentContextKeyRef.current) {
           conversationIdRef.current = getConversationIdForContext(updated, contextKey)
         }
-        if (process.env.NODE_ENV === 'development') {
+        if (import.meta.env.DEV) {
           console.log('[useChat] Stream completed, conversationId:', event.content)
         }
-      } else if (process.env.NODE_ENV === 'development') {
+      } else if (import.meta.env.DEV) {
         console.log('[useChat] Stream completed')
       }
 
@@ -287,6 +291,12 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
             );
           });
           appendAssistantPart(assistantId, (existing) => {
+            const matchingCall = existing.find(
+              (
+                part
+              ): part is Extract<AssistantMessagePart, { type: 'tool_call' }> =>
+                part.type === 'tool_call' && part.toolCallId === toolResult.id
+            )
             const hasMatchingCall = existing.some(
               (part) =>
                 (part.type === 'tool_call' || part.type === 'tool_result') &&
@@ -299,7 +309,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
                 id: `part-tool-result-${toolResult.id}`,
                 type: 'tool_result',
                 toolCallId: toolResult.id,
-                toolName: 'unknown',
+                toolName: matchingCall?.toolName ?? 'unknown',
               },
             ]
           })
@@ -439,6 +449,11 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
         attachmentContext,
         2000
       )
+      const meetingQueryEnhancements = getMeetingQueryEnhancements(trimmedQuestion)
+      const meetingHistoryHint = meetingQueryEnhancements.hint
+      const augmentedMessageForApi = meetingHistoryHint
+        ? `${messageForApi}\n\n[assistant_hint]\n${meetingHistoryHint}\n[/assistant_hint]`
+        : messageForApi
 
       // Convert binary files to data URLs for API, text files to data URLs for UI display only
       const [fileParts, textFileParts] = await Promise.all([
@@ -505,17 +520,29 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
           ? [{ type: 'text', text: attachmentContext }]
           : undefined
 
-        const retrievalQuery = trimmedQuestion || messageForApi
-        const retrieval = buildRetrievalConfig(retrievalQuery, meetingId ? "meeting" : "home", {
-          meetingId: meetingId ?? undefined,
-        })
+        const retrievalQuery =
+          meetingQueryEnhancements.retrievalQuery ||
+          trimmedQuestion ||
+          messageForApi
+        const retrievalBase = buildRetrievalConfig(
+          retrievalQuery,
+          meetingId ? "meeting" : "home",
+          {
+            meetingId: meetingId ?? undefined,
+            overrides: meetingQueryEnhancements.retrievalOverrides,
+          }
+        )
+        const retrieval = applyMeetingDateRetrievalOverrides(
+          retrievalBase,
+          meetingQueryEnhancements
+        )
         const retrievalError = validateRetrievalConfig(retrieval)
         if (retrievalError) {
           throw new Error(retrievalError)
         }
 
         const chatRequest = {
-          message: messageForApi,
+          message: augmentedMessageForApi,
           parts: requestParts,
           conversationId: conversationIdRef.current ?? undefined,
           meetingId: meetingId ?? undefined,
@@ -530,6 +557,8 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
             meetingId: meetingId ?? undefined,
             binaryFileCount: fileParts.length,
             textFileCount: textFiles.length,
+            usedMeetingHistoryHint: !!meetingHistoryHint,
+            dateMeetingQueryMode: meetingQueryEnhancements.isDateMeetingQuery,
           })
           result = await window.collabute.chat.sendMessageWithFiles(
             chatRequest,
@@ -541,6 +570,8 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
             message: messageForApi.substring(0, 50),
             conversationId: conversationIdRef.current,
             meetingId: meetingId ?? undefined,
+            usedMeetingHistoryHint: !!meetingHistoryHint,
+            dateMeetingQueryMode: meetingQueryEnhancements.isDateMeetingQuery,
           })
           result = await window.collabute.chat.sendMessage(
             chatRequest,

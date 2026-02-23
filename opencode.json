@@ -1,0 +1,9 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "collabute": {
+      "type": "remote",
+      "url": "https://collabute-gateway-dev.up.railway.app/api/mcp"
+    }
+  }
+}
