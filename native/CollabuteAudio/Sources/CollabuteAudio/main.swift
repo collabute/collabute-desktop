@@ -49,9 +49,6 @@ final class AudioCaptureManager {
             micCapture = MicrophoneCapture(
                 sampleRate: config.sampleRate,
                 chunkDurationMs: config.chunkDurationMs,
-                enableEchoCancellation: config.enableEchoCancellation,
-                enableNoiseSuppression: config.enableNoiseSuppression,
-                enableAutoGainControl: config.enableAutoGainControl,
                 onChunk: { [weak self] data, chunk in
                     self?.outputChunk(data: data, chunk: chunk)
                 }
