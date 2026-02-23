@@ -61,15 +61,9 @@ function formatSpeaker(
   speaker: string,
   source?: "system" | "microphone",
   selfName?: string,
-  isOverlap?: boolean,
 ): string {
   const self = selfName ?? "You";
-  if (
-    source === "microphone" &&
-    (speaker === "me" || speaker === "0" || speaker === "speaker_0")
-  ) {
-    return isOverlap ? `${self} (Overlap)` : self;
-  }
+  if (source === "microphone") return self;
 
   if (speaker === "me" || speaker === "0" || speaker === "speaker_0") {
     return self;
@@ -90,15 +84,14 @@ function formatSpeaker(
     return numeric === 0 ? self : `Speaker ${numeric}`;
   }
 
-  if (speaker === "unknown") return isOverlap ? "Speaker (Overlap)" : "Speaker";
+  if (speaker === "unknown") return "Speaker";
 
   // Malformed segment IDs like "29504994:34"
   if (speaker.includes(":") && /^\d+:\d+$/.test(speaker)) {
     return "Speaker";
   }
 
-  const label = speaker || "Speaker";
-  return isOverlap ? `${label} (Overlap)` : label;
+  return speaker || "Speaker";
 }
 
 export {

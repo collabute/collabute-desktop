@@ -904,12 +904,7 @@ function TranscriptView({
   return (
     <div className="max-w-prose space-y-4">
       {segments.map((segment) => {
-        const speaker = formatSpeakerLabel(
-          segment.speaker,
-          segment.source,
-          undefined,
-          segment.isOverlap
-        );
+        const speaker = formatSpeakerLabel(segment.speaker);
         const colorClass = colorMapper.getColor(speaker);
         return (
           <div key={segment.id} className="flex gap-3">

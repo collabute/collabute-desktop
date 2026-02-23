@@ -19,15 +19,9 @@ interface DisplaySegment {
 function formatSpeaker(
   speaker: string,
   source: "system" | "microphone",
-  isOverlap?: boolean,
 ): string {
-  // Microphone source is "You" only when backend explicitly labels the local speaker
-  if (
-    source === "microphone" &&
-    (speaker === "me" || speaker === "0" || speaker === "speaker_0")
-  ) {
-    return isOverlap ? "You (Overlap)" : "You";
-  }
+  // Microphone source is always "You"
+  if (source === "microphone") return "You";
 
   // Handle various speaker label formats
   if (speaker === "me" || speaker === "0" || speaker === "speaker_0") {
@@ -53,7 +47,7 @@ function formatSpeaker(
   }
 
   // Handle "unknown" or any other format
-  if (speaker === "unknown") return isOverlap ? "Speaker (Overlap)" : "Speaker";
+  if (speaker === "unknown") return "Speaker";
 
   // Handle malformed speaker values that contain meeting ID and timestamp (e.g., "29504994:34")
   // These appear to be segment IDs incorrectly used as speaker labels
@@ -61,8 +55,7 @@ function formatSpeaker(
     return "Speaker";
   }
 
-  const label = speaker || "Speaker";
-  return isOverlap ? `${label} (Overlap)` : label;
+  return speaker || "Speaker";
 }
 
 function formatTimestamp(seconds: number): string {
@@ -97,11 +90,7 @@ export const TranscriptPopover = memo(function TranscriptPopover({
         setSegments((prev) => {
           const displaySegment: DisplaySegment = {
             id: segment.id,
-            speaker: formatSpeaker(
-              segment.speaker,
-              segment.source,
-              segment.isOverlap
-            ),
+            speaker: formatSpeaker(segment.speaker, segment.source),
             text: segment.text,
             timestamp: segment.startTime,
             isFinal: segment.isFinal,

@@ -187,7 +187,6 @@ export function App() {
   const [isRestartingRecording, setIsRestartingRecording] = useState(false);
   const prevRecordingStatus = useRef<string | null>(null);
   const recordingStateRef = useRef<RecordingState | null>(null);
-  const echoRiskPromptRef = useRef<Map<string, number>>(new Map());
   const userRef = useRef<AuthUser | null>(null);
 
   const checkSubscriptionRequired = useCallback(async (): Promise<boolean> => {
@@ -874,33 +873,6 @@ export function App() {
     }
     return true;
   }, [recording]);
-
-  useEffect(() => {
-    const rawFlag =
-      import.meta.env.VITE_AUDIO_ECHO_RISK_PROMPT_ENABLED ??
-      "true";
-    const isEnabled = String(rawFlag).toLowerCase() !== "false";
-    if (!isEnabled) return;
-
-    const unsubscribe = window.collabute.recording.onEchoRisk((payload) => {
-      if (payload.riskLevel !== "high") return;
-
-      const meetingId = payload.meetingId || recordingStateRef.current?.meetingId;
-      if (!meetingId) return;
-
-      const now = Date.now();
-      const lastShownAt = echoRiskPromptRef.current.get(meetingId) ?? 0;
-      if (now - lastShownAt < 5 * 60 * 1000) return;
-      echoRiskPromptRef.current.set(meetingId, now);
-
-      toast.info("For accurate speaker labels, switch to headset.", {
-        description:
-          "Headphones reduce echoed remote speech being attributed to you.",
-      });
-    });
-
-    return () => unsubscribe();
-  }, []);
 
   const pauseRecordingIntent = useCallback(async () => {
     const result = await window.collabute.recording.pause();

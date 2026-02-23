@@ -20,7 +20,6 @@ import type {
   ChatRequest,
   ChatStreamEvent,
   AudioDevice,
-  AudioEchoRiskPayload,
   IntegrationProvider,
   IntegrationStatus,
   CalendarEvent,
@@ -189,18 +188,6 @@ const collabuteAPI = {
       ipcRenderer.on(IPC_CHANNELS.AUDIO_LEVEL, handler);
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.AUDIO_LEVEL, handler);
-    },
-
-    onEchoRisk: (
-      callback: (payload: AudioEchoRiskPayload) => void
-    ): UnsubscribeFn => {
-      const handler = (
-        _: Electron.IpcRendererEvent,
-        payload: AudioEchoRiskPayload
-      ) => callback(payload);
-      ipcRenderer.on(IPC_CHANNELS.AUDIO_ECHO_RISK, handler);
-      return () =>
-        ipcRenderer.removeListener(IPC_CHANNELS.AUDIO_ECHO_RISK, handler);
     },
   },
 
