@@ -1,9 +1,13 @@
-import { useState, useEffect, useRef } from "react";
-import { motion } from "framer-motion";
+import { useState, useEffect, useRef, useMemo } from "react";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
   HouseIcon,
   VideoCameraIcon,
   ListChecksIcon,
+  MicrophoneIcon,
+  SparkleIcon,
+  CheckCircleIcon,
+  ClockIcon,
   UserIcon,
   UsersIcon,
   PlugIcon,
@@ -30,8 +34,7 @@ import { EmptyState } from "../ui/empty-state";
 import { useFolders } from "../../hooks/use-folder-queries";
 import { usePendingSuggestionCount } from "../../hooks/use-suggestion-queries";
 import { useInboxUnreadCount } from "../../hooks/use-inbox-queries";
-import { useLinearStatus } from "../../hooks/use-external-task-queries";
-import { useSlackStatus } from "../../hooks/use-slack-queries";
+import { useLinearStatus, useExternalTasks } from "../../hooks/use-external-task-queries";
 import { useVercelStatus } from "../../hooks/use-vercel-queries";
 import { useMyPermissions } from "../../hooks/use-org-settings";
 import { useBillingEntitlement } from "../../hooks/use-billing-queries";
@@ -41,7 +44,13 @@ import { OrgProfileDropdown } from "./org-profile-dropdown";
 import { OrgLogo } from "./org-logo";
 import { SearchCommandDialog } from "./search-command-dialog";
 import { formatRecordingDuration } from "../../lib/recording-format";
-import { OrgPermission, type AuthUser, type Folder, type RecordingState } from "../../../shared/types";
+import {
+  OrgPermission,
+  type AuthUser,
+  type Folder,
+  type RecordingState,
+  type PermissionState,
+} from "../../../shared/types";
 
 type ActiveView =
   | "home"
@@ -57,6 +66,7 @@ type SettingsTab =
   | "billing"
   | "organization"
   | "integrations"
+  | "mcp"
   | "about";
 
 interface SidebarMinimalProps {
@@ -65,7 +75,15 @@ interface SidebarMinimalProps {
   activeSettingsTab?: SettingsTab;
   onViewChange: (view: ActiveView) => void;
   onSettingsClick: (
-    tab?: "profile" | "integrations" | "team" | "refer" | "billing" | "organization" | "about"
+    tab?:
+      | "profile"
+      | "integrations"
+      | "mcp"
+      | "team"
+      | "refer"
+      | "billing"
+      | "organization"
+      | "about"
   ) => void;
   onInviteClick?: () => void;
   onNewChat?: () => void;
@@ -82,6 +100,11 @@ interface SidebarMinimalProps {
   onPauseRecording?: () => void;
   onResumeRecording?: () => void;
   onOpenCurrentMeeting?: () => void;
+  permissions?: PermissionState | null;
+  onOpenPermissionsSetup?: () => void;
+  onCreateFirstTaskWithAI?: () => void;
+  showOnboardingChecklist?: boolean;
+  onOnboardingChecklistComplete?: () => void;
 }
 
 const SIDEBAR_WIDTH = { expanded: 216, compact: 56 };
@@ -109,22 +132,26 @@ export function SidebarMinimal({
   onPauseRecording,
   onResumeRecording,
   onOpenCurrentMeeting,
+  permissions: runtimePermissions,
+  onOpenPermissionsSetup,
+  onCreateFirstTaskWithAI,
+  showOnboardingChecklist = false,
+  onOnboardingChecklistComplete,
 }: SidebarMinimalProps) {
   const [foldersExpanded, setFoldersExpanded] = useState(true); 
+  const [integrationsStepExpanded, setIntegrationsStepExpanded] = useState(false);
   const [showOrgDropdown, setShowOrgDropdown] = useState(false);
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [calendarStatus, setCalendarStatus] = useState<{
-    loaded: boolean;
     connected: boolean;
-  }>({ loaded: false, connected: false });
+  }>({ connected: false });
   const orgButtonRef = useRef<HTMLButtonElement>(null);
   const billingCardTrackedRef = useRef(false);
   const { data: folders = [] } = useFolders();
   const { data: pendingCount = 0 } = usePendingSuggestionCount();
   const { data: inboxUnreadCount = 0 } = useInboxUnreadCount();
-  const { data: linearStatus, isFetched: linearFetched } = useLinearStatus();
-  const { isFetched: slackFetched } = useSlackStatus();
-  const { data: vercelStatus, isFetched: vercelFetched } = useVercelStatus();
+  const { data: linearStatus } = useLinearStatus();
+  const { data: vercelStatus } = useVercelStatus();
   const { data: permissions } = useMyPermissions();
   const { data: entitlement } = useBillingEntitlement();
   const isGoogleMaintenanceMode = !import.meta.env.DEV;
@@ -143,6 +170,13 @@ export function SidebarMinimal({
   // Org-managed integrations should not show connect prompts for members.
   const showOrgIntegrationCards =
     canUsePremiumIntegrations && (!isOrgUser || canManageOrgIntegrations);
+  const reduceMotion = useReducedMotion();
+  const shouldFetchOnboardingTaskCount =
+    !isSettingsView && !isCompact && Boolean(linearStatus?.connected);
+  const { data: onboardingTasks = [] } = useExternalTasks(
+    { providerType: "LINEAR" },
+    shouldFetchOnboardingTaskCount
+  );
 
   useEffect(() => {
     if (!onSelectMeeting || !onViewAllResults) return;
@@ -169,10 +203,10 @@ export function SidebarMinimal({
     const checkCalendar = async () => {
       try {
         const status = await window.collabute.googleCalendar.getStatus();
-        setCalendarStatus({ loaded: true, connected: status.connected });
+        setCalendarStatus({ connected: status.connected });
       } catch (error) {
         console.error("Failed to check calendar status:", error);
-        setCalendarStatus({ loaded: true, connected: false });
+        setCalendarStatus({ connected: false });
       }
     };
     checkCalendar();
@@ -207,6 +241,7 @@ export function SidebarMinimal({
   }> = [
     { id: "profile", icon: UserIcon, label: "Profile" },
     { id: "integrations", icon: PlugIcon, label: "Integrations" },
+    { id: "mcp", icon: ArrowSquareOutIcon, label: "MCP" },
     { id: "team", icon: UsersIcon, label: "Team" },
     { id: "refer", icon: GiftIcon, label: "Refer" },
     { id: "billing", icon: CreditCardIcon, label: "Billing" },
@@ -220,51 +255,122 @@ export function SidebarMinimal({
     return folder.counts.meetings + folder.counts.tasks + folder.counts.events;
   };
 
-  // Integration badges - only show when NOT connected
-  // Wait for all integration statuses to load before showing any cards
-  const integrationsLoaded =
-    calendarStatus.loaded && linearFetched && slackFetched && vercelFetched;
-
-  const missingIntegrations: Array<{
-    name: string;
-    logo: string;
-    onClick: () => void;
-    disabled?: boolean;
-    buttonLabel?: string;
-  }> = [];
-  if (integrationsLoaded) {
-    if (!calendarStatus.connected) {
-      missingIntegrations.push({
+  const integrationStatusItems = useMemo(() => {
+    const items: Array<{
+      name: string;
+      logo: string;
+      connected: boolean;
+      requiredForStep: boolean;
+    }> = [
+      {
         name: "Calendar",
         logo: "/google-calendar-logo.png",
-        onClick: () => onSettingsClick("integrations"),
-        disabled: isGoogleMaintenanceMode,
-        buttonLabel: isGoogleMaintenanceMode ? "Soon" : undefined,
-      });
-    }
-    if (showOrgIntegrationCards && !linearStatus?.connected) {
-      missingIntegrations.push({
+        connected: isGoogleMaintenanceMode ? true : calendarStatus.connected,
+        requiredForStep: true,
+      },
+    ];
+
+    if (showOrgIntegrationCards) {
+      items.push({
         name: "Linear",
         logo: "/linear-icon.png",
-        onClick: () => onSettingsClick("integrations"),
+        connected: Boolean(linearStatus?.connected),
+        requiredForStep: true,
       });
-    }
-    if (showOrgIntegrationCards && !vercelStatus?.connected) {
-      missingIntegrations.push({
+      items.push({
         name: "Vercel",
         logo: "/vercel-logo.svg",
-        onClick: () => onSettingsClick("integrations"),
+        connected: Boolean(vercelStatus?.connected),
+        requiredForStep: false,
       });
     }
-    // Slack commented out for now
-    // if (showOrgIntegrationCards && !slackStatus?.connected) {
-    //   missingIntegrations.push({
-    //     name: "Slack",
-    //     logo: "/slack-logo.png",
-    //     onClick: () => onSettingsClick("integrations"),
-    //   });
-    // }
-  }
+
+    return items;
+  }, [
+    isGoogleMaintenanceMode,
+    calendarStatus.connected,
+    showOrgIntegrationCards,
+    linearStatus?.connected,
+    vercelStatus?.connected,
+  ]);
+
+  const hasAudioPermissions =
+    runtimePermissions?.microphone === "granted" &&
+    runtimePermissions?.screen === "granted";
+  const hasConnectedIntegrations = integrationStatusItems
+    .filter((item) => item.requiredForStep)
+    .every((item) => item.connected);
+  const hasConnectedMcp = showOrgIntegrationCards
+    ? Boolean(vercelStatus?.connected)
+    : true;
+  const hasCreatedFirstTask = onboardingTasks.length > 0;
+
+  const onboardingSteps = useMemo(
+    () => [
+      {
+        id: "permissions",
+        label: "Enable audio permissions",
+        complete: hasAudioPermissions,
+        icon: MicrophoneIcon,
+        onClick: () => onOpenPermissionsSetup?.(),
+      },
+      {
+        id: "integrations",
+        label: "Connect integrations",
+        complete: hasConnectedIntegrations,
+        icon: PlugIcon,
+        onClick: () => onSettingsClick("integrations"),
+      },
+      {
+        id: "mcp",
+        label: "Connect MCP to your tools",
+        complete: hasConnectedMcp,
+        icon: ArrowSquareOutIcon,
+        onClick: () => onSettingsClick("mcp"),
+      },
+      {
+        id: "first-task",
+        label: "Create your first task with AI",
+        complete: hasCreatedFirstTask,
+        icon: SparkleIcon,
+        onClick: () => onCreateFirstTaskWithAI?.(),
+      },
+    ],
+    [
+      hasAudioPermissions,
+      hasConnectedIntegrations,
+      hasConnectedMcp,
+      hasCreatedFirstTask,
+      onOpenPermissionsSetup,
+      onSettingsClick,
+      onCreateFirstTaskWithAI,
+    ]
+  );
+  const completedOnboardingStepCount = onboardingSteps.filter(
+    (step) => step.complete
+  ).length;
+  const remainingOnboardingSteps = onboardingSteps.filter(
+    (step) => !step.complete
+  );
+  const onboardingProgress = Math.round(
+    (completedOnboardingStepCount / onboardingSteps.length) * 100
+  );
+  const showOnboardingCard =
+    showOnboardingChecklist &&
+    !isSettingsView &&
+    !isCompact &&
+    remainingOnboardingSteps.length > 0;
+
+  useEffect(() => {
+    if (!showOnboardingChecklist) return;
+    if (completedOnboardingStepCount !== onboardingSteps.length) return;
+    onOnboardingChecklistComplete?.();
+  }, [
+    showOnboardingChecklist,
+    completedOnboardingStepCount,
+    onboardingSteps.length,
+    onOnboardingChecklistComplete,
+  ]);
 
   const orgName = user?.organizationName || "Collabute";
   const recordingStatus = recording?.status ?? "idle";
@@ -538,6 +644,183 @@ export function SidebarMinimal({
           </div>
         )}
 
+        <AnimatePresence initial={false}>
+          {showOnboardingCard && (
+            <motion.div
+              key="onboarding-card"
+              initial={reduceMotion ? undefined : { opacity: 0, y: 14, scale: 0.98 }}
+              animate={reduceMotion ? undefined : { opacity: 1, y: 0, scale: 1 }}
+              exit={reduceMotion ? undefined : { opacity: 0, y: 10, scale: 0.98 }}
+              transition={{ duration: 0.25, ease: "easeOut" }}
+              className="shrink-0 px-2 pb-2"
+            >
+              <div className="rounded-xl border border-border/70 bg-card/80 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-[13px] font-semibold text-foreground">
+                    Getting started
+                  </h3>
+                  <span className="text-[11px] text-muted-foreground tabular-nums">
+                    {onboardingProgress}%
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                  {completedOnboardingStepCount} of {onboardingSteps.length} complete
+                </p>
+
+                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                  <motion.div
+                    className="h-full rounded-full bg-sidebar-primary"
+                    animate={{ width: `${onboardingProgress}%` }}
+                    transition={reduceMotion ? { duration: 0 } : { duration: 0.35, ease: "easeOut" }}
+                  />
+                </div>
+
+                <div className="mt-3 space-y-1.5">
+                  <AnimatePresence initial={false}>
+                    {remainingOnboardingSteps.map((step, index) => {
+                      const Icon = step.icon;
+                      if (step.id === "integrations") {
+                        return (
+                          <motion.div
+                            key={step.id}
+                            layout
+                            initial={reduceMotion ? undefined : { opacity: 0, y: 8 }}
+                            animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
+                            exit={reduceMotion ? undefined : { opacity: 0, x: 14, scale: 0.98 }}
+                            transition={
+                              reduceMotion
+                                ? { duration: 0 }
+                                : {
+                                    type: "spring",
+                                    stiffness: 380,
+                                    damping: 30,
+                                    delay: index * 0.04,
+                                  }
+                            }
+                            className="w-full"
+                          >
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setIntegrationsStepExpanded((current) => !current)
+                              }
+                              className="group flex w-full items-center gap-2 bg-background/40 py-1 text-left transition-colors hover:bg-muted/60"
+                            >
+                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border/70 bg-card text-muted-foreground group-hover:text-foreground">
+                                <Icon size={13} />
+                              </span>
+                              <span className="flex-1 text-[10px] text-foreground leading-tight hover:text-white">
+                                {step.label}
+                              </span>
+                              <CaretRightIcon
+                                size={12}
+                                className={cn(
+                                  "text-muted-foreground transition-transform",
+                                  integrationsStepExpanded && "rotate-90"
+                                )}
+                              />
+                            </button>
+                            <AnimatePresence initial={false}>
+                              {integrationsStepExpanded && (
+                                <motion.div
+                                  initial={
+                                    reduceMotion ? undefined : { opacity: 0, height: 0 }
+                                  }
+                                  animate={
+                                    reduceMotion ? undefined : { opacity: 1, height: "auto" }
+                                  }
+                                  exit={reduceMotion ? undefined : { opacity: 0, height: 0 }}
+                                  transition={
+                                    reduceMotion
+                                      ? { duration: 0 }
+                                      : { duration: 0.2, ease: "easeOut" }
+                                  }
+                                  className="overflow-hidden pt-1"
+                                >
+                                  <div className="space-y-0.5 w-full">
+                                    {integrationStatusItems.map((integration) => (
+                                      <button
+                                        key={integration.name}
+                                        type="button"
+                                        onClick={() => onSettingsClick("integrations")}
+                                        className="flex w-full items-center gap-2 py-1 text-left hover:bg-muted/40 transition-colors"
+                                      >
+                                        <div
+                                          className={cn(
+                                            "w-4 h-4 rounded flex items-center justify-center shrink-0",
+                                            integration.name === "Linear"
+                                              ? "bg-neutral-800 dark:bg-white"
+                                              : "bg-background"
+                                          )}
+                                        >
+                                          <img
+                                            src={integration.logo}
+                                            alt=""
+                                            className="h-2.5 w-2.5 object-contain"
+                                          />
+                                        </div>
+                                        <span className="flex-1 text-[10px] text-foreground/90">
+                                          {integration.name}
+                                        </span>
+                                        {integration.connected ? (
+                                          <CheckCircleIcon
+                                            size={13}
+                                            weight="fill"
+                                            className="text-emerald-400"
+                                          />
+                                        ) : (
+                                          <ClockIcon
+                                            size={13}
+                                            className="text-muted-foreground/80"
+                                          />
+                                        )}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+                          </motion.div>
+                        );
+                      }
+
+                      return (
+                        <motion.button
+                          key={step.id}
+                          type="button"
+                          layout
+                          onClick={step.onClick}
+                          initial={reduceMotion ? undefined : { opacity: 0, y: 8 }}
+                          animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
+                          exit={reduceMotion ? undefined : { opacity: 0, x: 14, scale: 0.98 }}
+                          transition={
+                            reduceMotion
+                              ? { duration: 0 }
+                              : {
+                                  type: "spring",
+                                  stiffness: 380,
+                                  damping: 30,
+                                  delay: index * 0.04,
+                                }
+                          }
+                          className="group flex w-full items-center gap-2 bg-background/40 py-1 text-left transition-colors hover:bg-muted/60"
+                        >
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border/70 bg-card text-muted-foreground group-hover:text-foreground">
+                            <Icon size={13} />
+                          </span>
+                          <span className="flex-1 text-[10px] text-foreground leading-tight hover:text-white">
+                            {step.label}
+                          </span>
+                        </motion.button>
+                      );
+                    })}
+                  </AnimatePresence>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {!isSettingsView && showUpgradeCard && entitlement && (
           <div className="shrink-0 px-2 py-2 ">
             <button
@@ -578,66 +861,6 @@ export function SidebarMinimal({
                 </>
               )}
             </button>
-          </div>
-        )}
-
-        {/* Connect section */}
-        {!isSettingsView && missingIntegrations.length > 0 && (
-          <div className="shrink-0">
-            <div className={cn("space-y-1", isCompact ? "p-2" : "px-2 py-2")}>
-              {missingIntegrations.map((integration) => (
-                <button
-                  key={integration.name}
-                  type="button"
-                  onClick={integration.disabled ? undefined : integration.onClick}
-                  disabled={integration.disabled}
-                  className={cn(
-                    "flex items-center gap-2 w-full bg-card/70 rounded-lg transition-colors group text-left",
-                    !integration.disabled && "hover:bg-muted",
-                    integration.disabled && "cursor-not-allowed opacity-70",
-                    isCompact ? "justify-center py-3 px-2" : "py-3 px-3"
-                  )}
-                  title={
-                    isCompact
-                      ? integration.disabled
-                        ? undefined
-                        : `Connect ${integration.name}`
-                      : undefined
-                  }
-                >
-                  <div
-                    className={cn(
-                      "w-5 h-5 rounded flex items-center justify-center shrink-0 opacity-90 transition-opacity border border-border/50",
-                      !integration.disabled && "group-hover:opacity-100",
-                      integration.name === "Linear"
-                        ? "bg-neutral-800 dark:bg-white"
-                        : integration.name === "Vercel"
-                          ? "bg-white"
-                          : "bg-background"
-                    )}
-                  >
-                    <img
-                      src={integration.logo}
-                      alt=""
-                      className="h-3.5 w-3.5 object-contain"
-                    />
-                  </div>
-                  <span className="flex-1 text-[12px] font-medium text-foreground truncate min-w-0">
-                    {integration.name}
-                  </span>
-                  <div
-                    className={cn(
-                      "flex items-center shrink-0 px-2.5 py-1 rounded-md border text-[11px] font-medium",
-                      integration.disabled
-                        ? "border-border bg-muted/50 text-muted-foreground"
-                        : "border-border bg-background/50 text-foreground group-hover:bg-primary group-hover:text-primary-foreground group-hover:border-primary"
-                    )}
-                  >
-                    <span>{integration.buttonLabel ?? "Connect"}</span>
-                  </div>
-                </button>
-              ))}
-            </div>
           </div>
         )}
 

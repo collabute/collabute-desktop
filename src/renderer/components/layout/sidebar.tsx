@@ -20,7 +20,12 @@ import { useUpdateStatus } from "../../hooks/use-update-status";
 import { SearchDropdown } from "./search-dropdown";
 import { SidebarUpdateCard } from "./sidebar-update-card";
 import { trackSearchAction } from "../../lib/analytics/helpers";
-import type { AuthUser, Folder, RecordingState } from "../../../shared/types";
+import type {
+  AuthUser,
+  Folder,
+  RecordingState,
+  PermissionState,
+} from "../../../shared/types";
 
 type ActiveView = "home" | "meetings" | "tasks" | "inbox" | "insights" | "settings";
 
@@ -34,10 +39,19 @@ interface SidebarProps {
     | "billing"
     | "organization"
     | "integrations"
+    | "mcp"
     | "about";
   onViewChange: (view: ActiveView) => void;
   onSettingsClick: (
-    tab?: "profile" | "integrations" | "team" | "refer" | "billing" | "organization" | "about"
+    tab?:
+      | "profile"
+      | "integrations"
+      | "mcp"
+      | "team"
+      | "refer"
+      | "billing"
+      | "organization"
+      | "about"
   ) => void;
   onNewChat: () => void;
   onCreateFolder?: () => void;
@@ -55,6 +69,11 @@ interface SidebarProps {
   onPauseRecording?: () => void;
   onResumeRecording?: () => void;
   onOpenCurrentMeeting?: () => void;
+  permissions?: PermissionState | null;
+  onOpenPermissionsSetup?: () => void;
+  onCreateFirstTaskWithAI?: () => void;
+  showOnboardingChecklist?: boolean;
+  onOnboardingChecklistComplete?: () => void;
 }
 
 export function Sidebar({
@@ -121,11 +140,13 @@ export function Sidebar({
         | "billing"
         | "organization"
         | "integrations"
+        | "mcp"
         | "about";
       label: string;
     }> = [
       { id: "profile", label: "Profile" },
       { id: "integrations", label: "Integrations" },
+      { id: "mcp", label: "MCP" },
       { id: "team", label: "Team" },
       { id: "refer", label: "Refer" },
       { id: "billing", label: "Billing" },

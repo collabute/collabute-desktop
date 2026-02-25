@@ -71,7 +71,10 @@ import {
   formatSpeaker as formatSpeakerLabel,
 } from "../../lib/speaker-colors";
 import { ArtifactRenderer } from "../chat/artifacts";
-import { shouldHideArtifact } from "../../lib/artifact-filter";
+import {
+  shouldHideArtifact,
+  shouldRenderInlineArtifactWithTrace,
+} from "../../lib/artifact-filter";
 import { normalizeAssistantToolTrace } from "../../lib/assistant-trace";
 import { getArtifactType } from "../chat/artifacts/types";
 import type {
@@ -489,12 +492,12 @@ export const MeetingDetail = memo(
                     ): part is Extract<AssistantMessagePart, { type: "tool_call" }> =>
                       part.type === "tool_call" && part.toolCallId === toolResult.id
                   );
-                  const hasMatchingCall = existing.some(
+                  const hasToolResult = existing.some(
                     (part) =>
-                      (part.type === "tool_call" || part.type === "tool_result") &&
+                      part.type === "tool_result" &&
                       part.toolCallId === toolResult.id
                   );
-                  if (hasMatchingCall) return existing;
+                  if (hasToolResult) return existing;
                   return [
                     ...existing,
                     {
@@ -2113,6 +2116,10 @@ function ChatMessagesList({
         const showDivider = isAssistant && !isLastMessage;
         const visibleArtifacts =
           msg.artifacts?.filter((artifact) => {
+            if (!shouldRenderInlineArtifactWithTrace(artifact)) {
+              return false;
+            }
+
             if (
               shouldSuppressInlineDisambiguationArtifact({
                 type: artifact.type,
@@ -2190,6 +2197,7 @@ function ChatMessagesList({
                       <ChainOfThought
                         steps={traceSteps}
                         isStreaming={msg.isStreaming}
+                        className="mb-5"
                       />
                     )}
                     {msg.assistantParts && msg.assistantParts.length > 0 ? (

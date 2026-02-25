@@ -297,12 +297,12 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
               ): part is Extract<AssistantMessagePart, { type: 'tool_call' }> =>
                 part.type === 'tool_call' && part.toolCallId === toolResult.id
             )
-            const hasMatchingCall = existing.some(
+            const hasToolResult = existing.some(
               (part) =>
-                (part.type === 'tool_call' || part.type === 'tool_result') &&
+                part.type === 'tool_result' &&
                 part.toolCallId === toolResult.id
             )
-            if (hasMatchingCall) return existing
+            if (hasToolResult) return existing
             return [
               ...existing,
               {

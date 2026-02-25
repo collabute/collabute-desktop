@@ -8,6 +8,7 @@ import { OrganizationSettings } from "./organization-settings";
 import { AboutSettings } from "./about-settings";
 import { ReferSettings } from "./refer-settings";
 import { BillingSettings } from "./billing-settings";
+import { McpSettings } from "./mcp-settings";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { SETTINGS_EVENTS, REFERRAL_EVENTS } from "../../lib/analytics/events";
 import { useMyPermissions } from "../../hooks/use-org-settings";
@@ -15,6 +16,7 @@ import { useMyPermissions } from "../../hooks/use-org-settings";
 type TabId =
   | "profile"
   | "integrations"
+  | "mcp"
   | "team"
   | "refer"
   | "billing"
@@ -75,6 +77,7 @@ export function SettingsView({
           {activeTab === "refer" && <ReferSettings />}
           {activeTab === "billing" && <BillingSettings />}
           {activeTab === "integrations" && <IntegrationsSettings />}
+          {activeTab === "mcp" && <McpSettings />}
           {activeTab === "organization" && <OrganizationSettings />}
           {activeTab === "about" && <AboutSettings />}
         </div>

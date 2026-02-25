@@ -58,6 +58,9 @@ export interface EnhancedChatInputProps extends Omit<
 
   // Placeholder
   placeholder?: string;
+  prefillMessage?: string;
+  prefillNonce?: number;
+  onPrefillApplied?: () => void;
 
   // Command execution callbacks
   onNavigate?: (path: string, params?: Record<string, string>) => void;
@@ -80,6 +83,9 @@ export function EnhancedChatInput({
   showRecording = true,
   hideRecordingIndicator = false,
   placeholder,
+  prefillMessage,
+  prefillNonce = 0,
+  onPrefillApplied,
   onNavigate,
   onAction,
   onClearChat,
@@ -148,6 +154,22 @@ export function EnhancedChatInput({
   const audioLevel = recording?.audioLevel ?? 0;
 
   const status: ChatStatus = isLoading ? "streaming" : "idle";
+
+  useEffect(() => {
+    const nextPrefill = prefillMessage?.trim();
+    if (!nextPrefill) return;
+
+    setInput(nextPrefill);
+    requestAnimationFrame(() => {
+      const textarea = textareaRef.current;
+      if (!textarea) return;
+      textarea.focus();
+      const cursor = nextPrefill.length;
+      textarea.setSelectionRange(cursor, cursor);
+    });
+
+    onPrefillApplied?.();
+  }, [prefillMessage, prefillNonce, onPrefillApplied]);
 
   // Smart placeholder based on context and command mode
   const defaultPlaceholder = useMemo(() => {

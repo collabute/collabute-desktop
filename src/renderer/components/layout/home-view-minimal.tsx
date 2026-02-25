@@ -45,7 +45,10 @@ import {
   isPDFType,
   getFileTypeDisplayName,
 } from "../../lib/file-utils";
-import { shouldHideArtifact } from "../../lib/artifact-filter";
+import {
+  shouldHideArtifact,
+  shouldRenderInlineArtifactWithTrace,
+} from "../../lib/artifact-filter";
 import { normalizeAssistantToolTrace } from "../../lib/assistant-trace";
 import {
   RecentMeetingCard,
@@ -121,6 +124,9 @@ interface HomeViewMinimalProps {
   onOpenSettings?: () => void;
   /** Opens settings to integrations tab (e.g. for Connect Linear) */
   onConnectIntegration?: () => void;
+  prefillMessage?: string;
+  prefillNonce?: number;
+  onPrefillApplied?: () => void;
 }
 
 export const HomeViewMinimal = memo(
@@ -142,6 +148,9 @@ export const HomeViewMinimal = memo(
     teamMembers,
     onOpenSettings,
     onConnectIntegration,
+    prefillMessage,
+    prefillNonce,
+    onPrefillApplied,
   }: HomeViewMinimalProps) {
     const [liveTranscript, setLiveTranscript] = useState<TranscriptSegment[]>(
       []
@@ -418,6 +427,9 @@ export const HomeViewMinimal = memo(
           showCommands={true}
           showSuggestions={true}
           placeholder="Ask anything"
+          prefillMessage={prefillMessage}
+          prefillNonce={prefillNonce}
+          onPrefillApplied={onPrefillApplied}
           topContent={
             onSubmitSelection ? (
               <DisambiguationAccordion
@@ -464,7 +476,9 @@ export const HomeViewMinimal = memo(
       prevProps.lastCompletedMeeting?.status ===
         nextProps.lastCompletedMeeting?.status &&
       prevProps.lastCompletedMeeting?.title ===
-        nextProps.lastCompletedMeeting?.title
+        nextProps.lastCompletedMeeting?.title &&
+      prevProps.prefillNonce === nextProps.prefillNonce &&
+      prevProps.prefillMessage === nextProps.prefillMessage
     );
   }
 );
@@ -1077,6 +1091,10 @@ function ChatBubble({
 
   const visibleArtifacts =
     message.artifacts?.filter((artifact) => {
+      if (!shouldRenderInlineArtifactWithTrace(artifact)) {
+        return false;
+      }
+
       if (
         shouldSuppressInlineDisambiguationArtifact({
           type: artifact.type,
@@ -1119,7 +1137,7 @@ function ChatBubble({
           <ChainOfThought
             steps={traceSteps}
             isStreaming={message.isStreaming}
-            className="mb-1"
+            className="mb-5"
           />
         )}
 

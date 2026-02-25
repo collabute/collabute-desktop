@@ -161,6 +161,7 @@ export function App() {
   const [isCreateFolderOpen, setIsCreateFolderOpen] = useState(false);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [needsPersonalOnboarding, setNeedsPersonalOnboarding] = useState(false);
+  const [showOnboardingChecklist, setShowOnboardingChecklist] = useState(false);
   const [selectedFolder, setSelectedFolder] = useState<Folder | null>(null);
   const [lastCompletedMeeting, setLastCompletedMeeting] =
     useState<RecentMeetingData | null>(null);
@@ -173,6 +174,7 @@ export function App() {
   const [settingsTab, setSettingsTab] = useState<
     | "profile"
     | "integrations"
+    | "mcp"
     | "team"
     | "refer"
     | "billing"
@@ -185,6 +187,8 @@ export function App() {
     elapsedSeconds: number;
   } | null>(null);
   const [isRestartingRecording, setIsRestartingRecording] = useState(false);
+  const [homeInputPrefill, setHomeInputPrefill] = useState<string | null>(null);
+  const [homeInputPrefillNonce, setHomeInputPrefillNonce] = useState(0);
   const prevRecordingStatus = useRef<string | null>(null);
   const recordingStateRef = useRef<RecordingState | null>(null);
   const userRef = useRef<AuthUser | null>(null);
@@ -215,6 +219,32 @@ export function App() {
         // Non-fatal notification failures should not block flow.
       });
   }, []);
+
+  const getOnboardingChecklistStorageKey = useCallback(
+    (userId: string) => `collabute:onboarding-checklist:${userId}`,
+    []
+  );
+
+  const markOnboardingChecklistEligible = useCallback(
+    (userId: string) => {
+      localStorage.setItem(getOnboardingChecklistStorageKey(userId), "active");
+    },
+    [getOnboardingChecklistStorageKey]
+  );
+
+  const isOnboardingChecklistEligible = useCallback(
+    (userId: string) =>
+      localStorage.getItem(getOnboardingChecklistStorageKey(userId)) ===
+      "active",
+    [getOnboardingChecklistStorageKey]
+  );
+
+  const markOnboardingChecklistComplete = useCallback(
+    (userId: string) => {
+      localStorage.setItem(getOnboardingChecklistStorageKey(userId), "done");
+    },
+    [getOnboardingChecklistStorageKey]
+  );
 
   // Keep userRef in sync with user state for use in event handlers
   useEffect(() => {
@@ -352,18 +382,19 @@ export function App() {
             setNeedsPersonalOnboarding(
               freshUser?.needsPersonalOnboarding ?? false
             );
-
-            // Check if required permissions are missing (only if not in onboarding flow)
             if (
-              !freshUser?.needsOnboarding &&
-              !freshUser?.needsPersonalOnboarding
+              freshUser?.needsOnboarding ||
+              freshUser?.needsPersonalOnboarding
             ) {
-              const permState = await window.collabute.permissions.check();
-              const missingRequired =
-                permState.microphone !== "granted" ||
-                permState.screen !== "granted";
-              setNeedsPermissions(missingRequired);
+              markOnboardingChecklistEligible(freshUser.id);
             }
+            setShowOnboardingChecklist(
+              isOnboardingChecklistEligible(freshUser.id)
+            );
+
+            // Permissions are requested contextually (recording/onboarding checklist click),
+            // not as an app-entry blocker.
+            setNeedsPermissions(false);
 
             // Prefetch org permissions so settings tab renders instantly.
             // Runs only after subscription check passes.
@@ -417,11 +448,7 @@ export function App() {
 
             const onboardingRequired =
               freshUser?.needsOnboarding || freshUser?.needsPersonalOnboarding;
-            const missingRequiredPermissions =
-              permState.microphone !== "granted" ||
-              permState.screen !== "granted";
-
-            if (!onboardingRequired && !missingRequiredPermissions) {
+            if (!onboardingRequired) {
               const subscriptionRequired = await checkSubscriptionRequired();
               if (!subscriptionRequired) {
                 void prefetchCoreQueries();
@@ -438,17 +465,20 @@ export function App() {
             // Session validated but no user data - clear auth state
             setIsAuthenticated(false);
             setUser(null);
+            setShowOnboardingChecklist(false);
           }
         } else {
           // Session validation failed - clear auth state
           setIsAuthenticated(false);
           setUser(null);
+          setShowOnboardingChecklist(false);
         }
       } catch (error) {
         console.error("Failed to initialize:", error);
         // On error, assume not authenticated for security
         setIsAuthenticated(false);
         setUser(null);
+        setShowOnboardingChecklist(false);
       } finally {
         setLoading(false);
       }
@@ -684,17 +714,15 @@ export function App() {
         setIsAuthenticated(true);
         setNeedsOnboarding(authUser?.needsOnboarding ?? false);
         setNeedsPersonalOnboarding(authUser?.needsPersonalOnboarding ?? false);
+        if (authUser?.needsOnboarding || authUser?.needsPersonalOnboarding) {
+          markOnboardingChecklistEligible(authUser.id);
+        }
+        setShowOnboardingChecklist(isOnboardingChecklistEligible(authUser.id));
         setAuthError(null);
 
         if (!authUser?.needsOnboarding && !authUser?.needsPersonalOnboarding) {
-          const permState = await window.collabute.permissions.check();
-          const missingRequired =
-            permState.microphone !== "granted" ||
-            permState.screen !== "granted";
-          setNeedsPermissions(missingRequired);
-          if (!missingRequired) {
-            await checkSubscriptionRequired();
-          }
+          setNeedsPermissions(false);
+          await checkSubscriptionRequired();
         }
 
         // Track login event
@@ -712,6 +740,7 @@ export function App() {
       setUser(null);
       setIsAuthenticated(false);
       setEntitlement(null);
+      setShowOnboardingChecklist(false);
       // Track logout event
       trackEvent(AUTH_EVENTS.LOGGED_OUT, {
         userId,
@@ -744,7 +773,12 @@ export function App() {
       unsubPermissions();
       window.collabute.permissions.stopMonitoring();
     };
-  }, [checkSubscriptionRequired, hydrateRecordingState]); // Run only on mount lifecycle; stable callback dependency
+  }, [
+    checkSubscriptionRequired,
+    hydrateRecordingState,
+    isOnboardingChecklistEligible,
+    markOnboardingChecklistEligible,
+  ]); // Run only on mount lifecycle; stable callback dependency
 
   useEffect(() => {
     if (
@@ -960,6 +994,9 @@ export function App() {
     setSelectedFolder(null);
     setSelectedMeetingId(null);
     setSelectedTaskId(null);
+    if (view !== "home") {
+      setHomeInputPrefill(null);
+    }
     // Track dashboard view change
     trackEvent(DASHBOARD_EVENTS.VIEWED, {
       view,
@@ -977,6 +1014,35 @@ export function App() {
     },
     [entitlement, sendMessage, showSubscriptionGate]
   );
+
+  const handleOpenPermissionsSetup = useCallback(() => {
+    setPermissionsContext("initial");
+    setNeedsPermissions(true);
+  }, []);
+
+  const handleStartFirstTaskOnboarding = useCallback(() => {
+    setActiveView("home");
+    setSelectedFolder(null);
+    setSelectedMeetingId(null);
+    setSelectedTaskId(null);
+    setChatMeetingId(null);
+    setHomeInputPrefill(
+      "Create my first task in Linear from my most recent meeting and assign it to me."
+    );
+    setHomeInputPrefillNonce((current) => current + 1);
+  }, []);
+
+  const handleHomeInputPrefillApplied = useCallback(() => {
+    setHomeInputPrefill(null);
+  }, []);
+
+  const handleOnboardingChecklistComplete = useCallback(() => {
+    const currentUserId = userRef.current?.id;
+    if (currentUserId) {
+      markOnboardingChecklistComplete(currentUserId);
+    }
+    setShowOnboardingChecklist(false);
+  }, [markOnboardingChecklistComplete]);
 
   const handleSelectFolder = useCallback((folder: Folder) => {
     setSelectedFolder(folder);
@@ -1180,20 +1246,20 @@ export function App() {
       <OnboardingView
         userName={user?.name ?? undefined}
         onComplete={async () => {
-          await window.collabute.auth.validateSession();
+          setNeedsOnboarding(false);
+          setNeedsPermissions(false);
+
           const freshUser = await window.collabute.auth.getUser();
           setUser(freshUser);
-          setNeedsOnboarding(false);
-
-          // Check permissions after onboarding
-          const permState = await window.collabute.permissions.check();
-          const missingRequired =
-            permState.microphone !== "granted" ||
-            permState.screen !== "granted";
-          setNeedsPermissions(missingRequired);
-          if (!missingRequired) {
-            await checkSubscriptionRequired();
+          if (freshUser) {
+            setShowOnboardingChecklist(
+              isOnboardingChecklistEligible(freshUser.id)
+            );
           }
+
+          // Re-validate in background to refresh server-backed user fields without blocking UI.
+          void window.collabute.auth.validateSession();
+          await checkSubscriptionRequired();
         }}
       />
     );
@@ -1206,20 +1272,20 @@ export function App() {
         organizationName={user?.organizationName ?? undefined}
         isPersonalOnboarding
         onComplete={async () => {
-          await window.collabute.auth.validateSession();
+          setNeedsPersonalOnboarding(false);
+          setNeedsPermissions(false);
+
           const freshUser = await window.collabute.auth.getUser();
           setUser(freshUser);
-          setNeedsPersonalOnboarding(false);
-
-          // Check permissions after personal onboarding
-          const permState = await window.collabute.permissions.check();
-          const missingRequired =
-            permState.microphone !== "granted" ||
-            permState.screen !== "granted";
-          setNeedsPermissions(missingRequired);
-          if (!missingRequired) {
-            await checkSubscriptionRequired();
+          if (freshUser) {
+            setShowOnboardingChecklist(
+              isOnboardingChecklistEligible(freshUser.id)
+            );
           }
+
+          // Re-validate in background to refresh server-backed user fields without blocking UI.
+          void window.collabute.auth.validateSession();
+          await checkSubscriptionRequired();
         }}
       />
     );
@@ -1235,7 +1301,11 @@ export function App() {
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <span className="text-foreground font-medium">Permissions</span>
               <span className="text-muted-foreground">•</span>
-              <span>Required for recording</span>
+              <span>
+                {permissionsContext === "recording"
+                  ? "Required for recording"
+                  : "Complete onboarding step"}
+              </span>
             </div>
           </div>
 
@@ -1264,7 +1334,9 @@ export function App() {
                 />
               </div>
               <p className="text-sm text-muted-foreground text-center max-w-[200px]">
-                Grant permissions to start recording your meetings
+                {permissionsContext === "recording"
+                  ? "Grant permissions to start recording your meetings"
+                  : "Grant permissions to complete onboarding"}
               </p>
             </div>
           </div>
@@ -1315,6 +1387,11 @@ export function App() {
             onPauseRecording={pauseRecordingIntent}
             onResumeRecording={resumeRecordingIntent}
             onOpenCurrentMeeting={() => openCurrentMeeting()}
+            permissions={permissions}
+            onOpenPermissionsSetup={handleOpenPermissionsSetup}
+            onCreateFirstTaskWithAI={handleStartFirstTaskOnboarding}
+            showOnboardingChecklist={showOnboardingChecklist}
+            onOnboardingChecklistComplete={handleOnboardingChecklistComplete}
           />
 
           <main className="flex-1 flex flex-col min-h-0 overflow-hidden relative pl-2">
@@ -1386,6 +1463,9 @@ export function App() {
                         setSettingsTab("integrations");
                         setActiveView("settings");
                       }}
+                      prefillMessage={homeInputPrefill ?? undefined}
+                      prefillNonce={homeInputPrefillNonce}
+                      onPrefillApplied={handleHomeInputPrefillApplied}
                     />
                   )}
                   {activeView === "meetings" &&

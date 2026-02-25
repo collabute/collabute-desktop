@@ -1,4 +1,5 @@
 import type { ToolResultInfo } from "../../shared/types";
+import type { Artifact } from "../components/chat/types";
 
 const ALWAYS_VISIBLE_TOOLS = new Set<string>([
   "prepareCreateTask",
@@ -18,6 +19,23 @@ const ALWAYS_VISIBLE_RESULT_TYPES = new Set<string>([
   "calendar_event_preview",
   "email_preview",
   "disambiguation_prompt",
+]);
+
+const INLINE_ARTIFACT_TYPES_WITH_TRACE = new Set<Artifact["type"]>([
+  "calendar_events",
+  "meetings",
+  "meeting_summary",
+  "task_suggestions",
+  "task_preview",
+  "bulk_task_preview",
+  "calendar_event_preview",
+  "email_preview",
+  "connect_prompt",
+  "disambiguation_prompt",
+  "vercel_deployment_status",
+  "vercel_build_log_summary",
+  "vercel_runtime_incident_summary",
+  "vercel_billing_summary",
 ]);
 
 /**
@@ -129,4 +147,14 @@ export function shouldHideArtifact(
       // Unless there's an explicit error
       return false;
   }
+}
+
+/**
+ * Determines if an artifact should render inline when trace rows are shown.
+ * Keeps rich, user-facing cards and suppresses low-signal progress-only rows.
+ */
+export function shouldRenderInlineArtifactWithTrace(
+  artifact: Pick<Artifact, "type">
+): boolean {
+  return INLINE_ARTIFACT_TYPES_WITH_TRACE.has(artifact.type);
 }

@@ -68,11 +68,13 @@ export function normalizeAssistantToolTrace({
   return steps.map((step) => {
     const artifact = artifactsById.get(step.toolCallId);
     const toolName = step.toolName || artifact?.toolName || "unknown";
+    const artifactStatus = artifact?.status;
 
-    if (step.hasResult) {
-      if (artifact?.status === "error") {
-        return { id: step.id, toolCallId: step.toolCallId, toolName, status: "error" };
-      }
+    if (artifactStatus === "error") {
+      return { id: step.id, toolCallId: step.toolCallId, toolName, status: "error" };
+    }
+
+    if (step.hasResult || artifactStatus === "complete") {
       return { id: step.id, toolCallId: step.toolCallId, toolName, status: "complete" };
     }
 

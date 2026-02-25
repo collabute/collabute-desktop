@@ -9,7 +9,7 @@ interface OnboardingViewProps {
   userName?: string;
   organizationName?: string;
   isPersonalOnboarding?: boolean;
-  onComplete: () => void;
+  onComplete: () => void | Promise<void>;
 }
 
 export function OnboardingView({
@@ -51,9 +51,7 @@ export function OnboardingView({
         : await window.collabute.onboarding.complete(data);
 
       if (result.success) {
-        // Step 2 (integrations) commented out — finalize at step 1, then mic permissions
-        await window.collabute.auth.validateSession();
-        onComplete();
+        await onComplete();
       } else {
         const errorMsg = result.error ?? "Failed to complete onboarding";
         if (errorMsg.includes("network") || errorMsg.includes("fetch")) {
@@ -95,10 +93,7 @@ export function OnboardingView({
       const result = await window.collabute.onboarding.skip();
 
       if (result.success) {
-        // Skip allows app access - refresh user data and proceed
-        // onComplete will handle refreshing user data in App.tsx
-        await window.collabute.auth.validateSession();
-        onComplete();
+        await onComplete();
       } else {
         const errorMsg = result.error ?? "Failed to skip onboarding";
         setError(

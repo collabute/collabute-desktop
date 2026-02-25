@@ -29,7 +29,7 @@ interface ExternalTaskCardProps {
   task: ExternalTask;
   onClick?: () => void;
   onSettingsClick?: (
-    tab?: "profile" | "integrations" | "team" | "refer" | "billing" | "organization" | "about"
+    tab?: "profile" | "integrations" | "mcp" | "team" | "refer" | "billing" | "organization" | "about"
   ) => void;
 }
 
