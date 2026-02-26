@@ -191,7 +191,7 @@ function NotificationRow({
         LAYOUT.rowGap,
         LAYOUT.rowPadding,
         "hover:bg-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-        !notification.read && "bg-muted/30"
+        !notification.read && "bg-muted/40"
       )}
     >
       <div
@@ -208,7 +208,7 @@ function NotificationRow({
             "text-[12px] leading-snug",
             notification.read
               ? "text-muted-foreground"
-              : "text-foreground font-medium"
+              : "text-foreground font-semibold"
           )}
         >
           {notification.title}
@@ -223,6 +223,12 @@ function NotificationRow({
         </p>
       </div>
       <div className="flex items-center gap-1 shrink-0">
+        {!notification.read && (
+          <span
+            className="h-2 w-2 shrink-0 rounded-full bg-sky-500"
+            aria-hidden="true"
+          />
+        )}
         {!notification.read && (
           <button
             type="button"

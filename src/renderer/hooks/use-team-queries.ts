@@ -8,19 +8,21 @@ export const teamKeys = {
   invitations: () => [...teamKeys.all, "invitations"] as const,
 };
 
-export function useTeamMembers() {
+export function useTeamMembers(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: teamKeys.members(),
     queryFn: () => window.collabute.team.listMembers(),
+    enabled: options?.enabled ?? true,
     staleTime: THIRTY_MINUTES,
     gcTime: 60 * 60 * 1000, // 1 hour — team rarely changes
   });
 }
 
-export function useTeamInvitations() {
+export function useTeamInvitations(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: teamKeys.invitations(),
     queryFn: () => window.collabute.team.listInvitations(),
+    enabled: options?.enabled ?? true,
     staleTime: THIRTY_MINUTES,
     gcTime: 60 * 60 * 1000,
   });

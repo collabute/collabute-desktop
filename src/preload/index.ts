@@ -72,6 +72,7 @@ import type {
   CreditTransactionsResponse,
   BillingStatus,
   BillingEntitlement,
+  MeetingDetectedPromptPayload,
 } from "../shared/types";
 
 type UnsubscribeFn = () => void;
@@ -418,6 +419,38 @@ const collabuteAPI = {
 
     dismissRecordingPill: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.RECORDING_PILL_DISMISS),
+  },
+
+  meetingPrompt: {
+    startRecording: (input?: {
+      eventId?: string;
+      title?: string;
+      meetingUrl?: string | null;
+      sourceApp?: string;
+    }): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_PROMPT_START_RECORDING, input),
+
+    dismiss: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_PROMPT_DISMISS),
+
+    onShow: (
+      callback: (payload: MeetingDetectedPromptPayload) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        payload: MeetingDetectedPromptPayload
+      ) => callback(payload);
+      ipcRenderer.on(IPC_CHANNELS.MEETING_PROMPT_SHOW, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.MEETING_PROMPT_SHOW, handler);
+    },
+
+    onHide: (callback: () => void): UnsubscribeFn => {
+      const handler = () => callback();
+      ipcRenderer.on(IPC_CHANNELS.MEETING_PROMPT_HIDE, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.MEETING_PROMPT_HIDE, handler);
+    },
   },
 
   network: {

@@ -6,6 +6,7 @@ import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persist
 import { Toaster } from "sonner";
 import { App } from "./App";
 import { RecordingPillOverlay } from "./components/recording/recording-pill-overlay";
+import { MeetingDetectedOverlay } from "./components/recording/meeting-detected-overlay";
 import { initPostHog, shutdownPostHog } from "./lib/posthog";
 import { trackEvent, trackFatalError } from "./lib/analytics/tracker";
 import { APP_EVENTS } from "./lib/analytics/events";
@@ -13,9 +14,10 @@ import { applyInitialTheme, ThemeProvider, useTheme } from "./lib/theme/theme-pr
 import { NetworkOfflineError } from "./lib/api";
 import "./index.css";
 
-const isRecordingPillOverlay =
-  new URLSearchParams(window.location.search).get("overlay") ===
-  "recording-pill";
+const overlayMode = new URLSearchParams(window.location.search).get("overlay");
+const isOverlayMode = overlayMode === "recording-pill" || overlayMode === "meeting-detected";
+const isRecordingPillOverlay = overlayMode === "recording-pill";
+const isMeetingDetectedOverlay = overlayMode === "meeting-detected";
 
 // Root error boundary: prevents black screen in packaged app when renderer throws
 class RootErrorBoundary extends Component<
@@ -117,13 +119,13 @@ window.addEventListener("beforeunload", () => {
   shutdownPostHog();
 });
 
-if (isRecordingPillOverlay) {
+if (isOverlayMode) {
   document.documentElement.style.background = "transparent";
   document.body.style.background = "transparent";
 }
 
 // Bootstrap: never throw so packaged app always mounts React (avoids black screen)
-if (!isRecordingPillOverlay) {
+if (!isOverlayMode) {
   try {
     initPostHog();
   } catch (e) {
@@ -135,7 +137,7 @@ try {
 } catch (e) {
   console.warn("[bootstrap] Theme init failed:", e);
 }
-if (!isRecordingPillOverlay) {
+if (!isOverlayMode) {
   try {
     trackEvent(APP_EVENTS.LAUNCHED, {
       launchType: "normal",
@@ -189,6 +191,16 @@ if (isRecordingPillOverlay) {
       <RootErrorBoundary>
         <ThemeProvider>
           <RecordingPillOverlay />
+        </ThemeProvider>
+      </RootErrorBoundary>
+    </StrictMode>
+  );
+} else if (isMeetingDetectedOverlay) {
+  root.render(
+    <StrictMode>
+      <RootErrorBoundary>
+        <ThemeProvider>
+          <MeetingDetectedOverlay />
         </ThemeProvider>
       </RootErrorBoundary>
     </StrictMode>

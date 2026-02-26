@@ -66,6 +66,13 @@ export function registerIpcHandlers(
   options?: {
     onUiPreferencesChanged?: (preferences: UiPreferences) => void;
     onRecordingPillDismiss?: () => void;
+    onMeetingPromptStartRecording?: (input?: {
+      eventId?: string;
+      title?: string;
+      meetingUrl?: string | null;
+      sourceApp?: string;
+    }) => Promise<{ success: boolean; error?: string }> | { success: boolean; error?: string };
+    onMeetingPromptDismiss?: () => void;
   }
 ): void {
   const UI_PREFERENCES_KEY = "ui_preferences";
@@ -241,6 +248,29 @@ export function registerIpcHandlers(
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.RECORDING_PILL_DISMISS, () => {
     options?.onRecordingPillDismiss?.();
+    return { success: true };
+  });
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_PROMPT_START_RECORDING,
+    async (
+      _,
+      input?: {
+        eventId?: string;
+        title?: string;
+        meetingUrl?: string | null;
+        sourceApp?: string;
+      }
+    ) => {
+      if (!options?.onMeetingPromptStartRecording) {
+        return { success: false, error: "Meeting prompt handler unavailable." };
+      }
+      return options.onMeetingPromptStartRecording(input);
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.MEETING_PROMPT_DISMISS, () => {
+    options?.onMeetingPromptDismiss?.();
     return { success: true };
   });
 
@@ -1573,6 +1603,19 @@ export function registerIpcHandlers(
         };
 
         if (result.success) {
+          // Trigger an immediate sync so reminders/upcoming events are available right away.
+          try {
+            await fetch(`${serverUrl}/api/calendar/sync`, {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${tokens.accessToken}`,
+              },
+            });
+          } catch (syncError) {
+            // Non-blocking: OAuth success should still return to renderer.
+            console.warn("[GoogleCalendar] Initial sync after connect failed:", syncError);
+          }
+
           // Notify renderer of successful connection
           const mainWindow = BrowserWindow.getAllWindows()[0];
           if (mainWindow) {

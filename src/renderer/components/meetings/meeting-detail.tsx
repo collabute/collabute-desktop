@@ -883,6 +883,8 @@ export const MeetingDetail = memo(
         isSelected,
       });
     };
+    const firstFolder = folders.find((f) => meetingFolderIds.includes(f.id));
+    const isInFolder = meetingFolderIds.length > 0;
 
     const handleRegenerateSummary = useCallback(async () => {
       if (isRegenerating) return;
@@ -1136,33 +1138,34 @@ export const MeetingDetail = memo(
                       ref={folderButtonRef}
                       type="button"
                       onClick={() => setShowFolderPicker(true)}
-                      aria-label="Add to folder"
+                      aria-label={
+                        isInFolder && firstFolder
+                          ? `Folder: ${firstFolder.name}`
+                          : "Add to folder"
+                      }
                       aria-haspopup="listbox"
                       className={cn(
-                        "inline-flex items-center justify-center",
-                        "w-7 h-7 rounded-full",
+                        "inline-flex items-center rounded-full",
                         "bg-muted/60 hover:bg-muted",
                         "transition-all duration-150",
                         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
-                        meetingFolderIds.length > 0
-                          ? "text-foreground"
-                          : "text-accent hover:text-accent/90"
+                        isInFolder
+                          ? "h-7 max-w-44 gap-1.5 px-2.5 text-xs font-medium text-muted-foreground"
+                          : "h-7 w-7 justify-center text-accent hover:text-accent/90"
                       )}
                       style={
-                        meetingFolderIds.length > 0
-                          ? {
-                              color:
-                                folders.find((f) =>
-                                  meetingFolderIds.includes(f.id)
-                                )?.color ?? undefined,
-                            }
+                        isInFolder && firstFolder
+                          ? { color: firstFolder.color }
                           : undefined
                       }
                     >
-                      {meetingFolderIds.length > 0 ? (
-                        <FolderIcon className="w-3.5 h-3.5" />
+                      {isInFolder ? (
+                        <FolderIcon className="w-3.5 h-3.5 shrink-0" />
                       ) : (
-                        <FolderIconOutline className="w-3.5 h-3.5" />
+                        <FolderIconOutline className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      {isInFolder && firstFolder && (
+                        <span className="truncate">{firstFolder.name}</span>
                       )}
                     </button>
                   </div>

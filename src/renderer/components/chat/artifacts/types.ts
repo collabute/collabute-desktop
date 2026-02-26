@@ -12,6 +12,7 @@ import type { ArtifactType } from "../types";
 // Tool name to human-readable label mapping
 export const TOOL_LABELS: Record<string, string> = {
   getUpcomingEvents: "Checking your calendar",
+  getUpcomingCalendarEvents: "Checking your calendar",
   getRecentMeetings: "Finding your meetings",
   getMeetingSummary: "Loading meeting summary",
   searchMeetings: "Searching meetings",
@@ -84,6 +85,10 @@ function VercelLogoIcon({ className }: { className?: string }) {
 
 const TOOL_ICONS: Record<string, ToolIconConfig> = {
   getUpcomingEvents: { icon: CalendarIcon, className: "text-blue-400" },
+  getUpcomingCalendarEvents: {
+    icon: CalendarIcon,
+    className: "text-blue-400",
+  },
   getCalendarEventsForDate: { icon: CalendarIcon, className: "text-blue-400" },
   prepareCreateCalendarEvent: {
     icon: CalendarIcon,
@@ -133,6 +138,7 @@ const TOOL_ICONS: Record<string, ToolIconConfig> = {
 // Tool name to artifact type mapping
 export const TOOL_TO_ARTIFACT_TYPE: Record<string, ArtifactType> = {
   getUpcomingEvents: "calendar_events",
+  getUpcomingCalendarEvents: "calendar_events",
   getRecentMeetings: "meetings",
   getMeetingSummary: "meeting_summary",
   searchMeetings: "meetings",

@@ -41,12 +41,38 @@ ENVIRONMENT=${1:-local}
 
 echo "🚀 Building Collabute Desktop for: $ENVIRONMENT"
 
+resolve_update_url_for_env() {
+  local release_env=$1
+
+  if [ -n "${COLLABUTE_UPDATE_BASE_URL:-}" ]; then
+    printf "%s/%s" "${COLLABUTE_UPDATE_BASE_URL%/}" "$release_env"
+    return
+  fi
+
+  if [ -n "${COLLABUTE_UPDATE_URL:-}" ]; then
+    local configured_url="${COLLABUTE_UPDATE_URL%/}"
+    configured_url="${configured_url%/latest-mac.yml}"
+    case "$configured_url" in
+      */dev|*/uat|*/production)
+        printf "%s" "$configured_url"
+        ;;
+      *)
+        printf "%s/%s" "$configured_url" "$release_env"
+        ;;
+    esac
+    return
+  fi
+
+  printf ""
+}
+
 # Set environment variables based on environment
 case $ENVIRONMENT in
   dev)
     export COLLABUTE_API_URL="https://collabute-gateway-dev.up.railway.app"
     export COLLABUTE_WS_URL="https://collabute-meeting-service-dev.up.railway.app"
-    export COLLABUTE_UPDATE_URL="${COLLABUTE_UPDATE_BASE_URL:+${COLLABUTE_UPDATE_BASE_URL}/dev}"
+    export COLLABUTE_RELEASE_ENV="dev"
+    export COLLABUTE_UPDATE_URL="$(resolve_update_url_for_env dev)"
     export VITE_API_URL="$COLLABUTE_API_URL"
     export VITE_POSTHOG_API_KEY="${VITE_POSTHOG_API_KEY:-phc_vwVfxLQmovEAV2b6HqVomFrLb57Oz2m4Sp9GdQM3zMw}"
     export VITE_POSTHOG_HOST="${VITE_POSTHOG_HOST:-https://us.i.posthog.com}"
@@ -55,7 +81,8 @@ case $ENVIRONMENT in
   uat)
     export COLLABUTE_API_URL="https://collabute-gateway-uat.up.railway.app"
     export COLLABUTE_WS_URL="https://collabute-meeting-service-uat.up.railway.app"
-    export COLLABUTE_UPDATE_URL="${COLLABUTE_UPDATE_BASE_URL:+${COLLABUTE_UPDATE_BASE_URL}/uat}"
+    export COLLABUTE_RELEASE_ENV="uat"
+    export COLLABUTE_UPDATE_URL="$(resolve_update_url_for_env uat)"
     export VITE_API_URL="$COLLABUTE_API_URL"
     export VITE_POSTHOG_API_KEY="${VITE_POSTHOG_API_KEY:-phc_vwVfxLQmovEAV2b6HqVomFrLb57Oz2m4Sp9GdQM3zMw}"
     export VITE_POSTHOG_HOST="${VITE_POSTHOG_HOST:-https://us.i.posthog.com}"
@@ -64,7 +91,8 @@ case $ENVIRONMENT in
   production)
     export COLLABUTE_API_URL="https://api.collabute.ai"
     export COLLABUTE_WS_URL="https://collabute-meeting-service-prod.up.railway.app"
-    export COLLABUTE_UPDATE_URL="${COLLABUTE_UPDATE_BASE_URL:+${COLLABUTE_UPDATE_BASE_URL}/production}"
+    export COLLABUTE_RELEASE_ENV="production"
+    export COLLABUTE_UPDATE_URL="$(resolve_update_url_for_env production)"
     export VITE_API_URL="$COLLABUTE_API_URL"
     export VITE_POSTHOG_API_KEY="${VITE_POSTHOG_API_KEY:-phc_vwVfxLQmovEAV2b6HqVomFrLb57Oz2m4Sp9GdQM3zMw}"
     export VITE_POSTHOG_HOST="${VITE_POSTHOG_HOST:-https://us.i.posthog.com}"
@@ -81,7 +109,6 @@ case $ENVIRONMENT in
     ;;
   *)
     echo "❌ Invalid environment: $ENVIRONMENT"
-    echo "Valid options: dev, uat, production, local"
     echo "Valid options: dev, uat, production, local"
     exit 1
     ;;
@@ -138,8 +165,6 @@ echo ""
 echo "📝 Configuration:"
 echo "   API URL: $COLLABUTE_API_URL"
 echo "   WS URL:  $COLLABUTE_WS_URL"
-echo "   Update URL: ${COLLABUTE_UPDATE_URL:-not configured}"
-echo "   PostHog: ${VITE_POSTHOG_HOST:-disabled} (key ${VITE_POSTHOG_API_KEY:+set})"
 echo "   Update URL: ${COLLABUTE_UPDATE_URL:-not configured}"
 echo "   PostHog: ${VITE_POSTHOG_HOST:-disabled} (key ${VITE_POSTHOG_API_KEY:+set})"
 echo ""

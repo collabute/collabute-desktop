@@ -1,7 +1,8 @@
 import { useRef, useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { GearIcon, UsersIcon, SignOutIcon } from "@phosphor-icons/react";
 import type { AuthUser } from "../../../shared/types";
-import type { RefObject } from "react";
+import type { RefObject, ReactNode } from "react";
 
 interface OrgProfileDropdownProps {
   user: AuthUser | null;
@@ -16,11 +17,13 @@ interface OrgProfileDropdownProps {
 }
 
 function MenuItem({
+  icon,
   label,
   shortcut,
   onClick,
   variant = "default",
 }: {
+  icon?: ReactNode;
   label: string;
   shortcut?: string;
   onClick?: () => void;
@@ -36,7 +39,10 @@ function MenuItem({
           : "text-foreground hover:bg-muted"
       }`}
     >
-      <span className="text-left">{label}</span>
+      <span className="flex items-center gap-2.5 text-left">
+        {icon && <span className="shrink-0">{icon}</span>}
+        <span>{label}</span>
+      </span>
       {shortcut && (
         <span className="text-[11px] text-muted-foreground shrink-0">
           {shortcut}
@@ -103,6 +109,7 @@ export function OrgProfileDropdown({
     >
       <div className="px-1">
         <MenuItem
+          icon={<GearIcon size={14} weight="regular" />}
           label="Settings"
           shortcut="⌘ ,"
           onClick={() => {
@@ -112,6 +119,7 @@ export function OrgProfileDropdown({
         />
         {onInviteClick && (
           <MenuItem
+            icon={<UsersIcon size={14} weight="regular" />}
             label="Invite and manage members"
             onClick={() => {
               onInviteClick();
@@ -124,7 +132,12 @@ export function OrgProfileDropdown({
       <div className="h-px bg-border my-1" />
 
       <div className="px-1">
-        <MenuItem label="Log out" onClick={onLogout} variant="danger" />
+        <MenuItem
+          icon={<SignOutIcon size={14} weight="regular" />}
+          label="Log out"
+          onClick={onLogout}
+          variant="danger"
+        />
       </div>
     </div>
   );

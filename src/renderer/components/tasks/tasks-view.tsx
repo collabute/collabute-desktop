@@ -5,7 +5,6 @@ import {
   ArrowsClockwiseIcon,
   CheckCircleIcon,
   WarningCircleIcon,
-  MagnifyingGlassIcon,
 } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
@@ -28,26 +27,68 @@ import {
 } from "../../hooks/use-external-task-queries";
 import { TasksSyncingSkeleton } from "./task-card-skeleton";
 import type {
-  ExternalTask,
-  NormalizedTaskStatus,
-  TriageTier,
+  NormalizedTaskPriority,
   TaskSuggestion,
+  TriageTier,
 } from "../../../shared/types";
 import { trackTicketAction } from "../../lib/analytics/helpers";
 import { toast } from "../../lib/toast";
+import {
+  ActiveFilterPills,
+  SuggestionsTabControls,
+  TasksTabControls,
+  type TaskStatusFilter,
+} from "./task-list-controls";
+import {
+  applySuggestionFiltersAndSort,
+  applyTaskFiltersAndSort,
+  buildSuggestionAssigneeOptions,
+  buildTaskAssigneeOptions,
+  type SuggestionAdvancedFilters,
+  type SuggestionSortOption,
+  type SuggestionTierFilter,
+  type TaskAdvancedFilters,
+  type TaskSortOption,
+} from "./tasks-listing";
 
 type TabId = "suggestions" | "tasks";
-type TaskFilter = "all" | NormalizedTaskStatus;
 const LINEAR_RECONNECT_ERROR_CODE = "[LINEAR_RECONNECT_REQUIRED]";
 
-const TASK_FILTERS: { value: TaskFilter; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "BACKLOG", label: "Backlog" },
-  { value: "TODO", label: "To Do" },
-  { value: "IN_PROGRESS", label: "In Progress" },
-  { value: "IN_REVIEW", label: "In Review" },
-  { value: "DONE", label: "Done" },
-];
+const EMPTY_TASK_ADVANCED_FILTERS: TaskAdvancedFilters = {
+  priorities: [],
+  assignees: [],
+};
+
+const EMPTY_SUGGESTION_ADVANCED_FILTERS: SuggestionAdvancedFilters = {
+  priorities: [],
+  assignees: [],
+  triageTiers: [],
+};
+
+const TASK_STATUS_LABELS: Record<TaskStatusFilter, string> = {
+  all: "All",
+  BACKLOG: "Backlog",
+  TODO: "To Do",
+  IN_PROGRESS: "In Progress",
+  IN_REVIEW: "In Review",
+  DONE: "Done",
+  CANCELLED: "Cancelled",
+};
+
+const PRIORITY_LABELS: Record<NormalizedTaskPriority, string> = {
+  URGENT: "Urgent",
+  HIGH: "High",
+  MEDIUM: "Medium",
+  LOW: "Low",
+  NONE: "None",
+};
+
+const TIER_LABELS: Record<SuggestionTierFilter, string> = {
+  critical: "Critical",
+  "should-do": "Should Do",
+  "nice-to-have": "Nice to Have",
+  untriaged: "Untriaged",
+};
 
 type TasksViewProps = {
   onSettingsClick?: (
@@ -59,7 +100,17 @@ type TasksViewProps = {
 export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
   const taskSearchInputRef = useRef<HTMLInputElement>(null);
   const [activeTab, setActiveTab] = useState<TabId>("suggestions");
-  const [taskFilter, setTaskFilter] = useState<TaskFilter>("all");
+  const [taskFilter, setTaskFilter] = useState<TaskStatusFilter>("all");
+  const [taskSort, setTaskSort] = useState<TaskSortOption>("newest");
+  const [suggestionSort, setSuggestionSort] =
+    useState<SuggestionSortOption>("triage");
+  const [taskTodayOnly, setTaskTodayOnly] = useState(false);
+  const [suggestionTodayOnly, setSuggestionTodayOnly] = useState(false);
+  const [taskAdvancedFilters, setTaskAdvancedFilters] = useState<TaskAdvancedFilters>(
+    EMPTY_TASK_ADVANCED_FILTERS
+  );
+  const [suggestionAdvancedFilters, setSuggestionAdvancedFilters] =
+    useState<SuggestionAdvancedFilters>(EMPTY_SUGGESTION_ADVANCED_FILTERS);
   const [taskSearch, setTaskSearch] = useState("");
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const [approvingId, setApprovingId] = useState<string | null>(null);
@@ -68,7 +119,6 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
   const [rejectedId, setRejectedId] = useState<string | null>(null);
   const [transformingId, setTransformingId] = useState<string | null>(null);
 
-  // Suggestions
   const { data: suggestions = [], isLoading: suggestionsLoading } =
     usePendingSuggestions();
   const { data: pendingCount = 0 } = usePendingSuggestionCount();
@@ -76,12 +126,10 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
   const rejectMutation = useRejectSuggestion();
   const transformMutation = useTransformSuggestion();
 
-  // Linear status first — used to skip tasks fetch when not connected
   const { data: linearStatus, isLoading: linearStatusLoading } =
     useLinearStatus();
   const isLinearConnected = linearStatus?.connected ?? false;
 
-  // Tasks — only fetch when Linear is connected (avoids slow timeout when not connected)
   const {
     data: tasks = [],
     isLoading: tasksLoading,
@@ -92,17 +140,140 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
     taskFilter !== "all" ? { status: taskFilter } : undefined,
     isLinearConnected
   );
+
   const syncTasks = useSyncExternalTasks();
   const { data: syncStatus } = useExternalTasksSyncStatus(
     linearStatus?.connected ?? false
   );
   const isSyncing = syncTasks.isPending || (syncStatus?.inProgress ?? false);
   const deferredTaskSearch = useDeferredValue(taskSearch);
-  const filteredTasks = useMemo(() => {
-    const normalizedQuery = deferredTaskSearch.trim().toLowerCase();
-    if (!normalizedQuery) return tasks;
-    return tasks.filter((task) => matchesTaskSearch(task, normalizedQuery));
-  }, [tasks, deferredTaskSearch]);
+
+  const taskAssigneeOptions = useMemo(() => buildTaskAssigneeOptions(tasks), [tasks]);
+  const suggestionAssigneeOptions = useMemo(
+    () => buildSuggestionAssigneeOptions(suggestions),
+    [suggestions]
+  );
+
+  const visibleTasks = useMemo(
+    () =>
+      applyTaskFiltersAndSort(tasks, {
+        sort: taskSort,
+        todayOnly: taskTodayOnly,
+        searchQuery: deferredTaskSearch,
+        filters: taskAdvancedFilters,
+      }),
+    [tasks, taskSort, taskTodayOnly, deferredTaskSearch, taskAdvancedFilters]
+  );
+
+  const visibleSuggestions = useMemo(
+    () =>
+      applySuggestionFiltersAndSort(suggestions, {
+        sort: suggestionSort,
+        todayOnly: suggestionTodayOnly,
+        filters: suggestionAdvancedFilters,
+      }),
+    [suggestions, suggestionSort, suggestionTodayOnly, suggestionAdvancedFilters]
+  );
+
+  const taskAssigneeLabelMap = useMemo(
+    () => new Map(taskAssigneeOptions.map((option) => [option.value, option.label])),
+    [taskAssigneeOptions]
+  );
+  const suggestionAssigneeLabelMap = useMemo(
+    () =>
+      new Map(
+        suggestionAssigneeOptions.map((option) => [option.value, option.label])
+      ),
+    [suggestionAssigneeOptions]
+  );
+
+  const taskActivePills = useMemo(
+    () => [
+      ...(taskFilter !== "all"
+        ? [
+            {
+              key: "status",
+              label: `Status: ${TASK_STATUS_LABELS[taskFilter]}`,
+              onRemove: () => setTaskFilter("all"),
+            },
+          ]
+        : []),
+      ...(taskTodayOnly
+        ? [
+            {
+              key: "today",
+              label: "Today",
+              onRemove: () => setTaskTodayOnly(false),
+            },
+          ]
+        : []),
+      ...taskAdvancedFilters.priorities.map((priority) => ({
+        key: `task-priority-${priority}`,
+        label: `Priority: ${PRIORITY_LABELS[priority]}`,
+        onRemove: () =>
+          setTaskAdvancedFilters((previous) => ({
+            ...previous,
+            priorities: previous.priorities.filter((value) => value !== priority),
+          })),
+      })),
+      ...taskAdvancedFilters.assignees.map((assignee) => ({
+        key: `task-assignee-${assignee}`,
+        label: `Assignee: ${taskAssigneeLabelMap.get(assignee) ?? assignee}`,
+        onRemove: () =>
+          setTaskAdvancedFilters((previous) => ({
+            ...previous,
+            assignees: previous.assignees.filter((value) => value !== assignee),
+          })),
+      })),
+    ],
+    [taskFilter, taskTodayOnly, taskAdvancedFilters, taskAssigneeLabelMap]
+  );
+
+  const suggestionActivePills = useMemo(
+    () => [
+      ...(suggestionTodayOnly
+        ? [
+            {
+              key: "today",
+              label: "Today",
+              onRemove: () => setSuggestionTodayOnly(false),
+            },
+          ]
+        : []),
+      ...suggestionAdvancedFilters.priorities.map((priority) => ({
+        key: `suggestion-priority-${priority}`,
+        label: `Priority: ${PRIORITY_LABELS[priority]}`,
+        onRemove: () =>
+          setSuggestionAdvancedFilters((previous) => ({
+            ...previous,
+            priorities: previous.priorities.filter((value) => value !== priority),
+          })),
+      })),
+      ...suggestionAdvancedFilters.assignees.map((assignee) => ({
+        key: `suggestion-assignee-${assignee}`,
+        label: `Assignee: ${suggestionAssigneeLabelMap.get(assignee) ?? assignee}`,
+        onRemove: () =>
+          setSuggestionAdvancedFilters((previous) => ({
+            ...previous,
+            assignees: previous.assignees.filter((value) => value !== assignee),
+          })),
+      })),
+      ...suggestionAdvancedFilters.triageTiers.map((tier) => ({
+        key: `suggestion-tier-${tier}`,
+        label: `Tier: ${TIER_LABELS[tier]}`,
+        onRemove: () =>
+          setSuggestionAdvancedFilters((previous) => ({
+            ...previous,
+            triageTiers: previous.triageTiers.filter((value) => value !== tier),
+          })),
+      })),
+    ],
+    [
+      suggestionTodayOnly,
+      suggestionAdvancedFilters,
+      suggestionAssigneeLabelMap,
+    ]
+  );
 
   const handleApprove = async (id: string) => {
     setApprovingId(id);
@@ -135,7 +306,6 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
     }
   };
 
-  // Clear success state when suggestion is removed from list (after refetch)
   useEffect(() => {
     if (approvedId && !suggestions.some((s) => s.id === approvedId)) {
       setApprovedId(null);
@@ -177,6 +347,24 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
     });
   };
 
+  const clearTaskFilters = () => {
+    setTaskFilter("all");
+    setTaskTodayOnly(false);
+    setTaskAdvancedFilters({
+      priorities: [],
+      assignees: [],
+    });
+  };
+
+  const clearSuggestionFilters = () => {
+    setSuggestionTodayOnly(false);
+    setSuggestionAdvancedFilters({
+      priorities: [],
+      assignees: [],
+      triageTiers: [],
+    });
+  };
+
   const tabs = useMemo<TabItem<TabId>[]>(
     () => [
       {
@@ -194,9 +382,16 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
     [pendingCount]
   );
 
+  const taskHasSearch = deferredTaskSearch.trim().length > 0;
+  const taskHasExtraFilters =
+    taskTodayOnly ||
+    taskAdvancedFilters.priorities.length > 0 ||
+    taskAdvancedFilters.assignees.length > 0;
+  const taskCountSummary = `${visibleTasks.length} of ${tasks.length} tasks`;
+  const suggestionCountSummary = `${visibleSuggestions.length} of ${suggestions.length} suggestions`;
+
   return (
-    <div className="flex flex-col h-full">
-      {/* Header with tabs */}
+    <div className="flex h-full flex-col">
       <div className="border-b border-border">
         <div className="flex items-center justify-between px-2 py-2">
           <Tabs
@@ -206,7 +401,6 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
             ariaLabel="Tasks sections"
           />
 
-          {/* Actions */}
           {activeTab === "tasks" && linearStatus?.connected && (
             <Button
               variant="outline"
@@ -224,82 +418,55 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
           )}
         </div>
 
-        {/* Task filters (only for tasks tab) */}
-        {activeTab === "tasks" && (
-          <div className="flex items-center gap-1 px-2 pb-2">
-            {TASK_FILTERS.map((filter) => (
-              <button
-                key={filter.value}
-                type="button"
-                onClick={() => setTaskFilter(filter.value)}
-                className={cn(
-                  "px-3 py-1 text-xs rounded-full transition-colors",
-                  taskFilter === filter.value
-                    ? "bg-muted text-foreground"
-                    : "text-muted-foreground hover:bg-muted"
-                )}
-              >
-                {filter.label}
-              </button>
-            ))}
+        {activeTab === "tasks" && linearStatus?.connected && (
+          <>
+            <TasksTabControls
+              taskFilter={taskFilter}
+              onTaskFilterChange={setTaskFilter}
+              taskSort={taskSort}
+              onTaskSortChange={setTaskSort}
+              taskTodayOnly={taskTodayOnly}
+              onTaskTodayToggle={() => setTaskTodayOnly((previous) => !previous)}
+              taskAdvancedFilters={taskAdvancedFilters}
+              onTaskAdvancedFiltersChange={setTaskAdvancedFilters}
+              taskAssigneeOptions={taskAssigneeOptions}
+              taskSearch={taskSearch}
+              onTaskSearchChange={setTaskSearch}
+              isSearchExpanded={isSearchExpanded}
+              onTaskSearchExpandedChange={setIsSearchExpanded}
+              taskSearchInputRef={taskSearchInputRef}
+            />
+            <ActiveFilterPills pills={taskActivePills} onClearAll={clearTaskFilters} />
+            <p className="px-2 pb-2 text-[11px] text-muted-foreground" aria-live="polite">
+              {taskCountSummary}
+            </p>
+          </>
+        )}
 
-            <div
-              className={cn(
-                "relative h-8 overflow-hidden transition-all duration-300 ease-out",
-                isSearchExpanded ? "w-52" : "w-8"
-              )}
-              onMouseEnter={() => {
-                setIsSearchExpanded(true);
-                taskSearchInputRef.current?.focus();
-              }}
-              onMouseLeave={() => {
-                if (taskSearch.length === 0) {
-                  taskSearchInputRef.current?.blur();
-                  setIsSearchExpanded(false);
-                }
-              }}
-            >
-              <label
-                className={cn(
-                  "flex h-full w-full items-center rounded-md border border-border/70 px-2",
-                  "transition-colors duration-200",
-                  isSearchExpanded
-                    ? "border-border bg-card"
-                    : "cursor-pointer border-transparent bg-card/70 hover:border-border/50 hover:bg-card"
-                )}
-              >
-                <MagnifyingGlassIcon
-                  size={14}
-                  className="shrink-0 text-muted-foreground"
-                />
-                <input
-                  ref={taskSearchInputRef}
-                  type="text"
-                  value={taskSearch}
-                  onChange={(event) => setTaskSearch(event.target.value)}
-                  onFocus={() => setIsSearchExpanded(true)}
-                  onBlur={() => {
-                    if (taskSearch.length === 0) {
-                      setIsSearchExpanded(false);
-                    }
-                  }}
-                  placeholder="Search tasks..."
-                  className={cn(
-                    "ml-2 h-full min-w-0 bg-transparent text-xs text-foreground placeholder:text-muted-foreground/70",
-                    "outline-none transition-opacity duration-200",
-                    isSearchExpanded
-                      ? "opacity-100"
-                      : "opacity-0 pointer-events-none"
-                  )}
-                  aria-label="Search tasks"
-                />
-              </label>
-            </div>
-          </div>
+        {activeTab === "suggestions" && (
+          <>
+            <SuggestionsTabControls
+              suggestionSort={suggestionSort}
+              onSuggestionSortChange={setSuggestionSort}
+              suggestionTodayOnly={suggestionTodayOnly}
+              onSuggestionTodayToggle={() =>
+                setSuggestionTodayOnly((previous) => !previous)
+              }
+              suggestionAdvancedFilters={suggestionAdvancedFilters}
+              onSuggestionAdvancedFiltersChange={setSuggestionAdvancedFilters}
+              suggestionAssigneeOptions={suggestionAssigneeOptions}
+            />
+            <ActiveFilterPills
+              pills={suggestionActivePills}
+              onClearAll={clearSuggestionFilters}
+            />
+            <p className="px-2 pb-2 text-[11px] text-muted-foreground" aria-live="polite">
+              {suggestionCountSummary}
+            </p>
+          </>
         )}
       </div>
 
-      {/* Content - full width, same left padding as header */}
       <div className="flex-1 overflow-y-auto px-2 py-4">
         <div className="w-full space-y-2">
           {activeTab === "suggestions" ? (
@@ -311,9 +478,16 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
                 title="No pending suggestions"
                 description="AI suggestions from your meetings will appear here for review"
               />
+            ) : visibleSuggestions.length === 0 ? (
+              <TasksEmptyState
+                icon={SparkleIcon}
+                title="No matching suggestions"
+                description="Try changing filters to see more suggestions"
+              />
             ) : (
               <TriagedSuggestionsList
-                suggestions={suggestions}
+                suggestions={visibleSuggestions}
+                sortMode={suggestionSort}
                 onApprove={handleApprove}
                 onReject={handleReject}
                 onTransformToUpdate={handleTransformToUpdate}
@@ -345,18 +519,20 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
               }
               onRetry={() => refetchTasks()}
             />
-          ) : filteredTasks.length === 0 ? (
+          ) : visibleTasks.length === 0 ? (
             isSyncing ? (
               <TasksSyncingSkeleton />
             ) : (
               <TasksEmptyState
                 icon={ListChecksIcon}
                 title={
-                  taskSearch.trim() ? "No matching tasks" : "No tasks found"
+                  taskHasSearch || taskHasExtraFilters
+                    ? "No matching tasks"
+                    : "No tasks found"
                 }
                 description={
-                  taskSearch.trim()
-                    ? "Try a different keyword"
+                  taskHasSearch || taskHasExtraFilters
+                    ? "Try changing filters or search keywords"
                     : taskFilter !== "all"
                       ? `No ${taskFilter.toLowerCase().replace("_", " ")} tasks`
                       : "Tasks from Linear will appear here after syncing"
@@ -364,7 +540,7 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
               />
             )
           ) : (
-            filteredTasks.map((task) => (
+            visibleTasks.map((task) => (
               <ExternalTaskCard
                 key={task.id}
                 task={task}
@@ -379,29 +555,14 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
   );
 }
 
-function matchesTaskSearch(task: ExternalTask, query: string) {
-  const searchableContent = [
-    task.externalKey,
-    task.title,
-    task.description ?? "",
-    task.assigneeName ?? "",
-    task.status,
-    task.priority,
-  ]
-    .join(" ")
-    .toLowerCase();
-
-  return searchableContent.includes(query);
-}
-
 function LoadingState({ message }: { message: string }) {
   return (
     <div className="flex flex-col items-center justify-center py-16">
       <ArrowsClockwiseIcon
         size={24}
-        className="text-muted-foreground animate-spin"
+        className="animate-spin text-muted-foreground"
       />
-      <p className="text-sm text-muted-foreground mt-3">{message}</p>
+      <p className="mt-3 text-sm text-muted-foreground">{message}</p>
     </div>
   );
 }
@@ -430,6 +591,7 @@ const TRIAGE_TIERS: { tier: TriageTier; label: string; color: string }[] = [
 
 function TriagedSuggestionsList({
   suggestions,
+  sortMode,
   onApprove,
   onReject,
   onTransformToUpdate,
@@ -440,6 +602,7 @@ function TriagedSuggestionsList({
   transformingId,
 }: {
   suggestions: TaskSuggestion[];
+  sortMode: SuggestionSortOption;
   onApprove: (id: string) => void;
   onReject: (id: string) => void;
   onTransformToUpdate: (id: string, key: string) => void;
@@ -449,11 +612,7 @@ function TriagedSuggestionsList({
   rejectedId: string | null;
   transformingId: string | null;
 }) {
-  // Check if any suggestions have triage data
-  const hasTriageData = suggestions.some((s) => s.triageTier);
-
-  if (!hasTriageData) {
-    // Render flat list if no triage data available yet
+  if (sortMode !== "triage") {
     return (
       <>
         {suggestions.map((suggestion) => (
@@ -474,12 +633,33 @@ function TriagedSuggestionsList({
     );
   }
 
-  // Group by triage tier
+  const hasTriageData = suggestions.some((s) => s.triageTier);
+  if (!hasTriageData) {
+    return (
+      <>
+        {suggestions.map((suggestion) => (
+          <SuggestionCard
+            key={suggestion.id}
+            suggestion={suggestion}
+            onApprove={onApprove}
+            onReject={onReject}
+            onTransformToUpdate={onTransformToUpdate}
+            isApproving={approvingId === suggestion.id}
+            isRejecting={rejectingId === suggestion.id}
+            isApproved={approvedId === suggestion.id}
+            isRejected={rejectedId === suggestion.id}
+            isTransforming={transformingId === suggestion.id}
+          />
+        ))}
+      </>
+    );
+  }
+
   const grouped = new Map<TriageTier | "untriaged", TaskSuggestion[]>();
-  for (const s of suggestions) {
-    const key = s.triageTier ?? "untriaged";
+  for (const suggestion of suggestions) {
+    const key = suggestion.triageTier ?? "untriaged";
     const group = grouped.get(key) ?? [];
-    group.push(s);
+    group.push(suggestion);
     grouped.set(key, group);
   }
 
@@ -491,7 +671,7 @@ function TriagedSuggestionsList({
 
         return (
           <div key={tier} className="space-y-2">
-            <div className="flex items-center gap-2 pt-2 pb-1">
+            <div className="flex items-center gap-2 pb-1 pt-2">
               <span
                 className={cn(
                   "text-xs font-semibold uppercase tracking-wider",
@@ -522,7 +702,6 @@ function TriagedSuggestionsList({
         );
       })}
 
-      {/* Untriaged suggestions at the bottom */}
       {grouped.get("untriaged")?.map((suggestion) => (
         <SuggestionCard
           key={suggestion.id}
@@ -550,21 +729,14 @@ function TasksErrorState({
 }) {
   return (
     <div className="flex flex-col items-center justify-center py-16">
-      <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mb-3">
+      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10">
         <WarningCircleIcon size={24} className="text-destructive" />
       </div>
-      <h3 className="text-sm font-medium text-foreground">
-        Failed to load tasks
-      </h3>
-      <p className="text-xs text-muted-foreground text-center mt-1 max-w-sm">
+      <h3 className="text-sm font-medium text-foreground">Failed to load tasks</h3>
+      <p className="mt-1 max-w-sm text-center text-xs text-muted-foreground">
         {message}
       </p>
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={onRetry}
-        className="mt-4 gap-1.5"
-      >
+      <Button variant="outline" size="sm" onClick={onRetry} className="mt-4 gap-1.5">
         <ArrowsClockwiseIcon size={14} />
         Retry
       </Button>
@@ -581,11 +753,11 @@ function NotConnectedState({
 }) {
   return (
     <div className="flex flex-col items-center justify-center py-16">
-      <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3">
+      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
         <ListChecksIcon size={24} className="text-muted-foreground" />
       </div>
       <h3 className="text-sm font-medium text-foreground">Connect Linear</h3>
-      <p className="text-xs text-muted-foreground text-center mt-1 max-w-sm">
+      <p className="mt-1 max-w-sm text-center text-xs text-muted-foreground">
         Connect your Linear workspace in Settings to sync and view your tasks
       </p>
       <Button
