@@ -24,6 +24,12 @@ export default defineConfig(({ mode }) => {
       "process.env.COLLABUTE_UPDATE_URL": JSON.stringify(
         env.COLLABUTE_UPDATE_URL ?? process.env.COLLABUTE_UPDATE_URL
       ),
+      "process.env.COLLABUTE_UPDATE_BASE_URL": JSON.stringify(
+        env.COLLABUTE_UPDATE_BASE_URL ?? process.env.COLLABUTE_UPDATE_BASE_URL
+      ),
+      "process.env.COLLABUTE_RELEASE_ENV": JSON.stringify(
+        env.COLLABUTE_RELEASE_ENV ?? process.env.COLLABUTE_RELEASE_ENV
+      ),
       // PostHog for main process logging
       "process.env.POSTHOG_API_KEY": JSON.stringify(
         env.POSTHOG_API_KEY ?? process.env.POSTHOG_API_KEY

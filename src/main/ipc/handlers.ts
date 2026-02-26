@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, clipboard } from "electron";
+import { app, shell, BrowserWindow, clipboard, Menu } from "electron";
 import { IPC_CHANNELS } from "../../shared/types";
 import type {
   PermissionType,
@@ -273,6 +273,39 @@ export function registerIpcHandlers(
     options?.onMeetingPromptDismiss?.();
     return { success: true };
   });
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_PROMPT_SHOW_ACTIONS,
+    async (event) => {
+      const window = BrowserWindow.fromWebContents(event.sender);
+      return await new Promise<{
+        action: "start-recording" | "dismiss" | "none";
+      }>((resolve) => {
+        let settled = false;
+        const finish = (action: "start-recording" | "dismiss" | "none") => {
+          if (settled) return;
+          settled = true;
+          resolve({ action });
+        };
+
+        const menu = Menu.buildFromTemplate([
+          {
+            label: "Take Notes",
+            click: () => finish("start-recording"),
+          },
+          {
+            label: "Dismiss",
+            click: () => finish("dismiss"),
+          },
+        ]);
+
+        menu.popup({
+          window: window ?? undefined,
+          callback: () => finish("none"),
+        });
+      });
+    }
+  );
 
   // Update handlers
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UPDATE_CHECK, async () => {

@@ -9,7 +9,7 @@ import type {
   NormalizedTaskStatus,
 } from "../../../shared/types";
 import { cn } from "../../lib/utils";
-import { Button } from "../ui/button";
+import { Button, buttonVariants } from "../ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import {
   Select,
@@ -179,7 +179,6 @@ export function ActiveFilterPills({ pills, onClearAll }: ActiveFilterPillsProps)
             variant="outline"
             size="xs"
             onClick={pill.onRemove}
-            className="rounded-full"
             aria-label={`Remove ${pill.label} filter`}
           >
             <span>{pill.label}</span>
@@ -229,7 +228,7 @@ export function TasksTabControls({
             size="default"
             onClick={() => onTaskFilterChange(filter.value)}
             className={cn(
-              "rounded-full transition-colors",
+              "transition-colors",
               taskFilter === filter.value
                 ? "border-primary/40 bg-primary/10 text-primary"
                 : "text-muted-foreground"
@@ -279,12 +278,13 @@ export function TasksTabControls({
 
         <Popover>
           <PopoverTrigger asChild>
-            <Button
+            <button
               type="button"
-              variant="outline"
-              size="default"
               aria-label="Task filters"
-              className="gap-1"
+              className={cn(
+                buttonVariants({ variant: "outline", size: "default" }),
+                "gap-1"
+              )}
             >
               <SlidersHorizontalIcon size={12} />
               Filters
@@ -293,7 +293,7 @@ export function TasksTabControls({
                   {activeFilterCount}
                 </span>
               )}
-            </Button>
+            </button>
           </PopoverTrigger>
           <PopoverContent align="start" className="w-[340px] p-3">
             <div className="space-y-3">
@@ -471,12 +471,13 @@ export function SuggestionsTabControls({
 
       <Popover>
         <PopoverTrigger asChild>
-          <Button
+          <button
             type="button"
-            variant="outline"
-            size="default"
             aria-label="Suggestion filters"
-            className="gap-1"
+            className={cn(
+              buttonVariants({ variant: "outline", size: "default" }),
+              "gap-1"
+            )}
           >
             <SlidersHorizontalIcon size={12} />
             Filters
@@ -485,7 +486,7 @@ export function SuggestionsTabControls({
                 {activeFilterCount}
               </span>
             )}
-          </Button>
+          </button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-[340px] p-3">
           <div className="space-y-3">

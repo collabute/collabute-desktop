@@ -5,6 +5,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { UpdateStatus } from "../../shared/types";
 
+const BUILD_TIME_ENV = {
+  COLLABUTE_UPDATE_URL: process.env.COLLABUTE_UPDATE_URL,
+  COLLABUTE_UPDATE_BASE_URL: process.env.COLLABUTE_UPDATE_BASE_URL,
+  COLLABUTE_RELEASE_ENV: process.env.COLLABUTE_RELEASE_ENV,
+} as const;
+
 /**
  * Service for managing application updates via electron-updater.
  * Supports checking for updates, downloading, and installing.
@@ -138,8 +144,10 @@ export class UpdaterService extends EventEmitter {
   private static readonly CHECK_TIMEOUT_MS = 30_000;
 
   private getRuntimeEnv(name: string): string | null {
-    const envValue = process.env[name];
-    if (!envValue) return null;
+    const runtimeValue = process.env[name];
+    const buildValue = BUILD_TIME_ENV[name as keyof typeof BUILD_TIME_ENV];
+    const envValue = runtimeValue ?? buildValue;
+    if (typeof envValue !== "string") return null;
     const trimmed = envValue.trim();
     return trimmed.length > 0 ? trimmed : null;
   }

@@ -1,7 +1,7 @@
 {
   "name": "collabute-desktop",
   "productName": "Collabute",
-  "version": "2026.9.1",
+  "version": "2026.10.1",
   "description": "AI-powered meeting transcription and task extraction for macOS",
   "main": ".vite/build/index.js",
   "scripts": {

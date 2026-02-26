@@ -433,6 +433,10 @@ const collabuteAPI = {
     dismiss: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_PROMPT_DISMISS),
 
+    showActions: (): Promise<{
+      action: "start-recording" | "dismiss" | "none";
+    }> => ipcRenderer.invoke(IPC_CHANNELS.MEETING_PROMPT_SHOW_ACTIONS),
+
     onShow: (
       callback: (payload: MeetingDetectedPromptPayload) => void
     ): UnsubscribeFn => {

@@ -668,6 +668,7 @@ function UpcomingEventsSection({
           <MeetingCardMinimal
             key={e.id}
             meeting={toUpcomingMeetingCard(e)}
+            className="border-none"
             onClick={() => setViewingEvent(e)}
             showFolderControl={false}
             metadataOverride={formatTime(e.startTime)}

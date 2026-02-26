@@ -233,6 +233,9 @@ export interface CollabuteAPI {
       sourceApp?: string;
     }) => Promise<{ success: boolean; error?: string }>;
     dismiss: () => Promise<{ success: boolean }>;
+    showActions: () => Promise<{
+      action: "start-recording" | "dismiss" | "none";
+    }>;
     onShow: (
       callback: (payload: MeetingDetectedPromptPayload) => void
     ) => UnsubscribeFn;

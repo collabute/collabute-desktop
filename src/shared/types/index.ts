@@ -679,6 +679,7 @@ export const IPC_CHANNELS = {
   MEETING_PROMPT_HIDE: "meeting-prompt:hide",
   MEETING_PROMPT_START_RECORDING: "meeting-prompt:start-recording",
   MEETING_PROMPT_DISMISS: "meeting-prompt:dismiss",
+  MEETING_PROMPT_SHOW_ACTIONS: "meeting-prompt:show-actions",
 
   // Network
   NETWORK_STATUS: "network:status",

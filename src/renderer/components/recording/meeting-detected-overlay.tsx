@@ -49,6 +49,26 @@ export function MeetingDetectedOverlay() {
     }
   };
 
+  const handleDismiss = async () => {
+    await window.collabute.meetingPrompt.dismiss();
+    setPrompt(null);
+    setIsSubmitting(false);
+  };
+
+  const handleShowActions = async () => {
+    if (isSubmitting) {
+      return;
+    }
+    const result = await window.collabute.meetingPrompt.showActions();
+    if (result.action === "start-recording") {
+      await handleTakeNotes();
+      return;
+    }
+    if (result.action === "dismiss") {
+      await handleDismiss();
+    }
+  };
+
   if (!prompt) {
     return null;
   }
@@ -73,32 +93,51 @@ export function MeetingDetectedOverlay() {
           </p>
         </div>
 
-        <button
-          type="button"
-          className="no-drag inline-flex h-[46px] min-w-[154px] items-center justify-between overflow-hidden rounded-xl border border-[#d8d8dc] bg-[#efefef] pl-2.5 text-left transition hover:bg-[#eaeaec] disabled:cursor-not-allowed disabled:opacity-70"
-          onClick={() => {
-            void handleTakeNotes();
-          }}
-          disabled={isSubmitting}
-        >
-          <span className="inline-flex items-center gap-2">
-            <img
-              src="/logo.png"
-              alt="Collabute"
-              className="h-6 w-6 rounded-[8px] border border-black/10 object-cover"
-            />
-            <span className="text-[12px] font-semibold leading-none text-[#1e1f22]">
-              {isSubmitting ? "Starting" : "Take Notes"}
+        <div className="no-drag inline-flex items-center gap-1.5">
+          <button
+            type="button"
+            className="inline-flex h-[34px] items-center rounded-lg border border-[#d8d8dc] bg-[#efefef] px-2.5 text-[11px] font-medium text-[#4a4a52] transition hover:bg-[#e7e7ea]"
+            onClick={() => {
+              void handleDismiss();
+            }}
+            disabled={isSubmitting}
+          >
+            Later
+          </button>
+
+          <button
+            type="button"
+            className="inline-flex h-[46px] min-w-[170px] items-center justify-between overflow-hidden rounded-xl border border-[#d8d8dc] bg-[#efefef] pl-2.5 text-left transition hover:bg-[#eaeaec] disabled:cursor-not-allowed disabled:opacity-70"
+            onClick={() => {
+              void handleTakeNotes();
+            }}
+            disabled={isSubmitting}
+          >
+            <span className="inline-flex items-center gap-2">
+              <img
+                src="/logo.png"
+                alt="Collabute"
+                className="h-6 w-6 rounded-[8px] border border-black/10 object-cover"
+              />
+              <span className="text-[12px] font-semibold leading-none text-[#1e1f22]">
+                {isSubmitting ? "Starting" : "Take Notes"}
+              </span>
             </span>
-          </span>
-          <span className="inline-flex h-full items-center gap-2 border-l border-[#d8d8dc] px-2 text-[#44444b]">
-            {isSubmitting ? (
-              <SpinnerIcon className="h-3.5 w-3.5 animate-spin" weight="bold" />
-            ) : (
-              <CaretDownIcon className="h-3.5 w-3.5" weight="bold" />
-            )}
-          </span>
-        </button>
+            <span
+              className="inline-flex h-full items-center gap-2 border-l border-[#d8d8dc] px-2 text-[#44444b]"
+              onClick={(event) => {
+                event.stopPropagation();
+                void handleShowActions();
+              }}
+            >
+              {isSubmitting ? (
+                <SpinnerIcon className="h-3.5 w-3.5 animate-spin" weight="bold" />
+              ) : (
+                <CaretDownIcon className="h-3.5 w-3.5" weight="bold" />
+              )}
+            </span>
+          </button>
+        </div>
       </section>
     </div>
   );
