@@ -1,4 +1,42 @@
 import type { ToolResultInfo } from "../../shared/types";
+import type { Artifact } from "../components/chat/types";
+
+const ALWAYS_VISIBLE_TOOLS = new Set<string>([
+  "prepareCreateTask",
+  "prepareBulkCreateTasks",
+  "prepareUpdateTask",
+  "prepareAssignTask",
+  "prepareCreateCalendarEvent",
+  "prepareUpdateCalendarEvent",
+  "prepareCreateEmail",
+  "requestDisambiguation",
+  "resolveDisambiguationSelection",
+]);
+
+const ALWAYS_VISIBLE_RESULT_TYPES = new Set<string>([
+  "task_preview",
+  "bulk_task_preview",
+  "calendar_event_preview",
+  "email_preview",
+  "disambiguation_prompt",
+]);
+
+const INLINE_ARTIFACT_TYPES_WITH_TRACE = new Set<Artifact["type"]>([
+  "calendar_events",
+  "meetings",
+  "meeting_summary",
+  "task_suggestions",
+  "task_preview",
+  "bulk_task_preview",
+  "calendar_event_preview",
+  "email_preview",
+  "connect_prompt",
+  "disambiguation_prompt",
+  "vercel_deployment_status",
+  "vercel_build_log_summary",
+  "vercel_runtime_incident_summary",
+  "vercel_billing_summary",
+]);
 
 /**
  * Determines if an artifact should be hidden from the user based on its result.
@@ -12,18 +50,27 @@ export function shouldHideArtifact(
   toolName: string,
   result: ToolResultInfo["result"]
 ): boolean {
+  const resultType = result?.type;
+  const isAlwaysVisible =
+    ALWAYS_VISIBLE_TOOLS.has(toolName) ||
+    (typeof resultType === "string" && ALWAYS_VISIBLE_RESULT_TYPES.has(resultType));
+
   // Always show artifacts with errors if they're user-facing actions
   // But hide background tool calls that failed
 
   // Check for error states
   if (result.error) {
-    // Hide errors from background tool calls
-    // Keep errors for explicitly requested tools (user will see them in the response)
+    // Keep errors for user-facing actions so users can still confirm/cancel or connect integrations.
+    if (isAlwaysVisible) {
+      return false;
+    }
+
+    // Hide errors from background tool calls.
     return true;
   }
 
   // Check result type and content
-  switch (result.type) {
+  switch (resultType) {
     case "meetings": {
       // Hide if meetings array is empty
       const meetings = result.meetings;
@@ -100,4 +147,14 @@ export function shouldHideArtifact(
       // Unless there's an explicit error
       return false;
   }
+}
+
+/**
+ * Determines if an artifact should render inline when trace rows are shown.
+ * Keeps rich, user-facing cards and suppresses low-signal progress-only rows.
+ */
+export function shouldRenderInlineArtifactWithTrace(
+  artifact: Pick<Artifact, "type">
+): boolean {
+  return INLINE_ARTIFACT_TYPES_WITH_TRACE.has(artifact.type);
 }

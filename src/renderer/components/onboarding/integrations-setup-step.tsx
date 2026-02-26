@@ -9,8 +9,7 @@ import {
   useSetLinearDefaultTeam,
   useSyncExternalTasks,
 } from "../../hooks/use-external-task-queries";
-import { useSlackStatus, useConnectSlack } from "../../hooks/use-slack-queries";
-import { SlackChannelPicker } from "../slack/slack-channel-picker";
+import { useSlackStatus } from "../../hooks/use-slack-queries";
 import { toast } from "../../lib/toast";
 import { useMyPermissions } from "../../hooks/use-org-settings";
 
@@ -40,11 +39,9 @@ export function IntegrationsSetupStep({
   const setDefaultTeam = useSetLinearDefaultTeam();
 
   // Slack integration
-  const { data: slackStatus, isLoading: slackLoading } = useSlackStatus();
-  const connectSlack = useConnectSlack();
+  const { data: slackStatus } = useSlackStatus();
   const [showSlackChannels, setShowSlackChannels] = useState(false);
   const [isConnectingLinear, setIsConnectingLinear] = useState(false);
-  const [isConnectingSlack, setIsConnectingSlack] = useState(false);
 
   // Org integrations — only admins/owners can connect
   const { data: permissions } = useMyPermissions();
@@ -119,15 +116,6 @@ export function IntegrationsSetupStep({
     }
   };
 
-  const handleConnectSlack = () => {
-    setIsConnectingSlack(true);
-    connectSlack.mutate(undefined, {
-      onError: (err) =>
-        toast.error(err instanceof Error ? err.message : "Failed to connect Slack"),
-    });
-    setTimeout(() => setIsConnectingSlack(false), 2500);
-  };
-
   return (
     <div className="flex flex-col gap-4 max-w-md mx-auto w-full">
       <div className="mb-1">
@@ -138,25 +126,16 @@ export function IntegrationsSetupStep({
 
       {/* Google Calendar - Inline */}
       <div className="flex items-center gap-3 py-2">
-        <div className="flex items-center shrink-0">
-          <div className="h-8 w-8 rounded-full bg-white flex items-center justify-center shadow-sm">
-            <img
-              src="/google-calendar-logo.png"
-              alt="Google Calendar"
-              className="h-5 w-5 object-contain"
-            />
-          </div>
-          <div className="h-8 w-8 rounded-full bg-white flex items-center justify-center shadow-sm -ml-3">
-            <img
-              src="/gmail-logo.webp"
-              alt="Gmail"
-              className="h-5 w-5 object-contain"
-            />
-          </div>
+        <div className="h-8 w-8 rounded-full bg-white flex items-center justify-center shadow-sm shrink-0">
+          <img
+            src="/google-calendar-logo.png"
+            alt="Google Calendar"
+            className="h-5 w-5 object-contain"
+          />
         </div>
         <div className="flex flex-col gap-0.5 flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-medium">Google</span>
+            <span className="text-sm font-medium">Google Calendar</span>
             {googleState === "connected" && (
               <Badge
                 variant="secondary"
@@ -169,8 +148,8 @@ export function IntegrationsSetupStep({
           </div>
           <span className="text-xs text-muted-foreground truncate">
             {googleState === "connected"
-              ? `Calendar & Gmail (${connectedEmail})`
-              : "Calendar events and email context"}
+              ? `Calendar connected (${connectedEmail})`
+              : "Read upcoming calendar events for reminders"}
           </span>
         </div>
         {googleState !== "connected" && (
@@ -238,7 +217,11 @@ export function IntegrationsSetupStep({
                     syncTasks.mutate();
                   },
                   onError: (err) =>
-                    toast.error(err instanceof Error ? err.message : "Failed to connect Linear"),
+                    toast.error(
+                      err instanceof Error
+                        ? err.message
+                        : "Failed to connect Linear"
+                    ),
                 });
                 setTimeout(() => setIsConnectingLinear(false), 2500);
               }}
@@ -299,8 +282,8 @@ export function IntegrationsSetupStep({
         </div>
       )}
 
-      {/* Slack - Inline */}
-      <div className="flex items-center gap-3 py-2">
+      {/* Slack - commented out for now */}
+      {/* <div className="flex items-center gap-3 py-2">
         <div className="h-8 w-8 rounded-full bg-white flex items-center justify-center shadow-sm shrink-0">
           <img
             src="/slack-logo.png"
@@ -363,7 +346,7 @@ export function IntegrationsSetupStep({
           </p>
           <SlackChannelPicker />
         </div>
-      )}
+      )} */}
 
       {/* What Collabute does with integrations */}
       <div className="flex flex-col gap-1.5 text-xs text-muted-foreground pt-1">
@@ -372,9 +355,9 @@ export function IntegrationsSetupStep({
         </p>
         <ul className="list-disc pl-4 space-y-0.5">
           <li>Syncs calendar events for meeting context</li>
-          <li>Monitors Slack channels for task-related messages</li>
+          {/* <li>Monitors Slack channels for task-related messages</li> */}
           <li>Creates Linear issues from meeting decisions</li>
-          <li>Never stores full message history or emails</li>
+          <li>Never modifies your Google Calendar events</li>
         </ul>
       </div>
 

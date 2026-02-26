@@ -82,6 +82,15 @@ function getNotificationIcon(type: InboxNotificationType) {
           className="text-teal-500"
         />
       );
+    case "VERCEL_DEPLOY_FAILED":
+    case "VERCEL_RUNTIME_ERROR_SPIKE":
+      return (
+        <WarningCircleIcon
+          size={size}
+          weight="fill"
+          className="text-orange-500"
+        />
+      );
     default:
       return (
         <WarningCircleIcon

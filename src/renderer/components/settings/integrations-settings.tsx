@@ -8,6 +8,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "../../lib/utils";
 import { Card, CardContent } from "../ui/card";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
   Select,
@@ -23,11 +24,15 @@ import {
   useSetLinearDefaultTeam,
   useSyncExternalTasks,
 } from "../../hooks/use-external-task-queries";
-import { toast } from "../../lib/toast";
 import {
-  useConnectSlack,
-  useDisconnectSlack,
-} from "../../hooks/use-slack-queries";
+  useConnectVercel,
+  useDisconnectVercel,
+} from "../../hooks/use-vercel-queries";
+import { toast } from "../../lib/toast";
+// import {
+//   useConnectSlack,
+//   useDisconnectSlack,
+// } from "../../hooks/use-slack-queries";
 import {
   useMyPermissions,
   useIntegrationSettings,
@@ -37,16 +42,35 @@ import {
   useIntegrationsStatus,
   integrationsStatusKeys,
 } from "../../hooks/use-integrations-status";
+import { useBillingEntitlement } from "../../hooks/use-billing-queries";
 import { Switch } from "../ui/switch";
-import { SlackChannelPicker } from "../slack/slack-channel-picker";
+// import { SlackChannelPicker } from "../slack/slack-channel-picker";
 import { trackEvent } from "../../lib/analytics/tracker";
 import {
   INTEGRATION_EVENTS,
   LINEAR_EVENTS,
-  SLACK_EVENTS,
+  // SLACK_EVENTS,
 } from "../../lib/analytics/events";
 
 const ORG_ROLES = ["member", "admin", "owner"] as const;
+
+function formatRelativeTimestamp(timestamp: string | null): string | null {
+  if (!timestamp) return null;
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return null;
+
+  const diffMs = Date.now() - date.getTime();
+  const diffMins = Math.floor(diffMs / 60000);
+  const diffHours = Math.floor(diffMs / 3600000);
+  const diffDays = Math.floor(diffMs / 86400000);
+
+  if (diffMins < 1) return "just now";
+  if (diffMins < 60) return `${diffMins}m ago`;
+  if (diffHours < 24) return `${diffHours}h ago`;
+  if (diffDays < 7) return `${diffDays}d ago`;
+
+  return date.toLocaleDateString();
+}
 
 /** Who can use this integration — shown only to admins when connected */
 function IntegrationAccessControl({
@@ -54,7 +78,7 @@ function IntegrationAccessControl({
   isConnected,
   canConfigure,
 }: {
-  integrationType: "linear" | "slack";
+  integrationType: "linear" | "slack" | "vercel";
   isConnected: boolean;
   canConfigure: boolean;
 }) {
@@ -233,12 +257,20 @@ export function IntegrationsSettings() {
     teamName: null,
     lastSyncedAt: null,
   };
-  const slackStatus = integrationsStatus?.slack ?? {
+  const vercelStatus = integrationsStatus?.vercel ?? {
     connected: false,
-    workspaceName: null,
-    workspaceId: null,
+    accountName: null,
+    accountEmail: null,
+    scope: null,
+    expiresAt: null,
     installedAt: null,
   };
+  // const slackStatus = integrationsStatus?.slack ?? {
+  //   connected: false,
+  //   workspaceName: null,
+  //   workspaceId: null,
+  //   installedAt: null,
+  // };
   const linearConnected = linearStatus.connected;
 
   // Linear integration
@@ -253,11 +285,14 @@ export function IntegrationsSettings() {
     refetch: refetchTeams,
   } = useLinearTeams(linearConnected && shouldLoadLinearTeams);
   const setDefaultTeam = useSetLinearDefaultTeam();
+  const connectVercel = useConnectVercel();
+  const disconnectVercel = useDisconnectVercel();
+  const [isConnectingVercel, setIsConnectingVercel] = useState(false);
 
-  // Slack integration
-  const connectSlack = useConnectSlack();
-  const disconnectSlack = useDisconnectSlack();
-  const [isConnectingSlack, setIsConnectingSlack] = useState(false);
+  // // Slack integration
+  // const connectSlack = useConnectSlack();
+  // const disconnectSlack = useDisconnectSlack();
+  // const [isConnectingSlack, setIsConnectingSlack] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Org integrations (Slack, Linear) — only admins/owners can connect/configure
@@ -267,6 +302,14 @@ export function IntegrationsSettings() {
   const canConfigureOrgIntegrations =
     permissions?.permissions?.includes("integration:configure") ??
     canConnectOrgIntegrations;
+  const { data: entitlement } = useBillingEntitlement();
+  const isGoogleMaintenanceMode = !import.meta.env.DEV;
+  // Linear available on free tier while Google integrations are under maintenance
+  const canUsePremiumIntegrations = true;
+  const premiumDisabledReason = entitlement?.subscribed
+    ? "Premium plan required"
+    : "Subscribe to unlock Linear, Slack, and Vercel";
+  const vercelExpiresAgo = formatRelativeTimestamp(vercelStatus.expiresAt);
 
   useEffect(() => {
     if (linearConnected && !linearStatus.teamId) {
@@ -283,6 +326,23 @@ export function IntegrationsSettings() {
         setErrorMessage(result.error ?? "Connection failed");
       }
       setIsConnecting(false);
+      void invalidateIntegrationsStatus();
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [invalidateIntegrationsStatus]);
+
+  useEffect(() => {
+    const unsubscribe = window.collabute.integrations.onCallback((result) => {
+      if (result.provider !== "vercel") return;
+
+      if (!result.success) {
+        setErrorMessage(result.error ?? "Vercel linking failed");
+      }
+
+      setIsConnectingVercel(false);
       void invalidateIntegrationsStatus();
     });
 
@@ -397,12 +457,12 @@ export function IntegrationsSettings() {
       )}
 
       {/* Google Integration Card */}
-      <Card className="border-border py-0">
-        <CardContent className="p-0">
-          <div className="flex items-center justify-between p-4">
-            <div className="flex items-center gap-4">
-              {/* Logos - white bg in dark mode, dark bg in light mode for contrast */}
-              <div className="flex items-center">
+      <div title={isGoogleMaintenanceMode ? "Google integrations are under maintenance" : undefined}>
+        <Card className="border-border py-0">
+          <CardContent className="p-0">
+            <div className="flex items-center justify-between p-4">
+              <div className="flex items-center gap-4">
+                {/* Logo - white bg in dark mode, dark bg in light mode for contrast */}
                 <div className="h-10 w-10 rounded-full bg-neutral-800 dark:bg-white flex items-center justify-center shadow-sm border border-border">
                   <img
                     src="/google-calendar-logo.png"
@@ -410,38 +470,38 @@ export function IntegrationsSettings() {
                     className="h-6 w-6 object-contain"
                   />
                 </div>
-                <div className="h-10 w-10 rounded-full bg-neutral-800 dark:bg-white flex items-center justify-center shadow-sm border border-border -ml-5">
-                  <img
-                    src="/gmail-logo.webp"
-                    alt="Gmail"
-                    className="h-6 w-6 object-contain"
-                  />
+
+                {/* Info */}
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-sm font-medium text-foreground">
+                    Google Calendar
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {googleStatus.connected
+                      ? `Calendar connected (${googleStatus.email ?? "connected"})`
+                      : "Read upcoming calendar events for reminders"}
+                  </span>
                 </div>
               </div>
 
-              {/* Info */}
-              <div className="flex flex-col gap-0.5">
-                <span className="text-sm font-medium text-foreground">
-                  Google
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {googleStatus.connected
-                    ? `Calendar & Gmail (${googleStatus.email ?? "connected"})`
-                    : "Calendar events and email context"}
-                </span>
-              </div>
+              <IntegrationButton
+                isConnected={googleStatus.connected}
+                isLoading={false}
+                isActionPending={isConnecting || isDisconnecting}
+                onConnect={handleConnect}
+                onDisconnect={handleDisconnect}
+                connectDisabled={isGoogleMaintenanceMode}
+                connectDisabledReason={
+                  isGoogleMaintenanceMode
+                    ? "Google integrations are under maintenance"
+                    : undefined
+                }
+                disconnectDisabled={isGoogleMaintenanceMode}
+              />
             </div>
-
-            <IntegrationButton
-              isConnected={googleStatus.connected}
-              isLoading={false}
-              isActionPending={isConnecting || isDisconnecting}
-              onConnect={handleConnect}
-              onDisconnect={handleDisconnect}
-            />
-          </div>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      </div>
 
       {/* Linear Integration Card */}
       <Card className="border-border py-0">
@@ -518,9 +578,15 @@ export function IntegrationsSettings() {
                     },
                   });
                 }}
-                connectDisabled={!canConnectOrgIntegrations}
-                connectDisabledReason="Ask your admin to connect"
+                connectDisabledReason={
+                  !canUsePremiumIntegrations
+                    ? premiumDisabledReason
+                    : "Ask your admin to connect"
+                }
                 disconnectDisabled={!canConnectOrgIntegrations}
+                connectDisabled={
+                  !canUsePremiumIntegrations || !canConnectOrgIntegrations
+                }
               />
             )}
           </div>
@@ -621,12 +687,118 @@ export function IntegrationsSettings() {
         </CardContent>
       </Card>
 
-      {/* Slack Integration Card */}
+      {/* Vercel Integration Card */}
       <Card className="border-border py-0">
         <CardContent className="p-0">
           <div className="flex items-center justify-between p-4">
             <div className="flex items-center gap-4">
-              {/* Slack Logo */}
+              <div className="h-10 w-10 rounded-full bg-white flex items-center justify-center shadow-sm border border-border">
+                <img
+                  src="/vercel-logo.svg"
+                  alt="Vercel"
+                  className="h-7 w-7 object-contain"
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="text-sm font-medium text-foreground">
+                  Vercel
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {vercelStatus.connected
+                    ? `Connected${vercelStatus.accountEmail ? ` (${vercelStatus.accountEmail})` : ""}`
+                    : "Deployments, build logs, and runtime incidents"}
+                </span>
+                {vercelStatus.connected ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {vercelExpiresAgo ? (
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          "text-[10px]",
+                          vercelStatus.expiresAt &&
+                            new Date(vercelStatus.expiresAt).getTime() <
+                              Date.now() + 1000 * 60 * 60 * 24
+                            ? "border-warning/40 text-warning"
+                            : ""
+                        )}
+                      >
+                        Expires {vercelExpiresAgo}
+                      </Badge>
+                    ) : null}
+                    {Array.isArray(vercelStatus.scope) &&
+                    vercelStatus.scope.length > 0 ? (
+                      <Badge variant="outline" className="text-[10px]">
+                        {vercelStatus.scope.length} scope
+                        {vercelStatus.scope.length === 1 ? "" : "s"}
+                      </Badge>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+
+            <IntegrationButton
+              isConnected={vercelStatus.connected}
+              isLoading={false}
+              isActionPending={isConnectingVercel || disconnectVercel.isPending}
+              onConnect={() => {
+                trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
+                  integrationType: "vercel",
+                });
+                trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
+                  integrationType: "vercel",
+                });
+                setIsConnectingVercel(true);
+                connectVercel.mutate(undefined, {
+                  onSuccess: (result) => {
+                    if (result.success) {
+                      toast.success("Vercel connected");
+                      void invalidateIntegrationsStatus();
+                    } else {
+                      toast.error(result.error ?? "Failed to connect Vercel");
+                    }
+                  },
+                  onError: (err) =>
+                    toast.error(
+                      err instanceof Error
+                        ? err.message
+                        : "Failed to connect Vercel"
+                    ),
+                  onSettled: () => setIsConnectingVercel(false),
+                });
+              }}
+              onDisconnect={() => {
+                disconnectVercel.mutate(undefined, {
+                  onSuccess: () => {
+                    void invalidateIntegrationsStatus();
+                  },
+                });
+              }}
+              connectDisabledReason={
+                !canUsePremiumIntegrations
+                  ? premiumDisabledReason
+                  : "Ask your admin to connect"
+              }
+              disconnectDisabled={!canConnectOrgIntegrations}
+              connectDisabled={
+                !canUsePremiumIntegrations || !canConnectOrgIntegrations
+              }
+            />
+          </div>
+
+          <IntegrationAccessControl
+            integrationType="vercel"
+            isConnected={vercelStatus.connected}
+            canConfigure={canConfigureOrgIntegrations}
+          />
+        </CardContent>
+      </Card>
+
+      {/* Slack Integration Card — commented out for now */}
+      {/* <Card className="border-border py-0">
+        <CardContent className="p-0">
+          <div className="flex items-center justify-between p-4">
+            <div className="flex items-center gap-4">
               <div className="h-10 w-10 rounded-full bg-neutral-800 dark:bg-white flex items-center justify-center shadow-sm border border-border">
                 <img
                   src="/slack-logo.png"
@@ -634,8 +806,6 @@ export function IntegrationsSettings() {
                   className="h-6 w-6 object-contain"
                 />
               </div>
-
-              {/* Info */}
               <div className="flex flex-col gap-0.5">
                 <span className="text-sm font-medium text-foreground">
                   Slack
@@ -647,7 +817,6 @@ export function IntegrationsSettings() {
                 </span>
               </div>
             </div>
-
             <IntegrationButton
               isConnected={slackStatus?.connected ?? false}
               isLoading={false}
@@ -681,13 +850,17 @@ export function IntegrationsSettings() {
                   },
                 });
               }}
-              connectDisabled={!canConnectOrgIntegrations}
-              connectDisabledReason="Ask your admin to connect"
+              connectDisabledReason={
+                !canUsePremiumIntegrations
+                  ? premiumDisabledReason
+                  : "Ask your admin to connect"
+              }
               disconnectDisabled={!canConnectOrgIntegrations}
+              connectDisabled={
+                !canUsePremiumIntegrations || !canConnectOrgIntegrations
+              }
             />
           </div>
-
-          {/* Channel picker - shown when Slack is connected */}
           {slackStatus?.connected && (
             <div className="border-t border-border px-4 py-3">
               <label className="text-xs font-medium text-muted-foreground mb-2 block">
@@ -702,7 +875,7 @@ export function IntegrationsSettings() {
             canConfigure={canConfigureOrgIntegrations}
           />
         </CardContent>
-      </Card>
+      </Card> */}
     </div>
   );
 }

@@ -9,6 +9,7 @@ import type {
   ChatStreamEvent,
   IntegrationProvider,
   NotificationSettings,
+  UiPreferences,
   MeetingListQuery,
   MeetingListResponse,
   MeetingDetail,
@@ -37,6 +38,10 @@ import type {
   LinearTeamMember,
   AutoAssignResponse,
   AssigneeSuggestion,
+  VercelIntegrationStatus,
+  MemorySearchRequest,
+  MemorySearchResponse,
+  MeetingConnectionsResponse,
 } from "../../shared/types";
 import type { PermissionsService } from "../services/permissions";
 import type { StorageService } from "../services/storage";
@@ -57,8 +62,33 @@ export function registerIpcHandlers(
   recordingService: RecordingService,
   authService: AuthService,
   notificationService: NotificationService,
-  networkMonitor: NetworkMonitor
+  networkMonitor: NetworkMonitor,
+  options?: {
+    onUiPreferencesChanged?: (preferences: UiPreferences) => void;
+    onRecordingPillDismiss?: () => void;
+  }
 ): void {
+  const UI_PREFERENCES_KEY = "ui_preferences";
+  const DEFAULT_UI_PREFERENCES: UiPreferences = {
+    recordingPillEnabled: true,
+    recordingPillPosition: null,
+  };
+
+  const parseUiPreferences = (raw: string | null): UiPreferences => {
+    if (!raw) return DEFAULT_UI_PREFERENCES;
+    try {
+      const parsed = JSON.parse(raw) as Partial<UiPreferences>;
+      return {
+        recordingPillEnabled:
+          parsed.recordingPillEnabled ?? DEFAULT_UI_PREFERENCES.recordingPillEnabled,
+        recordingPillPosition:
+          parsed.recordingPillPosition ?? DEFAULT_UI_PREFERENCES.recordingPillPosition,
+      };
+    } catch {
+      return DEFAULT_UI_PREFERENCES;
+    }
+  };
+
   const isOffline = () => !networkMonitor.isOnline();
   const warnOffline = (label: string) => {
     console.warn(`[IPC] Offline: ${label}`);
@@ -185,6 +215,35 @@ export function registerIpcHandlers(
     app.quit();
   });
 
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UI_PREFERENCES_GET, () => {
+    return parseUiPreferences(storageService.getSecure(UI_PREFERENCES_KEY));
+  });
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.UI_PREFERENCES_SET,
+    (_, updates: Partial<UiPreferences>) => {
+      const current = parseUiPreferences(
+        storageService.getSecure(UI_PREFERENCES_KEY)
+      );
+      const next: UiPreferences = {
+        ...current,
+        ...updates,
+        recordingPillPosition:
+          updates.recordingPillPosition === undefined
+            ? current.recordingPillPosition
+            : updates.recordingPillPosition,
+      };
+      storageService.setSecure(UI_PREFERENCES_KEY, JSON.stringify(next));
+      options?.onUiPreferencesChanged?.(next);
+      return next;
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.RECORDING_PILL_DISMISS, () => {
+    options?.onRecordingPillDismiss?.();
+    return { success: true };
+  });
+
   // Update handlers
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UPDATE_CHECK, async () => {
     return updaterService.checkForUpdates(false);
@@ -237,6 +296,13 @@ export function registerIpcHandlers(
     IPC_CHANNELS.RECORDING_RESUME,
     async () => {
       return recordingService.resume();
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.RECORDING_GET_STATE,
+    async () => {
+      return recordingService.getState();
     }
   );
 
@@ -784,13 +850,113 @@ export function registerIpcHandlers(
           }
         );
 
-        const data = (await response.json()) as Record<string, unknown>;
+        const rawBody = await response.text();
+        let data: Record<string, unknown> = {};
+        if (rawBody) {
+          try {
+            const parsed = JSON.parse(rawBody) as unknown;
+            if (parsed && typeof parsed === "object") {
+              data = parsed as Record<string, unknown>;
+            } else {
+              data = { message: String(parsed) };
+            }
+          } catch {
+            data = { message: rawBody };
+          }
+        }
+
+        const extractErrorMessage = (
+          body: Record<string, unknown>
+        ): string | undefined => {
+          if (typeof body.error === "string" && body.error.trim().length > 0) {
+            return body.error;
+          }
+          if (typeof body.message === "string" && body.message.trim().length > 0) {
+            return body.message;
+          }
+          if (Array.isArray(body.message)) {
+            const msg = body.message
+              .filter((m): m is string => typeof m === "string")
+              .join("; ");
+            if (msg.trim().length > 0) return msg;
+          }
+          return undefined;
+        };
+
         if (!response.ok) {
+          console.error(
+            "[Chat] Confirm action HTTP error:",
+            response.status,
+            rawBody
+          );
+          const parsedError = extractErrorMessage(data);
           return {
             success: false,
-            error: (data.error as string) ?? "Failed to confirm action",
+            error:
+              parsedError ??
+              `Failed to confirm action (${response.status})`,
           };
         }
+
+        if (
+          data.type === "task_executed" &&
+          typeof data.error === "string" &&
+          data.error.trim().length > 0
+        ) {
+          let taskError = data.error;
+
+          if (taskError.toLowerCase() === "failed to create task") {
+            try {
+              const linearStatusResponse = await fetchWithAuthRetry(
+                `${serverUrl}/api/linear/status`,
+                { method: "GET" }
+              );
+              const linearStatusRaw = await linearStatusResponse.text();
+              let linearStatus: Record<string, unknown> = {};
+              try {
+                linearStatus = linearStatusRaw
+                  ? (JSON.parse(linearStatusRaw) as Record<string, unknown>)
+                  : {};
+              } catch {
+                linearStatus = {};
+              }
+
+              const teamMembersResponse = await fetchWithAuthRetry(
+                `${serverUrl}/api/linear/team-members`,
+                { method: "GET" }
+              );
+
+              if (!teamMembersResponse.ok) {
+                const teamMembersRaw = await teamMembersResponse.text();
+                const statusNote =
+                  linearStatus.connected === true && linearStatus.teamId
+                    ? "Gateway sees Linear connected with a default team, but task-service rejected the request."
+                    : "Linear is not fully configured.";
+                taskError =
+                  `${statusNote} ` +
+                  `Team-members check failed (${teamMembersResponse.status}). ` +
+                  "Reconnect Linear in Settings > Integrations and try again.";
+                console.error(
+                  "[Chat] Linear diagnostics failed:",
+                  teamMembersResponse.status,
+                  teamMembersRaw
+                );
+              }
+            } catch (diagnosticError) {
+              console.error(
+                "[Chat] Failed to run Linear diagnostics for confirm-action:",
+                diagnosticError
+              );
+            }
+          }
+
+          return {
+            success: false,
+            error: taskError,
+            result: data,
+          };
+        }
+
         return { success: true, result: data };
       } catch (error) {
         console.error("[Chat] Confirm action error:", error);
@@ -1704,6 +1870,43 @@ export function registerIpcHandlers(
   // Suggestions handlers (AI task suggestions)
   // ============================================
 
+  const PLACEHOLDER_TEXT_VALUES = new Set([
+    "<unknown>",
+    "unknown",
+    "n/a",
+  ]);
+
+  const normalizeDisplayText = (
+    value: string | null | undefined
+  ): string | undefined => {
+    if (typeof value !== "string") return undefined;
+    const trimmed = value.trim();
+    if (!trimmed) return undefined;
+    if (PLACEHOLDER_TEXT_VALUES.has(trimmed.toLowerCase())) return undefined;
+    return trimmed;
+  };
+
+  const normalizeSuggestion = (suggestion: TaskSuggestion): TaskSuggestion => {
+    const inferredLabels =
+      suggestion.inferredLabels
+        ?.map((label) => {
+          const normalizedValue = normalizeDisplayText(label.value);
+          if (!normalizedValue) return null;
+          return { ...label, value: normalizedValue };
+        })
+        .filter((label): label is NonNullable<typeof label> => Boolean(label)) ??
+      undefined;
+
+    return {
+      ...suggestion,
+      suggestedAssigneeName: normalizeDisplayText(suggestion.suggestedAssigneeName),
+      inferredLabels: inferredLabels?.length ? inferredLabels : undefined,
+    };
+  };
+
+  const normalizeSuggestions = (suggestions: TaskSuggestion[]): TaskSuggestion[] =>
+    suggestions.map(normalizeSuggestion);
+
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SUGGESTIONS_LIST,
     async (
@@ -1749,7 +1952,7 @@ export function registerIpcHandlers(
           "[Suggestions] Received data:",
           JSON.stringify(data, null, 2)
         );
-        return data.suggestions ?? [];
+        return normalizeSuggestions(data.suggestions ?? []);
       } catch (error) {
         console.error("[Suggestions] Error fetching list:", error);
         return [];
@@ -1913,7 +2116,8 @@ export function registerIpcHandlers(
           return null;
         }
 
-        return (await response.json()) as TaskSuggestion;
+        const suggestion = (await response.json()) as TaskSuggestion;
+        return normalizeSuggestion(suggestion);
       } catch (error) {
         console.error("[Suggestions] Error fetching:", error);
         return null;
@@ -1962,7 +2166,10 @@ export function registerIpcHandlers(
         }
 
         const data = await response.json();
-        return data.suggestion as TaskSuggestion;
+        if (!data?.suggestion) {
+          return null;
+        }
+        return normalizeSuggestion(data.suggestion as TaskSuggestion);
       } catch (error) {
         console.error("[Suggestions] Error transforming:", error);
         return null;
@@ -2321,6 +2528,19 @@ export function registerIpcHandlers(
           workspaceId: null as string | null,
           installedAt: null as string | null,
         },
+        vercel: {
+          connected: false,
+          accountName: null as string | null,
+          accountEmail: null as string | null,
+          scope: null as string[] | null,
+          capabilities: null as {
+            billingRead: boolean;
+            runtimeLogsRead: boolean;
+            deploymentsRead: boolean;
+          } | null,
+          expiresAt: null as string | null,
+          installedAt: null as string | null,
+        } as VercelIntegrationStatus,
       };
 
       if (!tokens?.accessToken) {
@@ -2337,16 +2557,18 @@ export function registerIpcHandlers(
       };
 
       try {
-        const [googleResult, linearResult, slackResult] =
+        const [googleResult, linearResult, slackResult, vercelResult] =
           await Promise.allSettled([
             fetch(`${serverUrl}/api/google-oauth/status`, { headers }),
             fetch(`${serverUrl}/api/linear/status`, { headers }),
             fetch(`${serverUrl}/api/slack/status`, { headers }),
+            fetch(`${serverUrl}/api/vercel/status`, { headers }),
           ]);
 
         const google = { ...disconnectedStatus.google };
         const linear = { ...disconnectedStatus.linear };
         const slack = { ...disconnectedStatus.slack };
+        const vercel = { ...disconnectedStatus.vercel };
 
         if (googleResult.status === "fulfilled" && googleResult.value.ok) {
           const googleData =
@@ -2381,10 +2603,250 @@ export function registerIpcHandlers(
           slack.installedAt = slackData.installedAt ?? null;
         }
 
-        return { google, linear, slack };
+        if (vercelResult.status === "fulfilled" && vercelResult.value.ok) {
+          const vercelData = (await vercelResult.value.json()) as {
+            isConnected: boolean;
+            accountName?: string;
+            accountEmail?: string;
+            scope?: string[];
+            capabilities?: {
+              billingRead?: boolean;
+              runtimeLogsRead?: boolean;
+              deploymentsRead?: boolean;
+            };
+            expiresAt?: string;
+            installedAt?: string;
+          };
+          vercel.connected = vercelData.isConnected ?? false;
+          vercel.accountName = vercelData.accountName ?? null;
+          vercel.accountEmail = vercelData.accountEmail ?? null;
+          vercel.scope = Array.isArray(vercelData.scope)
+            ? vercelData.scope
+            : null;
+          vercel.capabilities = vercelData.capabilities
+            ? {
+                billingRead: vercelData.capabilities.billingRead === true,
+                runtimeLogsRead:
+                  vercelData.capabilities.runtimeLogsRead === true,
+                deploymentsRead:
+                  vercelData.capabilities.deploymentsRead === true,
+              }
+            : null;
+          vercel.expiresAt = vercelData.expiresAt ?? null;
+          vercel.installedAt = vercelData.installedAt ?? null;
+        }
+
+        return { google, linear, slack, vercel };
       } catch (error) {
         console.error("[Integrations] Error fetching all statuses:", error);
         return disconnectedStatus;
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.VERCEL_STATUS,
+    async (): Promise<VercelIntegrationStatus> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return {
+          connected: false,
+          accountName: null,
+          accountEmail: null,
+          scope: null,
+          capabilities: null,
+          expiresAt: null,
+          installedAt: null,
+        };
+      }
+
+      if (isOffline()) {
+        warnOffline("VERCEL_STATUS");
+        return {
+          connected: false,
+          accountName: null,
+          accountEmail: null,
+          scope: null,
+          capabilities: null,
+          expiresAt: null,
+          installedAt: null,
+        };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/vercel/status`, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) {
+          return {
+            connected: false,
+            accountName: null,
+            accountEmail: null,
+            scope: null,
+            capabilities: null,
+            expiresAt: null,
+            installedAt: null,
+          };
+        }
+
+        const data = (await response.json()) as {
+          isConnected: boolean;
+          accountName?: string;
+          accountEmail?: string;
+          scope?: string[];
+          capabilities?: {
+            billingRead?: boolean;
+            runtimeLogsRead?: boolean;
+            deploymentsRead?: boolean;
+          };
+          expiresAt?: string;
+          installedAt?: string;
+        };
+
+        return {
+          connected: data.isConnected ?? false,
+          accountName: data.accountName ?? null,
+          accountEmail: data.accountEmail ?? null,
+          scope: Array.isArray(data.scope) ? data.scope : null,
+          capabilities: data.capabilities
+            ? {
+                billingRead: data.capabilities.billingRead === true,
+                runtimeLogsRead: data.capabilities.runtimeLogsRead === true,
+                deploymentsRead: data.capabilities.deploymentsRead === true,
+              }
+            : null,
+          expiresAt: data.expiresAt ?? null,
+          installedAt: data.installedAt ?? null,
+        };
+      } catch (error) {
+        console.error("[Vercel] Error fetching status:", error);
+        return {
+          connected: false,
+          accountName: null,
+          accountEmail: null,
+          scope: null,
+          capabilities: null,
+          expiresAt: null,
+          installedAt: null,
+        };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.VERCEL_CONNECT, async () => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      throw new Error("Not authenticated");
+    }
+
+    if (isOffline()) {
+      warnOffline("VERCEL_CONNECT");
+      throw new Error("Offline");
+    }
+
+    try {
+      const oauthController = new AbortController();
+      const oauthTimeoutId = setTimeout(() => oauthController.abort(), 30_000);
+      const response = await fetch(`${serverUrl}/api/vercel/oauth/url`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+        signal: oauthController.signal,
+      }).finally(() => clearTimeout(oauthTimeoutId));
+
+      if (!response.ok) {
+        const text = await response.text();
+        console.error("[Vercel] OAuth URL error:", text);
+        return { success: false, error: `Error: ${response.status}` };
+      }
+
+      const data = (await response.json()) as { url?: string };
+      if (!data.url) {
+        return { success: false, error: "No OAuth URL received" };
+      }
+
+      await shell.openExternal(data.url);
+
+      const maxDurationMs = 2 * 60 * 1000;
+      const pollIntervalMs = 1000;
+      const pollTimeoutMs = 5000;
+      const deadline = Date.now() + maxDurationMs;
+
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+        try {
+          const pollController = new AbortController();
+          const pollTimeoutId = setTimeout(() => pollController.abort(), pollTimeoutMs);
+          const statusResponse = await fetch(`${serverUrl}/api/vercel/status`, {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            signal: pollController.signal,
+          }).finally(() => clearTimeout(pollTimeoutId));
+
+          if (!statusResponse.ok) {
+            continue;
+          }
+
+          const status = (await statusResponse.json()) as {
+            isConnected?: boolean;
+          };
+          if (status.isConnected) {
+            await authService.refreshSession();
+            return { success: true };
+          }
+        } catch {
+          // Continue polling
+        }
+      }
+
+      return {
+        success: false,
+        error:
+          "Connection timed out. Complete the Vercel install flow in your browser, then try Connect again.",
+      };
+    } catch (error) {
+      console.error("[Vercel] Error connecting:", error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : "Unknown error",
+      };
+    }
+  });
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.VERCEL_DISCONNECT,
+    async (): Promise<{ success: boolean }> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false };
+      }
+
+      if (isOffline()) {
+        warnOffline("VERCEL_DISCONNECT");
+        return { success: false };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/vercel/disconnect`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+        return { success: response.ok };
+      } catch (error) {
+        console.error("[Vercel] Error disconnecting:", error);
+        return { success: false };
       }
     }
   );
@@ -4296,6 +4758,276 @@ export function registerIpcHandlers(
   );
 
   // ============================================
+  // Billing handlers
+  // ============================================
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.BILLING_GET_STATUS,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { subscribed: false };
+      }
+
+      if (isOffline()) {
+        warnOffline("BILLING_GET_STATUS");
+        return { subscribed: false };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/billing/status`, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) {
+          if (response.status === 403) {
+            // Non-billing roles may be forbidden from billing status even when
+            // the organization is subscribed. Mark as access-restricted so UI
+            // does not hard-block users incorrectly.
+            return { subscribed: false, status: "access_restricted" };
+          }
+          console.warn(
+            `[Billing] Status request failed: ${response.status} ${response.statusText}`
+          );
+          return { subscribed: false };
+        }
+        return await response.json();
+      } catch (error) {
+        console.error("[Billing] Error getting status:", error);
+        return { subscribed: false };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.BILLING_GET_ENTITLEMENT,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        const now = new Date();
+        const periodStart = new Date(
+          Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0)
+        );
+        const periodEnd = new Date(
+          Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1, 0, 0, 0, 0)
+        );
+        return {
+          subscribed: false,
+          memberCount: 0,
+          usagePeriod: {
+            periodStart: periodStart.toISOString(),
+            periodEnd: periodEnd.toISOString(),
+          },
+          freeQuota: { meetingsLimit: 10, aiActionsLimit: 100 },
+          usage: { meetingsUsed: 0, aiActionsUsed: 0 },
+          gates: {
+            canRecord: false,
+            canUseAI: false,
+            canUsePremiumIntegrations: false,
+            reason: "NOT_AUTHENTICATED",
+          },
+          requiresSubscription: false,
+        };
+      }
+
+      if (isOffline()) {
+        warnOffline("BILLING_GET_ENTITLEMENT");
+        const now = new Date();
+        const periodStart = new Date(
+          Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0)
+        );
+        const periodEnd = new Date(
+          Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1, 0, 0, 0, 0)
+        );
+        return {
+          subscribed: false,
+          memberCount: 0,
+          usagePeriod: {
+            periodStart: periodStart.toISOString(),
+            periodEnd: periodEnd.toISOString(),
+          },
+          freeQuota: { meetingsLimit: 10, aiActionsLimit: 100 },
+          usage: { meetingsUsed: 0, aiActionsUsed: 0 },
+          gates: {
+            canRecord: false,
+            canUseAI: false,
+            canUsePremiumIntegrations: false,
+            reason: "OFFLINE",
+          },
+          requiresSubscription: false,
+        };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/billing/entitlement`, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) {
+          const text = await response.text().catch(() => "");
+          console.warn(
+            `[Billing] Entitlement request failed: ${response.status} ${response.statusText} ${text}`
+          );
+          return {
+            subscribed: false,
+            memberCount: 0,
+            usagePeriod: {
+              periodStart: new Date(
+                Date.UTC(
+                  new Date().getUTCFullYear(),
+                  new Date().getUTCMonth(),
+                  1,
+                  0,
+                  0,
+                  0,
+                  0
+                )
+              ).toISOString(),
+              periodEnd: new Date(
+                Date.UTC(
+                  new Date().getUTCFullYear(),
+                  new Date().getUTCMonth() + 1,
+                  1,
+                  0,
+                  0,
+                  0,
+                  0
+                )
+              ).toISOString(),
+            },
+            freeQuota: { meetingsLimit: 10, aiActionsLimit: 100 },
+            usage: { meetingsUsed: 0, aiActionsUsed: 0 },
+            gates: {
+              canRecord: false,
+              canUseAI: false,
+              canUsePremiumIntegrations: false,
+              reason: "ENTITLEMENT_UNAVAILABLE",
+            },
+            requiresSubscription: false,
+          };
+        }
+        return await response.json();
+      } catch (error) {
+        console.error("[Billing] Error getting entitlement:", error);
+        return {
+          subscribed: false,
+          memberCount: 0,
+          usagePeriod: {
+            periodStart: new Date(
+              Date.UTC(
+                new Date().getUTCFullYear(),
+                new Date().getUTCMonth(),
+                1,
+                0,
+                0,
+                0,
+                0
+              )
+            ).toISOString(),
+            periodEnd: new Date(
+              Date.UTC(
+                new Date().getUTCFullYear(),
+                new Date().getUTCMonth() + 1,
+                1,
+                0,
+                0,
+                0,
+                0
+              )
+            ).toISOString(),
+          },
+          freeQuota: { meetingsLimit: 10, aiActionsLimit: 100 },
+          usage: { meetingsUsed: 0, aiActionsUsed: 0 },
+          gates: {
+            canRecord: false,
+            canUseAI: false,
+            canUsePremiumIntegrations: false,
+            reason: "ENTITLEMENT_ERROR",
+          },
+          requiresSubscription: false,
+        };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.BILLING_CREATE_CHECKOUT,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("BILLING_CREATE_CHECKOUT");
+        throw new Error("Offline");
+      }
+
+      const response = await fetch(`${serverUrl}/api/billing/checkout`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        if (response.status === 403) {
+          throw new Error("Only organization admins/owners can manage billing.");
+        }
+        throw new Error(err.message ?? "Failed to create checkout");
+      }
+      return await response.json();
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.BILLING_CREATE_PORTAL,
+    async (_, options?: { returnUrl?: string }) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("BILLING_CREATE_PORTAL");
+        throw new Error("Offline");
+      }
+
+      const response = await fetch(`${serverUrl}/api/billing/portal`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+        body: JSON.stringify({ returnUrl: options?.returnUrl }),
+      });
+
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        if (response.status === 403) {
+          throw new Error("Only organization admins/owners can manage billing.");
+        }
+        throw new Error(err.message ?? "Failed to open billing portal");
+      }
+      return await response.json();
+    }
+  );
+
+  // ============================================
   // Meeting Share handlers
   // ============================================
 
@@ -4498,15 +5230,67 @@ export function registerIpcHandlers(
   });
 
   ipcHandlerRegistry.registerHandler(
+    "memory:search",
+    async (_event, request: MemorySearchRequest): Promise<MemorySearchResponse> => {
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      ensureOnlineOrThrow("MEMORY_SEARCH");
+
+      const serverUrl = storageService.getResolvedApiUrl();
+      const response = await fetch(`${serverUrl}/api/insights/memory/search`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(request),
+      });
+
+      if (!response.ok) {
+        const errorMessage = await parseApiError(response);
+        throw new Error(errorMessage);
+      }
+
+      return (await response.json()) as MemorySearchResponse;
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
     "memory:get-meeting-connections",
-    async (_event, _meetingId: string) => {
+    async (_event, meetingId: string): Promise<MeetingConnectionsResponse | null> => {
       try {
         const tokens = authService.getTokens();
-        if (!tokens) return [];
-        // Placeholder -- will be populated when gateway adds meeting-specific connections
-        return [];
-      } catch {
-        return [];
+        if (!tokens?.accessToken) return null;
+
+        if (isOffline()) {
+          warnOffline("MEMORY_GET_MEETING_CONNECTIONS");
+          return null;
+        }
+
+        const serverUrl = storageService.getResolvedApiUrl();
+        const response = await fetch(
+          `${serverUrl}/api/insights/memory/meetings/${encodeURIComponent(meetingId)}/connections`,
+          {
+            headers: { Authorization: `Bearer ${tokens.accessToken}` },
+          }
+        );
+
+        if (!response.ok) {
+          console.error(
+            "[Memory] getMeetingConnections failed",
+            response.status,
+            await response.text().catch(() => "")
+          );
+          return null;
+        }
+
+        return (await response.json()) as MeetingConnectionsResponse;
+      } catch (error) {
+        console.error("[Memory] getMeetingConnections error", error);
+        return null;
       }
     }
   );

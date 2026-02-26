@@ -90,6 +90,21 @@ export interface RecordingStartOptions {
   captureConfig?: CaptureConfig;
 }
 
+export interface RecordingStartResponse {
+  success: boolean;
+  meetingId?: string;
+  error?: string;
+  code?: string;
+  activeMeetingId?: string;
+  activeMeetingName?: string;
+}
+
+export interface RecordingControlResponse {
+  success: boolean;
+  error?: string;
+  code?: string;
+}
+
 // API Types aligned with backend (uppercase enums to match Prisma schema)
 export type MeetingSource = "MANUAL" | "GOOGLE_MEET" | "ZOOM";
 
@@ -151,6 +166,15 @@ export interface MeetingParticipant {
   matchConfidence: number | null;
   joinedAt: string | null;
   leftAt: string | null;
+  avatarUrl?: string | null;
+  avatarSource?: "google" | "fallback";
+}
+
+export interface MeetingParticipantPreview {
+  email: string | null;
+  displayName: string | null;
+  avatarUrl: string | null;
+  avatarSource: "google" | "fallback";
 }
 
 export interface MeetingListItem {
@@ -165,6 +189,7 @@ export interface MeetingListItem {
   participantCount: number;
   taskCount: number;
   hasTranscription: boolean;
+  participantsPreview?: MeetingParticipantPreview[];
 }
 
 export interface MeetingListResponse {
@@ -406,11 +431,86 @@ export interface AuthResponse {
 }
 
 // Q&A Types
+export type RetrievalMode = "memory_first";
+export type RetrievalContextScope = "home" | "meeting";
+export type RetrievalFallbackReason =
+  | "no_memory_items"
+  | "low_confidence"
+  | "insufficient_coverage";
+export type RetrievalItemType =
+  | "meeting"
+  | "decision"
+  | "topic"
+  | "task"
+  | "outcome"
+  | "feedback"
+  | "insight";
+export type RetrievalItemSource =
+  | "neo4j_memory"
+  | "meeting_transcript"
+  | "task_service"
+  | "feedback_store";
+
+export interface RetrievalThresholds {
+  minScoreToAnswer: number;
+  minItemsToSkipFallback: number;
+}
+
+export interface RetrievalLimits {
+  memoryTopK: number;
+  fallbackTopK: number;
+}
+
+export interface RetrievalConfig {
+  mode: RetrievalMode;
+  contextScope: RetrievalContextScope;
+  query: string;
+  meetingId?: string;
+  thresholds: RetrievalThresholds;
+  limits: RetrievalLimits;
+}
+
+export interface RetrievalItem {
+  id: string;
+  type: RetrievalItemType;
+  text: string;
+  score: number;
+  source: RetrievalItemSource;
+  timestamp?: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface RetrievalTrace {
+  nodeId: string;
+  relationPath?: string[];
+  whySelected: string;
+}
+
+export interface RetrievalSummaryPayload {
+  mode: RetrievalMode;
+  contextScope: RetrievalContextScope;
+  memory: {
+    items: RetrievalItem[];
+    traces: RetrievalTrace[];
+    maxScore: number;
+  };
+  fallback: {
+    used: boolean;
+    reason?: RetrievalFallbackReason;
+    items: RetrievalItem[];
+  };
+}
+
 export interface QARequest {
-  question: string;
+  question?: string;
   contextMinutes?: number;
   context?: string; // Additional context like meeting brief/summary
   parts?: ChatMessagePart[];
+  selection?: {
+    pendingId: string;
+    optionId: string;
+  };
+  retrieval: RetrievalConfig;
 }
 
 export interface QAStatusResponse {
@@ -424,7 +524,8 @@ export type QAStreamEventType =
   | "done"
   | "error"
   | "tool_call"
-  | "tool_result";
+  | "tool_result"
+  | "retrieval_summary";
 
 export interface QAStreamEvent {
   type: QAStreamEventType;
@@ -433,6 +534,7 @@ export interface QAStreamEvent {
   error?: string;
   toolCall?: ToolCallInfo;
   toolResult?: ToolResultInfo;
+  retrievalSummary?: RetrievalSummaryPayload;
 }
 
 // General chat types (context-aware AI chat without meeting)
@@ -441,7 +543,8 @@ export type ChatStreamEventType =
   | "done"
   | "error"
   | "tool_call"
-  | "tool_result";
+  | "tool_result"
+  | "retrieval_summary";
 
 export interface ToolCallInfo {
   id: string;
@@ -466,13 +569,19 @@ export interface ChatStreamEvent {
   error?: string;
   toolCall?: ToolCallInfo;
   toolResult?: ToolResultInfo;
+  retrievalSummary?: RetrievalSummaryPayload;
 }
 
 export interface ChatRequest {
-  message: string;
+  message?: string;
   conversationId?: string;
   meetingId?: string;
   parts?: ChatMessagePart[];
+  selection?: {
+    pendingId: string;
+    optionId: string;
+  };
+  retrieval: RetrievalConfig;
 }
 
 export type ChatMessagePart =
@@ -499,6 +608,7 @@ export const IPC_CHANNELS = {
   RECORDING_STOP: "recording:stop",
   RECORDING_PAUSE: "recording:pause",
   RECORDING_RESUME: "recording:resume",
+  RECORDING_GET_STATE: "recording:get-state",
   RECORDING_STATE_CHANGED: "recording:state-changed",
 
   // Audio
@@ -562,6 +672,9 @@ export const IPC_CHANNELS = {
   // App
   APP_VERSION: "app:version",
   APP_QUIT: "app:quit",
+  UI_PREFERENCES_GET: "ui:preferences:get",
+  UI_PREFERENCES_SET: "ui:preferences:set",
+  RECORDING_PILL_DISMISS: "recording-pill:dismiss",
 
   // Network
   NETWORK_STATUS: "network:status",
@@ -642,6 +755,11 @@ export const IPC_CHANNELS = {
   LINEAR_SET_DEFAULT_TEAM: "linear:set-default-team",
   LINEAR_TEAM_MEMBERS: "linear:team-members",
 
+  // Vercel Integration
+  VERCEL_STATUS: "vercel:status",
+  VERCEL_CONNECT: "vercel:connect",
+  VERCEL_DISCONNECT: "vercel:disconnect",
+
   // Slack Integration
   SLACK_STATUS: "slack:status",
   SLACK_CONNECT: "slack:connect",
@@ -691,6 +809,14 @@ export const IPC_CHANNELS = {
   TEAM_REMOVE_MEMBER: "team:remove-member",
   TEAM_APPROVE_INVITATION: "team:approve-invitation",
   TEAM_REJECT_INVITATION: "team:reject-invitation",
+
+  // Billing
+  BILLING_GET_STATUS: "billing:get-status",
+  BILLING_GET_ENTITLEMENT: "billing:get-entitlement",
+  BILLING_CREATE_CHECKOUT: "billing:create-checkout",
+  BILLING_CREATE_PORTAL: "billing:create-portal",
+  BILLING_SUCCESS: "billing:success",
+  BILLING_CANCEL: "billing:cancel",
 
   // Organization Settings
   ORG_GET_SETTINGS: "org:get-settings",
@@ -813,6 +939,7 @@ export type IntegrationProvider =
   | "google-calendar"
   | "slack"
   | "linear"
+  | "vercel"
   | "zoom"
   | "outlook"
   | "notion";
@@ -859,6 +986,11 @@ export interface NotificationSettings {
   sound: boolean;
   meetingReminders: boolean;
   reminderMinutesBefore: number[];
+}
+
+export interface UiPreferences {
+  recordingPillEnabled: boolean;
+  recordingPillPosition: { x: number; y: number } | null;
 }
 
 // Folder/Collection Types
@@ -975,7 +1107,9 @@ export type InboxNotificationType =
   | "TASK_CREATED"
   | "MEETING_COMPLETED"
   | "TRANSCRIPT_READY"
-  | "SYNC_COMPLETED";
+  | "SYNC_COMPLETED"
+  | "VERCEL_DEPLOY_FAILED"
+  | "VERCEL_RUNTIME_ERROR_SPIKE";
 
 export type NotificationSourceType =
   | "MEETING"
@@ -1211,10 +1345,56 @@ export interface SlackIntegrationStatus {
   installedAt: string | null;
 }
 
+export interface VercelIntegrationStatus {
+  connected: boolean;
+  accountName: string | null;
+  accountEmail: string | null;
+  scope: string[] | null;
+  capabilities: {
+    billingRead: boolean;
+    runtimeLogsRead: boolean;
+    deploymentsRead: boolean;
+  } | null;
+  expiresAt: string | null;
+  installedAt: string | null;
+}
+
 export interface IntegrationsStatusSnapshot {
   google: GoogleCalendarStatus;
   linear: LinearIntegrationStatus;
   slack: SlackIntegrationStatus;
+  vercel: VercelIntegrationStatus;
+}
+
+export interface BillingStatus {
+  subscribed: boolean;
+  status?: string;
+  currentPeriodEnd?: string;
+  seats?: number;
+}
+
+export interface BillingEntitlement {
+  subscribed: boolean;
+  memberCount: number;
+  usagePeriod: {
+    periodStart: string;
+    periodEnd: string;
+  };
+  freeQuota: {
+    meetingsLimit: number;
+    aiActionsLimit: number;
+  };
+  usage: {
+    meetingsUsed: number;
+    aiActionsUsed: number;
+  };
+  gates: {
+    canRecord: boolean;
+    canUseAI: boolean;
+    canUsePremiumIntegrations: boolean;
+    reason?: string;
+  };
+  requiresSubscription: boolean;
 }
 
 export interface SlackWorkspaceInfo {
@@ -1346,6 +1526,89 @@ export interface MeetingConnection {
   type: "meeting" | "decision";
   title: string;
   date: string;
+}
+
+export interface MemorySearchFilters {
+  types?: RetrievalItemType[];
+  since?: string;
+  until?: string;
+}
+
+export interface MemorySearchRequest {
+  query: string;
+  contextScope: RetrievalContextScope;
+  meetingId?: string;
+  topK?: number;
+  includeGraph?: boolean;
+  filters?: MemorySearchFilters;
+}
+
+export interface MemorySearchDiagnostics {
+  expansionTerms: string[];
+  latencyMs: number;
+  stages: Record<string, number>;
+}
+
+export interface MemorySearchResponse {
+  mode: RetrievalMode;
+  contextScope: RetrievalContextScope;
+  query: string;
+  memory: {
+    items: RetrievalItem[];
+    traces: RetrievalTrace[];
+    maxScore: number;
+  };
+  fallback: {
+    used: boolean;
+    reason?: RetrievalFallbackReason;
+    items: RetrievalItem[];
+  };
+  diagnostics: MemorySearchDiagnostics;
+}
+
+export interface MeetingConnectionsNode {
+  id: string;
+  type: RetrievalItemType | "meeting";
+  title: string;
+  textSnippet?: string;
+  score: number;
+  source: RetrievalItemSource;
+  date?: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface MeetingConnectionsEdge {
+  from: string;
+  to: string;
+  type: string;
+  weight?: number;
+  pathIndex?: number;
+}
+
+export interface MeetingConnectionsPath {
+  nodeIds: string[];
+  relationPath: string[];
+  score: number;
+  whySelected: string;
+}
+
+export interface MeetingConnectionsSummary {
+  totalNodes: number;
+  totalEdges: number;
+  maxScore: number;
+  generatedAt: string;
+}
+
+export interface MeetingConnectionsResponse {
+  meeting: {
+    id: string;
+    title: string;
+    date?: string;
+  };
+  nodes: MeetingConnectionsNode[];
+  edges: MeetingConnectionsEdge[];
+  paths: MeetingConnectionsPath[];
+  summary: MeetingConnectionsSummary;
 }
 
 // ─── Referral System ──────────────────────────────────────────

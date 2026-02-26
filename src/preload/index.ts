@@ -8,6 +8,8 @@ import type {
   AuthUser,
   RecordingState,
   RecordingStartOptions,
+  RecordingStartResponse,
+  RecordingControlResponse,
   TranscriptSegment,
   TrayStateInfo,
   UpcomingMeeting,
@@ -24,6 +26,7 @@ import type {
   CalendarEventReminder,
   UpdateStatus,
   NotificationSettings,
+  UiPreferences,
   MeetingListQuery,
   MeetingListResponse,
   MeetingDetail,
@@ -49,6 +52,7 @@ import type {
   LinearIntegrationStatus,
   LinearTeam,
   LinearTeamMember,
+  VercelIntegrationStatus,
   SlackIntegrationStatus,
   SlackConnectResult,
   SlackChannel,
@@ -59,11 +63,15 @@ import type {
   MeetingShareReadyPayload,
   ShareLinkInfo,
   OrgMemorySummary,
-  MeetingConnection,
+  MemorySearchRequest,
+  MemorySearchResponse,
+  MeetingConnectionsResponse,
   ReferralInfo,
   ReferralHistoryItem,
   CreditBalance,
   CreditTransactionsResponse,
+  BillingStatus,
+  BillingEntitlement,
 } from "../shared/types";
 
 type UnsubscribeFn = () => void;
@@ -146,17 +154,20 @@ const collabuteAPI = {
   recording: {
     start: (
       options?: RecordingStartOptions
-    ): Promise<{ success: boolean; meetingId?: string; error?: string }> =>
+    ): Promise<RecordingStartResponse> =>
       ipcRenderer.invoke(IPC_CHANNELS.RECORDING_START, options),
 
-    stop: (): Promise<{ success: boolean; error?: string }> =>
+    stop: (): Promise<RecordingControlResponse> =>
       ipcRenderer.invoke(IPC_CHANNELS.RECORDING_STOP),
 
-    pause: (): Promise<{ success: boolean }> =>
+    pause: (): Promise<RecordingControlResponse> =>
       ipcRenderer.invoke(IPC_CHANNELS.RECORDING_PAUSE),
 
-    resume: (): Promise<{ success: boolean }> =>
+    resume: (): Promise<RecordingControlResponse> =>
       ipcRenderer.invoke(IPC_CHANNELS.RECORDING_RESUME),
+
+    getState: (): Promise<RecordingState> =>
+      ipcRenderer.invoke(IPC_CHANNELS.RECORDING_GET_STATE),
 
     onStateChanged: (
       callback: (state: RecordingState) => void
@@ -394,6 +405,19 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.APP_VERSION),
 
     quit: (): void => ipcRenderer.send(IPC_CHANNELS.APP_QUIT),
+  },
+
+  ui: {
+    getPreferences: (): Promise<UiPreferences> =>
+      ipcRenderer.invoke(IPC_CHANNELS.UI_PREFERENCES_GET),
+
+    setPreferences: (
+      updates: Partial<UiPreferences>
+    ): Promise<UiPreferences> =>
+      ipcRenderer.invoke(IPC_CHANNELS.UI_PREFERENCES_SET, updates),
+
+    dismissRecordingPill: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.RECORDING_PILL_DISMISS),
   },
 
   network: {
@@ -732,6 +756,17 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.LINEAR_TEAM_MEMBERS),
   },
 
+  vercel: {
+    getStatus: (): Promise<VercelIntegrationStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.VERCEL_STATUS),
+
+    connect: (): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.VERCEL_CONNECT),
+
+    disconnect: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.VERCEL_DISCONNECT),
+  },
+
   slack: {
     getStatus: (): Promise<SlackIntegrationStatus> =>
       ipcRenderer.invoke(IPC_CHANNELS.SLACK_STATUS),
@@ -949,6 +984,41 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.REFERRAL_CREDITS_TRANSACTIONS, options),
   },
 
+  billing: {
+    getStatus: (): Promise<BillingStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.BILLING_GET_STATUS),
+
+    getEntitlement: (): Promise<BillingEntitlement> =>
+      ipcRenderer.invoke(IPC_CHANNELS.BILLING_GET_ENTITLEMENT),
+
+    createCheckout: (): Promise<{ url: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.BILLING_CREATE_CHECKOUT),
+
+    createPortal: (options?: {
+      returnUrl?: string;
+    }): Promise<{ url: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.BILLING_CREATE_PORTAL, options),
+
+    onSuccess: (
+      callback: (data: { sessionId?: string }) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        data: { sessionId?: string }
+      ) => callback(data);
+      ipcRenderer.on(IPC_CHANNELS.BILLING_SUCCESS, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.BILLING_SUCCESS, handler);
+    },
+
+    onCancel: (callback: () => void): UnsubscribeFn => {
+      const handler = () => callback();
+      ipcRenderer.on(IPC_CHANNELS.BILLING_CANCEL, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.BILLING_CANCEL, handler);
+    },
+  },
+
   team: {
     listMembers: () => ipcRenderer.invoke(IPC_CHANNELS.TEAM_LIST_MEMBERS),
 
@@ -1039,7 +1109,11 @@ const collabuteAPI = {
   memory: {
     getOrgSummary: (): Promise<OrgMemorySummary | null> =>
       ipcRenderer.invoke("memory:get-org-summary"),
-    getMeetingConnections: (meetingId: string): Promise<MeetingConnection[]> =>
+    search: (request: MemorySearchRequest): Promise<MemorySearchResponse> =>
+      ipcRenderer.invoke("memory:search", request),
+    getMeetingConnections: (
+      meetingId: string
+    ): Promise<MeetingConnectionsResponse | null> =>
       ipcRenderer.invoke("memory:get-meeting-connections", meetingId),
   },
 

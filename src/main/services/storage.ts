@@ -150,19 +150,38 @@ export class StorageService {
   // Resolved base URLs: env (baked or shell) → stored → default. Used so Dock/Applications
   // launch works when env is not set (stored from previous successful auth).
   getResolvedApiUrl(): string {
-    return (
-      process.env.COLLABUTE_API_URL ??
-      this.getSecure(API_BASE_URL_KEY) ??
-      DEFAULT_API_URL
-    );
+    if (process.env.COLLABUTE_API_URL) {
+      return process.env.COLLABUTE_API_URL;
+    }
+
+    // In local development, prefer local gateway unless explicitly overridden.
+    // This prevents stale persisted cloud URLs from causing hard-to-debug timeouts.
+    if (!app.isPackaged || process.env.NODE_ENV === "development") {
+      return DEFAULT_API_URL;
+    }
+
+    return this.getSecure(API_BASE_URL_KEY) ?? DEFAULT_API_URL;
   }
 
   getResolvedWsUrl(): string {
-    return (
-      process.env.COLLABUTE_WS_URL ??
-      this.getSecure(WS_BASE_URL_KEY) ??
-      DEFAULT_WS_URL
-    );
+    if (process.env.COLLABUTE_WS_URL) {
+      return process.env.COLLABUTE_WS_URL;
+    }
+
+    // Mirror API URL behavior in development for consistent local routing.
+    if (!app.isPackaged || process.env.NODE_ENV === "development") {
+      return DEFAULT_WS_URL;
+    }
+
+    return this.getSecure(WS_BASE_URL_KEY) ?? DEFAULT_WS_URL;
+  }
+
+  getStoredApiUrl(): string | null {
+    return this.getSecure(API_BASE_URL_KEY);
+  }
+
+  getStoredWsUrl(): string | null {
+    return this.getSecure(WS_BASE_URL_KEY);
   }
 
   setApiBaseUrl(url: string): void {

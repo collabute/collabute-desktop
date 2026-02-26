@@ -41,6 +41,9 @@ interface HomeViewProps {
   onStartRecording: () => void; // Simplified - uses system default microphone
   onStopRecording: () => void;
   onQuickAction?: (actionId: string) => void;
+  prefillMessage?: string;
+  prefillNonce?: number;
+  onPrefillApplied?: () => void;
 }
 
 const DEFAULT_INSIGHTS: InsightCard[] = [

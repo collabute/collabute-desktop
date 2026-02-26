@@ -35,6 +35,11 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
     return !this.isDestroyed && this.process != null;
   }
 
+  /** True when native capture has started and has not emitted stopped/exit yet. */
+  isCapturing(): boolean {
+    return !this.isDestroyed && this.isRunning;
+  }
+
   private getBinaryPath(): string {
     const isDev = process.env.NODE_ENV === 'development'
     if (isDev) {

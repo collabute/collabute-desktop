@@ -37,15 +37,6 @@ restore_env() {
 }
 trap restore_env EXIT
 
-# Function to restore .env on exit (success or failure)
-restore_env() {
-  if [ -n "$ENV_BACKUP" ] && [ -f "$ENV_BACKUP" ]; then
-    mv "$ENV_BACKUP" .env
-    echo "🔓 Restored .env file"
-  fi
-}
-trap restore_env EXIT
-
 ENVIRONMENT=${1:-local}
 
 echo "🚀 Building Collabute Desktop for: $ENVIRONMENT"
@@ -71,7 +62,7 @@ case $ENVIRONMENT in
     BUILD_SUFFIX="UAT"
     ;;
   production)
-    export COLLABUTE_API_URL="https://api.collabute.com"
+    export COLLABUTE_API_URL="https://api.collabute.ai"
     export COLLABUTE_WS_URL="https://collabute-meeting-service-prod.up.railway.app"
     export COLLABUTE_UPDATE_URL="${COLLABUTE_UPDATE_BASE_URL:+${COLLABUTE_UPDATE_BASE_URL}/production}"
     export VITE_API_URL="$COLLABUTE_API_URL"
@@ -160,20 +151,10 @@ bun install
 # Temporarily move .env to prevent sensitive keys from being embedded
 # Bun automatically loads .env files, which would embed secrets in the build
 # Only move for remote environments (dev/uat/production), keep for local
+# Use temp dir so orphaned backups never appear in repo (e.g. if script is killed)
 ENV_BACKUP=""
 if [ "$ENVIRONMENT" != "local" ] && [ -f .env ]; then
-  ENV_BACKUP=".env.backup.$$"
-  mv .env "$ENV_BACKUP"
-  echo "🔒 Temporarily moved .env to prevent secrets from being embedded"
-  echo "   (PostHog keys should be set from CI/CD secrets for $ENVIRONMENT builds)"
-fi
-
-# Temporarily move .env to prevent sensitive keys from being embedded
-# Bun automatically loads .env files, which would embed secrets in the build
-# Only move for remote environments (dev/uat/production), keep for local
-ENV_BACKUP=""
-if [ "$ENVIRONMENT" != "local" ] && [ -f .env ]; then
-  ENV_BACKUP=".env.backup.$$"
+  ENV_BACKUP="${TMPDIR:-/tmp}/.env.backup.collabute.$$"
   mv .env "$ENV_BACKUP"
   echo "🔒 Temporarily moved .env to prevent secrets from being embedded"
   echo "   (PostHog keys should be set from CI/CD secrets for $ENVIRONMENT builds)"
@@ -245,7 +226,7 @@ else
   
   # Clean up staging
   rm -rf "$DMG_STAGING"
-  
+
   # Also create ZIP
   echo "📦 Creating ZIP..."
   mkdir -p "out/make/zip/darwin/arm64"

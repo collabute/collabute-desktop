@@ -176,6 +176,9 @@ function NotificationItem({
         return <ListChecksIcon size={16} weight="fill" className="text-purple-400" />;
       case "SYNC_COMPLETED":
         return <ArrowsClockwiseIcon size={16} weight="fill" className="text-teal-400" />;
+      case "VERCEL_DEPLOY_FAILED":
+      case "VERCEL_RUNTIME_ERROR_SPIKE":
+        return <WarningCircleIcon size={16} weight="fill" className="text-orange-400" />;
       default:
         return <WarningCircleIcon size={16} weight="fill" className="text-muted-foreground" />;
     }

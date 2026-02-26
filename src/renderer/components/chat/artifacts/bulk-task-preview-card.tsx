@@ -3,7 +3,6 @@ import { motion } from "framer-motion";
 import { CheckIcon, XIcon } from "@phosphor-icons/react";
 import type { BulkTaskPreviewArtifactData } from "../types";
 import type { LinearTeamMember } from "../../../../shared/types";
-import { cn } from "../../../lib/utils";
 import { TaskExecutionProgress } from "./task-execution-progress";
 import { TaskSuccessCard } from "./task-success-card";
 import { TaskErrorCard } from "./task-error-card";
@@ -20,14 +19,17 @@ interface BulkTaskPreviewCardProps {
     pendingId: string,
     confirmed: boolean,
     modifications?: Record<string, unknown>
-  ) => Promise<{ success: boolean; result?: Record<string, unknown>; error?: string }>;
+  ) => Promise<{
+    success: boolean;
+    result?: Record<string, unknown>;
+    error?: string;
+  }>;
   onConnectIntegration?: (integrationType: string) => void;
   onRetryFailed?: (failedTitles: string[]) => void;
 }
 
 export function BulkTaskPreviewCard({
   data,
-  teamMembers = [],
   onConfirm,
   onConnectIntegration,
   onRetryFailed,
@@ -54,12 +56,28 @@ export function BulkTaskPreviewCard({
             const e = edits[i];
             return {
               title: e?.title ?? t.title,
-              dueDate: e?.dueDate
-                ? `${e.dueDate}T12:00:00.000Z`
-                : t.dueDate,
+              dueDate: e?.dueDate ? `${e.dueDate}T12:00:00.000Z` : t.dueDate,
             };
           }),
         };
+      }
+
+      try {
+        const linearStatus = await window.collabute.linear.getStatus();
+        if (!linearStatus.connected) {
+          setError("Linear is not connected. Reconnect Linear in Settings > Integrations.");
+          setState("pending");
+          return;
+        }
+        if (!linearStatus.teamId) {
+          setError(
+            "No default Linear team is selected. Choose a default team in Settings > Integrations, then try again."
+          );
+          setState("pending");
+          return;
+        }
+      } catch (statusError) {
+        console.warn("[BulkTaskPreviewCard] Failed to verify Linear status:", statusError);
       }
 
       const res = await onConfirm(data.pendingId, true, modifications);
@@ -114,9 +132,7 @@ export function BulkTaskPreviewCard({
   }, [state]);
 
   if (data.error) {
-    return (
-      <TaskErrorCard kind="generic" message={data.error} />
-    );
+    return <TaskErrorCard kind="generic" message={data.error} />;
   }
 
   if (data.notConnected) {
@@ -133,9 +149,7 @@ export function BulkTaskPreviewCard({
   }
 
   if (state === "executing") {
-    return (
-      <TaskExecutionProgress message="Creating tasks in Linear..." />
-    );
+    return <TaskExecutionProgress message="Creating tasks in Linear..." />;
   }
 
   if (state === "done" && result) {
@@ -168,10 +182,7 @@ export function BulkTaskPreviewCard({
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-    >
+    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
       <Card className="border-border py-0 overflow-hidden">
         <CardContent className="p-4 space-y-3">
           <div className="space-y-2 max-h-48 overflow-y-auto">
@@ -184,9 +195,7 @@ export function BulkTaskPreviewCard({
                   className="h-7 flex-1"
                 />
                 <DatePicker
-                  value={
-                    edits[i]?.dueDate ?? t.dueDate?.slice(0, 10) ?? ""
-                  }
+                  value={edits[i]?.dueDate ?? t.dueDate?.slice(0, 10) ?? ""}
                   onChange={(v) => updateEdit(i, "dueDate", v)}
                   placeholder="mm/dd/yyyy"
                   className="h-7 w-32"

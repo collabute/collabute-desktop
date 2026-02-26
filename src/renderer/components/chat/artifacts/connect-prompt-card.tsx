@@ -1,5 +1,11 @@
 import { motion } from "framer-motion";
-import { LinkIcon, CalendarIcon, EnvelopeIcon, ChatIcon } from "@phosphor-icons/react";
+import {
+  LinkIcon,
+  CalendarIcon,
+  EnvelopeIcon,
+  ChatIcon,
+  CloudIcon,
+} from "@phosphor-icons/react";
 import type { IntegrationType } from "../types";
 import { Card, CardContent } from "../../ui/card";
 import { Button } from "../../ui/button";
@@ -35,6 +41,11 @@ const INTEGRATION_CONFIG: Record<
     icon: ChatIcon,
     color: "text-accent",
     bgColor: "bg-accent/10",
+  },
+  vercel: {
+    icon: CloudIcon,
+    color: "text-white dark:text-black",
+    bgColor: "bg-neutral-900 dark:bg-white dark:text-black",
   },
 };
 

@@ -5,12 +5,17 @@ import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client
 import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persister";
 import { Toaster } from "sonner";
 import { App } from "./App";
+import { RecordingPillOverlay } from "./components/recording/recording-pill-overlay";
 import { initPostHog, shutdownPostHog } from "./lib/posthog";
 import { trackEvent, trackFatalError } from "./lib/analytics/tracker";
 import { APP_EVENTS } from "./lib/analytics/events";
 import { applyInitialTheme, ThemeProvider, useTheme } from "./lib/theme/theme-provider";
 import { NetworkOfflineError } from "./lib/api";
 import "./index.css";
+
+const isRecordingPillOverlay =
+  new URLSearchParams(window.location.search).get("overlay") ===
+  "recording-pill";
 
 // Root error boundary: prevents black screen in packaged app when renderer throws
 class RootErrorBoundary extends Component<
@@ -41,8 +46,8 @@ class RootErrorBoundary extends Component<
             justifyContent: "center",
             gap: "1rem",
             padding: "2rem",
-            background: "#121212",
-            color: "#f5f5f5",
+            background: "#1a1a1a",
+            color: "#e7e7e7",
             fontFamily: "system-ui, sans-serif",
           }}
         >
@@ -54,7 +59,7 @@ class RootErrorBoundary extends Component<
               maxWidth: "28rem",
               textAlign: "center",
               fontSize: "0.875rem",
-              color: "#a3a3a3",
+              color: "#a8a8a8",
               margin: 0,
             }}
           >
@@ -67,9 +72,9 @@ class RootErrorBoundary extends Component<
               padding: "0.5rem 1rem",
               fontSize: "0.875rem",
               fontWeight: 500,
-              background: "#1e1e1e",
-              color: "#f5f5f5",
-              border: "1px solid #2a2a2a",
+              background: "#262626",
+              color: "#e7e7e7",
+              border: "1px solid #333333",
               borderRadius: "0.5rem",
               cursor: "pointer",
             }}
@@ -112,24 +117,33 @@ window.addEventListener("beforeunload", () => {
   shutdownPostHog();
 });
 
+if (isRecordingPillOverlay) {
+  document.documentElement.style.background = "transparent";
+  document.body.style.background = "transparent";
+}
+
 // Bootstrap: never throw so packaged app always mounts React (avoids black screen)
-try {
-  initPostHog();
-} catch (e) {
-  console.warn("[bootstrap] PostHog init failed:", e);
+if (!isRecordingPillOverlay) {
+  try {
+    initPostHog();
+  } catch (e) {
+    console.warn("[bootstrap] PostHog init failed:", e);
+  }
 }
 try {
   applyInitialTheme();
 } catch (e) {
   console.warn("[bootstrap] Theme init failed:", e);
 }
-try {
-  trackEvent(APP_EVENTS.LAUNCHED, {
-    launchType: "normal",
-    timestamp: Date.now(),
-  });
-} catch (e) {
-  console.warn("[bootstrap] Launch track failed:", e);
+if (!isRecordingPillOverlay) {
+  try {
+    trackEvent(APP_EVENTS.LAUNCHED, {
+      launchType: "normal",
+      timestamp: Date.now(),
+    });
+  } catch (e) {
+    console.warn("[bootstrap] Launch track failed:", e);
+  }
 }
 
 const queryClient = new QueryClient({
@@ -169,26 +183,38 @@ function ThemedToaster() {
   );
 }
 
-root.render(
-  <StrictMode>
-    <RootErrorBoundary>
-      <PersistQueryClientProvider
-        client={queryClient}
-        persistOptions={{
-          persister,
-          maxAge: 1000 * 60 * 60 * 12, // 12 hours
-          dehydrateOptions: {
-            shouldDehydrateQuery: (query) =>
-              // Only persist successful queries with positive gcTime
-              query.state.status === "success" && query.gcTime > 0,
-          },
-        }}
-      >
+if (isRecordingPillOverlay) {
+  root.render(
+    <StrictMode>
+      <RootErrorBoundary>
         <ThemeProvider>
-          <App />
-          <ThemedToaster />
+          <RecordingPillOverlay />
         </ThemeProvider>
-      </PersistQueryClientProvider>
-    </RootErrorBoundary>
-  </StrictMode>
-);
+      </RootErrorBoundary>
+    </StrictMode>
+  );
+} else {
+  root.render(
+    <StrictMode>
+      <RootErrorBoundary>
+        <PersistQueryClientProvider
+          client={queryClient}
+          persistOptions={{
+            persister,
+            maxAge: 1000 * 60 * 60 * 12, // 12 hours
+            dehydrateOptions: {
+              shouldDehydrateQuery: (query) =>
+                // Only persist successful queries with positive gcTime
+                query.state.status === "success" && query.gcTime > 0,
+            },
+          }}
+        >
+          <ThemeProvider>
+            <App />
+            <ThemedToaster />
+          </ThemeProvider>
+        </PersistQueryClientProvider>
+      </RootErrorBoundary>
+    </StrictMode>
+  );
+}

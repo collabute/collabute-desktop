@@ -5,8 +5,8 @@ import {
   ChatIcon,
   ListChecksIcon,
   SparkleIcon,
-  type Icon as PhosphorIcon,
 } from "@phosphor-icons/react";
+import { createElement, type ComponentType } from "react";
 import type { ArtifactType } from "../types";
 
 // Tool name to human-readable label mapping
@@ -43,11 +43,43 @@ export const TOOL_LABELS: Record<string, string> = {
   getSlackUserInfo: "Getting user info",
   getSlackThreadReplies: "Fetching thread replies",
   sendSlackMessage: "Sending message",
+  // Vercel
+  listVercelTeams: "Listing Vercel teams",
+  listVercelProjects: "Listing Vercel projects",
+  getVercelProject: "Loading Vercel project",
+  listVercelDeployments: "Checking deployments",
+  getVercelDeployment: "Loading deployment status",
+  getVercelDeploymentBuildLogs: "Diagnosing build failure",
+  getVercelRuntimeLogs: "Investigating runtime incidents",
+  getVercelBillingCharges: "Loading billing charges",
+  summarizeVercelBilling: "Summarizing billing costs",
+  findVercelBillingOptimizationGaps: "Finding cost optimizations",
+  getVercelAccessLink: "Creating access link",
+  fetchVercelUrl: "Fetching deployment URL",
+  requestDisambiguation: "Needs your selection",
+  resolveDisambiguationSelection: "Applying selection",
 };
 
 interface ToolIconConfig {
-  icon: PhosphorIcon;
+  icon: ComponentType<{ className?: string }>;
   className: string;
+}
+
+function VercelLogoIcon({ className }: { className?: string }) {
+  return createElement(
+    "span",
+    {
+      className: `inline-flex items-center justify-center rounded-sm bg-white p-[2px] ${
+        className ?? ""
+      }`,
+      "aria-hidden": true,
+    },
+    createElement("img", {
+      src: "/vercel-logo.svg",
+      alt: "",
+      className: "h-full w-full object-contain",
+    })
+  );
 }
 
 const TOOL_ICONS: Record<string, ToolIconConfig> = {
@@ -82,6 +114,20 @@ const TOOL_ICONS: Record<string, ToolIconConfig> = {
   getSlackUserInfo: { icon: ChatIcon, className: "text-green-400" },
   getSlackThreadReplies: { icon: ChatIcon, className: "text-green-400" },
   sendSlackMessage: { icon: ChatIcon, className: "text-green-400" },
+  listVercelTeams: { icon: VercelLogoIcon, className: "h-4 w-4" },
+  listVercelProjects: { icon: VercelLogoIcon, className: "h-4 w-4" },
+  getVercelProject: { icon: VercelLogoIcon, className: "h-4 w-4" },
+  listVercelDeployments: { icon: VercelLogoIcon, className: "h-4 w-4" },
+  getVercelDeployment: { icon: VercelLogoIcon, className: "h-4 w-4" },
+  getVercelDeploymentBuildLogs: { icon: VercelLogoIcon, className: "h-4 w-4" },
+  getVercelRuntimeLogs: { icon: VercelLogoIcon, className: "h-4 w-4" },
+  getVercelBillingCharges: { icon: VercelLogoIcon, className: "h-4 w-4" },
+  summarizeVercelBilling: { icon: VercelLogoIcon, className: "h-4 w-4" },
+  findVercelBillingOptimizationGaps: { icon: VercelLogoIcon, className: "h-4 w-4" },
+  getVercelAccessLink: { icon: VercelLogoIcon, className: "h-4 w-4" },
+  fetchVercelUrl: { icon: VercelLogoIcon, className: "h-4 w-4" },
+  requestDisambiguation: { icon: ListChecksIcon, className: "text-accent" },
+  resolveDisambiguationSelection: { icon: ListChecksIcon, className: "text-accent" },
 };
 
 // Tool name to artifact type mapping
@@ -119,6 +165,21 @@ export const TOOL_TO_ARTIFACT_TYPE: Record<string, ArtifactType> = {
   getSlackUserInfo: "meetings",
   getSlackThreadReplies: "meetings",
   sendSlackMessage: "meetings",
+  // Vercel
+  listVercelTeams: "vercel_project_selection",
+  listVercelProjects: "vercel_project_selection",
+  getVercelProject: "vercel_project_selection",
+  listVercelDeployments: "vercel_deployment_status",
+  getVercelDeployment: "vercel_deployment_status",
+  getVercelDeploymentBuildLogs: "vercel_build_log_summary",
+  getVercelRuntimeLogs: "vercel_runtime_incident_summary",
+  getVercelBillingCharges: "vercel_billing_summary",
+  summarizeVercelBilling: "vercel_billing_summary",
+  findVercelBillingOptimizationGaps: "vercel_billing_summary",
+  getVercelAccessLink: "meetings",
+  fetchVercelUrl: "meetings",
+  requestDisambiguation: "disambiguation_prompt",
+  resolveDisambiguationSelection: "disambiguation_prompt",
 };
 
 // Get human-readable label for a tool

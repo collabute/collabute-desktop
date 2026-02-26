@@ -11,7 +11,6 @@ import {
 import { DateBadge } from "../ui/date-badge";
 import { useMeetings } from "../../hooks";
 import { trackSearchAction } from "../../lib/analytics/helpers";
-import type { MeetingListItem } from "../../../shared/types";
 
 interface SearchCommandDialogProps {
   open: boolean;

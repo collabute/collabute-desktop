@@ -20,9 +20,11 @@ import {
 import type {
   PermissionState,
   RecordingState,
+  RecordingStartResponse,
   AuthUser,
   Folder,
   MeetingShareReadyPayload,
+  BillingEntitlement,
 } from "../shared/types";
 import type { RecentMeetingData } from "./components/chat/recent-meeting-card";
 import {
@@ -65,6 +67,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { performanceMetrics } from "./lib/performance/metrics";
 import { ORG_QUERY_KEYS } from "./hooks/use-org-settings";
 import { cn } from "./lib/utils";
+import { toast } from "./lib/toast";
+import { RecordingConflictDialog } from "./components/recording/recording-conflict-dialog";
 
 // Lazy load heavy views for code splitting
 const SettingsView = lazy(() =>
@@ -141,6 +145,10 @@ export function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [needsPermissions, setNeedsPermissions] = useState(false);
+  const [entitlement, setEntitlement] = useState<BillingEntitlement | null>(
+    null
+  );
+  const entitlementRef = useRef<BillingEntitlement | null>(null);
   const [permissionsContext, setPermissionsContext] = useState<
     "recording" | "initial"
   >("initial");
@@ -153,6 +161,7 @@ export function App() {
   const [isCreateFolderOpen, setIsCreateFolderOpen] = useState(false);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [needsPersonalOnboarding, setNeedsPersonalOnboarding] = useState(false);
+  const [showOnboardingChecklist, setShowOnboardingChecklist] = useState(false);
   const [selectedFolder, setSelectedFolder] = useState<Folder | null>(null);
   const [lastCompletedMeeting, setLastCompletedMeeting] =
     useState<RecentMeetingData | null>(null);
@@ -163,16 +172,127 @@ export function App() {
   const [_sharePayload, setSharePayload] =
     useState<MeetingShareReadyPayload | null>(null);
   const [settingsTab, setSettingsTab] = useState<
-    "profile" | "integrations" | "team" | "organization" | "about"
+    | "profile"
+    | "integrations"
+    | "mcp"
+    | "team"
+    | "refer"
+    | "billing"
+    | "organization"
+    | "about"
   >("profile");
+  const [recordingConflict, setRecordingConflict] = useState<{
+    meetingId: string | null;
+    meetingName: string | null;
+    elapsedSeconds: number;
+  } | null>(null);
+  const [isRestartingRecording, setIsRestartingRecording] = useState(false);
+  const [homeInputPrefill, setHomeInputPrefill] = useState<string | null>(null);
+  const [homeInputPrefillNonce, setHomeInputPrefillNonce] = useState(0);
   const prevRecordingStatus = useRef<string | null>(null);
   const recordingStateRef = useRef<RecordingState | null>(null);
   const userRef = useRef<AuthUser | null>(null);
+
+  const checkSubscriptionRequired = useCallback(async (): Promise<boolean> => {
+    try {
+      const nextEntitlement = await window.collabute.billing.getEntitlement();
+      setEntitlement(nextEntitlement);
+      return nextEntitlement.requiresSubscription;
+    } catch (error) {
+      console.error("[App] Failed to check billing entitlement:", error);
+      return entitlementRef.current?.requiresSubscription ?? false;
+    }
+  }, []);
+
+  const showSubscriptionGate = useCallback((reason?: string) => {
+    const reasonCopy =
+      reason === "TEAM_SIZE_REQUIRES_SUBSCRIPTION"
+        ? "Add billing to continue after adding teammates."
+        : reason === "FREE_QUOTA_EXCEEDED"
+          ? "You reached the free plan limit. Start a trial to continue."
+          : "Start a free trial to continue.";
+    setActiveView("settings");
+    console.warn("[App] Subscription gate triggered:", reason ?? "unknown");
+    window.collabute.notifications
+      .show("Subscription required", reasonCopy)
+      .catch(() => {
+        // Non-fatal notification failures should not block flow.
+      });
+  }, []);
+
+  const getOnboardingChecklistStorageKey = useCallback(
+    (userId: string) => `collabute:onboarding-checklist:${userId}`,
+    []
+  );
+
+  const markOnboardingChecklistEligible = useCallback(
+    (userId: string) => {
+      localStorage.setItem(getOnboardingChecklistStorageKey(userId), "active");
+    },
+    [getOnboardingChecklistStorageKey]
+  );
+
+  const isOnboardingChecklistEligible = useCallback(
+    (userId: string) =>
+      localStorage.getItem(getOnboardingChecklistStorageKey(userId)) ===
+      "active",
+    [getOnboardingChecklistStorageKey]
+  );
+
+  const markOnboardingChecklistComplete = useCallback(
+    (userId: string) => {
+      localStorage.setItem(getOnboardingChecklistStorageKey(userId), "done");
+    },
+    [getOnboardingChecklistStorageKey]
+  );
 
   // Keep userRef in sync with user state for use in event handlers
   useEffect(() => {
     userRef.current = user;
   }, [user]);
+
+  // Keep entitlementRef in sync so stable callbacks can read latest value.
+  useEffect(() => {
+    entitlementRef.current = entitlement;
+  }, [entitlement]);
+
+  const openCurrentMeeting = useCallback((meetingId?: string | null) => {
+    const targetMeetingId = meetingId ?? recordingStateRef.current?.meetingId;
+    if (!targetMeetingId) {
+      return false;
+    }
+    startTransition(() => {
+      setSelectedMeetingId(targetMeetingId);
+      setActiveView("meetings");
+    });
+    return true;
+  }, []);
+
+  const hydrateRecordingState = useCallback(async () => {
+    try {
+      const currentState = await window.collabute.recording.getState();
+      setRecording(currentState);
+      recordingStateRef.current = currentState;
+      prevRecordingStatus.current = currentState.status;
+    } catch (error) {
+      console.error("[App] Failed to hydrate recording state:", error);
+    }
+  }, []);
+
+  const buildRecordingConflictPayload = useCallback(
+    (result?: RecordingStartResponse) => {
+      const activeState = recordingStateRef.current;
+      return {
+        meetingId: result?.activeMeetingId ?? activeState?.meetingId ?? null,
+        meetingName:
+          result?.activeMeetingName ??
+          activeState?.meetingName ??
+          "Current recording session",
+        elapsedSeconds: activeState?.elapsedSeconds ?? 0,
+      };
+    },
+    []
+  );
 
   // Use chatMeetingId if set (for "Ask AI" on recent meeting), otherwise use active recording
   const meetingId = chatMeetingId ?? recording?.meetingId ?? null;
@@ -180,6 +300,7 @@ export function App() {
     messages,
     isLoading: isChatLoading,
     sendMessage,
+    submitSelection,
     clearMessages,
   } = useChat({ meetingId });
 
@@ -246,6 +367,7 @@ export function App() {
           window.collabute.permissions.check(),
         ]);
         setPermissions(permState);
+        await hydrateRecordingState();
 
         // Always validate session on startup - this ensures we check with WorkOS and database
         // even if tokens exist in storage, they might be expired or invalid
@@ -260,20 +382,22 @@ export function App() {
             setNeedsPersonalOnboarding(
               freshUser?.needsPersonalOnboarding ?? false
             );
-
-            // Check if required permissions are missing (only if not in onboarding flow)
             if (
-              !freshUser?.needsOnboarding &&
-              !freshUser?.needsPersonalOnboarding
+              freshUser?.needsOnboarding ||
+              freshUser?.needsPersonalOnboarding
             ) {
-              const permState = await window.collabute.permissions.check();
-              const missingRequired =
-                permState.microphone !== "granted" ||
-                permState.screen !== "granted";
-              setNeedsPermissions(missingRequired);
+              markOnboardingChecklistEligible(freshUser.id);
             }
+            setShowOnboardingChecklist(
+              isOnboardingChecklistEligible(freshUser.id)
+            );
 
-            // Prefetch org permissions so settings tab renders instantly
+            // Permissions are requested contextually (recording/onboarding checklist click),
+            // not as an app-entry blocker.
+            setNeedsPermissions(false);
+
+            // Prefetch org permissions so settings tab renders instantly.
+            // Runs only after subscription check passes.
             const prefetchCoreQueries = async () => {
               await Promise.allSettled([
                 queryClient.prefetchQuery({
@@ -322,7 +446,14 @@ export function App() {
               ]);
             };
 
-            void prefetchCoreQueries();
+            const onboardingRequired =
+              freshUser?.needsOnboarding || freshUser?.needsPersonalOnboarding;
+            if (!onboardingRequired) {
+              const subscriptionRequired = await checkSubscriptionRequired();
+              if (!subscriptionRequired) {
+                void prefetchCoreQueries();
+              }
+            }
 
             // Track login for existing session
             trackEvent(AUTH_EVENTS.LOGGED_IN, {
@@ -334,17 +465,20 @@ export function App() {
             // Session validated but no user data - clear auth state
             setIsAuthenticated(false);
             setUser(null);
+            setShowOnboardingChecklist(false);
           }
         } else {
           // Session validation failed - clear auth state
           setIsAuthenticated(false);
           setUser(null);
+          setShowOnboardingChecklist(false);
         }
       } catch (error) {
         console.error("Failed to initialize:", error);
         // On error, assume not authenticated for security
         setIsAuthenticated(false);
         setUser(null);
+        setShowOnboardingChecklist(false);
       } finally {
         setLoading(false);
       }
@@ -574,25 +708,39 @@ export function App() {
       }
     );
 
-    const unsubLogin = window.collabute.auth.onLogin(({ user: authUser }) => {
-      setUser(authUser);
-      setIsAuthenticated(true);
-      setNeedsOnboarding(authUser?.needsOnboarding ?? false);
-      setNeedsPersonalOnboarding(authUser?.needsPersonalOnboarding ?? false);
-      setAuthError(null);
-      // Track login event
-      trackEvent(AUTH_EVENTS.LOGGED_IN, {
-        userId: authUser.id,
-        organizationId: authUser.organizationId ?? undefined,
-        timestamp: Date.now(),
-      });
-    });
+    const unsubLogin = window.collabute.auth.onLogin(
+      async ({ user: authUser }) => {
+        setUser(authUser);
+        setIsAuthenticated(true);
+        setNeedsOnboarding(authUser?.needsOnboarding ?? false);
+        setNeedsPersonalOnboarding(authUser?.needsPersonalOnboarding ?? false);
+        if (authUser?.needsOnboarding || authUser?.needsPersonalOnboarding) {
+          markOnboardingChecklistEligible(authUser.id);
+        }
+        setShowOnboardingChecklist(isOnboardingChecklistEligible(authUser.id));
+        setAuthError(null);
+
+        if (!authUser?.needsOnboarding && !authUser?.needsPersonalOnboarding) {
+          setNeedsPermissions(false);
+          await checkSubscriptionRequired();
+        }
+
+        // Track login event
+        trackEvent(AUTH_EVENTS.LOGGED_IN, {
+          userId: authUser.id,
+          organizationId: authUser.organizationId ?? undefined,
+          timestamp: Date.now(),
+        });
+      }
+    );
 
     const unsubLogout = window.collabute.auth.onLogout(() => {
       // Use ref to get current user ID (avoids stale closure and dependency issues)
       const userId = userRef.current?.id;
       setUser(null);
       setIsAuthenticated(false);
+      setEntitlement(null);
+      setShowOnboardingChecklist(false);
       // Track logout event
       trackEvent(AUTH_EVENTS.LOGGED_OUT, {
         userId,
@@ -625,9 +773,63 @@ export function App() {
       unsubPermissions();
       window.collabute.permissions.stopMonitoring();
     };
-  }, []); // Run only on mount - user tracking via userRef to avoid re-running initialization
+  }, [
+    checkSubscriptionRequired,
+    hydrateRecordingState,
+    isOnboardingChecklistEligible,
+    markOnboardingChecklistEligible,
+  ]); // Run only on mount lifecycle; stable callback dependency
 
-  const handleStartRecording = useCallback(async () => {
+  useEffect(() => {
+    if (
+      !isAuthenticated ||
+      needsOnboarding ||
+      needsPersonalOnboarding ||
+      needsPermissions
+    ) {
+      return;
+    }
+
+    const handleVisibility = async () => {
+      if (document.visibilityState === "visible") {
+        await checkSubscriptionRequired();
+      }
+    };
+
+    const handleFocus = () => {
+      void checkSubscriptionRequired();
+    };
+
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("focus", handleFocus);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [
+    checkSubscriptionRequired,
+    isAuthenticated,
+    needsOnboarding,
+    needsPersonalOnboarding,
+    needsPermissions,
+  ]);
+
+  useEffect(() => {
+    const handleWindowFocus = () => {
+      void hydrateRecordingState();
+    };
+    window.addEventListener("focus", handleWindowFocus);
+    return () => {
+      window.removeEventListener("focus", handleWindowFocus);
+    };
+  }, [hydrateRecordingState]);
+
+  const startRecordingIntent = useCallback(async () => {
+    if (entitlement && !entitlement.gates.canRecord) {
+      showSubscriptionGate(entitlement.gates.reason);
+      return false;
+    }
+
     // Use cached permissions (updated every 2s by monitoring service)
     const missingRequired =
       permissions?.microphone !== "granted" ||
@@ -640,7 +842,7 @@ export function App() {
         errorType: "permission_missing",
         errorMessage: "Required permissions not granted - showing setup",
       });
-      return;
+      return false;
     }
 
     const startTime = Date.now();
@@ -666,37 +868,110 @@ export function App() {
         },
         duration: Date.now() - startTime,
       });
+      return true;
     } else {
       console.error("Failed to start recording:", result.error);
+      if (
+        result.code === "ALREADY_RECORDING" ||
+        result.code === "AUDIO_CAPTURE_RUNNING"
+      ) {
+        setRecordingConflict(buildRecordingConflictPayload(result));
+        return false;
+      }
+      toast.error(
+        result.error || "Recording state is syncing. Try again in a moment."
+      );
       trackRecordingAction("STOPPED_ERROR", {
         errorType: "recording_start_failed",
         errorMessage: result.error,
       });
+      return false;
     }
-  }, [permissions]);
+  }, [
+    entitlement,
+    permissions,
+    showSubscriptionGate,
+    buildRecordingConflictPayload,
+  ]);
 
-  const handleStopRecording = useCallback(async () => {
+  const stopRecordingIntent = useCallback(async () => {
     const recordingDuration = recording?.elapsedSeconds;
     trackRecordingAction("STOPPED_MANUAL", {
       meetingId: recording?.meetingId ?? undefined,
       recordingDuration,
     });
-    await window.collabute.recording.stop();
+    const result = await window.collabute.recording.stop();
+    if (!result.success) {
+      toast.error(result.error || "Couldn't stop recording. Please try again.");
+      return false;
+    }
+    return true;
   }, [recording]);
+
+  const pauseRecordingIntent = useCallback(async () => {
+    const result = await window.collabute.recording.pause();
+    if (!result.success) {
+      toast.error(
+        result.error || "Recording state is syncing. Try again in a moment."
+      );
+      return false;
+    }
+    return true;
+  }, []);
+
+  const resumeRecordingIntent = useCallback(async () => {
+    const result = await window.collabute.recording.resume();
+    if (!result.success) {
+      toast.error(
+        result.error || "Recording state is syncing. Try again in a moment."
+      );
+      return false;
+    }
+    return true;
+  }, []);
 
   // Tray menu: Start meeting / Stop recording
   useEffect(() => {
     const unsubStart = window.collabute.tray.onStartRecording(() => {
-      handleStartRecording();
+      void startRecordingIntent();
     });
     const unsubStop = window.collabute.tray.onStopRecording(() => {
-      handleStopRecording();
+      void stopRecordingIntent();
     });
     return () => {
       unsubStart();
       unsubStop();
     };
-  }, [handleStartRecording, handleStopRecording]);
+  }, [startRecordingIntent, stopRecordingIntent]);
+
+  const handleContinueCurrentRecording = useCallback(() => {
+    if (recordingConflict?.meetingId) {
+      openCurrentMeeting(recordingConflict.meetingId);
+    } else {
+      const opened = openCurrentMeeting();
+      if (!opened) {
+        toast.info(
+          "Use “Stop & start new” to reset the recorder and continue."
+        );
+      }
+    }
+    setRecordingConflict(null);
+  }, [openCurrentMeeting, recordingConflict?.meetingId]);
+
+  const handleStopAndStartNewRecording = useCallback(async () => {
+    if (isRestartingRecording) {
+      return;
+    }
+    setIsRestartingRecording(true);
+    setRecordingConflict(null);
+    const stopped = await stopRecordingIntent();
+    if (!stopped) {
+      setIsRestartingRecording(false);
+      return;
+    }
+    await startRecordingIntent();
+    setIsRestartingRecording(false);
+  }, [isRestartingRecording, startRecordingIntent, stopRecordingIntent]);
 
   const handleNewChat = useCallback(() => {
     setActiveView("home");
@@ -719,6 +994,9 @@ export function App() {
     setSelectedFolder(null);
     setSelectedMeetingId(null);
     setSelectedTaskId(null);
+    if (view !== "home") {
+      setHomeInputPrefill(null);
+    }
     // Track dashboard view change
     trackEvent(DASHBOARD_EVENTS.VIEWED, {
       view,
@@ -728,10 +1006,43 @@ export function App() {
 
   const handleSendMessage = useCallback(
     (message: string, attachments?: File[]) => {
+      if (entitlement && !entitlement.gates.canUseAI) {
+        showSubscriptionGate(entitlement.gates.reason);
+        return;
+      }
       sendMessage(message, attachments);
     },
-    [sendMessage]
+    [entitlement, sendMessage, showSubscriptionGate]
   );
+
+  const handleOpenPermissionsSetup = useCallback(() => {
+    setPermissionsContext("initial");
+    setNeedsPermissions(true);
+  }, []);
+
+  const handleStartFirstTaskOnboarding = useCallback(() => {
+    setActiveView("home");
+    setSelectedFolder(null);
+    setSelectedMeetingId(null);
+    setSelectedTaskId(null);
+    setChatMeetingId(null);
+    setHomeInputPrefill(
+      "Create my first task in Linear from my most recent meeting and assign it to me."
+    );
+    setHomeInputPrefillNonce((current) => current + 1);
+  }, []);
+
+  const handleHomeInputPrefillApplied = useCallback(() => {
+    setHomeInputPrefill(null);
+  }, []);
+
+  const handleOnboardingChecklistComplete = useCallback(() => {
+    const currentUserId = userRef.current?.id;
+    if (currentUserId) {
+      markOnboardingChecklistComplete(currentUserId);
+    }
+    setShowOnboardingChecklist(false);
+  }, [markOnboardingChecklistComplete]);
 
   const handleSelectFolder = useCallback((folder: Folder) => {
     setSelectedFolder(folder);
@@ -755,11 +1066,15 @@ export function App() {
   // Handler for "Ask AI about this meeting" from recent meeting card
   const handleAskAboutMeeting = useCallback(
     (id: string) => {
+      if (entitlement && !entitlement.gates.canUseAI) {
+        showSubscriptionGate(entitlement.gates.reason);
+        return;
+      }
       setChatMeetingId(id);
       clearMessages(); // Clear previous messages when switching to a new meeting
       sendMessage("Summarize this meeting"); // Pre-fill with a helpful prompt
     },
-    [clearMessages, sendMessage]
+    [clearMessages, entitlement, sendMessage, showSubscriptionGate]
   );
 
   // Handler for dismissing the recent meeting card
@@ -931,17 +1246,20 @@ export function App() {
       <OnboardingView
         userName={user?.name ?? undefined}
         onComplete={async () => {
-          await window.collabute.auth.validateSession();
+          setNeedsOnboarding(false);
+          setNeedsPermissions(false);
+
           const freshUser = await window.collabute.auth.getUser();
           setUser(freshUser);
-          setNeedsOnboarding(false);
+          if (freshUser) {
+            setShowOnboardingChecklist(
+              isOnboardingChecklistEligible(freshUser.id)
+            );
+          }
 
-          // Check permissions after onboarding
-          const permState = await window.collabute.permissions.check();
-          const missingRequired =
-            permState.microphone !== "granted" ||
-            permState.screen !== "granted";
-          setNeedsPermissions(missingRequired);
+          // Re-validate in background to refresh server-backed user fields without blocking UI.
+          void window.collabute.auth.validateSession();
+          await checkSubscriptionRequired();
         }}
       />
     );
@@ -954,17 +1272,20 @@ export function App() {
         organizationName={user?.organizationName ?? undefined}
         isPersonalOnboarding
         onComplete={async () => {
-          await window.collabute.auth.validateSession();
+          setNeedsPersonalOnboarding(false);
+          setNeedsPermissions(false);
+
           const freshUser = await window.collabute.auth.getUser();
           setUser(freshUser);
-          setNeedsPersonalOnboarding(false);
+          if (freshUser) {
+            setShowOnboardingChecklist(
+              isOnboardingChecklistEligible(freshUser.id)
+            );
+          }
 
-          // Check permissions after personal onboarding
-          const permState = await window.collabute.permissions.check();
-          const missingRequired =
-            permState.microphone !== "granted" ||
-            permState.screen !== "granted";
-          setNeedsPermissions(missingRequired);
+          // Re-validate in background to refresh server-backed user fields without blocking UI.
+          void window.collabute.auth.validateSession();
+          await checkSubscriptionRequired();
         }}
       />
     );
@@ -980,15 +1301,20 @@ export function App() {
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <span className="text-foreground font-medium">Permissions</span>
               <span className="text-muted-foreground">•</span>
-              <span>Required for recording</span>
+              <span>
+                {permissionsContext === "recording"
+                  ? "Required for recording"
+                  : "Complete onboarding step"}
+              </span>
             </div>
           </div>
 
           <PermissionsSetupStep
             context={permissionsContext}
-            onComplete={() => {
+            onComplete={async () => {
               setNeedsPermissions(false);
               setPermissionsContext("initial"); // Reset for next time
+              await checkSubscriptionRequired();
             }}
           />
         </div>
@@ -1008,7 +1334,9 @@ export function App() {
                 />
               </div>
               <p className="text-sm text-muted-foreground text-center max-w-[200px]">
-                Grant permissions to start recording your meetings
+                {permissionsContext === "recording"
+                  ? "Grant permissions to start recording your meetings"
+                  : "Grant permissions to complete onboarding"}
               </p>
             </div>
           </div>
@@ -1037,6 +1365,7 @@ export function App() {
           <SidebarComponent
             user={user}
             activeView={activeView}
+            activeSettingsTab={settingsTab}
             onViewChange={handleViewChange}
             onSettingsClick={(tab) => {
               if (tab) {
@@ -1053,17 +1382,27 @@ export function App() {
             onSearchChange={(query) => setGlobalSearchQuery(query)}
             onSelectMeeting={handleViewMeeting}
             onViewAllResults={() => setActiveView("meetings")}
+            recording={recording}
+            onStopRecording={stopRecordingIntent}
+            onPauseRecording={pauseRecordingIntent}
+            onResumeRecording={resumeRecordingIntent}
+            onOpenCurrentMeeting={() => openCurrentMeeting()}
+            permissions={permissions}
+            onOpenPermissionsSetup={handleOpenPermissionsSetup}
+            onCreateFirstTaskWithAI={handleStartFirstTaskOnboarding}
+            showOnboardingChecklist={showOnboardingChecklist}
+            onOnboardingChecklistComplete={handleOnboardingChecklistComplete}
           />
 
-          <main className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
+          <main className="flex-1 flex flex-col min-h-0 overflow-hidden relative pl-2">
             <MainContentHeader
               recording={recording}
               onStartRecording={
-                recording?.status !== "recording"
-                  ? handleStartRecording
+                !recording || recording.status === "idle"
+                  ? startRecordingIntent
                   : undefined
               }
-              onStopRecording={handleStopRecording}
+              onStopRecording={stopRecordingIntent}
               onNewConversation={handleNewChat}
               pageTitle={pageHeader.title}
               pageIcon={pageHeader.icon}
@@ -1074,11 +1413,7 @@ export function App() {
                 <Suspense
                   fallback={<LoadingFallback message="Loading settings..." />}
                 >
-                  <SettingsView
-                    user={user}
-                    onBack={() => setActiveView("home")}
-                    initialTab={settingsTab}
-                  />
+                  <SettingsView user={user} initialTab={settingsTab} />
                 </Suspense>
               ) : selectedFolder ? (
                 selectedMeetingId ? (
@@ -1093,8 +1428,8 @@ export function App() {
                       }
                       userName={user?.name}
                       recording={recording}
-                      onStartRecording={handleStartRecording}
-                      onStopRecording={handleStopRecording}
+                      onStartRecording={startRecordingIntent}
+                      onStopRecording={stopRecordingIntent}
                       onConnectIntegration={() => {
                         setSettingsTab("integrations");
                         setActiveView("settings");
@@ -1116,8 +1451,9 @@ export function App() {
                       messages={messages}
                       isLoading={isChatLoading}
                       onSendMessage={handleSendMessage}
-                      onStartRecording={handleStartRecording}
-                      onStopRecording={handleStopRecording}
+                      onSubmitSelection={submitSelection}
+                      onStartRecording={startRecordingIntent}
+                      onStopRecording={stopRecordingIntent}
                       lastCompletedMeeting={lastCompletedMeeting}
                       onViewMeeting={handleViewMeeting}
                       onAskAboutMeeting={handleAskAboutMeeting}
@@ -1127,6 +1463,9 @@ export function App() {
                         setSettingsTab("integrations");
                         setActiveView("settings");
                       }}
+                      prefillMessage={homeInputPrefill ?? undefined}
+                      prefillNonce={homeInputPrefillNonce}
+                      onPrefillApplied={handleHomeInputPrefillApplied}
                     />
                   )}
                   {activeView === "meetings" &&
@@ -1144,8 +1483,8 @@ export function App() {
                           }
                           userName={user?.name}
                           recording={recording}
-                          onStartRecording={handleStartRecording}
-                          onStopRecording={handleStopRecording}
+                          onStartRecording={startRecordingIntent}
+                          onStopRecording={stopRecordingIntent}
                           onConnectIntegration={() => {
                             setSettingsTab("integrations");
                             setActiveView("settings");
@@ -1227,6 +1566,18 @@ export function App() {
           />
         </Suspense>
       )}
+      <RecordingConflictDialog
+        open={recordingConflict !== null}
+        meetingName={recordingConflict?.meetingName}
+        elapsedSeconds={recordingConflict?.elapsedSeconds ?? 0}
+        onContinueCurrent={handleContinueCurrentRecording}
+        onStopAndStartNew={handleStopAndStartNewRecording}
+        onOpenChange={(open) => {
+          if (!open) {
+            setRecordingConflict(null);
+          }
+        }}
+      />
       <OfflineOverlay isVisible={!isConnected} />
     </div>
   );
@@ -1254,12 +1605,15 @@ function LoginScreen({ authError }: { authError: string | null }) {
       <div className="flex flex-1">
         {/* Left side - Content */}
         <div className="flex flex-1 flex-col items-center justify-center px-12 py-16">
-          <div className="w-full max-w-md space-y-8">
-            {/* Heading */}
+          <div className="w-full max-w-md space-y-9">
             <div className="space-y-4">
-              <h1 className="text-3xl font-semibold text-foreground">
-                Proactive AI Teammate for Product Teams
+              <h1 className="text-3xl font-semibold leading-tight text-foreground">
+                Proactive AI teammate for product teams
               </h1>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                Sign in with your organization email address. Personal email
+                accounts are not supported.
+              </p>
             </div>
 
             {/* Error message */}
@@ -1284,10 +1638,6 @@ function LoginScreen({ authError }: { authError: string | null }) {
                 <span>Login with Collabute</span>
               )}
             </button>
-
-            <p className="text-center text-xs text-muted-foreground">
-              Continue securely in your browser to complete WorkOS login
-            </p>
           </div>
         </div>
 

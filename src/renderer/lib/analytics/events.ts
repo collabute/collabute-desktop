@@ -349,6 +349,9 @@ export const LINEAR_EVENTS = {
   TICKET_UPDATED: "Linear_Ticket_Updated",
   PROJECT_SELECTED: "Linear_Project_Selected",
   TEAM_SELECTED: "Linear_Team_Selected",
+  AUTO_ASSIGN_RECONNECT_REQUIRED: "Linear_AutoAssign_Reconnect_Required",
+  AUTO_ASSIGN_AGENT_INSTALL_REQUIRED:
+    "Linear_AutoAssign_AgentInstall_Required",
   DISCONNECTED: "Linear_Disconnected",
 } as const;
 
@@ -389,6 +392,9 @@ export const SETTINGS_EVENTS = {
   TAB_VIEWED_PRIVACY: "Settings_Tab_Viewed_Privacy",
   TAB_VIEWED_TEAM: "Settings_Tab_Viewed_Team",
   TAB_VIEWED_BILLING: "Settings_Tab_Viewed_Billing",
+  TAB_VIEWED_BILLING_USAGE: "Settings_Tab_Viewed_Billing_Usage",
+  SIDEBAR_BILLING_CARD_VIEWED: "Settings_Sidebar_BillingCard_Viewed",
+  SIDEBAR_BILLING_CTA_CLICKED: "Settings_Sidebar_BillingCard_CTA_Clicked",
   CHANGED_THEME_LIGHT: "Settings_Changed_Theme_Light",
   CHANGED_THEME_DARK: "Settings_Changed_Theme_Dark",
   CHANGED_AUDIO_SOURCE: "Settings_Changed_AudioSource",

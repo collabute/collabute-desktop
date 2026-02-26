@@ -5,6 +5,7 @@ import {
   CalendarIcon,
   UsersIcon,
   CaretDownIcon,
+  CaretRightIcon,
   SparkleIcon,
   ArrowSquareOutIcon,
   FolderPlusIcon,
@@ -16,9 +17,10 @@ import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { cn } from "../../lib/utils";
 import { StreamingIndicator } from "../chat/streaming-indicator";
 import { Message, MessageContent, MessageResponse } from "../chat/message";
-import { DateBadge } from "../ui/date-badge";
+import { ChainOfThought } from "../chat/chain-of-thought";
 import { BackButton } from "../ui/back-button";
 import { useCalendarEvents } from "../../hooks";
+import { useTeamMembers } from "../../hooks/use-team-queries";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { TRANSCRIPT_EVENTS } from "../../lib/analytics/events";
 import type {
@@ -26,27 +28,75 @@ import type {
   RecordingState,
   TranscriptSegment,
   CalendarEvent,
+  MeetingListItem,
+  RetrievalSummaryPayload,
   SuggestionModifications,
   SuggestionApproveResponse,
   LinearTeamMember,
 } from "../../../shared/types";
-import type { ChatMessage, MessagePart } from "../chat/types";
+import type {
+  ChatMessage,
+  MessagePart,
+  DisambiguationPromptArtifactData,
+} from "../chat/types";
 import { ArtifactRenderer } from "../chat/artifacts";
 import {
   isImageType,
   isPDFType,
   getFileTypeDisplayName,
 } from "../../lib/file-utils";
-import { shouldHideArtifact } from "../../lib/artifact-filter";
+import {
+  shouldHideArtifact,
+  shouldRenderInlineArtifactWithTrace,
+} from "../../lib/artifact-filter";
+import { normalizeAssistantToolTrace } from "../../lib/assistant-trace";
 import {
   RecentMeetingCard,
   type RecentMeetingData,
 } from "../chat/recent-meeting-card";
+import { MeetingCardMinimal } from "../meetings/meeting-card-minimal";
 import { EnhancedChatInput } from "../chat/enhanced-input/enhanced-chat-input";
+import { DisambiguationAccordion } from "../chat/disambiguation/disambiguation-accordion";
 import {
   createSpeakerColorMap,
   formatSpeaker as formatSpeakerLabel,
 } from "../../lib/speaker-colors";
+
+function getLatestDisambiguationPrompt(
+  messages: ChatMessage[]
+): DisambiguationPromptArtifactData | null {
+  for (let messageIndex = messages.length - 1; messageIndex >= 0; messageIndex -= 1) {
+    const message = messages[messageIndex];
+    if (message.role !== "assistant" || !message.artifacts?.length) continue;
+
+    for (
+      let artifactIndex = message.artifacts.length - 1;
+      artifactIndex >= 0;
+      artifactIndex -= 1
+    ) {
+      const artifact = message.artifacts[artifactIndex];
+      if (artifact.status !== "complete" || !artifact.data) continue;
+
+      const data = artifact.data as { type?: string };
+      if (data.type === "disambiguation_prompt") {
+        return artifact.data as DisambiguationPromptArtifactData;
+      }
+    }
+  }
+
+  return null;
+}
+
+function shouldSuppressInlineDisambiguationArtifact(artifact: {
+  type: string;
+  toolName: string;
+}): boolean {
+  return (
+    artifact.type === "disambiguation_prompt" ||
+    artifact.toolName === "requestDisambiguation" ||
+    artifact.toolName === "resolveDisambiguationSelection"
+  );
+}
 
 interface HomeViewMinimalProps {
   user: AuthUser | null;
@@ -54,6 +104,11 @@ interface HomeViewMinimalProps {
   messages: ChatMessage[];
   isLoading: boolean;
   onSendMessage: (message: string, attachments?: File[]) => void;
+  onSubmitSelection?: (
+    pendingId: string,
+    optionId: string,
+    optionLabel?: string
+  ) => Promise<void>;
   onStartRecording: () => void; // Simplified - uses system default microphone
   onStopRecording: () => void;
   lastCompletedMeeting?: RecentMeetingData | null;
@@ -69,6 +124,9 @@ interface HomeViewMinimalProps {
   onOpenSettings?: () => void;
   /** Opens settings to integrations tab (e.g. for Connect Linear) */
   onConnectIntegration?: () => void;
+  prefillMessage?: string;
+  prefillNonce?: number;
+  onPrefillApplied?: () => void;
 }
 
 export const HomeViewMinimal = memo(
@@ -80,6 +138,7 @@ export const HomeViewMinimal = memo(
     onSendMessage,
     onStartRecording,
     onStopRecording,
+    onSubmitSelection,
     lastCompletedMeeting,
     onViewMeeting,
     onAskAboutMeeting,
@@ -89,6 +148,9 @@ export const HomeViewMinimal = memo(
     teamMembers,
     onOpenSettings,
     onConnectIntegration,
+    prefillMessage,
+    prefillNonce,
+    onPrefillApplied,
   }: HomeViewMinimalProps) {
     const [liveTranscript, setLiveTranscript] = useState<TranscriptSegment[]>(
       []
@@ -101,6 +163,29 @@ export const HomeViewMinimal = memo(
 
     // Use cached calendar events with stale-while-revalidate
     const { data: upcomingEvents = [] } = useCalendarEvents(24);
+    const { data: members = [] } = useTeamMembers();
+
+    const currentUserProfile = useMemo(() => {
+      if (!user) {
+        return { displayName: "User", avatarUrl: null as string | null };
+      }
+
+      const normalizedEmail = user.email.trim().toLowerCase();
+      const matchedMember =
+        members.find((member) => member.userId === user.id) ??
+        members.find((member) => member.email.trim().toLowerCase() === normalizedEmail);
+
+      const fallbackNameFromEmail = normalizedEmail.split("@")[0]?.trim() || "User";
+      const displayName =
+        matchedMember?.name?.trim() ||
+        user.name?.trim() ||
+        fallbackNameFromEmail ||
+        "User";
+
+      return {
+        displayName,
+      };
+    }, [members, user]);
 
     const isRecording = recording?.status === "recording";
     const isStarting = recording?.status === "starting";
@@ -207,7 +292,7 @@ export const HomeViewMinimal = memo(
         <div className="flex flex-col h-full bg-background">
           {/* Main content area */}
           <div ref={scrollRef} className="flex-1 overflow-y-auto px-6 py-4">
-            <div className="max-w-2xl mx-auto">
+            <div className="max-w-4xl mx-auto">
               <div className="flex justify-end pb-3">
                 <button
                   type="button"
@@ -238,7 +323,9 @@ export const HomeViewMinimal = memo(
               ) : (
                 <ChatView
                   messages={messages}
+                  currentUserName={currentUserProfile.displayName}
                   onSuggestionClick={(q) => onSendMessage(q)}
+                  onDisambiguationSelect={onSubmitSelection}
                   onViewMeeting={onViewMeeting}
                   onSuggestionApprove={onSuggestionApprove}
                   onSuggestionReject={onSuggestionReject}
@@ -285,7 +372,7 @@ export const HomeViewMinimal = memo(
       <div className="flex flex-col h-full bg-background">
         {/* Main content */}
         <div ref={scrollRef} className="flex-1 overflow-y-auto">
-          <div className="max-w-2xl mx-auto px-6 py-8 space-y-6">
+          <div className="max-w-4xl mx-auto px-6 py-8 space-y-6">
             {/* Recent meeting card - shown after a meeting ends */}
             <AnimatePresence>
               {lastCompletedMeeting && (
@@ -302,6 +389,7 @@ export const HomeViewMinimal = memo(
             {messages.length > 0 ? (
               <ChatView
                 messages={messages}
+                currentUserName={currentUserProfile.displayName}
                 onSuggestionClick={(q) => onSendMessage(q)}
                 onViewMeeting={onViewMeeting}
                 onSuggestionApprove={onSuggestionApprove}
@@ -339,6 +427,18 @@ export const HomeViewMinimal = memo(
           showCommands={true}
           showSuggestions={true}
           placeholder="Ask anything"
+          prefillMessage={prefillMessage}
+          prefillNonce={prefillNonce}
+          onPrefillApplied={onPrefillApplied}
+          topContent={
+            onSubmitSelection ? (
+              <DisambiguationAccordion
+                prompt={getLatestDisambiguationPrompt(messages)}
+                disabled={isLoading}
+                onSelect={onSubmitSelection}
+              />
+            ) : null
+          }
           onNavigate={(path, params) => {
             if (path === "meeting" && params?.id) {
               onViewMeeting?.(params.id);
@@ -376,7 +476,9 @@ export const HomeViewMinimal = memo(
       prevProps.lastCompletedMeeting?.status ===
         nextProps.lastCompletedMeeting?.status &&
       prevProps.lastCompletedMeeting?.title ===
-        nextProps.lastCompletedMeeting?.title
+        nextProps.lastCompletedMeeting?.title &&
+      prevProps.prefillNonce === nextProps.prefillNonce &&
+      prevProps.prefillMessage === nextProps.prefillMessage
     );
   }
 );
@@ -563,85 +665,57 @@ function UpcomingEventsSection({
       {/* Events List */}
       <div className="space-y-0.5">
         {displayEvents.map((e) => (
-          <div
+          <MeetingCardMinimal
             key={e.id}
-            className="group flex items-center gap-2 px-3 py-2.5 rounded-lg hover:bg-muted/60 transition-colors"
-          >
-            <button
-              type="button"
-              onClick={() => setViewingEvent(e)}
-              className="flex-1 flex items-center gap-3 text-left"
-            >
-              <DateBadge date={e.startTime} />
-
-              {/* Event Info */}
-              <div className="flex-1 min-w-0">
-                <p className="text-[13px] font-medium text-foreground truncate">
-                  {e.title}
-                </p>
-                <p className="text-[11px] text-muted-foreground mt-0.5">
-                  {formatTime(e.startTime)}
-                </p>
-              </div>
-            </button>
-
-            {/* Action buttons - visible on hover */}
-            <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-              {/* Start Recording */}
-              <div className="relative group/tooltip">
+            meeting={toUpcomingMeetingCard(e)}
+            onClick={() => setViewingEvent(e)}
+            showFolderControl={false}
+            metadataOverride={formatTime(e.startTime)}
+            footerActions={
+              <>
                 <button
                   type="button"
-                  onClick={(evt) => {
-                    evt.stopPropagation();
+                  onClick={() => setViewingEvent(e)}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-[12px] text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+                >
+                  <span>View details</span>
+                  <CaretRightIcon size={12} weight="bold" />
+                </button>
+                <div className="w-px bg-border/80" />
+                <button
+                  type="button"
+                  onClick={() => {
                     onSelectEvent(e);
                     onStartRecording();
                   }}
-                  className="p-1.5 text-muted-foreground hover:text-accent hover:bg-accent/20 rounded transition-colors"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-[12px] text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
                 >
-                  <MicrophoneIcon size={14} weight="fill" />
+                  <MicrophoneIcon size={12} weight="fill" />
+                  <span>Record</span>
                 </button>
-                <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 text-[10px] font-medium text-popover-foreground bg-popover rounded shadow-lg whitespace-nowrap opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity">
-                  Record
-                </span>
-              </div>
-
-              {/* Join meeting - only show if has meeting URL */}
-              {e.meetingUrl && (
-                <div className="relative group/tooltip">
-                  <button
-                    type="button"
-                    onClick={(evt) => {
-                      evt.stopPropagation();
-                      window.collabute.shell.openExternal(e.meetingUrl!);
-                    }}
-                    className="p-1.5 text-muted-foreground hover:text-accent hover:bg-accent/20 rounded transition-colors"
-                  >
-                    <ArrowSquareOutIcon size={14} weight="bold" />
-                  </button>
-                  <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 text-[10px] font-medium text-popover-foreground bg-popover rounded shadow-lg whitespace-nowrap opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity">
-                    Join
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {/* Arrow indicator */}
-            <button
-              type="button"
-              onClick={() => setViewingEvent(e)}
-              className="p-1 text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <CaretDownIcon
-                size={14}
-                weight="bold"
-                className="rotate-[-90deg]"
-              />
-            </button>
-          </div>
+              </>
+            }
+          />
         ))}
       </div>
     </div>
   );
+}
+
+function toUpcomingMeetingCard(event: CalendarEvent): MeetingListItem {
+  return {
+    id: event.id,
+    title: event.title || "Untitled Meeting",
+    source: "MANUAL",
+    status: "SCHEDULED",
+    scheduledStart: event.startTime,
+    actualStart: null,
+    actualEnd: null,
+    createdAt: event.startTime,
+    participantCount: event.attendees.length,
+    taskCount: 0,
+    hasTranscription: false,
+  };
 }
 
 // Empty state when no events - suggestions for general AI chat
@@ -686,6 +760,7 @@ function EmptyState({
 // Chat view component
 function ChatView({
   messages,
+  currentUserName,
   onSuggestionClick,
   onViewMeeting,
   onSuggestionApprove,
@@ -694,8 +769,10 @@ function ChatView({
   isRecording = false,
   onOpenSettings,
   onConnectIntegration,
+  onDisambiguationSelect,
 }: {
   messages: ChatMessage[];
+  currentUserName: string;
   onSuggestionClick: (question: string) => void;
   onViewMeeting?: (meetingId: string) => void;
   onSuggestionApprove?: (
@@ -707,6 +784,10 @@ function ChatView({
   isRecording?: boolean;
   onOpenSettings?: () => void;
   onConnectIntegration?: () => void;
+  onDisambiguationSelect?: (
+    pendingId: string,
+    optionId: string
+  ) => Promise<void>;
 }) {
   if (messages.length === 0) {
     return (
@@ -720,7 +801,7 @@ function ChatView({
   const shouldReduceMotion = useReducedMotion();
 
   return (
-    <div className="space-y-12">
+    <div className="space-y-7">
       {/* Limit to last 100 messages for performance (virtual scrolling) */}
       {messages.slice(-100).map((message, index) => (
         <motion.div
@@ -735,6 +816,7 @@ function ChatView({
         >
           <ChatBubble
             message={message}
+            currentUserName={currentUserName}
             onViewMeeting={onViewMeeting}
             onSuggestionApprove={onSuggestionApprove}
             onSuggestionReject={onSuggestionReject}
@@ -750,6 +832,7 @@ function ChatView({
             onRetryFailed={(titles) =>
               onSuggestionClick(`Retry creating these tasks: ${titles.join(", ")}`)
             }
+            onDisambiguationSelect={onDisambiguationSelect}
           />
         </motion.div>
       ))}
@@ -794,7 +877,7 @@ function ChatEmptyState({
         )}
       </div>
       <h3 className="text-lg font-medium text-foreground mb-2">{title}</h3>
-      <p className="text-muted-foreground text-sm mb-6 text-center max-w-sm">
+      <p className="text-muted-foreground text-[13px] leading-5 mb-6 text-center max-w-sm">
         {description}
       </p>
       <div className="flex flex-wrap gap-2 justify-center max-w-md">
@@ -803,7 +886,7 @@ function ChatEmptyState({
             key={suggestion}
             type="button"
             onClick={() => onSuggestionClick(suggestion)}
-            className="px-3 py-1.5 text-sm text-muted-foreground bg-muted rounded-md hover:bg-muted/80 hover:text-foreground transition-colors"
+            className="px-3 py-1.5 text-[13px] text-muted-foreground bg-muted rounded-md hover:bg-muted/80 hover:text-foreground transition-colors"
           >
             {suggestion}
           </button>
@@ -929,6 +1012,7 @@ function FilePartBubble({
 // Chat bubble with artifacts support
 function ChatBubble({
   message,
+  currentUserName,
   onViewMeeting,
   onSuggestionApprove,
   onSuggestionReject,
@@ -936,8 +1020,10 @@ function ChatBubble({
   onConnectIntegration,
   onConfirmAction,
   onRetryFailed,
+  onDisambiguationSelect,
 }: {
   message: ChatMessage;
+  currentUserName: string;
   onViewMeeting?: (meetingId: string) => void;
   onSuggestionApprove?: (
     id: string,
@@ -952,6 +1038,10 @@ function ChatBubble({
     modifications?: Record<string, unknown>
   ) => Promise<{ success: boolean; result?: Record<string, unknown>; error?: string }>;
   onRetryFailed?: (failedTitles: string[]) => void;
+  onDisambiguationSelect?: (
+    pendingId: string,
+    optionId: string
+  ) => Promise<void>;
 }) {
   const isUser = message.role === "user";
 
@@ -969,96 +1059,260 @@ function ChatBubble({
   if (isUser) {
     return (
       <Message from="user">
-        <MessageContent from="user">
-          <div className="flex flex-col gap-2">
-            {/* Render file attachments first */}
-            {fileParts.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {fileParts.map((part, index) => (
-                  <FilePartBubble key={index} part={part} />
-                ))}
-              </div>
-            )}
-            {/* Render text content */}
-            {textContent && (
-              <span className="text-sm whitespace-pre-wrap">{textContent}</span>
-            )}
-          </div>
-        </MessageContent>
+        <div className="flex min-w-0 flex-col items-end gap-1">
+          <span className="max-w-[200px] truncate text-[11px] font-medium text-accent/90">
+            {currentUserName}
+          </span>
+          <MessageContent
+            from="user"
+            className="px-3 py-2 text-[13px] leading-5"
+          >
+            <div className="flex flex-col gap-2">
+              {/* Render file attachments first */}
+              {fileParts.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {fileParts.map((part, index) => (
+                    <FilePartBubble key={index} part={part} />
+                  ))}
+                </div>
+              )}
+              {/* Render text content */}
+              {textContent && (
+                <span className="text-[13px] leading-5 whitespace-pre-wrap">
+                  {textContent}
+                </span>
+              )}
+            </div>
+          </MessageContent>
+        </div>
       </Message>
     );
   }
 
-  // Assistant message - with artifacts
+  const visibleArtifacts =
+    message.artifacts?.filter((artifact) => {
+      if (!shouldRenderInlineArtifactWithTrace(artifact)) {
+        return false;
+      }
+
+      if (
+        shouldSuppressInlineDisambiguationArtifact({
+          type: artifact.type,
+          toolName: artifact.toolName,
+        })
+      ) {
+        return false;
+      }
+
+      if (artifact.status === "complete" && artifact.data) {
+        const shouldHide = shouldHideArtifact(
+          artifact.toolName,
+          artifact.data as { type: string; [key: string]: unknown }
+        );
+        return !shouldHide;
+      }
+      return true;
+    }) ?? [];
+  const traceSteps = normalizeAssistantToolTrace({
+    assistantParts: message.assistantParts,
+    artifacts: message.artifacts,
+    isStreaming: Boolean(message.isStreaming),
+  });
+
+  // Assistant message - render in timeline order if assistantParts exist
   return (
     <Message from="assistant">
-      <div className="space-y-2">
-        {/* Text content */}
-        {(message.content || message.isStreaming) && (
-          <MessageContent from="assistant" isStreaming={message.isStreaming}>
-            {message.content ? (
-              <MessageResponse isStreaming={message.isStreaming}>
-                {message.content}
-              </MessageResponse>
-            ) : (
-              <StreamingIndicator />
-            )}
-            {message.error && (
-              <motion.div
-                initial={{ opacity: 0, y: -4 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="flex items-center gap-2 text-red-400 text-xs mt-2"
-              >
-                <span>{message.error}</span>
-              </motion.div>
-            )}
-          </MessageContent>
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <div className="flex items-center gap-2">
+          <span className="block max-w-[200px] truncate text-[11px] font-medium text-foreground/80">
+            Collabute
+          </span>
+          {message.retrievalSummary?.fallback.used && (
+            <span className="inline-flex items-center rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+              Fallback used
+            </span>
+          )}
+        </div>
+        {traceSteps.length > 0 && (
+          <ChainOfThought
+            steps={traceSteps}
+            isStreaming={message.isStreaming}
+            className="mb-5"
+          />
         )}
 
-        {/* Artifacts rendered after text */}
-        <AnimatePresence mode="wait">
-          {message.artifacts
-            ?.filter((artifact) => {
-              // Filter out artifacts that should be hidden (defensive measure)
-              // Only filter completed artifacts - loading artifacts should still show
-              if (artifact.status === "complete" && artifact.data) {
-                // Check if this completed artifact should be hidden
-                // artifact.data matches ToolResultInfo['result'] structure
-                const shouldHide = shouldHideArtifact(
-                  artifact.toolName,
-                  artifact.data as { type: string; [key: string]: unknown }
+        {message.assistantParts && message.assistantParts.length > 0 ? (
+          <AnimatePresence mode="wait">
+            {message.assistantParts.map((part, index, parts) => {
+              if (part.type === "text_chunk") {
+                return (
+                  <MessageContent
+                    key={part.id}
+                    from="assistant"
+                    isStreaming={message.isStreaming}
+                    className="text-[13px] leading-5"
+                  >
+                    {part.text ? (
+                      <MessageResponse isStreaming={message.isStreaming}>
+                        {part.text}
+                      </MessageResponse>
+                    ) : (
+                      <StreamingIndicator />
+                    )}
+                  </MessageContent>
                 );
-                return !shouldHide;
               }
-              // Keep loading artifacts and error artifacts visible
-              return true;
-            })
-            .map((artifact, index) => (
-              <motion.div
-                key={artifact.id}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{
-                  duration: 0.15,
-                  delay: index * 0.02, // Reduced delay
-                }}
+              if (part.type === "retrieval_summary") {
+                return (
+                  <RetrievalEvidence
+                    key={part.id}
+                    summary={message.retrievalSummary}
+                  />
+                );
+              }
+              if (part.type === "tool_call" || part.type === "tool_result") {
+                const firstPartIndex = parts.findIndex(
+                  (candidate) =>
+                    (candidate.type === "tool_call" ||
+                      candidate.type === "tool_result") &&
+                    candidate.toolCallId === part.toolCallId
+                );
+                if (firstPartIndex !== index) return null;
+                const artifact = visibleArtifacts.find(
+                  (entry) => entry.id === part.toolCallId
+                );
+                if (!artifact) return null;
+                return (
+                  <motion.div
+                    key={part.id}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.15, delay: index * 0.02 }}
+                  >
+                    <ArtifactRenderer
+                      artifact={artifact}
+                      onViewMeeting={onViewMeeting}
+                      onSuggestionApprove={onSuggestionApprove}
+                      onSuggestionReject={onSuggestionReject}
+                      teamMembers={teamMembers}
+                      onConnectIntegration={onConnectIntegration}
+                      onConfirmAction={onConfirmAction}
+                      onRetryFailed={onRetryFailed}
+                      onDisambiguationSelect={onDisambiguationSelect}
+                    />
+                  </motion.div>
+                );
+              }
+              return null;
+            })}
+          </AnimatePresence>
+        ) : (
+          <>
+            {(message.content || message.isStreaming) && (
+              <MessageContent
+                from="assistant"
+                isStreaming={message.isStreaming}
+                className="text-[13px] leading-5"
               >
-                <ArtifactRenderer
-                  artifact={artifact}
-                  onViewMeeting={onViewMeeting}
-                  onSuggestionApprove={onSuggestionApprove}
-                  onSuggestionReject={onSuggestionReject}
-                  teamMembers={teamMembers}
-                  onConnectIntegration={onConnectIntegration}
-                  onConfirmAction={onConfirmAction}
-                  onRetryFailed={onRetryFailed}
-                />
-              </motion.div>
-            ))}
-        </AnimatePresence>
+                {message.content ? (
+                  <MessageResponse isStreaming={message.isStreaming}>
+                    {message.content}
+                  </MessageResponse>
+                ) : (
+                  <StreamingIndicator />
+                )}
+              </MessageContent>
+            )}
+            <RetrievalEvidence summary={message.retrievalSummary} />
+            <AnimatePresence mode="wait">
+              {visibleArtifacts.map((artifact, index) => (
+                <motion.div
+                  key={artifact.id}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.15, delay: index * 0.02 }}
+                >
+                  <ArtifactRenderer
+                    artifact={artifact}
+                    onViewMeeting={onViewMeeting}
+                    onSuggestionApprove={onSuggestionApprove}
+                    onSuggestionReject={onSuggestionReject}
+                    teamMembers={teamMembers}
+                    onConnectIntegration={onConnectIntegration}
+                    onConfirmAction={onConfirmAction}
+                    onRetryFailed={onRetryFailed}
+                    onDisambiguationSelect={onDisambiguationSelect}
+                  />
+                </motion.div>
+              ))}
+            </AnimatePresence>
+          </>
+        )}
+
+        {message.error && (
+          <motion.div
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="flex items-center gap-2 text-red-400 text-xs mt-2"
+          >
+            <span>{message.error}</span>
+          </motion.div>
+        )}
       </div>
     </Message>
+  );
+}
+
+function RetrievalEvidence({
+  summary,
+}: {
+  summary?: RetrievalSummaryPayload;
+}) {
+  if (!summary) return null;
+
+  const memoryItems = summary.memory.items.slice(0, 3);
+  const traces = summary.memory.traces.slice(0, 2);
+
+  return (
+    <div className="rounded-md border border-border/60 bg-muted/30 px-3 py-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-medium text-foreground/80">
+          Memory used
+        </span>
+        <span className="text-[10px] text-muted-foreground">
+          max {summary.memory.maxScore.toFixed(2)}
+        </span>
+      </div>
+      {memoryItems.length > 0 ? (
+        <div className="mt-1.5 space-y-1">
+          {memoryItems.map((item) => (
+            <div key={item.id} className="text-[11px] text-muted-foreground">
+              <span className="font-medium text-foreground/80">
+                {item.source}
+              </span>{" "}
+              ({item.score.toFixed(2)}) {item.text}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="mt-1.5 text-[11px] text-muted-foreground">
+          No memory evidence matched.
+        </div>
+      )}
+      {traces.length > 0 && (
+        <div className="mt-2 space-y-1 border-t border-border/40 pt-2">
+          {traces.map((trace) => (
+            <div key={trace.nodeId} className="text-[10px] text-muted-foreground">
+              <span className="font-medium text-foreground/80">Trace:</span>{" "}
+              {trace.relationPath?.join(" -> ") || trace.nodeId} ·{" "}
+              {trace.whySelected}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 

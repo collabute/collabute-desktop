@@ -37,15 +37,22 @@ export function OnboardingForm({
     name: false,
     companyName: false,
     role: false,
+    legal: false,
   });
+  const [acceptedLegal, setAcceptedLegal] = useState(false);
 
   const effectiveRole = selectedRole === "Other" ? customRole : selectedRole;
-  const isValid = name.length >= 2 && companyName.length >= 2 && effectiveRole.length >= 2;
-  
+  const isValid =
+    name.length >= 2 &&
+    companyName.length >= 2 &&
+    effectiveRole.length >= 2 &&
+    acceptedLegal;
+
   // Validation helpers
   const nameError = touched.name && name.length < 2;
   const companyError = touched.companyName && companyName.length < 2;
   const roleError = touched.role && effectiveRole.length < 2;
+  const legalError = touched.legal && !acceptedLegal;
 
   const handleNameChange = (value: string) => {
     setName(value);
@@ -76,9 +83,17 @@ export function OnboardingForm({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     // Mark all fields as touched on submit attempt
-    setTouched({ name: true, companyName: true, role: true });
+    setTouched({ name: true, companyName: true, role: true, legal: true });
     if (!isValid) return;
     onSubmit({ name, companyName, role: effectiveRole });
+  };
+
+  const handleOpenExternalLink = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    url: string
+  ) => {
+    e.preventDefault();
+    void window.collabute.shell.openExternal(url);
   };
 
   return (
@@ -186,6 +201,55 @@ export function OnboardingForm({
             </p>
           )}
         </div>
+      </div>
+
+      <div className="space-y-2">
+        <label className="flex items-start gap-2 text-xs text-muted-foreground">
+          <input
+            type="checkbox"
+            checked={acceptedLegal}
+            onChange={(e) => {
+              setAcceptedLegal(e.target.checked);
+              if (!touched.legal) setTouched((prev) => ({ ...prev, legal: true }));
+            }}
+            onBlur={() => setTouched((prev) => ({ ...prev, legal: true }))}
+            className={cn(
+              "mt-0.5 h-4 w-4 rounded border border-border bg-background",
+              legalError && "border-destructive"
+            )}
+          />
+          <span>
+            I agree to the{" "}
+            <a
+              href="https://collabute.ai/terms-and-conditions"
+              onClick={(e) =>
+                handleOpenExternalLink(
+                  e,
+                  "https://collabute.ai/terms-and-conditions"
+                )
+              }
+              className="text-foreground underline underline-offset-2 hover:text-primary"
+            >
+              Terms and Conditions
+            </a>{" "}
+            and{" "}
+            <a
+              href="https://collabute.ai/privacy-policy"
+              onClick={(e) =>
+                handleOpenExternalLink(e, "https://collabute.ai/privacy-policy")
+              }
+              className="text-foreground underline underline-offset-2 hover:text-primary"
+            >
+              Privacy Policy
+            </a>
+            .
+          </span>
+        </label>
+        {legalError && (
+          <p className="text-xs text-destructive">
+            You must accept the Terms and Privacy Policy to continue.
+          </p>
+        )}
       </div>
 
       <Button type="submit" disabled={!isValid || isSubmitting} className="w-full">

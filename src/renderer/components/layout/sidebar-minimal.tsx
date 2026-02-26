@@ -1,35 +1,89 @@
-import { useState, useEffect, useRef } from "react";
-import { motion } from "framer-motion";
+import { useState, useEffect, useRef, useMemo } from "react";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
   HouseIcon,
   VideoCameraIcon,
   ListChecksIcon,
+  MicrophoneIcon,
+  SparkleIcon,
+  CheckCircleIcon,
+  ClockIcon,
+  UserIcon,
+  UsersIcon,
+  PlugIcon,
+  BuildingsIcon,
+  GiftIcon,
+  CreditCardIcon,
+  InfoIcon,
   FolderIcon,
   CaretDownIcon,
   CaretRightIcon,
   MagnifyingGlassIcon,
   PlusIcon,
   TrayIcon,
+  PauseIcon,
+  PlayIcon,
+  StopIcon,
+  ArrowSquareOutIcon,
+  ArrowUpIcon,
+  ArrowLeftIcon,
+  GearIcon,
 } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { EmptyState } from "../ui/empty-state";
 import { useFolders } from "../../hooks/use-folder-queries";
 import { usePendingSuggestionCount } from "../../hooks/use-suggestion-queries";
 import { useInboxUnreadCount } from "../../hooks/use-inbox-queries";
-import { useLinearStatus } from "../../hooks/use-external-task-queries";
-import { useSlackStatus } from "../../hooks/use-slack-queries";
+import { useLinearStatus, useExternalTasks } from "../../hooks/use-external-task-queries";
+import { useVercelStatus } from "../../hooks/use-vercel-queries";
+import { useMyPermissions } from "../../hooks/use-org-settings";
+import { useBillingEntitlement } from "../../hooks/use-billing-queries";
+import { trackEvent } from "../../lib/analytics/tracker";
+import { SETTINGS_EVENTS } from "../../lib/analytics/events";
 import { OrgProfileDropdown } from "./org-profile-dropdown";
+import { OrgLogo } from "./org-logo";
 import { SearchCommandDialog } from "./search-command-dialog";
-import type { AuthUser, Folder } from "../../../shared/types";
+import { formatRecordingDuration } from "../../lib/recording-format";
+import {
+  OrgPermission,
+  type AuthUser,
+  type Folder,
+  type RecordingState,
+  type PermissionState,
+} from "../../../shared/types";
 
-type ActiveView = "home" | "meetings" | "tasks" | "inbox" | "insights" | "settings";
+type ActiveView =
+  | "home"
+  | "meetings"
+  | "tasks"
+  | "inbox"
+  | "insights"
+  | "settings";
+type SettingsTab =
+  | "profile"
+  | "team"
+  | "refer"
+  | "billing"
+  | "organization"
+  | "integrations"
+  | "mcp"
+  | "about";
 
 interface SidebarMinimalProps {
   user: AuthUser | null;
   activeView: ActiveView;
+  activeSettingsTab?: SettingsTab;
   onViewChange: (view: ActiveView) => void;
   onSettingsClick: (
-    tab?: "profile" | "integrations" | "team" | "organization" | "about"
+    tab?:
+      | "profile"
+      | "integrations"
+      | "mcp"
+      | "team"
+      | "refer"
+      | "billing"
+      | "organization"
+      | "about"
   ) => void;
   onInviteClick?: () => void;
   onNewChat?: () => void;
@@ -41,9 +95,19 @@ interface SidebarMinimalProps {
   onSelectMeeting?: (meetingId: string) => void;
   onViewAllResults?: () => void;
   isCompact?: boolean;
+  recording?: RecordingState | null;
+  onStopRecording?: () => void;
+  onPauseRecording?: () => void;
+  onResumeRecording?: () => void;
+  onOpenCurrentMeeting?: () => void;
+  permissions?: PermissionState | null;
+  onOpenPermissionsSetup?: () => void;
+  onCreateFirstTaskWithAI?: () => void;
+  showOnboardingChecklist?: boolean;
+  onOnboardingChecklistComplete?: () => void;
 }
 
-const SIDEBAR_WIDTH = { expanded: 200, compact: 56 };
+const SIDEBAR_WIDTH = { expanded: 216, compact: 56 };
 const SIDEBAR_TRANSITION = {
   type: "spring" as const,
   stiffness: 400,
@@ -53,6 +117,7 @@ const SIDEBAR_TRANSITION = {
 export function SidebarMinimal({
   user,
   activeView,
+  activeSettingsTab = "profile",
   onViewChange,
   onSettingsClick,
   onInviteClick,
@@ -62,20 +127,56 @@ export function SidebarMinimal({
   onSelectMeeting,
   onViewAllResults,
   isCompact = false,
+  recording,
+  onStopRecording,
+  onPauseRecording,
+  onResumeRecording,
+  onOpenCurrentMeeting,
+  permissions: runtimePermissions,
+  onOpenPermissionsSetup,
+  onCreateFirstTaskWithAI,
+  showOnboardingChecklist = false,
+  onOnboardingChecklistComplete,
 }: SidebarMinimalProps) {
-  const [foldersExpanded, setFoldersExpanded] = useState(true);
+  const [foldersExpanded, setFoldersExpanded] = useState(true); 
+  const [integrationsStepExpanded, setIntegrationsStepExpanded] = useState(false);
   const [showOrgDropdown, setShowOrgDropdown] = useState(false);
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [calendarStatus, setCalendarStatus] = useState<{
-    loaded: boolean;
     connected: boolean;
-  }>({ loaded: false, connected: false });
+  }>({ connected: false });
   const orgButtonRef = useRef<HTMLButtonElement>(null);
+  const billingCardTrackedRef = useRef(false);
   const { data: folders = [] } = useFolders();
   const { data: pendingCount = 0 } = usePendingSuggestionCount();
   const { data: inboxUnreadCount = 0 } = useInboxUnreadCount();
-  const { data: linearStatus, isFetched: linearFetched } = useLinearStatus();
-  const { data: slackStatus, isFetched: slackFetched } = useSlackStatus();
+  const { data: linearStatus } = useLinearStatus();
+  const { data: vercelStatus } = useVercelStatus();
+  const { data: permissions } = useMyPermissions();
+  const { data: entitlement } = useBillingEntitlement();
+  const isGoogleMaintenanceMode = !import.meta.env.DEV;
+  const isSettingsView = activeView === "settings";
+  const isOrgUser = Boolean(
+    user?.organizationId || permissions?.organizationId
+  );
+  const canViewOrg =
+    permissions?.permissions?.includes(OrgPermission.ORG_VIEW) ?? false;
+  const canManageOrgIntegrations =
+    permissions?.role === "admin" || permissions?.role === "owner";
+  // Linear available on free tier while Google integrations are under maintenance
+  const canUsePremiumIntegrations = true;
+  const showBillingCard = isOrgUser && canManageOrgIntegrations;
+  const showUpgradeCard = showBillingCard && Boolean(entitlement && !entitlement.subscribed);
+  // Org-managed integrations should not show connect prompts for members.
+  const showOrgIntegrationCards =
+    canUsePremiumIntegrations && (!isOrgUser || canManageOrgIntegrations);
+  const reduceMotion = useReducedMotion();
+  const shouldFetchOnboardingTaskCount =
+    !isSettingsView && !isCompact && Boolean(linearStatus?.connected);
+  const { data: onboardingTasks = [] } = useExternalTasks(
+    { providerType: "LINEAR" },
+    shouldFetchOnboardingTaskCount
+  );
 
   useEffect(() => {
     if (!onSelectMeeting || !onViewAllResults) return;
@@ -102,10 +203,10 @@ export function SidebarMinimal({
     const checkCalendar = async () => {
       try {
         const status = await window.collabute.googleCalendar.getStatus();
-        setCalendarStatus({ loaded: true, connected: status.connected });
+        setCalendarStatus({ connected: status.connected });
       } catch (error) {
         console.error("Failed to check calendar status:", error);
-        setCalendarStatus({ loaded: true, connected: false });
+        setCalendarStatus({ connected: false });
       }
     };
     checkCalendar();
@@ -133,46 +234,174 @@ export function SidebarMinimal({
     { id: "inbox", icon: TrayIcon, label: "Inbox", badge: inboxUnreadCount },
     // { id: "insights", icon: LightbulbIcon, label: "Insights" }, // TODO: Re-enable after fixing backend issues
   ];
+  const settingsNavItems: Array<{
+    id: SettingsTab;
+    icon: React.ElementType;
+    label: string;
+  }> = [
+    { id: "profile", icon: UserIcon, label: "Profile" },
+    { id: "integrations", icon: PlugIcon, label: "Integrations" },
+    { id: "mcp", icon: ArrowSquareOutIcon, label: "MCP" },
+    { id: "team", icon: UsersIcon, label: "Team" },
+    { id: "refer", icon: GiftIcon, label: "Refer" },
+    { id: "billing", icon: CreditCardIcon, label: "Billing" },
+    ...(canViewOrg
+      ? [{ id: "organization", icon: BuildingsIcon, label: "Organization" } as const]
+      : []),
+    { id: "about", icon: InfoIcon, label: "About" },
+  ];
 
   const getTotalCount = (folder: Folder): number => {
     return folder.counts.meetings + folder.counts.tasks + folder.counts.events;
   };
 
-  // Integration badges - only show when NOT connected
-  // Wait for all integration statuses to load before showing any cards
-  const integrationsLoaded =
-    calendarStatus.loaded && linearFetched && slackFetched;
-
-  const missingIntegrations: Array<{
-    name: string;
-    logo: string;
-    onClick: () => void;
-  }> = [];
-  if (integrationsLoaded) {
-    if (!calendarStatus.connected) {
-      missingIntegrations.push({
+  const integrationStatusItems = useMemo(() => {
+    const items: Array<{
+      name: string;
+      logo: string;
+      connected: boolean;
+      requiredForStep: boolean;
+    }> = [
+      {
         name: "Calendar",
         logo: "/google-calendar-logo.png",
-        onClick: () => onSettingsClick("integrations"),
-      });
-    }
-    if (!linearStatus?.connected) {
-      missingIntegrations.push({
+        connected: isGoogleMaintenanceMode ? true : calendarStatus.connected,
+        requiredForStep: true,
+      },
+    ];
+
+    if (showOrgIntegrationCards) {
+      items.push({
         name: "Linear",
         logo: "/linear-icon.png",
-        onClick: () => onSettingsClick("integrations"),
+        connected: Boolean(linearStatus?.connected),
+        requiredForStep: true,
+      });
+      items.push({
+        name: "Vercel",
+        logo: "/vercel-logo.svg",
+        connected: Boolean(vercelStatus?.connected),
+        requiredForStep: false,
       });
     }
-    if (!slackStatus?.connected) {
-      missingIntegrations.push({
-        name: "Slack",
-        logo: "/slack-logo.png",
+
+    return items;
+  }, [
+    isGoogleMaintenanceMode,
+    calendarStatus.connected,
+    showOrgIntegrationCards,
+    linearStatus?.connected,
+    vercelStatus?.connected,
+  ]);
+
+  const hasAudioPermissions =
+    runtimePermissions?.microphone === "granted" &&
+    runtimePermissions?.screen === "granted";
+  const hasConnectedIntegrations = integrationStatusItems
+    .filter((item) => item.requiredForStep)
+    .every((item) => item.connected);
+  const hasConnectedMcp = showOrgIntegrationCards
+    ? Boolean(vercelStatus?.connected)
+    : true;
+  const hasCreatedFirstTask = onboardingTasks.length > 0;
+
+  const onboardingSteps = useMemo(
+    () => [
+      {
+        id: "permissions",
+        label: "Enable audio permissions",
+        complete: hasAudioPermissions,
+        icon: MicrophoneIcon,
+        onClick: () => onOpenPermissionsSetup?.(),
+      },
+      {
+        id: "integrations",
+        label: "Connect integrations",
+        complete: hasConnectedIntegrations,
+        icon: PlugIcon,
         onClick: () => onSettingsClick("integrations"),
-      });
-    }
-  }
+      },
+      {
+        id: "mcp",
+        label: "Connect MCP to your tools",
+        complete: hasConnectedMcp,
+        icon: ArrowSquareOutIcon,
+        onClick: () => onSettingsClick("mcp"),
+      },
+      {
+        id: "first-task",
+        label: "Create your first task with AI",
+        complete: hasCreatedFirstTask,
+        icon: SparkleIcon,
+        onClick: () => onCreateFirstTaskWithAI?.(),
+      },
+    ],
+    [
+      hasAudioPermissions,
+      hasConnectedIntegrations,
+      hasConnectedMcp,
+      hasCreatedFirstTask,
+      onOpenPermissionsSetup,
+      onSettingsClick,
+      onCreateFirstTaskWithAI,
+    ]
+  );
+  const completedOnboardingStepCount = onboardingSteps.filter(
+    (step) => step.complete
+  ).length;
+  const remainingOnboardingSteps = onboardingSteps.filter(
+    (step) => !step.complete
+  );
+  const onboardingProgress = Math.round(
+    (completedOnboardingStepCount / onboardingSteps.length) * 100
+  );
+  const showOnboardingCard =
+    showOnboardingChecklist &&
+    !isSettingsView &&
+    !isCompact &&
+    remainingOnboardingSteps.length > 0;
+
+  useEffect(() => {
+    if (!showOnboardingChecklist) return;
+    if (completedOnboardingStepCount !== onboardingSteps.length) return;
+    onOnboardingChecklistComplete?.();
+  }, [
+    showOnboardingChecklist,
+    completedOnboardingStepCount,
+    onboardingSteps.length,
+    onOnboardingChecklistComplete,
+  ]);
 
   const orgName = user?.organizationName || "Collabute";
+  const recordingStatus = recording?.status ?? "idle";
+  const isRecordingActive = ["starting", "recording", "paused", "stopping"].includes(
+    recordingStatus
+  );
+  const canPause = recordingStatus === "recording" && Boolean(onPauseRecording);
+  const canResume = recordingStatus === "paused" && Boolean(onResumeRecording);
+  const canStop = ["recording", "paused", "starting", "stopping"].includes(
+    recordingStatus
+  );
+  const statusLabel =
+    recordingStatus === "paused"
+      ? "Paused"
+      : recordingStatus === "starting"
+        ? "Starting"
+        : recordingStatus === "stopping"
+          ? "Stopping"
+          : "Recording";
+
+  useEffect(() => {
+    if (!showUpgradeCard || !entitlement || billingCardTrackedRef.current) return;
+    billingCardTrackedRef.current = true;
+    trackEvent(SETTINGS_EVENTS.SIDEBAR_BILLING_CARD_VIEWED, {
+      subscribed: entitlement.subscribed,
+      memberCount: entitlement.memberCount,
+      meetingsUsed: entitlement.usage.meetingsUsed,
+      aiActionsUsed: entitlement.usage.aiActionsUsed,
+      requiresSubscription: entitlement.requiresSubscription,
+    });
+  }, [showUpgradeCard, entitlement]);
 
   const navButtonClass = (id: ActiveView) =>
     cn(
@@ -180,7 +409,7 @@ export function SidebarMinimal({
       isCompact ? "justify-center p-2" : "w-full gap-2.5 px-2.5 py-1.5",
       activeView === id && !selectedFolderId
         ? "bg-muted text-foreground"
-        : "text-muted-foreground hover:text-foreground hover:bg-muted"
+        : "text-muted-foreground hover:text-foreground"
     );
 
   return (
@@ -196,217 +425,537 @@ export function SidebarMinimal({
         {/* Traffic lights spacer - drag region for macOS window controls */}
         <div className="h-8 drag-region shrink-0" />
 
-        {/* Header: Org profile (left) + Search (right) - compact: logo only */}
-        <div
-          className={cn(
-            "relative flex shrink-0 gap-1",
-            isCompact
-              ? "justify-center px-2 py-2"
-              : "items-center justify-between px-2 py-2"
-          )}
-        >
-          <button
-            ref={orgButtonRef}
-            type="button"
-            onClick={() => setShowOrgDropdown(!showOrgDropdown)}
+        {isSettingsView ? (
+          <div
             className={cn(
-              "flex items-center rounded-lg hover:bg-muted transition-colors",
-              isCompact ? "p-1.5" : "flex-1 min-w-0 gap-2 py-1 px-2 text-left"
+              "relative flex shrink-0 gap-1 px-2 py-2",
+              isCompact ? "justify-center" : "items-center"
             )}
           >
-            <img
-              src="/logo.png"
-              alt=""
-              className="w-6 h-6 rounded-md object-contain shrink-0"
-            />
-            {!isCompact && (
-              <>
-                <span className="font-medium text-foreground truncate">
-                  {orgName}
-                </span>
-                <CaretDownIcon
-                  size={12}
-                  className="text-muted-foreground shrink-0"
-                />
-              </>
-            )}
-          </button>
-          <OrgProfileDropdown
-            user={user}
-            isOpen={showOrgDropdown}
-            onClose={() => setShowOrgDropdown(false)}
-            onSettingsClick={onSettingsClick}
-            onInviteClick={onInviteClick}
-            onLogout={handleLogout}
-            anchorRef={orgButtonRef}
-          />
-          {onSelectMeeting && onViewAllResults && (
             <button
               type="button"
-              onClick={() => setShowSearchModal(true)}
+              onClick={() => onViewChange("home")}
               className={cn(
-                "text-muted-foreground hover:text-foreground hover:bg-muted rounded-md transition-colors shrink-0",
-                isCompact ? "p-2" : "p-1.5"
+                "flex items-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors",
+                isCompact ? "justify-center w-full p-2" : "gap-2 px-2.5 py-1.5"
               )}
-              aria-label="Search"
+              title={isCompact ? "Back to home" : undefined}
+              aria-label="Back to home"
             >
-              <MagnifyingGlassIcon size={16} />
+              <ArrowLeftIcon size={16} />
+              {!isCompact && <span>Back to home</span>}
             </button>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div
+            className={cn(
+              "relative flex shrink-0 gap-1",
+              isCompact
+                ? "justify-center px-2 py-2"
+                : "items-center justify-between px-2 py-2"
+            )}
+          >
+            <button
+              ref={orgButtonRef}
+              type="button"
+              onClick={() => setShowOrgDropdown(!showOrgDropdown)}
+              className={cn(
+                "flex items-center rounded-lg hover:bg-muted transition-colors",
+                isCompact ? "p-1.5" : "flex-1 min-w-0 gap-2 py-1 px-2 text-left"
+              )}
+            >
+              <OrgLogo user={user} alt="" />
+              {!isCompact && (
+                <div className="flex items-center justify-between w-full">
+                  <span className="font-medium text-foreground truncate">
+                    {orgName}
+                  </span>
+                  <CaretDownIcon
+                    size={12}
+                    className="text-muted-foreground shrink-0"
+                  />
+                </div>
+              )}
+            </button>
+            <OrgProfileDropdown
+              user={user}
+              isOpen={showOrgDropdown}
+              onClose={() => setShowOrgDropdown(false)}
+              onSettingsClick={onSettingsClick}
+              onInviteClick={onInviteClick}
+              onLogout={handleLogout}
+              anchorRef={orgButtonRef}
+            />
+            {onSelectMeeting && onViewAllResults && (
+              <button
+                type="button"
+                onClick={() => setShowSearchModal(true)}
+                className={cn(
+                  "text-muted-foreground hover:text-foreground hover:bg-muted rounded-md transition-colors shrink-0",
+                  isCompact ? "p-2" : "p-1.5"
+                )}
+                aria-label="Search"
+              >
+                <MagnifyingGlassIcon size={16} />
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Main Navigation */}
         <nav className={cn("pt-1 space-y-0.5", isCompact ? "px-2" : "px-2")}>
-          {navItems.map(({ id, icon: Icon, label, badge }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => onViewChange(id)}
-              className={navButtonClass(id)}
-              title={isCompact ? label : undefined}
-            >
-              <Icon size={16} />
-              {!isCompact && (
-                <>
-                  <span className="flex-1 text-left">{label}</span>
-                  {badge !== undefined && badge > 0 && (
-                    <span className="text-[11px] text-muted-foreground tabular-nums">
-                      {badge}
-                    </span>
+          {isSettingsView
+            ? settingsNavItems.map(({ id, icon: Icon, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onSettingsClick(id)}
+                  className={cn(
+                    "flex items-center rounded-md font-medium transition-colors",
+                    isCompact ? "justify-center p-2" : "w-full gap-2.5 px-2.5 py-1.5",
+                    activeSettingsTab === id
+                      ? "bg-muted text-foreground"
+                      : "text-muted-foreground hover:text-foreground"
                   )}
-                </>
-              )}
-            </button>
-          ))}
+                  title={isCompact ? label : undefined}
+                >
+                  <Icon size={16} />
+                  {!isCompact && <span className="flex-1 text-left">{label}</span>}
+                </button>
+              ))
+            : navItems.map(({ id, icon: Icon, label, badge }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onViewChange(id)}
+                  className={navButtonClass(id)}
+                  title={isCompact ? label : undefined}
+                >
+                  <Icon size={16} />
+                  {!isCompact && (
+                    <>
+                      <span className="flex-1 text-left">{label}</span>
+                      {badge !== undefined && badge > 0 && (
+                        <span className="text-[11px] text-muted-foreground tabular-nums">
+                          {badge}
+                        </span>
+                      )}
+                    </>
+                  )}
+                </button>
+              ))}
         </nav>
 
         {/* Folders Section */}
-        <div
-          className={cn(
-            "flex-1 overflow-hidden flex flex-col",
-            isCompact ? "px-2 py-2" : "px-2 py-3"
-          )}
-        >
-          {!isCompact && (
-            <div className="flex items-center justify-between mb-1.5 px-1 gap-1">
-              <button
-                type="button"
-                onClick={() => setFoldersExpanded(!foldersExpanded)}
-                className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors uppercase tracking-wide"
-              >
-                Folders
-                <CaretRightIcon
-                  size={12}
-                  className={cn(
-                    "transition-transform",
-                    foldersExpanded && "rotate-90"
-                  )}
-                />
-              </button>
-              {onCreateFolder && (
+        {!isSettingsView && (
+          <div
+            className={cn(
+              "flex-1 overflow-hidden flex flex-col",
+              isCompact ? "px-2 py-2" : "px-2 py-3"
+            )}
+          >
+            {!isCompact && (
+              <div className="flex items-center justify-between mb-1.5 px-1 gap-1">
                 <button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onCreateFolder();
-                  }}
-                  className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-                  aria-label="New folder"
+                  onClick={() => setFoldersExpanded(!foldersExpanded)}
+                  className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors uppercase tracking-wide"
                 >
-                  <PlusIcon size={12} />
-                </button>
-              )}
-            </div>
-          )}
-          {(foldersExpanded || isCompact) && (
-            <div className="flex-1 overflow-y-auto space-y-0.5">
-              {folders.length === 0 ? (
-                isCompact ? (
-                  <button
-                    type="button"
-                    onClick={onCreateFolder}
-                    className="flex justify-center p-2 mx-auto text-muted-foreground hover:text-foreground hover:bg-muted rounded-md transition-colors"
-                    title="New folder"
-                  >
-                    <FolderIcon size={16} />
-                  </button>
-                ) : (
-                  <EmptyState
-                    icon={FolderIcon}
-                    title="Use folders to organize your meetings."
-                    action={{
-                      label: "New folder",
-                      onClick: onCreateFolder ?? (() => {}),
-                    }}
-                    variant="compact"
-                  />
-                )
-              ) : (
-                folders.map((folder) => (
-                  <button
-                    key={folder.id}
-                    type="button"
-                    onClick={() => onSelectFolder?.(folder)}
+                  Folders
+                  <CaretRightIcon
+                    size={12}
                     className={cn(
-                      "flex rounded-md transition-colors",
-                      isCompact
-                        ? "justify-center p-2 mx-auto"
-                        : "w-full gap-2 px-2.5 py-1.5",
-                      selectedFolderId === folder.id
-                        ? "bg-muted text-foreground"
-                        : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                      "transition-transform",
+                      foldersExpanded && "rotate-90"
                     )}
-                    title={isCompact ? folder.name : undefined}
-                  >
-                    <FolderIcon size={16} style={{ color: folder.color }} />
-                    {!isCompact && (
-                      <>
-                        <span className="flex-1 truncate text-left">
-                          {folder.name}
-                        </span>
-                        <span className="text-[11px] text-muted-foreground/70">
-                          {getTotalCount(folder)}
-                        </span>
-                      </>
-                    )}
-                  </button>
-                ))
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Connect section */}
-        {missingIntegrations.length > 0 && (
-          <div className="shrink-0">
-            <div className={cn("space-y-1", isCompact ? "p-2" : "px-2 py-2")}>
-              {missingIntegrations.map((integration) => (
-                <button
-                  key={integration.name}
-                  type="button"
-                  onClick={integration.onClick}
-                  className={cn(
-                    "flex items-center gap-2 w-full bg-muted hover:bg-muted-foreground/5 rounded-lg transition-colors group text-left",
-                    isCompact ? "justify-center py-3 px-2" : "py-3 px-3"
-                  )}
-                  title={isCompact ? `Connect ${integration.name}` : undefined}
-                >
-                  <div className="w-5 h-5 rounded bg-background flex items-center justify-center shrink-0 opacity-90 group-hover:opacity-100 transition-opacity border border-border/50">
-                    <img
-                      src={integration.logo}
-                      alt=""
-                      className="h-3.5 w-3.5 object-contain"
-                    />
-                  </div>
-                  <span className="flex-1 text-[12px] font-medium text-foreground truncate min-w-0">
-                    {integration.name}
-                  </span>
-                  <div className="flex items-center shrink-0 px-2.5 py-1 rounded-md border border-border bg-background/50 text-[11px] font-medium text-foreground group-hover:bg-primary group-hover:text-primary-foreground group-hover:border-primary transition-colors">
-                    <span>Connect</span>
-                  </div>
+                  />
                 </button>
-              ))}
+                {onCreateFolder && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onCreateFolder();
+                    }}
+                    className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                    aria-label="New folder"
+                  >
+                    <PlusIcon size={12} />
+                  </button>
+                )}
+              </div>
+            )}
+            {(foldersExpanded || isCompact) && (
+              <div className="flex-1 overflow-y-auto space-y-0.5">
+                {folders.length === 0 ? (
+                  isCompact ? (
+                    <button
+                      type="button"
+                      onClick={onCreateFolder}
+                      className="flex justify-center p-2 mx-auto text-muted-foreground hover:text-foreground hover:bg-muted rounded-md transition-colors"
+                      title="New folder"
+                    >
+                      <FolderIcon size={16} />
+                    </button>
+                  ) : (
+                    <EmptyState
+                      icon={FolderIcon}
+                      title="Use folders to organize your meetings."
+                      action={{
+                        label: "New folder",
+                        onClick: onCreateFolder ?? (() => {}),
+                      }}
+                      variant="compact"
+                    />
+                  )
+                ) : (
+                  folders.map((folder) => (
+                    <button
+                      key={folder.id}
+                      type="button"
+                      onClick={() => onSelectFolder?.(folder)}
+                      className={cn(
+                        "flex rounded-md transition-colors",
+                        isCompact
+                          ? "justify-center p-2 mx-auto"
+                          : "w-full gap-2 px-2.5 py-1.5",
+                        selectedFolderId === folder.id
+                          ? "bg-muted text-foreground"
+                          : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                      )}
+                      title={isCompact ? folder.name : undefined}
+                    >
+                      <FolderIcon size={16} style={{ color: folder.color }} />
+                      {!isCompact && (
+                        <>
+                          <span className="flex-1 truncate text-left">
+                            {folder.name}
+                          </span>
+                          <span className="text-[11px] text-muted-foreground/70">
+                            {getTotalCount(folder)}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        <AnimatePresence initial={false}>
+          {showOnboardingCard && (
+            <motion.div
+              key="onboarding-card"
+              initial={reduceMotion ? undefined : { opacity: 0, y: 14, scale: 0.98 }}
+              animate={reduceMotion ? undefined : { opacity: 1, y: 0, scale: 1 }}
+              exit={reduceMotion ? undefined : { opacity: 0, y: 10, scale: 0.98 }}
+              transition={{ duration: 0.25, ease: "easeOut" }}
+              className="shrink-0 px-2 pb-2"
+            >
+              <div className="rounded-xl border border-border/70 bg-card/80 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-[13px] font-semibold text-foreground">
+                    Getting started
+                  </h3>
+                  <span className="text-[11px] text-muted-foreground tabular-nums">
+                    {onboardingProgress}%
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                  {completedOnboardingStepCount} of {onboardingSteps.length} complete
+                </p>
+
+                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                  <motion.div
+                    className="h-full rounded-full bg-sidebar-primary"
+                    animate={{ width: `${onboardingProgress}%` }}
+                    transition={reduceMotion ? { duration: 0 } : { duration: 0.35, ease: "easeOut" }}
+                  />
+                </div>
+
+                <div className="mt-3 space-y-1.5">
+                  <AnimatePresence initial={false}>
+                    {remainingOnboardingSteps.map((step, index) => {
+                      const Icon = step.icon;
+                      if (step.id === "integrations") {
+                        return (
+                          <motion.div
+                            key={step.id}
+                            layout
+                            initial={reduceMotion ? undefined : { opacity: 0, y: 8 }}
+                            animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
+                            exit={reduceMotion ? undefined : { opacity: 0, x: 14, scale: 0.98 }}
+                            transition={
+                              reduceMotion
+                                ? { duration: 0 }
+                                : {
+                                    type: "spring",
+                                    stiffness: 380,
+                                    damping: 30,
+                                    delay: index * 0.04,
+                                  }
+                            }
+                            className="w-full"
+                          >
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setIntegrationsStepExpanded((current) => !current)
+                              }
+                              className="group flex w-full items-center gap-2 bg-background/40 py-1 text-left transition-colors hover:bg-muted/60"
+                            >
+                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border/70 bg-card text-muted-foreground group-hover:text-foreground">
+                                <Icon size={13} />
+                              </span>
+                              <span className="flex-1 text-[10px] text-foreground leading-tight hover:text-white">
+                                {step.label}
+                              </span>
+                              <CaretRightIcon
+                                size={12}
+                                className={cn(
+                                  "text-muted-foreground transition-transform",
+                                  integrationsStepExpanded && "rotate-90"
+                                )}
+                              />
+                            </button>
+                            <AnimatePresence initial={false}>
+                              {integrationsStepExpanded && (
+                                <motion.div
+                                  initial={
+                                    reduceMotion ? undefined : { opacity: 0, height: 0 }
+                                  }
+                                  animate={
+                                    reduceMotion ? undefined : { opacity: 1, height: "auto" }
+                                  }
+                                  exit={reduceMotion ? undefined : { opacity: 0, height: 0 }}
+                                  transition={
+                                    reduceMotion
+                                      ? { duration: 0 }
+                                      : { duration: 0.2, ease: "easeOut" }
+                                  }
+                                  className="overflow-hidden pt-1"
+                                >
+                                  <div className="space-y-0.5 w-full">
+                                    {integrationStatusItems.map((integration) => (
+                                      <button
+                                        key={integration.name}
+                                        type="button"
+                                        onClick={() => onSettingsClick("integrations")}
+                                        className="flex w-full items-center gap-2 py-1 text-left hover:bg-muted/40 transition-colors"
+                                      >
+                                        <div
+                                          className={cn(
+                                            "w-4 h-4 rounded flex items-center justify-center shrink-0",
+                                            integration.name === "Linear"
+                                              ? "bg-neutral-800 dark:bg-white"
+                                              : "bg-background"
+                                          )}
+                                        >
+                                          <img
+                                            src={integration.logo}
+                                            alt=""
+                                            className="h-2.5 w-2.5 object-contain"
+                                          />
+                                        </div>
+                                        <span className="flex-1 text-[10px] text-foreground/90">
+                                          {integration.name}
+                                        </span>
+                                        {integration.connected ? (
+                                          <CheckCircleIcon
+                                            size={13}
+                                            weight="fill"
+                                            className="text-emerald-400"
+                                          />
+                                        ) : (
+                                          <ClockIcon
+                                            size={13}
+                                            className="text-muted-foreground/80"
+                                          />
+                                        )}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+                          </motion.div>
+                        );
+                      }
+
+                      return (
+                        <motion.button
+                          key={step.id}
+                          type="button"
+                          layout
+                          onClick={step.onClick}
+                          initial={reduceMotion ? undefined : { opacity: 0, y: 8 }}
+                          animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
+                          exit={reduceMotion ? undefined : { opacity: 0, x: 14, scale: 0.98 }}
+                          transition={
+                            reduceMotion
+                              ? { duration: 0 }
+                              : {
+                                  type: "spring",
+                                  stiffness: 380,
+                                  damping: 30,
+                                  delay: index * 0.04,
+                                }
+                          }
+                          className="group flex w-full items-center gap-2 bg-background/40 py-1 text-left transition-colors hover:bg-muted/60"
+                        >
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border/70 bg-card text-muted-foreground group-hover:text-foreground">
+                            <Icon size={13} />
+                          </span>
+                          <span className="flex-1 text-[10px] text-foreground leading-tight hover:text-white">
+                            {step.label}
+                          </span>
+                        </motion.button>
+                      );
+                    })}
+                  </AnimatePresence>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {!isSettingsView && showUpgradeCard && entitlement && (
+          <div className="shrink-0 px-2 py-2 ">
+            <button
+              type="button"
+              onClick={() => {
+                trackEvent(SETTINGS_EVENTS.SIDEBAR_BILLING_CTA_CLICKED, {
+                  subscribed: entitlement.subscribed,
+                  memberCount: entitlement.memberCount,
+                  meetingsUsed: entitlement.usage.meetingsUsed,
+                  aiActionsUsed: entitlement.usage.aiActionsUsed,
+                  requiresSubscription: entitlement.requiresSubscription,
+                });
+                onSettingsClick("billing");
+              }}
+              className={cn(
+                "w-full rounded-lg border border-border bg-card/70 hover:bg-muted transition-colors",
+                isCompact
+                  ? "px-1.5 py-1.5 flex items-center justify-center text-[9px] font-medium text-foreground"
+                  : "px-2.5 py-2 flex items-center justify-between"
+              )}
+              title={entitlement.subscribed ? "Manage plan" : "Upgrade"}
+            >
+              {isCompact ? (
+                <span>{entitlement.subscribed ? "Plan" : "Upgrade"}</span>
+              ) : (
+                <>
+                  <div className="flex flex-col text-left leading-tight">
+                    <span className="text-[11px] font-medium text-foreground">
+                      {entitlement.subscribed ? "Manage plan" : "Upgrade"}
+                    </span>
+                    <span className="text-[9px] text-muted-foreground">
+                      {entitlement.subscribed ? "currently pro tier" : "currently free tier"}
+                    </span>
+                  </div>
+                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary/20 text-primary">
+                    <ArrowUpIcon size={10} weight="bold" />
+                  </span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
+
+        {!isSettingsView && !isCompact && isRecordingActive && (
+          <div className="shrink-0 border-t border-border/80 px-3 py-3">
+            <div className="rounded-xl bg-muted/35 px-3 py-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className={cn(
+                      "h-2 w-2 rounded-full shrink-0",
+                      recordingStatus === "paused"
+                        ? "bg-amber-400"
+                        : recordingStatus === "stopping"
+                          ? "bg-muted-foreground"
+                          : "bg-destructive animate-pulse"
+                    )}
+                  />
+                  <span className="text-[10px] text-muted-foreground uppercase tracking-[0.12em]">
+                    {statusLabel}
+                  </span>
+                </div>
+                <span className="text-[11px] text-foreground/90 tabular-nums">
+                  {formatRecordingDuration(recording?.elapsedSeconds ?? 0)}
+                </span>
+              </div>
+
+              <div className="mt-2 text-[12px] text-foreground truncate">
+                {recording?.meetingName ?? "Current meeting"}
+              </div>
+
+              <div className="mt-2.5 flex items-center gap-1.5">
+                {canPause && (
+                  <button
+                    type="button"
+                    onClick={onPauseRecording}
+                    className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-background transition-colors"
+                    aria-label="Pause recording"
+                    title="Pause recording"
+                  >
+                    <PauseIcon size={14} />
+                  </button>
+                )}
+                {canResume && (
+                  <button
+                    type="button"
+                    onClick={onResumeRecording}
+                    className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-background transition-colors"
+                    aria-label="Resume recording"
+                    title="Resume recording"
+                  >
+                    <PlayIcon size={14} weight="fill" />
+                  </button>
+                )}
+                {canStop && (
+                  <button
+                    type="button"
+                    onClick={onStopRecording}
+                    disabled={!onStopRecording}
+                    className="p-1.5 rounded-md text-destructive hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    aria-label="Stop recording"
+                    title="Stop recording"
+                  >
+                    <StopIcon size={14} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onOpenCurrentMeeting}
+                  disabled={!recording?.meetingId || !onOpenCurrentMeeting}
+                  className="ml-auto inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-muted-foreground hover:text-foreground hover:bg-background transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <ArrowSquareOutIcon size={12} />
+                  View current
+                </button>
+              </div>
             </div>
+          </div>
+        )}
+
+        {!isSettingsView && (
+          <div className="shrink-0 px-2 py-2">
+            <button
+              type="button"
+              onClick={() => onSettingsClick()}
+              className={cn(
+                "flex items-center rounded-md font-medium transition-colors text-muted-foreground hover:text-foreground",
+                isCompact ? "justify-center w-full p-2" : "w-full gap-2.5 px-2.5 py-1.5"
+              )}
+              title={isCompact ? "Settings" : undefined}
+              aria-label="Settings"
+            >
+              <GearIcon size={16} />
+              {!isCompact && <span className="flex-1 text-left">Settings</span>}
+            </button>
           </div>
         )}
       </motion.aside>

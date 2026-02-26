@@ -30,6 +30,26 @@ export class ChatClient {
     };
   }
 
+  private async parseApiError(response: Response): Promise<string> {
+    const text = await response.text().catch(() => "");
+    if (!text) {
+      return `Chat request failed (${response.status})`;
+    }
+
+    try {
+      const json = JSON.parse(text) as {
+        code?: string;
+        error?: string;
+        message?: string;
+      };
+      const code = json.code ?? "";
+      const detail = json.error ?? json.message ?? text;
+      return code ? `${code}: ${detail}` : detail;
+    } catch {
+      return text;
+    }
+  }
+
   /**
    * Send a chat message with SSE streaming response
    * Returns a cleanup function to abort the stream
@@ -57,9 +77,9 @@ export class ChatClient {
     console.log("[ChatClient] Response:", response.status, response.statusText);
 
     if (!response.ok) {
-      const errorText = await response.text().catch(() => "");
+      const errorText = await this.parseApiError(response);
       console.error("[ChatClient] Request failed:", response.status, errorText);
-      throw new Error(`Chat request failed: ${response.statusText}`);
+      throw new Error(errorText);
     }
 
     console.log("[ChatClient] Starting to process SSE stream...");
@@ -116,6 +136,7 @@ export class ChatClient {
       parts,
       conversationId: request.conversationId,
       meetingId: request.meetingId,
+      retrieval: request.retrieval,
     };
 
     // Log what we're sending for debugging
@@ -136,9 +157,9 @@ export class ChatClient {
     console.log("[ChatClient] Response:", response.status, response.statusText);
 
     if (!response.ok) {
-      const errorText = await response.text().catch(() => "");
+      const errorText = await this.parseApiError(response);
       console.error("[ChatClient] Request failed:", response.status, errorText);
-      throw new Error(`Chat request failed: ${response.statusText}`);
+      throw new Error(errorText);
     }
 
     if (onEvent) {

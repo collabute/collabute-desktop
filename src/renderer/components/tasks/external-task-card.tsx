@@ -5,6 +5,9 @@ import { cn } from "../../lib/utils";
 import { Badge } from "../ui/badge";
 import { Avatar, AvatarImage, AvatarFallback } from "../ui/avatar";
 import { AutoAssignRow } from "./auto-assign-row";
+import { toast } from "../../lib/toast";
+import { trackEvent } from "../../lib/analytics/tracker";
+import { LINEAR_EVENTS } from "../../lib/analytics/events";
 import {
   useAutoAssignSuggestions,
   useAssignTask,
@@ -25,7 +28,13 @@ const LAYOUT = {
 interface ExternalTaskCardProps {
   task: ExternalTask;
   onClick?: () => void;
+  onSettingsClick?: (
+    tab?: "profile" | "integrations" | "mcp" | "team" | "refer" | "billing" | "organization" | "about"
+  ) => void;
 }
+
+const LINEAR_RECONNECT_ERROR_CODE = "[LINEAR_RECONNECT_REQUIRED]";
+const LINEAR_AGENT_INSTALL_ERROR_CODE = "[LINEAR_AGENT_INSTALL_REQUIRED]";
 
 const STATUS_STYLES: Record<string, { label: string; class: string }> = {
   BACKLOG: { label: "Backlog", class: "bg-muted/60 text-muted-foreground" },
@@ -58,7 +67,11 @@ function getInitials(name: string): string {
     .toUpperCase();
 }
 
-export function ExternalTaskCard({ task, onClick }: ExternalTaskCardProps) {
+export function ExternalTaskCard({
+  task,
+  onClick,
+  onSettingsClick,
+}: ExternalTaskCardProps) {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [assignedId, setAssignedId] = useState<string | null>(null);
   const [assignedName, setAssignedName] = useState<string | null>(null);
@@ -82,10 +95,30 @@ export function ExternalTaskCard({ task, onClick }: ExternalTaskCardProps) {
   const displayAssigneeAvatar = task.assigneeAvatarUrl;
   const hasAssignee = Boolean(assignedId || task.assigneeExternalId);
 
-  const handleAutoAssign = (e: React.MouseEvent) => {
+  const handleAutoAssign = async (e: React.MouseEvent) => {
     e.stopPropagation();
     setShowSuggestions(true);
-    refetch();
+    const result = await refetch();
+    if (!result.error) return;
+
+    const message =
+      result.error instanceof Error ? result.error.message : "Auto-assign failed";
+
+    if (message.includes(LINEAR_RECONNECT_ERROR_CODE)) {
+      trackEvent(LINEAR_EVENTS.AUTO_ASSIGN_RECONNECT_REQUIRED, {});
+      toast.error("Linear access expired. Reconnect Linear in Integrations.");
+      onSettingsClick?.("integrations");
+      return;
+    }
+
+    if (message.includes(LINEAR_AGENT_INSTALL_ERROR_CODE)) {
+      trackEvent(LINEAR_EVENTS.AUTO_ASSIGN_AGENT_INSTALL_REQUIRED, {});
+      toast.error("Linear agent is required. Ask your admin to enable it.");
+      onSettingsClick?.("integrations");
+      return;
+    }
+
+    toast.error(message);
   };
 
   const handleSelectAssignee = (suggestion: AssigneeSuggestion) => {

@@ -1,11 +1,11 @@
-import { useState, type ReactNode } from "react"
+import { useState, type ComponentType, type ReactNode } from "react"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
-import { CaretRightIcon, type Icon as PhosphorIcon } from "@phosphor-icons/react"
+import { CaretRightIcon } from "@phosphor-icons/react"
 import { cn } from "../../../lib/utils"
 
 interface CollapsibleToolCallProps {
   label: string
-  icon: PhosphorIcon
+  icon: ComponentType<{ className?: string }>
   iconClassName?: string
   children: ReactNode
   defaultExpanded?: boolean

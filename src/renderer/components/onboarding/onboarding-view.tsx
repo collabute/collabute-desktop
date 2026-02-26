@@ -1,17 +1,15 @@
 import { useState, useCallback } from "react";
-import { CaretLeftIcon } from "@phosphor-icons/react";
+// import { CaretLeftIcon } from "@phosphor-icons/react"; // Step 2 commented out
 import { Button } from "../ui/button";
 import { OnboardingForm } from "./onboarding-form";
 import { OnboardingGraph } from "./onboarding-graph";
-import { IntegrationsSetupStep } from "./integrations-setup-step";
-
-type OnboardingStep = "profile" | "integrations";
+// import { IntegrationsSetupStep } from "./integrations-setup-step"; // Step 2 commented out
 
 interface OnboardingViewProps {
   userName?: string;
   organizationName?: string;
   isPersonalOnboarding?: boolean;
-  onComplete: () => void;
+  onComplete: () => void | Promise<void>;
 }
 
 export function OnboardingView({
@@ -20,7 +18,6 @@ export function OnboardingView({
   isPersonalOnboarding = false,
   onComplete,
 }: OnboardingViewProps) {
-  const [step, setStep] = useState<OnboardingStep>("profile");
   const [formData, setFormData] = useState({
     name: userName ?? "",
     companyName: organizationName ?? "",
@@ -54,13 +51,7 @@ export function OnboardingView({
         : await window.collabute.onboarding.complete(data);
 
       if (result.success) {
-        if (isPersonalOnboarding) {
-          // Personal onboarding skips integrations step
-          await window.collabute.auth.validateSession();
-          onComplete();
-        } else {
-          setStep("integrations");
-        }
+        await onComplete();
       } else {
         const errorMsg = result.error ?? "Failed to complete onboarding";
         if (errorMsg.includes("network") || errorMsg.includes("fetch")) {
@@ -102,10 +93,7 @@ export function OnboardingView({
       const result = await window.collabute.onboarding.skip();
 
       if (result.success) {
-        // Skip allows app access - refresh user data and proceed
-        // onComplete will handle refreshing user data in App.tsx
-        await window.collabute.auth.validateSession();
-        onComplete();
+        await onComplete();
       } else {
         const errorMsg = result.error ?? "Failed to skip onboarding";
         setError(
@@ -136,63 +124,55 @@ export function OnboardingView({
             {isPersonalOnboarding ? (
               <span className="text-foreground font-medium">Profile Setup</span>
             ) : (
-              <>
-                <span className="text-foreground font-medium">
-                  Step {step === "profile" ? "1" : "2"} of 2
-                </span>
-                <span className="text-muted-foreground">•</span>
-                <span>{step === "profile" ? "Profile" : "Integrations"}</span>
-              </>
+              <span className="text-foreground font-medium">Profile Setup</span>
             )}
           </div>
         </div>
 
-        {step === "profile" && (
-          <div className="max-w-md mx-auto w-full">
-            <div className="mb-8">
-              <h1 className="text-2xl font-semibold text-foreground mb-2">
-                Welcome to {organizationName ?? "Collabute"}
-              </h1>
-              <p className="text-sm text-muted-foreground">
-                {isPersonalOnboarding
-                  ? "You've been invited to join the team. Let's set up your profile."
-                  : "Let's set up your workspace. This helps us personalize your experience."}
-              </p>
-            </div>
-
-            {error && (
-              <div className="mb-4 p-3 bg-destructive/10 border border-destructive/20 text-destructive text-sm rounded">
-                {error}
-              </div>
-            )}
-
-            <OnboardingForm
-              initialName={userName ?? ""}
-              organizationName={
-                isPersonalOnboarding ? organizationName : undefined
-              }
-              onSubmit={handleSubmit}
-              onFieldChange={handleFieldChange}
-              isSubmitting={isSubmitting}
-            />
-
-            <div className="mt-4 flex justify-center">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleSkip}
-                disabled={isSkipping || isSubmitting}
-                className="text-xs text-muted-foreground hover:text-foreground"
-              >
-                {isSkipping ? "Skipping..." : "Skip for now"}
-              </Button>
-            </div>
+        <div className="max-w-md mx-auto w-full">
+          <div className="mb-8">
+            <h1 className="text-2xl font-semibold text-foreground mb-2">
+              Welcome to {organizationName ?? "Collabute"}
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              {isPersonalOnboarding
+                ? "You've been invited to join the team. Let's set up your profile."
+                : "Let's set up your workspace. This helps us personalize your experience."}
+            </p>
           </div>
-        )}
 
-        {step === "integrations" && (
+          {error && (
+            <div className="mb-4 p-3 bg-destructive/10 border border-destructive/20 text-destructive text-sm rounded">
+              {error}
+            </div>
+          )}
+
+          <OnboardingForm
+            initialName={userName ?? ""}
+            organizationName={
+              isPersonalOnboarding ? organizationName : undefined
+            }
+            onSubmit={handleSubmit}
+            onFieldChange={handleFieldChange}
+            isSubmitting={isSubmitting}
+          />
+
+          <div className="mt-4 flex justify-center">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleSkip}
+              disabled={isSkipping || isSubmitting}
+              className="text-xs text-muted-foreground hover:text-foreground"
+            >
+              {isSkipping ? "Skipping..." : "Skip for now"}
+            </Button>
+          </div>
+        </div>
+
+        {/* Step 2 (integrations) commented out — finalize at step 1 */}
+        {/* {step === "integrations" && (
           <div className="max-w-md mx-auto w-full">
-            {/* Back button */}
             <Button
               variant="ghost"
               size="sm"
@@ -207,7 +187,7 @@ export function OnboardingView({
               onSkip={handleSkip}
             />
           </div>
-        )}
+        )} */}
       </div>
 
       {/* Right side - 3D Graph */}

@@ -1,7 +1,9 @@
 export { MeetingCard } from "./meeting-card";
+export { MeetingCardMinimal } from "./meeting-card-minimal";
 export { MeetingsView } from "./meetings-view";
 export { MeetingsViewMinimal } from "./meetings-view-minimal";
 export { MeetingDetail } from "./meeting-detail";
 export { MeetingShareCard } from "./meeting-share-card";
 export { MeetingShareButtons } from "./meeting-share-buttons";
 export { MeetingShareCompact } from "./meeting-share-compact";
+export { ParticipantAvatarStack } from "./participant-avatar-stack";

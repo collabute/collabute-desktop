@@ -1,4 +1,8 @@
-import type { MemoryTrace, TaskSuggestion } from "../../../shared/types";
+import type {
+  MemoryTrace,
+  RetrievalSummaryPayload,
+  TaskSuggestion,
+} from "../../../shared/types";
 
 // Message part types following Vercel AI SDK conventions
 export interface TextPart {
@@ -25,10 +29,21 @@ export type ArtifactType =
   | "bulk_task_preview"
   | "calendar_event_preview"
   | "email_preview"
-  | "connect_prompt";
+  | "connect_prompt"
+  | "vercel_project_selection"
+  | "vercel_deployment_status"
+  | "vercel_build_log_summary"
+  | "vercel_runtime_incident_summary"
+  | "vercel_billing_summary"
+  | "disambiguation_prompt";
 export type ArtifactStatus = "loading" | "complete" | "error";
 
-export type IntegrationType = "linear" | "google" | "slack" | "gmail";
+export type IntegrationType =
+  | "linear"
+  | "google"
+  | "slack"
+  | "gmail"
+  | "vercel";
 
 export interface CalendarEventArtifactData {
   id: string;
@@ -149,6 +164,139 @@ export interface EmailPreviewArtifactData {
   error?: string;
 }
 
+export interface VercelProjectSelectionArtifactData {
+  type: "vercel_project_selection";
+  selectionKind?: "team" | "project" | "project_detail";
+  teamId?: string;
+  teams?: Array<{ id: string | null; name: string; slug?: string | null }>;
+  projects?: Array<{
+    id: string | null;
+    name: string;
+    slug?: string | null;
+    framework?: string | null;
+    latestDeploymentUrl?: string | null;
+  }>;
+  project?: {
+    id: string;
+    name: string;
+    slug?: string | null;
+    framework?: string | null;
+    domains?: string[];
+    latestDeploymentUrl?: string | null;
+  } | null;
+  teamCount?: number;
+  projectCount?: number;
+  error?: string;
+}
+
+export interface VercelDeploymentStatusArtifactData {
+  type: "vercel_deployment_status";
+  projectId?: string;
+  teamId?: string;
+  deploymentCount?: number;
+  latestDeployment?: {
+    id?: string | null;
+    url?: string | null;
+    state?: string;
+    target?: string | null;
+    createdAt?: string | null;
+  } | null;
+  deployments?: Array<{
+    id?: string | null;
+    url?: string | null;
+    state?: string;
+    target?: string | null;
+    createdAt?: string | null;
+  }>;
+  deployment?: {
+    id?: string | null;
+    url?: string | null;
+    state?: string;
+    target?: string | null;
+    createdAt?: string | null;
+    readyAt?: string | null;
+    projectId?: string | null;
+  } | null;
+  error?: string;
+}
+
+export interface VercelBuildLogSummaryArtifactData {
+  type: "vercel_build_log_summary";
+  idOrUrl: string;
+  teamId: string;
+  totalLines: number;
+  rootCauses: Array<{ label: string; count: number }>;
+  likelyFixes: string[];
+  sampleLogs: string[];
+  error?: string;
+}
+
+export interface VercelRuntimeIncidentSummaryArtifactData {
+  type: "vercel_runtime_incident_summary";
+  projectId: string;
+  teamId: string;
+  totalEntries: number;
+  incidentCount: number;
+  incidents: Array<{
+    signature: string;
+    level: string;
+    statusCode: string | null;
+    source: string | null;
+    count: number;
+    latestTimestamp: string | null;
+    sampleMessage: string;
+    requestIds: string[];
+  }>;
+  filters?: {
+    deploymentId?: string | null;
+    environment?: string | null;
+    level?: string[] | null;
+    statusCode?: string | null;
+    since?: string;
+    until?: string;
+    query?: string | null;
+    requestId?: string | null;
+  };
+  error?: string;
+}
+
+export interface VercelBillingSummaryArtifactData {
+  type: "vercel_billing_summary";
+  from: string;
+  to: string;
+  teamId?: string | null;
+  totalCost: { amount: number; currency: string };
+  topServices: Array<{ name: string; amount: number; pct: number }>;
+  topProjects: Array<{ project: string; amount: number; pct: number }>;
+  dailyTrend: Array<{ date: string; amount: number }>;
+  optimizationGaps: Array<{
+    title: string;
+    impactUsd: number;
+    suggestion: string;
+  }>;
+  notes: string[];
+  error?: string;
+}
+
+export interface DisambiguationPromptArtifactData {
+  type: "disambiguation_prompt";
+  pendingId: string;
+  scope: string;
+  title: string;
+  description?: string;
+  required: boolean;
+  expiresAt: string;
+  conversationId?: string;
+  originTool?: string;
+  options: Array<{
+    id: string;
+    label: string;
+    description?: string;
+    metadata?: Record<string, unknown>;
+  }>;
+  error?: string;
+}
+
 export interface Artifact {
   id: string;
   type: ArtifactType;
@@ -165,9 +313,21 @@ export interface Artifact {
     | CalendarEventPreviewArtifactData
     | EmailPreviewArtifactData
     | ConnectPromptArtifactData
+    | VercelProjectSelectionArtifactData
+    | VercelDeploymentStatusArtifactData
+    | VercelBuildLogSummaryArtifactData
+    | VercelRuntimeIncidentSummaryArtifactData
+    | VercelBillingSummaryArtifactData
+    | DisambiguationPromptArtifactData
     | unknown;
   error?: string;
 }
+
+export type AssistantMessagePart =
+  | { id: string; type: "text_chunk"; text: string }
+  | { id: string; type: "tool_call"; toolCallId: string; toolName: string }
+  | { id: string; type: "tool_result"; toolCallId: string; toolName: string }
+  | { id: string; type: "retrieval_summary" };
 
 export interface ChatMessage {
   id: string;
@@ -178,7 +338,9 @@ export interface ChatMessage {
   isStreaming?: boolean;
   error?: string;
   artifacts?: Artifact[];
+  assistantParts?: AssistantMessagePart[];
   traces?: MemoryTrace[];
+  retrievalSummary?: RetrievalSummaryPayload;
 }
 
 export interface ChatState {
