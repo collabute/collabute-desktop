@@ -18,6 +18,7 @@ import { cn } from "../../lib/utils";
 import { StreamingIndicator } from "../chat/streaming-indicator";
 import { Message, MessageContent, MessageResponse } from "../chat/message";
 import { ChainOfThought } from "../chat/chain-of-thought";
+import { LlmFeedback } from "../chat/llm-feedback";
 import { BackButton } from "../ui/back-button";
 import { useCalendarEvents } from "../../hooks";
 import { useTeamMembers } from "../../hooks/use-team-queries";
@@ -1138,7 +1139,7 @@ function ChatBubble({
           <ChainOfThought
             steps={traceSteps}
             isStreaming={message.isStreaming}
-            className="mb-5"
+            className="!my-3"
           />
         )}
 
@@ -1190,6 +1191,7 @@ function ChatBubble({
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.15, delay: index * 0.02 }}
+                    className="my-3"
                   >
                     <ArtifactRenderer
                       artifact={artifact}
@@ -1234,6 +1236,7 @@ function ChatBubble({
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.15, delay: index * 0.02 }}
+                  className="my-3"
                 >
                   <ArtifactRenderer
                     artifact={artifact}
@@ -1260,6 +1263,9 @@ function ChatBubble({
           >
             <span>{message.error}</span>
           </motion.div>
+        )}
+        {!message.isStreaming && !message.error && message.content && (
+          <LlmFeedback traceId={message.traceId ?? message.id} />
         )}
       </div>
     </Message>

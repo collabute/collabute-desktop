@@ -331,6 +331,7 @@ export type AssistantMessagePart =
 
 export interface ChatMessage {
   id: string;
+  traceId?: string;
   role: "user" | "assistant";
   content: string; // Legacy text content (kept for backward compatibility)
   parts?: MessagePart[]; // New format: array of text and file parts

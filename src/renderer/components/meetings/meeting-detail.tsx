@@ -20,6 +20,7 @@ import { FolderPicker } from "../folders";
 import { MessageResponse, MessageContent } from "../chat/message";
 import { StreamingIndicator } from "../chat/streaming-indicator";
 import { ChainOfThought } from "../chat/chain-of-thought";
+import { LlmFeedback } from "../chat/llm-feedback";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { ConnectionPill } from "../memory";
 import { MeetingShareCompact } from "./meeting-share-compact";
@@ -130,6 +131,7 @@ interface MeetingDetailProps {
 
 interface ChatMessage {
   id: string;
+  traceId?: string;
   role: "user" | "assistant";
   content: string;
   isStreaming?: boolean;
@@ -675,6 +677,7 @@ export const MeetingDetail = memo(
 
         const assistantMessage: ChatMessage = {
           id: `assistant-${Date.now()}`,
+          traceId: crypto.randomUUID(),
           role: "assistant",
           content: "",
           isStreaming: true,
@@ -805,6 +808,7 @@ export const MeetingDetail = memo(
 
         const assistantMessage: ChatMessage = {
           id: `assistant-selection-${Date.now()}`,
+          traceId: crypto.randomUUID(),
           role: "assistant",
           content: "",
           isStreaming: true,
@@ -2251,6 +2255,7 @@ function ChatMessagesList({
                               initial={{ opacity: 0 }}
                               animate={{ opacity: 1 }}
                               transition={{ duration: 0.15, delay: partIndex * 0.02 }}
+                              className="my-3"
                             >
                               <ArtifactRenderer
                                 artifact={artifact}
@@ -2300,7 +2305,7 @@ function ChatMessagesList({
                               duration: 0.15,
                               delay: artifactIndex * 0.02,
                             }}
-                            className="mt-2"
+                            className="my-3"
                           >
                             <ArtifactRenderer
                               artifact={artifact}
@@ -2321,6 +2326,9 @@ function ChatMessagesList({
                       >
                         <span>{msg.error}</span>
                       </motion.div>
+                    )}
+                    {!msg.isStreaming && !msg.error && msg.content && (
+                      <LlmFeedback traceId={msg.traceId ?? msg.id} />
                     )}
                   </div>
                 )}
