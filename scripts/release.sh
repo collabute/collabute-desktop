@@ -61,7 +61,7 @@ echo "🔨 Building for $ENVIRONMENT..."
 # Upload to R2
 echo ""
 echo "📤 Uploading to R2..."
-./scripts/upload-release.sh
+./scripts/upload-release.sh "$ENVIRONMENT"
 
 # Show summary
 echo ""

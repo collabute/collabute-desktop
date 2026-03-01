@@ -477,8 +477,10 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
       }
 
       // Add placeholder assistant message with empty artifacts array
+      const assistantTraceId = crypto.randomUUID()
       const assistantMessage: ChatMessage = {
         id: `assistant-${Date.now()}`,
+        traceId: assistantTraceId,
         role: 'assistant',
         content: '',
         timestamp: Date.now(),
@@ -660,8 +662,10 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
         content: `Selected: ${optionLabel?.trim() || optionId}`,
         timestamp: Date.now(),
       }
+      const assistantTraceId = crypto.randomUUID()
       const assistantMessage: ChatMessage = {
         id: `assistant-${Date.now()}`,
+        traceId: assistantTraceId,
         role: 'assistant',
         content: '',
         timestamp: Date.now(),

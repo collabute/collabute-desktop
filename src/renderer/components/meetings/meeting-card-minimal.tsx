@@ -108,7 +108,7 @@ export function MeetingCardMinimal({
         </button>
       )}
 
-      <div className="flex items-start gap-3 px-3 py-2.5">
+      <div className="flex items-start gap-3 py-1">
         <button
           type="button"
           onClick={onClick}

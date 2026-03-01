@@ -303,8 +303,7 @@ export function IntegrationsSettings() {
     permissions?.permissions?.includes("integration:configure") ??
     canConnectOrgIntegrations;
   const { data: entitlement } = useBillingEntitlement();
-  const isGoogleMaintenanceMode = !import.meta.env.DEV;
-  // Linear available on free tier while Google integrations are under maintenance
+  // Linear available on free tier.
   const canUsePremiumIntegrations = true;
   const premiumDisabledReason = entitlement?.subscribed
     ? "Premium plan required"
@@ -457,7 +456,7 @@ export function IntegrationsSettings() {
       )}
 
       {/* Google Integration Card */}
-      <div title={isGoogleMaintenanceMode ? "Google integrations are under maintenance" : undefined}>
+      <div>
         <Card className="border-border py-0">
           <CardContent className="p-0">
             <div className="flex items-center justify-between p-4">
@@ -490,13 +489,6 @@ export function IntegrationsSettings() {
                 isActionPending={isConnecting || isDisconnecting}
                 onConnect={handleConnect}
                 onDisconnect={handleDisconnect}
-                connectDisabled={isGoogleMaintenanceMode}
-                connectDisabledReason={
-                  isGoogleMaintenanceMode
-                    ? "Google integrations are under maintenance"
-                    : undefined
-                }
-                disconnectDisabled={isGoogleMaintenanceMode}
               />
             </div>
           </CardContent>

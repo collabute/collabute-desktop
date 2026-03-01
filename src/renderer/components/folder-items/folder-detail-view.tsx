@@ -7,8 +7,9 @@ import {
   FolderIcon,
 } from "@phosphor-icons/react";
 import { useFolderItems } from "../../hooks/use-folder-queries";
+import { cn } from "../../lib/utils";
 import { EmptyState } from "../ui/empty-state";
-import { MeetingCard } from "../meetings/meeting-card";
+import { MeetingCardMinimal } from "../meetings/meeting-card-minimal";
 import type {
   Folder,
   FolderContentItem,
@@ -87,11 +88,11 @@ export function FolderDetailView({
     <div className="flex flex-col h-full">
       <FolderFiltersBar filter={filter} setFilter={setFilter} counts={counts} />
 
-      <div className="flex-1 overflow-y-auto p-6">
+      <div className="flex-1 overflow-y-auto px-2 py-4">
         {filteredItems.length === 0 ? (
           <FolderEmptyState filter={filter} />
         ) : (
-          <div className="space-y-3 max-w-3xl mx-auto">
+          <div className="space-y-0.5">
             {filteredItems.map((item: FolderContentItem) => (
               <FolderItemCard
                 key={`${item.type}-${item.id}`}
@@ -200,10 +201,12 @@ function FolderItemCard({
       hasTranscription: item.hasTranscription,
     };
     return (
-      <div className="cursor-pointer" onClick={() => onSelectMeeting(item.id)}>
-        <MeetingCard
+      <div className="cursor-pointer">
+        <MeetingCardMinimal
           meeting={meetingItem}
           onClick={() => onSelectMeeting(item.id)}
+          className="border-none"
+          showFolderControl={false}
         />
       </div>
     );
@@ -211,15 +214,22 @@ function FolderItemCard({
 
   if (item.type === "task") {
     return (
-      <div className="flex items-center gap-3 p-4 rounded-lg border border-border bg-card hover:bg-muted transition-colors">
-        <div className="p-2 rounded-full bg-primary/10">
-          <CheckSquareIcon weight="fill" className="w-5 h-5 text-primary" />
+      <div
+        className={cn(
+          "group flex items-start gap-3 rounded-lg transition-colors",
+          "px-3 py-2.5 hover:bg-muted/50"
+        )}
+      >
+        <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted/80">
+          <CheckSquareIcon weight="fill" className="h-[18px] w-[18px] text-primary" />
         </div>
         <div className="flex-1 min-w-0">
-          <p className="font-medium text-foreground truncate">{item.title}</p>
-          <div className="flex items-center gap-2 mt-1">
+          <p className="text-[12px] font-medium text-foreground truncate">
+            {item.title}
+          </p>
+          <div className="mt-0.5 flex items-center gap-2 text-[10px] text-muted-foreground">
             <StatusBadge status={item.status} />
-            <span className="text-xs text-muted-foreground">
+            <span>
               {new Date(item.createdAt).toLocaleDateString()}
             </span>
           </div>
@@ -230,17 +240,24 @@ function FolderItemCard({
   }
 
   return (
-    <div className="flex items-center gap-3 p-4 rounded-lg border border-border bg-card hover:bg-muted transition-colors">
-      <div className="p-2 rounded-full bg-primary/10">
-        <CalendarIcon weight="fill" className="w-5 h-5 text-primary" />
+    <div
+      className={cn(
+        "group flex items-start gap-3 rounded-lg transition-colors",
+        "px-3 py-2.5 hover:bg-muted/50"
+      )}
+    >
+      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted/80">
+        <CalendarIcon weight="fill" className="h-[18px] w-[18px] text-primary" />
       </div>
       <div className="flex-1 min-w-0">
-        <p className="font-medium text-foreground truncate">{item.title}</p>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-[12px] font-medium text-foreground truncate">
+          {item.title}
+        </p>
+        <p className="mt-0.5 text-[10px] text-muted-foreground">
           {new Date(item.startTime).toLocaleString()}
         </p>
         {item.attendees && item.attendees.length > 0 && (
-          <p className="text-xs text-muted-foreground mt-1">
+          <p className="mt-0.5 text-[10px] text-muted-foreground">
             {item.attendees.length} attendee
             {item.attendees.length === 1 ? "" : "s"}
           </p>
@@ -264,7 +281,7 @@ function StatusBadge({ status }: { status: string }) {
   const colorClass = colors[status] || "bg-gray-500/20 text-gray-700";
 
   return (
-    <span className={`px-2 py-0.5 rounded text-xs font-medium ${colorClass}`}>
+    <span className={`rounded px-2 py-0.5 text-[10px] font-medium ${colorClass}`}>
       {(status ?? "unknown").toLowerCase().replace("_", " ")}
     </span>
   );
@@ -280,7 +297,7 @@ function PriorityBadge({ priority }: { priority: string }) {
   const colorClass = colors[priority] || "text-gray-600";
 
   return (
-    <span className={`text-xs font-medium uppercase ${colorClass}`}>
+    <span className={`text-[10px] font-medium uppercase ${colorClass}`}>
       {priority}
     </span>
   );

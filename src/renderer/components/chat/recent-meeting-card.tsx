@@ -49,6 +49,7 @@ export function RecentMeetingCard({
     >
       <MeetingCardMinimal
         meeting={mappedMeeting}
+        className="border-none"
         onClick={() => onViewDetails(meeting.id)}
         showActions
         showStatus

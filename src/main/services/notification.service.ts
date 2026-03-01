@@ -76,6 +76,7 @@ export class NotificationService extends EventEmitter {
 
     const notification = new Notification({
       title: `Meeting ${timeText}`,
+      subtitle: this.getMeetingSourceLabel(reminder.meetingUrl),
       body: reminder.title,
       silent: !settings.sound,
       urgency: reminder.reminderType === "1min" ? "critical" : "normal",
@@ -85,17 +86,70 @@ export class NotificationService extends EventEmitter {
       this.emit("notification-clicked", {
         type: "meeting-reminder",
         eventId: reminder.eventId,
+        title: reminder.title,
         meetingUrl: reminder.meetingUrl,
       });
 
-      // Show main window
-      if (this.mainWindow) {
-        if (this.mainWindow.isMinimized()) {
-          this.mainWindow.restore();
-        }
-        this.mainWindow.show();
-        this.mainWindow.focus();
+      this.focusMainWindow();
+    });
+
+    notification.show();
+  }
+
+  /**
+   * Shows a native prompt asking whether to start recording when a meeting is about to start.
+   */
+  async showMeetingDetectedPrompt(
+    reminder: Pick<
+      CalendarEventReminder,
+      "eventId" | "title" | "meetingUrl"
+    > & { sourceApp?: string },
+  ): Promise<void> {
+    const settings = await this.getSettings();
+    if (!settings.enabled || !settings.meetingReminders) {
+      return;
+    }
+
+    const supportsActions =
+      process.platform === "darwin" || process.platform === "win32";
+
+    const notification = new Notification({
+      title: NOTIFICATION_TITLES.MEETING_DETECTED,
+      subtitle: this.getMeetingSourceLabel(reminder.meetingUrl, reminder.sourceApp),
+      body: reminder.title || NOTIFICATION_BODY.UNTITLED_MEETING,
+      silent: !settings.sound,
+      urgency: "critical",
+      ...(supportsActions
+        ? {
+            actions: [
+              { type: "button", text: "Take Notes" },
+              { type: "button", text: "Later" },
+            ],
+            closeButtonText: "Later",
+          }
+        : {}),
+    });
+
+    notification.on("action", (_, index) => {
+      if (index === 0) {
+        this.emit("notification-clicked", {
+          type: "meeting-recording-start",
+          eventId: reminder.eventId,
+          title: reminder.title,
+          meetingUrl: reminder.meetingUrl,
+        });
+        this.focusMainWindow();
       }
+    });
+
+    notification.on("click", () => {
+      this.emit("notification-clicked", {
+        type: "meeting-detected",
+        eventId: reminder.eventId,
+        title: reminder.title,
+        meetingUrl: reminder.meetingUrl,
+      });
+      this.focusMainWindow();
     });
 
     notification.show();
@@ -138,16 +192,40 @@ export class NotificationService extends EventEmitter {
         meetingId,
       });
 
-      // Show and focus main window
-      if (this.mainWindow) {
-        if (this.mainWindow.isMinimized()) {
-          this.mainWindow.restore();
-        }
-        this.mainWindow.show();
-        this.mainWindow.focus();
-      }
+      this.focusMainWindow();
     });
 
     notification.show();
+  }
+
+  private focusMainWindow(): void {
+    if (!this.mainWindow) {
+      return;
+    }
+    if (this.mainWindow.isMinimized()) {
+      this.mainWindow.restore();
+    }
+    this.mainWindow.show();
+    this.mainWindow.focus();
+  }
+
+  private getMeetingSourceLabel(
+    meetingUrl: string | null,
+    sourceApp?: string,
+  ): string {
+    if (!meetingUrl) {
+      return sourceApp || "Meeting";
+    }
+    try {
+      const host = new URL(meetingUrl).hostname.toLowerCase();
+      if (host.includes("meet.google")) return "Google Meet";
+      if (host.includes("zoom")) return "Zoom";
+      if (host.includes("teams")) return "Microsoft Teams";
+      if (host.includes("webex")) return "Webex";
+      if (host.includes("slack")) return "Slack Huddle";
+      return host.replace(/^www\./, "");
+    } catch {
+      return sourceApp || "Meeting";
+    }
   }
 }

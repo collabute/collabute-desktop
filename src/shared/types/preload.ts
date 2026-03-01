@@ -72,6 +72,7 @@ import type {
   CreditTransactionsResponse,
   BillingStatus,
   BillingEntitlement,
+  MeetingDetectedPromptPayload,
 } from "./index";
 
 type UnsubscribeFn = () => void;
@@ -222,6 +223,23 @@ export interface CollabuteAPI {
       updates: Partial<UiPreferences>
     ) => Promise<UiPreferences>;
     dismissRecordingPill: () => Promise<{ success: boolean }>;
+  };
+
+  meetingPrompt: {
+    startRecording: (input?: {
+      eventId?: string;
+      title?: string;
+      meetingUrl?: string | null;
+      sourceApp?: string;
+    }) => Promise<{ success: boolean; error?: string }>;
+    dismiss: () => Promise<{ success: boolean }>;
+    showActions: () => Promise<{
+      action: "start-recording" | "dismiss" | "none";
+    }>;
+    onShow: (
+      callback: (payload: MeetingDetectedPromptPayload) => void
+    ) => UnsubscribeFn;
+    onHide: (callback: () => void) => UnsubscribeFn;
   };
 
   network: {

@@ -20,6 +20,7 @@ import { FolderPicker } from "../folders";
 import { MessageResponse, MessageContent } from "../chat/message";
 import { StreamingIndicator } from "../chat/streaming-indicator";
 import { ChainOfThought } from "../chat/chain-of-thought";
+import { LlmFeedback } from "../chat/llm-feedback";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { ConnectionPill } from "../memory";
 import { MeetingShareCompact } from "./meeting-share-compact";
@@ -130,6 +131,7 @@ interface MeetingDetailProps {
 
 interface ChatMessage {
   id: string;
+  traceId?: string;
   role: "user" | "assistant";
   content: string;
   isStreaming?: boolean;
@@ -675,6 +677,7 @@ export const MeetingDetail = memo(
 
         const assistantMessage: ChatMessage = {
           id: `assistant-${Date.now()}`,
+          traceId: crypto.randomUUID(),
           role: "assistant",
           content: "",
           isStreaming: true,
@@ -805,6 +808,7 @@ export const MeetingDetail = memo(
 
         const assistantMessage: ChatMessage = {
           id: `assistant-selection-${Date.now()}`,
+          traceId: crypto.randomUUID(),
           role: "assistant",
           content: "",
           isStreaming: true,
@@ -883,6 +887,8 @@ export const MeetingDetail = memo(
         isSelected,
       });
     };
+    const firstFolder = folders.find((f) => meetingFolderIds.includes(f.id));
+    const isInFolder = meetingFolderIds.length > 0;
 
     const handleRegenerateSummary = useCallback(async () => {
       if (isRegenerating) return;
@@ -1136,33 +1142,34 @@ export const MeetingDetail = memo(
                       ref={folderButtonRef}
                       type="button"
                       onClick={() => setShowFolderPicker(true)}
-                      aria-label="Add to folder"
+                      aria-label={
+                        isInFolder && firstFolder
+                          ? `Folder: ${firstFolder.name}`
+                          : "Add to folder"
+                      }
                       aria-haspopup="listbox"
                       className={cn(
-                        "inline-flex items-center justify-center",
-                        "w-7 h-7 rounded-full",
+                        "inline-flex items-center rounded-full",
                         "bg-muted/60 hover:bg-muted",
                         "transition-all duration-150",
                         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
-                        meetingFolderIds.length > 0
-                          ? "text-foreground"
-                          : "text-accent hover:text-accent/90"
+                        isInFolder
+                          ? "h-7 max-w-44 gap-1.5 px-2.5 text-xs font-medium text-muted-foreground"
+                          : "h-7 w-7 justify-center text-accent hover:text-accent/90"
                       )}
                       style={
-                        meetingFolderIds.length > 0
-                          ? {
-                              color:
-                                folders.find((f) =>
-                                  meetingFolderIds.includes(f.id)
-                                )?.color ?? undefined,
-                            }
+                        isInFolder && firstFolder
+                          ? { color: firstFolder.color }
                           : undefined
                       }
                     >
-                      {meetingFolderIds.length > 0 ? (
-                        <FolderIcon className="w-3.5 h-3.5" />
+                      {isInFolder ? (
+                        <FolderIcon className="w-3.5 h-3.5 shrink-0" />
                       ) : (
-                        <FolderIconOutline className="w-3.5 h-3.5" />
+                        <FolderIconOutline className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      {isInFolder && firstFolder && (
+                        <span className="truncate">{firstFolder.name}</span>
                       )}
                     </button>
                   </div>
@@ -2248,6 +2255,7 @@ function ChatMessagesList({
                               initial={{ opacity: 0 }}
                               animate={{ opacity: 1 }}
                               transition={{ duration: 0.15, delay: partIndex * 0.02 }}
+                              className="my-3"
                             >
                               <ArtifactRenderer
                                 artifact={artifact}
@@ -2297,7 +2305,7 @@ function ChatMessagesList({
                               duration: 0.15,
                               delay: artifactIndex * 0.02,
                             }}
-                            className="mt-2"
+                            className="my-3"
                           >
                             <ArtifactRenderer
                               artifact={artifact}
@@ -2318,6 +2326,9 @@ function ChatMessagesList({
                       >
                         <span>{msg.error}</span>
                       </motion.div>
+                    )}
+                    {!msg.isStreaming && !msg.error && msg.content && (
+                      <LlmFeedback traceId={msg.traceId ?? msg.id} />
                     )}
                   </div>
                 )}

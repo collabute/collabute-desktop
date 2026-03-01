@@ -1,74 +1,84 @@
-import { useEffect, useState, useMemo } from "react";
-import {
-  SpinnerIcon,
-  CalendarIcon,
-} from "@phosphor-icons/react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CalendarIcon, SpinnerIcon } from "@phosphor-icons/react";
 import { EmptyState } from "../ui/empty-state";
 import { useMeetings } from "../../hooks";
-import type { MeetingListItem, MeetingStatus } from "../../../shared/types";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { MEETING_LIBRARY_EVENTS } from "../../lib/analytics/events";
 import { MeetingCardMinimal } from "./meeting-card-minimal";
+import { MeetingsActiveFilterPills, MeetingsListControls } from "./meetings-list-controls";
+import {
+  applyMeetingFiltersAndSort,
+  buildMeetingLabelOptions,
+  buildMeetingParticipantOptions,
+  type MeetingAdvancedFilters,
+  type MeetingDateFilter,
+  type MeetingSortOption,
+  type MeetingTaskFilter,
+} from "./meetings-listing";
 
 interface MeetingsViewMinimalProps {
   onSelectMeeting: (meetingId: string) => void;
   searchQuery?: string;
 }
 
-const ITEMS_PER_LOAD = 5;
-const UPCOMING_PAST_TOLERANCE_MS = 2 * 60 * 1000;
+const ITEMS_PER_LOAD = 8;
+const EMPTY_MEETING_FILTERS: MeetingAdvancedFilters = {
+  labels: [],
+  participants: [],
+  date: "all",
+  task: "all",
+};
 
-// Status categories
-const RECENT_STATUSES: MeetingStatus[] = ["COMPLETED", "PROCESSING", "FAILED"];
-const UPCOMING_STATUSES: MeetingStatus[] = ["SCHEDULED", "IN_PROGRESS"];
+const DATE_FILTER_LABELS: Record<MeetingDateFilter, string> = {
+  all: "All dates",
+  today: "Today",
+  last_7_days: "Last 7 days",
+  last_30_days: "Last 30 days",
+  upcoming: "Upcoming only",
+};
 
-function toTimestamp(value: string | null | undefined): number | null {
-  if (!value) return null;
-  const timestamp = new Date(value).getTime();
-  return Number.isNaN(timestamp) ? null : timestamp;
-}
-
-function getUpcomingReferenceTime(meeting: MeetingListItem): number | null {
-  return toTimestamp(meeting.actualStart) ?? toTimestamp(meeting.scheduledStart);
-}
-
-function getRecentReferenceTime(meeting: MeetingListItem): number {
-  return (
-    toTimestamp(meeting.actualEnd) ??
-    toTimestamp(meeting.actualStart) ??
-    toTimestamp(meeting.scheduledStart) ??
-    toTimestamp(meeting.createdAt) ??
-    0
-  );
-}
+const TASK_FILTER_LABELS: Record<MeetingTaskFilter, string> = {
+  all: "All meetings",
+  with_tasks: "With tasks",
+  without_tasks: "Without tasks",
+};
 
 export function MeetingsViewMinimal({
   onSelectMeeting,
   searchQuery = "",
 }: MeetingsViewMinimalProps) {
+  const localSearchInputRef = useRef<HTMLInputElement>(null);
+
   const [recentLimit, setRecentLimit] = useState(ITEMS_PER_LOAD);
   const [upcomingLimit, setUpcomingLimit] = useState(ITEMS_PER_LOAD);
+  const [flatLimit, setFlatLimit] = useState(ITEMS_PER_LOAD);
+  const [sort, setSort] = useState<MeetingSortOption>("smart");
+  const [filters, setFilters] = useState<MeetingAdvancedFilters>(EMPTY_MEETING_FILTERS);
+  const [localSearch, setLocalSearch] = useState("");
+  const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  // Use cached meeting data with stale-while-revalidate
   const { data, isLoading } = useMeetings();
   const allMeetings = data?.meetings ?? [];
 
-  // Track meeting library viewed
+  const combinedSearchQuery = useMemo(() => {
+    const tokens = [searchQuery.trim(), localSearch.trim()].filter(Boolean);
+    return tokens.join(" ");
+  }, [searchQuery, localSearch]);
+
   useEffect(() => {
     trackEvent(MEETING_LIBRARY_EVENTS.VIEWED, {
-      hasSearchQuery: !!searchQuery.trim(),
+      hasSearchQuery: Boolean(combinedSearchQuery),
       meetingCount: allMeetings.length,
     });
-  }, [searchQuery, allMeetings.length]);
+  }, [combinedSearchQuery, allMeetings.length]);
 
-  // Reset limits when search changes
   useEffect(() => {
     setRecentLimit(ITEMS_PER_LOAD);
     setUpcomingLimit(ITEMS_PER_LOAD);
-  }, [searchQuery]);
+    setFlatLimit(ITEMS_PER_LOAD);
+  }, [combinedSearchQuery, sort, filters]);
 
-  // Keep time-based sections fresh even when query data is cached.
   useEffect(() => {
     const intervalId = window.setInterval(() => {
       setNowMs(Date.now());
@@ -79,95 +89,138 @@ export function MeetingsViewMinimal({
     };
   }, []);
 
-  // Filter and categorize meetings
-  const { recentMeetings, upcomingMeetings, totalRecent, totalUpcoming } =
-    useMemo(() => {
-      let filtered = allMeetings;
+  const labelOptions = useMemo(() => buildMeetingLabelOptions(allMeetings), [allMeetings]);
+  const participantOptions = useMemo(
+    () => buildMeetingParticipantOptions(allMeetings),
+    [allMeetings]
+  );
+  const labelMap = useMemo(
+    () => new Map(labelOptions.map((option) => [option.value, option.label])),
+    [labelOptions]
+  );
+  const participantMap = useMemo(
+    () => new Map(participantOptions.map((option) => [option.value, option.label])),
+    [participantOptions]
+  );
 
-      // Apply search filter
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase();
-        filtered = filtered.filter(
-          (m) =>
-            m.title?.toLowerCase().includes(query) ||
-            m.id.toLowerCase().includes(query)
-        );
-      }
+  const listing = useMemo(
+    () =>
+      applyMeetingFiltersAndSort(allMeetings, {
+        searchQuery: combinedSearchQuery,
+        sort,
+        filters,
+        nowMs,
+      }),
+    [allMeetings, combinedSearchQuery, sort, filters, nowMs]
+  );
 
-      // Split into recent and upcoming
-      const isUpcomingMeeting = (meeting: MeetingListItem): boolean => {
-        if (!UPCOMING_STATUSES.includes(meeting.status)) return false;
+  const visibleUpcoming = listing.upcoming.slice(0, upcomingLimit);
+  const visibleRecent = listing.recent.slice(0, recentLimit);
+  const visibleFlat = listing.flat.slice(0, flatLimit);
 
-        const startTime = getUpcomingReferenceTime(meeting);
-        if (startTime === null) return false;
+  const hasMoreUpcoming = listing.upcoming.length > visibleUpcoming.length;
+  const hasMoreRecent = listing.recent.length > visibleRecent.length;
+  const hasMoreFlat = listing.flat.length > visibleFlat.length;
+  const visibleCount =
+    listing.mode === "smart"
+      ? visibleUpcoming.length + visibleRecent.length
+      : visibleFlat.length;
+  const shouldShowCountSummary = listing.total > visibleCount;
 
-        return startTime >= nowMs - UPCOMING_PAST_TOLERANCE_MS;
-      };
+  const activeFilterPills = useMemo(
+    () => [
+      ...(filters.date !== "all"
+        ? [
+            {
+              key: "date",
+              label: `Date: ${DATE_FILTER_LABELS[filters.date]}`,
+              onRemove: () =>
+                setFilters((previous) => ({ ...previous, date: "all" })),
+            },
+          ]
+        : []),
+      ...(filters.task !== "all"
+        ? [
+            {
+              key: "task",
+              label: `Tasks: ${TASK_FILTER_LABELS[filters.task]}`,
+              onRemove: () =>
+                setFilters((previous) => ({ ...previous, task: "all" })),
+            },
+          ]
+        : []),
+      ...filters.labels.map((label) => ({
+        key: `label-${label}`,
+        label: labelMap.get(label) ?? label,
+        onRemove: () =>
+          setFilters((previous) => ({
+            ...previous,
+            labels: previous.labels.filter((item) => item !== label),
+          })),
+      })),
+      ...filters.participants.map((participant) => ({
+        key: `participant-${participant}`,
+        label: `Participant: ${participantMap.get(participant) ?? participant}`,
+        onRemove: () =>
+          setFilters((previous) => ({
+            ...previous,
+            participants: previous.participants.filter(
+              (item) => item !== participant
+            ),
+          })),
+      })),
+    ],
+    [filters, labelMap, participantMap]
+  );
 
-      const upcoming = filtered
-        .filter(isUpcomingMeeting)
-        .sort((a, b) => {
-          const dateA =
-            getUpcomingReferenceTime(a) ?? getRecentReferenceTime(a);
-          const dateB =
-            getUpcomingReferenceTime(b) ?? getRecentReferenceTime(b);
-          return dateA - dateB; // Soonest first
-        });
-
-      const recent = filtered
-        .filter((m) => RECENT_STATUSES.includes(m.status) || !isUpcomingMeeting(m))
-        .sort((a, b) => {
-          const dateA = getRecentReferenceTime(a);
-          const dateB = getRecentReferenceTime(b);
-          return dateB - dateA; // Most recent first
-        });
-
-      return {
-        recentMeetings: recent.slice(0, recentLimit),
-        upcomingMeetings: upcoming.slice(0, upcomingLimit),
-        totalRecent: recent.length,
-        totalUpcoming: upcoming.length,
-      };
-    }, [allMeetings, searchQuery, recentLimit, upcomingLimit, nowMs]);
-
-  const hasMoreRecent = recentLimit < totalRecent;
-  const hasMoreUpcoming = upcomingLimit < totalUpcoming;
-  const totalCount = totalRecent + totalUpcoming;
-
-  const handleLoadMoreRecent = () => {
-    setRecentLimit((prev) => prev + ITEMS_PER_LOAD);
-  };
-
-  const handleLoadMoreUpcoming = () => {
-    setUpcomingLimit((prev) => prev + ITEMS_PER_LOAD);
+  const clearAllFilters = () => {
+    setFilters({
+      labels: [],
+      participants: [],
+      date: "all",
+      task: "all",
+    });
   };
 
   return (
-    <div className="flex flex-col h-full bg-background">
-      {/* Content */}
+    <div className="flex h-full flex-col bg-background">
+      <MeetingsListControls
+        sort={sort}
+        onSortChange={setSort}
+        filters={filters}
+        onFiltersChange={setFilters}
+        labelOptions={labelOptions}
+        participantOptions={participantOptions}
+        localSearch={localSearch}
+        onLocalSearchChange={setLocalSearch}
+        isSearchExpanded={isSearchExpanded}
+        onSearchExpandedChange={setIsSearchExpanded}
+        searchInputRef={localSearchInputRef}
+      />
+      <MeetingsActiveFilterPills
+        pills={activeFilterPills}
+        onClearAll={clearAllFilters}
+      />
+
       <div className="flex-1 overflow-y-auto px-2 py-4">
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-16">
-            <SpinnerIcon className="w-8 h-8 animate-spin text-muted-foreground" />
-            <p className="mt-3 text-sm text-muted-foreground">
-              Loading meetings...
-            </p>
+            <SpinnerIcon className="h-8 w-8 animate-spin text-muted-foreground" />
+            <p className="mt-3 text-sm text-muted-foreground">Loading meetings...</p>
           </div>
-        ) : totalCount === 0 ? (
-          <MeetingsEmptyState searchQuery={searchQuery} />
-        ) : (
+        ) : listing.total === 0 ? (
+          <MeetingsEmptyState searchQuery={combinedSearchQuery} />
+        ) : listing.mode === "smart" ? (
           <div className="w-full space-y-8">
-            {/* Upcoming Meetings Section */}
-            {upcomingMeetings.length > 0 && (
+            {visibleUpcoming.length > 0 && (
               <section>
-                <h2 className="text-label mb-3">
-                  Upcoming
-                </h2>
+                <h2 className="text-label mb-3">Upcoming</h2>
                 <div className="space-y-0.5">
-                  {upcomingMeetings.map((meeting) => (
+                  {visibleUpcoming.map((meeting) => (
                     <MeetingCardMinimal
                       key={meeting.id}
                       meeting={meeting}
+                      className="border-none"
                       onClick={() => {
                         trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {
                           meetingId: meeting.id,
@@ -181,26 +234,24 @@ export function MeetingsViewMinimal({
                 {hasMoreUpcoming && (
                   <button
                     type="button"
-                    onClick={handleLoadMoreUpcoming}
-                    className="mt-3 w-full py-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
+                    onClick={() => setUpcomingLimit(listing.upcoming.length)}
+                    className="mt-3 w-full py-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
                   >
-                    Load more ({totalUpcoming - upcomingLimit} remaining)
+                    Show all ({listing.upcoming.length - visibleUpcoming.length} remaining)
                   </button>
                 )}
               </section>
             )}
 
-            {/* Recent Meetings Section */}
-            {recentMeetings.length > 0 && (
+            {visibleRecent.length > 0 && (
               <section>
-                <h2 className="text-label mb-3">
-                  Recent
-                </h2>
+                <h2 className="text-label mb-3">Recent</h2>
                 <div className="space-y-0.5">
-                  {recentMeetings.map((meeting) => (
+                  {visibleRecent.map((meeting) => (
                     <MeetingCardMinimal
                       key={meeting.id}
                       meeting={meeting}
+                      className="border-none"
                       onClick={() => {
                         trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {
                           meetingId: meeting.id,
@@ -214,15 +265,63 @@ export function MeetingsViewMinimal({
                 {hasMoreRecent && (
                   <button
                     type="button"
-                    onClick={handleLoadMoreRecent}
-                    className="mt-3 w-full py-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
+                    onClick={() => setRecentLimit(listing.recent.length)}
+                    className="mt-3 w-full py-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
                   >
-                    Load more ({totalRecent - recentLimit} remaining)
+                    Show all ({listing.recent.length - visibleRecent.length} remaining)
                   </button>
                 )}
               </section>
             )}
+
+            {shouldShowCountSummary && (
+              <p
+                className="pt-1 text-center text-[11px] text-muted-foreground"
+                aria-live="polite"
+              >
+                Showing {visibleCount} of {listing.total} meetings
+              </p>
+            )}
           </div>
+        ) : (
+          <section className="w-full">
+            <h2 className="text-label mb-3">
+              {sort === "newest" ? "Newest first" : "Oldest first"}
+            </h2>
+            <div className="space-y-0.5">
+              {visibleFlat.map((meeting) => (
+                <MeetingCardMinimal
+                  key={meeting.id}
+                  meeting={meeting}
+                  className="border-none"
+                  onClick={() => {
+                    trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {
+                      meetingId: meeting.id,
+                      section: "sorted",
+                    });
+                    onSelectMeeting(meeting.id);
+                  }}
+                />
+              ))}
+            </div>
+            {hasMoreFlat && (
+              <button
+                type="button"
+                onClick={() => setFlatLimit(listing.flat.length)}
+                className="mt-3 w-full py-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
+              >
+                Show all ({listing.flat.length - visibleFlat.length} remaining)
+              </button>
+            )}
+            {shouldShowCountSummary && (
+              <p
+                className="pt-3 text-center text-[11px] text-muted-foreground"
+                aria-live="polite"
+              >
+                Showing {visibleCount} of {listing.total} meetings
+              </p>
+            )}
+          </section>
         )}
       </div>
     </div>
@@ -234,11 +333,5 @@ function MeetingsEmptyState({ searchQuery }: { searchQuery: string }) {
     ? `No meetings found for "${searchQuery}"`
     : "No meetings yet. Start a recording to create your first meeting.";
 
-  return (
-    <EmptyState
-      icon={CalendarIcon}
-      title="No meetings"
-      description={description}
-    />
-  );
+  return <EmptyState icon={CalendarIcon} title="No meetings" description={description} />;
 }

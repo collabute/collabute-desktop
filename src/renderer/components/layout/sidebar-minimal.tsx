@@ -7,7 +7,7 @@ import {
   MicrophoneIcon,
   SparkleIcon,
   CheckCircleIcon,
-  ClockIcon,
+  CircleDashedIcon,
   UserIcon,
   UsersIcon,
   PlugIcon,
@@ -34,8 +34,15 @@ import { EmptyState } from "../ui/empty-state";
 import { useFolders } from "../../hooks/use-folder-queries";
 import { usePendingSuggestionCount } from "../../hooks/use-suggestion-queries";
 import { useInboxUnreadCount } from "../../hooks/use-inbox-queries";
-import { useLinearStatus, useExternalTasks } from "../../hooks/use-external-task-queries";
+import {
+  useLinearStatus,
+  useExternalTasks,
+} from "../../hooks/use-external-task-queries";
 import { useVercelStatus } from "../../hooks/use-vercel-queries";
+import {
+  useTeamInvitations,
+  useTeamMembers,
+} from "../../hooks/use-team-queries";
 import { useMyPermissions } from "../../hooks/use-org-settings";
 import { useBillingEntitlement } from "../../hooks/use-billing-queries";
 import { trackEvent } from "../../lib/analytics/tracker";
@@ -138,8 +145,9 @@ export function SidebarMinimal({
   showOnboardingChecklist = false,
   onOnboardingChecklistComplete,
 }: SidebarMinimalProps) {
-  const [foldersExpanded, setFoldersExpanded] = useState(true); 
-  const [integrationsStepExpanded, setIntegrationsStepExpanded] = useState(false);
+  const [foldersExpanded, setFoldersExpanded] = useState(true);
+  const [integrationsStepExpanded, setIntegrationsStepExpanded] =
+    useState(false);
   const [showOrgDropdown, setShowOrgDropdown] = useState(false);
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [calendarStatus, setCalendarStatus] = useState<{
@@ -154,7 +162,6 @@ export function SidebarMinimal({
   const { data: vercelStatus } = useVercelStatus();
   const { data: permissions } = useMyPermissions();
   const { data: entitlement } = useBillingEntitlement();
-  const isGoogleMaintenanceMode = !import.meta.env.DEV;
   const isSettingsView = activeView === "settings";
   const isOrgUser = Boolean(
     user?.organizationId || permissions?.organizationId
@@ -163,20 +170,29 @@ export function SidebarMinimal({
     permissions?.permissions?.includes(OrgPermission.ORG_VIEW) ?? false;
   const canManageOrgIntegrations =
     permissions?.role === "admin" || permissions?.role === "owner";
-  // Linear available on free tier while Google integrations are under maintenance
+  // Linear available on free tier.
   const canUsePremiumIntegrations = true;
   const showBillingCard = isOrgUser && canManageOrgIntegrations;
-  const showUpgradeCard = showBillingCard && Boolean(entitlement && !entitlement.subscribed);
+  const showUpgradeCard =
+    showBillingCard && Boolean(entitlement && !entitlement.subscribed);
   // Org-managed integrations should not show connect prompts for members.
   const showOrgIntegrationCards =
     canUsePremiumIntegrations && (!isOrgUser || canManageOrgIntegrations);
   const reduceMotion = useReducedMotion();
   const shouldFetchOnboardingTaskCount =
     !isSettingsView && !isCompact && Boolean(linearStatus?.connected);
+  const shouldFetchTeamOnboardingData =
+    !isSettingsView && !isCompact && isOrgUser;
   const { data: onboardingTasks = [] } = useExternalTasks(
     { providerType: "LINEAR" },
     shouldFetchOnboardingTaskCount
   );
+  const { data: teamInvitations = [] } = useTeamInvitations({
+    enabled: shouldFetchTeamOnboardingData,
+  });
+  const { data: teamMembers = [] } = useTeamMembers({
+    enabled: shouldFetchTeamOnboardingData,
+  });
 
   useEffect(() => {
     if (!onSelectMeeting || !onViewAllResults) return;
@@ -246,7 +262,13 @@ export function SidebarMinimal({
     { id: "refer", icon: GiftIcon, label: "Refer" },
     { id: "billing", icon: CreditCardIcon, label: "Billing" },
     ...(canViewOrg
-      ? [{ id: "organization", icon: BuildingsIcon, label: "Organization" } as const]
+      ? [
+          {
+            id: "organization",
+            icon: BuildingsIcon,
+            label: "Organization",
+          } as const,
+        ]
       : []),
     { id: "about", icon: InfoIcon, label: "About" },
   ];
@@ -265,7 +287,7 @@ export function SidebarMinimal({
       {
         name: "Calendar",
         logo: "/google-calendar-logo.png",
-        connected: isGoogleMaintenanceMode ? true : calendarStatus.connected,
+        connected: calendarStatus.connected,
         requiredForStep: true,
       },
     ];
@@ -287,7 +309,6 @@ export function SidebarMinimal({
 
     return items;
   }, [
-    isGoogleMaintenanceMode,
     calendarStatus.connected,
     showOrgIntegrationCards,
     linearStatus?.connected,
@@ -304,6 +325,8 @@ export function SidebarMinimal({
     ? Boolean(vercelStatus?.connected)
     : true;
   const hasCreatedFirstTask = onboardingTasks.length > 0;
+  const hasInvitedTeammate =
+    teamInvitations.length > 0 || teamMembers.length > 1;
 
   const onboardingSteps = useMemo(
     () => [
@@ -335,12 +358,25 @@ export function SidebarMinimal({
         icon: SparkleIcon,
         onClick: () => onCreateFirstTaskWithAI?.(),
       },
+      ...(isOrgUser
+        ? [
+            {
+              id: "invite-teammate",
+              label: "Invite your teammate",
+              complete: hasInvitedTeammate,
+              icon: UsersIcon,
+              onClick: () => onSettingsClick("team"),
+            },
+          ]
+        : []),
     ],
     [
       hasAudioPermissions,
       hasConnectedIntegrations,
       hasConnectedMcp,
       hasCreatedFirstTask,
+      hasInvitedTeammate,
+      isOrgUser,
       onOpenPermissionsSetup,
       onSettingsClick,
       onCreateFirstTaskWithAI,
@@ -374,9 +410,12 @@ export function SidebarMinimal({
 
   const orgName = user?.organizationName || "Collabute";
   const recordingStatus = recording?.status ?? "idle";
-  const isRecordingActive = ["starting", "recording", "paused", "stopping"].includes(
-    recordingStatus
-  );
+  const isRecordingActive = [
+    "starting",
+    "recording",
+    "paused",
+    "stopping",
+  ].includes(recordingStatus);
   const canPause = recordingStatus === "recording" && Boolean(onPauseRecording);
   const canResume = recordingStatus === "paused" && Boolean(onResumeRecording);
   const canStop = ["recording", "paused", "starting", "stopping"].includes(
@@ -392,7 +431,8 @@ export function SidebarMinimal({
           : "Recording";
 
   useEffect(() => {
-    if (!showUpgradeCard || !entitlement || billingCardTrackedRef.current) return;
+    if (!showUpgradeCard || !entitlement || billingCardTrackedRef.current)
+      return;
     billingCardTrackedRef.current = true;
     trackEvent(SETTINGS_EVENTS.SIDEBAR_BILLING_CARD_VIEWED, {
       subscribed: entitlement.subscribed,
@@ -512,7 +552,9 @@ export function SidebarMinimal({
                   onClick={() => onSettingsClick(id)}
                   className={cn(
                     "flex items-center rounded-md font-medium transition-colors",
-                    isCompact ? "justify-center p-2" : "w-full gap-2.5 px-2.5 py-1.5",
+                    isCompact
+                      ? "justify-center p-2"
+                      : "w-full gap-2.5 px-2.5 py-1.5",
                     activeSettingsTab === id
                       ? "bg-muted text-foreground"
                       : "text-muted-foreground hover:text-foreground"
@@ -520,7 +562,9 @@ export function SidebarMinimal({
                   title={isCompact ? label : undefined}
                 >
                   <Icon size={16} />
-                  {!isCompact && <span className="flex-1 text-left">{label}</span>}
+                  {!isCompact && (
+                    <span className="flex-1 text-left">{label}</span>
+                  )}
                 </button>
               ))
             : navItems.map(({ id, icon: Icon, label, badge }) => (
@@ -648,9 +692,15 @@ export function SidebarMinimal({
           {showOnboardingCard && (
             <motion.div
               key="onboarding-card"
-              initial={reduceMotion ? undefined : { opacity: 0, y: 14, scale: 0.98 }}
-              animate={reduceMotion ? undefined : { opacity: 1, y: 0, scale: 1 }}
-              exit={reduceMotion ? undefined : { opacity: 0, y: 10, scale: 0.98 }}
+              initial={
+                reduceMotion ? undefined : { opacity: 0, y: 14, scale: 0.98 }
+              }
+              animate={
+                reduceMotion ? undefined : { opacity: 1, y: 0, scale: 1 }
+              }
+              exit={
+                reduceMotion ? undefined : { opacity: 0, y: 10, scale: 0.98 }
+              }
               transition={{ duration: 0.25, ease: "easeOut" }}
               className="shrink-0 px-2 pb-2"
             >
@@ -664,14 +714,19 @@ export function SidebarMinimal({
                   </span>
                 </div>
                 <p className="mt-0.5 text-[11px] text-muted-foreground">
-                  {completedOnboardingStepCount} of {onboardingSteps.length} complete
+                  {completedOnboardingStepCount} of {onboardingSteps.length}{" "}
+                  complete
                 </p>
 
                 <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted">
                   <motion.div
                     className="h-full rounded-full bg-sidebar-primary"
                     animate={{ width: `${onboardingProgress}%` }}
-                    transition={reduceMotion ? { duration: 0 } : { duration: 0.35, ease: "easeOut" }}
+                    transition={
+                      reduceMotion
+                        ? { duration: 0 }
+                        : { duration: 0.35, ease: "easeOut" }
+                    }
                   />
                 </div>
 
@@ -684,9 +739,17 @@ export function SidebarMinimal({
                           <motion.div
                             key={step.id}
                             layout
-                            initial={reduceMotion ? undefined : { opacity: 0, y: 8 }}
-                            animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-                            exit={reduceMotion ? undefined : { opacity: 0, x: 14, scale: 0.98 }}
+                            initial={
+                              reduceMotion ? undefined : { opacity: 0, y: 8 }
+                            }
+                            animate={
+                              reduceMotion ? undefined : { opacity: 1, y: 0 }
+                            }
+                            exit={
+                              reduceMotion
+                                ? undefined
+                                : { opacity: 0, x: 14, scale: 0.98 }
+                            }
                             transition={
                               reduceMotion
                                 ? { duration: 0 }
@@ -702,7 +765,9 @@ export function SidebarMinimal({
                             <button
                               type="button"
                               onClick={() =>
-                                setIntegrationsStepExpanded((current) => !current)
+                                setIntegrationsStepExpanded(
+                                  (current) => !current
+                                )
                               }
                               className="group flex w-full items-center gap-2 bg-background/40 py-1 text-left transition-colors hover:bg-muted/60"
                             >
@@ -724,12 +789,20 @@ export function SidebarMinimal({
                               {integrationsStepExpanded && (
                                 <motion.div
                                   initial={
-                                    reduceMotion ? undefined : { opacity: 0, height: 0 }
+                                    reduceMotion
+                                      ? undefined
+                                      : { opacity: 0, height: 0 }
                                   }
                                   animate={
-                                    reduceMotion ? undefined : { opacity: 1, height: "auto" }
+                                    reduceMotion
+                                      ? undefined
+                                      : { opacity: 1, height: "auto" }
                                   }
-                                  exit={reduceMotion ? undefined : { opacity: 0, height: 0 }}
+                                  exit={
+                                    reduceMotion
+                                      ? undefined
+                                      : { opacity: 0, height: 0 }
+                                  }
                                   transition={
                                     reduceMotion
                                       ? { duration: 0 }
@@ -738,44 +811,49 @@ export function SidebarMinimal({
                                   className="overflow-hidden pt-1"
                                 >
                                   <div className="space-y-0.5 w-full">
-                                    {integrationStatusItems.map((integration) => (
-                                      <button
-                                        key={integration.name}
-                                        type="button"
-                                        onClick={() => onSettingsClick("integrations")}
-                                        className="flex w-full items-center gap-2 py-1 text-left hover:bg-muted/40 transition-colors"
-                                      >
-                                        <div
-                                          className={cn(
-                                            "w-4 h-4 rounded flex items-center justify-center shrink-0",
-                                            integration.name === "Linear"
-                                              ? "bg-neutral-800 dark:bg-white"
-                                              : "bg-background"
-                                          )}
+                                    {integrationStatusItems.map(
+                                      (integration) => (
+                                        <button
+                                          key={integration.name}
+                                          type="button"
+                                          onClick={() =>
+                                            onSettingsClick("integrations")
+                                          }
+                                          className="flex w-full items-center gap-2 py-1 text-left hover:bg-muted/40 transition-colors"
                                         >
-                                          <img
-                                            src={integration.logo}
-                                            alt=""
-                                            className="h-2.5 w-2.5 object-contain"
-                                          />
-                                        </div>
-                                        <span className="flex-1 text-[10px] text-foreground/90">
-                                          {integration.name}
-                                        </span>
-                                        {integration.connected ? (
-                                          <CheckCircleIcon
-                                            size={13}
-                                            weight="fill"
-                                            className="text-emerald-400"
-                                          />
-                                        ) : (
-                                          <ClockIcon
-                                            size={13}
-                                            className="text-muted-foreground/80"
-                                          />
-                                        )}
-                                      </button>
-                                    ))}
+                                          <div
+                                            className={cn(
+                                              "w-4 h-4 rounded flex items-center justify-center shrink-0",
+                                              integration.name === "Linear"
+                                                ? "bg-neutral-800 dark:bg-white"
+                                                : "bg-background"
+                                            )}
+                                          >
+                                            <img
+                                              src={integration.logo}
+                                              alt=""
+                                              className="h-2.5 w-2.5 object-contain"
+                                            />
+                                          </div>
+                                          <span className="flex-1 text-[10px] text-foreground/90">
+                                            {integration.name}
+                                          </span>
+                                          {integration.connected ? (
+                                            <CheckCircleIcon
+                                              size={13}
+                                              weight="fill"
+                                              className="text-emerald-400"
+                                            />
+                                          ) : (
+                                            <CircleDashedIcon
+                                              size={13}
+                                              weight="bold"
+                                              className="text-muted-foreground/80"
+                                            />
+                                          )}
+                                        </button>
+                                      )
+                                    )}
                                   </div>
                                 </motion.div>
                               )}
@@ -790,9 +868,17 @@ export function SidebarMinimal({
                           type="button"
                           layout
                           onClick={step.onClick}
-                          initial={reduceMotion ? undefined : { opacity: 0, y: 8 }}
-                          animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-                          exit={reduceMotion ? undefined : { opacity: 0, x: 14, scale: 0.98 }}
+                          initial={
+                            reduceMotion ? undefined : { opacity: 0, y: 8 }
+                          }
+                          animate={
+                            reduceMotion ? undefined : { opacity: 1, y: 0 }
+                          }
+                          exit={
+                            reduceMotion
+                              ? undefined
+                              : { opacity: 0, x: 14, scale: 0.98 }
+                          }
                           transition={
                             reduceMotion
                               ? { duration: 0 }
@@ -852,7 +938,9 @@ export function SidebarMinimal({
                       {entitlement.subscribed ? "Manage plan" : "Upgrade"}
                     </span>
                     <span className="text-[9px] text-muted-foreground">
-                      {entitlement.subscribed ? "currently pro tier" : "currently free tier"}
+                      {entitlement.subscribed
+                        ? "currently pro tier"
+                        : "currently free tier"}
                     </span>
                   </div>
                   <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary/20 text-primary">
@@ -948,7 +1036,9 @@ export function SidebarMinimal({
               onClick={() => onSettingsClick()}
               className={cn(
                 "flex items-center rounded-md font-medium transition-colors text-muted-foreground hover:text-foreground",
-                isCompact ? "justify-center w-full p-2" : "w-full gap-2.5 px-2.5 py-1.5"
+                isCompact
+                  ? "justify-center w-full p-2"
+                  : "w-full gap-2.5 px-2.5 py-1.5"
               )}
               title={isCompact ? "Settings" : undefined}
               aria-label="Settings"

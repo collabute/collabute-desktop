@@ -675,6 +675,11 @@ export const IPC_CHANNELS = {
   UI_PREFERENCES_GET: "ui:preferences:get",
   UI_PREFERENCES_SET: "ui:preferences:set",
   RECORDING_PILL_DISMISS: "recording-pill:dismiss",
+  MEETING_PROMPT_SHOW: "meeting-prompt:show",
+  MEETING_PROMPT_HIDE: "meeting-prompt:hide",
+  MEETING_PROMPT_START_RECORDING: "meeting-prompt:start-recording",
+  MEETING_PROMPT_DISMISS: "meeting-prompt:dismiss",
+  MEETING_PROMPT_SHOW_ACTIONS: "meeting-prompt:show-actions",
 
   // Network
   NETWORK_STATUS: "network:status",
@@ -927,6 +932,15 @@ export interface NotificationClickData {
   meetingId?: string;
   meetingUrl?: string;
   eventId?: string;
+}
+
+export interface MeetingDetectedPromptPayload {
+  eventId: string;
+  title: string;
+  meetingUrl: string | null;
+  sourceLabel: string;
+  sourceApp?: string;
+  detectedAt: string;
 }
 
 export interface ApiConfig {

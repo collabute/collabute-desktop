@@ -1,7 +1,15 @@
 import { autoUpdater, UpdateInfo, ProgressInfo } from "electron-updater";
 import { app, BrowserWindow, dialog } from "electron";
 import { EventEmitter } from "events";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { UpdateStatus } from "../../shared/types";
+
+const BUILD_TIME_ENV = {
+  COLLABUTE_UPDATE_URL: process.env.COLLABUTE_UPDATE_URL,
+  COLLABUTE_UPDATE_BASE_URL: process.env.COLLABUTE_UPDATE_BASE_URL,
+  COLLABUTE_RELEASE_ENV: process.env.COLLABUTE_RELEASE_ENV,
+} as const;
 
 /**
  * Service for managing application updates via electron-updater.
@@ -11,6 +19,7 @@ export class UpdaterService extends EventEmitter {
   private status: UpdateStatus = { status: "idle" };
   private mainWindow: BrowserWindow | null = null;
   private isInstallInProgress = false;
+  private configuredUpdateUrl: string | null = null;
 
   constructor() {
     super();
@@ -18,15 +27,18 @@ export class UpdaterService extends EventEmitter {
   }
 
   private setupAutoUpdater(): void {
-    // Configure for generic server (Vercel Blob)
-    // The URL will be set via environment variable or config
-    const updateUrl = process.env.COLLABUTE_UPDATE_URL;
+    this.configuredUpdateUrl = this.resolveUpdateUrl();
 
-    if (updateUrl) {
+    if (this.configuredUpdateUrl) {
       autoUpdater.setFeedURL({
         provider: "generic",
-        url: updateUrl,
+        url: this.configuredUpdateUrl,
       });
+      console.log("[Updater] Feed URL configured:", this.configuredUpdateUrl);
+    } else {
+      console.warn(
+        "[Updater] Feed URL is not configured. Set COLLABUTE_UPDATE_URL or bundle app-update.yml with a valid URL."
+      );
     }
 
     // Don't auto-download - let user decide
@@ -131,15 +143,84 @@ export class UpdaterService extends EventEmitter {
 
   private static readonly CHECK_TIMEOUT_MS = 30_000;
 
+  private getRuntimeEnv(name: string): string | null {
+    const runtimeValue = process.env[name];
+    const buildValue = BUILD_TIME_ENV[name as keyof typeof BUILD_TIME_ENV];
+    const envValue = runtimeValue ?? buildValue;
+    if (typeof envValue !== "string") return null;
+    const trimmed = envValue.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
+
+  private normalizeUpdateUrl(url: string): string {
+    const withoutYml = url.replace(/\/latest-mac\.yml$/i, "");
+    return withoutYml.replace(/\/+$/, "");
+  }
+
+  private extractUrlFromAppUpdateConfig(configPath: string): string | null {
+    if (!existsSync(configPath)) return null;
+
+    try {
+      const content = readFileSync(configPath, "utf-8");
+      const match = content.match(/^\s*url:\s*(.+)\s*$/m);
+      if (!match || !match[1]) return null;
+      const rawValue = match[1].trim().replace(/^['"]|['"]$/g, "");
+      if (!rawValue) return null;
+      const normalizedUrl = this.normalizeUpdateUrl(rawValue);
+      if (/placeholder\.vercel-storage\.com/i.test(normalizedUrl)) {
+        return null;
+      }
+      return normalizedUrl;
+    } catch (error) {
+      console.warn("[Updater] Failed to read app-update.yml:", error);
+      return null;
+    }
+  }
+
+  private resolveUpdateUrl(): string | null {
+    const directUrl = this.getRuntimeEnv("COLLABUTE_UPDATE_URL");
+    if (directUrl) {
+      return this.normalizeUpdateUrl(directUrl);
+    }
+
+    const baseUrl = this.getRuntimeEnv("COLLABUTE_UPDATE_BASE_URL");
+    if (baseUrl) {
+      const releaseEnv = this.getRuntimeEnv("COLLABUTE_RELEASE_ENV") ?? "production";
+      return `${this.normalizeUpdateUrl(baseUrl)}/${releaseEnv}`;
+    }
+
+    const appUpdateConfigPaths = [
+      join(process.resourcesPath, "app-update.yml"),
+      join(app.getAppPath(), "app-update.yml"),
+      join(process.cwd(), "app-update.yml"),
+    ];
+
+    for (const configPath of appUpdateConfigPaths) {
+      const configUrl = this.extractUrlFromAppUpdateConfig(configPath);
+      if (configUrl) return configUrl;
+    }
+
+    return null;
+  }
+
   /**
    * Check for updates (can be called manually or on startup)
    */
   async checkForUpdates(silent = false): Promise<UpdateStatus> {
-    const updateUrl = process.env.COLLABUTE_UPDATE_URL;
+    const updateUrl = this.resolveUpdateUrl();
+    if (updateUrl && updateUrl !== this.configuredUpdateUrl) {
+      autoUpdater.setFeedURL({
+        provider: "generic",
+        url: updateUrl,
+      });
+      this.configuredUpdateUrl = updateUrl;
+    }
 
     if (!updateUrl) {
+      const message =
+        "Update URL not configured. Set COLLABUTE_UPDATE_URL or provide app-update.yml.";
       console.log("[Updater] No update URL configured, skipping check");
-      this.updateStatus({ status: "idle", error: "Update URL not configured" });
+      this.updateStatus({ status: "error", error: message });
       return this.status;
     }
 

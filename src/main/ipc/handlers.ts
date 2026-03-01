@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, clipboard } from "electron";
+import { app, shell, BrowserWindow, clipboard, Menu } from "electron";
 import { IPC_CHANNELS } from "../../shared/types";
 import type {
   PermissionType,
@@ -66,6 +66,13 @@ export function registerIpcHandlers(
   options?: {
     onUiPreferencesChanged?: (preferences: UiPreferences) => void;
     onRecordingPillDismiss?: () => void;
+    onMeetingPromptStartRecording?: (input?: {
+      eventId?: string;
+      title?: string;
+      meetingUrl?: string | null;
+      sourceApp?: string;
+    }) => Promise<{ success: boolean; error?: string }> | { success: boolean; error?: string };
+    onMeetingPromptDismiss?: () => void;
   }
 ): void {
   const UI_PREFERENCES_KEY = "ui_preferences";
@@ -243,6 +250,62 @@ export function registerIpcHandlers(
     options?.onRecordingPillDismiss?.();
     return { success: true };
   });
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_PROMPT_START_RECORDING,
+    async (
+      _,
+      input?: {
+        eventId?: string;
+        title?: string;
+        meetingUrl?: string | null;
+        sourceApp?: string;
+      }
+    ) => {
+      if (!options?.onMeetingPromptStartRecording) {
+        return { success: false, error: "Meeting prompt handler unavailable." };
+      }
+      return options.onMeetingPromptStartRecording(input);
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.MEETING_PROMPT_DISMISS, () => {
+    options?.onMeetingPromptDismiss?.();
+    return { success: true };
+  });
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_PROMPT_SHOW_ACTIONS,
+    async (event) => {
+      const window = BrowserWindow.fromWebContents(event.sender);
+      return await new Promise<{
+        action: "start-recording" | "dismiss" | "none";
+      }>((resolve) => {
+        let settled = false;
+        const finish = (action: "start-recording" | "dismiss" | "none") => {
+          if (settled) return;
+          settled = true;
+          resolve({ action });
+        };
+
+        const menu = Menu.buildFromTemplate([
+          {
+            label: "Take Notes",
+            click: () => finish("start-recording"),
+          },
+          {
+            label: "Dismiss",
+            click: () => finish("dismiss"),
+          },
+        ]);
+
+        menu.popup({
+          window: window ?? undefined,
+          callback: () => finish("none"),
+        });
+      });
+    }
+  );
 
   // Update handlers
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UPDATE_CHECK, async () => {
@@ -1573,6 +1636,19 @@ export function registerIpcHandlers(
         };
 
         if (result.success) {
+          // Trigger an immediate sync so reminders/upcoming events are available right away.
+          try {
+            await fetch(`${serverUrl}/api/calendar/sync`, {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${tokens.accessToken}`,
+              },
+            });
+          } catch (syncError) {
+            // Non-blocking: OAuth success should still return to renderer.
+            console.warn("[GoogleCalendar] Initial sync after connect failed:", syncError);
+          }
+
           // Notify renderer of successful connection
           const mainWindow = BrowserWindow.getAllWindows()[0];
           if (mainWindow) {
