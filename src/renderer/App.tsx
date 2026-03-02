@@ -49,6 +49,7 @@ import {
   calendarKeys,
   inboxKeys,
   suggestionKeys,
+  slackKeys,
   externalTaskKeys,
   integrationsStatusKeys,
   fetchIntegrationsStatus,
@@ -168,8 +169,8 @@ export function App() {
   const [chatMeetingId, setChatMeetingId] = useState<string | null>(null);
   const [globalSearchQuery, setGlobalSearchQuery] = useState("");
   const deferredSearchQuery = useDeferredValue(globalSearchQuery); // Defer search query for non-critical updates
-  // Share payload from real-time event - kept for potential future use (auto-navigation)
-  const [_sharePayload, setSharePayload] =
+  // Latest meeting share-ready payload for prefilled Slack share UX.
+  const [sharePayload, setSharePayload] =
     useState<MeetingShareReadyPayload | null>(null);
   const [settingsTab, setSettingsTab] = useState<
     | "profile"
@@ -192,6 +193,9 @@ export function App() {
   const prevRecordingStatus = useRef<string | null>(null);
   const recordingStateRef = useRef<RecordingState | null>(null);
   const userRef = useRef<AuthUser | null>(null);
+  const slackSuggestionEventTimestampsRef = useRef<Map<string, number>>(
+    new Map()
+  );
 
   const checkSubscriptionRequired = useCallback(async (): Promise<boolean> => {
     try {
@@ -698,6 +702,29 @@ export function App() {
       }
     );
 
+    const unsubSlackSuggestionReady =
+      window.collabute.slack.suggestions.onSuggestionReady((payload) => {
+        const now = Date.now();
+        const seenAt = slackSuggestionEventTimestampsRef.current.get(payload.id);
+        if (seenAt && now - seenAt < 3000) {
+          return;
+        }
+
+        slackSuggestionEventTimestampsRef.current.set(payload.id, now);
+        for (const [suggestionId, timestamp] of slackSuggestionEventTimestampsRef.current) {
+          if (now - timestamp > 15000) {
+            slackSuggestionEventTimestampsRef.current.delete(suggestionId);
+          }
+        }
+
+        queryClient.invalidateQueries({ queryKey: slackKeys.suggestions.all() });
+        queryClient.invalidateQueries({
+          queryKey: slackKeys.suggestions.pendingCount(),
+        });
+        queryClient.invalidateQueries({ queryKey: inboxKeys.all });
+        queryClient.invalidateQueries({ queryKey: inboxKeys.unreadCount() });
+      });
+
     // Listen for notification clicks to navigate
     const unsubNotificationClick = window.collabute.notifications.onClicked(
       (data) => {
@@ -766,6 +793,7 @@ export function App() {
       unsubRecording();
       unsubTranscriptComplete();
       unsubShareReady();
+      unsubSlackSuggestionReady();
       unsubNotificationClick();
       unsubLogin();
       unsubLogout();
@@ -778,6 +806,7 @@ export function App() {
     hydrateRecordingState,
     isOnboardingChecklistEligible,
     markOnboardingChecklistEligible,
+    queryClient,
   ]); // Run only on mount lifecycle; stable callback dependency
 
   useEffect(() => {
@@ -1434,6 +1463,11 @@ export function App() {
                         setSettingsTab("integrations");
                         setActiveView("settings");
                       }}
+                      shareReadyPayload={
+                        sharePayload?.meetingId === selectedMeetingId
+                          ? sharePayload
+                          : null
+                      }
                     />
                   </Suspense>
                 ) : (
@@ -1489,6 +1523,11 @@ export function App() {
                             setSettingsTab("integrations");
                             setActiveView("settings");
                           }}
+                          shareReadyPayload={
+                            sharePayload?.meetingId === selectedMeetingId
+                              ? sharePayload
+                              : null
+                          }
                         />
                       </Suspense>
                     ) : (

@@ -29,10 +29,10 @@ import {
   useDisconnectVercel,
 } from "../../hooks/use-vercel-queries";
 import { toast } from "../../lib/toast";
-// import {
-//   useConnectSlack,
-//   useDisconnectSlack,
-// } from "../../hooks/use-slack-queries";
+import {
+  useConnectSlack,
+  useDisconnectSlack,
+} from "../../hooks/use-slack-queries";
 import {
   useMyPermissions,
   useIntegrationSettings,
@@ -44,12 +44,12 @@ import {
 } from "../../hooks/use-integrations-status";
 import { useBillingEntitlement } from "../../hooks/use-billing-queries";
 import { Switch } from "../ui/switch";
-// import { SlackChannelPicker } from "../slack/slack-channel-picker";
+import { SlackChannelPicker } from "../slack/slack-channel-picker";
 import { trackEvent } from "../../lib/analytics/tracker";
 import {
   INTEGRATION_EVENTS,
   LINEAR_EVENTS,
-  // SLACK_EVENTS,
+  SLACK_EVENTS,
 } from "../../lib/analytics/events";
 
 const ORG_ROLES = ["member", "admin", "owner"] as const;
@@ -140,6 +140,12 @@ type IntegrationButtonProps = {
   connectDisabledReason?: string;
   /** When true, Disconnect is hidden (e.g. members cannot disconnect org integrations) */
   disconnectDisabled?: boolean;
+  /** Render a disabled connect button (instead of plain text) when connectDisabled is true */
+  showDisabledConnectButton?: boolean;
+  /** Optional badge label rendered next to disabled connect button */
+  disabledBadgeLabel?: string;
+  /** Tooltip/title shown for disabled connect affordance */
+  disabledTooltip?: string;
 };
 
 /** Single button that shows Connect / Connected (green) / Disconnect? (red on hover) */
@@ -152,6 +158,9 @@ function IntegrationButton({
   connectDisabled,
   connectDisabledReason,
   disconnectDisabled,
+  showDisabledConnectButton,
+  disabledBadgeLabel,
+  disabledTooltip,
 }: IntegrationButtonProps) {
   const [isHovered, setIsHovered] = useState(false);
 
@@ -161,6 +170,23 @@ function IntegrationButton({
 
   if (!isConnected) {
     if (connectDisabled && connectDisabledReason) {
+      if (showDisabledConnectButton) {
+        return (
+          <div
+            className="flex items-center gap-2"
+            title={disabledTooltip ?? connectDisabledReason}
+          >
+            <Button variant="default" size="sm" disabled>
+              Connect
+            </Button>
+            {disabledBadgeLabel ? (
+              <Badge variant="outline" className="text-[10px]">
+                {disabledBadgeLabel}
+              </Badge>
+            ) : null}
+          </div>
+        );
+      }
       return (
         <span className="text-xs text-muted-foreground">
           {connectDisabledReason}
@@ -265,12 +291,12 @@ export function IntegrationsSettings() {
     expiresAt: null,
     installedAt: null,
   };
-  // const slackStatus = integrationsStatus?.slack ?? {
-  //   connected: false,
-  //   workspaceName: null,
-  //   workspaceId: null,
-  //   installedAt: null,
-  // };
+  const slackStatus = integrationsStatus?.slack ?? {
+    connected: false,
+    workspaceName: null,
+    workspaceId: null,
+    installedAt: null,
+  };
   const linearConnected = linearStatus.connected;
 
   // Linear integration
@@ -289,10 +315,10 @@ export function IntegrationsSettings() {
   const disconnectVercel = useDisconnectVercel();
   const [isConnectingVercel, setIsConnectingVercel] = useState(false);
 
-  // // Slack integration
-  // const connectSlack = useConnectSlack();
-  // const disconnectSlack = useDisconnectSlack();
-  // const [isConnectingSlack, setIsConnectingSlack] = useState(false);
+  // Slack integration
+  const connectSlack = useConnectSlack();
+  const disconnectSlack = useDisconnectSlack();
+  const [isConnectingSlack, setIsConnectingSlack] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Org integrations (Slack, Linear) — only admins/owners can connect/configure
@@ -303,8 +329,8 @@ export function IntegrationsSettings() {
     permissions?.permissions?.includes("integration:configure") ??
     canConnectOrgIntegrations;
   const { data: entitlement } = useBillingEntitlement();
-  // Linear available on free tier.
-  const canUsePremiumIntegrations = true;
+  const canUsePremiumIntegrations =
+    entitlement?.gates.canUsePremiumIntegrations !== false;
   const premiumDisabledReason = entitlement?.subscribed
     ? "Premium plan required"
     : "Subscribe to unlock Linear, Slack, and Vercel";
@@ -786,8 +812,7 @@ export function IntegrationsSettings() {
         </CardContent>
       </Card>
 
-      {/* Slack Integration Card — commented out for now */}
-      {/* <Card className="border-border py-0">
+      <Card className="border-border py-0">
         <CardContent className="p-0">
           <div className="flex items-center justify-between p-4">
             <div className="flex items-center gap-4">
@@ -847,6 +872,11 @@ export function IntegrationsSettings() {
                   ? premiumDisabledReason
                   : "Ask your admin to connect"
               }
+              showDisabledConnectButton={!canUsePremiumIntegrations}
+              disabledBadgeLabel={!canUsePremiumIntegrations ? "Pro" : undefined}
+              disabledTooltip={
+                !canUsePremiumIntegrations ? "Upgrade to Pro" : undefined
+              }
               disconnectDisabled={!canConnectOrgIntegrations}
               connectDisabled={
                 !canUsePremiumIntegrations || !canConnectOrgIntegrations
@@ -867,7 +897,7 @@ export function IntegrationsSettings() {
             canConfigure={canConfigureOrgIntegrations}
           />
         </CardContent>
-      </Card> */}
+      </Card>
     </div>
   );
 }

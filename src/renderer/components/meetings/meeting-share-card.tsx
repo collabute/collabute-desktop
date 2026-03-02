@@ -1,7 +1,10 @@
 import { useState, useCallback, useEffect, memo } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { cn } from "../../lib/utils";
-import type { SlackRecipientMatch } from "../../../shared/types";
+import type {
+  SlackRecipientMatch,
+  SlackShareToRecipientInput,
+} from "../../../shared/types";
 
 interface MeetingShareCardProps {
   meetingId: string;
@@ -9,10 +12,15 @@ interface MeetingShareCardProps {
   summary: string;
   recipients: SlackRecipientMatch[];
   actionItems?: { title: string; assigneeEmail?: string }[];
-  onShare: (recipientId: string) => Promise<void>;
+  onShare: (input: {
+    recipientType: SlackShareToRecipientInput["recipientType"];
+    recipientId: string;
+    messageOverride?: string;
+  }) => Promise<void>;
   onGenerateEmail: (recipientEmail: string, actionItems: string[]) => void;
   onDismiss: () => void;
   className?: string;
+  defaultSlackMessage?: string;
 }
 
 /**
@@ -29,6 +37,7 @@ export const MeetingShareCard = memo(function MeetingShareCard({
   onGenerateEmail,
   onDismiss,
   className,
+  defaultSlackMessage,
 }: MeetingShareCardProps) {
   const [selectedRecipientEmail, setSelectedRecipientEmail] = useState<
     string | null
@@ -36,6 +45,7 @@ export const MeetingShareCard = memo(function MeetingShareCard({
   const [manualEmail, setManualEmail] = useState("");
   const [isSharing, setIsSharing] = useState(false);
   const [isShared, setIsShared] = useState(false);
+  const [shareError, setShareError] = useState<string | null>(null);
   const shouldReduceMotion = useReducedMotion();
 
   const selectedRecipient = recipients.find(
@@ -62,15 +72,24 @@ export const MeetingShareCard = memo(function MeetingShareCard({
 
   const handleShare = useCallback(async () => {
     if (isSharing || isShared || !selectedRecipient?.slackUserId) return;
+    setShareError(null);
     setIsSharing(true);
     try {
-      await onShare(selectedRecipient.slackUserId);
+      await onShare({
+        recipientType: "user",
+        recipientId: selectedRecipient.slackUserId,
+        messageOverride: defaultSlackMessage,
+      });
+      setIsSharing(false);
       setIsShared(true);
       setTimeout(onDismiss, 2000);
-    } catch {
+    } catch (error) {
+      setShareError(
+        error instanceof Error ? error.message : "Failed to send to Slack"
+      );
       setIsSharing(false);
     }
-  }, [isSharing, isShared, selectedRecipient, onShare, onDismiss]);
+  }, [isSharing, isShared, selectedRecipient, onShare, onDismiss, defaultSlackMessage]);
 
   const handleGenerateEmail = useCallback(() => {
     if (!emailToUse) return;
@@ -194,9 +213,10 @@ export const MeetingShareCard = memo(function MeetingShareCard({
                 <button
                   key={recipient.participantEmail}
                   type="button"
-                  onClick={() =>
-                    setSelectedRecipientEmail(recipient.participantEmail)
-                  }
+                  onClick={() => {
+                    setSelectedRecipientEmail(recipient.participantEmail);
+                    setShareError(null);
+                  }}
                   className={cn(
                     "w-full flex items-center gap-3 p-2.5 rounded-lg",
                     "transition-all duration-150",
@@ -274,7 +294,11 @@ export const MeetingShareCard = memo(function MeetingShareCard({
       </div>
 
       {/* Actions */}
-      <div className="flex items-center gap-2 px-5 py-4 border-t border-border/60 bg-muted/30">
+      <div className="px-5 py-4 border-t border-border/60 bg-muted/30">
+        {shareError && (
+          <p className="w-full text-xs text-destructive mb-2">{shareError}</p>
+        )}
+        <div className="flex items-center gap-2">
         <button
           type="button"
           onClick={handleGenerateEmail}
@@ -325,6 +349,7 @@ export const MeetingShareCard = memo(function MeetingShareCard({
             </>
           )}
         </button>
+        </div>
       </div>
     </motion.div>
   );

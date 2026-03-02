@@ -1,17 +1,26 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { cn } from "../../lib/utils";
-import type { SlackRecipientMatch } from "../../../shared/types";
+import type {
+  SlackRecipientMatch,
+  SlackShareToRecipientInput,
+} from "../../../shared/types";
 
 interface MeetingShareButtonsProps {
   recipients: SlackRecipientMatch[];
-  onShareToSlack: (recipientId: string) => Promise<void>;
+  onShareToSlack: (input: {
+    recipientType: SlackShareToRecipientInput["recipientType"];
+    recipientId: string;
+    messageOverride?: string;
+  }) => Promise<void>;
   onShareToEmail: (recipientEmail: string, actionItems: string[]) => void;
+  defaultSlackMessage?: string;
 }
 
 export function MeetingShareButtons({
   recipients,
   onShareToSlack,
   onShareToEmail,
+  defaultSlackMessage,
 }: MeetingShareButtonsProps) {
   const [slackOpen, setSlackOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
@@ -21,6 +30,7 @@ export function MeetingShareButtons({
   const [emailInput, setEmailInput] = useState("");
   const [isSharing, setIsSharing] = useState(false);
   const [isShared, setIsShared] = useState(false);
+  const [shareError, setShareError] = useState<string | null>(null);
   const slackButtonRef = useRef<HTMLButtonElement>(null);
   const emailButtonRef = useRef<HTMLButtonElement>(null);
   const slackPopoverRef = useRef<HTMLDivElement>(null);
@@ -78,15 +88,24 @@ export function MeetingShareButtons({
 
   const handleSlackShare = useCallback(async () => {
     if (isSharing || isShared || !selectedRecipient?.slackUserId) return;
+    setShareError(null);
     setIsSharing(true);
     try {
-      await onShareToSlack(selectedRecipient.slackUserId);
+      await onShareToSlack({
+        recipientType: "user",
+        recipientId: selectedRecipient.slackUserId,
+        messageOverride: defaultSlackMessage,
+      });
+      setIsSharing(false);
       setIsShared(true);
       setSlackOpen(false);
-    } catch {
+    } catch (error) {
+      setShareError(
+        error instanceof Error ? error.message : "Failed to send to Slack"
+      );
       setIsSharing(false);
     }
-  }, [isSharing, isShared, selectedRecipient, onShareToSlack]);
+  }, [isSharing, isShared, selectedRecipient, onShareToSlack, defaultSlackMessage]);
 
   const handleEmailShare = useCallback(() => {
     const trimmed = emailInput.trim();
@@ -152,9 +171,10 @@ export function MeetingShareButtons({
                     <button
                       key={r.participantEmail}
                       type="button"
-                      onClick={() =>
-                        setSelectedRecipientEmail(r.participantEmail)
-                      }
+                      onClick={() => {
+                        setSelectedRecipientEmail(r.participantEmail);
+                        setShareError(null);
+                      }}
                       className={cn(
                         "w-full flex items-center gap-3 p-2.5 rounded-lg text-left transition-colors",
                         r.participantEmail === selectedRecipientEmail
@@ -201,6 +221,9 @@ export function MeetingShareButtons({
               )}
             </div>
             <div className="px-3 pt-2 border-t border-border/60">
+              {shareError && (
+                <p className="mb-2 text-xs text-destructive">{shareError}</p>
+              )}
               <button
                 type="button"
                 onClick={handleSlackShare}

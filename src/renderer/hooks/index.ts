@@ -108,6 +108,10 @@ export {
   useSendSlackSuggestion,
   useSkipSlackSuggestion,
   useEditSlackSuggestion,
+  useSnoozeSlackSuggestion,
+  useSlackProactiveConfig,
+  useUpdateSlackProactiveConfig,
+  useRunSlackProactive,
 } from "./use-slack-queries";
 
 // Unified integrations status
