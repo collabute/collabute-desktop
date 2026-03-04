@@ -13,7 +13,7 @@ import { toast } from "../../lib/toast";
 
 const MCP_URL = "https://api.collabute.ai/api/mcp";
 
-type AgentId = "claude" | "codex" | "cursor" | "opencode" | "amp";
+type AgentId = "claude" | "codex" | "cursor" | "opencode" | "openclaw" | "amp";
 
 interface InstructionSnippet {
   id: string;
@@ -208,6 +208,52 @@ const AGENT_GUIDES: AgentGuide[] = [
             id: "opencode-list",
             label: "Verify",
             code: "opencode mcp list",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "openclaw",
+    name: "OpenClaw",
+    logo: "/mcp-agents/openclaw.svg",
+    subtitle: "CLI (mcporter)",
+    description: "Configure Collabute MCP in OpenClaw with OAuth login flow.",
+    steps: [
+      {
+        id: "add-server",
+        text: "Add Collabute MCP as a remote HTTP server.",
+        snippets: [
+          {
+            id: "openclaw-add",
+            label: "Add server",
+            code: "mcporter config add --transport http collabute https://api.collabute.ai/api/mcp",
+          },
+        ],
+      },
+      {
+        id: "oauth",
+        text: "Run MCP OAuth login for the server.",
+        snippets: [
+          {
+            id: "openclaw-login",
+            label: "OAuth login",
+            code: "mcporter config login collabute",
+          },
+        ],
+      },
+      {
+        id: "verify",
+        text: "Verify server and tool discovery.",
+        bullets: [
+          "Do not set manual Authorization headers for Collabute MCP.",
+          "If prompted by your client, keep transport as remote HTTP.",
+        ],
+        snippets: [
+          {
+            id: "openclaw-verify",
+            label: "Verify",
+            code: "mcporter list collabute --schema",
           },
         ],
       },
