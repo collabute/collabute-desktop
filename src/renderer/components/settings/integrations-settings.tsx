@@ -308,6 +308,7 @@ export function IntegrationsSettings() {
     data: linearTeams,
     isLoading: teamsLoading,
     isError: teamsError,
+    error: teamsQueryError,
     refetch: refetchTeams,
   } = useLinearTeams(linearConnected && shouldLoadLinearTeams);
   const setDefaultTeam = useSetLinearDefaultTeam();
@@ -334,6 +335,11 @@ export function IntegrationsSettings() {
   const premiumDisabledReason = entitlement?.subscribed
     ? "Premium plan required"
     : "Subscribe to unlock Linear, Slack, and Vercel";
+  const needsLinearTeamSelection = linearConnected && !linearStatus.teamId;
+  const teamsErrorMessage = teamsQueryError instanceof Error ? teamsQueryError.message : null;
+  const linearTeamsErrorText =
+    teamsErrorMessage?.replace(/^\[LINEAR_TEAMS_\d+\]\s*/, "") ??
+    "Failed to load teams";
   const vercelExpiresAgo = formatRelativeTimestamp(vercelStatus.expiresAt);
 
   useEffect(() => {
@@ -555,7 +561,7 @@ export function IntegrationsSettings() {
               </div>
             </div>
 
-            {linearConnected && !linearStatus?.teamId ? (
+            {needsLinearTeamSelection ? (
               <span className="text-xs font-medium text-warning bg-warning/10 border border-warning/30 px-3 py-1.5 rounded-md">
                 Select team below
               </span>
@@ -597,14 +603,10 @@ export function IntegrationsSettings() {
                   });
                 }}
                 connectDisabledReason={
-                  !canUsePremiumIntegrations
-                    ? premiumDisabledReason
-                    : "Ask your admin to connect"
+                  "Ask your admin to connect"
                 }
                 disconnectDisabled={!canConnectOrgIntegrations}
-                connectDisabled={
-                  !canUsePremiumIntegrations || !canConnectOrgIntegrations
-                }
+                connectDisabled={!canConnectOrgIntegrations}
               />
             )}
           </div>
@@ -642,7 +644,7 @@ export function IntegrationsSettings() {
               ) : teamsError ? (
                 <div className="flex items-center gap-2 text-xs text-destructive">
                   <XIcon className="h-3.5 w-3.5" />
-                  <span>Failed to load teams</span>
+                  <span>{linearTeamsErrorText}</span>
                   <button
                     type="button"
                     onClick={() => refetchTeams()}

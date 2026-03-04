@@ -3126,12 +3126,26 @@ export function registerIpcHandlers(
     for (let attempt = 0; attempt < maxRetries; attempt++) {
       try {
         // First sync teams from Linear
-        await fetch(`${serverUrl}/api/linear/teams/sync`, {
+        const syncResponse = await fetch(`${serverUrl}/api/linear/teams/sync`, {
           method: "POST",
           headers: {
             Authorization: `Bearer ${tokens.accessToken}`,
           },
         });
+
+        // Retry on 400 (org context may not be ready yet)
+        if (syncResponse.status === 400 && attempt < maxRetries - 1) {
+          console.warn(
+            `[Linear] Teams sync returned 400, retrying (${attempt + 1}/${maxRetries})...`
+          );
+          await new Promise((r) => setTimeout(r, 2_000 + attempt * 1_000));
+          continue;
+        }
+
+        if (!syncResponse.ok) {
+          const syncError = await parseApiError(syncResponse);
+          throw new Error(`[LINEAR_TEAMS_${syncResponse.status}] ${syncError}`);
+        }
 
         // Then fetch the teams list
         const response = await fetch(`${serverUrl}/api/linear/teams`, {
@@ -3155,8 +3169,8 @@ export function registerIpcHandlers(
           continue;
         }
 
-        console.error("[Linear] Error fetching teams:", response.status);
-        return [];
+        const errorMessage = await parseApiError(response);
+        throw new Error(`[LINEAR_TEAMS_${response.status}] ${errorMessage}`);
       } catch (error) {
         if (attempt < maxRetries - 1) {
           console.warn(
@@ -3166,11 +3180,11 @@ export function registerIpcHandlers(
           continue;
         }
         console.error("[Linear] Error fetching teams:", error);
-        return [];
+        throw error instanceof Error ? error : new Error("Failed to fetch teams");
       }
     }
 
-    return [];
+    throw new Error("Failed to fetch teams");
   });
 
   ipcHandlerRegistry.registerHandler(

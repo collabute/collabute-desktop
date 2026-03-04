@@ -155,6 +155,12 @@ export function useLinearTeams(isConnected: boolean) {
     queryKey: linearKeys.teams(),
     queryFn: () => window.collabute.linear.getTeams(),
     enabled: isConnected,
+    retry: (failureCount, error) => {
+      if (error instanceof Error && /\[LINEAR_TEAMS_403\]/.test(error.message)) {
+        return false;
+      }
+      return failureCount < 2;
+    },
     staleTime: 10 * 60 * 1000, // 10 minutes — teams rarely change
     gcTime: 30 * 60 * 1000,
   });
