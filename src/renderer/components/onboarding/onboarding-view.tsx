@@ -1,9 +1,11 @@
 import { useState, useCallback } from "react";
-// import { CaretLeftIcon } from "@phosphor-icons/react"; // Step 2 commented out
+import { CaretLeftIcon } from "@phosphor-icons/react";
 import { Button } from "../ui/button";
 import { OnboardingForm } from "./onboarding-form";
 import { OnboardingGraph } from "./onboarding-graph";
-// import { IntegrationsSetupStep } from "./integrations-setup-step"; // Step 2 commented out
+import { IntegrationsSetupStep } from "./integrations-setup-step";
+import { trackEvent } from "../../lib/analytics/tracker";
+import { ONBOARDING_EVENTS } from "../../lib/analytics/events";
 
 interface OnboardingViewProps {
   userName?: string;
@@ -18,6 +20,7 @@ export function OnboardingView({
   isPersonalOnboarding = false,
   onComplete,
 }: OnboardingViewProps) {
+  const [step, setStep] = useState<"profile" | "integrations">("profile");
   const [formData, setFormData] = useState({
     name: userName ?? "",
     companyName: organizationName ?? "",
@@ -51,7 +54,10 @@ export function OnboardingView({
         : await window.collabute.onboarding.complete(data);
 
       if (result.success) {
-        await onComplete();
+        setStep("integrations");
+        trackEvent(ONBOARDING_EVENTS.COMPLETED_STEP, {
+          step: "profile",
+        });
       } else {
         const errorMsg = result.error ?? "Failed to complete onboarding";
         if (errorMsg.includes("network") || errorMsg.includes("fetch")) {
@@ -114,6 +120,14 @@ export function OnboardingView({
     }
   };
 
+  const handleSkipIntegrations = async () => {
+    trackEvent(ONBOARDING_EVENTS.SKIPPED_STEP, {
+      step: "integrations",
+      reason: "slack_onboarding_skipped",
+    });
+    await handleSkip();
+  };
+
   return (
     <div className="flex h-screen w-full bg-background">
       {/* Left side - Form / Steps */}
@@ -121,62 +135,65 @@ export function OnboardingView({
         {/* Progress indicator */}
         <div className="absolute top-8 left-12">
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            {isPersonalOnboarding ? (
-              <span className="text-foreground font-medium">Profile Setup</span>
-            ) : (
-              <span className="text-foreground font-medium">Profile Setup</span>
-            )}
+            <span className="text-foreground font-medium">
+              {step === "profile" ? "Profile Setup" : "Connect Integrations"}
+            </span>
           </div>
         </div>
-
-        <div className="max-w-md mx-auto w-full">
-          <div className="mb-8">
-            <h1 className="text-2xl font-semibold text-foreground mb-2">
-              Welcome to {organizationName ?? "Collabute"}
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              {isPersonalOnboarding
-                ? "You've been invited to join the team. Let's set up your profile."
-                : "Let's set up your workspace. This helps us personalize your experience."}
-            </p>
-          </div>
-
-          {error && (
-            <div className="mb-4 p-3 bg-destructive/10 border border-destructive/20 text-destructive text-sm rounded">
-              {error}
+        {step === "profile" && (
+          <div className="max-w-md mx-auto w-full">
+            <div className="mb-8">
+              <h1 className="text-2xl font-semibold text-foreground mb-2">
+                Welcome to {organizationName ?? "Collabute"}
+              </h1>
+              <p className="text-sm text-muted-foreground">
+                {isPersonalOnboarding
+                  ? "You've been invited to join the team. Let's set up your profile."
+                  : "Let's set up your workspace. This helps us personalize your experience."}
+              </p>
             </div>
-          )}
 
-          <OnboardingForm
-            initialName={userName ?? ""}
-            organizationName={
-              isPersonalOnboarding ? organizationName : undefined
-            }
-            onSubmit={handleSubmit}
-            onFieldChange={handleFieldChange}
-            isSubmitting={isSubmitting}
-          />
+            {error && (
+              <div className="mb-4 p-3 bg-destructive/10 border border-destructive/20 text-destructive text-sm rounded">
+                {error}
+              </div>
+            )}
 
-          <div className="mt-4 flex justify-center">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleSkip}
-              disabled={isSkipping || isSubmitting}
-              className="text-xs text-muted-foreground hover:text-foreground"
-            >
-              {isSkipping ? "Skipping..." : "Skip for now"}
-            </Button>
+            <OnboardingForm
+              initialName={userName ?? ""}
+              organizationName={
+                isPersonalOnboarding ? organizationName : undefined
+              }
+              onSubmit={handleSubmit}
+              onFieldChange={handleFieldChange}
+              isSubmitting={isSubmitting}
+            />
+
+            <div className="mt-4 flex justify-center">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleSkip}
+                disabled={isSkipping || isSubmitting}
+                className="text-xs text-muted-foreground hover:text-foreground"
+              >
+                {isSkipping ? "Skipping..." : "Skip for now"}
+              </Button>
+            </div>
           </div>
-        </div>
+        )}
 
-        {/* Step 2 (integrations) commented out — finalize at step 1 */}
-        {/* {step === "integrations" && (
+        {step === "integrations" && (
           <div className="max-w-md mx-auto w-full">
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => setStep("profile")}
+              onClick={() => {
+                setStep("profile");
+                trackEvent(ONBOARDING_EVENTS.CLICKED_BACK, {
+                  step: "integrations",
+                });
+              }}
               className="mb-4 -ml-2"
             >
               <CaretLeftIcon weight="regular" className="h-4 w-4 mr-1.5" />
@@ -184,10 +201,10 @@ export function OnboardingView({
             </Button>
             <IntegrationsSetupStep
               onComplete={onComplete}
-              onSkip={handleSkip}
+              onSkip={handleSkipIntegrations}
             />
           </div>
-        )} */}
+        )}
       </div>
 
       {/* Right side - 3D Graph */}

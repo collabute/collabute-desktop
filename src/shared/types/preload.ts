@@ -55,6 +55,10 @@ import type {
   SlackSuggestion,
   SlackSuggestionsListResponse,
   SlackSuggestionReadyPayload,
+  SlackProactiveConfig,
+  SlackProactiveRunInput,
+  SlackShareToRecipientInput,
+  SlackShareToRecipientResult,
   MeetingShareReadyPayload,
   ShareLinkInfo,
   TeamMember,
@@ -509,7 +513,9 @@ export interface CollabuteAPI {
     onShareReady: (
       callback: (payload: MeetingShareReadyPayload) => void
     ) => UnsubscribeFn;
-    shareToSlack: (meetingId: string) => Promise<{ success: boolean }>;
+    shareToSlack: (
+      input: string | SlackShareToRecipientInput
+    ) => Promise<SlackShareToRecipientResult>;
     dismiss: (meetingId: string) => Promise<void>;
     getShareLink: (meetingId: string) => Promise<ShareLinkInfo | null>;
     createShareLink: (
@@ -637,8 +643,16 @@ export interface CollabuteAPI {
         offset?: number;
       }) => Promise<SlackSuggestionsListResponse>;
       get: (suggestionId: string) => Promise<SlackSuggestion | null>;
-      send: (suggestionId: string) => Promise<{ success: boolean }>;
-      skip: (suggestionId: string) => Promise<{ success: boolean }>;
+      send: (suggestionId: string) => Promise<{
+        success: boolean;
+        suggestion?: SlackSuggestion;
+        error?: string;
+      }>;
+      skip: (suggestionId: string) => Promise<{
+        success: boolean;
+        suggestion?: SlackSuggestion;
+        error?: string;
+      }>;
       edit: (
         suggestionId: string,
         edits: {
@@ -647,11 +661,28 @@ export interface CollabuteAPI {
           recipientName?: string;
           recipientType?: "user" | "channel";
         }
-      ) => Promise<{ success: boolean }>;
+      ) => Promise<{
+        success: boolean;
+        suggestion?: SlackSuggestion;
+        error?: string;
+      }>;
+      snooze: (
+        suggestionId: string,
+        until: string
+      ) => Promise<{ success: boolean; error?: string }>;
       getPendingCount: () => Promise<number>;
       onSuggestionReady: (
         callback: (payload: SlackSuggestionReadyPayload) => void
       ) => UnsubscribeFn;
+    };
+    proactive: {
+      getConfig: () => Promise<SlackProactiveConfig>;
+      updateConfig: (
+        updates: Partial<SlackProactiveConfig>
+      ) => Promise<SlackProactiveConfig>;
+      run: (
+        input: SlackProactiveRunInput
+      ) => Promise<{ success: boolean; createdSuggestionIds?: string[] }>;
     };
     matchParticipants: (
       meetingId: string,

@@ -60,6 +60,10 @@ import type {
   SlackSuggestion,
   SlackSuggestionsListResponse,
   SlackSuggestionReadyPayload,
+  SlackProactiveConfig,
+  SlackProactiveRunInput,
+  SlackShareToRecipientInput,
+  SlackShareToRecipientResult,
   MeetingShareReadyPayload,
   ShareLinkInfo,
   OrgMemorySummary,
@@ -890,7 +894,11 @@ const collabuteAPI = {
 
       skip: (
         suggestionId: string
-      ): Promise<{ success: boolean; suggestion?: SlackSuggestion }> =>
+      ): Promise<{
+        success: boolean;
+        suggestion?: SlackSuggestion;
+        error?: string;
+      }> =>
         ipcRenderer.invoke(IPC_CHANNELS.SLACK_SUGGESTIONS_SKIP, suggestionId),
 
       edit: (
@@ -901,11 +909,24 @@ const collabuteAPI = {
           recipientName?: string;
           recipientType?: "user" | "channel";
         }
-      ): Promise<{ success: boolean; suggestion?: SlackSuggestion }> =>
+      ): Promise<{
+        success: boolean;
+        suggestion?: SlackSuggestion;
+        error?: string;
+      }> =>
         ipcRenderer.invoke(
           IPC_CHANNELS.SLACK_SUGGESTIONS_EDIT,
           suggestionId,
           edits
+        ),
+      snooze: (
+        suggestionId: string,
+        until: string
+      ): Promise<{ success: boolean }> =>
+        ipcRenderer.invoke(
+          IPC_CHANNELS.SLACK_SUGGESTIONS_SNOOZE,
+          suggestionId,
+          until
         ),
 
       getPendingCount: (): Promise<number> =>
@@ -925,6 +946,19 @@ const collabuteAPI = {
             handler
           );
       },
+    },
+
+    proactive: {
+      getConfig: (): Promise<SlackProactiveConfig> =>
+        ipcRenderer.invoke(IPC_CHANNELS.SLACK_PROACTIVE_CONFIG_GET),
+      updateConfig: (
+        updates: Partial<SlackProactiveConfig>
+      ): Promise<SlackProactiveConfig> =>
+        ipcRenderer.invoke(IPC_CHANNELS.SLACK_PROACTIVE_CONFIG_UPDATE, updates),
+      run: (
+        input: SlackProactiveRunInput
+      ): Promise<{ success: boolean; createdSuggestionIds?: string[] }> =>
+        ipcRenderer.invoke(IPC_CHANNELS.SLACK_PROACTIVE_RUN, input),
     },
 
     // Participant matching
@@ -1126,8 +1160,10 @@ const collabuteAPI = {
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.MEETING_SHARE_READY, handler);
     },
-    shareToSlack: (meetingId: string): Promise<{ success: boolean }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.MEETING_SHARE_TO_SLACK, meetingId),
+    shareToSlack: (
+      input: string | SlackShareToRecipientInput
+    ): Promise<SlackShareToRecipientResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_SHARE_TO_SLACK, input),
     dismiss: (meetingId: string): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_SHARE_DISMISS, meetingId),
     getShareLink: (meetingId: string): Promise<ShareLinkInfo | null> =>

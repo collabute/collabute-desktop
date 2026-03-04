@@ -39,11 +39,15 @@ import {
   useExternalTasks,
 } from "../../hooks/use-external-task-queries";
 import { useVercelStatus } from "../../hooks/use-vercel-queries";
+import { useSlackStatus } from "../../hooks/use-slack-queries";
 import {
   useTeamInvitations,
   useTeamMembers,
 } from "../../hooks/use-team-queries";
-import { useMyPermissions } from "../../hooks/use-org-settings";
+import {
+  useMyPermissions,
+  useIntegrationSettings,
+} from "../../hooks/use-org-settings";
 import { useBillingEntitlement } from "../../hooks/use-billing-queries";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { SETTINGS_EVENTS } from "../../lib/analytics/events";
@@ -160,7 +164,9 @@ export function SidebarMinimal({
   const { data: inboxUnreadCount = 0 } = useInboxUnreadCount();
   const { data: linearStatus } = useLinearStatus();
   const { data: vercelStatus } = useVercelStatus();
+  const { data: slackStatus } = useSlackStatus();
   const { data: permissions } = useMyPermissions();
+  const { data: integrationSettings = [] } = useIntegrationSettings();
   const { data: entitlement } = useBillingEntitlement();
   const isSettingsView = activeView === "settings";
   const isOrgUser = Boolean(
@@ -293,11 +299,24 @@ export function SidebarMinimal({
     ];
 
     if (showOrgIntegrationCards) {
+      const slackIntegrationSetting = integrationSettings.find(
+        (setting) => setting.integrationType === "slack"
+      );
+      const slackEnabledForOrg = isOrgUser
+        ? (slackIntegrationSetting?.enabled ?? true)
+        : false;
+
       items.push({
         name: "Linear",
         logo: "/linear-icon.png",
         connected: Boolean(linearStatus?.connected),
         requiredForStep: true,
+      });
+      items.push({
+        name: "Slack",
+        logo: "/slack-logo.png",
+        connected: Boolean(slackStatus?.connected),
+        requiredForStep: slackEnabledForOrg && canManageOrgIntegrations,
       });
       items.push({
         name: "Vercel",
@@ -312,6 +331,10 @@ export function SidebarMinimal({
     calendarStatus.connected,
     showOrgIntegrationCards,
     linearStatus?.connected,
+    slackStatus?.connected,
+    isOrgUser,
+    canManageOrgIntegrations,
+    integrationSettings,
     vercelStatus?.connected,
   ]);
 

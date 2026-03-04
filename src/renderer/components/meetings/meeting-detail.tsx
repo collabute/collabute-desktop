@@ -46,6 +46,8 @@ import type {
   TranscriptSegment,
   RecordingState,
   LinearTeamMember,
+  MeetingShareReadyPayload,
+  SlackShareToRecipientInput,
 } from "../../../shared/types";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { toast } from "../../lib/toast";
@@ -127,6 +129,7 @@ interface MeetingDetailProps {
   onStopRecording?: () => void;
   /** Opens settings to integrations tab (e.g. for Connect Linear) */
   onConnectIntegration?: () => void;
+  shareReadyPayload?: MeetingShareReadyPayload | null;
 }
 
 interface ChatMessage {
@@ -150,6 +153,7 @@ export const MeetingDetail = memo(
     onStartRecording,
     onStopRecording,
     onConnectIntegration,
+    shareReadyPayload,
   }: MeetingDetailProps) {
     // Use cached meeting data with stale-while-revalidate
     const {
@@ -928,16 +932,37 @@ export const MeetingDetail = memo(
 
     // Use local brief override if available, otherwise use cached meeting brief
     const displayBrief = localBrief ?? meeting?.brief ?? null;
+    const [openSlackComposerNonce, setOpenSlackComposerNonce] = useState(0);
+    const prefilledShareMessage =
+      shareReadyPayload?.meetingId === meetingId
+        ? shareReadyPayload.formattedMessage
+        : undefined;
 
     // Share to Slack with recipient
     const handleShare = useCallback(
-      async (recipientId: string) => {
+      async (input: {
+        recipientType: SlackShareToRecipientInput["recipientType"];
+        recipientId: string;
+        messageOverride?: string;
+      }) => {
         try {
-          await window.collabute.meetingShare.shareToSlack(meetingId);
+          const result = await window.collabute.meetingShare.shareToSlack({
+            meetingId,
+            recipientType: input.recipientType,
+            recipientId: input.recipientId,
+            messageOverride: input.messageOverride,
+            source: "manual",
+          });
+          if (!result.success) {
+            throw new Error(
+              result.errorMessage ?? "Failed to share meeting to Slack"
+            );
+          }
           trackEvent("Meeting_Shared", {
             meetingId,
             meetingName: meeting?.title,
-            recipientId,
+            recipientId: input.recipientId,
+            recipientType: input.recipientType,
             method: "share_card",
           });
         } catch (error) {
@@ -1104,6 +1129,24 @@ export const MeetingDetail = memo(
             <div className="max-w-4xl">
               {/* Header: title + metadata + actions */}
               <header className="mb-6">
+                {prefilledShareMessage && (
+                  <div className="mb-3 rounded-lg border border-accent/30 bg-accent/10 px-3 py-2.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-xs text-foreground">
+                        Recap draft is ready. Share it now to Slack.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOpenSlackComposerNonce((prev) => prev + 1)
+                        }
+                        className="text-xs font-medium text-accent hover:text-accent/80"
+                      >
+                        Share recap now
+                      </button>
+                    </div>
+                  </div>
+                )}
                 {/* Title row */}
                 <div className="flex items-start justify-between gap-4">
                   <h1
@@ -1136,6 +1179,8 @@ export const MeetingDetail = memo(
                         onShareToEmail={handleGenerateEmail}
                         onCopyShareLink={handleCopyShareLink}
                         isLinkCopied={isLinkCopied}
+                        defaultSlackMessage={prefilledShareMessage}
+                        openSlackComposerNonce={openSlackComposerNonce}
                       />
                     )}
                     <button

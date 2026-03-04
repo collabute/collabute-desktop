@@ -3,6 +3,10 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
+import type {
+  SlackProactiveConfig,
+  SlackProactiveRunInput,
+} from "../../shared/types";
 import { trackEvent } from "../lib/analytics/tracker";
 import { INTEGRATION_EVENTS, SLACK_EVENTS } from "../lib/analytics/events";
 import { integrationsStatusKeys } from "./use-integrations-status";
@@ -21,6 +25,9 @@ export const slackKeys = {
     pendingCount: () => [...slackKeys.suggestions.all(), "pending-count"] as const,
     forContext: (contextType: string, contextId: string) =>
       [...slackKeys.suggestions.all(), "context", contextType, contextId] as const,
+  },
+  proactive: {
+    config: () => [...slackKeys.all, "proactive", "config"] as const,
   },
 };
 
@@ -209,8 +216,13 @@ export function useSendSlackSuggestion() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (suggestionId: string) =>
-      window.collabute.slack.suggestions.send(suggestionId),
+    mutationFn: async (suggestionId: string) => {
+      const result = await window.collabute.slack.suggestions.send(suggestionId);
+      if (!result.success) {
+        throw new Error(result.error ?? "Failed to send Slack suggestion");
+      }
+      return result;
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: slackKeys.suggestions.all() });
     },
@@ -222,8 +234,13 @@ export function useSkipSlackSuggestion() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (suggestionId: string) =>
-      window.collabute.slack.suggestions.skip(suggestionId),
+    mutationFn: async (suggestionId: string) => {
+      const result = await window.collabute.slack.suggestions.skip(suggestionId);
+      if (!result.success) {
+        throw new Error(result.error ?? "Failed to skip Slack suggestion");
+      }
+      return result;
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: slackKeys.suggestions.all() });
     },
@@ -235,7 +252,7 @@ export function useEditSlackSuggestion() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       suggestionId,
       edits,
     }: {
@@ -246,12 +263,84 @@ export function useEditSlackSuggestion() {
         recipientName?: string;
         recipientType?: "user" | "channel";
       };
-    }) => window.collabute.slack.suggestions.edit(suggestionId, edits),
+    }) => {
+      const result = await window.collabute.slack.suggestions.edit(
+        suggestionId,
+        edits
+      );
+      if (!result.success) {
+        throw new Error(result.error ?? "Failed to edit Slack suggestion");
+      }
+      return result;
+    },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({
         queryKey: slackKeys.suggestions.detail(variables.suggestionId),
       });
       queryClient.invalidateQueries({ queryKey: slackKeys.suggestions.all() });
+    },
+  });
+}
+
+/** Snooze a suggestion until a specific timestamp */
+export function useSnoozeSlackSuggestion() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({
+      suggestionId,
+      until,
+    }: {
+      suggestionId: string;
+      until: string;
+    }) => {
+      const result = await window.collabute.slack.suggestions.snooze(
+        suggestionId,
+        until
+      );
+      if (!result.success) {
+        throw new Error(result.error ?? "Failed to snooze Slack suggestion");
+      }
+      return result;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: slackKeys.suggestions.all() });
+    },
+  });
+}
+
+/** Get Slack proactive configuration */
+export function useSlackProactiveConfig() {
+  return useQuery({
+    queryKey: slackKeys.proactive.config(),
+    queryFn: () => window.collabute.slack.proactive.getConfig(),
+    staleTime: 60 * 1000,
+  });
+}
+
+/** Update Slack proactive configuration */
+export function useUpdateSlackProactiveConfig() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (updates: Partial<SlackProactiveConfig>) =>
+      window.collabute.slack.proactive.updateConfig(updates),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: slackKeys.proactive.config() });
+    },
+  });
+}
+
+/** Trigger a proactive Slack workflow */
+export function useRunSlackProactive() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SlackProactiveRunInput) =>
+      window.collabute.slack.proactive.run(input),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: slackKeys.suggestions.all() });
+      queryClient.invalidateQueries({
+        queryKey: slackKeys.suggestions.pendingCount(),
+      });
     },
   });
 }

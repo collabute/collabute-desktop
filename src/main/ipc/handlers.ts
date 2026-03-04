@@ -3126,12 +3126,26 @@ export function registerIpcHandlers(
     for (let attempt = 0; attempt < maxRetries; attempt++) {
       try {
         // First sync teams from Linear
-        await fetch(`${serverUrl}/api/linear/teams/sync`, {
+        const syncResponse = await fetch(`${serverUrl}/api/linear/teams/sync`, {
           method: "POST",
           headers: {
             Authorization: `Bearer ${tokens.accessToken}`,
           },
         });
+
+        // Retry on 400 (org context may not be ready yet)
+        if (syncResponse.status === 400 && attempt < maxRetries - 1) {
+          console.warn(
+            `[Linear] Teams sync returned 400, retrying (${attempt + 1}/${maxRetries})...`
+          );
+          await new Promise((r) => setTimeout(r, 2_000 + attempt * 1_000));
+          continue;
+        }
+
+        if (!syncResponse.ok) {
+          const syncError = await parseApiError(syncResponse);
+          throw new Error(`[LINEAR_TEAMS_${syncResponse.status}] ${syncError}`);
+        }
 
         // Then fetch the teams list
         const response = await fetch(`${serverUrl}/api/linear/teams`, {
@@ -3155,8 +3169,8 @@ export function registerIpcHandlers(
           continue;
         }
 
-        console.error("[Linear] Error fetching teams:", response.status);
-        return [];
+        const errorMessage = await parseApiError(response);
+        throw new Error(`[LINEAR_TEAMS_${response.status}] ${errorMessage}`);
       } catch (error) {
         if (attempt < maxRetries - 1) {
           console.warn(
@@ -3166,11 +3180,11 @@ export function registerIpcHandlers(
           continue;
         }
         console.error("[Linear] Error fetching teams:", error);
-        return [];
+        throw error instanceof Error ? error : new Error("Failed to fetch teams");
       }
     }
 
-    return [];
+    throw new Error("Failed to fetch teams");
   });
 
   ipcHandlerRegistry.registerHandler(
@@ -3810,7 +3824,13 @@ export function registerIpcHandlers(
         );
 
         if (!response.ok) {
-          return { success: false };
+          const errorData = (await response.json().catch(() => ({}))) as {
+            message?: string;
+          };
+          return {
+            success: false,
+            error: errorData.message ?? `Error: ${response.status}`,
+          };
         }
 
         return { success: true, suggestion: await response.json() };
@@ -3859,7 +3879,13 @@ export function registerIpcHandlers(
         );
 
         if (!response.ok) {
-          return { success: false };
+          const errorData = (await response.json().catch(() => ({}))) as {
+            message?: string;
+          };
+          return {
+            success: false,
+            error: errorData.message ?? `Error: ${response.status}`,
+          };
         }
 
         return { success: true, suggestion: await response.json() };
@@ -3904,6 +3930,152 @@ export function registerIpcHandlers(
       } catch (error) {
         console.error("[Slack] Error fetching pending count:", error);
         return 0;
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SLACK_SUGGESTIONS_SNOOZE,
+    async (_, suggestionId: string, until: string) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("SLACK_SUGGESTIONS_SNOOZE");
+        return { success: false, error: "Offline" };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/slack/suggestions/${suggestionId}/snooze`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            body: JSON.stringify({ until }),
+          }
+        );
+
+        if (!response.ok) {
+          const error = await parseApiError(response);
+          return { success: false, error };
+        }
+
+        return { success: true };
+      } catch (error) {
+        console.error("[Slack] Error snoozing suggestion:", error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SLACK_PROACTIVE_CONFIG_GET,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("SLACK_PROACTIVE_CONFIG_GET");
+        throw new Error("Offline");
+      }
+
+      const response = await fetch(`${serverUrl}/api/slack/proactive/config`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error(await parseApiError(response));
+      }
+
+      return response.json();
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SLACK_PROACTIVE_CONFIG_UPDATE,
+    async (_, updates: Record<string, unknown>) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("SLACK_PROACTIVE_CONFIG_UPDATE");
+        throw new Error("Offline");
+      }
+
+      const response = await fetch(`${serverUrl}/api/slack/proactive/config`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+        body: JSON.stringify(updates),
+      });
+
+      if (!response.ok) {
+        throw new Error(await parseApiError(response));
+      }
+
+      return response.json();
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SLACK_PROACTIVE_RUN,
+    async (_, input: Record<string, unknown>) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("SLACK_PROACTIVE_RUN");
+        return { success: false, error: "Offline" };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/slack/proactive/run`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+          body: JSON.stringify(input),
+        });
+
+        if (!response.ok) {
+          const error = await parseApiError(response);
+          return { success: false, error };
+        }
+
+        return response.json();
+      } catch (error) {
+        console.error("[Slack] Error running proactive flow:", error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
       }
     }
   );
@@ -5109,34 +5281,99 @@ export function registerIpcHandlers(
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.MEETING_SHARE_TO_SLACK,
-    async (_, meetingId: string): Promise<{ success: boolean }> => {
+    async (
+      _,
+      input:
+        | string
+        | {
+            meetingId: string;
+            recipientType: "user" | "channel";
+            recipientId: string;
+            messageOverride?: string;
+            source?: "manual" | "proactive";
+          }
+    ): Promise<{
+      success: boolean;
+      messageId?: string;
+      errorCode?: string;
+      errorMessage?: string;
+    }> => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
-        return { success: false };
+        return {
+          success: false,
+          errorCode: "NOT_AUTHENTICATED",
+          errorMessage: "Not authenticated",
+        };
       }
 
       if (isOffline()) {
         warnOffline("MEETING_SHARE_TO_SLACK");
-        return { success: false };
+        return {
+          success: false,
+          errorCode: "OFFLINE",
+          errorMessage: "Offline",
+        };
       }
 
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/slack/share-meeting/${meetingId}`,
-          {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          }
-        );
+      const payload =
+        typeof input === "string"
+          ? {
+              meetingId: input,
+              recipientType: "channel" as const,
+              recipientId: "default",
+              source: "manual" as const,
+            }
+          : input;
 
-        return { success: response.ok };
+      try {
+        const response = await fetch(`${serverUrl}/api/slack/share-meeting`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+          body: JSON.stringify(payload),
+        });
+
+        if (!response.ok) {
+          const parsed = (await response.json().catch(() => ({}))) as {
+            errorCode?: string;
+            message?: string;
+            error?: { message?: string };
+          };
+          return {
+            success: false,
+            errorCode: parsed.errorCode ?? `HTTP_${response.status}`,
+            errorMessage:
+              parsed.error?.message ??
+              parsed.message ??
+              "Failed to share meeting to Slack",
+          };
+        }
+
+        const data = (await response.json().catch(() => ({}))) as {
+          success?: boolean;
+          messageId?: string;
+          errorCode?: string;
+          errorMessage?: string;
+        };
+        return {
+          success: data.success !== false,
+          messageId: data.messageId,
+          errorCode: data.errorCode,
+          errorMessage: data.errorMessage,
+        };
       } catch (error) {
         console.error("[MeetingShare] Error sharing to Slack:", error);
-        return { success: false };
+        return {
+          success: false,
+          errorCode: "NETWORK_ERROR",
+          errorMessage:
+            error instanceof Error ? error.message : "Unknown network error",
+        };
       }
     }
   );

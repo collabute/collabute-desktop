@@ -785,11 +785,17 @@ export const IPC_CHANNELS = {
   SLACK_SUGGESTIONS_SEND: "slack:suggestions:send",
   SLACK_SUGGESTIONS_SKIP: "slack:suggestions:skip",
   SLACK_SUGGESTIONS_EDIT: "slack:suggestions:edit",
+  SLACK_SUGGESTIONS_SNOOZE: "slack:suggestions:snooze",
   SLACK_SUGGESTIONS_PENDING_COUNT: "slack:suggestions:pending-count",
   SLACK_SUGGESTION_READY: "slack:suggestion:ready",
 
   // Slack Participant Matching
   SLACK_MATCH_PARTICIPANTS: "slack:match-participants",
+
+  // Slack Proactive
+  SLACK_PROACTIVE_CONFIG_GET: "slack:proactive:config:get",
+  SLACK_PROACTIVE_CONFIG_UPDATE: "slack:proactive:config:update",
+  SLACK_PROACTIVE_RUN: "slack:proactive:run",
 
   // Shell
   SHELL_OPEN_EXTERNAL: "shell:open-external",
@@ -1455,10 +1461,26 @@ export interface SlackSuggestion {
   recipientType: "user" | "channel";
   message: string;
   messageBlocks: Record<string, unknown>[] | null;
-  status: "pending" | "sent" | "skipped" | "edited" | "expired";
+  status:
+    | "pending"
+    | "sent"
+    | "skipped"
+    | "edited"
+    | "expired"
+    | "snoozed";
   relevanceScore: number;
   aiReasoning?: string;
   metadata: Record<string, unknown>;
+  proactiveType?: SlackProactiveType;
+  priority?: "low" | "medium" | "high";
+  dedupeKey?: string;
+  scheduledFor?: string | null;
+  originMessageId?: string | null;
+  originChannelId?: string | null;
+  originMessageTs?: string | null;
+  hasReply?: boolean;
+  lastCheckedAt?: string | null;
+  followUpSentAt?: string | null;
   createdAt: string;
   actedAt: string | null;
   expiresAt: string;
@@ -1469,6 +1491,56 @@ export interface SlackSuggestionsListResponse {
   total: number;
   limit: number;
   offset: number;
+}
+
+export type SlackProactiveType =
+  | "post_meeting_auto_draft"
+  | "owner_nudge_reminder"
+  | "blocker_escalation_alert"
+  | "decision_broadcast_suggestion"
+  | "no_response_follow_up";
+
+export interface SlackProactiveFeatureToggles {
+  postMeetingAutoDraft: boolean;
+  ownerNudgeReminders: boolean;
+  blockerEscalationAlerts: boolean;
+  decisionBroadcastSuggestions: boolean;
+  noResponseFollowUp: boolean;
+}
+
+export interface SlackProactiveConfig {
+  enabled: boolean;
+  approvalRequired: boolean;
+  quietHoursStart: string;
+  quietHoursEnd: string;
+  timezone: string;
+  confidenceThreshold: number;
+  features: SlackProactiveFeatureToggles;
+}
+
+export interface SlackProactiveRunInput {
+  proactiveType: SlackProactiveType;
+  meetingId?: string;
+  taskId?: string;
+  contextId?: string;
+  recipientId?: string;
+  recipientType?: "user" | "channel";
+  dryRun?: boolean;
+}
+
+export interface SlackShareToRecipientInput {
+  meetingId: string;
+  recipientType: "user" | "channel";
+  recipientId: string;
+  messageOverride?: string;
+  source?: "manual" | "proactive";
+}
+
+export interface SlackShareToRecipientResult {
+  success: boolean;
+  messageId?: string;
+  errorCode?: string;
+  errorMessage?: string;
 }
 
 // Post-meeting share payload (from meeting-service WebSocket)
