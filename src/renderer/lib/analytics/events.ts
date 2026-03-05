@@ -323,6 +323,13 @@ export const MEETING_LIBRARY_EVENTS = {
   MEETING_SHARED: "MeetingLibrary_Meeting_Shared",
 } as const;
 
+export const MEETING_DETAIL_EVENTS = {
+  NOTES_VIEWED: "MeetingNotes_Viewed",
+  NOTES_EDITED: "MeetingNotes_Edited",
+  SPLIT_TOGGLED_ON: "MeetingSplit_Toggled_On",
+  SPLIT_TOGGLED_OFF: "MeetingSplit_Toggled_Off",
+} as const;
+
 // Integrations
 export const INTEGRATION_EVENTS = {
   VIEWED_LIST: "Integration_Viewed_List",
@@ -468,6 +475,7 @@ export type AnalyticsEventName =
   | typeof QUICK_ACTION_EVENTS[keyof typeof QUICK_ACTION_EVENTS]
   | typeof DASHBOARD_EVENTS[keyof typeof DASHBOARD_EVENTS]
   | typeof MEETING_LIBRARY_EVENTS[keyof typeof MEETING_LIBRARY_EVENTS]
+  | typeof MEETING_DETAIL_EVENTS[keyof typeof MEETING_DETAIL_EVENTS]
   | typeof INTEGRATION_EVENTS[keyof typeof INTEGRATION_EVENTS]
   | typeof LINEAR_EVENTS[keyof typeof LINEAR_EVENTS]
   | typeof SLACK_EVENTS[keyof typeof SLACK_EVENTS]
