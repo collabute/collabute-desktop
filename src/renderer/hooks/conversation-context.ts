@@ -30,3 +30,7 @@ export const clearConversationContext = (
   ...map,
   [contextKey]: null,
 });
+
+export const resetConversationContext = (): ConversationContextMap => ({
+  home: null,
+});

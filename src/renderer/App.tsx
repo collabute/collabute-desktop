@@ -69,6 +69,7 @@ import { performanceMetrics } from "./lib/performance/metrics";
 import { ORG_QUERY_KEYS } from "./hooks/use-org-settings";
 import { cn } from "./lib/utils";
 import { toast } from "./lib/toast";
+import { clearPersistedQueryCache } from "./lib/cache-keys";
 import { RecordingConflictDialog } from "./components/recording/recording-conflict-dialog";
 
 // Lazy load heavy views for code splitting
@@ -306,9 +307,40 @@ export function App() {
     sendMessage,
     submitSelection,
     clearMessages,
+    resetSessionState,
   } = useChat({ meetingId });
 
   const { isConnected } = useConnectivity();
+
+  const resetRendererSessionState = useCallback(async () => {
+    try {
+      await queryClient.cancelQueries();
+    } catch (error) {
+      console.warn("[App] Failed to cancel queries during logout reset:", error);
+    }
+    queryClient.clear();
+    clearPersistedQueryCache();
+    resetSessionState();
+
+    setActiveView("home");
+    setSelectedMeetingId(null);
+    setSelectedTaskId(null);
+    setSelectedFolder(null);
+    setChatMeetingId(null);
+    setLastCompletedMeeting(null);
+    setSharePayload(null);
+    setGlobalSearchQuery("");
+    setHomeInputPrefill(null);
+    setRecordingConflict(null);
+
+    setUser(null);
+    setIsAuthenticated(false);
+    setEntitlement(null);
+    setShowOnboardingChecklist(false);
+    setNeedsOnboarding(false);
+    setNeedsPersonalOnboarding(false);
+    setNeedsPermissions(false);
+  }, [queryClient, resetSessionState]);
 
   // Keep meeting cache in sync with recording/transcript events
   useMeetingInvalidation();
@@ -764,10 +796,7 @@ export function App() {
     const unsubLogout = window.collabute.auth.onLogout(() => {
       // Use ref to get current user ID (avoids stale closure and dependency issues)
       const userId = userRef.current?.id;
-      setUser(null);
-      setIsAuthenticated(false);
-      setEntitlement(null);
-      setShowOnboardingChecklist(false);
+      void resetRendererSessionState();
       // Track logout event
       trackEvent(AUTH_EVENTS.LOGGED_OUT, {
         userId,
@@ -807,6 +836,7 @@ export function App() {
     isOnboardingChecklistEligible,
     markOnboardingChecklistEligible,
     queryClient,
+    resetRendererSessionState,
   ]); // Run only on mount lifecycle; stable callback dependency
 
   useEffect(() => {

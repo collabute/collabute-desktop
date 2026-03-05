@@ -12,6 +12,7 @@ import { trackEvent, trackFatalError } from "./lib/analytics/tracker";
 import { APP_EVENTS } from "./lib/analytics/events";
 import { applyInitialTheme, ThemeProvider, useTheme } from "./lib/theme/theme-provider";
 import { NetworkOfflineError } from "./lib/api";
+import { QUERY_CACHE_STORAGE_KEY } from "./lib/cache-keys";
 import "./index.css";
 
 const overlayMode = new URLSearchParams(window.location.search).get("overlay");
@@ -167,7 +168,7 @@ const queryClient = new QueryClient({
 // Persist React Query cache to localStorage so app restarts are instant
 const persister = createSyncStoragePersister({
   storage: localStorage,
-  key: "collabute-query-cache",
+  key: QUERY_CACHE_STORAGE_KEY,
 });
 
 const container = document.getElementById("root");
