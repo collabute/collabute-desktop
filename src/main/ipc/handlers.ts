@@ -1,4 +1,5 @@
 import { app, shell, BrowserWindow, clipboard, Menu } from "electron";
+import { join } from "node:path";
 import { IPC_CHANNELS } from "../../shared/types";
 import type {
   PermissionType,
@@ -12,8 +13,14 @@ import type {
   UiPreferences,
   MeetingListQuery,
   MeetingListResponse,
+  Meeting,
   MeetingDetail,
   MeetingTranscriptResponse,
+  MeetingNotes,
+  MeetingSource,
+  SaveMeetingNotesRequest,
+  EnsureMeetingFromCalendarEventRequest,
+  EnsureMeetingFromCalendarEventResponse,
   Folder,
   CreateFolderRequest,
   UpdateFolderRequest,
@@ -55,6 +62,10 @@ import { OAuthCallbackServer } from "../services/oauth-callback-server";
 import { ipcHandlerRegistry } from "../utils/ipc-handler-registry";
 import { updaterService } from "../services/updater";
 import { posthogLogger } from "../services/posthog-logger";
+import {
+  MeetingNotesStore,
+  mergeMeetingNotesByUpdatedAt,
+} from "../services/meeting-notes-store";
 
 export function registerIpcHandlers(
   permissionsService: PermissionsService,
@@ -79,6 +90,7 @@ export function registerIpcHandlers(
   const DEFAULT_UI_PREFERENCES: UiPreferences = {
     recordingPillEnabled: true,
     recordingPillPosition: null,
+    meetingDetailSplitNotesTranscript: false,
   };
 
   const parseUiPreferences = (raw: string | null): UiPreferences => {
@@ -90,6 +102,9 @@ export function registerIpcHandlers(
           parsed.recordingPillEnabled ?? DEFAULT_UI_PREFERENCES.recordingPillEnabled,
         recordingPillPosition:
           parsed.recordingPillPosition ?? DEFAULT_UI_PREFERENCES.recordingPillPosition,
+        meetingDetailSplitNotesTranscript:
+          parsed.meetingDetailSplitNotesTranscript ??
+          DEFAULT_UI_PREFERENCES.meetingDetailSplitNotesTranscript,
       };
     } catch {
       return DEFAULT_UI_PREFERENCES;
@@ -130,6 +145,192 @@ export function registerIpcHandlers(
       /* ignore */
     }
     return fallback;
+  };
+
+  const meetingNotesStore = new MeetingNotesStore(
+    join(app.getPath("userData"), "meeting-notes.json")
+  );
+  const CALENDAR_EVENT_MEETING_MAP_KEY = "calendar_event_meeting_map_v1";
+
+  const parseCalendarEventMeetingMap = (
+    raw: string | null
+  ): Record<string, string> => {
+    if (!raw) return {};
+    try {
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      return Object.fromEntries(
+        Object.entries(parsed).filter(
+          ([eventId, meetingId]) =>
+            typeof eventId === "string" &&
+            eventId.trim().length > 0 &&
+            typeof meetingId === "string" &&
+            meetingId.trim().length > 0
+        )
+      ) as Record<string, string>;
+    } catch {
+      return {};
+    }
+  };
+
+  const getCalendarEventMeetingMap = (): Record<string, string> =>
+    parseCalendarEventMeetingMap(
+      storageService.getSecure(CALENDAR_EVENT_MEETING_MAP_KEY)
+    );
+
+  const setCalendarEventMeetingMap = (map: Record<string, string>): void => {
+    storageService.setSecure(CALENDAR_EVENT_MEETING_MAP_KEY, JSON.stringify(map));
+  };
+
+  const saveCalendarEventMeetingMapping = (
+    eventId: string,
+    meetingId: string
+  ): void => {
+    const map = getCalendarEventMeetingMap();
+    map[eventId] = meetingId;
+    setCalendarEventMeetingMap(map);
+  };
+
+  const isNotesEndpointUnsupported = (status: number): boolean =>
+    status === 404 || status === 405 || status === 501;
+
+  const normalizeIsoTimestamp = (
+    value: string | null | undefined,
+    fallback: string
+  ): string => {
+    const parsed = Date.parse(value ?? "");
+    if (Number.isNaN(parsed) || parsed <= 0) return fallback;
+    return new Date(parsed).toISOString();
+  };
+
+  const toMeetingNotesResponse = (
+    meetingId: string,
+    payload: unknown
+  ): MeetingNotes => {
+    const unwrapped =
+      payload && typeof payload === "object" && "data" in payload
+        ? (payload as { data: unknown }).data
+        : payload;
+    const note = (unwrapped ?? {}) as Partial<MeetingNotes>;
+    const updatedAt = normalizeIsoTimestamp(
+      note.updatedAt,
+      new Date().toISOString()
+    );
+    return {
+      meetingId,
+      content: typeof note.content === "string" ? note.content : "",
+      updatedAt,
+      lastSyncedAt: note.lastSyncedAt ?? null,
+      syncState: "synced",
+      remoteSupported: true,
+    };
+  };
+
+  const pushMeetingNotesToBackend = async (
+    meetingId: string,
+    note: Pick<MeetingNotes, "content" | "updatedAt">
+  ): Promise<
+    | { kind: "ok"; value: MeetingNotes }
+    | { kind: "unsupported" }
+    | { kind: "error" }
+  > => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return { kind: "error" };
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}/api/meetings/${meetingId}/notes`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          content: note.content,
+          updatedAt: note.updatedAt,
+        }),
+      });
+
+      if (isNotesEndpointUnsupported(response.status)) {
+        return { kind: "unsupported" };
+      }
+
+      if (!response.ok) {
+        console.error("[Meetings] Error saving notes:", response.status);
+        return { kind: "error" };
+      }
+
+      const json = await response.json().catch(() => null);
+      return { kind: "ok", value: toMeetingNotesResponse(meetingId, json) };
+    } catch (error) {
+      console.error("[Meetings] Error saving notes:", error);
+      return { kind: "error" };
+    }
+  };
+
+  const parseMeetingFromApiPayload = (payload: unknown): Meeting | null => {
+    const unwrapped =
+      payload && typeof payload === "object" && "data" in payload
+        ? (payload as { data: unknown }).data
+        : payload;
+    if (!unwrapped || typeof unwrapped !== "object") return null;
+    const maybeMeeting = unwrapped as Partial<Meeting>;
+    if (typeof maybeMeeting.id !== "string" || maybeMeeting.id.trim().length === 0) {
+      return null;
+    }
+    return maybeMeeting as Meeting;
+  };
+
+  const inferMeetingSourceFromUrl = (meetingUrl: string | null): MeetingSource => {
+    if (!meetingUrl) return "MANUAL";
+    try {
+      const host = new URL(meetingUrl).hostname.toLowerCase();
+      if (host.includes("meet.google.com")) return "GOOGLE_MEET";
+      if (host.includes("zoom.us")) return "ZOOM";
+      return "MANUAL";
+    } catch {
+      return "MANUAL";
+    }
+  };
+
+  const fetchMeetingNotesFromBackend = async (
+    meetingId: string
+  ): Promise<
+    | { kind: "ok"; value: MeetingNotes }
+    | { kind: "unsupported" }
+    | { kind: "error" }
+  > => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return { kind: "error" };
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}/api/meetings/${meetingId}/notes`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (isNotesEndpointUnsupported(response.status)) {
+        return { kind: "unsupported" };
+      }
+
+      if (!response.ok) {
+        console.error("[Meetings] Error fetching notes:", response.status);
+        return { kind: "error" };
+      }
+
+      const json = await response.json().catch(() => null);
+      return { kind: "ok", value: toMeetingNotesResponse(meetingId, json) };
+    } catch (error) {
+      console.error("[Meetings] Error fetching notes:", error);
+      return { kind: "error" };
+    }
   };
   // Permission handlers
   ipcHandlerRegistry.registerHandler(
@@ -470,6 +671,101 @@ export function registerIpcHandlers(
   );
 
   ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETINGS_ENSURE_FROM_CALENDAR_EVENT,
+    async (
+      _,
+      request: EnsureMeetingFromCalendarEventRequest
+    ): Promise<EnsureMeetingFromCalendarEventResponse> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+      const eventId = request.eventId?.trim();
+
+      if (!eventId) {
+        throw new Error("Calendar event id is required");
+      }
+
+      if (!tokens?.accessToken) {
+        throw new Error("No access token");
+      }
+
+      if (isOffline()) {
+        warnOffline("MEETINGS_ENSURE_FROM_CALENDAR_EVENT");
+        const map = getCalendarEventMeetingMap();
+        const cachedMeetingId = map[eventId];
+        if (cachedMeetingId) {
+          return { meetingId: cachedMeetingId };
+        }
+        throw new Error("Offline");
+      }
+
+      const headers = {
+        Authorization: `Bearer ${tokens.accessToken}`,
+        "Content-Type": "application/json",
+      };
+
+      const map = getCalendarEventMeetingMap();
+      const cachedMeetingId = map[eventId];
+      if (cachedMeetingId) {
+        const response = await fetch(`${serverUrl}/api/meetings/${cachedMeetingId}`, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+        if (response.ok) {
+          return { meetingId: cachedMeetingId };
+        }
+      }
+
+      const createResponse = await fetch(`${serverUrl}/api/meetings`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          title: request.title?.trim() || "Untitled Meeting",
+          source: inferMeetingSourceFromUrl(request.meetingUrl),
+          scheduledStartAt: request.startTime,
+          externalMeetingId: eventId,
+        }),
+      });
+
+      if (createResponse.ok) {
+        const createdMeeting = parseMeetingFromApiPayload(await createResponse.json());
+        if (!createdMeeting?.id) {
+          throw new Error("Meeting creation succeeded but returned invalid payload");
+        }
+        saveCalendarEventMeetingMapping(eventId, createdMeeting.id);
+        return { meetingId: createdMeeting.id };
+      }
+
+      if (createResponse.status === 409 || createResponse.status === 400) {
+        const listResponse = await fetch(
+          `${serverUrl}/api/meetings?page=1&limit=50&status=SCHEDULED`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          }
+        );
+
+        if (listResponse.ok) {
+          const listPayload = (await listResponse.json()) as MeetingListResponse;
+          const matchedMeeting = listPayload.meetings.find(
+            (meeting) =>
+              (meeting.scheduledStart ?? "") === request.startTime &&
+              (meeting.title ?? "").trim() === (request.title ?? "").trim()
+          );
+          if (matchedMeeting?.id) {
+            saveCalendarEventMeetingMapping(eventId, matchedMeeting.id);
+            return { meetingId: matchedMeeting.id };
+          }
+        }
+      }
+
+      const createErrorMessage = await parseApiError(createResponse);
+      throw new Error(createErrorMessage);
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.MEETINGS_GET_TRANSCRIPT,
     async (_, meetingId: string): Promise<MeetingTranscriptResponse | null> => {
       const serverUrl = storageService.getResolvedApiUrl();
@@ -507,6 +803,149 @@ export function registerIpcHandlers(
         console.error("[Meetings] Error fetching transcript:", error);
         return null;
       }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETINGS_GET_NOTES,
+    async (_, meetingId: string): Promise<MeetingNotes> => {
+      return meetingNotesStore.get(meetingId);
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETINGS_SAVE_NOTES,
+    async (
+      _,
+      meetingId: string,
+      request: SaveMeetingNotesRequest
+    ): Promise<MeetingNotes> => {
+      const nowIso = new Date().toISOString();
+      const localNote = await meetingNotesStore.save(meetingId, {
+        content: request.content ?? "",
+        updatedAt: normalizeIsoTimestamp(request.updatedAt, nowIso),
+        syncState: "pending",
+      });
+
+      const tokens = authService.getTokens();
+      if (isOffline() || !tokens?.accessToken) {
+        return {
+          ...localNote,
+          syncState: "pending",
+        };
+      }
+
+      const pushResult = await pushMeetingNotesToBackend(meetingId, {
+        content: localNote.content,
+        updatedAt: localNote.updatedAt,
+      });
+
+      if (pushResult.kind === "unsupported") {
+        return meetingNotesStore.save(meetingId, {
+          content: localNote.content,
+          updatedAt: localNote.updatedAt,
+          lastSyncedAt: localNote.lastSyncedAt,
+          remoteSupported: false,
+          syncState: "local_only",
+        });
+      }
+
+      if (pushResult.kind === "error") {
+        return {
+          ...localNote,
+          syncState: "error",
+        };
+      }
+
+      const merged = mergeMeetingNotesByUpdatedAt(localNote, pushResult.value);
+      return meetingNotesStore.save(meetingId, {
+        content: merged.content,
+        updatedAt: merged.updatedAt,
+        lastSyncedAt: new Date().toISOString(),
+        remoteSupported: true,
+        syncState: "synced",
+      });
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETINGS_SYNC_NOTES,
+    async (_, meetingId: string): Promise<MeetingNotes> => {
+      const localNote = await meetingNotesStore.get(meetingId);
+      const tokens = authService.getTokens();
+
+      if (isOffline() || !tokens?.accessToken) {
+        return {
+          ...localNote,
+          syncState: "pending",
+        };
+      }
+
+      const remoteResult = await fetchMeetingNotesFromBackend(meetingId);
+      if (remoteResult.kind === "unsupported") {
+        return meetingNotesStore.save(meetingId, {
+          content: localNote.content,
+          updatedAt: localNote.updatedAt,
+          lastSyncedAt: localNote.lastSyncedAt,
+          remoteSupported: false,
+          syncState: "local_only",
+        });
+      }
+
+      if (remoteResult.kind === "error") {
+        return {
+          ...localNote,
+          syncState: "error",
+        };
+      }
+
+      const localTs = Date.parse(localNote.updatedAt);
+      const remoteTs = Date.parse(remoteResult.value.updatedAt);
+      const normalizedLocalTs = Number.isNaN(localTs) ? 0 : localTs;
+      const normalizedRemoteTs = Number.isNaN(remoteTs) ? 0 : remoteTs;
+      const merged = mergeMeetingNotesByUpdatedAt(localNote, remoteResult.value);
+
+      if (normalizedRemoteTs > normalizedLocalTs) {
+        return meetingNotesStore.save(meetingId, {
+          content: merged.content,
+          updatedAt: merged.updatedAt,
+          lastSyncedAt: new Date().toISOString(),
+          remoteSupported: true,
+          syncState: "synced",
+        });
+      }
+
+      if (normalizedLocalTs > normalizedRemoteTs) {
+        const pushResult = await pushMeetingNotesToBackend(meetingId, {
+          content: localNote.content,
+          updatedAt: localNote.updatedAt,
+        });
+
+        if (pushResult.kind === "unsupported") {
+          return meetingNotesStore.save(meetingId, {
+            content: localNote.content,
+            updatedAt: localNote.updatedAt,
+            lastSyncedAt: localNote.lastSyncedAt,
+            remoteSupported: false,
+            syncState: "local_only",
+          });
+        }
+
+        if (pushResult.kind === "error") {
+          return {
+            ...localNote,
+            syncState: "error",
+          };
+        }
+      }
+
+      return meetingNotesStore.save(meetingId, {
+        content: merged.content,
+        updatedAt: merged.updatedAt,
+        lastSyncedAt: new Date().toISOString(),
+        remoteSupported: true,
+        syncState: "synced",
+      });
     }
   );
 

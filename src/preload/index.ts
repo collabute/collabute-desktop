@@ -31,6 +31,10 @@ import type {
   MeetingListResponse,
   MeetingDetail,
   MeetingTranscriptResponse,
+  MeetingNotes,
+  SaveMeetingNotesRequest,
+  EnsureMeetingFromCalendarEventRequest,
+  EnsureMeetingFromCalendarEventResponse,
   Folder,
   CreateFolderRequest,
   UpdateFolderRequest,
@@ -358,6 +362,26 @@ const collabuteAPI = {
 
     getTranscript: (meetingId: string): Promise<MeetingTranscriptResponse> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_GET_TRANSCRIPT, meetingId),
+
+    getNotes: (meetingId: string): Promise<MeetingNotes> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_GET_NOTES, meetingId),
+
+    saveNotes: (
+      meetingId: string,
+      request: SaveMeetingNotesRequest
+    ): Promise<MeetingNotes> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_SAVE_NOTES, meetingId, request),
+
+    syncNotes: (meetingId: string): Promise<MeetingNotes> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_SYNC_NOTES, meetingId),
+
+    ensureFromCalendarEvent: (
+      request: EnsureMeetingFromCalendarEventRequest
+    ): Promise<EnsureMeetingFromCalendarEventResponse> =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.MEETINGS_ENSURE_FROM_CALENDAR_EVENT,
+        request
+      ),
 
     getMessages: (
       meetingId: string

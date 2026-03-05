@@ -15,6 +15,7 @@ export {
   useMeetingMessages,
   type MeetingMessage,
 } from "./use-meeting-queries";
+export { useMeetingNotes } from "./use-meeting-notes";
 
 // Calendar queries
 export { useCalendarEvents } from "./use-calendar-queries";

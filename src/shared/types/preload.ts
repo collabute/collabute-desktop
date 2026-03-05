@@ -29,6 +29,10 @@ import type {
   MeetingListResponse,
   MeetingDetail,
   MeetingTranscriptResponse,
+  MeetingNotes,
+  SaveMeetingNotesRequest,
+  EnsureMeetingFromCalendarEventRequest,
+  EnsureMeetingFromCalendarEventResponse,
   Folder,
   CreateFolderRequest,
   UpdateFolderRequest,
@@ -192,6 +196,15 @@ export interface CollabuteAPI {
     list: (query?: MeetingListQuery) => Promise<MeetingListResponse>;
     getDetail: (meetingId: string) => Promise<MeetingDetail>;
     getTranscript: (meetingId: string) => Promise<MeetingTranscriptResponse>;
+    getNotes: (meetingId: string) => Promise<MeetingNotes>;
+    saveNotes: (
+      meetingId: string,
+      request: SaveMeetingNotesRequest
+    ) => Promise<MeetingNotes>;
+    syncNotes: (meetingId: string) => Promise<MeetingNotes>;
+    ensureFromCalendarEvent: (
+      request: EnsureMeetingFromCalendarEventRequest
+    ) => Promise<EnsureMeetingFromCalendarEventResponse>;
     getMessages: (meetingId: string) => Promise<{
       messages: Array<{
         role: "user" | "assistant";

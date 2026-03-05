@@ -34,6 +34,8 @@ interface MeetingCardMinimalProps {
   className?: string;
   metadataOverride?: ReactNode;
   footerActions?: ReactNode;
+  footerBordered?: boolean;
+  inlineActions?: ReactNode;
 }
 
 export function MeetingCardMinimal({
@@ -49,6 +51,8 @@ export function MeetingCardMinimal({
   className,
   metadataOverride,
   footerActions,
+  footerBordered = true,
+  inlineActions,
 }: MeetingCardMinimalProps) {
   const [showFolderPicker, setShowFolderPicker] = useState(false);
   const folderButtonRef = useRef<HTMLButtonElement>(null);
@@ -187,6 +191,10 @@ export function MeetingCardMinimal({
           </div>
         </button>
 
+        {inlineActions && (
+          <div className="shrink-0 self-center">{inlineActions}</div>
+        )}
+
         {showFolderControl && (
           <button
             ref={folderButtonRef}
@@ -213,7 +221,7 @@ export function MeetingCardMinimal({
       </div>
 
       {shouldShowFooter && (
-        <div className="flex border-t border-border/80">
+        <div className={cn("flex", footerBordered && "border-t border-border/80")}>
           {footerActions ? (
             footerActions
           ) : (
