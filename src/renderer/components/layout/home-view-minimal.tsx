@@ -100,6 +100,11 @@ interface HomeViewMinimalProps {
   messages: ChatMessage[];
   isLoading: boolean;
   onSendMessage: (message: string, attachments?: File[]) => void;
+  onConfirmAction?: (
+    pendingId: string,
+    confirmed: boolean,
+    modifications?: Record<string, unknown>
+  ) => Promise<{ success: boolean; result?: Record<string, unknown>; error?: string }>;
   onSubmitSelection?: (
     pendingId: string,
     optionId: string,
@@ -132,6 +137,7 @@ export const HomeViewMinimal = memo(
     messages,
     isLoading,
     onSendMessage,
+    onConfirmAction,
     onStartRecording,
     onStopRecording,
     onSubmitSelection,
@@ -322,6 +328,7 @@ export const HomeViewMinimal = memo(
                   currentUserName={currentUserProfile.displayName}
                   onSuggestionClick={(q) => onSendMessage(q)}
                   onDisambiguationSelect={onSubmitSelection}
+                  onConfirmAction={onConfirmAction}
                   onViewMeeting={onViewMeeting}
                   onSuggestionApprove={onSuggestionApprove}
                   onSuggestionReject={onSuggestionReject}
@@ -387,6 +394,7 @@ export const HomeViewMinimal = memo(
                 messages={messages}
                 currentUserName={currentUserProfile.displayName}
                 onSuggestionClick={(q) => onSendMessage(q)}
+                onConfirmAction={onConfirmAction}
                 onViewMeeting={onViewMeeting}
                 onSuggestionApprove={onSuggestionApprove}
                 onSuggestionReject={onSuggestionReject}
@@ -702,6 +710,7 @@ function ChatView({
   isRecording = false,
   onOpenSettings,
   onConnectIntegration,
+  onConfirmAction,
   onDisambiguationSelect,
 }: {
   messages: ChatMessage[];
@@ -717,6 +726,11 @@ function ChatView({
   isRecording?: boolean;
   onOpenSettings?: () => void;
   onConnectIntegration?: () => void;
+  onConfirmAction?: (
+    pendingId: string,
+    confirmed: boolean,
+    modifications?: Record<string, unknown>
+  ) => Promise<{ success: boolean; result?: Record<string, unknown>; error?: string }>;
   onDisambiguationSelect?: (
     pendingId: string,
     optionId: string
@@ -755,13 +769,7 @@ function ChatView({
             onSuggestionReject={onSuggestionReject}
             teamMembers={teamMembers}
             onConnectIntegration={onConnectIntegration ?? onOpenSettings}
-            onConfirmAction={(pendingId, confirmed, modifications) =>
-              window.collabute.chat.confirmAction({
-                pendingId,
-                confirmed,
-                modifications,
-              })
-            }
+            onConfirmAction={onConfirmAction}
             onRetryFailed={(titles) =>
               onSuggestionClick(`Retry creating these tasks: ${titles.join(", ")}`)
             }

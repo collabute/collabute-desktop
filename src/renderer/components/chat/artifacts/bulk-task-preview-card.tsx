@@ -34,19 +34,19 @@ export function BulkTaskPreviewCard({
   onConnectIntegration,
   onRetryFailed,
 }: BulkTaskPreviewCardProps) {
-  const [state, setState] = useState<
-    "pending" | "executing" | "done" | "cancelled"
-  >("pending");
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<Record<string, unknown> | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
 
   const [edits, setEdits] = useState<
     Record<number, { title?: string; dueDate?: string }>
   >({});
+  const state = data.confirmationState ?? "pending";
+  const result = data.confirmationResult ?? null;
+  const error =
+    (typeof data.confirmationError === "string" ? data.confirmationError : null) ??
+    localError;
 
   const handleConfirm = async () => {
-    setState("executing");
-    setError(null);
+    setLocalError(null);
     try {
       let modifications: Record<string, unknown> | undefined;
       const hasChanges = Object.keys(edits).length > 0;
@@ -65,15 +65,13 @@ export function BulkTaskPreviewCard({
       try {
         const linearStatus = await window.collabute.linear.getStatus();
         if (!linearStatus.connected) {
-          setError("Linear is not connected. Reconnect Linear in Settings > Integrations.");
-          setState("pending");
+          setLocalError("Linear is not connected. Reconnect Linear in Settings > Integrations.");
           return;
         }
         if (!linearStatus.teamId) {
-          setError(
+          setLocalError(
             "No default Linear team is selected. Choose a default team in Settings > Integrations, then try again."
           );
-          setState("pending");
           return;
         }
       } catch (statusError) {
@@ -81,34 +79,19 @@ export function BulkTaskPreviewCard({
       }
 
       const res = await onConfirm(data.pendingId, true, modifications);
-      if (res.success && res.result) {
-        const r = res.result as Record<string, unknown>;
-        if (r.type === "task_cancelled") {
-          setState("cancelled");
-        } else if (r.type === "task_executed" && r.error) {
-          setError((r.error as string) ?? "Failed");
-          setState("pending");
-        } else {
-          setResult(r);
-          setState("done");
-        }
-      } else {
-        setError(res.error ?? "Failed to create tasks");
-        setState("pending");
+      if (!res.success) {
+        setLocalError(res.error ?? "Failed to create tasks");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unknown error");
-      setState("pending");
+      setLocalError(err instanceof Error ? err.message : "Unknown error");
     }
   };
 
   const handleCancel = async () => {
-    setState("executing");
     try {
       await onConfirm(data.pendingId, false);
-      setState("cancelled");
     } catch {
-      setState("pending");
+      setLocalError("Failed to cancel task action");
     }
   };
 
@@ -211,6 +194,7 @@ export function BulkTaskPreviewCard({
               variant="default"
               size="sm"
               onClick={handleConfirm}
+              disabled={state !== "pending"}
               className="flex-1"
             >
               <CheckIcon />
@@ -220,6 +204,7 @@ export function BulkTaskPreviewCard({
               variant="outline"
               size="sm"
               onClick={handleCancel}
+              disabled={state !== "pending"}
               className="flex-1"
             >
               <XIcon />

@@ -305,6 +305,7 @@ export function App() {
     messages,
     isLoading: isChatLoading,
     sendMessage,
+    confirmAction,
     submitSelection,
     clearMessages,
     resetSessionState,
@@ -1515,6 +1516,7 @@ export function App() {
                       messages={messages}
                       isLoading={isChatLoading}
                       onSendMessage={handleSendMessage}
+                      onConfirmAction={confirmAction}
                       onSubmitSelection={submitSelection}
                       onStartRecording={startRecordingIntent}
                       onStopRecording={stopRecordingIntent}

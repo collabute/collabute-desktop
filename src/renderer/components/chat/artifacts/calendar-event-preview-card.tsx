@@ -44,11 +44,7 @@ export function CalendarEventPreviewCard({
   onConfirm,
   onConnectIntegration,
 }: CalendarEventPreviewCardProps) {
-  const [state, setState] = useState<
-    "pending" | "executing" | "done" | "cancelled"
-  >("pending");
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<Record<string, unknown> | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
 
   const event = data.event;
   const [editTitle, setEditTitle] = useState(event?.title ?? "");
@@ -65,11 +61,15 @@ export function CalendarEventPreviewCard({
   const [editAttendees, setEditAttendees] = useState(
     event?.attendees?.join(", ") ?? ""
   );
+  const state = data.confirmationState ?? "pending";
+  const result = data.confirmationResult ?? null;
+  const error =
+    (typeof data.confirmationError === "string" ? data.confirmationError : null) ??
+    localError;
 
   const handleConfirm = async () => {
     if (!data.pendingId) return;
-    setState("executing");
-    setError(null);
+    setLocalError(null);
     try {
       const startISO = fromDatetimeLocalToISO(editStartTime);
       const endISO = fromDatetimeLocalToISO(editEndTime);
@@ -99,41 +99,20 @@ export function CalendarEventPreviewCard({
       }
 
       const res = await onConfirm(data.pendingId, true, modifications);
-      if (res.success && res.result) {
-        const r = res.result as Record<string, unknown>;
-        if (
-          r.type === "task_cancelled" ||
-          r.type === "calendar_cancelled"
-        ) {
-          setState("cancelled");
-        } else if (
-          r.type === "calendar_executed" &&
-          (r.error as string | undefined)
-        ) {
-          setError((r.error as string) ?? "Failed");
-          setState("pending");
-        } else {
-          setResult(r);
-          setState("done");
-        }
-      } else {
-        setError(res.error ?? "Failed to create event");
-        setState("pending");
+      if (!res.success) {
+        setLocalError(res.error ?? "Failed to create event");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unknown error");
-      setState("pending");
+      setLocalError(err instanceof Error ? err.message : "Unknown error");
     }
   };
 
   const handleCancel = async () => {
     if (!data.pendingId) return;
-    setState("executing");
     try {
       await onConfirm(data.pendingId, false);
-      setState("cancelled");
     } catch {
-      setState("pending");
+      setLocalError("Failed to cancel calendar action");
     }
   };
 
@@ -302,7 +281,12 @@ export function CalendarEventPreviewCard({
               variant="default"
               size="sm"
               onClick={handleConfirm}
-              disabled={!editTitle.trim() || !editStartTime || !editEndTime}
+              disabled={
+                state !== "pending" ||
+                !editTitle.trim() ||
+                !editStartTime ||
+                !editEndTime
+              }
               className="flex-1"
             >
               <CheckIcon />
@@ -312,6 +296,7 @@ export function CalendarEventPreviewCard({
               variant="outline"
               size="sm"
               onClick={handleCancel}
+              disabled={state !== "pending"}
               className="flex-1"
             >
               <XIcon />

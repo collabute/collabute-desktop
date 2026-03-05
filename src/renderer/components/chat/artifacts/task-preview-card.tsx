@@ -64,11 +64,7 @@ export function TaskPreviewCard({
   onConfirm,
   onConnectIntegration,
 }: TaskPreviewCardProps) {
-  const [state, setState] = useState<
-    "pending" | "executing" | "done" | "cancelled"
-  >("pending");
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<Record<string, unknown> | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
 
   const [editTitle, setEditTitle] = useState(data.task?.title ?? "");
   const [editDescription, setEditDescription] = useState(
@@ -86,10 +82,14 @@ export function TaskPreviewCard({
   const [editDueDate, setEditDueDate] = useState(
     data.task?.dueDate?.slice(0, 10) ?? ""
   );
+  const state = data.confirmationState ?? "pending";
+  const result = data.confirmationResult ?? null;
+  const error =
+    (typeof data.confirmationError === "string" ? data.confirmationError : null) ??
+    localError;
 
   const handleConfirm = async () => {
-    setState("executing");
-    setError(null);
+    setLocalError(null);
     try {
       let modifications: Record<string, unknown> | undefined;
       if (data.action === "create") {
@@ -118,15 +118,13 @@ export function TaskPreviewCard({
         try {
           const linearStatus = await window.collabute.linear.getStatus();
           if (!linearStatus.connected) {
-            setError("Linear is not connected. Reconnect Linear in Settings > Integrations.");
-            setState("pending");
+            setLocalError("Linear is not connected. Reconnect Linear in Settings > Integrations.");
             return;
           }
           if (!linearStatus.teamId) {
-            setError(
+            setLocalError(
               "No default Linear team is selected. Choose a default team in Settings > Integrations, then try again."
             );
-            setState("pending");
             return;
           }
         } catch (statusError) {
@@ -135,55 +133,19 @@ export function TaskPreviewCard({
       }
 
       const res = await onConfirm(data.pendingId, true, modifications);
-      if (res.success && res.result) {
-        const r = res.result as Record<string, unknown>;
-        if (r.type === "task_cancelled") {
-          setState("cancelled");
-        } else if (r.type === "task_executed" && r.error) {
-          let nextError = (r.error as string) ?? "Failed";
-          if (
-            data.action === "create" &&
-            nextError.toLowerCase() === "failed to create task"
-          ) {
-            try {
-              const linearStatus = await window.collabute.linear.getStatus();
-              if (!linearStatus.connected) {
-                nextError =
-                  "Linear is not connected. Reconnect Linear in Settings > Integrations.";
-              } else if (!linearStatus.teamId) {
-                nextError =
-                  "No default Linear team is selected. Choose a default team in Settings > Integrations, then try again.";
-              }
-            } catch (statusError) {
-              console.warn(
-                "[TaskPreviewCard] Failed to enrich create-task error with Linear status:",
-                statusError
-              );
-            }
-          }
-          setError(nextError);
-          setState("pending");
-        } else {
-          setResult(r);
-          setState("done");
-        }
-      } else {
-        setError(res.error ?? "Failed to create task");
-        setState("pending");
+      if (!res.success) {
+        setLocalError(res.error ?? "Failed to create task");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unknown error");
-      setState("pending");
+      setLocalError(err instanceof Error ? err.message : "Unknown error");
     }
   };
 
   const handleCancel = async () => {
-    setState("executing");
     try {
       await onConfirm(data.pendingId, false);
-      setState("cancelled");
     } catch {
-      setState("pending");
+      setLocalError("Failed to cancel task action");
     }
   };
 
@@ -473,7 +435,7 @@ export function TaskPreviewCard({
               variant="default"
               size="sm"
               onClick={handleConfirm}
-              disabled={data.action === "create" && !editTitle.trim()}
+              disabled={state !== "pending" || (data.action === "create" && !editTitle.trim())}
               className="flex-1"
             >
               <CheckIcon />
@@ -483,6 +445,7 @@ export function TaskPreviewCard({
               variant="outline"
               size="sm"
               onClick={handleCancel}
+              disabled={state !== "pending"}
               className="flex-1"
             >
               <XIcon />
