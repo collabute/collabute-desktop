@@ -1,0 +1,17 @@
+# default
+* text=auto eol=lf
+
+# images
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.icns binary
+*.webp binary
+
+# other binaries
+*.zip binary
+*.gz binary
+*.tar binary
+*.pdf binary
