@@ -177,6 +177,34 @@ export interface MeetingParticipantPreview {
   avatarSource: "google" | "fallback";
 }
 
+export interface MeetingUserSummary {
+  userId: string;
+  name: string | null;
+  email: string | null;
+  image?: string | null;
+}
+
+export type MeetingViewerAccessKind =
+  | "participant"
+  | "shared_direct"
+  | "shared_org";
+
+export interface MeetingViewerAccess {
+  kind: MeetingViewerAccessKind;
+  sharedBy: MeetingUserSummary | null;
+  canShare: boolean;
+  canRegenerateSummary: boolean;
+}
+
+export function createDefaultMeetingViewerAccess(): MeetingViewerAccess {
+  return {
+    kind: "participant",
+    sharedBy: null,
+    canShare: true,
+    canRegenerateSummary: true,
+  };
+}
+
 export interface MeetingListItem {
   id: string;
   title: string | null;
@@ -190,6 +218,7 @@ export interface MeetingListItem {
   taskCount: number;
   hasTranscription: boolean;
   participantsPreview?: MeetingParticipantPreview[];
+  viewerAccess: MeetingViewerAccess;
 }
 
 export interface MeetingListResponse {
@@ -219,6 +248,53 @@ export interface MeetingDetail extends MeetingListItem {
   qualitySignals: QualitySignal[] | null;
   topics?: MeetingTopic[];
 }
+
+export interface MeetingInternalDirectShareEntry {
+  id: string;
+  scope: "direct";
+  recipient: MeetingUserSummary;
+  sharedBy: MeetingUserSummary;
+  createdAt: string;
+  canRevoke: boolean;
+}
+
+export interface MeetingInternalOrganizationShareEntry {
+  id: string;
+  scope: "organization";
+  sharedBy: MeetingUserSummary;
+  createdAt: string;
+  recipientCount: number;
+  canRevoke: boolean;
+}
+
+export type MeetingInternalShareEntry =
+  | MeetingInternalDirectShareEntry
+  | MeetingInternalOrganizationShareEntry;
+
+export type CreateMeetingInternalShareInput =
+  | {
+      scope: "direct";
+      recipientUserIds: string[];
+    }
+  | {
+      scope: "organization";
+    };
+
+export interface CreateMeetingInternalShareResult {
+  created: number;
+  skipped: number;
+  shares: MeetingInternalShareEntry[];
+}
+
+export type RevokeMeetingInternalShareInput =
+  | {
+      kind: "direct";
+      shareId: string;
+    }
+  | {
+      kind: "organization";
+      sharedByUserId: string;
+    };
 
 export interface QualitySignal {
   type: string;
@@ -631,6 +707,9 @@ export const IPC_CHANNELS = {
   MEETINGS_SYNC_NOTES: "meetings:sync-notes",
   MEETINGS_ENSURE_FROM_CALENDAR_EVENT: "meetings:ensure-from-calendar-event",
   MEETINGS_REGENERATE_SUMMARY: "meetings:regenerate-summary",
+  MEETINGS_GET_INTERNAL_SHARES: "meetings:get-internal-shares",
+  MEETINGS_CREATE_INTERNAL_SHARES: "meetings:create-internal-shares",
+  MEETINGS_REVOKE_INTERNAL_SHARE: "meetings:revoke-internal-share",
 
   // Recording (audio capture control)
   RECORDING_START: "recording:start",

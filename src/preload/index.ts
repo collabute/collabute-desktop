@@ -70,6 +70,10 @@ import type {
   SlackShareToRecipientResult,
   MeetingShareReadyPayload,
   ShareLinkInfo,
+  MeetingInternalShareEntry,
+  CreateMeetingInternalShareInput,
+  CreateMeetingInternalShareResult,
+  RevokeMeetingInternalShareInput,
   OrgMemorySummary,
   MemorySearchRequest,
   MemorySearchResponse,
@@ -397,6 +401,31 @@ const collabuteAPI = {
       meetingId: string
     ): Promise<{ success: boolean; summary: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_REGENERATE_SUMMARY, meetingId),
+
+    getInternalShares: (
+      meetingId: string
+    ): Promise<MeetingInternalShareEntry[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_GET_INTERNAL_SHARES, meetingId),
+
+    createInternalShares: (
+      meetingId: string,
+      input: CreateMeetingInternalShareInput
+    ): Promise<CreateMeetingInternalShareResult> =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.MEETINGS_CREATE_INTERNAL_SHARES,
+        meetingId,
+        input
+      ),
+
+    revokeInternalShare: (
+      meetingId: string,
+      input: RevokeMeetingInternalShareInput
+    ): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.MEETINGS_REVOKE_INTERNAL_SHARE,
+        meetingId,
+        input
+      ),
 
     onNotification: (
       callback: (meeting: UpcomingMeeting) => void

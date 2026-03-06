@@ -65,6 +65,10 @@ import type {
   SlackShareToRecipientResult,
   MeetingShareReadyPayload,
   ShareLinkInfo,
+  MeetingInternalShareEntry,
+  CreateMeetingInternalShareInput,
+  CreateMeetingInternalShareResult,
+  RevokeMeetingInternalShareInput,
   TeamMember,
   TeamInvitation,
   OrgMemorySummary,
@@ -215,6 +219,15 @@ export interface CollabuteAPI {
     regenerateSummary: (
       meetingId: string
     ) => Promise<{ success: boolean; summary: string }>;
+    getInternalShares: (meetingId: string) => Promise<MeetingInternalShareEntry[]>;
+    createInternalShares: (
+      meetingId: string,
+      input: CreateMeetingInternalShareInput
+    ) => Promise<CreateMeetingInternalShareResult>;
+    revokeInternalShare: (
+      meetingId: string,
+      input: RevokeMeetingInternalShareInput
+    ) => Promise<{ success: boolean }>;
     onNotification: (
       callback: (meeting: UpcomingMeeting) => void
     ) => UnsubscribeFn;

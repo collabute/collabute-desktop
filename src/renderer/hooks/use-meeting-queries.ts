@@ -1,6 +1,11 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { meetingKeys } from "./query-keys";
-import type { MeetingListQuery } from "../../shared/types";
+import type {
+  MeetingListQuery,
+  CreateMeetingInternalShareInput,
+  CreateMeetingInternalShareResult,
+  RevokeMeetingInternalShareInput,
+} from "../../shared/types";
 
 /**
  * Fetch paginated meeting list with stale-while-revalidate
@@ -69,3 +74,40 @@ export function useMeetingMessages(meetingId: string | null) {
   });
 }
 
+export function useMeetingInternalShares(meetingId: string | null) {
+  return useQuery({
+    queryKey: meetingKeys.internalShares(meetingId ?? ""),
+    queryFn: () => window.collabute.meetings.getInternalShares(meetingId!),
+    enabled: Boolean(meetingId),
+    staleTime: 30 * 1000,
+    gcTime: 5 * 60 * 1000,
+  });
+}
+
+export function useCreateMeetingInternalShares(meetingId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: CreateMeetingInternalShareInput) =>
+      window.collabute.meetings.createInternalShares(meetingId, input),
+    onSuccess: (result: CreateMeetingInternalShareResult) => {
+      queryClient.setQueryData(meetingKeys.internalShares(meetingId), result.shares);
+      queryClient.invalidateQueries({ queryKey: meetingKeys.detail(meetingId) });
+      queryClient.invalidateQueries({ queryKey: meetingKeys.lists() });
+    },
+  });
+}
+
+export function useRevokeMeetingInternalShare(meetingId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: RevokeMeetingInternalShareInput) =>
+      window.collabute.meetings.revokeInternalShare(meetingId, input),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: meetingKeys.internalShares(meetingId) });
+      queryClient.invalidateQueries({ queryKey: meetingKeys.detail(meetingId) });
+      queryClient.invalidateQueries({ queryKey: meetingKeys.lists() });
+    },
+  });
+}

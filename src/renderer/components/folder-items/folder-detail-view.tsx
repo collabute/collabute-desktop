@@ -10,12 +10,13 @@ import { useFolderItems } from "../../hooks/use-folder-queries";
 import { cn } from "../../lib/utils";
 import { EmptyState } from "../ui/empty-state";
 import { MeetingCardMinimal } from "../meetings/meeting-card-minimal";
-import type {
-  Folder,
-  FolderContentItem,
-  MeetingSource,
-  MeetingStatus,
-  MeetingListItem,
+import {
+  createDefaultMeetingViewerAccess,
+  type Folder,
+  type FolderContentItem,
+  type MeetingSource,
+  type MeetingStatus,
+  type MeetingListItem,
 } from "../../../shared/types";
 
 interface FolderDetailViewProps {
@@ -199,6 +200,7 @@ function FolderItemCard({
       participantCount: item.participantCount,
       taskCount: item.taskCount,
       hasTranscription: item.hasTranscription,
+      viewerAccess: createDefaultMeetingViewerAccess(),
     };
     return (
       <div className="cursor-pointer">
