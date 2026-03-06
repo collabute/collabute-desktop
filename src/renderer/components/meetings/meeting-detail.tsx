@@ -91,6 +91,7 @@ import { getArtifactType } from "../chat/artifacts/types";
 import type {
   Artifact,
   AssistantMessagePart,
+  ConfirmationState,
   DisambiguationPromptArtifactData,
 } from "../chat/types";
 
@@ -150,6 +151,40 @@ interface ChatMessage {
   artifacts?: Artifact[];
   retrievalSummary?: QAStreamEvent["retrievalSummary"];
   assistantParts?: AssistantMessagePart[];
+}
+
+function patchArtifactsByPendingId(
+  messages: ChatMessage[],
+  pendingId: string,
+  patch: {
+    confirmationState: ConfirmationState;
+    confirmationResult?: Record<string, unknown>;
+    confirmationError?: string;
+  }
+): ChatMessage[] {
+  return messages.map((msg) => {
+    if (!msg.artifacts?.length) return msg;
+    let changed = false;
+    const artifacts = msg.artifacts.map((artifact) => {
+      if (artifact.status !== "complete" || !artifact.data) return artifact;
+      if (typeof artifact.data !== "object" || Array.isArray(artifact.data)) {
+        return artifact;
+      }
+      const data = artifact.data as Record<string, unknown>;
+      if (data.pendingId !== pendingId) return artifact;
+      changed = true;
+      return {
+        ...artifact,
+        data: {
+          ...data,
+          confirmationState: patch.confirmationState,
+          confirmationResult: patch.confirmationResult,
+          confirmationError: patch.confirmationError,
+        },
+      };
+    });
+    return changed ? { ...msg, artifacts } : msg;
+  });
 }
 
 export const MeetingDetail = memo(
@@ -299,6 +334,7 @@ export const MeetingDetail = memo(
     const liveTranscriptScrollRef = useRef<HTMLDivElement>(null);
     const scrollScheduledRef = useRef(false);
     const autoScrollEnabledRef = useRef(true);
+    const inFlightConfirmationsRef = useRef<Set<string>>(new Set());
     const splitNotesTranscriptRef = useRef(false);
     const notesVisibleRef = useRef(false);
     const notesEditTrackedRef = useRef(false);
@@ -398,6 +434,98 @@ export const MeetingDetail = memo(
             return { ...msg, assistantParts: nextParts };
           })
         );
+      },
+      []
+    );
+
+    const handleConfirmAction = useCallback(
+      async (
+        pendingId: string,
+        confirmed: boolean,
+        modifications?: Record<string, unknown>
+      ): Promise<{
+        success: boolean;
+        result?: Record<string, unknown>;
+        error?: string;
+      }> => {
+        if (inFlightConfirmationsRef.current.has(pendingId)) {
+          return { success: false, error: "Action already in progress" };
+        }
+
+        inFlightConfirmationsRef.current.add(pendingId);
+        setChatMessages((prev) =>
+          patchArtifactsByPendingId(prev, pendingId, {
+            confirmationState: "executing",
+            confirmationResult: undefined,
+            confirmationError: undefined,
+          })
+        );
+
+        try {
+          const response = await window.collabute.chat.confirmAction({
+            pendingId,
+            confirmed,
+            modifications,
+          });
+
+          if (!response.success) {
+            setChatMessages((prev) =>
+              patchArtifactsByPendingId(prev, pendingId, {
+                confirmationState: "pending",
+                confirmationResult: response.result,
+                confirmationError: response.error ?? "Failed to confirm action",
+              })
+            );
+            return response;
+          }
+
+          const result = response.result;
+          const resultError =
+            typeof result?.error === "string" && result.error.trim().length > 0
+              ? result.error
+              : undefined;
+          if (resultError) {
+            setChatMessages((prev) =>
+              patchArtifactsByPendingId(prev, pendingId, {
+                confirmationState: "pending",
+                confirmationResult: result,
+                confirmationError: resultError,
+              })
+            );
+            return { success: false, error: resultError, result };
+          }
+
+          const resultType =
+            typeof result?.type === "string" ? result.type : undefined;
+          const nextState: ConfirmationState =
+            !confirmed ||
+            resultType === "task_cancelled" ||
+            resultType === "calendar_cancelled"
+              ? "cancelled"
+              : "done";
+
+          setChatMessages((prev) =>
+            patchArtifactsByPendingId(prev, pendingId, {
+              confirmationState: nextState,
+              confirmationResult: result,
+              confirmationError: undefined,
+            })
+          );
+          return response;
+        } catch (error) {
+          const errorMessage =
+            error instanceof Error ? error.message : "Unknown error";
+          setChatMessages((prev) =>
+            patchArtifactsByPendingId(prev, pendingId, {
+              confirmationState: "pending",
+              confirmationResult: undefined,
+              confirmationError: errorMessage,
+            })
+          );
+          return { success: false, error: errorMessage };
+        } finally {
+          inFlightConfirmationsRef.current.delete(pendingId);
+        }
       },
       []
     );
@@ -1661,13 +1789,7 @@ export const MeetingDetail = memo(
                               messages={chatMessages}
                               currentUserName={currentUserName}
                               teamMembers={teamMembers}
-                              onConfirmAction={(pendingId, confirmed, modifications) =>
-                                window.collabute.chat.confirmAction({
-                                  pendingId,
-                                  confirmed,
-                                  modifications,
-                                })
-                              }
+                              onConfirmAction={handleConfirmAction}
                               onConnectIntegration={onConnectIntegration}
                               onRetryFailed={(titles) =>
                                 handleSend(

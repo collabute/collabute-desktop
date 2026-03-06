@@ -31,14 +31,7 @@ export function EmailPreviewCard({
   onConfirm,
   onConnectIntegration,
 }: EmailPreviewCardProps) {
-  const [state, setState] = useState<
-    "pending" | "executing" | "done" | "cancelled"
-  >("pending");
-  const [error, setError] = useState<string | null>(null);
-  const [sentEmail, setSentEmail] = useState<{
-    subject: string;
-    to: string[];
-  } | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
 
   const email = data.email;
   const [editTo, setEditTo] = useState(email?.to?.join(", ") ?? "");
@@ -46,6 +39,11 @@ export function EmailPreviewCard({
   const [editBody, setEditBody] = useState(email?.body ?? "");
   const [editCc, setEditCc] = useState(email?.cc?.join(", ") ?? "");
   const [editBcc, setEditBcc] = useState(email?.bcc?.join(", ") ?? "");
+  const state = data.confirmationState ?? "pending";
+  const result = data.confirmationResult ?? null;
+  const error =
+    (typeof data.confirmationError === "string" ? data.confirmationError : null) ??
+    localError;
 
   const parseEmails = (s: string): string[] =>
     s
@@ -55,8 +53,7 @@ export function EmailPreviewCard({
 
   const handleConfirm = async () => {
     if (!data.pendingId) return;
-    setState("executing");
-    setError(null);
+    setLocalError(null);
     try {
       const toList = parseEmails(editTo);
       const ccList = parseEmails(editCc);
@@ -71,38 +68,20 @@ export function EmailPreviewCard({
       };
 
       const res = await onConfirm(data.pendingId, true, modifications);
-      if (res.success && res.result) {
-        const r = res.result as Record<string, unknown>;
-        if (r.type === "task_cancelled" || r.type === "calendar_cancelled") {
-          setState("cancelled");
-        } else if (
-          r.type === "email_executed" &&
-          (r.error as string | undefined)
-        ) {
-          setError((r.error as string) ?? "Failed");
-          setState("pending");
-        } else {
-          setSentEmail({ subject: editSubject, to: toList });
-          setState("done");
-        }
-      } else {
-        setError(res.error ?? "Failed to send email");
-        setState("pending");
+      if (!res.success) {
+        setLocalError(res.error ?? "Failed to send email");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unknown error");
-      setState("pending");
+      setLocalError(err instanceof Error ? err.message : "Unknown error");
     }
   };
 
   const handleCancel = async () => {
     if (!data.pendingId) return;
-    setState("executing");
     try {
       await onConfirm(data.pendingId, false);
-      setState("cancelled");
     } catch {
-      setState("pending");
+      setLocalError("Failed to cancel email action");
     }
   };
 
@@ -150,8 +129,16 @@ export function EmailPreviewCard({
     return <TaskExecutionProgress message="Sending email..." />;
   }
 
-  if (state === "done" && sentEmail) {
-    return <EmailSuccessCard subject={sentEmail.subject} to={sentEmail.to} />;
+  if (state === "done") {
+    const sentEmail = result?.email as
+      | { subject?: string; to?: string[] }
+      | undefined;
+    return (
+      <EmailSuccessCard
+        subject={sentEmail?.subject ?? editSubject}
+        to={Array.isArray(sentEmail?.to) ? sentEmail.to : parseEmails(editTo)}
+      />
+    );
   }
 
   if (state === "cancelled") {
@@ -232,7 +219,10 @@ export function EmailPreviewCard({
               size="sm"
               onClick={handleConfirm}
               disabled={
-                !editTo.trim() || !editSubject.trim() || !editBody.trim()
+                state !== "pending" ||
+                !editTo.trim() ||
+                !editSubject.trim() ||
+                !editBody.trim()
               }
               className="flex-1"
             >
@@ -243,6 +233,7 @@ export function EmailPreviewCard({
               variant="outline"
               size="sm"
               onClick={handleCancel}
+              disabled={state !== "pending"}
               className="flex-1"
             >
               <XIcon />

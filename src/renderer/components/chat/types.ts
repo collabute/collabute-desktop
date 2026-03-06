@@ -37,6 +37,12 @@ export type ArtifactType =
   | "vercel_billing_summary"
   | "disambiguation_prompt";
 export type ArtifactStatus = "loading" | "complete" | "error";
+export type ConfirmationState =
+  | "pending"
+  | "executing"
+  | "done"
+  | "cancelled"
+  | "failed";
 
 export type IntegrationType =
   | "linear"
@@ -109,6 +115,9 @@ export interface TaskPreviewArtifactData {
   currentAssignee?: string | null;
   proposedAssignee?: { name: string; email: string };
   requiresConfirmation: boolean;
+  confirmationState?: ConfirmationState;
+  confirmationResult?: Record<string, unknown>;
+  confirmationError?: string;
   error?: string;
 }
 
@@ -127,6 +136,9 @@ export interface BulkTaskPreviewArtifactData {
   }>;
   count: number;
   requiresConfirmation: boolean;
+  confirmationState?: ConfirmationState;
+  confirmationResult?: Record<string, unknown>;
+  confirmationError?: string;
   error?: string;
 }
 
@@ -146,6 +158,9 @@ export interface CalendarEventPreviewArtifactData {
   currentValues?: Record<string, unknown>;
   proposedChanges?: Record<string, unknown>;
   requiresConfirmation: boolean;
+  confirmationState?: ConfirmationState;
+  confirmationResult?: Record<string, unknown>;
+  confirmationError?: string;
   error?: string;
 }
 
@@ -161,6 +176,9 @@ export interface EmailPreviewArtifactData {
     bcc?: string[];
   };
   requiresConfirmation: boolean;
+  confirmationState?: ConfirmationState;
+  confirmationResult?: Record<string, unknown>;
+  confirmationError?: string;
   error?: string;
 }
 

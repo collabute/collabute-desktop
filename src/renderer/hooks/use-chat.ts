@@ -1,5 +1,11 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import type { ChatMessage, Artifact, MessagePart, AssistantMessagePart } from '../components/chat/types'
+import type {
+  ChatMessage,
+  Artifact,
+  MessagePart,
+  AssistantMessagePart,
+  ConfirmationState,
+} from '../components/chat/types'
 import type { ChatStreamEvent, ChatMessagePart } from '../../shared/types'
 import { getArtifactType } from '../components/chat/artifacts'
 import { convertFilesToDataURLs, shouldInlineAsText, readFileAsText } from '../lib/file-utils'
@@ -34,6 +40,15 @@ interface UseChatReturn {
   isLoading: boolean
   error: string | null
   sendMessage: (question: string, attachments?: File[]) => Promise<void>
+  confirmAction: (
+    pendingId: string,
+    confirmed: boolean,
+    modifications?: Record<string, unknown>
+  ) => Promise<{
+    success: boolean
+    result?: Record<string, unknown>
+    error?: string
+  }>
   submitSelection: (
     pendingId: string,
     optionId: string,
@@ -57,6 +72,45 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
   const currentContextKeyRef = useRef<string>(getConversationContextKey(meetingId))
   const activeConversationContextRef = useRef<string | null>(null)
   const hasTrackedStreamingRef = useRef<Set<string>>(new Set())
+  const inFlightConfirmationsRef = useRef<Set<string>>(new Set())
+
+  const updateArtifactByPendingId = useCallback(
+    (
+      pendingId: string,
+      patch: {
+        confirmationState: ConfirmationState
+        confirmationResult?: Record<string, unknown>
+        confirmationError?: string
+      }
+    ) => {
+      setMessages((prev) =>
+        prev.map((msg) => {
+          if (!msg.artifacts?.length) return msg
+          let changed = false
+          const artifacts = msg.artifacts.map((artifact) => {
+            if (artifact.status !== 'complete' || !artifact.data) return artifact
+            if (typeof artifact.data !== 'object' || Array.isArray(artifact.data)) {
+              return artifact
+            }
+            const data = artifact.data as Record<string, unknown>
+            if (data.pendingId !== pendingId) return artifact
+            changed = true
+            return {
+              ...artifact,
+              data: {
+                ...data,
+                confirmationState: patch.confirmationState,
+                confirmationResult: patch.confirmationResult,
+                confirmationError: patch.confirmationError,
+              },
+            }
+          })
+          return changed ? { ...msg, artifacts } : msg
+        })
+      )
+    },
+    []
+  )
 
   const appendAssistantPart = useCallback(
     (
@@ -395,13 +449,13 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
 
   const sendMessage = useCallback(
     async (question: string, attachments?: File[]) => {
-      console.log('[useChat] sendMessage called', { 
-        question: question.substring(0, 50), 
-        meetingId, 
+      console.log('[useChat] sendMessage called', {
+        question: question.substring(0, 50),
+        meetingId,
         isLoading,
         attachmentCount: attachments?.length ?? 0
       })
-      
+
       if (isLoading) {
         console.warn('[useChat] Cannot send message: already loading')
         return
@@ -419,7 +473,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
       // Claude API doesn't support text files as attachments — inline them instead
       const textFiles: File[] = []
       const binaryFiles: File[] = []
-      
+
       if (attachments && attachments.length > 0) {
         for (const file of attachments) {
           if (shouldInlineAsText(file)) {
@@ -464,7 +518,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
         convertFilesToDataURLs(binaryFiles),
         convertFilesToDataURLs(textFiles),
       ])
-      
+
       // Build message parts array for UI display (file parts only)
       const messageParts: MessagePart[] = []
       messageParts.push(...textFileParts)
@@ -661,11 +715,86 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
     currentContextKeyRef.current = getConversationContextKey(meetingId)
   }, [meetingId])
 
+  const confirmAction = useCallback(
+    async (
+      pendingId: string,
+      confirmed: boolean,
+      modifications?: Record<string, unknown>
+    ) => {
+      if (inFlightConfirmationsRef.current.has(pendingId)) {
+        return { success: false, error: 'Action already in progress' }
+      }
+
+      inFlightConfirmationsRef.current.add(pendingId)
+      updateArtifactByPendingId(pendingId, {
+        confirmationState: 'executing',
+        confirmationResult: undefined,
+        confirmationError: undefined,
+      })
+
+      try {
+        const response = await window.collabute.chat.confirmAction({
+          pendingId,
+          confirmed,
+          modifications,
+        })
+
+        if (!response.success) {
+          updateArtifactByPendingId(pendingId, {
+            confirmationState: 'pending',
+            confirmationError: response.error ?? 'Failed to confirm action',
+            confirmationResult: response.result,
+          })
+          return response
+        }
+
+        const result = response.result
+        const resultError =
+          typeof result?.error === 'string' && result.error.trim().length > 0
+            ? result.error
+            : undefined
+        if (resultError) {
+          updateArtifactByPendingId(pendingId, {
+            confirmationState: 'pending',
+            confirmationError: resultError,
+            confirmationResult: result,
+          })
+          return { success: false, error: resultError, result }
+        }
+
+        const resultType = typeof result?.type === 'string' ? result.type : undefined
+        const nextState: ConfirmationState =
+          !confirmed || resultType === 'task_cancelled' || resultType === 'calendar_cancelled'
+            ? 'cancelled'
+            : 'done'
+
+        updateArtifactByPendingId(pendingId, {
+          confirmationState: nextState,
+          confirmationResult: result,
+          confirmationError: undefined,
+        })
+        return response
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error'
+        updateArtifactByPendingId(pendingId, {
+          confirmationState: 'pending',
+          confirmationError: errorMessage,
+          confirmationResult: undefined,
+        })
+        return { success: false, error: errorMessage }
+      } finally {
+        inFlightConfirmationsRef.current.delete(pendingId)
+      }
+    },
+    [updateArtifactByPendingId]
+  )
+
   return {
     messages,
     isLoading,
     error,
     sendMessage,
+    confirmAction,
     submitSelection: async (
       pendingId: string,
       optionId: string,
