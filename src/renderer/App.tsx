@@ -71,6 +71,7 @@ import { cn } from "./lib/utils";
 import { toast } from "./lib/toast";
 import { clearPersistedQueryCache } from "./lib/cache-keys";
 import { RecordingConflictDialog } from "./components/recording/recording-conflict-dialog";
+import { isMacPlatform } from "./lib/platform";
 
 // Lazy load heavy views for code splitting
 const SettingsView = lazy(() =>
@@ -891,9 +892,10 @@ export function App() {
     }
 
     // Use cached permissions (updated every 2s by monitoring service)
+    const requiresScreenPermission = isMacPlatform();
     const missingRequired =
       permissions?.microphone !== "granted" ||
-      permissions?.screen !== "granted";
+      (requiresScreenPermission && permissions?.screen !== "granted");
 
     if (missingRequired) {
       setPermissionsContext("recording");
@@ -931,6 +933,39 @@ export function App() {
       return true;
     } else {
       console.error("Failed to start recording:", result.error);
+      if (result.code === "UNSUPPORTED_PLATFORM") {
+        trackRecordingAction("STOPPED_ERROR", {
+          errorType: "unsupported_platform",
+          errorMessage: result.error,
+        });
+        toast.error(
+          result.error ||
+            "Recording is not supported on this platform in the current build."
+        );
+        return false;
+      }
+      if (result.code === "WINDOWS_SYSTEM_AUDIO_UNAVAILABLE") {
+        trackRecordingAction("STOPPED_ERROR", {
+          errorType: "windows_system_audio_unavailable",
+          errorMessage: result.error,
+        });
+        toast.error(
+          result.error ||
+            "Windows system audio source is unavailable. Check display/audio settings."
+        );
+        return false;
+      }
+      if (result.code === "WINDOWS_CAPTURE_INIT_FAILED") {
+        trackRecordingAction("STOPPED_ERROR", {
+          errorType: "windows_capture_init_failed",
+          errorMessage: result.error,
+        });
+        toast.error(
+          result.error ||
+            "Windows capture could not start. Check permissions and try again."
+        );
+        return false;
+      }
       if (
         result.code === "ALREADY_RECORDING" ||
         result.code === "AUDIO_CAPTURE_RUNNING"

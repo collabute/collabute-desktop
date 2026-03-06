@@ -9,6 +9,7 @@ import {
 } from "@phosphor-icons/react";
 import { Button } from "../ui/button";
 import type { PermissionState, PermissionStatus } from "../../../shared/types";
+import { isMacPlatform, isWindowsPlatform } from "../../lib/platform";
 
 interface PermissionsSetupStepProps {
   onComplete: () => void;
@@ -85,6 +86,8 @@ export function PermissionsSetupStep({
 }: PermissionsSetupStepProps) {
   const [permissions, setPermissions] = useState<PermissionState | null>(null);
   const [isPolling, setIsPolling] = useState(false);
+  const isMac = isMacPlatform();
+  const isWindows = isWindowsPlatform();
 
   const isRecordingContext = context === "recording";
 
@@ -106,7 +109,10 @@ export function PermissionsSetupStep({
       setPermissions(perms);
 
       // Stop polling if all required permissions are granted
-      if (perms.microphone === "granted" && perms.screen === "granted") {
+      const requiredDone =
+        perms.microphone === "granted" &&
+        (!isMac || perms.screen === "granted");
+      if (requiredDone) {
         setIsPolling(false);
       }
     }, 2000);
@@ -141,12 +147,17 @@ export function PermissionsSetupStep({
     try {
       const result = await window.collabute.permissions.request("screen");
       console.log("[PermissionsSetup] Screen request result:", result);
-      // Start polling since user needs to manually toggle in System Preferences
-      setIsPolling(true);
+      // macOS requires manual toggle in System Settings.
+      if (isMac) {
+        setIsPolling(true);
+      } else {
+        const perms = await window.collabute.permissions.check();
+        setPermissions(perms);
+      }
     } catch (error) {
       console.error("[PermissionsSetup] Error requesting screen:", error);
     }
-  }, []);
+  }, [isMac]);
 
   const handleRequestNotifications = useCallback(async () => {
     console.log("[PermissionsSetup] Requesting notifications permission...");
@@ -168,7 +179,7 @@ export function PermissionsSetupStep({
   // Check if required permissions are granted
   const requiredGranted =
     permissions?.microphone === "granted" &&
-    permissions?.screen === "granted";
+    (!isMac || permissions?.screen === "granted");
 
   return (
     <div className="max-w-md mx-auto w-full">
@@ -200,12 +211,16 @@ export function PermissionsSetupStep({
 
         <PermissionRow
           icon={<ScreencastIcon className="h-5 w-5" weight="duotone" />}
-          label="Screen Recording"
-          description="Capture system audio from meetings"
+          label={isWindows ? "System Audio Capture" : "Screen Recording"}
+          description={
+            isWindows
+              ? "Enable desktop session audio capture when recording starts"
+              : "Capture system audio from meetings"
+          }
           status={permissions?.screen ?? "not-determined"}
-          required={true}
+          required={isMac}
           onRequest={handleRequestScreen}
-          opensSystemPrefs={permissions?.screen !== "granted"}
+          opensSystemPrefs={isMac && permissions?.screen !== "granted"}
         />
 
         <PermissionRow
@@ -218,14 +233,14 @@ export function PermissionsSetupStep({
         />
       </div>
 
-      {/* Refresh status hint for screen recording */}
-      {permissions?.screen !== "granted" && (
+      {/* Refresh status hint for macOS screen recording */}
+      {isMac && permissions?.screen !== "granted" && (
         <div className="mt-4 flex items-center justify-center gap-2">
           <button
             onClick={handleRefresh}
             className="text-xs text-muted-foreground hover:text-foreground underline-offset-2 hover:underline transition-colors"
           >
-            Refresh status after enabling in System Preferences
+            Refresh status after enabling in System Settings
           </button>
         </div>
       )}
