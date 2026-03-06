@@ -22,6 +22,16 @@ type WindowsAudioBridgeEvents = {
   stopped: [];
 };
 
+class WindowsCaptureStartError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "WindowsCaptureStartError";
+  }
+}
+
 const CAPTURE_SCRIPT = String.raw`
 (() => {
   const state = {
@@ -245,6 +255,34 @@ const CAPTURE_SCRIPT = String.raw`
         }
       }
 
+      const failedSources = [];
+      if (config.captureSystemAudio && !systemStarted) {
+        failedSources.push('system');
+      }
+      if (config.captureMicrophone && !microphoneStarted) {
+        failedSources.push('microphone');
+      }
+
+      if (failedSources.length > 0) {
+        stopStream('system');
+        stopStream('microphone');
+        if (state.context) {
+          await state.context.close().catch(() => undefined);
+        }
+        state.context = null;
+        state.running = false;
+        state.queue = [];
+        return {
+          status: 'stopped',
+          isCapturing: false,
+          error: errors.length > 0 ? errors.join('; ') : 'Windows audio capture failed to start',
+          code:
+            failedSources.length === 1 && failedSources[0] === 'system'
+              ? 'WINDOWS_SYSTEM_AUDIO_UNAVAILABLE'
+              : 'WINDOWS_CAPTURE_INIT_FAILED',
+        };
+      }
+
       const captureActive = systemStarted || microphoneStarted;
       state.running = captureActive;
 
@@ -317,7 +355,10 @@ export class WindowsAudioBridge extends EventEmitter<WindowsAudioBridgeEvents> {
     this.emit("status", status);
 
     if (!status.isCapturing) {
-      throw new Error(status.error || "Windows audio capture failed to start");
+      throw new WindowsCaptureStartError(
+        status.code || "WINDOWS_CAPTURE_INIT_FAILED",
+        status.error || "Windows audio capture failed to start",
+      );
     }
 
     this.isRunning = true;

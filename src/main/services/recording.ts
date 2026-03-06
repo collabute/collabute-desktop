@@ -183,24 +183,15 @@ export class RecordingService {
         this.streamClient = new AudioStreamClient();
         this.setupStreamClientHandlers();
 
-        const connectPromise = this.streamClient
-          .connect({
+        await Promise.all([
+          this.streamClient.connect({
             serverUrl,
             wsBaseUrl: wsUrl,
             token,
             meetingId: meeting.id,
-          })
-          .then(() => true)
-          .catch((error) => {
-            console.warn(
-              "[RecordingService] Streaming connect failed during startup. Continuing with local capture:",
-              error instanceof Error ? error.message : String(error)
-            );
-            return false;
-          });
-
-        await this.audioBridge.start(finalCaptureConfig);
-        void connectPromise;
+          }),
+          this.audioBridge.start(finalCaptureConfig),
+        ]);
 
         if (process.env.NODE_ENV === "development") {
           console.log("[RecordingService] Phase 2:", Date.now() - t1, "ms");
@@ -595,6 +586,12 @@ export class RecordingService {
       };
     }
     if (error instanceof Error) {
+      const errorWithCode = error as Error & { code?: unknown };
+      const errorCode =
+        typeof errorWithCode.code === "string"
+          ? errorWithCode.code
+          : null;
+
       if (/audio capture already running/i.test(error.message)) {
         return {
           success: false,
@@ -617,10 +614,15 @@ export class RecordingService {
           },
         };
       }
-      if (/No screen source available/i.test(error.message)) {
+      if (
+        errorCode === "WINDOWS_SYSTEM_AUDIO_UNAVAILABLE" ||
+        /No screen source available/i.test(error.message)
+      ) {
         return {
           success: false,
-          error: "No display source was found for system audio capture on Windows.",
+          error:
+            error.message ||
+            "No display source was found for system audio capture on Windows.",
           code: "WINDOWS_SYSTEM_AUDIO_UNAVAILABLE",
           platformDetails: {
             platform: process.platform,
@@ -629,10 +631,14 @@ export class RecordingService {
           },
         };
       }
-      if (/Windows audio capture failed to start/i.test(error.message)) {
+      if (
+        errorCode === "WINDOWS_CAPTURE_INIT_FAILED" ||
+        /Windows audio capture failed to start/i.test(error.message)
+      ) {
         return {
           success: false,
           error:
+            error.message ||
             "Windows capture could not be initialized. Check your microphone and display capture settings, then try again.",
           code: "WINDOWS_CAPTURE_INIT_FAILED",
           platformDetails: {
