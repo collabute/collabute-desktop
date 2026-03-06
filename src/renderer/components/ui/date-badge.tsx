@@ -3,6 +3,7 @@ import { cn } from "../../lib/utils";
 interface DateBadgeProps {
   date: string | Date;
   className?: string;
+  variant?: "default" | "upcoming";
 }
 
 function getDateParts(date: string | Date): { month: string; day: string } {
@@ -13,20 +14,36 @@ function getDateParts(date: string | Date): { month: string; day: string } {
   };
 }
 
-export function DateBadge({ date, className }: DateBadgeProps) {
+export function DateBadge({
+  date,
+  className,
+  variant = "default",
+}: DateBadgeProps) {
   const { month, day } = getDateParts(date);
+  const isUpcoming = variant === "upcoming";
 
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center w-10 h-10 rounded-md bg-muted/80 border border-border shrink-0",
+        "flex flex-col items-center justify-center w-10 h-10 rounded-md border shrink-0",
+        isUpcoming ? "bg-accent border-accent/70" : "bg-muted/80 border-border",
         className
       )}
     >
-      <span className="text-[9px] font-medium text-accent/90 leading-none tracking-wide">
+      <span
+        className={cn(
+          "text-[9px] font-medium leading-none tracking-wide",
+          isUpcoming ? "text-black" : "text-accent/90"
+        )}
+      >
         {month}
       </span>
-      <span className="text-[15px] font-semibold text-accent leading-none mt-0.5">
+      <span
+        className={cn(
+          "text-[15px] font-semibold leading-none mt-0.5",
+          isUpcoming ? "text-black" : "text-accent"
+        )}
+      >
         {day}
       </span>
     </div>

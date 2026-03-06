@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef, useCallback, useMemo, memo } from "react";
 import {
   MicrophoneIcon,
+  WaveformIcon,
   SpinnerGapIcon,
-  CaretRightIcon,
+  PlusIcon,
   SparkleIcon,
   FileIcon,
   ImageIcon,
@@ -591,6 +592,7 @@ function UpcomingEventsSection({
           <MeetingCardMinimal
             key={e.id}
             meeting={toUpcomingMeetingCard(e)}
+            dateBadgeVariant="upcoming"
             className="border-none rounded-none"
             onClick={() => {
               void openMeetingDetail(e);
@@ -610,8 +612,8 @@ function UpcomingEventsSection({
                   className="text-xs"
                   disabled={openingEventId === e.id}
                 >
-                  <span>Write notes</span>
-                  <CaretRightIcon size={12} weight="bold" />
+                  <PlusIcon size={12} weight="bold" />
+                  <span>Note</span>
                 </Button>
                 <Button
                   type="button"
@@ -621,10 +623,10 @@ function UpcomingEventsSection({
                   }}
                   variant="outline"
                   size="sm"
-                  className="text-xs"
+                  className="group/capture text-xs"
                 >
-                  <MicrophoneIcon size={12} weight="fill" />
-                  <span>Record</span>
+                  <CaptureWaveIcon />
+                  <span>Capture</span>
                 </Button>
               </div>
             }
@@ -632,6 +634,30 @@ function UpcomingEventsSection({
         ))}
       </div>
     </div>
+  );
+}
+
+function CaptureWaveIcon() {
+  return (
+    <span className="relative inline-flex h-3 w-3 items-center justify-center">
+      <WaveformIcon
+        size={12}
+        weight="regular"
+        className="transition-opacity duration-150 group-hover/capture:opacity-0"
+      />
+      <span className="pointer-events-none absolute inset-0 inline-flex items-center justify-center opacity-0 transition-opacity duration-150 group-hover/capture:opacity-100">
+        <span className="capture-wave-bars">
+          {[0, 1, 2, 3, 4].map((index) => (
+            <span
+              // Delay each bar so the pulse travels left->right like a wave.
+              key={index}
+              className="capture-wave-bar"
+              style={{ animationDelay: `${index * 90}ms` }}
+            />
+          ))}
+        </span>
+      </span>
+    </span>
   );
 }
 
