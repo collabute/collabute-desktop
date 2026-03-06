@@ -12,6 +12,7 @@ import {
 } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { DateBadge } from "../ui/date-badge";
+import { Badge } from "../ui/badge";
 import { FolderPicker } from "../folders";
 import { ParticipantAvatarStack } from "./participant-avatar-stack";
 import {
@@ -95,6 +96,7 @@ export function MeetingCardMinimal({
   const isInFolder = meetingFolderIds.length > 0;
   const shouldShowDefaultFooter = showActions && (onViewDetails || onChatWithAI);
   const shouldShowFooter = Boolean(footerActions) || shouldShowDefaultFooter;
+  const sharedBadgeLabel = getSharedBadgeLabel(meeting);
 
   return (
     <div className={cn("relative group rounded-xl border border-border/80", className)}>
@@ -176,6 +178,14 @@ export function MeetingCardMinimal({
                   {pluralize(meeting.participantCount, "participant")}
                 </span>
                 <span>{pluralize(meeting.taskCount, "task")}</span>
+                {sharedBadgeLabel && (
+                  <Badge
+                    variant="outline"
+                    className="h-4 rounded-full border-accent/30 bg-accent/5 px-1.5 text-[9px] font-medium text-accent"
+                  >
+                    {sharedBadgeLabel}
+                  </Badge>
+                )}
                 {meeting.participantCount > 0 && participantPreview.length > 0 && (
                   <ParticipantAvatarStack
                     participants={participantPreview}
@@ -326,4 +336,12 @@ function formatMeetingTime(dateStr: string | null): string {
 
 function pluralize(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+function getSharedBadgeLabel(meeting: MeetingListItem): string | null {
+  if (meeting.viewerAccess.kind === "participant") return null;
+  const sharer =
+    meeting.viewerAccess.sharedBy?.name?.trim() ||
+    meeting.viewerAccess.sharedBy?.email?.trim();
+  return sharer ? `Shared by ${sharer}` : "Shared with you";
 }

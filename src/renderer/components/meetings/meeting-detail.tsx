@@ -16,6 +16,7 @@ import { code } from "@streamdown/code";
 import { cn } from "../../lib/utils";
 import { EmptyState } from "../ui/empty-state";
 import { Tabs } from "../ui/tabs";
+import { Badge } from "../ui/badge";
 import { EnhancedChatInput } from "../chat/enhanced-input/enhanced-chat-input";
 import { DisambiguationAccordion } from "../chat/disambiguation/disambiguation-accordion";
 import { FolderPicker } from "../folders";
@@ -39,12 +40,17 @@ import {
   useMeeting,
   useMeetingTranscript,
   useMeetingMessages,
+  useMeetingInternalShares,
+  useCreateMeetingInternalShares,
+  useRevokeMeetingInternalShare,
   useMeetingConnections,
   useSlackParticipantMatch,
   useLinearTeamMembers,
+  useTeamMembers,
 } from "../../hooks";
 import { useCreateShareLink } from "../../hooks/use-share-link";
 import type {
+  AuthUser,
   QAStreamEvent,
   MeetingConnection,
   RetrievalSummaryPayload,
@@ -53,9 +59,11 @@ import type {
   TranscriptSegment,
   RecordingState,
   LinearTeamMember,
+  MeetingInternalShareEntry,
   MeetingShareReadyPayload,
   SlackShareToRecipientInput,
 } from "../../../shared/types";
+import { createDefaultMeetingViewerAccess } from "../../../shared/types";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { toast } from "../../lib/toast";
 import {
@@ -127,6 +135,13 @@ function shouldSuppressInlineDisambiguationArtifact(artifact: {
     artifact.toolName === "requestDisambiguation" ||
     artifact.toolName === "resolveDisambiguationSelection"
   );
+}
+
+function formatMeetingUserLabel(user?: {
+  name?: string | null;
+  email?: string | null;
+} | null): string {
+  return user?.name?.trim() || user?.email?.trim() || "Someone";
 }
 
 interface MeetingDetailProps {
@@ -207,9 +222,31 @@ export const MeetingDetail = memo(
     const { data: transcript, isLoading: isTranscriptLoading } =
       useMeetingTranscript(meetingId);
     const { data: apiMessages = [] } = useMeetingMessages(meetingId);
+    const { data: internalShares = [] } = useMeetingInternalShares(meetingId);
     const { data: meetingConnections } = useMeetingConnections(meetingId);
-    const { data: teamMembers = [] } = useLinearTeamMembers();
+    const { data: linearTeamMembers = [] } = useLinearTeamMembers();
+    const { data: orgMembers = [] } = useTeamMembers();
+    const createInternalShares = useCreateMeetingInternalShares(meetingId);
+    const revokeInternalShare = useRevokeMeetingInternalShare(meetingId);
+    const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
     const currentUserName = userName?.trim() || "User";
+
+    useEffect(() => {
+      let isMounted = true;
+
+      window.collabute.auth
+        .getUser()
+        .then((user) => {
+          if (isMounted) setCurrentUser(user);
+        })
+        .catch(() => {
+          if (isMounted) setCurrentUser(null);
+        });
+
+      return () => {
+        isMounted = false;
+      };
+    }, []);
 
     // Get participant emails for Slack matching (participants may be undefined when seeded from list)
     const participantEmails =
@@ -417,6 +454,8 @@ export const MeetingDetail = memo(
       }
       setActiveTab("ai");
     }, [meetingId, persistSplitPreference]);
+    const isCreatingInternalShares = createInternalShares.isPending;
+    const isRevokingInternalShare = revokeInternalShare.isPending;
 
     const appendAssistantPart = useCallback(
       (
@@ -1137,11 +1176,87 @@ export const MeetingDetail = memo(
         isSelected,
       });
     };
+
+    const handleCreateDirectShares = useCallback(async (recipientUserIds: string[]) => {
+      if (!(meeting?.viewerAccess?.canShare ?? true)) return;
+      if (recipientUserIds.length === 0) {
+        toast.error("Select at least one teammate.");
+        return;
+      }
+
+      try {
+        const result = await createInternalShares.mutateAsync({
+          scope: "direct",
+          recipientUserIds,
+        });
+        if (result.created > 0) {
+          toast.success(
+            `Shared with ${result.created} ${result.created === 1 ? "teammate" : "teammates"}.`
+          );
+        } else {
+          toast.success("No new teammates were added.");
+        }
+      } catch (error) {
+        toast.error(
+          error instanceof Error ? error.message : "Failed to share meeting."
+        );
+      }
+    }, [
+      createInternalShares,
+      meeting?.viewerAccess?.canShare,
+    ]);
+
+    const handleCreateOrganizationShare = useCallback(async () => {
+      if (!(meeting?.viewerAccess?.canShare ?? true)) return;
+
+      try {
+        const result = await createInternalShares.mutateAsync({
+          scope: "organization",
+        });
+        if (result.created > 0) {
+          toast.success(
+            `Shared with ${result.created} ${result.created === 1 ? "teammate" : "teammates"} in the current org snapshot.`
+          );
+        } else {
+          toast.success("No new teammates were added.");
+        }
+      } catch (error) {
+        toast.error(
+          error instanceof Error ? error.message : "Failed to share meeting."
+        );
+      }
+    }, [createInternalShares, meeting?.viewerAccess?.canShare]);
+
+    const handleRevokeShare = useCallback(
+      async (entry: MeetingInternalShareEntry) => {
+        try {
+          await revokeInternalShare.mutateAsync(
+            entry.scope === "direct"
+              ? { kind: "direct", shareId: entry.id }
+              : {
+                  kind: "organization",
+                  sharedByUserId: entry.sharedBy.userId,
+                }
+          );
+          toast.success("Share revoked.");
+        } catch (error) {
+          toast.error(
+            error instanceof Error ? error.message : "Failed to revoke share."
+          );
+        }
+      },
+      [revokeInternalShare]
+    );
+
     const firstFolder = folders.find((f) => meetingFolderIds.includes(f.id));
     const isInFolder = meetingFolderIds.length > 0;
 
     const handleRegenerateSummary = useCallback(async () => {
-      if (isRegenerating) return;
+      if (
+        isRegenerating ||
+        !(meeting?.viewerAccess?.canRegenerateSummary ?? true)
+      )
+        return;
 
       setIsRegenerating(true);
       trackEvent(AI_PROCESSING_EVENTS.PROCESSING_STARTED, {
@@ -1174,7 +1289,12 @@ export const MeetingDetail = memo(
       } finally {
         setIsRegenerating(false);
       }
-    }, [meetingId, isRegenerating, meeting?.title]);
+    }, [
+      meeting?.title,
+      meeting?.viewerAccess?.canRegenerateSummary,
+      meetingId,
+      isRegenerating,
+    ]);
 
     // Use local brief override if available, otherwise use cached meeting brief
     const displayBrief = localBrief ?? meeting?.brief ?? null;
@@ -1329,6 +1449,9 @@ export const MeetingDetail = memo(
       );
     }
 
+    const viewerAccess =
+      meeting.viewerAccess ?? createDefaultMeetingViewerAccess();
+
     const hasTranscript = transcript && transcript.fullText;
     const meetingDate = meeting.actualStart
       ? new Date(meeting.actualStart)
@@ -1399,6 +1522,29 @@ export const MeetingDetail = memo(
         )}
       </div>
     );
+    const isSharedViewer = viewerAccess.kind !== "participant";
+    const sharedByLabel = isSharedViewer
+      ? formatMeetingUserLabel(viewerAccess.sharedBy)
+      : null;
+    const participantUserIds = new Set(
+      (meeting.participants ?? [])
+        .map((participant) => participant.matchedUserId)
+        .filter((value): value is string => Boolean(value))
+    );
+    const participantEmailsSet = new Set(
+      (meeting.participants ?? [])
+        .map((participant) => participant.email?.trim().toLowerCase())
+        .filter((value): value is string => Boolean(value))
+    );
+    const eligibleOrgMembers = orgMembers.filter((member) => {
+      const normalizedEmail = member.email.trim().toLowerCase();
+      return (
+        member.userId !== currentUser?.id &&
+        normalizedEmail !== currentUser?.email?.trim().toLowerCase() &&
+        !participantUserIds.has(member.userId) &&
+        !participantEmailsSet.has(normalizedEmail)
+      );
+    });
 
     return (
       <div className="flex flex-col h-full bg-background">
@@ -1408,7 +1554,7 @@ export const MeetingDetail = memo(
             <div className="max-w-4xl">
               {/* Header: title + metadata + actions */}
               <header className="mb-6">
-                {prefilledShareMessage && (
+                {prefilledShareMessage && viewerAccess.canShare && (
                   <div className="mb-3 rounded-lg border border-accent/30 bg-accent/10 px-3 py-2.5">
                     <div className="flex items-center justify-between gap-3">
                       <p className="text-xs text-foreground">
@@ -1437,7 +1583,7 @@ export const MeetingDetail = memo(
 
                   {/* Action buttons */}
                   <div className="flex items-center gap-2 shrink-0">
-                    {displayBrief && (
+                    {displayBrief && viewerAccess.canShare && (
                       <MeetingShareCompact
                         recipients={
                           slackMatches.length > 0
@@ -1456,6 +1602,14 @@ export const MeetingDetail = memo(
                         }
                         onShareToSlack={handleShare}
                         onShareToEmail={handleGenerateEmail}
+                        organizationMembers={eligibleOrgMembers}
+                        internalShares={internalShares}
+                        onShareWithOrgMembers={handleCreateDirectShares}
+                        onShareWithOrganization={handleCreateOrganizationShare}
+                        onRevokeInternalShare={handleRevokeShare}
+                        isInternalShareBusy={
+                          isCreatingInternalShares || isRevokingInternalShare
+                        }
                         onCopyShareLink={handleCopyShareLink}
                         isLinkCopied={isLinkCopied}
                         defaultSlackMessage={prefilledShareMessage}
@@ -1546,6 +1700,14 @@ export const MeetingDetail = memo(
 
                     {meeting.qualityScore && (
                       <MeetingQualityIndicator score={meeting.qualityScore} />
+                    )}
+                    {sharedByLabel && (
+                      <Badge
+                        variant="outline"
+                        className="rounded-full border-accent/30 bg-accent/5 text-accent"
+                      >
+                        Shared by {sharedByLabel}
+                      </Badge>
                     )}
                 </div>
               </header>
@@ -1732,7 +1894,14 @@ export const MeetingDetail = memo(
                             variant="centered"
                           />
                         ) : displayBrief === "Summary generation failed." ? (
-                          <FailedState onRetry={handleRegenerateSummary} />
+                          viewerAccess.canRegenerateSummary ? (
+                            <FailedState onRetry={handleRegenerateSummary} />
+                          ) : (
+                            <EmptyState
+                              description="Summary generation failed."
+                              variant="minimal"
+                            />
+                          )
                         ) : displayBrief ? (
                           <>
                             <article className="prose prose-invert prose-neutral prose-sm max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed">
@@ -1788,7 +1957,7 @@ export const MeetingDetail = memo(
                             <ChatMessagesList
                               messages={chatMessages}
                               currentUserName={currentUserName}
-                              teamMembers={teamMembers}
+                              teamMembers={linearTeamMembers}
                               onConfirmAction={handleConfirmAction}
                               onConnectIntegration={onConnectIntegration}
                               onRetryFailed={(titles) =>

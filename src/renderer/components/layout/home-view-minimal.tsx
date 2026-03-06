@@ -19,16 +19,17 @@ import { useTeamMembers } from "../../hooks/use-team-queries";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { TRANSCRIPT_EVENTS } from "../../lib/analytics/events";
 import { toast } from "../../lib/toast";
-import type {
-  AuthUser,
-  RecordingState,
-  TranscriptSegment,
-  CalendarEvent,
-  MeetingListItem,
-  RetrievalSummaryPayload,
-  SuggestionModifications,
-  SuggestionApproveResponse,
-  LinearTeamMember,
+import {
+  type AuthUser,
+  type RecordingState,
+  type TranscriptSegment,
+  type CalendarEvent,
+  type MeetingListItem,
+  type RetrievalSummaryPayload,
+  type SuggestionModifications,
+  type SuggestionApproveResponse,
+  type LinearTeamMember,
+  createDefaultMeetingViewerAccess,
 } from "../../../shared/types";
 import type {
   ChatMessage,
@@ -656,6 +657,7 @@ function toUpcomingMeetingCard(event: CalendarEvent): MeetingListItem {
     participantCount: event.attendees.length,
     taskCount: 0,
     hasTranscription: false,
+    viewerAccess: createDefaultMeetingViewerAccess(),
   };
 }
 

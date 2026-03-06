@@ -21,6 +21,10 @@ import type {
   SaveMeetingNotesRequest,
   EnsureMeetingFromCalendarEventRequest,
   EnsureMeetingFromCalendarEventResponse,
+  MeetingInternalShareEntry,
+  CreateMeetingInternalShareInput,
+  CreateMeetingInternalShareResult,
+  RevokeMeetingInternalShareInput,
   Folder,
   CreateFolderRequest,
   UpdateFolderRequest,
@@ -1044,6 +1048,119 @@ export function registerIpcHandlers(
         console.error("[Meetings] Error regenerating summary:", error);
         return { success: false, summary: "" };
       }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETINGS_GET_INTERNAL_SHARES,
+    async (_, meetingId: string): Promise<MeetingInternalShareEntry[]> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return [];
+      }
+
+      if (isOffline()) {
+        warnOffline("MEETINGS_GET_INTERNAL_SHARES");
+        return [];
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/meetings/${meetingId}/internal-shares`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          }
+        );
+
+        if (!response.ok) {
+          console.error(
+            "[Meetings] Error fetching internal shares:",
+            response.status
+          );
+          return [];
+        }
+
+        return (await response.json()) as MeetingInternalShareEntry[];
+      } catch (error) {
+        console.error("[Meetings] Error fetching internal shares:", error);
+        return [];
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETINGS_CREATE_INTERNAL_SHARES,
+    async (
+      _,
+      meetingId: string,
+      input: CreateMeetingInternalShareInput
+    ): Promise<CreateMeetingInternalShareResult> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("No access token");
+      }
+
+      ensureOnlineOrThrow("MEETINGS_CREATE_INTERNAL_SHARES");
+
+      const response = await fetch(
+        `${serverUrl}/api/meetings/${meetingId}/internal-shares`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(input),
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(await parseApiError(response));
+      }
+
+      return (await response.json()) as CreateMeetingInternalShareResult;
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETINGS_REVOKE_INTERNAL_SHARE,
+    async (
+      _,
+      meetingId: string,
+      input: RevokeMeetingInternalShareInput
+    ): Promise<{ success: boolean }> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("No access token");
+      }
+
+      ensureOnlineOrThrow("MEETINGS_REVOKE_INTERNAL_SHARE");
+
+      const response = await fetch(
+        `${serverUrl}/api/meetings/${meetingId}/internal-shares/revoke`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(input),
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(await parseApiError(response));
+      }
+
+      return { success: true };
     }
   );
 

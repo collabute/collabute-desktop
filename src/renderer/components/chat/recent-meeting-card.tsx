@@ -1,6 +1,9 @@
 import { motion } from "framer-motion";
 import { MeetingCardMinimal } from "../meetings/meeting-card-minimal";
-import type { MeetingListItem } from "../../../shared/types";
+import {
+  createDefaultMeetingViewerAccess,
+  type MeetingListItem,
+} from "../../../shared/types";
 
 export interface RecentMeetingData {
   id: string;
@@ -37,6 +40,7 @@ export function RecentMeetingCard({
     participantCount: meeting.participantCount,
     taskCount: 0,
     hasTranscription: meeting.hasTranscription,
+    viewerAccess: createDefaultMeetingViewerAccess(),
   };
 
   return (

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import type { MeetingListItem } from "../../../shared/types";
+import {
+  createDefaultMeetingViewerAccess,
+  type MeetingListItem,
+} from "../../../shared/types";
 import {
   NO_PARTICIPANT_FILTER_VALUE,
   applyMeetingFiltersAndSort,
@@ -20,6 +23,7 @@ function createMeeting(overrides: Partial<MeetingListItem> = {}): MeetingListIte
     participantCount: 2,
     taskCount: 1,
     hasTranscription: true,
+    viewerAccess: createDefaultMeetingViewerAccess(),
     participantsPreview: [
       {
         email: "alice@example.com",
