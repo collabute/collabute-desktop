@@ -38,6 +38,7 @@ export interface StatusResponse {
   status: string
   isCapturing: boolean
   error?: string
+  code?: string
 }
 
 export interface DeviceListResponse {

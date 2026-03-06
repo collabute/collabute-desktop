@@ -22,6 +22,7 @@ import { useTheme, type ThemeMode } from "../../lib/theme/theme-provider";
 import { cn } from "../../lib/utils";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { SETTINGS_EVENTS } from "../../lib/analytics/events";
+import { isMacPlatform, isWindowsPlatform } from "../../lib/platform";
 
 interface ProfileSettingsProps {
   user: AuthUser | null;
@@ -90,6 +91,8 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const { mode, setMode } = useTheme();
+  const isMac = isMacPlatform();
+  const isWindows = isWindowsPlatform();
 
   const loadPermissions = useCallback(async () => {
     const perms = await window.collabute.permissions.check();
@@ -353,10 +356,14 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
             <div className="px-4">
               <PermissionItem
                 label="Screen Recording"
-                description="Required to capture meeting audio from your system"
+                description={
+                  isWindows
+                    ? "Desktop session audio is requested when a recording starts"
+                    : "Required to capture meeting audio from your system"
+                }
                 status={permissions?.screen ?? "not-determined"}
                 onRequest={() => handleRequestPermission("screen")}
-                opensSystemPrefs={permissions?.screen !== "granted"}
+                opensSystemPrefs={isMac && permissions?.screen !== "granted"}
               />
             </div>
             <div className="px-4">
@@ -369,9 +376,9 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
             </div>
           </CardContent>
         </Card>
-        {permissions?.screen !== "granted" && (
+        {isMac && permissions?.screen !== "granted" && (
           <p className="text-xs text-muted-foreground">
-            Screen Recording requires manual toggle in System Preferences. Click
+            Screen Recording requires manual toggle in System Settings. Click
             refresh after enabling.
           </p>
         )}

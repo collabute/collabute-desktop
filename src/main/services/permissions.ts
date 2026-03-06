@@ -39,12 +39,23 @@ export class PermissionsService {
       return this.checkNotifications();
     }
 
-    if (process.platform !== "darwin") {
-      return "granted";
-    }
-
     if (type === "accessibility") {
       return this.checkAccessibility();
+    }
+
+    if (process.platform === "win32") {
+      if (type === "screen") {
+        // Windows screen/system-audio capture is session-granted at start time.
+        return "granted";
+      }
+      const status = systemPreferences.getMediaAccessStatus(
+        type as "microphone" | "camera",
+      );
+      return this.mapMediaAccessStatus(status);
+    }
+
+    if (process.platform !== "darwin") {
+      return "unknown";
     }
 
     const status = systemPreferences.getMediaAccessStatus(
@@ -60,13 +71,34 @@ export class PermissionsService {
       return this.requestNotifications();
     }
 
-    if (process.platform !== "darwin") {
-      console.log("[Permissions] Not on macOS, returning granted");
-      return "granted";
-    }
-
     if (type === "accessibility") {
       return this.requestAccessibility();
+    }
+
+    if (process.platform === "win32") {
+      if (type === "screen") {
+        return "granted";
+      }
+
+      try {
+        // askForMediaAccess is macOS-only in Electron.
+        // On Windows, media access is controlled in OS privacy settings.
+        this.openWindowsPrivacySettings(type as "microphone" | "camera");
+        const status = systemPreferences.getMediaAccessStatus(
+          type as "microphone" | "camera",
+        );
+        return this.mapMediaAccessStatus(status);
+      } catch (error) {
+        console.error("[Permissions] Error requesting Windows media access:", error);
+        const status = systemPreferences.getMediaAccessStatus(
+          type as "microphone" | "camera",
+        );
+        return this.mapMediaAccessStatus(status);
+      }
+    }
+
+    if (process.platform !== "darwin") {
+      return "denied";
     }
 
     if (type === "screen") {
@@ -195,6 +227,18 @@ export class PermissionsService {
     }
 
     return "not-determined";
+  }
+
+  private openWindowsPrivacySettings(
+    type: "microphone" | "camera",
+  ): void {
+    const target =
+      type === "camera"
+        ? "ms-settings:privacy-webcam"
+        : "ms-settings:privacy-microphone";
+    void shell.openExternal(target).catch((error) => {
+      console.warn("[Permissions] Failed to open Windows privacy settings:", error);
+    });
   }
 
   private mapMediaAccessStatus(

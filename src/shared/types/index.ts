@@ -97,6 +97,11 @@ export interface RecordingStartResponse {
   code?: string;
   activeMeetingId?: string;
   activeMeetingName?: string;
+  platformDetails?: {
+    platform: NodeJS.Platform | string;
+    captureBackend: "native-swift" | "windows-webaudio" | "unsupported";
+    missingCapabilities?: string[];
+  };
 }
 
 export interface RecordingControlResponse {

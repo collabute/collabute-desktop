@@ -7,6 +7,7 @@ import type {
 } from "../../shared/types";
 import { IPC_CHANNELS } from "../../shared/types";
 import { AudioBridge } from "./audio/audio-bridge";
+import { WindowsAudioBridge } from "./audio/windows-audio-bridge";
 import type { AudioChunkWithData, CaptureConfig } from "./audio/types";
 import { DEFAULT_CAPTURE_CONFIG } from "./audio/types";
 import { AudioStreamClient } from "./websocket/audio-stream-client";
@@ -37,8 +38,8 @@ export class RecordingService {
   };
 
   private timerInterval: NodeJS.Timeout | null = null;
-  private audioBridge: AudioBridge | null = null;
-  private sharedAudioBridge: AudioBridge | null = null;
+  private audioBridge: AudioBridge | WindowsAudioBridge | null = null;
+  private sharedAudioBridge: AudioBridge | WindowsAudioBridge | null = null;
   private streamClient: AudioStreamClient | null = null;
   private apiClient: MeetingApiClient | null = null;
   private currentMeeting: Meeting | null = null;
@@ -121,6 +122,20 @@ export class RecordingService {
         ...DEFAULT_CAPTURE_CONFIG,
         ...captureConfig,
       };
+      const capabilityError = this.validateCaptureCapabilities(finalCaptureConfig);
+      if (capabilityError) {
+        this.updateState({
+          status: "idle",
+          meetingId: null,
+          meetingName: null,
+          startTime: null,
+          elapsedSeconds: 0,
+          isPaused: false,
+          audioLevel: 0,
+        });
+        this.cleanup();
+        return capabilityError;
+      }
 
       if (enableStreaming && serverUrl && token) {
         // Reuse or create API client (singleton pattern)
@@ -141,7 +156,7 @@ export class RecordingService {
           meeting = await this.apiClient.quickStart({ title, source: "MANUAL" });
         } else {
           // Cold: quickStart + warmup in parallel
-          this.audioBridge = new AudioBridge();
+          this.audioBridge = this.createAudioBridge();
           this.setupAudioBridgeHandlers();
           const [m] = await Promise.all([
             this.apiClient.quickStart({ title, source: "MANUAL" }),
@@ -184,7 +199,7 @@ export class RecordingService {
         }
       } else {
         // Non-streaming: just start audio capture
-        this.audioBridge = new AudioBridge();
+        this.audioBridge = this.createAudioBridge();
         this.setupAudioBridgeHandlers();
         await this.audioBridge.start(finalCaptureConfig);
       }
@@ -307,7 +322,7 @@ export class RecordingService {
   }
 
   async listAudioDevices() {
-    const bridge = new AudioBridge();
+    const bridge = this.createAudioBridge();
     try {
       const devices = await bridge.listDevices();
       bridge.destroy();
@@ -320,11 +335,12 @@ export class RecordingService {
 
   /** Pre-warm native audio binary at app startup. Runs in background; does not block. */
   prewarmAudioBridge(): void {
+    if (!this.isCapturePlatformSupported()) return;
     if (this.sharedAudioBridge?.hasProcess()) return;
 
     void (async () => {
       try {
-        const bridge = new AudioBridge();
+        const bridge = this.createAudioBridge();
         await bridge.warmup();
         this.sharedAudioBridge = bridge;
         console.log("[RecordingService] Audio bridge pre-warmed");
@@ -570,6 +586,12 @@ export class RecordingService {
       };
     }
     if (error instanceof Error) {
+      const errorWithCode = error as Error & { code?: unknown };
+      const errorCode =
+        typeof errorWithCode.code === "string"
+          ? errorWithCode.code
+          : null;
+
       if (/audio capture already running/i.test(error.message)) {
         return {
           success: false,
@@ -577,6 +599,53 @@ export class RecordingService {
           code: "AUDIO_CAPTURE_RUNNING",
           activeMeetingId: this.state.meetingId ?? undefined,
           activeMeetingName: this.state.meetingName ?? undefined,
+        };
+      }
+      if (/system audio capture not supported on this platform/i.test(error.message)) {
+        return {
+          success: false,
+          error:
+            "System audio recording is currently available on macOS and Windows only.",
+          code: "UNSUPPORTED_PLATFORM",
+          platformDetails: {
+            platform: process.platform,
+            captureBackend: this.getCaptureBackend(),
+            missingCapabilities: ["system-audio-capture"],
+          },
+        };
+      }
+      if (
+        errorCode === "WINDOWS_SYSTEM_AUDIO_UNAVAILABLE" ||
+        /No screen source available/i.test(error.message)
+      ) {
+        return {
+          success: false,
+          error:
+            error.message ||
+            "No display source was found for system audio capture on Windows.",
+          code: "WINDOWS_SYSTEM_AUDIO_UNAVAILABLE",
+          platformDetails: {
+            platform: process.platform,
+            captureBackend: this.getCaptureBackend(),
+            missingCapabilities: ["screen-source"],
+          },
+        };
+      }
+      if (
+        errorCode === "WINDOWS_CAPTURE_INIT_FAILED" ||
+        /Windows audio capture failed to start/i.test(error.message)
+      ) {
+        return {
+          success: false,
+          error:
+            error.message ||
+            "Windows capture could not be initialized. Check your microphone and display capture settings, then try again.",
+          code: "WINDOWS_CAPTURE_INIT_FAILED",
+          platformDetails: {
+            platform: process.platform,
+            captureBackend: this.getCaptureBackend(),
+            missingCapabilities: ["windows-capture-init"],
+          },
         };
       }
       return {
@@ -620,7 +689,7 @@ export class RecordingService {
   }
 
   private async resetAudioBridges(): Promise<void> {
-    const bridges = new Set<AudioBridge>();
+    const bridges = new Set<AudioBridge | WindowsAudioBridge>();
     if (this.audioBridge) bridges.add(this.audioBridge);
     if (this.sharedAudioBridge) bridges.add(this.sharedAudioBridge);
 
@@ -647,5 +716,45 @@ export class RecordingService {
     this.apiClient = null;
     this.chunkHandlers.clear();
     ipcBroadcaster.cleanup();
+  }
+
+  private createAudioBridge(): AudioBridge | WindowsAudioBridge {
+    if (process.platform === "win32") {
+      return new WindowsAudioBridge();
+    }
+    return new AudioBridge();
+  }
+
+  private isCapturePlatformSupported(): boolean {
+    return process.platform === "darwin" || process.platform === "win32";
+  }
+
+  private getCaptureBackend(): "native-swift" | "windows-webaudio" | "unsupported" {
+    if (process.platform === "darwin") {
+      return "native-swift";
+    }
+    if (process.platform === "win32") {
+      return "windows-webaudio";
+    }
+    return "unsupported";
+  }
+
+  private validateCaptureCapabilities(
+    captureConfig: CaptureConfig
+  ): RecordingStartResponse | null {
+    if (!this.isCapturePlatformSupported() && captureConfig.captureSystemAudio) {
+      return {
+        success: false,
+        error:
+          "System audio recording is currently available on macOS and Windows only.",
+        code: "UNSUPPORTED_PLATFORM",
+        platformDetails: {
+          platform: process.platform,
+          captureBackend: this.getCaptureBackend(),
+          missingCapabilities: ["system-audio-capture"],
+        },
+      };
+    }
+    return null;
   }
 }

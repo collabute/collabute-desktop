@@ -21,6 +21,11 @@ function removeCrossOrigin(): Plugin {
 export default defineConfig({
   // Relative base so script/style URLs work when loading via loadFile (packaged DMG)
   base: './',
+  server: {
+    host: '127.0.0.1',
+    port: 5173,
+    strictPort: true,
+  },
   plugins: [react(), removeCrossOrigin()],
   resolve: {
     alias: {
