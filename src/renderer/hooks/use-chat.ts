@@ -20,6 +20,7 @@ import {
   clearConversationContext,
   getConversationContextKey,
   getConversationIdForContext,
+  resetConversationContext,
   updateConversationIdFromEvent,
   type ConversationContextMap,
 } from './conversation-context'
@@ -39,6 +40,7 @@ interface UseChatReturn {
     optionLabel?: string
   ) => Promise<void>
   clearMessages: () => void
+  resetSessionState: () => void
   clearError: () => void
 }
 
@@ -49,7 +51,9 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
   const currentAssistantIdRef = useRef<string | null>(null)
   const currentSessionIdRef = useRef<string | null>(null)
   const conversationIdRef = useRef<string | null>(null)
-  const conversationIdByContextRef = useRef<ConversationContextMap>({ home: null })
+  const conversationIdByContextRef = useRef<ConversationContextMap>(
+    resetConversationContext()
+  )
   const currentContextKeyRef = useRef<string>(getConversationContextKey(meetingId))
   const activeConversationContextRef = useRef<string | null>(null)
   const hasTrackedStreamingRef = useRef<Set<string>>(new Set())
@@ -645,6 +649,18 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
     setError(null)
   }, [])
 
+  const resetSessionState = useCallback(() => {
+    setMessages([])
+    setError(null)
+    setIsLoading(false)
+    currentAssistantIdRef.current = null
+    currentSessionIdRef.current = null
+    conversationIdRef.current = null
+    activeConversationContextRef.current = null
+    conversationIdByContextRef.current = resetConversationContext()
+    currentContextKeyRef.current = getConversationContextKey(meetingId)
+  }, [meetingId])
+
   return {
     messages,
     isLoading,
@@ -742,6 +758,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
       }
     },
     clearMessages,
+    resetSessionState,
     clearError,
   }
 }

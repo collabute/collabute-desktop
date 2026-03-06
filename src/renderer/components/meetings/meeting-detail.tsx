@@ -8,6 +8,8 @@ import {
   CalendarIcon,
   SquaresFourIcon,
   SparkleIcon,
+  PencilSimpleIcon,
+  SquareSplitHorizontalIcon,
 } from "@phosphor-icons/react";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
@@ -25,6 +27,11 @@ import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { ConnectionPill } from "../memory";
 import { MeetingShareCompact } from "./meeting-share-compact";
 import { ParticipantAvatarStack } from "./participant-avatar-stack";
+import { MeetingNotesPanel } from "./meeting-notes-panel";
+import {
+  handleMeetingDetailTabChange,
+  type MeetingDetailTab,
+} from "./meeting-detail-notes-mode";
 import {
   useFolders,
   useItemFolderIds,
@@ -54,6 +61,7 @@ import { toast } from "../../lib/toast";
 import {
   SUMMARY_EVENTS,
   AI_PROCESSING_EVENTS,
+  MEETING_DETAIL_EVENTS,
 } from "../../lib/analytics/events";
 import {
   convertFilesToDataURLs,
@@ -274,9 +282,10 @@ export const MeetingDetail = memo(
 
     // Local UI state
     const [showFolderPicker, setShowFolderPicker] = useState(false);
-    const [activeTab, setActiveTab] = useState<
-      "overview" | "ai" | "transcript"
-    >(isLiveRecording ? "transcript" : "overview");
+    const [activeTab, setActiveTab] = useState<MeetingDetailTab>(
+      isLiveRecording ? "transcript" : "overview"
+    );
+    const [splitNotesTranscript, setSplitNotesTranscript] = useState(false);
     const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
     const [isChatLoading, setIsChatLoading] = useState(false);
     const [isRegenerating, setIsRegenerating] = useState(false);
@@ -290,6 +299,88 @@ export const MeetingDetail = memo(
     const liveTranscriptScrollRef = useRef<HTMLDivElement>(null);
     const scrollScheduledRef = useRef(false);
     const autoScrollEnabledRef = useRef(true);
+    const splitNotesTranscriptRef = useRef(false);
+    const notesVisibleRef = useRef(false);
+    const notesEditTrackedRef = useRef(false);
+
+    useEffect(() => {
+      splitNotesTranscriptRef.current = splitNotesTranscript;
+    }, [splitNotesTranscript]);
+
+    useEffect(() => {
+      let cancelled = false;
+
+      const loadSplitPreference = async () => {
+        try {
+          const preferences = await window.collabute.ui.getPreferences();
+          if (cancelled) return;
+          if (preferences.meetingDetailSplitNotesTranscript) {
+            setSplitNotesTranscript(true);
+            setActiveTab("notes");
+          }
+        } catch (error) {
+          console.error("[MeetingDetail] Failed to load UI preferences:", error);
+        }
+      };
+
+      void loadSplitPreference();
+
+      return () => {
+        cancelled = true;
+      };
+    }, []);
+
+    const persistSplitPreference = useCallback(async (enabled: boolean) => {
+      try {
+        await window.collabute.ui.setPreferences({
+          meetingDetailSplitNotesTranscript: enabled,
+        });
+      } catch (error) {
+        console.error("[MeetingDetail] Failed to persist split preference:", error);
+      }
+    }, []);
+
+    const handleToggleSplitMode = useCallback(() => {
+      const next = !splitNotesTranscriptRef.current;
+      splitNotesTranscriptRef.current = next;
+      setSplitNotesTranscript(next);
+      void persistSplitPreference(next);
+
+      if (next) {
+        setActiveTab("notes");
+        trackEvent(MEETING_DETAIL_EVENTS.SPLIT_TOGGLED_ON, {
+          meetingId,
+          contextType: "meeting",
+        });
+      } else {
+        trackEvent(MEETING_DETAIL_EVENTS.SPLIT_TOGGLED_OFF, {
+          meetingId,
+          contextType: "meeting",
+        });
+      }
+    }, [meetingId, persistSplitPreference]);
+
+    const handleFirstNoteEdit = useCallback(() => {
+      if (notesEditTrackedRef.current) return;
+      notesEditTrackedRef.current = true;
+      trackEvent(MEETING_DETAIL_EVENTS.NOTES_EDITED, {
+        meetingId,
+        contextType: "meeting",
+      });
+    }, [meetingId]);
+
+    const openAiTab = useCallback(() => {
+      if (splitNotesTranscriptRef.current) {
+        splitNotesTranscriptRef.current = false;
+        setSplitNotesTranscript(false);
+        void persistSplitPreference(false);
+        trackEvent(MEETING_DETAIL_EVENTS.SPLIT_TOGGLED_OFF, {
+          meetingId,
+          contextType: "meeting",
+        });
+      }
+      setActiveTab("ai");
+    }, [meetingId, persistSplitPreference]);
 
     const appendAssistantPart = useCallback(
       (
@@ -323,8 +414,16 @@ export const MeetingDetail = memo(
     useEffect(() => {
       setLocalBrief(null);
       setChatMessages([]);
-      setActiveTab(isLiveRecording ? "transcript" : "overview");
+      setActiveTab(
+        splitNotesTranscriptRef.current
+          ? "notes"
+          : isLiveRecording
+            ? "transcript"
+            : "overview"
+      );
       setLiveSegments([]);
+      notesVisibleRef.current = false;
+      notesEditTrackedRef.current = false;
     }, [meetingId, isLiveRecording]);
 
     // Hydrate chat messages from API when available and no in-flight messages
@@ -340,6 +439,25 @@ export const MeetingDetail = memo(
         });
       }
     }, [apiMessages]);
+
+    useEffect(() => {
+      const notesVisible = splitNotesTranscript || activeTab === "notes";
+      if (notesVisible && !notesVisibleRef.current) {
+        notesVisibleRef.current = true;
+        trackEvent(MEETING_DETAIL_EVENTS.NOTES_VIEWED, {
+          meetingId,
+          contextType: "meeting",
+        });
+      } else if (!notesVisible) {
+        notesVisibleRef.current = false;
+      }
+    }, [activeTab, meetingId, splitNotesTranscript]);
+
+    useEffect(() => {
+      if (meeting?.status === "SCHEDULED" && activeTab === "overview") {
+        setActiveTab("notes");
+      }
+    }, [activeTab, meeting?.status]);
 
     // Subscribe to live transcript during active recording
     useEffect(() => {
@@ -621,7 +739,7 @@ export const MeetingDetail = memo(
       async (message: string, attachments?: File[]) => {
         if (isChatLoading || !meeting) return;
 
-        setActiveTab("ai");
+        openAiTab();
 
         const trimmedMessage = message.trim();
         if (!trimmedMessage && (!attachments || attachments.length === 0)) {
@@ -778,7 +896,7 @@ export const MeetingDetail = memo(
           currentSessionIdRef.current = null;
         }
       },
-      [isChatLoading, meeting, meetingId]
+      [isChatLoading, meeting, meetingId, openAiTab]
     );
 
     const withTimeout = useCallback(
@@ -802,7 +920,7 @@ export const MeetingDetail = memo(
           throw new Error("Chat is currently busy. Please retry in a moment.");
         }
 
-        setActiveTab("ai");
+        openAiTab();
 
         const userMessage: ChatMessage = {
           id: `user-selection-${Date.now()}`,
@@ -871,7 +989,7 @@ export const MeetingDetail = memo(
           throw new Error(errorMessage);
         }
       },
-      [isChatLoading, meeting, meetingId, withTimeout]
+      [isChatLoading, meeting, meetingId, openAiTab, withTimeout]
     );
 
     const handleAiChatScroll = useCallback(() => {
@@ -1120,6 +1238,39 @@ export const MeetingDetail = memo(
       (meeting.participants ?? []).length,
       meeting.participantCount ?? 0
     );
+    const isUpcomingMeeting = meeting.status === "SCHEDULED";
+    const hasTranscriptOrProcessing =
+      hasTranscript || isLiveRecording || meeting.status === "PROCESSING";
+    const showAiTab = isUpcomingMeeting || hasTranscriptOrProcessing;
+    const panelHeightClass = "h-[calc(100vh-280px)]";
+
+    const transcriptPanel = (
+      <div className="relative overflow-hidden h-[calc(100vh-320px)]">
+        <div
+          ref={liveTranscriptScrollRef}
+          className={cn("overflow-y-auto h-full", isLiveRecording && "pb-14")}
+        >
+          {isLiveRecording ? (
+            <LiveTranscriptContent
+              segments={liveSegments}
+              selfName={userName?.split(" ")[0] ?? undefined}
+            />
+          ) : transcript ? (
+            <TranscriptContent transcript={transcript} />
+          ) : meeting.status === "PROCESSING" || isTranscriptLoading ? (
+            <ProcessingSkeleton message="Transcript is loading" />
+          ) : (
+            <EmptyState
+              description="Transcript not available yet."
+              variant="minimal"
+            />
+          )}
+        </div>
+        {isLiveRecording && (
+          <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-24 bg-gradient-to-t from-background to-transparent" />
+        )}
+      </div>
+    );
 
     return (
       <div className="flex flex-col h-full bg-background">
@@ -1283,60 +1434,131 @@ export const MeetingDetail = memo(
 
               {/* Tab bar */}
               <div className="mb-5 -mx-6 px-6">
-                <Tabs
-                  tabs={[
-                    {
-                      id: "overview",
-                      label: "Overview",
-                      icon: (
-                        <SquaresFourIcon
-                          weight="fill"
-                          className="w-4 h-4"
-                          aria-hidden="true"
-                        />
-                      ),
-                    },
-                    ...(hasTranscript ||
-                    isLiveRecording ||
-                    meeting.status === "PROCESSING"
-                      ? [
+                <div className="flex items-center justify-between gap-2">
+                  <Tabs
+                    tabs={[
+                      ...(!isUpcomingMeeting
+                        ? [
+                            {
+                              id: "overview" as const,
+                              label: "Overview",
+                              icon: (
+                                <SquaresFourIcon
+                                  weight="fill"
+                                  className="w-4 h-4"
+                                  aria-hidden="true"
+                                />
+                              ),
+                            },
+                          ]
+                        : []),
+                      {
+                        id: "notes" as const,
+                        label: "Notes",
+                        icon: (
+                          <PencilSimpleIcon
+                            weight="fill"
+                            className="w-4 h-4"
+                            aria-hidden="true"
+                          />
+                        ),
+                      },
+                      ...(showAiTab
+                        ? [
+                            {
+                              id: "ai" as const,
+                              label: "AI",
+                              icon: (
+                                <SparkleIcon
+                                  weight="fill"
+                                  className="w-4 h-4"
+                                  aria-hidden="true"
+                                />
+                              ),
+                            },
+                          ]
+                        : []),
+                      ...(hasTranscriptOrProcessing
+                        ? [
+                            {
+                              id: "transcript" as const,
+                              label: "Transcript",
+                              icon: (
+                                <FileTextIcon
+                                  weight="fill"
+                                  className="w-4 h-4"
+                                  aria-hidden="true"
+                                />
+                              ),
+                            },
+                          ]
+                        : []),
+                    ]}
+                    activeTab={activeTab}
+                    onChange={(requestedTabId) => {
+                      const nextState = handleMeetingDetailTabChange(
+                        {
+                          activeTab,
+                          splitNotesTranscript,
+                        },
+                        requestedTabId
+                      );
+
+                      if (
+                        nextState.activeTab === "transcript" &&
+                        activeTab !== "transcript"
+                      ) {
+                        trackEvent("Transcript_Viewed", {
+                          meetingId,
+                          contextType: "meeting",
+                        });
+                      }
+
+                      if (
+                        nextState.splitNotesTranscript !== splitNotesTranscript
+                      ) {
+                        splitNotesTranscriptRef.current =
+                          nextState.splitNotesTranscript;
+                        setSplitNotesTranscript(nextState.splitNotesTranscript);
+                        void persistSplitPreference(nextState.splitNotesTranscript);
+                        trackEvent(
+                          nextState.splitNotesTranscript
+                            ? MEETING_DETAIL_EVENTS.SPLIT_TOGGLED_ON
+                            : MEETING_DETAIL_EVENTS.SPLIT_TOGGLED_OFF,
                           {
-                            id: "ai" as const,
-                            label: "AI",
-                            icon: (
-                              <SparkleIcon
-                                weight="fill"
-                                className="w-4 h-4"
-                                aria-hidden="true"
-                              />
-                            ),
-                          },
-                          {
-                            id: "transcript" as const,
-                            label: "Transcript",
-                            icon: (
-                              <FileTextIcon
-                                weight="fill"
-                                className="w-4 h-4"
-                                aria-hidden="true"
-                              />
-                            ),
-                          },
-                        ]
-                      : []),
-                  ]}
-                  activeTab={activeTab}
-                  onChange={(tabId) => {
-                    if (tabId === "transcript" && activeTab !== "transcript") {
-                      trackEvent("Transcript_Viewed", {
-                        meetingId,
-                        contextType: "meeting",
-                      });
-                    }
-                    setActiveTab(tabId);
-                  }}
-                  ariaLabel="Meeting sections"
-                />
+                            meetingId,
+                            contextType: "meeting",
+                          }
+                        );
+                      }
+
+                      setActiveTab(nextState.activeTab);
+                    }}
+                    ariaLabel="Meeting sections"
+                    className="min-w-0 flex-1"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={handleToggleSplitMode}
+                    aria-pressed={splitNotesTranscript}
+                    aria-label="Toggle notes and transcript split view"
+                    title="Toggle notes and transcript split view"
+                    className={cn(
+                      "inline-flex h-7 w-7 items-center justify-center rounded-md border border-border/60 transition-colors",
+                      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                      splitNotesTranscript
+                        ? "bg-muted text-foreground"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
+                    )}
+                  >
+                    <SquareSplitHorizontalIcon
+                      className="h-3.5 w-3.5"
+                      weight="regular"
+                      aria-hidden="true"
+                    />
+                  </button>
+                </div>
 
                 {/* Processing progress bar */}
                 {meeting.status === "PROCESSING" && (
@@ -1358,137 +1580,130 @@ export const MeetingDetail = memo(
 
               {/* Main content - Tab panels */}
               <main className="space-y-5" role="tabpanel">
-                {activeTab === "overview" && (
+                {splitNotesTranscript ? (
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+                    <MeetingNotesPanel
+                      meetingId={meetingId}
+                      className={panelHeightClass}
+                      onFirstEdit={handleFirstNoteEdit}
+                    />
+                    {transcriptPanel}
+                  </div>
+                ) : (
                   <>
-                    {meeting.status === "PROCESSING" ? (
-                      <ProcessingSkeleton
-                        message="Generating meeting brief…"
-                        variant="centered"
-                      />
-                    ) : isRegenerating ? (
-                      <ProcessingSkeleton
-                        message="Regenerating summary…"
-                        variant="centered"
-                      />
-                    ) : displayBrief === "Summary generation failed." ? (
-                      <FailedState onRetry={handleRegenerateSummary} />
-                    ) : displayBrief ? (
+                    {activeTab === "overview" && (
                       <>
-                        <article className="prose prose-invert prose-neutral prose-sm max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed">
-                          <Streamdown
-                            mode="static"
-                            plugins={{ code }}
-                            linkSafety={{ enabled: true }}
-                          >
-                            {displayBrief}
-                          </Streamdown>
-                        </article>
+                        {meeting.status === "PROCESSING" ? (
+                          <ProcessingSkeleton
+                            message="Generating meeting brief…"
+                            variant="centered"
+                          />
+                        ) : isRegenerating ? (
+                          <ProcessingSkeleton
+                            message="Regenerating summary…"
+                            variant="centered"
+                          />
+                        ) : displayBrief === "Summary generation failed." ? (
+                          <FailedState onRetry={handleRegenerateSummary} />
+                        ) : displayBrief ? (
+                          <>
+                            <article className="prose prose-invert prose-neutral prose-sm max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed">
+                              <Streamdown
+                                mode="static"
+                                plugins={{ code }}
+                                linkSafety={{ enabled: true }}
+                              >
+                                {displayBrief}
+                              </Streamdown>
+                            </article>
 
-                        {connections.length > 0 && (
-                          <div className="pt-2">
-                            <ConnectionPill
-                              connections={connections}
-                              onNavigate={(_id, _type) => {}}
-                            />
-                          </div>
+                            {connections.length > 0 && (
+                              <div className="pt-2">
+                                <ConnectionPill
+                                  connections={connections}
+                                  onNavigate={(_id, _type) => {}}
+                                />
+                              </div>
+                            )}
+                          </>
+                        ) : hasTranscript ? (
+                          <EmptyState
+                            description="Brief will be generated shortly…"
+                            variant="minimal"
+                          />
+                        ) : (
+                          <EmptyState
+                            description="No brief available for this meeting."
+                            variant="minimal"
+                          />
                         )}
                       </>
-                    ) : hasTranscript ? (
-                      <EmptyState
-                        description="Brief will be generated shortly…"
-                        variant="minimal"
-                      />
-                    ) : (
-                      <EmptyState
-                        description="No brief available for this meeting."
-                        variant="minimal"
+                    )}
+
+                    {activeTab === "notes" && (
+                      <MeetingNotesPanel
+                        meetingId={meetingId}
+                        className={panelHeightClass}
+                        onFirstEdit={handleFirstNoteEdit}
+                        showTitle={false}
                       />
                     )}
-                  </>
-                )}
 
-                {activeTab === "ai" && (
-                  <div className="relative overflow-hidden h-[calc(100vh-320px)]">
-                    <div
-                      ref={aiChatScrollRef}
-                      onScroll={handleAiChatScroll}
-                      className="overflow-y-auto h-full px-1"
-                    >
-                      {chatMessages.length > 0 ? (
-                        <ChatMessagesList
-                          messages={chatMessages}
-                          currentUserName={currentUserName}
-                          teamMembers={teamMembers}
-                          onConfirmAction={(pendingId, confirmed, modifications) =>
-                            window.collabute.chat.confirmAction({
-                              pendingId,
-                              confirmed,
-                              modifications,
-                            })
-                          }
-                          onConnectIntegration={onConnectIntegration}
-                          onRetryFailed={(titles) =>
-                            handleSend(`Retry creating these tasks: ${titles.join(", ")}`)
-                          }
-                        />
-                      ) : (
-                        <div className="py-4 text-center">
-                          <p className="text-sm text-muted-foreground mb-4">
-                            Ask about this meeting
-                          </p>
-                          <div className="flex flex-wrap justify-center gap-2">
-                            {[
-                              "What were the main decisions?",
-                              "Summarize the action items",
-                              "Key takeaways",
-                            ].map((suggestion) => (
-                              <button
-                                key={suggestion}
-                                type="button"
-                                onClick={() => handleSend(suggestion)}
-                                className="px-3 py-1.5 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors border border-border/40"
-                              >
-                                {suggestion}
-                              </button>
-                            ))}
-                          </div>
+                    {activeTab === "ai" && (
+                      <div className={cn("relative overflow-hidden", panelHeightClass)}>
+                        <div
+                          ref={aiChatScrollRef}
+                          onScroll={handleAiChatScroll}
+                          className="overflow-y-auto h-full px-1"
+                        >
+                          {chatMessages.length > 0 ? (
+                            <ChatMessagesList
+                              messages={chatMessages}
+                              currentUserName={currentUserName}
+                              teamMembers={teamMembers}
+                              onConfirmAction={(pendingId, confirmed, modifications) =>
+                                window.collabute.chat.confirmAction({
+                                  pendingId,
+                                  confirmed,
+                                  modifications,
+                                })
+                              }
+                              onConnectIntegration={onConnectIntegration}
+                              onRetryFailed={(titles) =>
+                                handleSend(
+                                  `Retry creating these tasks: ${titles.join(", ")}`
+                                )
+                              }
+                            />
+                          ) : (
+                            <div className="py-4 text-center">
+                              <p className="text-sm text-muted-foreground mb-4">
+                                Ask about this meeting
+                              </p>
+                              <div className="flex flex-wrap justify-center gap-2">
+                                {[
+                                  "What were the main decisions?",
+                                  "Summarize the action items",
+                                  "Key takeaways",
+                                ].map((suggestion) => (
+                                  <button
+                                    key={suggestion}
+                                    type="button"
+                                    onClick={() => handleSend(suggestion)}
+                                    className="px-3 py-1.5 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors border border-border/40"
+                                  >
+                                    {suggestion}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {activeTab === "transcript" && (
-                  <div className="relative overflow-hidden h-[calc(100vh-320px)]">
-                    <div
-                      ref={liveTranscriptScrollRef}
-                      className={cn(
-                        "overflow-y-auto h-full",
-                        isLiveRecording && "pb-14"
-                      )}
-                    >
-                      {isLiveRecording ? (
-                        <LiveTranscriptContent
-                          segments={liveSegments}
-                          selfName={userName?.split(" ")[0] ?? undefined}
-                        />
-                      ) : transcript ? (
-                        <TranscriptContent transcript={transcript} />
-                      ) : meeting.status === "PROCESSING" ||
-                        isTranscriptLoading ? (
-                        <ProcessingSkeleton message="Transcript is loading" />
-                      ) : (
-                        <EmptyState
-                          description="Transcript not available yet."
-                          variant="minimal"
-                        />
-                      )}
-                    </div>
-                    {/* Bottom fade gradient — keeps transcript visible but fades near chat input */}
-                    {isLiveRecording && (
-                      <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-24 bg-gradient-to-t from-background to-transparent" />
+                      </div>
                     )}
-                  </div>
+
+                    {activeTab === "transcript" && transcriptPanel}
+                  </>
                 )}
               </main>
             </div>

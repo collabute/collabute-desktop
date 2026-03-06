@@ -1,15 +1,10 @@
 import { useState, useEffect, useRef, useCallback, useMemo, memo } from "react";
 import {
   MicrophoneIcon,
+  WaveformIcon,
   SpinnerGapIcon,
-  CalendarIcon,
-  UsersIcon,
-  CaretDownIcon,
-  CaretRightIcon,
+  PlusIcon,
   SparkleIcon,
-  ArrowSquareOutIcon,
-  FolderPlusIcon,
-  PlayIcon,
   FileIcon,
   ImageIcon,
 } from "@phosphor-icons/react";
@@ -19,11 +14,12 @@ import { StreamingIndicator } from "../chat/streaming-indicator";
 import { Message, MessageContent, MessageResponse } from "../chat/message";
 import { ChainOfThought } from "../chat/chain-of-thought";
 import { LlmFeedback } from "../chat/llm-feedback";
-import { BackButton } from "../ui/back-button";
+import { Button } from "../ui/button";
 import { useCalendarEvents } from "../../hooks";
 import { useTeamMembers } from "../../hooks/use-team-queries";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { TRANSCRIPT_EVENTS } from "../../lib/analytics/events";
+import { toast } from "../../lib/toast";
 import type {
   AuthUser,
   RecordingState,
@@ -407,6 +403,7 @@ export const HomeViewMinimal = memo(
                 selectedEvent={selectedEvent}
                 onSelectEvent={setSelectedEvent}
                 onStartRecording={handleStartRecording}
+                onViewMeeting={onViewMeeting}
               />
             ) : !lastCompletedMeeting ? (
               // Empty state (only if no recent meeting card)
@@ -490,48 +487,25 @@ function CollapsibleScheduleSection({
   selectedEvent,
   onSelectEvent,
   onStartRecording,
+  onViewMeeting,
 }: {
   events: CalendarEvent[];
   selectedEvent: CalendarEvent | null;
   onSelectEvent: (event: CalendarEvent | null) => void;
   onStartRecording: () => void;
+  onViewMeeting?: (meetingId: string) => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
-
   if (events.length === 0) return null;
-  if (!selectedEvent) return null;
 
   return (
-    <div className="border border-border rounded-lg overflow-hidden">
-      <button
-        type="button"
-        onClick={() => setExpanded((e) => !e)}
-        className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-muted/50 transition-colors"
-      >
-        <span className="text-sm font-medium text-foreground">
-          Your schedule
-        </span>
-        <span className="text-xs text-muted-foreground">
-          {events.length} {events.length === 1 ? "event" : "events"}
-        </span>
-        <CaretDownIcon
-          weight="bold"
-          className={cn(
-            "w-4 h-4 text-muted-foreground transition-transform",
-            expanded && "rotate-180"
-          )}
-        />
-      </button>
-      {expanded && (
-        <div className="border-t border-border px-4 py-4">
-          <UpcomingEventsSection
-            selectedEvent={selectedEvent}
-            allEvents={events}
-            onSelectEvent={onSelectEvent}
-            onStartRecording={onStartRecording}
-          />
-        </div>
-      )}
+    <div className="pt-1">
+      <UpcomingEventsSection
+        selectedEvent={selectedEvent}
+        allEvents={events}
+        onSelectEvent={onSelectEvent}
+        onStartRecording={onStartRecording}
+        onViewMeeting={onViewMeeting}
+      />
     </div>
   );
 }
@@ -542,15 +516,16 @@ function UpcomingEventsSection({
   allEvents,
   onSelectEvent,
   onStartRecording,
+  onViewMeeting,
 }: {
-  selectedEvent: CalendarEvent;
+  selectedEvent: CalendarEvent | null;
   allEvents: CalendarEvent[];
   onSelectEvent: (event: CalendarEvent | null) => void;
   onStartRecording: () => void;
+  onViewMeeting?: (meetingId: string) => void;
 }) {
-  const [viewingEvent, setViewingEvent] = useState<CalendarEvent | null>(null);
   const [showAll, setShowAll] = useState(false);
-  const [notes, setNotes] = useState("");
+  const [openingEventId, setOpeningEventId] = useState<string | null>(null);
   const displayEvents = showAll ? allEvents : allEvents.slice(0, 5);
 
   const formatTime = (dateStr: string) => {
@@ -572,79 +547,27 @@ function UpcomingEventsSection({
     return `${date.toLocaleDateString("en-US", { weekday: "long" })} ${time}`;
   };
 
-  // Detail View - when an event is clicked
-  if (viewingEvent) {
-    return (
-      <div className="space-y-6">
-        {/* Header with back + title */}
-        <div className="flex items-center gap-2.5">
-          <BackButton
-            onClick={() => setViewingEvent(null)}
-            size="xs"
-            aria-label="Back to calendar"
-          />
-          <h1 className="text-2xl font-semibold text-foreground">
-            {viewingEvent.title}
-          </h1>
-        </div>
-
-        {/* Metadata Pills */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 px-3 py-1.5 bg-muted rounded-md text-sm text-muted-foreground">
-            <CalendarIcon size={14} weight="fill" />
-            {formatTime(viewingEvent.startTime)}
-          </div>
-
-          {viewingEvent.attendees.length > 0 && (
-            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-muted rounded-md text-sm text-muted-foreground">
-              <UsersIcon size={14} weight="fill" />
-              {viewingEvent.attendees.length} attendee
-              {viewingEvent.attendees.length !== 1 ? "s" : ""}
-            </div>
-          )}
-
-          <button
-            type="button"
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-muted hover:bg-muted/80 rounded-full text-sm text-muted-foreground transition-colors"
-          >
-            <FolderPlusIcon size={14} weight="fill" />
-            Add to folder
-          </button>
-
-          {viewingEvent.meetingUrl && (
-            <button
-              type="button"
-              onClick={() =>
-                window.collabute.shell.openExternal(viewingEvent.meetingUrl!)
-              }
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-accent/20 hover:bg-accent/30 rounded-md text-sm text-accent transition-colors"
-            >
-              <ArrowSquareOutIcon size={14} weight="bold" />
-              Join meeting
-            </button>
-          )}
-        </div>
-
-        {/* Notes Area */}
-        <textarea
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          placeholder="Write notes..."
-          className="w-full min-h-[200px] p-4 bg-transparent text-foreground placeholder:text-muted-foreground focus:outline-none resize-none"
-        />
-
-        {/* Start Recording */}
-        <button
-          type="button"
-          onClick={onStartRecording}
-          className="flex items-center gap-2 px-5 py-2.5 bg-accent hover:bg-accent/90 rounded-xl text-white text-sm font-medium transition-colors"
-        >
-          <PlayIcon size={16} weight="fill" />
-          Start Recording
-        </button>
-      </div>
-    );
-  }
+  const openMeetingDetail = useCallback(
+    async (event: CalendarEvent) => {
+      if (!onViewMeeting) return;
+      setOpeningEventId(event.id);
+      try {
+        const response = await window.collabute.meetings.ensureFromCalendarEvent({
+          eventId: event.id,
+          title: event.title,
+          startTime: event.startTime,
+          meetingUrl: event.meetingUrl,
+        });
+        onViewMeeting(response.meetingId);
+      } catch (error) {
+        console.error("[HomeViewMinimal] Failed to ensure meeting record:", error);
+        toast.error("Could not open meeting details. Please try again.");
+      } finally {
+        setOpeningEventId((current) => (current === event.id ? null : current));
+      }
+    },
+    [onViewMeeting]
+  );
 
   // List View - shows all upcoming events
   return (
@@ -664,43 +587,77 @@ function UpcomingEventsSection({
       </div>
 
       {/* Events List */}
-      <div className="space-y-0.5">
+      <div className="divide-y divide-border/70">
         {displayEvents.map((e) => (
           <MeetingCardMinimal
             key={e.id}
             meeting={toUpcomingMeetingCard(e)}
-            className="border-none"
-            onClick={() => setViewingEvent(e)}
+            dateBadgeVariant="upcoming"
+            className="border-none rounded-none"
+            onClick={() => {
+              void openMeetingDetail(e);
+            }}
             showFolderControl={false}
+            footerBordered={false}
             metadataOverride={formatTime(e.startTime)}
-            footerActions={
-              <>
-                <button
+            inlineActions={
+              <div className="flex items-center gap-1.5">
+                <Button
                   type="button"
-                  onClick={() => setViewingEvent(e)}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-[12px] text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+                  onClick={() => {
+                    void openMeetingDetail(e);
+                  }}
+                  variant="outline"
+                  size="sm"
+                  className="text-xs"
+                  disabled={openingEventId === e.id}
                 >
-                  <span>View details</span>
-                  <CaretRightIcon size={12} weight="bold" />
-                </button>
-                <div className="w-px bg-border/80" />
-                <button
+                  <PlusIcon size={12} weight="bold" />
+                  <span>Note</span>
+                </Button>
+                <Button
                   type="button"
                   onClick={() => {
                     onSelectEvent(e);
                     onStartRecording();
                   }}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-[12px] text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+                  variant="outline"
+                  size="sm"
+                  className="group/capture text-xs"
                 >
-                  <MicrophoneIcon size={12} weight="fill" />
-                  <span>Record</span>
-                </button>
-              </>
+                  <CaptureWaveIcon />
+                  <span>Capture</span>
+                </Button>
+              </div>
             }
           />
         ))}
       </div>
     </div>
+  );
+}
+
+function CaptureWaveIcon() {
+  return (
+    <span className="relative inline-flex h-3 w-3 items-center justify-center">
+      <WaveformIcon
+        size={12}
+        weight="regular"
+        className="transition-opacity duration-150 group-hover/capture:opacity-0"
+      />
+      <span className="pointer-events-none absolute inset-0 inline-flex items-center justify-center opacity-0 transition-opacity duration-150 group-hover/capture:opacity-100">
+        <span className="capture-wave-bars">
+          {[0, 1, 2, 3, 4].map((index) => (
+            <span
+              // Delay each bar so the pulse travels left->right like a wave.
+              key={index}
+              className="capture-wave-bar"
+              style={{ animationDelay: `${index * 90}ms` }}
+            />
+          ))}
+        </span>
+      </span>
+    </span>
   );
 }
 

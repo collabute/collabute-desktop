@@ -75,6 +75,7 @@ class CollabuteApp {
   private static readonly DEFAULT_UI_PREFERENCES: UiPreferences = {
     recordingPillEnabled: true,
     recordingPillPosition: null,
+    meetingDetailSplitNotesTranscript: false,
   };
 
   private mainWindow: BrowserWindow | null = null;
@@ -617,6 +618,9 @@ class CollabuteApp {
         recordingPillPosition:
           parsed.recordingPillPosition ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.recordingPillPosition,
+        meetingDetailSplitNotesTranscript:
+          parsed.meetingDetailSplitNotesTranscript ??
+          CollabuteApp.DEFAULT_UI_PREFERENCES.meetingDetailSplitNotesTranscript,
       };
     } catch {
       return CollabuteApp.DEFAULT_UI_PREFERENCES;

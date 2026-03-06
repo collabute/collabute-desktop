@@ -34,6 +34,9 @@ interface MeetingCardMinimalProps {
   className?: string;
   metadataOverride?: ReactNode;
   footerActions?: ReactNode;
+  footerBordered?: boolean;
+  inlineActions?: ReactNode;
+  dateBadgeVariant?: "default" | "upcoming";
 }
 
 export function MeetingCardMinimal({
@@ -49,6 +52,9 @@ export function MeetingCardMinimal({
   className,
   metadataOverride,
   footerActions,
+  footerBordered = true,
+  inlineActions,
+  dateBadgeVariant = "default",
 }: MeetingCardMinimalProps) {
   const [showFolderPicker, setShowFolderPicker] = useState(false);
   const folderButtonRef = useRef<HTMLButtonElement>(null);
@@ -117,7 +123,7 @@ export function MeetingCardMinimal({
             onDismiss && "pr-8"
           )}
         >
-          {meetingDate && <DateBadge date={meetingDate} />}
+          {meetingDate && <DateBadge date={meetingDate} variant={dateBadgeVariant} />}
 
           <div className="flex-1 min-w-0 space-y-1">
             <h3 className="text-[12px] font-medium text-foreground truncate">
@@ -187,6 +193,10 @@ export function MeetingCardMinimal({
           </div>
         </button>
 
+        {inlineActions && (
+          <div className="shrink-0 self-center">{inlineActions}</div>
+        )}
+
         {showFolderControl && (
           <button
             ref={folderButtonRef}
@@ -213,7 +223,7 @@ export function MeetingCardMinimal({
       </div>
 
       {shouldShowFooter && (
-        <div className="flex border-t border-border/80">
+        <div className={cn("flex", footerBordered && "border-t border-border/80")}>
           {footerActions ? (
             footerActions
           ) : (

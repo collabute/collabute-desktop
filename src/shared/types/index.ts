@@ -243,6 +243,31 @@ export interface MeetingTranscriptResponse {
   wordCount: number | null;
 }
 
+export interface MeetingNotes {
+  meetingId: string;
+  content: string;
+  updatedAt: string;
+  lastSyncedAt: string | null;
+  syncState: "synced" | "pending" | "local_only" | "error";
+  remoteSupported: boolean;
+}
+
+export interface SaveMeetingNotesRequest {
+  content: string;
+  updatedAt: string;
+}
+
+export interface EnsureMeetingFromCalendarEventRequest {
+  eventId: string;
+  title: string;
+  startTime: string;
+  meetingUrl: string | null;
+}
+
+export interface EnsureMeetingFromCalendarEventResponse {
+  meetingId: string;
+}
+
 export interface UpcomingMeeting extends Meeting {
   minutesUntilStart: number;
   isStartingSoon: boolean;
@@ -601,6 +626,10 @@ export const IPC_CHANNELS = {
   MEETINGS_GET_DETAIL: "meetings:get-detail",
   MEETINGS_GET_TRANSCRIPT: "meetings:get-transcript",
   MEETINGS_GET_MESSAGES: "meetings:get-messages",
+  MEETINGS_GET_NOTES: "meetings:get-notes",
+  MEETINGS_SAVE_NOTES: "meetings:save-notes",
+  MEETINGS_SYNC_NOTES: "meetings:sync-notes",
+  MEETINGS_ENSURE_FROM_CALENDAR_EVENT: "meetings:ensure-from-calendar-event",
   MEETINGS_REGENERATE_SUMMARY: "meetings:regenerate-summary",
 
   // Recording (audio capture control)
@@ -1011,6 +1040,7 @@ export interface NotificationSettings {
 export interface UiPreferences {
   recordingPillEnabled: boolean;
   recordingPillPosition: { x: number; y: number } | null;
+  meetingDetailSplitNotesTranscript: boolean;
 }
 
 // Folder/Collection Types

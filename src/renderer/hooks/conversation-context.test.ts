@@ -3,6 +3,7 @@ import {
   clearConversationContext,
   getConversationContextKey,
   getConversationIdForContext,
+  resetConversationContext,
   updateConversationIdFromEvent,
 } from './conversation-context';
 
@@ -33,5 +34,11 @@ describe('conversation context helpers', () => {
     const updated = clearConversationContext(map, 'home');
 
     expect(getConversationIdForContext(updated, 'home')).toBeNull();
+  });
+
+  it('resets all context to home-only baseline', () => {
+    const reset = resetConversationContext();
+
+    expect(reset).toEqual({ home: null });
   });
 });
