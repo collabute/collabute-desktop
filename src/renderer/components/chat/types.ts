@@ -1,6 +1,7 @@
 import type {
   MemoryTrace,
   RetrievalSummaryPayload,
+  StreamStepInfo,
   TaskSuggestion,
 } from "../../../shared/types";
 
@@ -358,6 +359,7 @@ export interface ChatMessage {
   error?: string;
   artifacts?: Artifact[];
   assistantParts?: AssistantMessagePart[];
+  traceSteps?: StreamStepInfo[];
   traces?: MemoryTrace[];
   retrievalSummary?: RetrievalSummaryPayload;
 }

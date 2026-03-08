@@ -110,6 +110,37 @@ export interface RecordingControlResponse {
   code?: string;
 }
 
+export type SpeechInputStatus =
+  | "idle"
+  | "requesting-permission"
+  | "connecting"
+  | "listening"
+  | "finalizing"
+  | "error";
+
+export interface SpeechInputState {
+  status: SpeechInputStatus;
+  sessionId: string | null;
+  error: string | null;
+  audioLevel: number;
+  startedAt: number | null;
+}
+
+export interface SpeechInputStartResponse {
+  success: boolean;
+  sessionId?: string;
+  error?: string;
+  code?: string;
+}
+
+export interface SpeechInputTranscriptEvent {
+  id: string;
+  sessionId: string;
+  text: string;
+  isFinal: boolean;
+  createdAt: number;
+}
+
 // API Types aligned with backend (uppercase enums to match Prisma schema)
 export type MeetingSource = "MANUAL" | "GOOGLE_MEET" | "ZOOM";
 
@@ -631,7 +662,22 @@ export type QAStreamEventType =
   | "error"
   | "tool_call"
   | "tool_result"
+  | "step"
   | "retrieval_summary";
+
+export type StreamStepStatus = "started" | "complete" | "error";
+
+export type StreamStepSource = "system" | "context" | "tool" | "model";
+
+export interface StreamStepInfo {
+  id: string;
+  key: string;
+  label: string;
+  status: StreamStepStatus;
+  source: StreamStepSource;
+  toolCallId?: string;
+  detail?: string;
+}
 
 export interface QAStreamEvent {
   type: QAStreamEventType;
@@ -640,6 +686,7 @@ export interface QAStreamEvent {
   error?: string;
   toolCall?: ToolCallInfo;
   toolResult?: ToolResultInfo;
+  step?: StreamStepInfo;
   retrievalSummary?: RetrievalSummaryPayload;
 }
 
@@ -650,6 +697,7 @@ export type ChatStreamEventType =
   | "error"
   | "tool_call"
   | "tool_result"
+  | "step"
   | "retrieval_summary";
 
 export interface ToolCallInfo {
@@ -660,6 +708,7 @@ export interface ToolCallInfo {
 
 export interface ToolResultInfo {
   id: string;
+  name?: string;
   result: {
     type: string;
     openByDefault?: boolean;
@@ -675,6 +724,7 @@ export interface ChatStreamEvent {
   error?: string;
   toolCall?: ToolCallInfo;
   toolResult?: ToolResultInfo;
+  step?: StreamStepInfo;
   retrievalSummary?: RetrievalSummaryPayload;
 }
 
@@ -723,6 +773,13 @@ export const IPC_CHANNELS = {
   RECORDING_RESUME: "recording:resume",
   RECORDING_GET_STATE: "recording:get-state",
   RECORDING_STATE_CHANGED: "recording:state-changed",
+
+  // Speech input
+  SPEECH_INPUT_START: "speech-input:start",
+  SPEECH_INPUT_STOP: "speech-input:stop",
+  SPEECH_INPUT_GET_STATE: "speech-input:get-state",
+  SPEECH_INPUT_STATE_CHANGED: "speech-input:state-changed",
+  SPEECH_INPUT_TRANSCRIPT: "speech-input:transcript",
 
   // Audio
   AUDIO_LEVEL: "audio:level",
@@ -996,12 +1053,18 @@ export const WS_EVENTS = {
     MEETING_LEAVE: "meeting:leave",
     AUDIO_CHUNK: "audio:chunk",
     AUDIO_END: "audio:end",
+    SPEECH_INPUT_START: "speech-input:start",
+    SPEECH_INPUT_CHUNK: "speech-input:chunk",
+    SPEECH_INPUT_STOP: "speech-input:stop",
     USER_SUBSCRIBE: "user:subscribe",
   },
   SERVER: {
     MEETING_JOINED: "meeting:joined",
     MEETING_STARTED: "meeting:started",
     TRANSCRIPT_REALTIME: "transcript:realtime",
+    SPEECH_INPUT_STARTED: "speech-input:started",
+    SPEECH_INPUT_TRANSCRIPT: "speech-input:transcript",
+    SPEECH_INPUT_STOPPED: "speech-input:stopped",
     CALENDAR_EVENT_REMINDER: "calendar:event-reminder",
     MEETING_STATUS_CHANGED: "meeting:status-changed",
     ERROR: "error",

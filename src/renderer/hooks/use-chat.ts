@@ -10,7 +10,7 @@ import type { ChatStreamEvent, ChatMessagePart } from '../../shared/types'
 import { getArtifactType } from '../components/chat/artifacts'
 import { convertFilesToDataURLs, shouldInlineAsText, readFileAsText } from '../lib/file-utils'
 import { buildAttachmentContext, buildAttachmentMessage } from '../lib/chat-attachments'
-import { shouldHideArtifact } from '../lib/artifact-filter'
+import { shouldCreateArtifactForTool, shouldHideArtifact } from '../lib/artifact-filter'
 import {
   applyMeetingDateRetrievalOverrides,
   getMeetingQueryEnhancements,
@@ -60,6 +60,7 @@ interface UseChatReturn {
 }
 
 export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
+  const STREAM_CHUNK_BATCH_MS = 32
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -73,6 +74,8 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
   const activeConversationContextRef = useRef<string | null>(null)
   const hasTrackedStreamingRef = useRef<Set<string>>(new Set())
   const inFlightConfirmationsRef = useRef<Set<string>>(new Set())
+  const pendingAssistantTextRef = useRef<Record<string, string>>({})
+  const pendingAssistantTextFlushTimerRef = useRef<number | null>(null)
 
   const updateArtifactByPendingId = useCallback(
     (
@@ -134,6 +137,89 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
     []
   )
 
+  const upsertTraceStep = useCallback(
+    (assistantId: string, step: NonNullable<ChatStreamEvent['step']>) => {
+      setMessages((prev) =>
+        prev.map((msg) => {
+          if (msg.id !== assistantId) return msg
+          const existing = msg.traceSteps || []
+          const index = existing.findIndex((candidate) => candidate.id === step.id)
+          const nextTraceSteps =
+            index === -1
+              ? [...existing, step]
+              : existing.map((candidate, candidateIndex) =>
+                  candidateIndex === index ? step : candidate
+                )
+          return { ...msg, traceSteps: nextTraceSteps }
+        })
+      )
+    },
+    []
+  )
+
+  const appendAssistantText = useCallback((assistantId: string, chunk: string) => {
+    if (!chunk) return
+
+    setMessages((prev) =>
+      prev.map((msg) => {
+        if (msg.id !== assistantId) return msg
+
+        const existing = msg.assistantParts || []
+        const last = existing[existing.length - 1]
+        const assistantParts =
+          last?.type === 'text_chunk'
+            ? [
+                ...existing.slice(0, -1),
+                {
+                  ...last,
+                  text: `${last.text}${chunk}`,
+                },
+              ]
+            : [
+                ...existing,
+                {
+                  id: `part-text-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                  type: 'text_chunk' as const,
+                  text: chunk,
+                },
+              ]
+
+        return {
+          ...msg,
+          content: msg.content + chunk,
+          assistantParts,
+        }
+      })
+    )
+  }, [])
+
+  const flushPendingAssistantText = useCallback((assistantId?: string | null) => {
+    if (pendingAssistantTextFlushTimerRef.current !== null) {
+      window.clearTimeout(pendingAssistantTextFlushTimerRef.current)
+      pendingAssistantTextFlushTimerRef.current = null
+    }
+
+    const ids = assistantId
+      ? [assistantId]
+      : Object.keys(pendingAssistantTextRef.current)
+
+    for (const id of ids) {
+      const pendingChunk = pendingAssistantTextRef.current[id]
+      if (!pendingChunk) continue
+      delete pendingAssistantTextRef.current[id]
+      appendAssistantText(id, pendingChunk)
+    }
+  }, [appendAssistantText])
+
+  const schedulePendingAssistantTextFlush = useCallback(() => {
+    if (pendingAssistantTextFlushTimerRef.current !== null) return
+
+    pendingAssistantTextFlushTimerRef.current = window.setTimeout(() => {
+      pendingAssistantTextFlushTimerRef.current = null
+      flushPendingAssistantText()
+    }, STREAM_CHUNK_BATCH_MS)
+  }, [flushPendingAssistantText])
+
   const withTimeout = useCallback(
     async <T>(promise: Promise<T>, ms: number, errorMessage: string): Promise<T> => {
       let timeoutId: ReturnType<typeof setTimeout> | null = null
@@ -165,7 +251,15 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
         conversationId: conversationIdRef.current,
       })
     }
-  }, [meetingId])
+  }, [flushPendingAssistantText, meetingId])
+
+  useEffect(() => {
+    return () => {
+      if (pendingAssistantTextFlushTimerRef.current !== null) {
+        window.clearTimeout(pendingAssistantTextFlushTimerRef.current)
+      }
+    }
+  }, [])
 
   // Helper to handle stream events (shared between QA and Chat)
   const handleStreamEvent = useCallback((event: ChatStreamEvent) => {
@@ -199,6 +293,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
 
       const assistantId = currentAssistantIdRef.current
       if (assistantId) {
+        flushPendingAssistantText(assistantId)
         setMessages((prev) => {
           const assistantMsg = prev.find((m) => m.id === assistantId)
           trackEvent(AI_CHAT_EVENTS.RESPONSE_COMPLETED, {
@@ -231,6 +326,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
 
       const assistantId = currentAssistantIdRef.current
       if (assistantId) {
+        flushPendingAssistantText(assistantId)
         setMessages((prev) =>
           prev.map((msg) =>
             msg.id === assistantId
@@ -255,27 +351,36 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
     }
 
     switch (event.type) {
+      case 'step':
+        if (event.step) {
+          upsertTraceStep(assistantId, event.step)
+        }
+        break
+
       case 'tool_call':
+        flushPendingAssistantText(assistantId)
         // Add loading artifact to current assistant message
         if (event.toolCall) {
           console.log('[useChat] Tool call:', event.toolCall.name)
-          const newArtifact: Artifact = {
-            id: event.toolCall.id,
-            type: getArtifactType(event.toolCall.name),
-            status: 'loading',
-            toolName: event.toolCall.name,
-          }
+          if (shouldCreateArtifactForTool(event.toolCall.name)) {
+            const newArtifact: Artifact = {
+              id: event.toolCall.id,
+              type: getArtifactType(event.toolCall.name),
+              status: 'loading',
+              toolName: event.toolCall.name,
+            }
 
-          setMessages((prev) =>
-            prev.map((msg) =>
-              msg.id === assistantId
-                ? {
-                    ...msg,
-                    artifacts: [...(msg.artifacts || []), newArtifact],
-                  }
-                : msg
+            setMessages((prev) =>
+              prev.map((msg) =>
+                msg.id === assistantId
+                  ? {
+                      ...msg,
+                      artifacts: [...(msg.artifacts || []), newArtifact],
+                    }
+                  : msg
+              )
             )
-          )
+          }
           appendAssistantPart(assistantId, {
             id: `part-tool-call-${event.toolCall.id}`,
             type: 'tool_call',
@@ -286,6 +391,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
         break
 
       case 'tool_result':
+        flushPendingAssistantText(assistantId)
         // Update artifact with result data
         if (event.toolResult) {
           console.log('[useChat] Tool result:', event.toolResult.id)
@@ -384,39 +490,15 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
               contextType: meetingId ? "meeting" : "home",
             });
           }
-          setMessages((prev) =>
-            prev.map((msg) =>
-              msg.id === assistantId
-                ? { ...msg, content: msg.content + event.content }
-                : msg
-            )
-          )
-          appendAssistantPart(assistantId, (existing) => {
-            const last = existing[existing.length - 1]
-            if (last?.type === 'text_chunk') {
-              const nextText = `${last.text}${event.content ?? ''}`
-              return [
-                ...existing.slice(0, -1),
-                {
-                  ...last,
-                  text: nextText,
-                },
-              ]
-            }
-            const initialText = event.content ?? ''
-            return [
-              ...existing,
-              {
-                id: `part-text-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-                type: 'text_chunk',
-                text: initialText,
-              },
-            ]
-          })
+          pendingAssistantTextRef.current[assistantId] = `${
+            pendingAssistantTextRef.current[assistantId] ?? ''
+          }${event.content}`
+          schedulePendingAssistantTextFlush()
         }
         break
 
       case 'retrieval_summary':
+        flushPendingAssistantText(assistantId)
         if (event.retrievalSummary) {
           setMessages((prev) =>
             prev.map((msg) =>
@@ -439,7 +521,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
         break
 
     }
-  }, [])
+  }, [appendAssistantPart, flushPendingAssistantText, meetingId, schedulePendingAssistantTextFlush, upsertTraceStep])
 
   // Subscribe to chat stream events (includes tool_call/tool_result)
   useEffect(() => {
@@ -545,6 +627,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
         isStreaming: true,
         artifacts: [],
         assistantParts: [],
+        traceSteps: [],
       }
 
       currentAssistantIdRef.current = assistantMessage.id
@@ -644,6 +727,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
         if (!result.success) {
           console.error('[useChat] API returned failure:', result.error)
           const errorMessage = result.error ?? 'Failed to get response'
+          flushPendingAssistantText(assistantMessage.id)
           setMessages((prev) =>
             prev.map((msg) =>
               msg.id === assistantMessage.id
@@ -669,6 +753,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
         const surfacedError = isRetrievalContractErrorMessage(errorMessage)
           ? `Retrieval contract validation failed: ${errorMessage}`
           : errorMessage
+        flushPendingAssistantText(assistantMessage.id)
         setMessages((prev) =>
           prev.map((msg) =>
             msg.id === assistantMessage.id
@@ -693,6 +778,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
     )
     setMessages([])
     setError(null)
+    flushPendingAssistantText()
     currentAssistantIdRef.current = null
     currentSessionIdRef.current = null
     conversationIdRef.current = null
@@ -707,13 +793,14 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
     setMessages([])
     setError(null)
     setIsLoading(false)
+    flushPendingAssistantText()
     currentAssistantIdRef.current = null
     currentSessionIdRef.current = null
     conversationIdRef.current = null
     activeConversationContextRef.current = null
     conversationIdByContextRef.current = resetConversationContext()
     currentContextKeyRef.current = getConversationContextKey(meetingId)
-  }, [meetingId])
+  }, [flushPendingAssistantText, meetingId])
 
   const confirmAction = useCallback(
     async (
@@ -817,6 +904,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
         isStreaming: true,
         artifacts: [],
         assistantParts: [],
+        traceSteps: [],
       }
       currentAssistantIdRef.current = assistantMessage.id
       currentSessionIdRef.current = crypto.randomUUID()

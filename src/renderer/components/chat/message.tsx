@@ -1,7 +1,8 @@
-import { memo, useState, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   motion,
   AnimatePresence,
+  useAnimationControls,
   useReducedMotion,
   type HTMLMotionProps,
 } from "framer-motion";
@@ -19,6 +20,17 @@ import { StreamingIndicator } from "./streaming-indicator";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { AI_CHAT_EVENTS } from "../../lib/analytics/events";
 import { useTheme } from "../../lib/theme/theme-provider";
+
+const MESSAGE_LAYOUT_TRANSITION = {
+  type: "spring" as const,
+  bounce: 0.16,
+  duration: 0.34,
+};
+
+const STREAM_APPEND_TEXT_TRANSITION = {
+  duration: 0.42,
+  ease: [0.22, 1, 0.36, 1] as const,
+};
 
 // Message container
 interface MessageProps extends Omit<HTMLMotionProps<"div">, "from"> {
@@ -61,21 +73,12 @@ export function MessageContent({
 
   return (
     <motion.div
-      animate={
-        isStreaming && !shouldReduceMotion
-          ? {
-              opacity: [1, 0.99, 1],
-            }
-          : { opacity: 1 }
-      }
+      layout={!shouldReduceMotion}
+      initial={false}
       transition={
-        isStreaming && !shouldReduceMotion
-          ? {
-              duration: 2,
-              repeat: Infinity,
-              ease: "easeInOut",
-            }
-          : undefined
+        shouldReduceMotion
+          ? { duration: 0 }
+          : { layout: MESSAGE_LAYOUT_TRANSITION }
       }
       className={cn(
         "flex w-fit max-w-full min-w-0 flex-col gap-2 overflow-hidden text-sm",
@@ -102,29 +105,62 @@ export const MessageResponse = memo(
   ({ children, className, isStreaming }: MessageResponseProps) => {
     const shouldReduceMotion = useReducedMotion();
     const { resolvedTheme } = useTheme();
+    const appendControls = useAnimationControls();
+    const previousLengthRef = useRef(children.length);
+
+    useEffect(() => {
+      const previousLength = previousLengthRef.current;
+      const nextLength = children.length;
+
+      previousLengthRef.current = nextLength;
+
+      if (
+        shouldReduceMotion ||
+        !isStreaming ||
+        nextLength <= previousLength
+      ) {
+        return;
+      }
+
+      void appendControls.start({
+        opacity: [1, 0.992, 1],
+        filter: ["brightness(1)", "brightness(1.012)", "brightness(1)"],
+        transition: STREAM_APPEND_TEXT_TRANSITION,
+      });
+    }, [appendControls, children, isStreaming, shouldReduceMotion]);
 
     return (
       <motion.div
+        layout={!shouldReduceMotion}
         initial={
           isStreaming && !shouldReduceMotion ? { opacity: 0 } : { opacity: 1 }
         }
         animate={{ opacity: 1 }}
-        transition={{ duration: shouldReduceMotion ? 0 : 0.3 }}
+        transition={
+          shouldReduceMotion
+            ? { duration: 0 }
+            : {
+                duration: 0.24,
+                layout: MESSAGE_LAYOUT_TRANSITION,
+              }
+        }
         className={cn(
-          "prose prose-sm max-w-none",
+          "relative prose prose-sm max-w-none",
           resolvedTheme === "dark" && "prose-invert",
           className
         )}
       >
-        <Streamdown
-          parseIncompleteMarkdown={isStreaming}
-          plugins={{ code }}
-          caret="block"
-          isAnimating={isStreaming}
-          linkSafety={{ enabled: true }}
-        >
-          {children}
-        </Streamdown>
+        <motion.div animate={appendControls}>
+          <Streamdown
+            parseIncompleteMarkdown={isStreaming}
+            plugins={{ code }}
+            caret="block"
+            isAnimating={isStreaming}
+            linkSafety={{ enabled: true }}
+          >
+            {children}
+          </Streamdown>
+        </motion.div>
       </motion.div>
     );
   },

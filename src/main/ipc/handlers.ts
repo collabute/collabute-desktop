@@ -57,6 +57,7 @@ import type {
 import type { PermissionsService } from "../services/permissions";
 import type { StorageService } from "../services/storage";
 import type { RecordingService } from "../services/recording";
+import type { SpeechInputService } from "../services/speech-input";
 import type { AuthService } from "../services/auth";
 import type { NotificationService } from "../services/notification.service";
 import type { NetworkMonitor } from "../services/network-monitor";
@@ -75,6 +76,7 @@ export function registerIpcHandlers(
   permissionsService: PermissionsService,
   storageService: StorageService,
   recordingService: RecordingService,
+  speechInputService: SpeechInputService,
   authService: AuthService,
   notificationService: NotificationService,
   networkMonitor: NetworkMonitor,
@@ -571,6 +573,21 @@ export function registerIpcHandlers(
     IPC_CHANNELS.RECORDING_GET_STATE,
     async () => {
       return recordingService.getState();
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.SPEECH_INPUT_START, async () => {
+    return speechInputService.start();
+  });
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.SPEECH_INPUT_STOP, async () => {
+    return speechInputService.stop();
+  });
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SPEECH_INPUT_GET_STATE,
+    async () => {
+      return speechInputService.getState();
     }
   );
 

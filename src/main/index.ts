@@ -17,6 +17,7 @@ import { registerIpcHandlers } from "./ipc/handlers";
 import { PermissionsService } from "./services/permissions";
 import { StorageService } from "./services/storage";
 import { RecordingService } from "./services/recording";
+import { SpeechInputService } from "./services/speech-input";
 import { AuthService } from "./services/auth";
 import { NotificationService } from "./services/notification.service";
 import { UserNotificationClient } from "./services/websocket/user-notification-client";
@@ -85,6 +86,7 @@ class CollabuteApp {
   private permissionsService: PermissionsService;
   private storageService: StorageService;
   private recordingService: RecordingService;
+  private speechInputService: SpeechInputService;
   private authService: AuthService;
   private notificationService: NotificationService;
   private userNotificationClient: UserNotificationClient;
@@ -109,6 +111,13 @@ class CollabuteApp {
     this.userNotificationClient = new UserNotificationClient();
     this.meetingDetector = new MeetingDetectorService();
     this.networkMonitor = new NetworkMonitor();
+    this.speechInputService = new SpeechInputService(
+      this.permissionsService,
+      this.storageService,
+      this.authService,
+      this.recordingService,
+      this.networkMonitor
+    );
     this.uiPreferences = this.loadUiPreferences();
 
     // Global error handlers for main process
@@ -1111,6 +1120,7 @@ class CollabuteApp {
       this.permissionsService,
       this.storageService,
       this.recordingService,
+      this.speechInputService,
       this.authService,
       this.notificationService,
       this.networkMonitor,

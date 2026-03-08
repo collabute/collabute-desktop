@@ -91,6 +91,7 @@ import {
 } from "../../lib/speaker-colors";
 import { ArtifactRenderer } from "../chat/artifacts";
 import {
+  shouldCreateArtifactForTool,
   shouldHideArtifact,
   shouldRenderInlineArtifactWithTrace,
 } from "../../lib/artifact-filter";
@@ -144,6 +145,8 @@ function formatMeetingUserLabel(user?: {
   return user?.name?.trim() || user?.email?.trim() || "Someone";
 }
 
+const STREAM_CHUNK_BATCH_MS = 32;
+
 interface MeetingDetailProps {
   meetingId: string;
   isLiveRecording?: boolean;
@@ -166,6 +169,7 @@ interface ChatMessage {
   artifacts?: Artifact[];
   retrievalSummary?: QAStreamEvent["retrievalSummary"];
   assistantParts?: AssistantMessagePart[];
+  traceSteps?: Array<NonNullable<QAStreamEvent["step"]>>;
 }
 
 function patchArtifactsByPendingId(
@@ -372,6 +376,8 @@ export const MeetingDetail = memo(
     const scrollScheduledRef = useRef(false);
     const autoScrollEnabledRef = useRef(true);
     const inFlightConfirmationsRef = useRef<Set<string>>(new Set());
+    const pendingAssistantTextRef = useRef<Record<string, string>>({});
+    const pendingAssistantTextFlushTimerRef = useRef<number | null>(null);
     const splitNotesTranscriptRef = useRef(false);
     const notesVisibleRef = useRef(false);
     const notesEditTrackedRef = useRef(false);
@@ -477,6 +483,105 @@ export const MeetingDetail = memo(
       []
     );
 
+    const upsertTraceStep = useCallback(
+      (assistantId: string, step: NonNullable<QAStreamEvent["step"]>) => {
+        setChatMessages((prev) =>
+          prev.map((msg) => {
+            if (msg.id !== assistantId) return msg;
+            const existing = msg.traceSteps ?? [];
+            const index = existing.findIndex((candidate) => candidate.id === step.id);
+            const nextTraceSteps =
+              index === -1
+                ? [...existing, step]
+                : existing.map((candidate, candidateIndex) =>
+                    candidateIndex === index ? step : candidate
+                  );
+            return { ...msg, traceSteps: nextTraceSteps };
+          })
+        );
+      },
+      []
+    );
+
+    const appendAssistantText = useCallback(
+      (assistantId: string, chunk: string) => {
+        if (!chunk) return;
+
+        setChatMessages((prev) =>
+          prev.map((msg) => {
+            if (msg.id !== assistantId) return msg;
+
+            const existing = msg.assistantParts ?? [];
+            const last = existing[existing.length - 1];
+            const assistantParts =
+              last?.type === "text_chunk"
+                ? [
+                    ...existing.slice(0, -1),
+                    {
+                      ...last,
+                      text: `${last.text}${chunk}`,
+                    },
+                  ]
+                : [
+                    ...existing,
+                    {
+                      id: `part-text-${Date.now()}-${Math.random()
+                        .toString(36)
+                        .slice(2, 7)}`,
+                      type: "text_chunk" as const,
+                      text: chunk,
+                    },
+                  ];
+
+            return {
+              ...msg,
+              content: msg.content + chunk,
+              assistantParts,
+            };
+          })
+        );
+      },
+      []
+    );
+
+    const flushPendingAssistantText = useCallback(
+      (assistantId?: string | null) => {
+        if (pendingAssistantTextFlushTimerRef.current !== null) {
+          window.clearTimeout(pendingAssistantTextFlushTimerRef.current);
+          pendingAssistantTextFlushTimerRef.current = null;
+        }
+
+        const ids = assistantId
+          ? [assistantId]
+          : Object.keys(pendingAssistantTextRef.current);
+
+        for (const id of ids) {
+          const pendingChunk = pendingAssistantTextRef.current[id];
+          if (!pendingChunk) continue;
+          delete pendingAssistantTextRef.current[id];
+          appendAssistantText(id, pendingChunk);
+        }
+      },
+      [appendAssistantText]
+    );
+
+    const schedulePendingAssistantTextFlush = useCallback(() => {
+      if (pendingAssistantTextFlushTimerRef.current !== null) return;
+
+      pendingAssistantTextFlushTimerRef.current = window.setTimeout(() => {
+        pendingAssistantTextFlushTimerRef.current = null;
+        flushPendingAssistantText();
+      }, STREAM_CHUNK_BATCH_MS);
+    }, [flushPendingAssistantText]);
+
+    useEffect(() => {
+      return () => {
+        if (pendingAssistantTextFlushTimerRef.current !== null) {
+          window.clearTimeout(pendingAssistantTextFlushTimerRef.current);
+        }
+      };
+    }, []);
+
     const handleConfirmAction = useCallback(
       async (
         pendingId: string,
@@ -581,6 +686,7 @@ export const MeetingDetail = memo(
     useEffect(() => {
       setLocalBrief(null);
       setChatMessages([]);
+      flushPendingAssistantText();
       setActiveTab(
         splitNotesTranscriptRef.current
           ? "notes"
@@ -591,7 +697,7 @@ export const MeetingDetail = memo(
       setLiveSegments([]);
       notesVisibleRef.current = false;
       notesEditTrackedRef.current = false;
-    }, [meetingId, isLiveRecording]);
+    }, [flushPendingAssistantText, meetingId, isLiveRecording]);
 
     // Hydrate chat messages from API when available and no in-flight messages
     useEffect(() => {
@@ -691,27 +797,35 @@ export const MeetingDetail = memo(
           const assistantId = currentAssistantIdRef.current;
           if (!assistantId) return;
 
-          switch (event.type) {
+            switch (event.type) {
+            case "step":
+              if (event.step) {
+                upsertTraceStep(assistantId, event.step);
+              }
+              break;
             case "tool_call":
+              flushPendingAssistantText(assistantId);
               if (event.toolCall) {
-                const newArtifact: Artifact = {
-                  id: event.toolCall.id,
-                  type: getArtifactType(event.toolCall.name),
-                  status: "loading",
-                  toolName: event.toolCall.name,
-                };
-                flushSync(() => {
-                  setChatMessages((prev) =>
-                    prev.map((msg) =>
-                      msg.id === assistantId
-                        ? {
-                            ...msg,
-                            artifacts: [...(msg.artifacts || []), newArtifact],
-                          }
-                        : msg
-                    )
-                  );
-                });
+                if (shouldCreateArtifactForTool(event.toolCall.name)) {
+                  const newArtifact: Artifact = {
+                    id: event.toolCall.id,
+                    type: getArtifactType(event.toolCall.name),
+                    status: "loading",
+                    toolName: event.toolCall.name,
+                  };
+                  flushSync(() => {
+                    setChatMessages((prev) =>
+                      prev.map((msg) =>
+                        msg.id === assistantId
+                          ? {
+                              ...msg,
+                              artifacts: [...(msg.artifacts || []), newArtifact],
+                            }
+                          : msg
+                      )
+                    );
+                  });
+                }
                 appendAssistantPart(assistantId, {
                   id: `part-tool-call-${event.toolCall.id}`,
                   type: "tool_call",
@@ -721,6 +835,7 @@ export const MeetingDetail = memo(
               }
               break;
             case "tool_result":
+              flushPendingAssistantText(assistantId);
               if (event.toolResult) {
                 const toolResult = event.toolResult;
                 const result = toolResult.result;
@@ -803,34 +918,10 @@ export const MeetingDetail = memo(
               break;
             case "chunk":
               if (event.content) {
-                flushSync(() => {
-                  setChatMessages((prev) =>
-                    prev.map((msg) =>
-                      msg.id === assistantId
-                        ? { ...msg, content: msg.content + event.content }
-                        : msg
-                    )
-                  );
-                });
-                appendAssistantPart(assistantId, (existing) => {
-                  const last = existing[existing.length - 1];
-                  if (last?.type === "text_chunk") {
-                    return [
-                      ...existing.slice(0, -1),
-                      { ...last, text: `${last.text}${event.content ?? ""}` },
-                    ];
-                  }
-                  return [
-                    ...existing,
-                    {
-                      id: `part-text-${Date.now()}-${Math.random()
-                        .toString(36)
-                        .slice(2, 7)}`,
-                      type: "text_chunk",
-                      text: event.content ?? "",
-                    },
-                  ];
-                });
+                pendingAssistantTextRef.current[assistantId] = `${
+                  pendingAssistantTextRef.current[assistantId] ?? ""
+                }${event.content}`;
+                schedulePendingAssistantTextFlush();
                 // Throttled scroll to bottom during streaming — only if user hasn't scrolled up
                 if (
                   autoScrollEnabledRef.current &&
@@ -852,6 +943,7 @@ export const MeetingDetail = memo(
               }
               break;
             case "retrieval_summary":
+              flushPendingAssistantText(assistantId);
               if (event.retrievalSummary) {
                 setChatMessages((prev) =>
                   prev.map((msg) =>
@@ -875,6 +967,7 @@ export const MeetingDetail = memo(
               }
               break;
             case "done":
+              flushPendingAssistantText(assistantId);
               setChatMessages((prev) =>
                 prev.map((msg) =>
                   msg.id === assistantId ? { ...msg, isStreaming: false } : msg
@@ -885,6 +978,7 @@ export const MeetingDetail = memo(
               currentSessionIdRef.current = null;
               break;
             case "error":
+              flushPendingAssistantText(assistantId);
               setChatMessages((prev) =>
                 prev.map((msg) =>
                   msg.id === assistantId
@@ -900,7 +994,7 @@ export const MeetingDetail = memo(
         }
       );
       return () => unsubscribe();
-    }, []);
+    }, [appendAssistantPart, flushPendingAssistantText, schedulePendingAssistantTextFlush, upsertTraceStep]);
 
     const handleSend = useCallback(
       async (message: string, attachments?: File[]) => {
@@ -971,6 +1065,7 @@ export const MeetingDetail = memo(
           content: "",
           isStreaming: true,
           assistantParts: [],
+          traceSteps: [],
         };
 
         currentAssistantIdRef.current = assistantMessage.id;
@@ -1102,6 +1197,7 @@ export const MeetingDetail = memo(
           content: "",
           isStreaming: true,
           assistantParts: [],
+          traceSteps: [],
         };
 
         currentAssistantIdRef.current = assistantMessage.id;
@@ -2697,6 +2793,7 @@ function ChatMessagesList({
             return true;
           }) ?? [];
         const traceSteps = normalizeAssistantToolTrace({
+          traceSteps: msg.traceSteps,
           assistantParts: msg.assistantParts,
           artifacts: msg.artifacts,
           isStreaming: Boolean(msg.isStreaming),
