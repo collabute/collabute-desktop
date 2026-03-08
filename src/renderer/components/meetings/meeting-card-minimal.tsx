@@ -11,7 +11,7 @@ import {
   WarningCircleIcon,
 } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
-import { DateBadge } from "../ui/date-badge";
+import { DateBadge, type DateBadgeVariant } from "../ui/date-badge";
 import { Badge } from "../ui/badge";
 import { FolderPicker } from "../folders";
 import { ParticipantAvatarStack } from "./participant-avatar-stack";
@@ -37,6 +37,7 @@ interface MeetingCardMinimalProps {
   footerActions?: ReactNode;
   footerBordered?: boolean;
   inlineActions?: ReactNode;
+  dateBadgeVariant?: DateBadgeVariant;
 }
 
 export function MeetingCardMinimal({
@@ -54,6 +55,7 @@ export function MeetingCardMinimal({
   footerActions,
   footerBordered = true,
   inlineActions,
+  dateBadgeVariant = "default",
 }: MeetingCardMinimalProps) {
   const [showFolderPicker, setShowFolderPicker] = useState(false);
   const folderButtonRef = useRef<HTMLButtonElement>(null);
@@ -99,7 +101,12 @@ export function MeetingCardMinimal({
   const sharedBadgeLabel = getSharedBadgeLabel(meeting);
 
   return (
-    <div className={cn("relative group rounded-xl border border-border/80", className)}>
+    <div
+      className={cn(
+        "relative group rounded-xl border border-border/80 transition-colors hover:bg-muted/50",
+        className
+      )}
+    >
       {onDismiss && (
         <button
           type="button"
@@ -119,11 +126,13 @@ export function MeetingCardMinimal({
           type="button"
           onClick={onClick}
           className={cn(
-            "flex flex-1 items-start gap-3 min-w-0 text-left rounded-lg transition-colors hover:bg-muted/50 p-0.5",
+            "flex flex-1 items-start gap-3 min-w-0 text-left rounded-lg p-0.5 transition-colors focus-visible:bg-muted/50",
             onDismiss && "pr-8"
           )}
         >
-          {meetingDate && <DateBadge date={meetingDate} />}
+          {meetingDate && (
+            <DateBadge date={meetingDate} variant={dateBadgeVariant} />
+          )}
 
           <div className="flex-1 min-w-0 space-y-1">
             <h3 className="text-[12px] font-medium text-foreground truncate">

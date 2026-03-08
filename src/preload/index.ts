@@ -10,6 +10,9 @@ import type {
   RecordingStartOptions,
   RecordingStartResponse,
   RecordingControlResponse,
+  SpeechInputState,
+  SpeechInputStartResponse,
+  SpeechInputTranscriptEvent,
   TranscriptSegment,
   TrayStateInfo,
   UpcomingMeeting,
@@ -201,6 +204,42 @@ const collabuteAPI = {
       ipcRenderer.on(IPC_CHANNELS.AUDIO_LEVEL, handler);
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.AUDIO_LEVEL, handler);
+    },
+  },
+
+  speechInput: {
+    start: (): Promise<SpeechInputStartResponse> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SPEECH_INPUT_START),
+
+    stop: (): Promise<RecordingControlResponse> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SPEECH_INPUT_STOP),
+
+    getState: (): Promise<SpeechInputState> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SPEECH_INPUT_GET_STATE),
+
+    onStateChanged: (
+      callback: (state: SpeechInputState) => void
+    ): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, state: SpeechInputState) =>
+        callback(state);
+      ipcRenderer.on(IPC_CHANNELS.SPEECH_INPUT_STATE_CHANGED, handler);
+      return () =>
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.SPEECH_INPUT_STATE_CHANGED,
+          handler
+        );
+    },
+
+    onTranscript: (
+      callback: (event: SpeechInputTranscriptEvent) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        event: SpeechInputTranscriptEvent
+      ) => callback(event);
+      ipcRenderer.on(IPC_CHANNELS.SPEECH_INPUT_TRANSCRIPT, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.SPEECH_INPUT_TRANSCRIPT, handler);
     },
   },
 

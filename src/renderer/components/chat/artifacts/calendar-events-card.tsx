@@ -61,7 +61,7 @@ export function CalendarEventsCard({ events }: CalendarEventsCardProps) {
       initial={{ opacity: 0, y: 10, scale: 0.95 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.3, ease: 'easeOut' }}
-      className="bg-card rounded-xl p-4 border border-border"
+      className="bg-card rounded-xl p-4 border border-border mb-2"
     >
       <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
         <CalendarIcon className="shrink-0 transition-colors" />

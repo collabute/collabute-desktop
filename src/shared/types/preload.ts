@@ -8,6 +8,9 @@ import type {
   RecordingStartOptions,
   RecordingStartResponse,
   RecordingControlResponse,
+  SpeechInputState,
+  SpeechInputStartResponse,
+  SpeechInputTranscriptEvent,
   TranscriptSegment,
   TrayStateInfo,
   UpcomingMeeting,
@@ -127,6 +130,18 @@ export interface CollabuteAPI {
       callback: (state: RecordingState) => void
     ) => UnsubscribeFn;
     onAudioLevel: (callback: (level: number) => void) => UnsubscribeFn;
+  };
+
+  speechInput: {
+    start: () => Promise<SpeechInputStartResponse>;
+    stop: () => Promise<RecordingControlResponse>;
+    getState: () => Promise<SpeechInputState>;
+    onStateChanged: (
+      callback: (state: SpeechInputState) => void
+    ) => UnsubscribeFn;
+    onTranscript: (
+      callback: (event: SpeechInputTranscriptEvent) => void
+    ) => UnsubscribeFn;
   };
 
   audio: {

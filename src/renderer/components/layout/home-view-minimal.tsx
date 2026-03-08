@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback, useMemo, memo } from "react";
 import {
   MicrophoneIcon,
   SpinnerGapIcon,
-  CaretRightIcon,
+  PlusIcon,
   SparkleIcon,
   FileIcon,
   ImageIcon,
@@ -163,6 +163,7 @@ export const HomeViewMinimal = memo(
       null
     );
     const scrollRef = useRef<HTMLDivElement>(null);
+    const previousMessageCountRef = useRef(messages.length);
 
     // Use cached calendar events with stale-while-revalidate
     const { data: upcomingEvents = [] } = useCalendarEvents(24);
@@ -239,27 +240,46 @@ export const HomeViewMinimal = memo(
       return () => unsubscribe();
     }, [isRecording, recording?.meetingId]);
 
-    // Smart auto-scroll: only scroll if user is near bottom
+    // Keep streaming responses pinned without stacking smooth-scroll animations.
     useEffect(() => {
-      if (!scrollRef.current) return;
+      if (!scrollRef.current || showTranscript) return;
 
       const container = scrollRef.current;
       const { scrollTop, scrollHeight, clientHeight } = container;
-      const isNearBottom = scrollHeight - scrollTop - clientHeight < 150; // 150px threshold
+      const isNearBottom = scrollHeight - scrollTop - clientHeight < 150;
+      const isStreamingResponse = messages.some((message) => message.isStreaming);
+      const didMessageCountChange =
+        messages.length !== previousMessageCountRef.current;
 
-      // Only auto-scroll if user is near bottom
-      if (isNearBottom) {
-        // Use requestAnimationFrame to ensure DOM has updated
-        requestAnimationFrame(() => {
-          if (container) {
-            container.scrollTo({
-              top: container.scrollHeight,
-              behavior: "smooth",
-            });
-          }
+      previousMessageCountRef.current = messages.length;
+
+      if (!isNearBottom) return;
+
+      requestAnimationFrame(() => {
+        container.scrollTo({
+          top: container.scrollHeight,
+          behavior:
+            isStreamingResponse && !didMessageCountChange ? "auto" : "smooth",
         });
-      }
-    }, [messages, liveTranscript]);
+      });
+    }, [messages, showTranscript]);
+
+    useEffect(() => {
+      if (!scrollRef.current || !showTranscript) return;
+
+      const container = scrollRef.current;
+      const { scrollTop, scrollHeight, clientHeight } = container;
+      const isNearBottom = scrollHeight - scrollTop - clientHeight < 150;
+
+      if (!isNearBottom) return;
+
+      requestAnimationFrame(() => {
+        container.scrollTo({
+          top: container.scrollHeight,
+          behavior: "smooth",
+        });
+      });
+    }, [liveTranscript, showTranscript]);
 
     const handleStartRecording = useCallback(() => {
       // Simplified - no mic selection, uses system default
@@ -600,7 +620,8 @@ function UpcomingEventsSection({
           <MeetingCardMinimal
             key={e.id}
             meeting={toUpcomingMeetingCard(e)}
-            className="border-none rounded-none"
+            className="upcoming-meeting-card-hover border-none rounded-xl px-2 transition-colors"
+            dateBadgeVariant="accent"
             onClick={() => {
               void openMeetingDetail(e);
             }}
@@ -619,8 +640,8 @@ function UpcomingEventsSection({
                   className="text-xs"
                   disabled={openingEventId === e.id}
                 >
-                  <span>Write notes</span>
-                  <CaretRightIcon size={12} weight="bold" />
+                  <PlusIcon size={12} weight="bold" />
+                  <span>Notes</span>
                 </Button>
                 <Button
                   type="button"
@@ -633,7 +654,7 @@ function UpcomingEventsSection({
                   className="text-xs"
                 >
                   <MicrophoneIcon size={12} weight="fill" />
-                  <span>Record</span>
+                  <span>Capture</span>
                 </Button>
               </div>
             }
@@ -1057,6 +1078,7 @@ function ChatBubble({
       return true;
     }) ?? [];
   const traceSteps = normalizeAssistantToolTrace({
+    traceSteps: message.traceSteps,
     assistantParts: message.assistantParts,
     artifacts: message.artifacts,
     isStreaming: Boolean(message.isStreaming),

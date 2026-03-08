@@ -15,6 +15,7 @@ import {
   PaperclipIcon,
   RecordIcon,
   StopIcon,
+  WaveformIcon,
   XIcon,
 } from "@phosphor-icons/react";
 import { useDropzone } from "react-dropzone";
@@ -27,8 +28,10 @@ import {
   type CommandContext,
 } from "../../../hooks/use-command-palette";
 import { useCommandExecutor } from "../../../hooks/use-command-executor";
+import { useSpeechDictation } from "../../../hooks/use-speech-dictation";
 import { CommandPalette } from "./command-palette";
 import { trackRecordingAction } from "../../../lib/analytics/helpers";
+import type { SpeechDraftState } from "./speech-dictation-state";
 
 type ChatStatus = "idle" | "submitted" | "streaming" | "error";
 
@@ -54,6 +57,7 @@ export interface EnhancedChatInputProps extends Omit<
   showCommands?: boolean;
   showAttachments?: boolean;
   showRecording?: boolean;
+  showSpeechInput?: boolean;
   hideRecordingIndicator?: boolean;
 
   // Placeholder
@@ -81,6 +85,7 @@ export function EnhancedChatInput({
   showCommands = true,
   showAttachments = true,
   showRecording = true,
+  showSpeechInput = true,
   hideRecordingIndicator = false,
   placeholder,
   prefillMessage,
@@ -152,8 +157,32 @@ export function EnhancedChatInput({
   const isProcessing =
     recording?.status === "starting" || recording?.status === "stopping";
   const audioLevel = recording?.audioLevel ?? 0;
+  const meetingRecordingActive = Boolean(
+    recording &&
+      recording.status !== "idle" &&
+      recording.status !== "processing",
+  );
 
   const status: ChatStatus = isLoading ? "streaming" : "idle";
+
+  const {
+    speechState,
+    displayValue,
+    draftState,
+    overlayRef,
+    readOnly: speechReadOnly,
+    showOverlay,
+    isSpeechDisabled,
+    speechDisabledReason,
+    speechFeedback,
+    onToggleSpeechInput,
+    onSyncOverlayScroll,
+  } = useSpeechDictation({
+    input,
+    setInput,
+    textareaRef,
+    meetingRecordingActive,
+  });
 
   useEffect(() => {
     const nextPrefill = prefillMessage?.trim();
@@ -187,7 +216,7 @@ export function EnhancedChatInput({
   const handleSubmit = useCallback(
     (e?: FormEvent) => {
       e?.preventDefault();
-      const trimmed = input.trim();
+      const trimmed = displayValue.trim();
       if (!trimmed || isLoading) return;
 
       try {
@@ -199,7 +228,7 @@ export function EnhancedChatInput({
         // Don't clear input on error so user can retry
       }
     },
-    [input, isLoading, onSend, attachments],
+    [displayValue, isLoading, onSend, attachments],
   );
 
   const handleKeyDown = useCallback(
@@ -259,6 +288,14 @@ export function EnhancedChatInput({
         return;
       }
 
+      if (speechReadOnly) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          void onToggleSpeechInput();
+        }
+        return;
+      }
+
       // Enter to submit (Shift+Enter for new line)
       if (e.key === "Enter" && !e.shiftKey && !isCommandMode) {
         e.preventDefault();
@@ -287,6 +324,8 @@ export function EnhancedChatInput({
       showRecording,
       onStartRecording,
       onStopRecording,
+      speechReadOnly,
+      onToggleSpeechInput,
       isTranscriptOpen,
     ],
   );
@@ -399,7 +438,7 @@ export function EnhancedChatInput({
       textarea.style.height = "auto";
       textarea.style.height = `${Math.min(textarea.scrollHeight, 200)}px`;
     }
-  }, [input]);
+  }, [displayValue]);
 
   // Focus input on mount
   useEffect(() => {
@@ -469,7 +508,7 @@ export function EnhancedChatInput({
               isOpen={isCommandMode}
               suggestions={suggestions}
               selectedIndex={selectedIndex}
-              input={input}
+              input={displayValue}
               context={commandContext}
               onSelect={async (command) => {
                 try {
@@ -519,26 +558,49 @@ export function EnhancedChatInput({
             />
 
             {/* Textarea */}
-            <textarea
-              ref={textareaRef}
-              value={input}
-              onChange={(e) => {
-                setInput(e.target.value);
-              }}
-              onKeyDown={handleKeyDown}
-              placeholder={defaultPlaceholder}
-              disabled={isLoading}
-              rows={1}
-              className={cn(
-                "flex-1 resize-none bg-transparent px-2 py-1.5 text-sm leading-relaxed",
-                "text-foreground placeholder:text-muted-foreground",
-                "focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
-                "transition-colors min-h-[36px] max-h-[200px]",
+            <div className="relative flex-1">
+              <textarea
+                ref={textareaRef}
+                value={displayValue}
+                onChange={(e) => {
+                  setInput(e.target.value);
+                }}
+                onKeyDown={handleKeyDown}
+                onScroll={onSyncOverlayScroll}
+                placeholder={defaultPlaceholder}
+                disabled={isLoading}
+                readOnly={speechReadOnly}
+                rows={1}
+                className={cn(
+                  "flex-1 w-full resize-none bg-transparent px-2 py-1.5 text-sm leading-relaxed",
+                  "text-foreground placeholder:text-muted-foreground",
+                  "focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
+                  "transition-colors min-h-[36px] max-h-[200px]",
+                  showOverlay &&
+                    "text-transparent placeholder:text-transparent caret-transparent selection:bg-transparent",
+                  speechReadOnly && "cursor-default",
+                )}
+              />
+              {showOverlay && (
+                <DictationOverlay
+                  overlayRef={overlayRef}
+                  draftState={draftState}
+                  placeholder={defaultPlaceholder}
+                />
               )}
-            />
+            </div>
 
             {/* Action buttons container */}
             <div className="flex items-center gap-1 shrink-0">
+              {showSpeechInput && (
+                <SpeechInputButton
+                  state={speechState}
+                  disabled={isSpeechDisabled}
+                  disabledReason={speechDisabledReason}
+                  onToggle={onToggleSpeechInput}
+                />
+              )}
+
               {/* Recording button (simplified - no mic selector) */}
               {showRecording && onStartRecording && onStopRecording && (
                 <RecordingButton
@@ -558,15 +620,15 @@ export function EnhancedChatInput({
 
               {/* Submit button */}
               <SubmitButton
-                disabled={!input.trim() || isLoading}
+                disabled={!displayValue.trim() || isLoading || speechReadOnly}
                 status={status}
               />
             </div>
           </div>
 
           {/* Footer row - improved spacing */}
-          <div className="flex items-center justify-between border-t border-border px-3 py-1.5 text-xs text-muted-foreground">
-            <div className="flex items-center gap-4">
+          <div className="flex items-center justify-between gap-4 border-t border-border px-3 py-1.5 text-xs text-muted-foreground">
+            <div className="flex min-w-0 items-center gap-4">
               {showCommands && !isCommandMode && (
                 <span className="flex items-center gap-1.5">
                   <kbd className="px-1.5 py-0.5 bg-muted/60 rounded text-[10px] font-medium">
@@ -594,11 +656,18 @@ export function EnhancedChatInput({
                 </span>
               )}
             </div>
-            {isCommandMode && (
-              <span className="text-muted-foreground text-[10px]">
-                ↑↓ navigate • Enter select • Esc cancel
-              </span>
-            )}
+            <span
+              className={cn(
+                "min-w-0 truncate text-[10px]",
+                speechState.status === "error" && "text-destructive",
+                speechState.status === "listening" && "text-accent",
+              )}
+            >
+              {speechFeedback ||
+                (isCommandMode
+                  ? "↑↓ navigate • Enter select • Esc cancel"
+                  : "\u00A0")}
+            </span>
           </div>
         </motion.div>
       </form>
@@ -727,6 +796,149 @@ function RecordingButton({
         <StopIcon size={14} weight="fill" />
       </motion.button>
     </motion.div>
+  );
+}
+
+interface SpeechInputButtonProps {
+  state: ReturnType<typeof useSpeechDictation>["speechState"];
+  disabled: boolean;
+  disabledReason?: string;
+  onToggle: () => void | Promise<void>;
+}
+
+function SpeechInputButton({
+  state,
+  disabled,
+  disabledReason,
+  onToggle,
+}: SpeechInputButtonProps) {
+  const isListening =
+    state.status === "connecting" ||
+    state.status === "listening" ||
+    state.status === "finalizing";
+  const isError = state.status === "error";
+  const amplitude = 1 + state.audioLevel * 0.12;
+
+  return (
+    <motion.button
+      type="button"
+      disabled={disabled}
+      onClick={() => {
+        void onToggle();
+      }}
+      whileHover={disabled ? {} : { scale: 1.05 }}
+      whileTap={disabled ? {} : { scale: 0.95 }}
+      animate={
+        isError
+          ? { x: [0, -3, 3, -2, 2, 0] }
+          : { scale: amplitude }
+      }
+      transition={
+        isError
+          ? { duration: 0.28 }
+          : { duration: 0.18, ease: "easeOut" }
+      }
+      className={cn(
+        "relative flex h-8 w-8 items-center justify-center rounded-md transition-colors shrink-0",
+        disabled
+          ? "cursor-not-allowed text-muted-foreground/50"
+          : isListening
+            ? "bg-accent/15 text-accent"
+            : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+      )}
+      aria-label="Toggle speech input"
+      title={disabled ? disabledReason : "Toggle speech input"}
+    >
+      <AnimatePresence>
+        {isListening && (
+          <motion.span
+            className="absolute inset-0 rounded-md border border-accent/30"
+            initial={{ opacity: 0.3, scale: 0.9 }}
+            animate={{ opacity: [0.25, 0.7, 0.25], scale: [0.9, 1.12, 0.9] }}
+            exit={{ opacity: 0, scale: 0.9 }}
+            transition={{ duration: 1.2, repeat: Infinity, ease: "easeInOut" }}
+          />
+        )}
+      </AnimatePresence>
+      <motion.span
+        animate={
+          isListening
+            ? { y: [0, -1.5, 0], opacity: [0.7, 1, 0.7] }
+            : { y: 0, opacity: 1 }
+        }
+        transition={{ duration: 0.8, repeat: isListening ? Infinity : 0 }}
+        className="relative z-10"
+      >
+        {state.status === "finalizing" ? (
+          <StopIcon size={16} weight="fill" />
+        ) : (
+          <WaveformIcon size={18} weight={isListening ? "fill" : "regular"} />
+        )}
+      </motion.span>
+    </motion.button>
+  );
+}
+
+interface DictationOverlayProps {
+  overlayRef: React.RefObject<HTMLDivElement>;
+  draftState: SpeechDraftState | null;
+  placeholder: string;
+}
+
+function DictationOverlay({
+  overlayRef,
+  draftState,
+  placeholder,
+}: DictationOverlayProps) {
+  const beforeText = draftState?.baseBefore ?? "";
+  const finalText = draftState?.finalText ?? "";
+  const interimText = draftState?.interimText ?? "";
+  const afterText = draftState?.baseAfter ?? "";
+  const hasText = Boolean(beforeText || finalText || interimText || afterText);
+
+  return (
+    <div
+      ref={overlayRef}
+      aria-hidden="true"
+      className={cn(
+        "pointer-events-none absolute inset-0 overflow-hidden px-2 py-1.5 text-sm leading-relaxed",
+        "whitespace-pre-wrap break-words text-foreground",
+      )}
+    >
+      {!hasText ? (
+        <motion.span
+          initial={{ opacity: 0.45 }}
+          animate={{ opacity: [0.45, 0.7, 0.45] }}
+          transition={{ duration: 1.3, repeat: Infinity, ease: "easeInOut" }}
+          className="text-muted-foreground"
+        >
+          {placeholder}
+        </motion.span>
+      ) : (
+        <>
+          <span>{beforeText}</span>
+          <motion.span
+            key={`speech-final-${draftState?.animationKey ?? 0}`}
+            initial={{ backgroundColor: "rgba(245, 158, 11, 0.28)" }}
+            animate={{ backgroundColor: "rgba(245, 158, 11, 0)" }}
+            transition={{ duration: 0.55, ease: "easeOut" }}
+            className="rounded-sm"
+          >
+            {finalText}
+          </motion.span>
+          <motion.span
+            key={`speech-interim-${interimText}`}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 0.72, y: 0 }}
+            transition={{ duration: 0.18, ease: "easeOut" }}
+            className="text-accent"
+          >
+            {interimText}
+          </motion.span>
+          <span>{afterText}</span>
+        </>
+      )}
+    </div>
   );
 }
 

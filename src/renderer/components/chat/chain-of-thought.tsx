@@ -3,6 +3,7 @@ import {
   CheckCircleIcon,
   CircleNotchIcon,
   ClockIcon,
+  SparkleIcon,
   WarningCircleIcon,
 } from "@phosphor-icons/react";
 import { motion, useReducedMotion } from "framer-motion";
@@ -46,9 +47,12 @@ export function ChainOfThought({
         <span className="pointer-events-none absolute left-[8px] top-[6px] bottom-[6px] w-px bg-border/80" />
         <div className="space-y-1.5">
         {steps.map((step) => {
-          const toolIcon = getToolIcon(step.toolName);
+          const toolIcon =
+            step.source === "tool"
+              ? getToolIcon(step.key)
+              : { icon: SparkleIcon, className: "text-muted-foreground" };
           const ToolIcon = toolIcon.icon;
-          const label = getToolLabel(step.toolName);
+          const label = step.label || getToolLabel(step.key);
           const circleClassName =
             step.status === "complete"
               ? "bg-emerald-400"

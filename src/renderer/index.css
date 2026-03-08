@@ -264,6 +264,10 @@
     background-size: 200% 100%;
   }
 
+  .upcoming-meeting-card-hover:hover {
+    background-color: color-mix(in srgb, var(--muted) 88%, var(--background));
+  }
+
   .ai-assigned-key-gradient {
     background-image:
       radial-gradient(circle at 22% 28%, rgba(186, 230, 253, 0.42), transparent 44%),

@@ -21,6 +21,8 @@ const ALWAYS_VISIBLE_RESULT_TYPES = new Set<string>([
   "disambiguation_prompt",
 ]);
 
+const TRACE_ONLY_TOOLS = new Set<string>(["fetchWorkspaceContext"]);
+
 const INLINE_ARTIFACT_TYPES_WITH_TRACE = new Set<Artifact["type"]>([
   "calendar_events",
   "meetings",
@@ -147,6 +149,10 @@ export function shouldHideArtifact(
       // Unless there's an explicit error
       return false;
   }
+}
+
+export function shouldCreateArtifactForTool(toolName: string): boolean {
+  return !TRACE_ONLY_TOOLS.has(toolName);
 }
 
 /**

@@ -25,6 +25,7 @@ export const TOOL_LABELS: Record<string, string> = {
   searchEmails: "Searching emails",
   prepareCreateEmail: "Send email",
   // Linear
+  fetchWorkspaceContext: "Loading workspace context",
   getProjectStatus: "Checking project status",
   getMyTasks: "Fetching your tasks",
   getRecentActivity: "Getting recent activity",
@@ -133,6 +134,7 @@ const TOOL_ICONS: Record<string, ToolIconConfig> = {
   fetchVercelUrl: { icon: VercelLogoIcon, className: "h-4 w-4" },
   requestDisambiguation: { icon: ListChecksIcon, className: "text-accent" },
   resolveDisambiguationSelection: { icon: ListChecksIcon, className: "text-accent" },
+  fetchWorkspaceContext: { icon: SparkleIcon, className: "text-muted-foreground" },
 };
 
 // Tool name to artifact type mapping
@@ -186,6 +188,7 @@ export const TOOL_TO_ARTIFACT_TYPE: Record<string, ArtifactType> = {
   fetchVercelUrl: "meetings",
   requestDisambiguation: "disambiguation_prompt",
   resolveDisambiguationSelection: "disambiguation_prompt",
+  fetchWorkspaceContext: "meetings",
 };
 
 // Get human-readable label for a tool
