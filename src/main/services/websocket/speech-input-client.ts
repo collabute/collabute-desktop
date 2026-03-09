@@ -54,9 +54,7 @@ export class SpeechInputClient extends EventEmitter<SpeechInputClientEvents> {
       this.socket = io(wsUrl, {
         transports: ["websocket"],
         auth: { token: config.token },
-        reconnection: true,
-        reconnectionAttempts: 3,
-        reconnectionDelay: 1000,
+        reconnection: false,
       });
 
       this.socket.on("connect", async () => {

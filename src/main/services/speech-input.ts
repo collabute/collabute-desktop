@@ -4,27 +4,27 @@ import type {
   SpeechInputState,
 } from "../../shared/types";
 import { IPC_CHANNELS } from "../../shared/types";
-import type { AuthService } from "./auth";
 import { AudioBridge } from "./audio/audio-bridge";
 import type { AudioChunkWithData } from "./audio/types";
 import type { PermissionsService } from "./permissions";
 import type { RecordingService } from "./recording";
 import type { StorageService } from "./storage";
 import type { NetworkMonitor } from "./network-monitor";
+import type { AuthService } from "./auth";
 import { SpeechInputClient } from "./websocket/speech-input-client";
 import { ipcBroadcaster } from "../utils/ipc-broadcaster";
 import { timerRegistry } from "../utils/timer-registry";
 
 const SPEECH_CAPTURE_CONFIG = {
-  sampleRate: 16000,
-  chunkDurationMs: 250,
+  sampleRate: 24000,
+  chunkDurationMs: 200,
   captureSystemAudio: false,
   captureMicrophone: true,
 } as const;
 
-const SILENCE_THRESHOLD = 0.02;
-const INITIAL_SILENCE_TIMEOUT_MS = 6000;
-const TRAILING_SILENCE_TIMEOUT_MS = 2200;
+const SESSION_IDLE_TIMEOUT_MS = 20000;
+const ERROR_RESET_MS = 2600;
+const SPEECH_ACTIVITY_THRESHOLD = 0.02;
 
 function normalizeSpeechStartError(error: unknown): {
   message: string;
@@ -32,31 +32,26 @@ function normalizeSpeechStartError(error: unknown): {
 } {
   const rawMessage =
     error instanceof Error ? error.message : "Couldn't start speech input.";
+  const message = rawMessage.toLowerCase();
 
-  if (
-    rawMessage.includes("did not acknowledge the session start") ||
-    rawMessage.includes("connection timeout")
-  ) {
+  if (message.includes("not authenticated")) {
     return {
-      message:
-        "Speech input isn't available in this environment yet. The desktop UI is wired, but the realtime backend endpoint is not responding.",
-      code: "BACKEND_UNAVAILABLE",
+      message: "Speech input requires an active signed-in session.",
+      code: "NOT_AUTHENTICATED",
     };
   }
 
-  if (rawMessage.includes("socket is not connected")) {
+  if (message.includes("timeout")) {
     return {
-      message:
-        "Speech input couldn't connect to the realtime service. Check that the backend speech websocket is running.",
-      code: "BACKEND_UNAVAILABLE",
+      message: "Speech input couldn't reach the transcription service.",
+      code: "SERVICE_UNAVAILABLE",
     };
   }
 
-  if (rawMessage.toLowerCase().includes("not authenticated")) {
+  if (message.includes("offline") || message.includes("network")) {
     return {
-      message:
-        "Your session could not be verified for speech input. Sign in again if this keeps happening.",
-      code: "AUTH_REQUIRED",
+      message: "Speech input is unavailable while offline.",
+      code: "OFFLINE",
     };
   }
 
@@ -76,18 +71,17 @@ export class SpeechInputService {
   };
 
   private audioBridge: AudioBridge | null = null;
-  private client: SpeechInputClient | null = null;
-  private silenceTimer: NodeJS.Timeout | null = null;
+  private speechClient: SpeechInputClient | null = null;
+  private idleStopTimer: NodeJS.Timeout | null = null;
   private errorResetTimer: NodeJS.Timeout | null = null;
   private pendingStopPromise: Promise<RecordingControlResponse> | null = null;
-  private hasDetectedSpeech = false;
 
   constructor(
     private readonly permissionsService: PermissionsService,
     private readonly storageService: StorageService,
     private readonly authService: AuthService,
     private readonly recordingService: RecordingService,
-    private readonly networkMonitor: NetworkMonitor
+    private readonly networkMonitor: NetworkMonitor,
   ) {
     this.recordingService.onStateChanged((state) => {
       const recordingActive =
@@ -136,19 +130,7 @@ export class SpeechInputService {
       };
     }
 
-    const sessionIsValid = await this.authService.validateSession();
-    const tokens = this.authService.getTokens();
-    if (!sessionIsValid || !tokens?.accessToken) {
-      return {
-        success: false,
-        error:
-          "Your session needs to be refreshed before speech input can start. Sign in again if this keeps happening.",
-        code: "AUTH_REQUIRED",
-      };
-    }
-
     this.clearErrorResetTimer();
-    this.hasDetectedSpeech = false;
     this.updateState({
       status: "requesting-permission",
       error: null,
@@ -158,6 +140,14 @@ export class SpeechInputService {
     });
 
     try {
+      const token = await this.getValidatedAccessToken();
+      if (!token) {
+        return this.failStart(
+          "Speech input requires an active signed-in session.",
+          "NOT_AUTHENTICATED",
+        );
+      }
+
       let microphonePermission =
         await this.permissionsService.checkPermission("microphone");
       if (microphonePermission !== "granted") {
@@ -168,42 +158,41 @@ export class SpeechInputService {
       if (microphonePermission !== "granted") {
         return this.failStart(
           "Microphone permission is required for speech input.",
-          "PERMISSION_DENIED"
+          "PERMISSION_DENIED",
         );
       }
 
-      this.client = new SpeechInputClient();
-      this.setupClientHandlers(this.client);
-
       this.updateState({ status: "connecting", error: null });
 
-      await this.client.connect({
+      this.speechClient = new SpeechInputClient();
+      this.setupClientHandlers(this.speechClient);
+      await this.speechClient.connect({
         wsBaseUrl: this.storageService.getResolvedWsUrl(),
-        token: tokens.accessToken,
+        token,
       });
 
-      const response = await this.client.startSession();
-      if (!response.success || !response.sessionId) {
+      const started = await this.speechClient.startSession();
+      if (!started.success || !started.sessionId) {
         return this.failStart(
-          response.error || "Couldn't start speech input.",
-          response.code || "START_FAILED"
+          started.error ?? "Speech input couldn't start.",
+          started.code ?? "START_FAILED",
         );
       }
 
       this.audioBridge = new AudioBridge();
-      this.setupAudioBridgeHandlers(this.audioBridge);
+      this.setupAudioBridgeHandlers(this.audioBridge, started.sessionId);
       await this.audioBridge.start(SPEECH_CAPTURE_CONFIG);
 
       this.updateState({
         status: "listening",
-        sessionId: response.sessionId,
+        sessionId: started.sessionId,
         error: null,
         startedAt: Date.now(),
         audioLevel: 0,
       });
-      this.scheduleSilenceStop(INITIAL_SILENCE_TIMEOUT_MS);
+      this.scheduleIdleStop();
 
-      return { success: true, sessionId: response.sessionId };
+      return { success: true, sessionId: started.sessionId };
     } catch (error) {
       const normalized = normalizeSpeechStartError(error);
       return this.failStart(normalized.message, normalized.code);
@@ -226,8 +215,7 @@ export class SpeechInputService {
   }
 
   private async stopInternal(code: string): Promise<RecordingControlResponse> {
-    const sessionId = this.state.sessionId;
-    this.clearSilenceTimer();
+    this.clearIdleStopTimer();
 
     this.updateState({
       status: "finalizing",
@@ -242,12 +230,13 @@ export class SpeechInputService {
       console.warn("[SpeechInputService] Failed to stop audio bridge:", error);
     }
 
-    try {
-      if (sessionId && this.client) {
-        await this.client.stopSession(sessionId);
+    const activeSessionId = this.state.sessionId;
+    if (this.speechClient && activeSessionId) {
+      try {
+        await this.speechClient.stopSession(activeSessionId);
+      } catch (error) {
+        console.warn("[SpeechInputService] Failed to stop speech session:", error);
       }
-    } catch (error) {
-      console.warn("[SpeechInputService] Failed to stop remote session:", error);
     }
 
     await this.cleanupActiveResources();
@@ -263,61 +252,69 @@ export class SpeechInputService {
     return { success: true, code };
   }
 
-  private setupAudioBridgeHandlers(audioBridge: AudioBridge): void {
+  private setupClientHandlers(client: SpeechInputClient): void {
+    client.on("transcript", (event) => {
+      ipcBroadcaster.broadcast(IPC_CHANNELS.SPEECH_INPUT_TRANSCRIPT, event);
+    });
+
+    client.on("stopped", () => {
+      if (this.state.status !== "idle") {
+        void this.stop("BACKEND_STOPPED");
+      }
+    });
+
+    client.on("disconnected", (reason) => {
+      if (this.state.status === "idle" || reason === "io client disconnect") {
+        return;
+      }
+      this.handleRuntimeError("Speech input disconnected from the transcription service.");
+    });
+
+    client.on("error", (error) => {
+      console.error("[SpeechInputService] Speech client error:", error);
+      this.handleRuntimeError("Speech input couldn't reach the transcription service.");
+    });
+  }
+
+  private setupAudioBridgeHandlers(
+    audioBridge: AudioBridge,
+    sessionId: string,
+  ): void {
     audioBridge.on("chunk", (chunkWithData) => {
-      this.handleChunk(chunkWithData);
+      this.handleChunk(sessionId, chunkWithData);
     });
 
     audioBridge.on("error", (error) => {
       console.error("[SpeechInputService] Audio bridge error:", error);
       this.handleRuntimeError(
-        "Speech input stopped because microphone capture failed."
+        "Speech input stopped because microphone capture failed.",
       );
     });
   }
 
-  private setupClientHandlers(client: SpeechInputClient): void {
-    client.on("transcript", (event) => {
-      this.hasDetectedSpeech = true;
-      this.scheduleSilenceStop(TRAILING_SILENCE_TIMEOUT_MS);
-      ipcBroadcaster.broadcast(IPC_CHANNELS.SPEECH_INPUT_TRANSCRIPT, event);
-    });
-
-    client.on("error", (error) => {
-      console.error("[SpeechInputService] Client error:", error);
-      this.handleRuntimeError("Speech input connection was interrupted.");
-    });
-
-    client.on("disconnected", (reason) => {
-      if (this.state.status !== "idle" && reason !== "io client disconnect") {
-        this.handleRuntimeError("Speech input connection was interrupted.");
-      }
-    });
-  }
-
-  private handleChunk(chunkWithData: AudioChunkWithData): void {
+  private handleChunk(
+    sessionId: string,
+    chunkWithData: AudioChunkWithData,
+  ): void {
     if (chunkWithData.chunk.source !== "microphone") {
       return;
     }
 
     const level = this.calculateRmsLevel(chunkWithData.data);
-    this.updateState({ audioLevel: level }, true);
+    this.updateState({ audioLevel: level }, false);
 
-    if (level > SILENCE_THRESHOLD) {
-      this.hasDetectedSpeech = true;
-      this.scheduleSilenceStop(TRAILING_SILENCE_TIMEOUT_MS);
+    if (level > SPEECH_ACTIVITY_THRESHOLD) {
+      this.scheduleIdleStop();
     }
 
-    if (this.state.sessionId && this.client) {
-      this.client.sendChunk(this.state.sessionId, chunkWithData);
-    }
+    this.speechClient?.sendChunk(sessionId, chunkWithData);
   }
 
   private calculateRmsLevel(buffer: Buffer): number {
     const floatArray = new Float32Array(
       buffer.buffer,
       buffer.byteOffset,
-      buffer.length / 4
+      buffer.length / 4,
     );
     if (floatArray.length === 0) {
       return 0;
@@ -331,46 +328,46 @@ export class SpeechInputService {
     return Math.min(1, rms * 3);
   }
 
-  private scheduleSilenceStop(timeoutMs: number): void {
-    this.clearSilenceTimer();
-    this.silenceTimer = timerRegistry.setTimeout(() => {
+  private scheduleIdleStop(): void {
+    this.clearIdleStopTimer();
+    this.idleStopTimer = timerRegistry.setTimeout(() => {
       void this.stop("AUTO_STOPPED");
-    }, timeoutMs);
+    }, SESSION_IDLE_TIMEOUT_MS);
   }
 
-  private clearSilenceTimer(): void {
-    if (!this.silenceTimer) return;
-    timerRegistry.clearTimeout(this.silenceTimer);
-    this.silenceTimer = null;
+  private clearIdleStopTimer(): void {
+    if (!this.idleStopTimer) {
+      return;
+    }
+
+    timerRegistry.clearTimeout(this.idleStopTimer);
+    this.idleStopTimer = null;
   }
 
   private clearErrorResetTimer(): void {
-    if (!this.errorResetTimer) return;
+    if (!this.errorResetTimer) {
+      return;
+    }
+
     timerRegistry.clearTimeout(this.errorResetTimer);
     this.errorResetTimer = null;
   }
 
   private async cleanupActiveResources(): Promise<void> {
-    this.clearSilenceTimer();
+    this.clearIdleStopTimer();
 
     if (this.audioBridge) {
       this.audioBridge.destroy();
       this.audioBridge = null;
     }
 
-    if (this.client) {
-      await this.client.disconnect();
-      this.client.destroy();
-      this.client = null;
+    if (this.speechClient) {
+      this.speechClient.destroy();
+      this.speechClient = null;
     }
-
-    this.hasDetectedSpeech = false;
   }
 
-  private failStart(
-    error: string,
-    code: string
-  ): SpeechInputStartResponse {
+  private failStart(error: string, code: string): SpeechInputStartResponse {
     void this.cleanupActiveResources();
     this.updateState({
       status: "error",
@@ -388,7 +385,7 @@ export class SpeechInputService {
         startedAt: null,
       });
       this.errorResetTimer = null;
-    }, 2600);
+    }, ERROR_RESET_MS);
 
     return { success: false, error, code };
   }
@@ -398,7 +395,6 @@ export class SpeechInputService {
       return;
     }
 
-    this.clearSilenceTimer();
     void this.cleanupActiveResources();
     this.updateState({
       status: "error",
@@ -416,22 +412,35 @@ export class SpeechInputService {
         startedAt: null,
       });
       this.errorResetTimer = null;
-    }, 2600);
+    }, ERROR_RESET_MS);
   }
 
   private updateState(
     partial: Partial<SpeechInputState>,
-    broadcastImmediately = true
+    broadcastImmediately = true,
   ): void {
     this.state = { ...this.state, ...partial };
     if (broadcastImmediately) {
       ipcBroadcaster.broadcast(IPC_CHANNELS.SPEECH_INPUT_STATE_CHANGED, this.state);
       return;
     }
+
     ipcBroadcaster.broadcastDebounced(
       IPC_CHANNELS.SPEECH_INPUT_STATE_CHANGED,
       50,
-      this.state
+      this.state,
     );
+  }
+
+  private async getValidatedAccessToken(): Promise<string | null> {
+    const validSession = await this.authService.validateSession();
+    if (!validSession) {
+      const refreshed = await this.authService.refreshSession();
+      if (!refreshed) {
+        return null;
+      }
+    }
+
+    return this.authService.getTokens()?.accessToken ?? null;
   }
 }

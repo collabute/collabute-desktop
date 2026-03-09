@@ -1717,8 +1717,8 @@ function LoginScreen({ authError }: { authError: string | null }) {
                 Proactive AI teammate for product teams
               </h1>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Sign in with your organization email address. Personal email
-                accounts are not supported.
+                Sign in with any email account to create or access your
+                Collabute account.
               </p>
             </div>
 
