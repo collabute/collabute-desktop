@@ -71,6 +71,10 @@ import {
   MeetingNotesStore,
   mergeMeetingNotesByUpdatedAt,
 } from "../services/meeting-notes-store";
+import {
+  normalizeMeetingListResponse,
+  serializeMeetingsListError,
+} from "../../shared/meetings-list";
 
 export function registerIpcHandlers(
   permissionsService: PermissionsService,
@@ -152,6 +156,11 @@ export function registerIpcHandlers(
     }
     return fallback;
   };
+
+  const createMeetingsListError = (
+    code: Parameters<typeof serializeMeetingsListError>[0],
+    message: string
+  ): Error => new Error(serializeMeetingsListError(code, message));
 
   const meetingNotesStore = new MeetingNotesStore(
     join(app.getPath("userData"), "meeting-notes.json")
@@ -610,18 +619,18 @@ export function registerIpcHandlers(
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
-        return { meetings: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+        throw createMeetingsListError(
+          "UNAUTHENTICATED",
+          "You need to sign in to load meetings."
+        );
       }
 
       if (isOffline()) {
         warnOffline("MEETINGS_LIST");
-        return {
-          meetings: [],
-          total: 0,
-          page: query?.page ?? 1,
-          limit: query?.limit ?? 20,
-          totalPages: 0,
-        };
+        throw createMeetingsListError(
+          "OFFLINE",
+          "Unable to refresh meetings while offline."
+        );
       }
 
       try {
@@ -641,13 +650,41 @@ export function registerIpcHandlers(
 
         if (!response.ok) {
           console.error("[Meetings] Error fetching list:", response.status);
-          return { meetings: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+          const message = await parseApiError(response);
+          throw createMeetingsListError("HTTP_ERROR", message);
         }
 
-        return (await response.json()) as MeetingListResponse;
+        const payload = (await response.json()) as unknown;
+        const normalized = normalizeMeetingListResponse(payload, query);
+        const rawMeetings =
+          payload &&
+          typeof payload === "object" &&
+          Array.isArray((payload as { meetings?: unknown[] }).meetings)
+            ? (payload as { meetings: unknown[] }).meetings.length
+            : 0;
+
+        if (rawMeetings !== normalized.meetings.length) {
+          console.warn("[Meetings] Deduped/filtered list payload:", {
+            rawMeetings,
+            normalizedMeetings: normalized.meetings.length,
+            page: normalized.page,
+            limit: normalized.limit,
+          });
+        }
+
+        return normalized;
       } catch (error) {
         console.error("[Meetings] Error fetching list:", error);
-        return { meetings: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+        if (
+          error instanceof Error &&
+          error.message.startsWith("MEETINGS_LIST_ERROR::")
+        ) {
+          throw error;
+        }
+        throw createMeetingsListError(
+          "NETWORK_ERROR",
+          "Unable to refresh meetings right now. Please try again."
+        );
       }
     }
   );
@@ -743,8 +780,8 @@ export function registerIpcHandlers(
         body: JSON.stringify({
           title: request.title?.trim() || "Untitled Meeting",
           source: inferMeetingSourceFromUrl(request.meetingUrl),
-          scheduledStartAt: request.startTime,
-          externalMeetingId: eventId,
+          scheduledStart: request.startTime,
+          externalId: eventId,
         }),
       });
 
@@ -1656,6 +1693,45 @@ export function registerIpcHandlers(
   );
 
   // Calendar event handlers
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.CALENDAR_SYNC,
+    async (): Promise<{ success: boolean; error?: string }> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("CALENDAR_SYNC");
+        return { success: false, error: "Offline" };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/calendar/sync`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) {
+          const message = await parseApiError(response);
+          console.error("[Calendar] Error syncing calendar:", response.status, message);
+          return { success: false, error: message };
+        }
+
+        return { success: true };
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Unable to sync calendar.";
+        console.error("[Calendar] Error syncing calendar:", message, error);
+        return { success: false, error: message };
+      }
+    }
+  );
+
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.CALENDAR_EVENTS,
     async (_, hoursAhead?: number) => {
