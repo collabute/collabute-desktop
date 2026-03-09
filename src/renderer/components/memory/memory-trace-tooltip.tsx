@@ -46,7 +46,7 @@ export function MemoryTraceTooltip({
       className={cn(
         "absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-50",
         "bg-popover border border-border rounded-none",
-        "px-3 py-2 max-w-[240px] pointer-events-auto",
+        "px-3 py-2 max-w-[240px] pointer-events-auto"
       )}
       onClick={(e) => {
         e.stopPropagation();

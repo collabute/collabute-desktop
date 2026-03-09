@@ -59,10 +59,7 @@ export function ConnectPromptCard({
   const Icon = config.icon;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-    >
+    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
       <Card className="border-border py-0 overflow-hidden">
         <CardContent className="p-4">
           <div className="flex items-start gap-3">
@@ -72,7 +69,12 @@ export function ConnectPromptCard({
                 config.bgColor
               )}
             >
-              <Icon className={cn(config.color, "transition-colors hover:opacity-90")} />
+              <Icon
+                className={cn(
+                  config.color,
+                  "transition-colors hover:opacity-90"
+                )}
+              />
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-foreground">{message}</p>

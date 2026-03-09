@@ -162,12 +162,16 @@ export function PermissionsSetupStep({
   const handleRequestNotifications = useCallback(async () => {
     console.log("[PermissionsSetup] Requesting notifications permission...");
     try {
-      const result = await window.collabute.permissions.request("notifications");
+      const result =
+        await window.collabute.permissions.request("notifications");
       console.log("[PermissionsSetup] Notifications request result:", result);
       const perms = await window.collabute.permissions.check();
       setPermissions(perms);
     } catch (error) {
-      console.error("[PermissionsSetup] Error requesting notifications:", error);
+      console.error(
+        "[PermissionsSetup] Error requesting notifications:",
+        error
+      );
     }
   }, []);
 

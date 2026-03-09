@@ -1,27 +1,37 @@
-import { useState, useCallback, useEffect, useRef } from 'react'
+import { useState, useCallback, useEffect, useRef } from "react";
 import type {
   ChatMessage,
   Artifact,
   MessagePart,
   AssistantMessagePart,
   ConfirmationState,
-} from '../components/chat/types'
-import type { ChatStreamEvent, ChatMessagePart } from '../../shared/types'
-import { getArtifactType } from '../components/chat/artifacts'
-import { convertFilesToDataURLs, shouldInlineAsText, readFileAsText } from '../lib/file-utils'
-import { buildAttachmentContext, buildAttachmentMessage } from '../lib/chat-attachments'
-import { shouldCreateArtifactForTool, shouldHideArtifact } from '../lib/artifact-filter'
+} from "../components/chat/types";
+import type { ChatStreamEvent, ChatMessagePart } from "../../shared/types";
+import { getArtifactType } from "../components/chat/artifacts";
+import {
+  convertFilesToDataURLs,
+  shouldInlineAsText,
+  readFileAsText,
+} from "../lib/file-utils";
+import {
+  buildAttachmentContext,
+  buildAttachmentMessage,
+} from "../lib/chat-attachments";
+import {
+  shouldCreateArtifactForTool,
+  shouldHideArtifact,
+} from "../lib/artifact-filter";
 import {
   applyMeetingDateRetrievalOverrides,
   getMeetingQueryEnhancements,
-} from '../lib/meeting-query-hints'
+} from "../lib/meeting-query-hints";
 import {
   buildRetrievalConfig,
   isRetrievalContractErrorMessage,
   validateRetrievalConfig,
-} from '../../shared/retrieval-contract'
-import { trackEvent } from '../lib/analytics/tracker'
-import { CHAT_EVENTS, AI_CHAT_EVENTS } from '../lib/analytics/events'
+} from "../../shared/retrieval-contract";
+import { trackEvent } from "../lib/analytics/tracker";
+import { CHAT_EVENTS, AI_CHAT_EVENTS } from "../lib/analytics/events";
 import {
   clearConversationContext,
   getConversationContextKey,
@@ -29,75 +39,81 @@ import {
   resetConversationContext,
   updateConversationIdFromEvent,
   type ConversationContextMap,
-} from './conversation-context'
+} from "./conversation-context";
 
 interface UseChatOptions {
-  meetingId: string | null
+  meetingId: string | null;
 }
 
 interface UseChatReturn {
-  messages: ChatMessage[]
-  isLoading: boolean
-  error: string | null
-  sendMessage: (question: string, attachments?: File[]) => Promise<void>
+  messages: ChatMessage[];
+  isLoading: boolean;
+  error: string | null;
+  sendMessage: (question: string, attachments?: File[]) => Promise<void>;
   confirmAction: (
     pendingId: string,
     confirmed: boolean,
     modifications?: Record<string, unknown>
   ) => Promise<{
-    success: boolean
-    result?: Record<string, unknown>
-    error?: string
-  }>
+    success: boolean;
+    result?: Record<string, unknown>;
+    error?: string;
+  }>;
   submitSelection: (
     pendingId: string,
     optionId: string,
     optionLabel?: string
-  ) => Promise<void>
-  clearMessages: () => void
-  resetSessionState: () => void
-  clearError: () => void
+  ) => Promise<void>;
+  clearMessages: () => void;
+  resetSessionState: () => void;
+  clearError: () => void;
 }
 
 export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
-  const STREAM_CHUNK_BATCH_MS = 32
-  const [messages, setMessages] = useState<ChatMessage[]>([])
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const currentAssistantIdRef = useRef<string | null>(null)
-  const currentSessionIdRef = useRef<string | null>(null)
-  const conversationIdRef = useRef<string | null>(null)
+  const STREAM_CHUNK_BATCH_MS = 32;
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const currentAssistantIdRef = useRef<string | null>(null);
+  const currentSessionIdRef = useRef<string | null>(null);
+  const conversationIdRef = useRef<string | null>(null);
   const conversationIdByContextRef = useRef<ConversationContextMap>(
     resetConversationContext()
-  )
-  const currentContextKeyRef = useRef<string>(getConversationContextKey(meetingId))
-  const activeConversationContextRef = useRef<string | null>(null)
-  const hasTrackedStreamingRef = useRef<Set<string>>(new Set())
-  const inFlightConfirmationsRef = useRef<Set<string>>(new Set())
-  const pendingAssistantTextRef = useRef<Record<string, string>>({})
-  const pendingAssistantTextFlushTimerRef = useRef<number | null>(null)
+  );
+  const currentContextKeyRef = useRef<string>(
+    getConversationContextKey(meetingId)
+  );
+  const activeConversationContextRef = useRef<string | null>(null);
+  const hasTrackedStreamingRef = useRef<Set<string>>(new Set());
+  const inFlightConfirmationsRef = useRef<Set<string>>(new Set());
+  const pendingAssistantTextRef = useRef<Record<string, string>>({});
+  const pendingAssistantTextFlushTimerRef = useRef<number | null>(null);
 
   const updateArtifactByPendingId = useCallback(
     (
       pendingId: string,
       patch: {
-        confirmationState: ConfirmationState
-        confirmationResult?: Record<string, unknown>
-        confirmationError?: string
+        confirmationState: ConfirmationState;
+        confirmationResult?: Record<string, unknown>;
+        confirmationError?: string;
       }
     ) => {
       setMessages((prev) =>
         prev.map((msg) => {
-          if (!msg.artifacts?.length) return msg
-          let changed = false
+          if (!msg.artifacts?.length) return msg;
+          let changed = false;
           const artifacts = msg.artifacts.map((artifact) => {
-            if (artifact.status !== 'complete' || !artifact.data) return artifact
-            if (typeof artifact.data !== 'object' || Array.isArray(artifact.data)) {
-              return artifact
+            if (artifact.status !== "complete" || !artifact.data)
+              return artifact;
+            if (
+              typeof artifact.data !== "object" ||
+              Array.isArray(artifact.data)
+            ) {
+              return artifact;
             }
-            const data = artifact.data as Record<string, unknown>
-            if (data.pendingId !== pendingId) return artifact
-            changed = true
+            const data = artifact.data as Record<string, unknown>;
+            if (data.pendingId !== pendingId) return artifact;
+            changed = true;
             return {
               ...artifact,
               data: {
@@ -106,543 +122,582 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
                 confirmationResult: patch.confirmationResult,
                 confirmationError: patch.confirmationError,
               },
-            }
-          })
-          return changed ? { ...msg, artifacts } : msg
+            };
+          });
+          return changed ? { ...msg, artifacts } : msg;
         })
-      )
+      );
     },
     []
-  )
+  );
 
   const appendAssistantPart = useCallback(
     (
       assistantId: string,
       part:
         | AssistantMessagePart
-        | ((existing: AssistantMessagePart[]) => AssistantMessagePart[]),
+        | ((existing: AssistantMessagePart[]) => AssistantMessagePart[])
     ) => {
       setMessages((prev) =>
         prev.map((msg) => {
-          if (msg.id !== assistantId) return msg
-          const existing = msg.assistantParts || []
+          if (msg.id !== assistantId) return msg;
+          const existing = msg.assistantParts || [];
           const nextParts =
-            typeof part === 'function'
-              ? part(existing)
-              : [...existing, part]
-          return { ...msg, assistantParts: nextParts }
+            typeof part === "function" ? part(existing) : [...existing, part];
+          return { ...msg, assistantParts: nextParts };
         })
-      )
+      );
     },
     []
-  )
+  );
 
   const upsertTraceStep = useCallback(
-    (assistantId: string, step: NonNullable<ChatStreamEvent['step']>) => {
+    (assistantId: string, step: NonNullable<ChatStreamEvent["step"]>) => {
       setMessages((prev) =>
         prev.map((msg) => {
-          if (msg.id !== assistantId) return msg
-          const existing = msg.traceSteps || []
-          const index = existing.findIndex((candidate) => candidate.id === step.id)
+          if (msg.id !== assistantId) return msg;
+          const existing = msg.traceSteps || [];
+          const index = existing.findIndex(
+            (candidate) => candidate.id === step.id
+          );
           const nextTraceSteps =
             index === -1
               ? [...existing, step]
               : existing.map((candidate, candidateIndex) =>
                   candidateIndex === index ? step : candidate
-                )
-          return { ...msg, traceSteps: nextTraceSteps }
+                );
+          return { ...msg, traceSteps: nextTraceSteps };
         })
-      )
+      );
     },
     []
-  )
+  );
 
-  const appendAssistantText = useCallback((assistantId: string, chunk: string) => {
-    if (!chunk) return
+  const appendAssistantText = useCallback(
+    (assistantId: string, chunk: string) => {
+      if (!chunk) return;
 
-    setMessages((prev) =>
-      prev.map((msg) => {
-        if (msg.id !== assistantId) return msg
+      setMessages((prev) =>
+        prev.map((msg) => {
+          if (msg.id !== assistantId) return msg;
 
-        const existing = msg.assistantParts || []
-        const last = existing[existing.length - 1]
-        const assistantParts =
-          last?.type === 'text_chunk'
-            ? [
-                ...existing.slice(0, -1),
-                {
-                  ...last,
-                  text: `${last.text}${chunk}`,
-                },
-              ]
-            : [
-                ...existing,
-                {
-                  id: `part-text-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-                  type: 'text_chunk' as const,
-                  text: chunk,
-                },
-              ]
+          const existing = msg.assistantParts || [];
+          const last = existing[existing.length - 1];
+          const assistantParts =
+            last?.type === "text_chunk"
+              ? [
+                  ...existing.slice(0, -1),
+                  {
+                    ...last,
+                    text: `${last.text}${chunk}`,
+                  },
+                ]
+              : [
+                  ...existing,
+                  {
+                    id: `part-text-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                    type: "text_chunk" as const,
+                    text: chunk,
+                  },
+                ];
 
-        return {
-          ...msg,
-          content: msg.content + chunk,
-          assistantParts,
-        }
-      })
-    )
-  }, [])
+          return {
+            ...msg,
+            content: msg.content + chunk,
+            assistantParts,
+          };
+        })
+      );
+    },
+    []
+  );
 
-  const flushPendingAssistantText = useCallback((assistantId?: string | null) => {
-    if (pendingAssistantTextFlushTimerRef.current !== null) {
-      window.clearTimeout(pendingAssistantTextFlushTimerRef.current)
-      pendingAssistantTextFlushTimerRef.current = null
-    }
+  const flushPendingAssistantText = useCallback(
+    (assistantId?: string | null) => {
+      if (pendingAssistantTextFlushTimerRef.current !== null) {
+        window.clearTimeout(pendingAssistantTextFlushTimerRef.current);
+        pendingAssistantTextFlushTimerRef.current = null;
+      }
 
-    const ids = assistantId
-      ? [assistantId]
-      : Object.keys(pendingAssistantTextRef.current)
+      const ids = assistantId
+        ? [assistantId]
+        : Object.keys(pendingAssistantTextRef.current);
 
-    for (const id of ids) {
-      const pendingChunk = pendingAssistantTextRef.current[id]
-      if (!pendingChunk) continue
-      delete pendingAssistantTextRef.current[id]
-      appendAssistantText(id, pendingChunk)
-    }
-  }, [appendAssistantText])
+      for (const id of ids) {
+        const pendingChunk = pendingAssistantTextRef.current[id];
+        if (!pendingChunk) continue;
+        delete pendingAssistantTextRef.current[id];
+        appendAssistantText(id, pendingChunk);
+      }
+    },
+    [appendAssistantText]
+  );
 
   const schedulePendingAssistantTextFlush = useCallback(() => {
-    if (pendingAssistantTextFlushTimerRef.current !== null) return
+    if (pendingAssistantTextFlushTimerRef.current !== null) return;
 
     pendingAssistantTextFlushTimerRef.current = window.setTimeout(() => {
-      pendingAssistantTextFlushTimerRef.current = null
-      flushPendingAssistantText()
-    }, STREAM_CHUNK_BATCH_MS)
-  }, [flushPendingAssistantText])
+      pendingAssistantTextFlushTimerRef.current = null;
+      flushPendingAssistantText();
+    }, STREAM_CHUNK_BATCH_MS);
+  }, [flushPendingAssistantText]);
 
   const withTimeout = useCallback(
-    async <T>(promise: Promise<T>, ms: number, errorMessage: string): Promise<T> => {
-      let timeoutId: ReturnType<typeof setTimeout> | null = null
+    async <T>(
+      promise: Promise<T>,
+      ms: number,
+      errorMessage: string
+    ): Promise<T> => {
+      let timeoutId: ReturnType<typeof setTimeout> | null = null;
       const timeoutPromise = new Promise<never>((_, reject) => {
-        timeoutId = setTimeout(() => reject(new Error(errorMessage)), ms)
-      })
+        timeoutId = setTimeout(() => reject(new Error(errorMessage)), ms);
+      });
       try {
-        return await Promise.race([promise, timeoutPromise])
+        return await Promise.race([promise, timeoutPromise]);
       } finally {
-        if (timeoutId) clearTimeout(timeoutId)
+        if (timeoutId) clearTimeout(timeoutId);
       }
     },
     []
-  )
+  );
 
   // Sync conversation context when meetingId changes
   useEffect(() => {
-    const contextKey = getConversationContextKey(meetingId)
-    currentContextKeyRef.current = contextKey
+    const contextKey = getConversationContextKey(meetingId);
+    currentContextKeyRef.current = contextKey;
     conversationIdRef.current = getConversationIdForContext(
       conversationIdByContextRef.current,
       contextKey
-    )
+    );
     // Only log on actual meetingId changes, not every render
     if (import.meta.env.DEV) {
-      console.log('[useChat] Meeting context changed, conversation context:', {
+      console.log("[useChat] Meeting context changed, conversation context:", {
         meetingId,
         contextKey,
         conversationId: conversationIdRef.current,
-      })
+      });
     }
-  }, [flushPendingAssistantText, meetingId])
+  }, [flushPendingAssistantText, meetingId]);
 
   useEffect(() => {
     return () => {
       if (pendingAssistantTextFlushTimerRef.current !== null) {
-        window.clearTimeout(pendingAssistantTextFlushTimerRef.current)
+        window.clearTimeout(pendingAssistantTextFlushTimerRef.current);
       }
-    }
-  }, [])
+    };
+  }, []);
 
   // Helper to handle stream events (shared between QA and Chat)
-  const handleStreamEvent = useCallback((event: ChatStreamEvent) => {
-    // Filter by sessionId - only process events for our session
-    const currentSessionId = currentSessionIdRef.current
-    if (event.sessionId && currentSessionId && event.sessionId !== currentSessionId) {
-      // Event is for a different session, ignore silently
-      return
-    }
-
-    if (event.type === 'done') {
-      const contextKey =
-        activeConversationContextRef.current ?? currentContextKeyRef.current
-      const updated = updateConversationIdFromEvent(
-        conversationIdByContextRef.current,
-        contextKey,
-        event.content
-      )
-
-      if (updated !== conversationIdByContextRef.current) {
-        conversationIdByContextRef.current = updated
-        if (contextKey === currentContextKeyRef.current) {
-          conversationIdRef.current = getConversationIdForContext(updated, contextKey)
-        }
-        if (import.meta.env.DEV) {
-          console.log('[useChat] Stream completed, conversationId:', event.content)
-        }
-      } else if (import.meta.env.DEV) {
-        console.log('[useChat] Stream completed')
+  const handleStreamEvent = useCallback(
+    (event: ChatStreamEvent) => {
+      // Filter by sessionId - only process events for our session
+      const currentSessionId = currentSessionIdRef.current;
+      if (
+        event.sessionId &&
+        currentSessionId &&
+        event.sessionId !== currentSessionId
+      ) {
+        // Event is for a different session, ignore silently
+        return;
       }
 
-      const assistantId = currentAssistantIdRef.current
-      if (assistantId) {
-        flushPendingAssistantText(assistantId)
-        setMessages((prev) => {
-          const assistantMsg = prev.find((m) => m.id === assistantId)
-          trackEvent(AI_CHAT_EVENTS.RESPONSE_COMPLETED, {
-            meetingId: meetingId ?? undefined,
-            contextType: meetingId ? "meeting" : "home",
-            responseLength: assistantMsg?.content?.length ?? 0,
-          })
-          hasTrackedStreamingRef.current.delete(assistantId)
-          return prev.map((msg) =>
-            msg.id === assistantId ? { ...msg, isStreaming: false } : msg
-          )
-        })
-      }
+      if (event.type === "done") {
+        const contextKey =
+          activeConversationContextRef.current ?? currentContextKeyRef.current;
+        const updated = updateConversationIdFromEvent(
+          conversationIdByContextRef.current,
+          contextKey,
+          event.content
+        );
 
-      setIsLoading(false)
-      currentAssistantIdRef.current = null
-      currentSessionIdRef.current = null
-      activeConversationContextRef.current = null
-      return
-    }
-
-    if (event.type === 'error') {
-      console.error('[useChat] Stream error:', event.error)
-      trackEvent(AI_CHAT_EVENTS.RESPONSE_FAILED, {
-        meetingId: meetingId ?? undefined,
-        contextType: meetingId ? "meeting" : "home",
-        errorType: "stream_error",
-        errorMessage: event.error ?? "Unknown error",
-      })
-
-      const assistantId = currentAssistantIdRef.current
-      if (assistantId) {
-        flushPendingAssistantText(assistantId)
-        setMessages((prev) =>
-          prev.map((msg) =>
-            msg.id === assistantId
-              ? { ...msg, isStreaming: false, error: event.error }
-              : msg
-          )
-        )
-      }
-
-      setError(event.error ?? 'An error occurred')
-      setIsLoading(false)
-      currentAssistantIdRef.current = null
-      currentSessionIdRef.current = null
-      activeConversationContextRef.current = null
-      return
-    }
-
-    const assistantId = currentAssistantIdRef.current
-    if (!assistantId) {
-      // No active request from this hook, ignore
-      return
-    }
-
-    switch (event.type) {
-      case 'step':
-        if (event.step) {
-          upsertTraceStep(assistantId, event.step)
-        }
-        break
-
-      case 'tool_call':
-        flushPendingAssistantText(assistantId)
-        // Add loading artifact to current assistant message
-        if (event.toolCall) {
-          console.log('[useChat] Tool call:', event.toolCall.name)
-          if (shouldCreateArtifactForTool(event.toolCall.name)) {
-            const newArtifact: Artifact = {
-              id: event.toolCall.id,
-              type: getArtifactType(event.toolCall.name),
-              status: 'loading',
-              toolName: event.toolCall.name,
-            }
-
-            setMessages((prev) =>
-              prev.map((msg) =>
-                msg.id === assistantId
-                  ? {
-                      ...msg,
-                      artifacts: [...(msg.artifacts || []), newArtifact],
-                    }
-                  : msg
-              )
-            )
-          }
-          appendAssistantPart(assistantId, {
-            id: `part-tool-call-${event.toolCall.id}`,
-            type: 'tool_call',
-            toolCallId: event.toolCall.id,
-            toolName: event.toolCall.name,
-          })
-        }
-        break
-
-      case 'tool_result':
-        flushPendingAssistantText(assistantId)
-        // Update artifact with result data
-        if (event.toolResult) {
-          console.log('[useChat] Tool result:', event.toolResult.id)
-          const toolResult = event.toolResult;
-          setMessages((prev) => {
-            // Find existing artifact to get toolName for filtering
-            const assistantMessage = prev.find((m) => m.id === assistantId);
-            const existingArtifact = assistantMessage?.artifacts?.find(
-              (a) => a.id === toolResult.id
+        if (updated !== conversationIdByContextRef.current) {
+          conversationIdByContextRef.current = updated;
+          if (contextKey === currentContextKeyRef.current) {
+            conversationIdRef.current = getConversationIdForContext(
+              updated,
+              contextKey
             );
+          }
+          if (import.meta.env.DEV) {
+            console.log(
+              "[useChat] Stream completed, conversationId:",
+              event.content
+            );
+          }
+        } else if (import.meta.env.DEV) {
+          console.log("[useChat] Stream completed");
+        }
 
-            if (!existingArtifact) {
-              // Artifact not found, skip
-              return prev;
-            }
+        const assistantId = currentAssistantIdRef.current;
+        if (assistantId) {
+          flushPendingAssistantText(assistantId);
+          setMessages((prev) => {
+            const assistantMsg = prev.find((m) => m.id === assistantId);
+            trackEvent(AI_CHAT_EVENTS.RESPONSE_COMPLETED, {
+              meetingId: meetingId ?? undefined,
+              contextType: meetingId ? "meeting" : "home",
+              responseLength: assistantMsg?.content?.length ?? 0,
+            });
+            hasTrackedStreamingRef.current.delete(assistantId);
+            return prev.map((msg) =>
+              msg.id === assistantId ? { ...msg, isStreaming: false } : msg
+            );
+          });
+        }
 
-            const result = toolResult.result;
-            const defaultExpanded =
-              typeof result === 'object' &&
-              result !== null &&
-              'openByDefault' in result &&
-              (result as { openByDefault?: boolean }).openByDefault === true;
-            const shouldHide = shouldHideArtifact(existingArtifact.toolName, result);
+        setIsLoading(false);
+        currentAssistantIdRef.current = null;
+        currentSessionIdRef.current = null;
+        activeConversationContextRef.current = null;
+        return;
+      }
 
-            if (shouldHide) {
-              console.log(
-                `[useChat] Hiding artifact for tool ${existingArtifact.toolName} (empty/error result)`
+      if (event.type === "error") {
+        console.error("[useChat] Stream error:", event.error);
+        trackEvent(AI_CHAT_EVENTS.RESPONSE_FAILED, {
+          meetingId: meetingId ?? undefined,
+          contextType: meetingId ? "meeting" : "home",
+          errorType: "stream_error",
+          errorMessage: event.error ?? "Unknown error",
+        });
+
+        const assistantId = currentAssistantIdRef.current;
+        if (assistantId) {
+          flushPendingAssistantText(assistantId);
+          setMessages((prev) =>
+            prev.map((msg) =>
+              msg.id === assistantId
+                ? { ...msg, isStreaming: false, error: event.error }
+                : msg
+            )
+          );
+        }
+
+        setError(event.error ?? "An error occurred");
+        setIsLoading(false);
+        currentAssistantIdRef.current = null;
+        currentSessionIdRef.current = null;
+        activeConversationContextRef.current = null;
+        return;
+      }
+
+      const assistantId = currentAssistantIdRef.current;
+      if (!assistantId) {
+        // No active request from this hook, ignore
+        return;
+      }
+
+      switch (event.type) {
+        case "step":
+          if (event.step) {
+            upsertTraceStep(assistantId, event.step);
+          }
+          break;
+
+        case "tool_call":
+          flushPendingAssistantText(assistantId);
+          // Add loading artifact to current assistant message
+          if (event.toolCall) {
+            console.log("[useChat] Tool call:", event.toolCall.name);
+            if (shouldCreateArtifactForTool(event.toolCall.name)) {
+              const newArtifact: Artifact = {
+                id: event.toolCall.id,
+                type: getArtifactType(event.toolCall.name),
+                status: "loading",
+                toolName: event.toolCall.name,
+              };
+
+              setMessages((prev) =>
+                prev.map((msg) =>
+                  msg.id === assistantId
+                    ? {
+                        ...msg,
+                        artifacts: [...(msg.artifacts || []), newArtifact],
+                      }
+                    : msg
+                )
               );
-              // Remove artifact instead of updating it
+            }
+            appendAssistantPart(assistantId, {
+              id: `part-tool-call-${event.toolCall.id}`,
+              type: "tool_call",
+              toolCallId: event.toolCall.id,
+              toolName: event.toolCall.name,
+            });
+          }
+          break;
+
+        case "tool_result":
+          flushPendingAssistantText(assistantId);
+          // Update artifact with result data
+          if (event.toolResult) {
+            console.log("[useChat] Tool result:", event.toolResult.id);
+            const toolResult = event.toolResult;
+            setMessages((prev) => {
+              // Find existing artifact to get toolName for filtering
+              const assistantMessage = prev.find((m) => m.id === assistantId);
+              const existingArtifact = assistantMessage?.artifacts?.find(
+                (a) => a.id === toolResult.id
+              );
+
+              if (!existingArtifact) {
+                // Artifact not found, skip
+                return prev;
+              }
+
+              const result = toolResult.result;
+              const defaultExpanded =
+                typeof result === "object" &&
+                result !== null &&
+                "openByDefault" in result &&
+                (result as { openByDefault?: boolean }).openByDefault === true;
+              const shouldHide = shouldHideArtifact(
+                existingArtifact.toolName,
+                result
+              );
+
+              if (shouldHide) {
+                console.log(
+                  `[useChat] Hiding artifact for tool ${existingArtifact.toolName} (empty/error result)`
+                );
+                // Remove artifact instead of updating it
+                return prev.map((msg) =>
+                  msg.id === assistantId
+                    ? {
+                        ...msg,
+                        artifacts: msg.artifacts?.filter(
+                          (a) => a.id !== event.toolResult!.id
+                        ),
+                      }
+                    : msg
+                );
+              }
+
+              // Update artifact with result data
               return prev.map((msg) =>
                 msg.id === assistantId
                   ? {
                       ...msg,
-                      artifacts: msg.artifacts?.filter(
-                        (a) => a.id !== event.toolResult!.id
+                      artifacts: msg.artifacts?.map((a) =>
+                        a.id === toolResult.id
+                          ? {
+                              ...a,
+                              status: "complete" as const,
+                              data: toolResult.result,
+                              defaultExpanded,
+                              type:
+                                (toolResult.result?.type as Artifact["type"]) ||
+                                a.type,
+                            }
+                          : a
                       ),
                     }
                   : msg
               );
-            }
-
-            // Update artifact with result data
-            return prev.map((msg) =>
-              msg.id === assistantId
-                ? {
-                    ...msg,
-                    artifacts: msg.artifacts?.map((a) =>
-                      a.id === toolResult.id
-                        ? {
-                            ...a,
-                            status: 'complete' as const,
-                            data: toolResult.result,
-                            defaultExpanded,
-                            type:
-                              (toolResult.result?.type as Artifact['type']) || a.type,
-                          }
-                        : a
-                    ),
-                  }
-                : msg
-            );
-          });
-          appendAssistantPart(assistantId, (existing) => {
-            const matchingCall = existing.find(
-              (
-                part
-              ): part is Extract<AssistantMessagePart, { type: 'tool_call' }> =>
-                part.type === 'tool_call' && part.toolCallId === toolResult.id
-            )
-            const hasToolResult = existing.some(
-              (part) =>
-                part.type === 'tool_result' &&
-                part.toolCallId === toolResult.id
-            )
-            if (hasToolResult) return existing
-            return [
-              ...existing,
-              {
-                id: `part-tool-result-${toolResult.id}`,
-                type: 'tool_result',
-                toolCallId: toolResult.id,
-                toolName: matchingCall?.toolName ?? 'unknown',
-              },
-            ]
-          })
-        }
-        break
-
-      case 'chunk':
-        if (event.content) {
-          // Track streaming response (only once per message)
-          if (!hasTrackedStreamingRef.current.has(assistantId)) {
-            hasTrackedStreamingRef.current.add(assistantId);
-            trackEvent(AI_CHAT_EVENTS.RESPONSE_STREAMING, {
-              meetingId: meetingId ?? undefined,
-              contextType: meetingId ? "meeting" : "home",
+            });
+            appendAssistantPart(assistantId, (existing) => {
+              const matchingCall = existing.find(
+                (
+                  part
+                ): part is Extract<
+                  AssistantMessagePart,
+                  { type: "tool_call" }
+                > =>
+                  part.type === "tool_call" && part.toolCallId === toolResult.id
+              );
+              const hasToolResult = existing.some(
+                (part) =>
+                  part.type === "tool_result" &&
+                  part.toolCallId === toolResult.id
+              );
+              if (hasToolResult) return existing;
+              return [
+                ...existing,
+                {
+                  id: `part-tool-result-${toolResult.id}`,
+                  type: "tool_result",
+                  toolCallId: toolResult.id,
+                  toolName: matchingCall?.toolName ?? "unknown",
+                },
+              ];
             });
           }
-          pendingAssistantTextRef.current[assistantId] = `${
-            pendingAssistantTextRef.current[assistantId] ?? ''
-          }${event.content}`
-          schedulePendingAssistantTextFlush()
-        }
-        break
+          break;
 
-      case 'retrieval_summary':
-        flushPendingAssistantText(assistantId)
-        if (event.retrievalSummary) {
-          setMessages((prev) =>
-            prev.map((msg) =>
-              msg.id === assistantId
-                ? { ...msg, retrievalSummary: event.retrievalSummary }
-                : msg
-            )
-          )
-          appendAssistantPart(assistantId, (existing) => {
-            if (existing.some((p) => p.type === 'retrieval_summary')) return existing
-            return [
-              ...existing,
-              {
-                id: `part-retrieval-${Date.now()}`,
-                type: 'retrieval_summary',
-              },
-            ]
-          })
-        }
-        break
+        case "chunk":
+          if (event.content) {
+            // Track streaming response (only once per message)
+            if (!hasTrackedStreamingRef.current.has(assistantId)) {
+              hasTrackedStreamingRef.current.add(assistantId);
+              trackEvent(AI_CHAT_EVENTS.RESPONSE_STREAMING, {
+                meetingId: meetingId ?? undefined,
+                contextType: meetingId ? "meeting" : "home",
+              });
+            }
+            pendingAssistantTextRef.current[assistantId] = `${
+              pendingAssistantTextRef.current[assistantId] ?? ""
+            }${event.content}`;
+            schedulePendingAssistantTextFlush();
+          }
+          break;
 
-    }
-  }, [appendAssistantPart, flushPendingAssistantText, meetingId, schedulePendingAssistantTextFlush, upsertTraceStep])
+        case "retrieval_summary":
+          flushPendingAssistantText(assistantId);
+          if (event.retrievalSummary) {
+            setMessages((prev) =>
+              prev.map((msg) =>
+                msg.id === assistantId
+                  ? { ...msg, retrievalSummary: event.retrievalSummary }
+                  : msg
+              )
+            );
+            appendAssistantPart(assistantId, (existing) => {
+              if (existing.some((p) => p.type === "retrieval_summary"))
+                return existing;
+              return [
+                ...existing,
+                {
+                  id: `part-retrieval-${Date.now()}`,
+                  type: "retrieval_summary",
+                },
+              ];
+            });
+          }
+          break;
+      }
+    },
+    [
+      appendAssistantPart,
+      flushPendingAssistantText,
+      meetingId,
+      schedulePendingAssistantTextFlush,
+      upsertTraceStep,
+    ]
+  );
 
   // Subscribe to chat stream events (includes tool_call/tool_result)
   useEffect(() => {
-    const unsubscribe = window.collabute.chat.onStream(handleStreamEvent)
-    return () => unsubscribe()
-  }, [handleStreamEvent])
+    const unsubscribe = window.collabute.chat.onStream(handleStreamEvent);
+    return () => unsubscribe();
+  }, [handleStreamEvent]);
 
   const sendMessage = useCallback(
     async (question: string, attachments?: File[]) => {
-      console.log('[useChat] sendMessage called', {
+      console.log("[useChat] sendMessage called", {
         question: question.substring(0, 50),
         meetingId,
         isLoading,
-        attachmentCount: attachments?.length ?? 0
-      })
+        attachmentCount: attachments?.length ?? 0,
+      });
 
       if (isLoading) {
-        console.warn('[useChat] Cannot send message: already loading')
-        return
+        console.warn("[useChat] Cannot send message: already loading");
+        return;
       }
 
-      const trimmedQuestion = question.trim()
+      const trimmedQuestion = question.trim();
       if (!trimmedQuestion && (!attachments || attachments.length === 0)) {
-        console.warn('[useChat] Cannot send message: question is empty and no attachments')
-        return
+        console.warn(
+          "[useChat] Cannot send message: question is empty and no attachments"
+        );
+        return;
       }
 
-      setError(null)
+      setError(null);
 
       // Separate text files (.md, .txt) from binary files (images, PDFs)
       // Claude API doesn't support text files as attachments — inline them instead
-      const textFiles: File[] = []
-      const binaryFiles: File[] = []
+      const textFiles: File[] = [];
+      const binaryFiles: File[] = [];
 
       if (attachments && attachments.length > 0) {
         for (const file of attachments) {
           if (shouldInlineAsText(file)) {
-            textFiles.push(file)
+            textFiles.push(file);
           } else {
-            binaryFiles.push(file)
+            binaryFiles.push(file);
           }
         }
       }
 
-      const textFileContents: Array<{ name: string; content: string }> = []
+      const textFileContents: Array<{ name: string; content: string }> = [];
       if (textFiles.length > 0) {
         const readResults = await Promise.allSettled(
           textFiles.map(async (file) => {
-            const content = await readFileAsText(file)
-            return { name: file.name, content }
+            const content = await readFileAsText(file);
+            return { name: file.name, content };
           })
-        )
+        );
         for (const result of readResults) {
-          if (result.status === 'fulfilled') {
-            textFileContents.push(result.value)
+          if (result.status === "fulfilled") {
+            textFileContents.push(result.value);
           } else {
-            console.error('[useChat] Failed to read text file:', result.reason)
+            console.error("[useChat] Failed to read text file:", result.reason);
           }
         }
       }
 
-      const attachmentContext = buildAttachmentContext(textFileContents)
+      const attachmentContext = buildAttachmentContext(textFileContents);
       const messageForApi = buildAttachmentMessage(
         trimmedQuestion,
         attachmentContext,
         2000
-      )
-      const meetingQueryEnhancements = getMeetingQueryEnhancements(trimmedQuestion)
-      const meetingHistoryHint = meetingQueryEnhancements.hint
+      );
+      const meetingQueryEnhancements =
+        getMeetingQueryEnhancements(trimmedQuestion);
+      const meetingHistoryHint = meetingQueryEnhancements.hint;
       const augmentedMessageForApi = meetingHistoryHint
         ? `${messageForApi}\n\n[assistant_hint]\n${meetingHistoryHint}\n[/assistant_hint]`
-        : messageForApi
+        : messageForApi;
 
       // Convert binary files to data URLs for API, text files to data URLs for UI display only
       const [fileParts, textFileParts] = await Promise.all([
         convertFilesToDataURLs(binaryFiles),
         convertFilesToDataURLs(textFiles),
-      ])
+      ]);
 
       // Build message parts array for UI display (file parts only)
-      const messageParts: MessagePart[] = []
-      messageParts.push(...textFileParts)
-      messageParts.push(...fileParts)
+      const messageParts: MessagePart[] = [];
+      messageParts.push(...textFileParts);
+      messageParts.push(...fileParts);
 
       // Add user message with parts array
       // Display original question (without inlined file content) for cleaner UI
       const userMessage: ChatMessage = {
         id: `user-${Date.now()}`,
-        role: 'user',
+        role: "user",
         content: trimmedQuestion, // Display text (without inlined files)
         parts: messageParts.length > 0 ? messageParts : undefined,
         timestamp: Date.now(),
-      }
+      };
 
       // Add placeholder assistant message with empty artifacts array
-      const assistantTraceId = crypto.randomUUID()
+      const assistantTraceId = crypto.randomUUID();
       const assistantMessage: ChatMessage = {
         id: `assistant-${Date.now()}`,
         traceId: assistantTraceId,
-        role: 'assistant',
-        content: '',
+        role: "assistant",
+        content: "",
         timestamp: Date.now(),
         isStreaming: true,
         artifacts: [],
         assistantParts: [],
         traceSteps: [],
-      }
+      };
 
-      currentAssistantIdRef.current = assistantMessage.id
-      currentSessionIdRef.current = crypto.randomUUID()
-      setMessages((prev) => [...prev, userMessage, assistantMessage])
-      setIsLoading(true)
+      currentAssistantIdRef.current = assistantMessage.id;
+      currentSessionIdRef.current = crypto.randomUUID();
+      setMessages((prev) => [...prev, userMessage, assistantMessage]);
+      setIsLoading(true);
 
-      const sessionId = currentSessionIdRef.current
-      const contextKey = getConversationContextKey(meetingId)
+      const sessionId = currentSessionIdRef.current;
+      const contextKey = getConversationContextKey(meetingId);
       const conversationId = getConversationIdForContext(
         conversationIdByContextRef.current,
         contextKey
-      )
-      conversationIdRef.current = conversationId
-      activeConversationContextRef.current = contextKey
+      );
+      conversationIdRef.current = conversationId;
+      activeConversationContextRef.current = contextKey;
 
       // Track message sent
       trackEvent(CHAT_EVENTS.MESSAGE_SENT, {
@@ -660,13 +715,13 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
       try {
         // Always use Chat API (with full tools) - meeting view gets meetingId for context
         const requestParts: ChatMessagePart[] | undefined = attachmentContext
-          ? [{ type: 'text', text: attachmentContext }]
-          : undefined
+          ? [{ type: "text", text: attachmentContext }]
+          : undefined;
 
         const retrievalQuery =
           meetingQueryEnhancements.retrievalQuery ||
           trimmedQuestion ||
-          messageForApi
+          messageForApi;
         const retrievalBase = buildRetrievalConfig(
           retrievalQuery,
           meetingId ? "meeting" : "home",
@@ -674,14 +729,14 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
             meetingId: meetingId ?? undefined,
             overrides: meetingQueryEnhancements.retrievalOverrides,
           }
-        )
+        );
         const retrieval = applyMeetingDateRetrievalOverrides(
           retrievalBase,
           meetingQueryEnhancements
-        )
-        const retrievalError = validateRetrievalConfig(retrieval)
+        );
+        const retrievalError = validateRetrievalConfig(retrieval);
         if (retrievalError) {
-          throw new Error(retrievalError)
+          throw new Error(retrievalError);
         }
 
         const chatRequest = {
@@ -690,11 +745,11 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
           conversationId: conversationIdRef.current ?? undefined,
           meetingId: meetingId ?? undefined,
           retrieval,
-        }
+        };
 
-        let result: { success: boolean; error?: string }
+        let result: { success: boolean; error?: string };
         if (fileParts.length > 0 || requestParts) {
-          console.log('[useChat] Sending message with files to Chat API', {
+          console.log("[useChat] Sending message with files to Chat API", {
             message: messageForApi.substring(0, 50),
             conversationId: conversationIdRef.current,
             meetingId: meetingId ?? undefined,
@@ -702,105 +757,108 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
             textFileCount: textFiles.length,
             usedMeetingHistoryHint: !!meetingHistoryHint,
             dateMeetingQueryMode: meetingQueryEnhancements.isDateMeetingQuery,
-          })
+          });
           result = await window.collabute.chat.sendMessageWithFiles(
             chatRequest,
             fileParts,
             sessionId
-          )
+          );
         } else {
-          console.log('[useChat] Sending message to Chat API', {
+          console.log("[useChat] Sending message to Chat API", {
             message: messageForApi.substring(0, 50),
             conversationId: conversationIdRef.current,
             meetingId: meetingId ?? undefined,
             usedMeetingHistoryHint: !!meetingHistoryHint,
             dateMeetingQueryMode: meetingQueryEnhancements.isDateMeetingQuery,
-          })
+          });
           result = await window.collabute.chat.sendMessage(
             chatRequest,
             sessionId
-          )
+          );
         }
 
-        console.log('[useChat] API response:', result)
+        console.log("[useChat] API response:", result);
 
         if (!result.success) {
-          console.error('[useChat] API returned failure:', result.error)
-          const errorMessage = result.error ?? 'Failed to get response'
-          flushPendingAssistantText(assistantMessage.id)
+          console.error("[useChat] API returned failure:", result.error);
+          const errorMessage = result.error ?? "Failed to get response";
+          flushPendingAssistantText(assistantMessage.id);
           setMessages((prev) =>
             prev.map((msg) =>
               msg.id === assistantMessage.id
                 ? { ...msg, isStreaming: false, error: errorMessage }
                 : msg
             )
-          )
+          );
           setError(
             isRetrievalContractErrorMessage(errorMessage)
               ? `Retrieval contract validation failed: ${errorMessage}`
               : errorMessage
-          )
-          setIsLoading(false)
-          currentAssistantIdRef.current = null
-          currentSessionIdRef.current = null
+          );
+          setIsLoading(false);
+          currentAssistantIdRef.current = null;
+          currentSessionIdRef.current = null;
         } else {
-          console.log('[useChat] API call successful, waiting for stream events')
+          console.log(
+            "[useChat] API call successful, waiting for stream events"
+          );
         }
         // Success case is handled by the stream subscription
       } catch (err) {
-        console.error('[useChat] API threw exception:', err)
-        const errorMessage = err instanceof Error ? err.message : 'Unknown error'
+        console.error("[useChat] API threw exception:", err);
+        const errorMessage =
+          err instanceof Error ? err.message : "Unknown error";
         const surfacedError = isRetrievalContractErrorMessage(errorMessage)
           ? `Retrieval contract validation failed: ${errorMessage}`
-          : errorMessage
-        flushPendingAssistantText(assistantMessage.id)
+          : errorMessage;
+        flushPendingAssistantText(assistantMessage.id);
         setMessages((prev) =>
           prev.map((msg) =>
             msg.id === assistantMessage.id
               ? { ...msg, isStreaming: false, error: surfacedError }
               : msg
           )
-        )
-        setError(surfacedError)
-        setIsLoading(false)
-        currentAssistantIdRef.current = null
-        currentSessionIdRef.current = null
+        );
+        setError(surfacedError);
+        setIsLoading(false);
+        currentAssistantIdRef.current = null;
+        currentSessionIdRef.current = null;
       }
     },
     [meetingId, isLoading]
-  )
+  );
 
   const clearMessages = useCallback(() => {
-    const contextKey = getConversationContextKey(meetingId)
+    const contextKey = getConversationContextKey(meetingId);
     conversationIdByContextRef.current = clearConversationContext(
       conversationIdByContextRef.current,
       contextKey
-    )
-    setMessages([])
-    setError(null)
-    flushPendingAssistantText()
-    currentAssistantIdRef.current = null
-    currentSessionIdRef.current = null
-    conversationIdRef.current = null
-    console.log('[useChat] Messages and conversation cleared')
-  }, [meetingId])
+    );
+    setMessages([]);
+    setError(null);
+    flushPendingAssistantText();
+    currentAssistantIdRef.current = null;
+    currentSessionIdRef.current = null;
+    conversationIdRef.current = null;
+    console.log("[useChat] Messages and conversation cleared");
+  }, [meetingId]);
 
   const clearError = useCallback(() => {
-    setError(null)
-  }, [])
+    setError(null);
+  }, []);
 
   const resetSessionState = useCallback(() => {
-    setMessages([])
-    setError(null)
-    setIsLoading(false)
-    flushPendingAssistantText()
-    currentAssistantIdRef.current = null
-    currentSessionIdRef.current = null
-    conversationIdRef.current = null
-    activeConversationContextRef.current = null
-    conversationIdByContextRef.current = resetConversationContext()
-    currentContextKeyRef.current = getConversationContextKey(meetingId)
-  }, [flushPendingAssistantText, meetingId])
+    setMessages([]);
+    setError(null);
+    setIsLoading(false);
+    flushPendingAssistantText();
+    currentAssistantIdRef.current = null;
+    currentSessionIdRef.current = null;
+    conversationIdRef.current = null;
+    activeConversationContextRef.current = null;
+    conversationIdByContextRef.current = resetConversationContext();
+    currentContextKeyRef.current = getConversationContextKey(meetingId);
+  }, [flushPendingAssistantText, meetingId]);
 
   const confirmAction = useCallback(
     async (
@@ -809,72 +867,76 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
       modifications?: Record<string, unknown>
     ) => {
       if (inFlightConfirmationsRef.current.has(pendingId)) {
-        return { success: false, error: 'Action already in progress' }
+        return { success: false, error: "Action already in progress" };
       }
 
-      inFlightConfirmationsRef.current.add(pendingId)
+      inFlightConfirmationsRef.current.add(pendingId);
       updateArtifactByPendingId(pendingId, {
-        confirmationState: 'executing',
+        confirmationState: "executing",
         confirmationResult: undefined,
         confirmationError: undefined,
-      })
+      });
 
       try {
         const response = await window.collabute.chat.confirmAction({
           pendingId,
           confirmed,
           modifications,
-        })
+        });
 
         if (!response.success) {
           updateArtifactByPendingId(pendingId, {
-            confirmationState: 'pending',
-            confirmationError: response.error ?? 'Failed to confirm action',
+            confirmationState: "pending",
+            confirmationError: response.error ?? "Failed to confirm action",
             confirmationResult: response.result,
-          })
-          return response
+          });
+          return response;
         }
 
-        const result = response.result
+        const result = response.result;
         const resultError =
-          typeof result?.error === 'string' && result.error.trim().length > 0
+          typeof result?.error === "string" && result.error.trim().length > 0
             ? result.error
-            : undefined
+            : undefined;
         if (resultError) {
           updateArtifactByPendingId(pendingId, {
-            confirmationState: 'pending',
+            confirmationState: "pending",
             confirmationError: resultError,
             confirmationResult: result,
-          })
-          return { success: false, error: resultError, result }
+          });
+          return { success: false, error: resultError, result };
         }
 
-        const resultType = typeof result?.type === 'string' ? result.type : undefined
+        const resultType =
+          typeof result?.type === "string" ? result.type : undefined;
         const nextState: ConfirmationState =
-          !confirmed || resultType === 'task_cancelled' || resultType === 'calendar_cancelled'
-            ? 'cancelled'
-            : 'done'
+          !confirmed ||
+          resultType === "task_cancelled" ||
+          resultType === "calendar_cancelled"
+            ? "cancelled"
+            : "done";
 
         updateArtifactByPendingId(pendingId, {
           confirmationState: nextState,
           confirmationResult: result,
           confirmationError: undefined,
-        })
-        return response
+        });
+        return response;
       } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error'
+        const errorMessage =
+          error instanceof Error ? error.message : "Unknown error";
         updateArtifactByPendingId(pendingId, {
-          confirmationState: 'pending',
+          confirmationState: "pending",
           confirmationError: errorMessage,
           confirmationResult: undefined,
-        })
-        return { success: false, error: errorMessage }
+        });
+        return { success: false, error: errorMessage };
       } finally {
-        inFlightConfirmationsRef.current.delete(pendingId)
+        inFlightConfirmationsRef.current.delete(pendingId);
       }
     },
     [updateArtifactByPendingId]
-  )
+  );
 
   return {
     messages,
@@ -887,51 +949,51 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
       optionId: string,
       optionLabel?: string
     ) => {
-      if (isLoading) return
+      if (isLoading) return;
       const userSelectionMessage: ChatMessage = {
         id: `user-selection-${Date.now()}`,
-        role: 'user',
+        role: "user",
         content: `Selected: ${optionLabel?.trim() || optionId}`,
         timestamp: Date.now(),
-      }
-      const assistantTraceId = crypto.randomUUID()
+      };
+      const assistantTraceId = crypto.randomUUID();
       const assistantMessage: ChatMessage = {
         id: `assistant-${Date.now()}`,
         traceId: assistantTraceId,
-        role: 'assistant',
-        content: '',
+        role: "assistant",
+        content: "",
         timestamp: Date.now(),
         isStreaming: true,
         artifacts: [],
         assistantParts: [],
         traceSteps: [],
-      }
-      currentAssistantIdRef.current = assistantMessage.id
-      currentSessionIdRef.current = crypto.randomUUID()
-      setMessages((prev) => [...prev, userSelectionMessage, assistantMessage])
-      setIsLoading(true)
-      setError(null)
+      };
+      currentAssistantIdRef.current = assistantMessage.id;
+      currentSessionIdRef.current = crypto.randomUUID();
+      setMessages((prev) => [...prev, userSelectionMessage, assistantMessage]);
+      setIsLoading(true);
+      setError(null);
 
-      const contextKey = getConversationContextKey(meetingId)
+      const contextKey = getConversationContextKey(meetingId);
       const conversationId = getConversationIdForContext(
         conversationIdByContextRef.current,
         contextKey
-      )
-      conversationIdRef.current = conversationId
-      activeConversationContextRef.current = contextKey
+      );
+      conversationIdRef.current = conversationId;
+      activeConversationContextRef.current = contextKey;
 
       const retrieval = buildRetrievalConfig(
-        'continue with selection',
-        meetingId ? 'meeting' : 'home',
+        "continue with selection",
+        meetingId ? "meeting" : "home",
         { meetingId: meetingId ?? undefined }
-      )
+      );
       const request = {
         message: `Selected option: ${optionLabel?.trim() || optionId}`,
         conversationId: conversationIdRef.current ?? undefined,
         meetingId: meetingId ?? undefined,
         selection: { pendingId, optionId },
         retrieval,
-      }
+      };
       try {
         const result = await withTimeout(
           window.collabute.chat.sendMessage(
@@ -939,43 +1001,43 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
             currentSessionIdRef.current
           ),
           15000,
-          'Selection timed out. Please try again.'
-        )
+          "Selection timed out. Please try again."
+        );
 
         if (!result.success) {
-          const errorMessage = result.error ?? 'Failed to apply selection'
+          const errorMessage = result.error ?? "Failed to apply selection";
           setMessages((prev) =>
             prev.map((msg) =>
               msg.id === assistantMessage.id
                 ? { ...msg, isStreaming: false, error: errorMessage }
                 : msg
             )
-          )
-          setError(errorMessage)
-          setIsLoading(false)
-          currentAssistantIdRef.current = null
-          currentSessionIdRef.current = null
-          throw new Error(errorMessage)
+          );
+          setError(errorMessage);
+          setIsLoading(false);
+          currentAssistantIdRef.current = null;
+          currentSessionIdRef.current = null;
+          throw new Error(errorMessage);
         }
       } catch (error) {
         const errorMessage =
-          error instanceof Error ? error.message : 'Failed to apply selection'
+          error instanceof Error ? error.message : "Failed to apply selection";
         setMessages((prev) =>
           prev.map((msg) =>
             msg.id === assistantMessage.id
               ? { ...msg, isStreaming: false, error: errorMessage }
               : msg
           )
-        )
-        setError(errorMessage)
-        setIsLoading(false)
-        currentAssistantIdRef.current = null
-        currentSessionIdRef.current = null
-        throw new Error(errorMessage)
+        );
+        setError(errorMessage);
+        setIsLoading(false);
+        currentAssistantIdRef.current = null;
+        currentSessionIdRef.current = null;
+        throw new Error(errorMessage);
       }
     },
     clearMessages,
     resetSessionState,
     clearError,
-  }
+  };
 }

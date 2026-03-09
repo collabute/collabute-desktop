@@ -1,6 +1,6 @@
-import { defineConfig, type Plugin } from 'vite'
-import react from '@vitejs/plugin-react'
-import path from 'node:path'
+import { defineConfig, type Plugin } from "vite";
+import react from "@vitejs/plugin-react";
+import path from "node:path";
 
 /**
  * Strips the `crossorigin` attribute from <script> and <link> tags in the built HTML.
@@ -10,49 +10,49 @@ import path from 'node:path'
  */
 function removeCrossOrigin(): Plugin {
   return {
-    name: 'remove-crossorigin',
-    enforce: 'post',
+    name: "remove-crossorigin",
+    enforce: "post",
     transformIndexHtml(html) {
-      return html.replace(/ crossorigin/g, '')
+      return html.replace(/ crossorigin/g, "");
     },
-  }
+  };
 }
 
 export default defineConfig({
   // Relative base so script/style URLs work when loading via loadFile (packaged DMG)
-  base: './',
+  base: "./",
   server: {
-    host: '127.0.0.1',
+    host: "127.0.0.1",
     port: 5173,
     strictPort: true,
   },
   plugins: [react(), removeCrossOrigin()],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, 'src'),
-      '@renderer': path.resolve(__dirname, 'src/renderer'),
-      '@shared': path.resolve(__dirname, 'src/shared'),
+      "@": path.resolve(__dirname, "src"),
+      "@renderer": path.resolve(__dirname, "src/renderer"),
+      "@shared": path.resolve(__dirname, "src/shared"),
     },
   },
   build: {
     rollupOptions: {
       input: {
-        main_window: path.resolve(__dirname, 'index.html'),
+        main_window: path.resolve(__dirname, "index.html"),
       },
       onwarn(warning, warn) {
         // Suppress eval warning from @protobufjs/inquire - this is a known issue
         // with protobufjs that uses eval for dynamic require, which is safe in Electron
         if (
-          warning.code === 'EVAL' &&
-          warning.id?.includes('@protobufjs/inquire')
+          warning.code === "EVAL" &&
+          warning.id?.includes("@protobufjs/inquire")
         ) {
-          return
+          return;
         }
-        warn(warning)
+        warn(warning);
       },
     },
     // Enable minification
-    minify: 'terser',
+    minify: "terser",
     terserOptions: {
       compress: {
         drop_console: false, // Keep console in dev, can be enabled in production
@@ -62,4 +62,4 @@ export default defineConfig({
     // Optimize chunk size
     chunkSizeWarningLimit: 1000, // 1MB warning threshold
   },
-})
+});

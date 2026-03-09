@@ -181,9 +181,7 @@ export function TaskSuggestionItem({
         animate={{ opacity: 1 }}
         className="flex items-center gap-3 px-3 py-2.5 bg-emerald-900/20 border border-emerald-800/50 rounded-lg"
       >
-        <CheckIcon
-          className="shrink-0 text-success transition-colors"
-        />
+        <CheckIcon className="shrink-0 text-success transition-colors" />
         <span className="text-sm text-foreground truncate flex-1">
           {suggestion.suggestedTitle || suggestion.title}
         </span>
@@ -216,9 +214,7 @@ export function TaskSuggestionItem({
         animate={{ opacity: 0.6 }}
         className="flex items-center gap-3 px-3 py-2.5 bg-muted/40 border border-border/60 rounded-lg"
       >
-        <XIcon
-          className="shrink-0 text-muted-foreground transition-colors"
-        />
+        <XIcon className="shrink-0 text-muted-foreground transition-colors" />
         <span className="text-sm text-muted-foreground line-through truncate flex-1">
           {suggestion.suggestedTitle || suggestion.title}
         </span>
@@ -236,9 +232,7 @@ export function TaskSuggestionItem({
         className="px-3 py-3 bg-red-900/20 border border-red-800/50 rounded-lg"
       >
         <div className="flex items-start gap-2 mb-2">
-          <WarningCircleIcon
-            className="shrink-0 text-destructive transition-colors mt-0.5"
-          />
+          <WarningCircleIcon className="shrink-0 text-destructive transition-colors mt-0.5" />
           <div className="flex-1 min-w-0">
             <p className="text-sm text-foreground truncate">
               {suggestion.suggestedTitle || suggestion.title}
@@ -268,9 +262,7 @@ export function TaskSuggestionItem({
         animate={{ opacity: 1 }}
         className="flex items-center gap-3 px-3 py-3 bg-card border border-border rounded-lg"
       >
-        <SpinnerIcon
-          className="animate-spin shrink-0 transition-colors"
-        />
+        <SpinnerIcon className="animate-spin shrink-0 transition-colors" />
         <span className="text-sm text-muted-foreground">Creating task...</span>
       </motion.div>
     );
@@ -336,9 +328,7 @@ export function TaskSuggestionItem({
             </label>
             <DatePicker
               value={editDueDate ? editDueDate.split("T")[0] : undefined}
-              onChange={(v) =>
-                setEditDueDate(v ? `${v}T00:00:00Z` : "")
-              }
+              onChange={(v) => setEditDueDate(v ? `${v}T00:00:00Z` : "")}
               placeholder="mm/dd/yyyy"
             />
           </div>

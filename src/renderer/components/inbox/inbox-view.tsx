@@ -354,7 +354,9 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
   return (
     <div className="flex flex-col h-full bg-background">
       {/* Header: tabs + actions (matches Tasks view) */}
-      <div className={cn("shrink-0 border-b border-border", LAYOUT.pageX, "py-2")}>
+      <div
+        className={cn("shrink-0 border-b border-border", LAYOUT.pageX, "py-2")}
+      >
         <div className="flex items-center justify-between">
           <Tabs
             tabs={tabs}
@@ -451,8 +453,8 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                         <button
                           type="button"
                           onClick={async () => {
-                            setHiddenSlackSuggestionIds(
-                              (prev) => new Set(prev).add(suggestion.id)
+                            setHiddenSlackSuggestionIds((prev) =>
+                              new Set(prev).add(suggestion.id)
                             );
                             try {
                               await sendSlackSuggestion.mutateAsync(
@@ -521,8 +523,8 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                         <button
                           type="button"
                           onClick={async () => {
-                            setHiddenSlackSuggestionIds(
-                              (prev) => new Set(prev).add(suggestion.id)
+                            setHiddenSlackSuggestionIds((prev) =>
+                              new Set(prev).add(suggestion.id)
                             );
                             try {
                               await skipSlackSuggestion.mutateAsync(
@@ -553,8 +555,8 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                             const until = new Date(
                               Date.now() + 24 * 60 * 60 * 1000
                             ).toISOString();
-                            setHiddenSlackSuggestionIds(
-                              (prev) => new Set(prev).add(suggestion.id)
+                            setHiddenSlackSuggestionIds((prev) =>
+                              new Set(prev).add(suggestion.id)
                             );
                             try {
                               await snoozeSlackSuggestion.mutateAsync({

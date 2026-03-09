@@ -55,13 +55,17 @@ const LATEST_MAC_YML = join(BUILD_OUT_DIR, "latest-mac.yml");
 
 function findZip(): string | null {
   if (!existsSync(BUILD_OUT_DIR)) return null;
-  const files = readdirSync(BUILD_OUT_DIR).filter((f: string) => f.endsWith(".zip"));
+  const files = readdirSync(BUILD_OUT_DIR).filter((f: string) =>
+    f.endsWith(".zip")
+  );
   return files.length > 0 ? join(BUILD_OUT_DIR, files[0]) : null;
 }
 
 function findDmg(): string | null {
   if (!existsSync(BUILD_OUT_DIR)) return null;
-  const files = readdirSync(BUILD_OUT_DIR).filter((f: string) => f.endsWith(".dmg"));
+  const files = readdirSync(BUILD_OUT_DIR).filter((f: string) =>
+    f.endsWith(".dmg")
+  );
   return files.length > 0 ? join(BUILD_OUT_DIR, files[0]) : null;
 }
 
@@ -120,7 +124,9 @@ async function main(): Promise<void> {
 
   console.log("\n✅ Upload complete!\n");
   console.log(`📋 For ${ENV} builds, COLLABUTE_UPDATE_URL is: ${baseUrl}`);
-  console.log("   (Set COLLABUTE_UPDATE_BASE_URL in .env.release; build appends /{env})\n");
+  console.log(
+    "   (Set COLLABUTE_UPDATE_BASE_URL in .env.release; build appends /{env})\n"
+  );
   console.log("🔗 Public URLs:");
   console.log(`   ${baseUrl}/latest-mac.yml`);
   console.log(`   ${baseUrl}/${zipFilename}`);

@@ -68,68 +68,65 @@ export function ConfidenceBreakdown({
         onMouseEnter={() => setIsOpen(true)}
         onMouseLeave={() => setIsOpen(false)}
       >
-          <div className="flex items-center gap-2 mb-3">
-            <SparkleIcon size={14} weight="fill" className="text-primary" />
-            <span className="text-xs font-medium text-foreground">
-              Confidence Breakdown
+        <div className="flex items-center gap-2 mb-3">
+          <SparkleIcon size={14} weight="fill" className="text-primary" />
+          <span className="text-xs font-medium text-foreground">
+            Confidence Breakdown
+          </span>
+        </div>
+
+        <div className="space-y-2.5">
+          {(Object.keys(factors) as Array<keyof ConfidenceFactors>).map(
+            (key) => {
+              // For negationSignals, we display 1 - value since high negation = bad
+              const displayValue =
+                key === "negationSignals" ? 1 - factors[key] : factors[key];
+              const percentage = Math.round(displayValue * 100);
+
+              return (
+                <div key={key} className="group">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[10px] text-muted-foreground group-hover:text-foreground transition-colors">
+                      {FACTOR_LABELS[key]}
+                    </span>
+                    <span
+                      className={cn(
+                        "text-[10px] font-medium tabular-nums",
+                        getTextColor(displayValue)
+                      )}
+                    >
+                      {percentage}%
+                    </span>
+                  </div>
+                  <div className="h-1.5 bg-muted rounded-full overflow-hidden">
+                    <div
+                      className={cn(
+                        "h-full rounded-full transition-all duration-300",
+                        getBarColor(displayValue)
+                      )}
+                      style={{ width: `${percentage}%` }}
+                    />
+                  </div>
+                  <p className="text-[9px] text-muted-foreground mt-0.5 hidden group-hover:block">
+                    {FACTOR_DESCRIPTIONS[key]}
+                  </p>
+                </div>
+              );
+            }
+          )}
+        </div>
+
+        <div className="mt-3 pt-2 border-t border-border">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] text-muted-foreground">Overall</span>
+            <span
+              className={cn("text-xs font-semibold", getTextColor(confidence))}
+            >
+              {Math.round(confidence * 100)}%
             </span>
           </div>
-
-          <div className="space-y-2.5">
-            {(Object.keys(factors) as Array<keyof ConfidenceFactors>).map(
-              (key) => {
-                // For negationSignals, we display 1 - value since high negation = bad
-                const displayValue =
-                  key === "negationSignals" ? 1 - factors[key] : factors[key];
-                const percentage = Math.round(displayValue * 100);
-
-                return (
-                  <div key={key} className="group">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-[10px] text-muted-foreground group-hover:text-foreground transition-colors">
-                        {FACTOR_LABELS[key]}
-                      </span>
-                      <span
-                        className={cn(
-                          "text-[10px] font-medium tabular-nums",
-                          getTextColor(displayValue)
-                        )}
-                      >
-                        {percentage}%
-                      </span>
-                    </div>
-                    <div className="h-1.5 bg-muted rounded-full overflow-hidden">
-                      <div
-                        className={cn(
-                          "h-full rounded-full transition-all duration-300",
-                          getBarColor(displayValue)
-                        )}
-                        style={{ width: `${percentage}%` }}
-                      />
-                    </div>
-                    <p className="text-[9px] text-muted-foreground mt-0.5 hidden group-hover:block">
-                      {FACTOR_DESCRIPTIONS[key]}
-                    </p>
-                  </div>
-                );
-              }
-            )}
-          </div>
-
-          <div className="mt-3 pt-2 border-t border-border">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] text-muted-foreground">Overall</span>
-              <span
-                className={cn(
-                  "text-xs font-semibold",
-                  getTextColor(confidence)
-                )}
-              >
-                {Math.round(confidence * 100)}%
-              </span>
-            </div>
-          </div>
         </div>
+      </div>
     ) : null;
 
   return (
@@ -150,8 +147,7 @@ export function ConfidenceBreakdown({
         {factors && <InfoIcon size={10} className="opacity-50" />}
       </button>
 
-      {popupContent &&
-        createPortal(popupContent, document.body)}
+      {popupContent && createPortal(popupContent, document.body)}
     </div>
   );
 }

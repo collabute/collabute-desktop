@@ -7,7 +7,8 @@ export const referralKeys = {
   info: () => [...referralKeys.all, "info"] as const,
   history: () => [...referralKeys.all, "history"] as const,
   creditBalance: () => [...referralKeys.all, "credit-balance"] as const,
-  creditTransactions: () => [...referralKeys.all, "credit-transactions"] as const,
+  creditTransactions: () =>
+    [...referralKeys.all, "credit-transactions"] as const,
 };
 
 export function useReferralInfo() {

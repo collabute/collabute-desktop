@@ -318,7 +318,10 @@ export function App() {
     try {
       await queryClient.cancelQueries();
     } catch (error) {
-      console.warn("[App] Failed to cancel queries during logout reset:", error);
+      console.warn(
+        "[App] Failed to cancel queries during logout reset:",
+        error
+      );
     }
     queryClient.clear();
     clearPersistedQueryCache();
@@ -739,19 +742,26 @@ export function App() {
     const unsubSlackSuggestionReady =
       window.collabute.slack.suggestions.onSuggestionReady((payload) => {
         const now = Date.now();
-        const seenAt = slackSuggestionEventTimestampsRef.current.get(payload.id);
+        const seenAt = slackSuggestionEventTimestampsRef.current.get(
+          payload.id
+        );
         if (seenAt && now - seenAt < 3000) {
           return;
         }
 
         slackSuggestionEventTimestampsRef.current.set(payload.id, now);
-        for (const [suggestionId, timestamp] of slackSuggestionEventTimestampsRef.current) {
+        for (const [
+          suggestionId,
+          timestamp,
+        ] of slackSuggestionEventTimestampsRef.current) {
           if (now - timestamp > 15000) {
             slackSuggestionEventTimestampsRef.current.delete(suggestionId);
           }
         }
 
-        queryClient.invalidateQueries({ queryKey: slackKeys.suggestions.all() });
+        queryClient.invalidateQueries({
+          queryKey: slackKeys.suggestions.all(),
+        });
         queryClient.invalidateQueries({
           queryKey: slackKeys.suggestions.pendingCount(),
         });

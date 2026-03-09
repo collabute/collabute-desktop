@@ -28,9 +28,12 @@ export function RecordingPillOverlay() {
     document.documentElement.style.background = "transparent";
     document.body.style.background = "transparent";
 
-    void window.collabute.recording.getState().then(setRecording).catch(() => {
-      // No-op in overlay mode if state hydrate fails briefly during startup.
-    });
+    void window.collabute.recording
+      .getState()
+      .then(setRecording)
+      .catch(() => {
+        // No-op in overlay mode if state hydrate fails briefly during startup.
+      });
 
     const unsubState = window.collabute.recording.onStateChanged((state) => {
       setRecording(state);

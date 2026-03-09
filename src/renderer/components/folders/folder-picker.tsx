@@ -75,9 +75,7 @@ export function FolderPicker({
       className="fixed z-50 w-52 bg-popover border border-border rounded-lg shadow-lg py-1"
       style={{ top: position.top, left: position.left }}
     >
-      <div className="px-3 py-2 text-label">
-        Add to folder
-      </div>
+      <div className="px-3 py-2 text-label">Add to folder</div>
       <div className="max-h-48 overflow-y-auto">
         {folders.length === 0 ? (
           <div className="px-3 py-2 text-sm text-muted-foreground">
@@ -156,10 +154,7 @@ export function FolderTags({
           key={folder.id}
           className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium bg-muted hover:bg-muted/80 transition-colors group"
         >
-          <FolderIcon
-            className="w-3 h-3"
-            style={{ color: folder.color }}
-          />
+          <FolderIcon className="w-3 h-3" style={{ color: folder.color }} />
           {folder.name}
           <button
             onClick={() => onRemoveFromFolder(folder.id)}

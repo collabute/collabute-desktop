@@ -185,7 +185,8 @@ export class UpdaterService extends EventEmitter {
 
     const baseUrl = this.getRuntimeEnv("COLLABUTE_UPDATE_BASE_URL");
     if (baseUrl) {
-      const releaseEnv = this.getRuntimeEnv("COLLABUTE_RELEASE_ENV") ?? "production";
+      const releaseEnv =
+        this.getRuntimeEnv("COLLABUTE_RELEASE_ENV") ?? "production";
       return `${this.normalizeUpdateUrl(baseUrl)}/${releaseEnv}`;
     }
 

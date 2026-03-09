@@ -23,6 +23,7 @@ npm install streamdown
 ```
 
 Optional plugins (install only what's needed):
+
 ```bash
 npm install @streamdown/code @streamdown/mermaid @streamdown/math @streamdown/cjk
 ```
@@ -32,11 +33,13 @@ npm install @streamdown/code @streamdown/mermaid @streamdown/math @streamdown/cj
 **This is the most commonly missed step.** Streamdown uses Tailwind for styling and the dist files must be scanned.
 
 **Tailwind v4** — add to `globals.css`:
+
 ```css
 @source "../node_modules/streamdown/dist/*.js";
 ```
 
 **Tailwind v3** — add to `tailwind.config.js`:
+
 ```js
 module.exports = {
   content: [
@@ -49,21 +52,22 @@ module.exports = {
 ### 3. Basic Usage
 
 ```tsx
-import { Streamdown } from 'streamdown';
+import { Streamdown } from "streamdown";
 
-<Streamdown>{markdown}</Streamdown>
+<Streamdown>{markdown}</Streamdown>;
 ```
 
 ### 4. With AI Streaming (Vercel AI SDK)
 
 ```tsx
-'use client';
-import { useChat } from '@ai-sdk/react';
-import { Streamdown } from 'streamdown';
-import { code } from '@streamdown/code';
+"use client";
+import { useChat } from "@ai-sdk/react";
+import { Streamdown } from "streamdown";
+import { code } from "@streamdown/code";
 
 export default function Chat() {
-  const { messages, input, handleInputChange, handleSubmit, isLoading } = useChat();
+  const { messages, input, handleInputChange, handleSubmit, isLoading } =
+    useChat();
 
   return (
     <>
@@ -72,13 +76,19 @@ export default function Chat() {
           key={msg.id}
           plugins={{ code }}
           caret="block"
-          isAnimating={isLoading && i === messages.length - 1 && msg.role === 'assistant'}
+          isAnimating={
+            isLoading && i === messages.length - 1 && msg.role === "assistant"
+          }
         >
           {msg.content}
         </Streamdown>
       ))}
       <form onSubmit={handleSubmit}>
-        <input value={input} onChange={handleInputChange} disabled={isLoading} />
+        <input
+          value={input}
+          onChange={handleInputChange}
+          disabled={isLoading}
+        />
       </form>
     </>
   );
@@ -95,33 +105,34 @@ export default function Chat() {
 
 ## Key Props
 
-| Prop | Type | Default | Purpose |
-|------|------|---------|---------|
-| `children` | `string` | — | Markdown content |
-| `mode` | `"streaming" \| "static"` | `"streaming"` | Rendering mode |
-| `plugins` | `{ code?, mermaid?, math?, cjk? }` | — | Feature plugins |
-| `isAnimating` | `boolean` | `false` | Streaming indicator |
-| `caret` | `"block" \| "circle"` | — | Cursor style |
-| `components` | `Components` | — | Custom element overrides |
-| `controls` | `boolean \| object` | `true` | Interactive buttons |
-| `linkSafety` | `LinkSafetyConfig` | `{ enabled: true }` | Link confirmation modal |
-| `shikiTheme` | `[light, dark]` | `['github-light', 'github-dark']` | Code themes |
-| `className` | `string` | — | Container class |
+| Prop          | Type                               | Default                           | Purpose                  |
+| ------------- | ---------------------------------- | --------------------------------- | ------------------------ |
+| `children`    | `string`                           | —                                 | Markdown content         |
+| `mode`        | `"streaming" \| "static"`          | `"streaming"`                     | Rendering mode           |
+| `plugins`     | `{ code?, mermaid?, math?, cjk? }` | —                                 | Feature plugins          |
+| `isAnimating` | `boolean`                          | `false`                           | Streaming indicator      |
+| `caret`       | `"block" \| "circle"`              | —                                 | Cursor style             |
+| `components`  | `Components`                       | —                                 | Custom element overrides |
+| `controls`    | `boolean \| object`                | `true`                            | Interactive buttons      |
+| `linkSafety`  | `LinkSafetyConfig`                 | `{ enabled: true }`               | Link confirmation modal  |
+| `shikiTheme`  | `[light, dark]`                    | `['github-light', 'github-dark']` | Code themes              |
+| `className`   | `string`                           | —                                 | Container class          |
 
 For full API reference, see [references/api.md](references/api.md).
 
 ## Plugin Quick Reference
 
-| Plugin | Package | Purpose |
-|--------|---------|---------|
-| Code | `@streamdown/code` | Syntax highlighting (Shiki, 200+ languages) |
-| Mermaid | `@streamdown/mermaid` | Diagrams (flowcharts, sequence, etc.) |
-| Math | `@streamdown/math` | LaTeX via KaTeX (requires CSS import) |
-| CJK | `@streamdown/cjk` | Chinese/Japanese/Korean text support |
+| Plugin  | Package               | Purpose                                     |
+| ------- | --------------------- | ------------------------------------------- |
+| Code    | `@streamdown/code`    | Syntax highlighting (Shiki, 200+ languages) |
+| Mermaid | `@streamdown/mermaid` | Diagrams (flowcharts, sequence, etc.)       |
+| Math    | `@streamdown/math`    | LaTeX via KaTeX (requires CSS import)       |
+| CJK     | `@streamdown/cjk`     | Chinese/Japanese/Korean text support        |
 
 **Math requires CSS:**
+
 ```tsx
-import 'katex/dist/katex.min.css';
+import "katex/dist/katex.min.css";
 ```
 
 For plugin configuration details, see [references/plugins.md](references/plugins.md).

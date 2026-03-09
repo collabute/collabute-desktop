@@ -1,9 +1,10 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery } from "@tanstack/react-query";
 
 export const memoryKeys = {
-  all: ['memory'] as const,
-  orgSummary: () => [...memoryKeys.all, 'org-summary'] as const,
-  connections: (meetingId: string) => [...memoryKeys.all, 'connections', meetingId] as const,
+  all: ["memory"] as const,
+  orgSummary: () => [...memoryKeys.all, "org-summary"] as const,
+  connections: (meetingId: string) =>
+    [...memoryKeys.all, "connections", meetingId] as const,
 };
 
 export function useOrgMemory() {

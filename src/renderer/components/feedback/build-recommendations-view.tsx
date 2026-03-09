@@ -105,7 +105,10 @@ export function BuildRecommendationsView({
     try {
       await onGenerateNew();
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : "Failed to generate recommendations";
+      const errorMessage =
+        err instanceof Error
+          ? err.message
+          : "Failed to generate recommendations";
       setGenerateError(errorMessage);
       console.error("Generate recommendations error:", err);
     } finally {
@@ -125,7 +128,9 @@ export function BuildRecommendationsView({
     return (
       <div className="flex flex-col items-center justify-center h-64 gap-4">
         <WarningIcon className="w-12 h-12 text-destructive" />
-        <p className="text-foreground font-medium">Failed to load recommendations</p>
+        <p className="text-foreground font-medium">
+          Failed to load recommendations
+        </p>
         <p className="text-sm text-muted-foreground text-center max-w-md">
           {error.message || "An error occurred while loading recommendations"}
         </p>
@@ -302,7 +307,11 @@ function RecommendationCard({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap mb-1">
             <span
-              className={cn("text-xs font-medium px-2 py-0.5 rounded", typeInfo.color, "bg-opacity-20")}
+              className={cn(
+                "text-xs font-medium px-2 py-0.5 rounded",
+                typeInfo.color,
+                "bg-opacity-20"
+              )}
               style={{
                 backgroundColor: `${typeInfo.color.replace("text-", "")}20`,
               }}

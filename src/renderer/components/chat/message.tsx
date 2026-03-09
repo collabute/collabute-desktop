@@ -114,11 +114,7 @@ export const MessageResponse = memo(
 
       previousLengthRef.current = nextLength;
 
-      if (
-        shouldReduceMotion ||
-        !isStreaming ||
-        nextLength <= previousLength
-      ) {
+      if (shouldReduceMotion || !isStreaming || nextLength <= previousLength) {
         return;
       }
 

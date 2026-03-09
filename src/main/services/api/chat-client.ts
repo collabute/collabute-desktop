@@ -1,4 +1,8 @@
-import type { ChatStreamEvent, ChatRequest, ChatMessagePart } from "../../../shared/types";
+import type {
+  ChatStreamEvent,
+  ChatRequest,
+  ChatMessagePart,
+} from "../../../shared/types";
 
 interface ChatClientConfig {
   baseUrl: string;
@@ -7,7 +11,7 @@ interface ChatClientConfig {
 
 // File part type following Vercel AI SDK conventions
 export interface FilePart {
-  type: 'file';
+  type: "file";
   mediaType: string;
   url: string; // data URL (base64 encoded)
   filename?: string;
@@ -56,7 +60,7 @@ export class ChatClient {
    */
   async sendMessage(
     request: ChatRequest,
-    onEvent: ChatStreamCallback,
+    onEvent: ChatStreamCallback
   ): Promise<() => void> {
     const controller = new AbortController();
     const url = `${this.config.baseUrl}/api/chat/stream`;
@@ -88,7 +92,8 @@ export class ChatClient {
       console.error("[ChatClient] Stream processing error:", error);
       onEvent({
         type: "error",
-        error: error instanceof Error ? error.message : "Stream processing error",
+        error:
+          error instanceof Error ? error.message : "Stream processing error",
       });
     });
 
@@ -106,7 +111,7 @@ export class ChatClient {
   async sendMessageWithFiles(
     request: ChatRequest,
     fileParts: FilePart[],
-    onEvent?: ChatStreamCallback,
+    onEvent?: ChatStreamCallback
   ): Promise<() => void> {
     const controller = new AbortController();
     const url = `${this.config.baseUrl}/api/chat/stream`;
@@ -120,19 +125,19 @@ export class ChatClient {
 
     // Build parts array with request parts + file parts
     const parts: ChatMessagePart[] = [];
-    
+
     if (request.parts && request.parts.length > 0) {
       parts.push(...request.parts);
     } else if (request.message && request.message.trim()) {
-      parts.push({ type: 'text', text: request.message });
+      parts.push({ type: "text", text: request.message });
     }
-    
+
     // Add file parts
     parts.push(...fileParts);
 
     // Build request body
     const body = {
-      message: request.message || '',
+      message: request.message || "",
       parts,
       conversationId: request.conversationId,
       meetingId: request.meetingId,
@@ -169,7 +174,8 @@ export class ChatClient {
         console.error("[ChatClient] Stream processing error:", error);
         onEvent({
           type: "error",
-          error: error instanceof Error ? error.message : "Stream processing error",
+          error:
+            error instanceof Error ? error.message : "Stream processing error",
         });
       });
     }
@@ -182,7 +188,7 @@ export class ChatClient {
 
   private async processStream(
     response: Response,
-    onEvent: ChatStreamCallback,
+    onEvent: ChatStreamCallback
   ): Promise<void> {
     const reader = response.body?.getReader();
     if (!reader) {
@@ -217,13 +223,19 @@ export class ChatClient {
         // Process all complete lines immediately
         for (const line of lines) {
           if (line.trim() === "") continue; // Skip empty lines
-          
+
           if (line.startsWith("data: ")) {
             try {
               const event = JSON.parse(line.slice(6)) as ChatStreamEvent;
               chunkCount++;
-              console.log("[ChatClient] Stream event #" + chunkCount + ":", event.type, event.type === "chunk" ? `(content length: ${event.content?.length ?? 0})` : "");
-              
+              console.log(
+                "[ChatClient] Stream event #" + chunkCount + ":",
+                event.type,
+                event.type === "chunk"
+                  ? `(content length: ${event.content?.length ?? 0})`
+                  : ""
+              );
+
               // Send event immediately - don't wait
               onEvent(event);
 
@@ -232,14 +244,21 @@ export class ChatClient {
                 return;
               }
             } catch (parseError) {
-              console.warn("[ChatClient] Failed to parse SSE line:", line, parseError);
+              console.warn(
+                "[ChatClient] Failed to parse SSE line:",
+                line,
+                parseError
+              );
             }
           } else if (line.startsWith(":")) {
             // SSE comment line, ignore
             continue;
           } else if (line.trim() !== "") {
             // Log unexpected lines for debugging
-            console.warn("[ChatClient] Unexpected SSE line:", line.substring(0, 100));
+            console.warn(
+              "[ChatClient] Unexpected SSE line:",
+              line.substring(0, 100)
+            );
           }
         }
       }

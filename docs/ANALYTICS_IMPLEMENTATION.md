@@ -96,26 +96,31 @@ Comprehensive analytics event tracking system has been implemented to enable mea
 ## Key Metrics Enabled
 
 ### North Star Supporting Metrics
+
 - ✅ Meetings Captured Per User Per Week (`Recording_Started_*` events)
 - ✅ Context Searches Per User Per Week (`Search_Query_Entered` events)
 - ✅ Tickets Auto-Created Per Week (`Ticket_Created_*` events)
 - ✅ Context Views Per User Per Week (`MeetingLibrary_Meeting_Clicked`, `Summary_Viewed`)
 
 ### Acquisition Funnel
+
 - ✅ Signup Completion Rate (via `Auth_Logged_In` with first-time flag)
 - ✅ Time to First Action (`Recording_Started_*` after signup)
 - ✅ Activation Rate (onboarding + first recording)
 
 ### Engagement
+
 - ✅ DAU/MAU ratio (`Session_Started` events)
 - ✅ Sessions Per User Per Week (`Session_Started` events)
 - ✅ Feature Adoption Rates (individual feature events)
 
 ### Retention
+
 - ✅ Day 1/7/30/90 Retention (`Session_Started` with user signup date)
 - ✅ Monthly Churn Rate (`Session_Started` absence patterns)
 
 ### Conversion
+
 - ✅ Free-to-Paid Conversion Rate (`Settings_Upgraded_Plan` events)
 
 ## PostHog Dashboard Queries
@@ -123,6 +128,7 @@ Comprehensive analytics event tracking system has been implemented to enable mea
 ### Key Metrics Queries
 
 **Meetings Captured Per User Per Week:**
+
 ```
 Event: Recording_Started_Manual OR Recording_Started_Auto
 Group by: distinct_id
@@ -130,6 +136,7 @@ Time range: Last 7 days
 ```
 
 **Context Searches Per User Per Week:**
+
 ```
 Event: Search_Query_Entered
 Group by: distinct_id
@@ -137,6 +144,7 @@ Time range: Last 7 days
 ```
 
 **Tickets Auto-Created Per Week:**
+
 ```
 Event: Ticket_Created_Linear
 Group by: distinct_id
@@ -144,6 +152,7 @@ Time range: Last 7 days
 ```
 
 **DAU/MAU Ratio:**
+
 ```
 DAU: Event: Session_Started, Unique users, Last 1 day
 MAU: Event: Session_Started, Unique users, Last 30 days
@@ -151,6 +160,7 @@ Ratio: DAU / MAU
 ```
 
 **Day 30 Retention:**
+
 ```
 Cohort: Users who signed up 30 days ago
 Active: Users with Session_Started event in last 7 days
@@ -158,6 +168,7 @@ Retention: Active / Cohort
 ```
 
 **Activation Rate:**
+
 ```
 Funnel:
 1. Auth_Logged_In (first time)
@@ -166,6 +177,7 @@ Funnel:
 ```
 
 **Time to First Value:**
+
 ```
 Event: Recording_Started_* (first occurrence)
 Property: days_since_signup
@@ -175,6 +187,7 @@ Average: Mean days_since_signup
 ## Event Properties Standardization
 
 All events include:
+
 - `sessionId` - Unique session identifier
 - `timestamp` - Event timestamp
 - `userId` - User ID (when authenticated)
@@ -214,6 +227,7 @@ All events include:
 ## Files Created/Modified
 
 ### New Files
+
 - `src/renderer/lib/analytics/types.ts`
 - `src/renderer/lib/analytics/events.ts`
 - `src/renderer/lib/analytics/tracker.ts`
@@ -222,6 +236,7 @@ All events include:
 - `src/renderer/lib/analytics/index.ts`
 
 ### Modified Files
+
 - `src/renderer/index.tsx` - App launch tracking, global error handlers
 - `src/renderer/App.tsx` - Session tracking, recording events, auth events
 - `src/renderer/lib/api.ts` - Error & performance tracking

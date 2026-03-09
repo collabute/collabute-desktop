@@ -87,7 +87,8 @@ function PermissionItem({
 export function ProfileSettings({ user }: ProfileSettingsProps) {
   const [permissions, setPermissions] = useState<PermissionState | null>(null);
   const [recordingPillEnabled, setRecordingPillEnabled] = useState(true);
-  const [isUpdatingPillPreference, setIsUpdatingPillPreference] = useState(false);
+  const [isUpdatingPillPreference, setIsUpdatingPillPreference] =
+    useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const { mode, setMode } = useTheme();
@@ -220,9 +221,7 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
     <div className="flex flex-col gap-6">
       {/* User Info */}
       <div className="flex flex-col gap-3">
-        <h3 className="text-label">
-          Account
-        </h3>
+        <h3 className="text-label">Account</h3>
         <Card className="border-border py-0">
           <CardContent className="p-4">
             <div className="flex items-center gap-4">
@@ -250,9 +249,7 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
 
       {/* Appearance */}
       <div className="flex flex-col gap-3">
-        <h3 className="text-label">
-          Appearance
-        </h3>
+        <h3 className="text-label">Appearance</h3>
         <Card className="border-border py-0">
           <CardContent className="p-4 space-y-4">
             <div>
@@ -297,9 +294,7 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
 
       {/* Recording */}
       <div className="flex flex-col gap-3">
-        <h3 className="text-label">
-          Recording
-        </h3>
+        <h3 className="text-label">Recording</h3>
         <Card className="border-border py-0">
           <CardContent className="p-4">
             <div className="flex items-center justify-between gap-4">
@@ -325,9 +320,7 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
       {/* Permissions */}
       <div className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
-          <h3 className="text-label">
-            Permissions
-          </h3>
+          <h3 className="text-label">Permissions</h3>
           <Button
             variant="ghost"
             size="xs"

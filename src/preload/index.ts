@@ -168,9 +168,7 @@ const collabuteAPI = {
   },
 
   recording: {
-    start: (
-      options?: RecordingStartOptions
-    ): Promise<RecordingStartResponse> =>
+    start: (options?: RecordingStartOptions): Promise<RecordingStartResponse> =>
       ipcRenderer.invoke(IPC_CHANNELS.RECORDING_START, options),
 
     stop: (): Promise<RecordingControlResponse> =>
@@ -239,7 +237,10 @@ const collabuteAPI = {
       ) => callback(event);
       ipcRenderer.on(IPC_CHANNELS.SPEECH_INPUT_TRANSCRIPT, handler);
       return () =>
-        ipcRenderer.removeListener(IPC_CHANNELS.SPEECH_INPUT_TRANSCRIPT, handler);
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.SPEECH_INPUT_TRANSCRIPT,
+          handler
+        );
     },
   },
 
@@ -360,8 +361,7 @@ const collabuteAPI = {
       pendingId: string;
       confirmed: boolean;
       modifications?: Record<string, unknown>;
-    }) =>
-      ipcRenderer.invoke(IPC_CHANNELS.CHAT_CONFIRM_ACTION, payload),
+    }) => ipcRenderer.invoke(IPC_CHANNELS.CHAT_CONFIRM_ACTION, payload),
   },
 
   tray: {
@@ -508,9 +508,7 @@ const collabuteAPI = {
     getPreferences: (): Promise<UiPreferences> =>
       ipcRenderer.invoke(IPC_CHANNELS.UI_PREFERENCES_GET),
 
-    setPreferences: (
-      updates: Partial<UiPreferences>
-    ): Promise<UiPreferences> =>
+    setPreferences: (updates: Partial<UiPreferences>): Promise<UiPreferences> =>
       ipcRenderer.invoke(IPC_CHANNELS.UI_PREFERENCES_SET, updates),
 
     dismissRecordingPill: (): Promise<{ success: boolean }> =>

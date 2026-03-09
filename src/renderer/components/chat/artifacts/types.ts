@@ -129,12 +129,21 @@ const TOOL_ICONS: Record<string, ToolIconConfig> = {
   getVercelRuntimeLogs: { icon: VercelLogoIcon, className: "h-4 w-4" },
   getVercelBillingCharges: { icon: VercelLogoIcon, className: "h-4 w-4" },
   summarizeVercelBilling: { icon: VercelLogoIcon, className: "h-4 w-4" },
-  findVercelBillingOptimizationGaps: { icon: VercelLogoIcon, className: "h-4 w-4" },
+  findVercelBillingOptimizationGaps: {
+    icon: VercelLogoIcon,
+    className: "h-4 w-4",
+  },
   getVercelAccessLink: { icon: VercelLogoIcon, className: "h-4 w-4" },
   fetchVercelUrl: { icon: VercelLogoIcon, className: "h-4 w-4" },
   requestDisambiguation: { icon: ListChecksIcon, className: "text-accent" },
-  resolveDisambiguationSelection: { icon: ListChecksIcon, className: "text-accent" },
-  fetchWorkspaceContext: { icon: SparkleIcon, className: "text-muted-foreground" },
+  resolveDisambiguationSelection: {
+    icon: ListChecksIcon,
+    className: "text-accent",
+  },
+  fetchWorkspaceContext: {
+    icon: SparkleIcon,
+    className: "text-muted-foreground",
+  },
 };
 
 // Tool name to artifact type mapping

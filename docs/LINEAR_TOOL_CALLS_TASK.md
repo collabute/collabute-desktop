@@ -39,13 +39,13 @@ Enable users to create, update, and assign Linear tasks directly through the AI 
 
 ### Existing Components
 
-| Location        | File                                          | Purpose                                    |
-| --------------- | --------------------------------------------- | ------------------------------------------ |
-| Meeting Service | `src/chat/chat.service.ts`                    | AI chat with tool definitions              |
-| Meeting Service | `src/chat/chat.types.ts`                      | Tool groups, intents, schemas              |
-| Task Service    | `src/linear/linear-api.service.ts`            | Linear GraphQL API calls                   |
-| Task Service    | `src/suggestions/suggestion-executor.service.ts` | Task creation/update execution          |
-| Desktop App     | `src/renderer/components/`                    | React UI components                        |
+| Location        | File                                             | Purpose                        |
+| --------------- | ------------------------------------------------ | ------------------------------ |
+| Meeting Service | `src/chat/chat.service.ts`                       | AI chat with tool definitions  |
+| Meeting Service | `src/chat/chat.types.ts`                         | Tool groups, intents, schemas  |
+| Task Service    | `src/linear/linear-api.service.ts`               | Linear GraphQL API calls       |
+| Task Service    | `src/suggestions/suggestion-executor.service.ts` | Task creation/update execution |
+| Desktop App     | `src/renderer/components/`                       | React UI components            |
 
 ### Current Read-Only Task Tools
 
@@ -233,7 +233,7 @@ Use Redis for persistence across service restarts:
 
 ```typescript
 const cacheKey = `pending:task:${pendingId}`;
-await this.redis.set(cacheKey, JSON.stringify(action), 'EX', 300); // 5 min TTL
+await this.redis.set(cacheKey, JSON.stringify(action), "EX", 300); // 5 min TTL
 ```
 
 ### 3. Backend: Task Service Endpoints
@@ -479,9 +479,9 @@ src/renderer/components/chat/
 // src/renderer/hooks/useChatStream.ts
 
 interface TaskPreviewEvent {
-  type: 'task_preview' | 'bulk_task_preview';
+  type: "task_preview" | "bulk_task_preview";
   pendingId: string;
-  action: 'create' | 'update' | 'assign';
+  action: "create" | "update" | "assign";
   requiresConfirmation: true;
   // ... task details
 }
@@ -495,12 +495,12 @@ const handleToolResult = (event: ToolResultEvent) => {
     return;
   }
 
-  if (result.type === 'task_executed') {
+  if (result.type === "task_executed") {
     // Show success card
     showTaskSuccess(result);
   }
 
-  if (result.type === 'task_cancelled') {
+  if (result.type === "task_cancelled") {
     // Show cancellation message
     showTaskCancelled();
   }
@@ -557,14 +557,14 @@ User: "Create 3 tasks for the sprint"
 
 ### User Scenarios
 
-| User Says                                    | AI Behavior                                                 |
-| -------------------------------------------- | ----------------------------------------------------------- |
-| "Create a task to fix the login bug"         | Calls `prepareCreateTask`, shows preview, waits for confirm |
-| "Create 3 tasks for the onboarding feature"  | Calls `prepareBulkCreateTasks`, shows multi-task preview    |
-| "Yes, create them" / clicks Confirm          | Calls `confirmTaskAction`, executes, shows success          |
-| "No, cancel" / clicks Cancel                 | Calls `confirmTaskAction(confirmed: false)`, shows cancelled|
-| "Update ENG-123 to urgent"                   | Calls `prepareUpdateTask`, shows diff preview               |
-| "Assign ENG-456 to sarah@company.com"        | Calls `prepareAssignTask`, shows assignment preview         |
+| User Says                                   | AI Behavior                                                  |
+| ------------------------------------------- | ------------------------------------------------------------ |
+| "Create a task to fix the login bug"        | Calls `prepareCreateTask`, shows preview, waits for confirm  |
+| "Create 3 tasks for the onboarding feature" | Calls `prepareBulkCreateTasks`, shows multi-task preview     |
+| "Yes, create them" / clicks Confirm         | Calls `confirmTaskAction`, executes, shows success           |
+| "No, cancel" / clicks Cancel                | Calls `confirmTaskAction(confirmed: false)`, shows cancelled |
+| "Update ENG-123 to urgent"                  | Calls `prepareUpdateTask`, shows diff preview                |
+| "Assign ENG-456 to sarah@company.com"       | Calls `prepareAssignTask`, shows assignment preview          |
 
 ### Conversation Context Handling
 
@@ -655,7 +655,7 @@ interface PendingTaskAction {
   pendingId: string;
   userId: string;
   organizationId: string;
-  action: 'create' | 'bulk_create' | 'update' | 'assign';
+  action: "create" | "bulk_create" | "update" | "assign";
   createdAt: string; // ISO
   expiresAt: string; // ISO (createdAt + 5 min)
   payload: {

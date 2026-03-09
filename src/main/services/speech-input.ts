@@ -5,6 +5,7 @@ import type {
 } from "../../shared/types";
 import { IPC_CHANNELS } from "../../shared/types";
 import { AudioBridge } from "./audio/audio-bridge";
+import { WindowsAudioBridge } from "./audio/windows-audio-bridge";
 import type { AudioChunkWithData } from "./audio/types";
 import type { PermissionsService } from "./permissions";
 import type { RecordingService } from "./recording";
@@ -16,13 +17,14 @@ import { ipcBroadcaster } from "../utils/ipc-broadcaster";
 import { timerRegistry } from "../utils/timer-registry";
 
 const SPEECH_CAPTURE_CONFIG = {
-  sampleRate: 24000,
-  chunkDurationMs: 200,
+  sampleRate: 16000,
+  chunkDurationMs: 500,
   captureSystemAudio: false,
   captureMicrophone: true,
 } as const;
 
 const SESSION_IDLE_TIMEOUT_MS = 20000;
+const FIRST_CHUNK_TIMEOUT_MS = 6000;
 const ERROR_RESET_MS = 2600;
 const SPEECH_ACTIVITY_THRESHOLD = 0.02;
 
@@ -61,6 +63,35 @@ function normalizeSpeechStartError(error: unknown): {
   };
 }
 
+function normalizeRuntimeSpeechError(error: Error): string {
+  const message = error.message.toLowerCase();
+  if (
+    message.includes("fireworks_auth_failed") ||
+    message.includes("status=401")
+  ) {
+    return "Speech input failed authentication with the transcription provider.";
+  }
+  if (
+    message.includes("fireworks_rate_limited") ||
+    message.includes("status=429")
+  ) {
+    return "Speech input is temporarily rate-limited by the transcription provider.";
+  }
+  if (
+    message.includes("fireworks_provider_unavailable") ||
+    message.includes("status=5")
+  ) {
+    return "Speech input provider is temporarily unavailable.";
+  }
+  if (
+    message.includes("fireworks_bad_request") ||
+    message.includes("status=400")
+  ) {
+    return "Speech input payload was rejected by the transcription provider.";
+  }
+  return error.message || "Speech input encountered an unexpected error.";
+}
+
 export class SpeechInputService {
   private state: SpeechInputState = {
     status: "idle",
@@ -70,18 +101,20 @@ export class SpeechInputService {
     startedAt: null,
   };
 
-  private audioBridge: AudioBridge | null = null;
+  private audioBridge: AudioBridge | WindowsAudioBridge | null = null;
   private speechClient: SpeechInputClient | null = null;
   private idleStopTimer: NodeJS.Timeout | null = null;
+  private firstChunkTimer: NodeJS.Timeout | null = null;
   private errorResetTimer: NodeJS.Timeout | null = null;
   private pendingStopPromise: Promise<RecordingControlResponse> | null = null;
+  private hasLoggedFirstChunk = false;
 
   constructor(
     private readonly permissionsService: PermissionsService,
     private readonly storageService: StorageService,
     private readonly authService: AuthService,
     private readonly recordingService: RecordingService,
-    private readonly networkMonitor: NetworkMonitor,
+    private readonly networkMonitor: NetworkMonitor
   ) {
     this.recordingService.onStateChanged((state) => {
       const recordingActive =
@@ -144,7 +177,7 @@ export class SpeechInputService {
       if (!token) {
         return this.failStart(
           "Speech input requires an active signed-in session.",
-          "NOT_AUTHENTICATED",
+          "NOT_AUTHENTICATED"
         );
       }
 
@@ -158,7 +191,7 @@ export class SpeechInputService {
       if (microphonePermission !== "granted") {
         return this.failStart(
           "Microphone permission is required for speech input.",
-          "PERMISSION_DENIED",
+          "PERMISSION_DENIED"
         );
       }
 
@@ -175,11 +208,11 @@ export class SpeechInputService {
       if (!started.success || !started.sessionId) {
         return this.failStart(
           started.error ?? "Speech input couldn't start.",
-          started.code ?? "START_FAILED",
+          started.code ?? "START_FAILED"
         );
       }
 
-      this.audioBridge = new AudioBridge();
+      this.audioBridge = this.createAudioBridge();
       this.setupAudioBridgeHandlers(this.audioBridge, started.sessionId);
       await this.audioBridge.start(SPEECH_CAPTURE_CONFIG);
 
@@ -190,6 +223,8 @@ export class SpeechInputService {
         startedAt: Date.now(),
         audioLevel: 0,
       });
+      this.hasLoggedFirstChunk = false;
+      this.scheduleFirstChunkTimeout();
       this.scheduleIdleStop();
 
       return { success: true, sessionId: started.sessionId };
@@ -216,6 +251,7 @@ export class SpeechInputService {
 
   private async stopInternal(code: string): Promise<RecordingControlResponse> {
     this.clearIdleStopTimer();
+    this.clearFirstChunkTimer();
 
     this.updateState({
       status: "finalizing",
@@ -235,7 +271,10 @@ export class SpeechInputService {
       try {
         await this.speechClient.stopSession(activeSessionId);
       } catch (error) {
-        console.warn("[SpeechInputService] Failed to stop speech session:", error);
+        console.warn(
+          "[SpeechInputService] Failed to stop speech session:",
+          error
+        );
       }
     }
 
@@ -248,6 +287,7 @@ export class SpeechInputService {
       audioLevel: 0,
       startedAt: null,
     });
+    this.hasLoggedFirstChunk = false;
 
     return { success: true, code };
   }
@@ -267,18 +307,20 @@ export class SpeechInputService {
       if (this.state.status === "idle" || reason === "io client disconnect") {
         return;
       }
-      this.handleRuntimeError("Speech input disconnected from the transcription service.");
+      this.handleRuntimeError(
+        "Speech input disconnected from the transcription service."
+      );
     });
 
     client.on("error", (error) => {
       console.error("[SpeechInputService] Speech client error:", error);
-      this.handleRuntimeError("Speech input couldn't reach the transcription service.");
+      this.handleRuntimeError(normalizeRuntimeSpeechError(error));
     });
   }
 
   private setupAudioBridgeHandlers(
-    audioBridge: AudioBridge,
-    sessionId: string,
+    audioBridge: AudioBridge | WindowsAudioBridge,
+    sessionId: string
   ): void {
     audioBridge.on("chunk", (chunkWithData) => {
       this.handleChunk(sessionId, chunkWithData);
@@ -287,25 +329,43 @@ export class SpeechInputService {
     audioBridge.on("error", (error) => {
       console.error("[SpeechInputService] Audio bridge error:", error);
       this.handleRuntimeError(
-        "Speech input stopped because microphone capture failed.",
+        "Speech input stopped because microphone capture failed."
       );
+    });
+
+    audioBridge.on("status", (status) => {
+      console.info(
+        `[SpeechInputService] Audio status=${status.status} isCapturing=${status.isCapturing}`
+      );
+      if (status.error) {
+        console.warn("[SpeechInputService] Audio status error:", status.error);
+      }
+    });
+
+    audioBridge.on("log", (log) => {
+      if (log.level === "error") {
+        console.error("[SpeechInputService][CollabuteAudio]", log.message);
+      }
     });
   }
 
   private handleChunk(
     sessionId: string,
-    chunkWithData: AudioChunkWithData,
+    chunkWithData: AudioChunkWithData
   ): void {
-    if (chunkWithData.chunk.source !== "microphone") {
-      return;
+    if (!this.hasLoggedFirstChunk) {
+      this.hasLoggedFirstChunk = true;
+      this.clearFirstChunkTimer();
+      console.info(
+        `[SpeechInputService] First chunk received source=${chunkWithData.chunk.source} sampleRate=${chunkWithData.chunk.sampleRate} samples=${chunkWithData.chunk.samples}`
+      );
     }
 
     const level = this.calculateRmsLevel(chunkWithData.data);
     this.updateState({ audioLevel: level }, false);
 
-    if (level > SPEECH_ACTIVITY_THRESHOLD) {
-      this.scheduleIdleStop();
-    }
+    // Keep session alive while chunks are flowing, even for quiet microphones.
+    this.scheduleIdleStop();
 
     this.speechClient?.sendChunk(sessionId, chunkWithData);
   }
@@ -314,7 +374,7 @@ export class SpeechInputService {
     const floatArray = new Float32Array(
       buffer.buffer,
       buffer.byteOffset,
-      buffer.length / 4,
+      buffer.length / 4
     );
     if (floatArray.length === 0) {
       return 0;
@@ -344,6 +404,29 @@ export class SpeechInputService {
     this.idleStopTimer = null;
   }
 
+  private scheduleFirstChunkTimeout(): void {
+    this.clearFirstChunkTimer();
+    this.firstChunkTimer = timerRegistry.setTimeout(() => {
+      if (this.state.status !== "listening") {
+        return;
+      }
+      if (this.hasLoggedFirstChunk) {
+        return;
+      }
+      this.handleRuntimeError(
+        "Speech input did not receive any microphone audio. Check microphone permission and device availability."
+      );
+    }, FIRST_CHUNK_TIMEOUT_MS);
+  }
+
+  private clearFirstChunkTimer(): void {
+    if (!this.firstChunkTimer) {
+      return;
+    }
+    timerRegistry.clearTimeout(this.firstChunkTimer);
+    this.firstChunkTimer = null;
+  }
+
   private clearErrorResetTimer(): void {
     if (!this.errorResetTimer) {
       return;
@@ -355,6 +438,7 @@ export class SpeechInputService {
 
   private async cleanupActiveResources(): Promise<void> {
     this.clearIdleStopTimer();
+    this.clearFirstChunkTimer();
 
     if (this.audioBridge) {
       this.audioBridge.destroy();
@@ -417,18 +501,21 @@ export class SpeechInputService {
 
   private updateState(
     partial: Partial<SpeechInputState>,
-    broadcastImmediately = true,
+    broadcastImmediately = true
   ): void {
     this.state = { ...this.state, ...partial };
     if (broadcastImmediately) {
-      ipcBroadcaster.broadcast(IPC_CHANNELS.SPEECH_INPUT_STATE_CHANGED, this.state);
+      ipcBroadcaster.broadcast(
+        IPC_CHANNELS.SPEECH_INPUT_STATE_CHANGED,
+        this.state
+      );
       return;
     }
 
     ipcBroadcaster.broadcastDebounced(
       IPC_CHANNELS.SPEECH_INPUT_STATE_CHANGED,
       50,
-      this.state,
+      this.state
     );
   }
 
@@ -442,5 +529,12 @@ export class SpeechInputService {
     }
 
     return this.authService.getTokens()?.accessToken ?? null;
+  }
+
+  private createAudioBridge(): AudioBridge | WindowsAudioBridge {
+    if (process.platform === "win32") {
+      return new WindowsAudioBridge();
+    }
+    return new AudioBridge();
   }
 }

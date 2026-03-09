@@ -1,9 +1,15 @@
-import { useState, useRef, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { BrainIcon, XIcon, ArrowUpIcon, ArrowDownIcon, MinusIcon } from '@phosphor-icons/react';
-import { useOrgMemory } from '../../hooks';
-import { cn } from '../../lib/utils';
-import { EmptyState } from '../ui/empty-state';
+import { useState, useRef, useEffect } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  BrainIcon,
+  XIcon,
+  ArrowUpIcon,
+  ArrowDownIcon,
+  MinusIcon,
+} from "@phosphor-icons/react";
+import { useOrgMemory } from "../../hooks";
+import { cn } from "../../lib/utils";
+import { EmptyState } from "../ui/empty-state";
 
 const TREND_ICONS = {
   up: ArrowUpIcon,
@@ -23,8 +29,8 @@ export function MemoryPopover() {
         setIsOpen(false);
       }
     };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
   }, [isOpen]);
 
   const hasMemory = memory && memory.health.totalNodes > 0;
@@ -34,20 +40,16 @@ export function MemoryPopover() {
       <button
         onClick={() => setIsOpen((prev) => !prev)}
         className={cn(
-          'relative flex items-center justify-center w-8 h-8 rounded-md',
-          'text-muted-foreground hover:text-foreground hover:bg-muted',
-          'transition-colors no-drag',
+          "relative flex items-center justify-center w-8 h-8 rounded-md",
+          "text-muted-foreground hover:text-foreground hover:bg-muted",
+          "transition-colors no-drag"
         )}
       >
         <motion.div
-          animate={
-            hasMemory
-              ? { opacity: [0.4, 0.7, 0.4] }
-              : { opacity: 0.4 }
-          }
+          animate={hasMemory ? { opacity: [0.4, 0.7, 0.4] } : { opacity: 0.4 }}
           transition={
             hasMemory
-              ? { duration: 4, repeat: Infinity, ease: 'easeInOut' }
+              ? { duration: 4, repeat: Infinity, ease: "easeInOut" }
               : undefined
           }
         >
@@ -61,11 +63,11 @@ export function MemoryPopover() {
             initial={{ opacity: 0, y: -8, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4, scale: 0.98 }}
-            transition={{ duration: 0.15, ease: 'easeOut' }}
+            transition={{ duration: 0.15, ease: "easeOut" }}
             className={cn(
-              'absolute top-full right-0 mt-1 z-50',
-              'w-[320px] bg-popover border border-border rounded-none',
-              'overflow-hidden',
+              "absolute top-full right-0 mt-1 z-50",
+              "w-[320px] bg-popover border border-border rounded-none",
+              "overflow-hidden"
             )}
           >
             <div className="flex items-center justify-between px-3 py-2 border-b border-border">
@@ -84,11 +86,11 @@ export function MemoryPopover() {
               <PopoverSkeleton />
             ) : !hasMemory ? (
               <EmptyState
-            icon={BrainIcon}
-            title="Memory builds as you use Collabute"
-            description="Meetings, decisions, and feedback train the system"
-            variant="compact"
-          />
+                icon={BrainIcon}
+                title="Memory builds as you use Collabute"
+                description="Meetings, decisions, and feedback train the system"
+                variant="compact"
+              />
             ) : (
               <PopoverContent memory={memory} />
             )}
@@ -99,17 +101,20 @@ export function MemoryPopover() {
   );
 }
 
-function PopoverContent({ memory }: { memory: NonNullable<ReturnType<typeof useOrgMemory>['data']> }) {
+function PopoverContent({
+  memory,
+}: {
+  memory: NonNullable<ReturnType<typeof useOrgMemory>["data"]>;
+}) {
   const { terminology, activeTopics, health, lastUpdated } = memory;
   const maxTags = 8;
   const visibleTags = terminology.slice(0, maxTags);
   const remaining = terminology.length - maxTags;
 
-  const longTermPct = health.totalNodes > 0
-    ? (health.longTerm / health.totalNodes) * 100
-    : 0;
+  const longTermPct =
+    health.totalNodes > 0 ? (health.longTerm / health.totalNodes) * 100 : 0;
 
-  const timeAgo = lastUpdated ? formatTimeAgo(lastUpdated) : 'never';
+  const timeAgo = lastUpdated ? formatTimeAgo(lastUpdated) : "never";
 
   return (
     <div className="divide-y divide-border">
@@ -157,14 +162,16 @@ function PopoverContent({ memory }: { memory: NonNullable<ReturnType<typeof useO
                   </span>
                   <div className="flex items-center gap-1 shrink-0">
                     {topic.mentions > 0 && (
-                      <span className="text-muted-foreground">{topic.mentions}</span>
+                      <span className="text-muted-foreground">
+                        {topic.mentions}
+                      </span>
                     )}
                     <TrendIcon
                       size={10}
                       className={cn(
-                        topic.trend === 'up' && 'text-success',
-                        topic.trend === 'down' && 'text-destructive',
-                        topic.trend === 'stable' && 'text-muted-foreground',
+                        topic.trend === "up" && "text-success",
+                        topic.trend === "down" && "text-destructive",
+                        topic.trend === "stable" && "text-muted-foreground"
                       )}
                     />
                   </div>
@@ -184,7 +191,7 @@ function PopoverContent({ memory }: { memory: NonNullable<ReturnType<typeof useO
             <motion.div
               initial={{ width: 0 }}
               animate={{ width: `${longTermPct}%` }}
-              transition={{ duration: 0.6, ease: 'easeOut' }}
+              transition={{ duration: 0.6, ease: "easeOut" }}
               className="h-full bg-blue-500/60 rounded-full"
             />
           </div>
@@ -224,7 +231,6 @@ function PopoverSkeleton() {
   );
 }
 
-
 function formatTimeAgo(dateStr: string): string {
   try {
     const date = new Date(dateStr);
@@ -232,13 +238,13 @@ function formatTimeAgo(dateStr: string): string {
     const diffMs = now.getTime() - date.getTime();
     const diffMin = Math.floor(diffMs / 60000);
 
-    if (diffMin < 1) return 'just now';
+    if (diffMin < 1) return "just now";
     if (diffMin < 60) return `${diffMin}m ago`;
     const diffHr = Math.floor(diffMin / 60);
     if (diffHr < 24) return `${diffHr}h ago`;
     const diffDays = Math.floor(diffHr / 24);
     return `${diffDays}d ago`;
   } catch {
-    return 'unknown';
+    return "unknown";
   }
 }

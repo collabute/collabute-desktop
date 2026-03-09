@@ -24,7 +24,7 @@ import {
  */
 export function trackRecordingAction(
   action: keyof typeof RECORDING_EVENTS,
-  properties?: Partial<RecordingEventProperties>,
+  properties?: Partial<RecordingEventProperties>
 ): void {
   trackEvent(RECORDING_EVENTS[action], properties);
 }
@@ -35,7 +35,7 @@ export function trackRecordingAction(
 export function trackMeetingAction(
   action: keyof typeof MEETING_EVENTS,
   meetingId: string,
-  properties?: Partial<MeetingEventProperties>,
+  properties?: Partial<MeetingEventProperties>
 ): void {
   trackEvent(MEETING_EVENTS[action], {
     meetingId,
@@ -48,7 +48,7 @@ export function trackMeetingAction(
  */
 export function trackTicketAction(
   action: keyof typeof TICKET_EVENTS,
-  properties?: Partial<TicketEventProperties>,
+  properties?: Partial<TicketEventProperties>
 ): void {
   trackEvent(TICKET_EVENTS[action], properties);
 }
@@ -58,7 +58,7 @@ export function trackTicketAction(
  */
 export function trackSearchAction(
   action: keyof typeof SEARCH_EVENTS,
-  properties?: Partial<SearchEventProperties>,
+  properties?: Partial<SearchEventProperties>
 ): void {
   trackEvent(SEARCH_EVENTS[action], properties);
 }
@@ -68,7 +68,7 @@ export function trackSearchAction(
  */
 export function trackAIChatAction(
   action: keyof typeof AI_CHAT_EVENTS,
-  properties?: Partial<AIEventProperties>,
+  properties?: Partial<AIEventProperties>
 ): void {
   trackEvent(AI_CHAT_EVENTS[action], properties);
 }
@@ -78,7 +78,7 @@ export function trackAIChatAction(
  */
 export function trackAIProcessingAction(
   action: keyof typeof AI_PROCESSING_EVENTS,
-  properties?: Partial<AIEventProperties>,
+  properties?: Partial<AIEventProperties>
 ): void {
   trackEvent(AI_PROCESSING_EVENTS[action], properties);
 }

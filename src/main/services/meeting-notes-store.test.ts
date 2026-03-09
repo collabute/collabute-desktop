@@ -5,11 +5,13 @@ import {
   toLocalOnlyMeetingNotes,
 } from "./meeting-notes-store";
 
-function createNote(overrides: {
-  meetingId?: string;
-  content?: string;
-  updatedAt?: string;
-} = {}) {
+function createNote(
+  overrides: {
+    meetingId?: string;
+    content?: string;
+    updatedAt?: string;
+  } = {}
+) {
   return {
     ...createEmptyMeetingNotes(overrides.meetingId ?? "meeting-1"),
     content: overrides.content ?? "",

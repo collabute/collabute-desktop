@@ -1,8 +1,4 @@
-import {
-  useQuery,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { TaskSuggestion, SuggestionStatus } from "../../shared/types";
 import { inboxKeys } from "./use-inbox-queries";
 
@@ -115,8 +111,9 @@ export function useTransformSuggestion() {
         queryClient.setQueryData<TaskSuggestion[]>(
           suggestionKeys.list({ status: "PENDING" }),
           (old) =>
-            old?.map((s): TaskSuggestion =>
-              s.id === suggestionId ? updatedSuggestion : s
+            old?.map(
+              (s): TaskSuggestion =>
+                s.id === suggestionId ? updatedSuggestion : s
             )
         );
       }

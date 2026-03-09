@@ -6,7 +6,7 @@ import { useState, useEffect, useRef } from "react";
  */
 export function useThrottledAudioLevel(
   audioLevel: number,
-  maxFps: number = 30,
+  maxFps: number = 30
 ): number {
   const [throttledLevel, setThrottledLevel] = useState(audioLevel);
   const latestLevelRef = useRef(audioLevel);

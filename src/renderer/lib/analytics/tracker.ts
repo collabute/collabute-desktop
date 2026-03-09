@@ -2,7 +2,12 @@
  * Core analytics tracking functions
  */
 
-import { captureEvent, captureException, type ErrorContext, type ErrorSeverity } from "../posthog";
+import {
+  captureEvent,
+  captureException,
+  type ErrorContext,
+  type ErrorSeverity,
+} from "../posthog";
 import { ERROR_EVENTS, PERFORMANCE_EVENTS } from "./events";
 import type {
   BaseEventProperties,
@@ -38,7 +43,7 @@ function getUserContext(): Partial<BaseEventProperties> {
  */
 export function trackEvent(
   eventName: AnalyticsEventName | string,
-  properties?: BaseEventProperties,
+  properties?: BaseEventProperties
 ): void {
   const context = getUserContext();
   const enrichedProperties = {
@@ -54,7 +59,7 @@ export function trackEvent(
  */
 export function trackPageview(
   pageName: string,
-  properties?: BaseEventProperties,
+  properties?: BaseEventProperties
 ): void {
   const context = getUserContext();
   const enrichedProperties = {
@@ -73,7 +78,7 @@ export function trackPageview(
  */
 export function trackUserAction(
   action: string,
-  context: Partial<BaseEventProperties>,
+  context: Partial<BaseEventProperties>
 ): void {
   trackEvent(`User_Action_${action}`, {
     ...context,
@@ -88,13 +93,13 @@ export function trackUserAction(
 export function trackError(
   error: Error | string,
   context?: Partial<ErrorEventProperties>,
-  severity: ErrorSeverity = "error",
+  severity: ErrorSeverity = "error"
 ): void {
   const errorObj = typeof error === "string" ? new Error(error) : error;
-  
+
   // Use PostHog's native exception capture for better integration
   captureException(errorObj, severity, context as ErrorContext);
-  
+
   // Also track as a custom event for backwards compatibility with existing dashboards
   trackEvent(ERROR_EVENTS.OCCURRED, {
     errorType: errorObj.constructor.name,
@@ -110,7 +115,7 @@ export function trackError(
  */
 export function trackFatalError(
   error: Error,
-  context?: Partial<ErrorEventProperties>,
+  context?: Partial<ErrorEventProperties>
 ): void {
   trackError(error, context, "fatal");
 }
@@ -120,7 +125,7 @@ export function trackFatalError(
  */
 export function trackWarning(
   message: string,
-  context?: Partial<ErrorEventProperties>,
+  context?: Partial<ErrorEventProperties>
 ): void {
   trackError(message, context, "warning");
 }
@@ -131,10 +136,11 @@ export function trackWarning(
 export function trackPerformance(
   metric: string,
   value: number,
-  context?: Partial<PerformanceEventProperties>,
+  context?: Partial<PerformanceEventProperties>
 ): void {
   // Use a dynamic event name based on metric type
-  let eventName: typeof PERFORMANCE_EVENTS[keyof typeof PERFORMANCE_EVENTS] = PERFORMANCE_EVENTS.MEASURED_API_LATENCY;
+  let eventName: (typeof PERFORMANCE_EVENTS)[keyof typeof PERFORMANCE_EVENTS] =
+    PERFORMANCE_EVENTS.MEASURED_API_LATENCY;
   if (metric.includes("search")) {
     eventName = PERFORMANCE_EVENTS.SLOW_SEARCH;
   } else if (metric.includes("load")) {
@@ -142,7 +148,7 @@ export function trackPerformance(
   } else if (metric.includes("processing")) {
     eventName = PERFORMANCE_EVENTS.SLOW_PROCESSING;
   }
-  
+
   trackEvent(eventName, {
     metric,
     value,

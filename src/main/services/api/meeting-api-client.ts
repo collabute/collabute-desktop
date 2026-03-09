@@ -40,7 +40,7 @@ export class MeetingApiClient {
 
   private async request<T>(
     endpoint: string,
-    options: RequestInit = {},
+    options: RequestInit = {}
   ): Promise<T> {
     const url = `${this.config.baseUrl}${endpoint}`;
 
@@ -66,7 +66,7 @@ export class MeetingApiClient {
         response.status,
         errorData.error,
         errorData.message,
-        errorData.retryAfter,
+        errorData.retryAfter
       );
     }
 
@@ -102,7 +102,7 @@ export class MeetingApiClient {
       `/api/meetings/${meetingId}/start`,
       {
         method: "POST",
-      },
+      }
     );
   }
 
@@ -122,14 +122,14 @@ export class MeetingApiClient {
 
   async addParticipant(
     meetingId: string,
-    participant: AddParticipantRequest,
+    participant: AddParticipantRequest
   ): Promise<Participant> {
     return this.request<Participant>(
       `/api/meetings/${meetingId}/participants`,
       {
         method: "POST",
         body: JSON.stringify(participant),
-      },
+      }
     );
   }
 
@@ -147,7 +147,7 @@ export class MeetingApiError extends Error {
     public readonly status: number,
     public readonly error: string,
     message: string,
-    public readonly retryAfter?: number,
+    public readonly retryAfter?: number
   ) {
     super(message);
     this.name = "MeetingApiError";
@@ -177,7 +177,7 @@ export class MeetingApiError extends Error {
 // Factory function to create client with default config
 export function createMeetingApiClient(
   baseUrl: string,
-  token: string,
+  token: string
 ): MeetingApiClient {
   return new MeetingApiClient({ baseUrl, token });
 }

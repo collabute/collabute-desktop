@@ -5,7 +5,12 @@ import { FeedbackUpload } from "../feedback/feedback-upload";
 import { InsightsDashboard } from "../feedback/insights-dashboard";
 import { BuildRecommendationsView } from "../feedback/build-recommendations-view";
 import { useInsightsDashboard } from "../../hooks/use-insights-queries";
-import { useRecommendations, useApproveRecommendation, useRejectRecommendation, useGenerateRecommendations } from "../../hooks/use-recommendations-queries";
+import {
+  useRecommendations,
+  useApproveRecommendation,
+  useRejectRecommendation,
+  useGenerateRecommendations,
+} from "../../hooks/use-recommendations-queries";
 import { useQueryClient } from "@tanstack/react-query";
 import { insightsKeys } from "../../hooks/query-keys";
 
@@ -16,16 +21,16 @@ export function InsightsContainerView() {
   const queryClient = useQueryClient();
 
   // Data hooks
-  const { 
-    data: dashboardData, 
-    isLoading: isDashboardLoading, 
+  const {
+    data: dashboardData,
+    isLoading: isDashboardLoading,
     error: dashboardError,
-    refetch: refetchDashboard 
+    refetch: refetchDashboard,
   } = useInsightsDashboard();
-  const { 
-    data: recommendationsData, 
+  const {
+    data: recommendationsData,
     isLoading: isRecommendationsLoading,
-    error: recommendationsError 
+    error: recommendationsError,
   } = useRecommendations();
   const approveMutation = useApproveRecommendation();
   const rejectMutation = useRejectRecommendation();
@@ -73,7 +78,10 @@ export function InsightsContainerView() {
                     : "border-transparent text-muted-foreground hover:text-foreground"
                 )}
               >
-                <Icon size={16} weight={activeTab === tab.id ? "fill" : "regular"} />
+                <Icon
+                  size={16}
+                  weight={activeTab === tab.id ? "fill" : "regular"}
+                />
                 {tab.label}
               </button>
             );

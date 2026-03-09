@@ -94,112 +94,110 @@ export function CreateFolderModal({ isOpen, onClose }: CreateFolderModalProps) {
   return (
     <AnimatePresence>
       {isOpen && (
-      <div className="fixed inset-0 z-50 flex items-center justify-center">
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: TIMING.backdropFade / 1000 }}
-          className="absolute inset-0 bg-black/50 backdrop-blur-sm"
-          onClick={onClose}
-        />
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: TIMING.backdropFade / 1000 }}
+            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+            onClick={onClose}
+          />
 
-        <motion.div
-          initial={{
-            opacity: 0,
-            scale: PANEL.initialScale,
-          }}
-          animate={{
-            opacity: 1,
-            scale: PANEL.finalScale,
-          }}
-          exit={{
-            opacity: 0,
-            scale: PANEL.initialScale,
-          }}
-          transition={PANEL.spring}
-          className="relative z-10 w-full max-w-sm mx-4 bg-background border border-border rounded-xl shadow-xl"
-        >
-          <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-            <h2 className="text-sm font-semibold text-foreground">
-              Create Folder
-            </h2>
-            <button
-              onClick={onClose}
-              className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg transition-colors"
-              aria-label="Close"
-            >
-              <XIcon size={16} />
-            </button>
-          </div>
-
-          <form onSubmit={handleSubmit} className="p-4 space-y-4">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="folder-name"
-                className="text-xs font-medium text-muted-foreground"
+          <motion.div
+            initial={{
+              opacity: 0,
+              scale: PANEL.initialScale,
+            }}
+            animate={{
+              opacity: 1,
+              scale: PANEL.finalScale,
+            }}
+            exit={{
+              opacity: 0,
+              scale: PANEL.initialScale,
+            }}
+            transition={PANEL.spring}
+            className="relative z-10 w-full max-w-sm mx-4 bg-background border border-border rounded-xl shadow-xl"
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+              <h2 className="text-sm font-semibold text-foreground">
+                Create Folder
+              </h2>
+              <button
+                onClick={onClose}
+                className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg transition-colors"
+                aria-label="Close"
               >
-                Name
-              </label>
-              <Input
-                ref={inputRef}
-                id="folder-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Enter folder name"
-                maxLength={100}
-                disabled={createFolder.isPending}
-                className="rounded-lg"
-              />
+                <XIcon size={16} />
+              </button>
             </div>
 
-            <div className="space-y-2">
-              <label className="text-xs font-medium text-muted-foreground">
-                Color
-              </label>
-              <div className="flex gap-2">
-                {FOLDER_COLORS.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setColor(c)}
-                    className={`
+            <form onSubmit={handleSubmit} className="p-4 space-y-4">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="folder-name"
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  Name
+                </label>
+                <Input
+                  ref={inputRef}
+                  id="folder-name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Enter folder name"
+                  maxLength={100}
+                  disabled={createFolder.isPending}
+                  className="rounded-lg"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-medium text-muted-foreground">
+                  Color
+                </label>
+                <div className="flex gap-2">
+                  {FOLDER_COLORS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setColor(c)}
+                      className={`
                       w-7 h-7 rounded-lg transition-all duration-150
                       ${color === c ? "ring-2 ring-offset-2 ring-offset-background ring-foreground/30" : "hover:opacity-90"}
                     `}
-                    style={{ backgroundColor: c }}
-                    aria-label={`Select color ${c}`}
-                    aria-pressed={color === c}
-                  />
-                ))}
+                      style={{ backgroundColor: c }}
+                      aria-label={`Select color ${c}`}
+                      aria-pressed={color === c}
+                    />
+                  ))}
+                </div>
               </div>
-            </div>
 
-            {error && (
-              <p className="text-xs text-destructive">{error}</p>
-            )}
+              {error && <p className="text-xs text-destructive">{error}</p>}
 
-            <div className="flex justify-end gap-2 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={onClose}
-                disabled={createFolder.isPending}
-                className="rounded-lg"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                disabled={createFolder.isPending || !name.trim()}
-                className="rounded-lg"
-              >
-                {createFolder.isPending ? "Creating..." : "Create"}
-              </Button>
-            </div>
-          </form>
-        </motion.div>
-      </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={onClose}
+                  disabled={createFolder.isPending}
+                  className="rounded-lg"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={createFolder.isPending || !name.trim()}
+                  className="rounded-lg"
+                >
+                  {createFolder.isPending ? "Creating..." : "Create"}
+                </Button>
+              </div>
+            </form>
+          </motion.div>
+        </div>
       )}
     </AnimatePresence>
   );

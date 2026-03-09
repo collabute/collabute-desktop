@@ -161,9 +161,9 @@ describe("tasks-listing", () => {
     ];
 
     const options = buildTaskAssigneeOptions(tasks);
-    expect(options.some((option) => option.value === UNASSIGNED_FILTER_VALUE)).toBe(
-      true
-    );
+    expect(
+      options.some((option) => option.value === UNASSIGNED_FILTER_VALUE)
+    ).toBe(true);
 
     const result = applyTaskFiltersAndSort(tasks, {
       sort: "newest",
@@ -299,11 +299,11 @@ describe("tasks-listing", () => {
     ];
 
     const options = buildSuggestionAssigneeOptions(suggestions);
-    expect(
-      options.some((option) => option.value === "external:linear_1")
-    ).toBe(true);
-    expect(options.some((option) => option.value === UNASSIGNED_FILTER_VALUE)).toBe(
+    expect(options.some((option) => option.value === "external:linear_1")).toBe(
       true
     );
+    expect(
+      options.some((option) => option.value === UNASSIGNED_FILTER_VALUE)
+    ).toBe(true);
   });
 });

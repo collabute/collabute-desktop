@@ -90,12 +90,7 @@ export function LlmFeedback({ traceId, className }: LlmFeedbackProps) {
   }, [followUpSubmitted, response, submissionId, traceId]);
 
   return (
-    <div
-      className={cn(
-        "!mt-4 rounded-md` py-2",
-        className
-      )}
-    >
+    <div className={cn("!mt-4 rounded-md` py-2", className)}>
       <div className="flex items-center justify-start gap-3">
         <div className="flex items-center gap-1">
           <button
@@ -107,10 +102,14 @@ export function LlmFeedback({ traceId, className }: LlmFeedbackProps) {
             className={cn(
               "inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors",
               "hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60",
-              response === "up" && "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+              response === "up" &&
+                "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
             )}
           >
-            <ThumbsUpIcon size={14} weight={response === "up" ? "fill" : "regular"} />
+            <ThumbsUpIcon
+              size={14}
+              weight={response === "up" ? "fill" : "regular"}
+            />
           </button>
           <button
             type="button"
@@ -121,10 +120,14 @@ export function LlmFeedback({ traceId, className }: LlmFeedbackProps) {
             className={cn(
               "inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors",
               "hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60",
-              response === "down" && "border-red-500/40 bg-red-500/15 text-red-300"
+              response === "down" &&
+                "border-red-500/40 bg-red-500/15 text-red-300"
             )}
           >
-            <ThumbsDownIcon size={14} weight={response === "down" ? "fill" : "regular"} />
+            <ThumbsDownIcon
+              size={14}
+              weight={response === "down" ? "fill" : "regular"}
+            />
           </button>
         </div>
       </div>

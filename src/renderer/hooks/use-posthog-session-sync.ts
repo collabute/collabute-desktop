@@ -16,7 +16,10 @@ import {
  * Call this hook when the app is authenticated to link logs with session replay
  */
 export function usePostHogSessionSync(isAuthenticated: boolean): void {
-  const lastSyncedRef = useRef<{ sessionId: string | null; distinctId: string | null }>({
+  const lastSyncedRef = useRef<{
+    sessionId: string | null;
+    distinctId: string | null;
+  }>({
     sessionId: null,
     distinctId: null,
   });
@@ -24,7 +27,9 @@ export function usePostHogSessionSync(isAuthenticated: boolean): void {
   useEffect(() => {
     if (!isAuthenticated) {
       // Clear session context when logged out
-      window.collabute.posthog.setSessionContext(null, null).catch(console.error);
+      window.collabute.posthog
+        .setSessionContext(null, null)
+        .catch(console.error);
       lastSyncedRef.current = { sessionId: null, distinctId: null };
       return;
     }
@@ -43,7 +48,9 @@ export function usePostHogSessionSync(isAuthenticated: boolean): void {
         sessionId !== lastSyncedRef.current.sessionId ||
         distinctId !== lastSyncedRef.current.distinctId
       ) {
-        window.collabute.posthog.setSessionContext(sessionId, distinctId).catch(console.error);
+        window.collabute.posthog
+          .setSessionContext(sessionId, distinctId)
+          .catch(console.error);
         lastSyncedRef.current = { sessionId, distinctId };
       }
     };

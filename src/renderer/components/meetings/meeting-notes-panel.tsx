@@ -16,9 +16,8 @@ export function MeetingNotesPanel({
   onFirstEdit,
   showTitle = true,
 }: MeetingNotesPanelProps) {
-  const { content, setContent, syncState, flushNow, isSaving } = useMeetingNotes(
-    meetingId
-  );
+  const { content, setContent, syncState, flushNow, isSaving } =
+    useMeetingNotes(meetingId);
   const { isOnline } = useNetworkStatus();
   const firstEditTrackedRef = useRef(false);
 
@@ -37,7 +36,10 @@ export function MeetingNotesPanel({
 
   return (
     <section
-      className={cn("flex h-full min-h-[320px] flex-col overflow-hidden", className)}
+      className={cn(
+        "flex h-full min-h-[320px] flex-col overflow-hidden",
+        className
+      )}
       aria-label="Meeting notes"
     >
       <div className="flex items-center justify-between px-1 py-1">
@@ -64,7 +66,10 @@ export function MeetingNotesPanel({
           void flushNow();
         }}
         onKeyDown={(event) => {
-          if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+          if (
+            (event.metaKey || event.ctrlKey) &&
+            event.key.toLowerCase() === "s"
+          ) {
             event.preventDefault();
             void flushNow();
           }

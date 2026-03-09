@@ -2,7 +2,10 @@ import { useEffect, useRef, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "../../../lib/utils";
 import { groupCommandsByCategory } from "../../../utils/command-helpers";
-import type { Command, CommandContext } from "../../../hooks/use-command-palette";
+import type {
+  Command,
+  CommandContext,
+} from "../../../hooks/use-command-palette";
 import type { IconProps } from "@phosphor-icons/react";
 import {
   FileTextIcon,
@@ -47,33 +50,33 @@ const COMMAND_ICONS: Record<string, React.ComponentType<IconProps>> = {
   share: ShareIcon,
   regenerate: ArrowClockwiseIcon,
   export: DownloadIcon,
-  
+
   // Task commands
   tasks: CheckSquareIcon,
   task: CheckSquareIcon,
   todo: CheckSquareIcon,
   suggestions: ListBulletsIcon,
-  
+
   // Decision & Memory commands
   decisions: ChatCircleIcon,
   topics: HashIcon,
   memory: BrainIcon,
-  
+
   // Organization commands
   folders: FolderIcon,
   folder: FolderIcon,
   search: MagnifyingGlassIcon,
-  
+
   // Q&A commands
   ask: QuestionIcon,
   keypoints: ListBulletsIcon,
   participants: UsersIcon,
   timeline: ClockIcon,
-  
+
   // Extract commands (meeting context)
   "decisions-meeting": ChatCircleIcon,
   "tasks-meeting": CheckSquareIcon,
-  
+
   // Common commands
   help: QuestionIcon,
   clear: XIcon,
@@ -108,7 +111,7 @@ export function CommandPalette({
     if (isOpen && listRef.current && selectedIndex >= 0) {
       // Find the selected element by data-index attribute
       const selectedElement = listRef.current.querySelector(
-        `[data-command-index="${selectedIndex}"]`,
+        `[data-command-index="${selectedIndex}"]`
       ) as HTMLElement;
       if (selectedElement) {
         selectedElement.scrollIntoView({
@@ -151,58 +154,72 @@ export function CommandPalette({
 
             {/* Commands list grouped by category */}
             <div className="max-h-[300px] overflow-y-auto" ref={listRef}>
-              {Array.from(groupedCommands.entries()).map(([category, commands]) => (
-                <div key={category}>
-                  {/* Category header */}
-                  <div className="px-4 py-1.5 bg-muted/20 border-b border-border/50">
-                    <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">
-                      {category}
-                    </span>
-                  </div>
-                  
-                  {/* Commands in category */}
-                  {commands.map((command) => {
-                    const index = currentIndex++;
-                    const Icon = COMMAND_ICONS[command.id] || QuestionIcon;
-                    const isSelected = index === selectedIndex;
+              {Array.from(groupedCommands.entries()).map(
+                ([category, commands]) => (
+                  <div key={category}>
+                    {/* Category header */}
+                    <div className="px-4 py-1.5 bg-muted/20 border-b border-border/50">
+                      <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">
+                        {category}
+                      </span>
+                    </div>
 
-                    return (
-                      <motion.button
-                        key={command.id}
-                        data-command-index={index}
-                        type="button"
-                        onClick={() => onSelect(command)}
-                        onMouseEnter={() => {
-                          if (onHover) {
-                            onHover(index);
-                          }
-                        }}
-                        className={cn(
-                          "w-full flex items-start gap-3 px-4 py-2.5 text-left transition-colors",
-                          isSelected
-                            ? "bg-primary/10 text-foreground"
-                            : "hover:bg-muted/50 text-muted-foreground hover:text-foreground",
-                        )}
-                      >
-                        <Icon size={18} weight={isSelected ? "fill" : "regular"} className="mt-0.5 shrink-0" />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-sm font-medium">/{command.name}</span>
-                            {command.args && command.args.length > 0 && (
-                              <span className="text-xs text-muted-foreground">
-                                {command.args.map((arg) => (arg.optional ? `[${arg.name}]` : `<${arg.name}>`)).join(" ")}
+                    {/* Commands in category */}
+                    {commands.map((command) => {
+                      const index = currentIndex++;
+                      const Icon = COMMAND_ICONS[command.id] || QuestionIcon;
+                      const isSelected = index === selectedIndex;
+
+                      return (
+                        <motion.button
+                          key={command.id}
+                          data-command-index={index}
+                          type="button"
+                          onClick={() => onSelect(command)}
+                          onMouseEnter={() => {
+                            if (onHover) {
+                              onHover(index);
+                            }
+                          }}
+                          className={cn(
+                            "w-full flex items-start gap-3 px-4 py-2.5 text-left transition-colors",
+                            isSelected
+                              ? "bg-primary/10 text-foreground"
+                              : "hover:bg-muted/50 text-muted-foreground hover:text-foreground"
+                          )}
+                        >
+                          <Icon
+                            size={18}
+                            weight={isSelected ? "fill" : "regular"}
+                            className="mt-0.5 shrink-0"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-sm font-medium">
+                                /{command.name}
                               </span>
-                            )}
+                              {command.args && command.args.length > 0 && (
+                                <span className="text-xs text-muted-foreground">
+                                  {command.args
+                                    .map((arg) =>
+                                      arg.optional
+                                        ? `[${arg.name}]`
+                                        : `<${arg.name}>`
+                                    )
+                                    .join(" ")}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-muted-foreground mt-0.5">
+                              {command.description}
+                            </p>
                           </div>
-                          <p className="text-xs text-muted-foreground mt-0.5">
-                            {command.description}
-                          </p>
-                        </div>
-                      </motion.button>
-                    );
-                  })}
-                </div>
-              ))}
+                        </motion.button>
+                      );
+                    })}
+                  </div>
+                )
+              )}
             </div>
 
             {/* Footer */}

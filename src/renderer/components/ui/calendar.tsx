@@ -56,8 +56,7 @@ function Calendar({
       }}
       components={{
         Chevron: ({ orientation, className: chevronClassName, ...rest }) => {
-          const Icon =
-            orientation === "left" ? CaretLeftIcon : CaretRightIcon;
+          const Icon = orientation === "left" ? CaretLeftIcon : CaretRightIcon;
           return (
             <Icon
               className={cn("h-4 w-4", chevronClassName)}

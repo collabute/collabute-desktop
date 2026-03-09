@@ -16,7 +16,7 @@ export class IpcHandlerRegistry {
    */
   registerHandler<T extends unknown[] = unknown[]>(
     channel: string,
-    handler: (event: IpcMainInvokeEvent, ...args: T) => unknown,
+    handler: (event: IpcMainInvokeEvent, ...args: T) => unknown
   ): void {
     // Remove existing handler if any
     this.removeHandler(channel);
@@ -28,7 +28,7 @@ export class IpcHandlerRegistry {
     ) => {
       const windowId = event.sender.id;
       this.associateWindowWithChannel(windowId, channel);
-      
+
       // Track handler execution time
       const startTime = performance.now();
       try {
@@ -61,7 +61,7 @@ export class IpcHandlerRegistry {
    */
   registerListener(
     channel: string,
-    handler: (event: Electron.IpcMainEvent, ...args: unknown[]) => void,
+    handler: (event: Electron.IpcMainEvent, ...args: unknown[]) => void
   ): () => void {
     // Wrap handler to track window association
     const wrappedHandler = (

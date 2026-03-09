@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import type { MemoryTrace } from '../../../shared/types';
+import { useMemo } from "react";
+import type { MemoryTrace } from "../../../shared/types";
 
 export interface TracedSegment {
   text: string;
@@ -10,7 +10,7 @@ const TRACE_PATTERN = /\[\[trace:([^\]]+)\]\]/g;
 
 export function useMemoryTraces(
   text: string,
-  traces: MemoryTrace[],
+  traces: MemoryTrace[]
 ): TracedSegment[] {
   return useMemo(() => {
     if (!traces.length) return [{ text }];
@@ -31,10 +31,15 @@ export function useMemoryTraces(
       }
 
       if (trace?.phrase) {
-        const afterMarker = text.indexOf(trace.phrase, match.index + match[0].length);
+        const afterMarker = text.indexOf(
+          trace.phrase,
+          match.index + match[0].length
+        );
         if (afterMarker !== -1) {
           if (afterMarker > match.index + match[0].length) {
-            segments.push({ text: text.slice(match.index + match[0].length, afterMarker) });
+            segments.push({
+              text: text.slice(match.index + match[0].length, afterMarker),
+            });
           }
           segments.push({ text: trace.phrase, trace });
           lastIndex = afterMarker + trace.phrase.length;
@@ -60,12 +65,14 @@ export function useMemoryTraces(
 
 function buildPhraseMatchSegments(
   text: string,
-  traces: MemoryTrace[],
+  traces: MemoryTrace[]
 ): TracedSegment[] {
   const phraseTraces = traces.filter((t) => t.phrase && t.phrase.length >= 3);
   if (!phraseTraces.length) return [{ text }];
 
-  phraseTraces.sort((a, b) => (b.phrase?.length ?? 0) - (a.phrase?.length ?? 0));
+  phraseTraces.sort(
+    (a, b) => (b.phrase?.length ?? 0) - (a.phrase?.length ?? 0)
+  );
 
   const matches: { start: number; end: number; trace: MemoryTrace }[] = [];
   for (const trace of phraseTraces) {
@@ -73,7 +80,7 @@ function buildPhraseMatchSegments(
     const idx = text.toLowerCase().indexOf(phrase.toLowerCase());
     if (idx !== -1) {
       const overlaps = matches.some(
-        (m) => idx < m.end && idx + phrase.length > m.start,
+        (m) => idx < m.end && idx + phrase.length > m.start
       );
       if (!overlaps) {
         matches.push({ start: idx, end: idx + phrase.length, trace });

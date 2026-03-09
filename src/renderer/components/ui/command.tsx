@@ -37,8 +37,14 @@ const CommandInput = React.forwardRef<
   React.ElementRef<typeof CommandPrimitive.Input>,
   React.ComponentPropsWithoutRef<typeof CommandPrimitive.Input>
 >(({ className, ...props }, ref) => (
-  <div className="flex items-center border-b border-border px-3" cmdk-input-wrapper="">
-    <MagnifyingGlassIcon size={16} className="mr-2 shrink-0 text-muted-foreground" />
+  <div
+    className="flex items-center border-b border-border px-3"
+    cmdk-input-wrapper=""
+  >
+    <MagnifyingGlassIcon
+      size={16}
+      className="mr-2 shrink-0 text-muted-foreground"
+    />
     <CommandPrimitive.Input
       ref={ref}
       className={cn(
@@ -130,7 +136,10 @@ const CommandShortcut = ({
   ...props
 }: React.HTMLAttributes<HTMLSpanElement>) => (
   <span
-    className={cn("ml-auto text-xs tracking-widest text-muted-foreground", className)}
+    className={cn(
+      "ml-auto text-xs tracking-widest text-muted-foreground",
+      className
+    )}
     {...props}
   />
 );

@@ -58,7 +58,9 @@ export interface MeetingQueryEnhancements {
   };
 }
 
-export function getMeetingQueryEnhancements(query: string): MeetingQueryEnhancements {
+export function getMeetingQueryEnhancements(
+  query: string
+): MeetingQueryEnhancements {
   const trimmed = query.trim();
   const isDateMeetingQuery =
     trimmed.length > 0 &&
@@ -108,7 +110,8 @@ export function applyMeetingDateRetrievalOverrides(
     limits: {
       ...retrieval.limits,
       memoryTopK:
-        enhancements.retrievalOverrides.memoryTopK ?? retrieval.limits.memoryTopK,
+        enhancements.retrievalOverrides.memoryTopK ??
+        retrieval.limits.memoryTopK,
       fallbackTopK:
         enhancements.retrievalOverrides.fallbackTopK ??
         retrieval.limits.fallbackTopK,

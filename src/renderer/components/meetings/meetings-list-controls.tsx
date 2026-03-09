@@ -376,7 +376,9 @@ export function MeetingsListControls({
               className={cn(
                 "ml-2 h-full min-w-0 bg-transparent text-xs text-foreground placeholder:text-muted-foreground/70",
                 "outline-none transition-opacity duration-200",
-                isSearchExpanded ? "opacity-100" : "pointer-events-none opacity-0"
+                isSearchExpanded
+                  ? "opacity-100"
+                  : "pointer-events-none opacity-0"
               )}
               aria-label="Search meetings by keyword"
             />

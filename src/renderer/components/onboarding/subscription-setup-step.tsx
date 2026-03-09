@@ -45,7 +45,9 @@ function getBillingActionErrorMessage(error: unknown): string {
   return rawMessage;
 }
 
-export function SubscriptionSetupStep({ onComplete }: SubscriptionSetupStepProps) {
+export function SubscriptionSetupStep({
+  onComplete,
+}: SubscriptionSetupStepProps) {
   const { data: status, isLoading, refetch, isRefetching } = useBillingStatus();
   const createCheckout = useCreateCheckout();
   const createPortal = useCreatePortal();
@@ -166,9 +168,7 @@ export function SubscriptionSetupStep({ onComplete }: SubscriptionSetupStepProps
 
   const cardTitle = useMemo(
     () =>
-      isPastDue
-        ? "Update payment to continue"
-        : "Start your 30-day free trial",
+      isPastDue ? "Update payment to continue" : "Start your 30-day free trial",
     [isPastDue]
   );
 
@@ -256,8 +256,8 @@ export function SubscriptionSetupStep({ onComplete }: SubscriptionSetupStepProps
 
               {isPermissionsError && billingAccessState === "unknown" && (
                 <div className="rounded-lg border border-border bg-card/60 p-3 text-xs text-muted-foreground">
-                  Could not verify your org role yet. You can still try starting the
-                  trial — if you're not allowed, we'll show an error.
+                  Could not verify your org role yet. You can still try starting
+                  the trial — if you're not allowed, we'll show an error.
                 </div>
               )}
 

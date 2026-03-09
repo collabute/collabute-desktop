@@ -1,19 +1,19 @@
 export type ConversationContextMap = Record<string, string | null>;
 
 export const getConversationContextKey = (meetingId: string | null): string =>
-  meetingId ? `meeting:${meetingId}` : 'home';
+  meetingId ? `meeting:${meetingId}` : "home";
 
 export const getConversationIdForContext = (
   map: ConversationContextMap,
-  contextKey: string,
+  contextKey: string
 ): string | null => map[contextKey] ?? null;
 
 export const updateConversationIdFromEvent = (
   map: ConversationContextMap,
   contextKey: string,
-  eventContent?: string,
+  eventContent?: string
 ): ConversationContextMap => {
-  if (!eventContent || !eventContent.startsWith('conv_')) {
+  if (!eventContent || !eventContent.startsWith("conv_")) {
     return map;
   }
 
@@ -25,7 +25,7 @@ export const updateConversationIdFromEvent = (
 
 export const clearConversationContext = (
   map: ConversationContextMap,
-  contextKey: string,
+  contextKey: string
 ): ConversationContextMap => ({
   ...map,
   [contextKey]: null,

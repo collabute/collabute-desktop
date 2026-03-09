@@ -9,10 +9,7 @@ import {
   useSetLinearDefaultTeam,
   useSyncExternalTasks,
 } from "../../hooks/use-external-task-queries";
-import {
-  useSlackStatus,
-  useConnectSlack,
-} from "../../hooks/use-slack-queries";
+import { useSlackStatus, useConnectSlack } from "../../hooks/use-slack-queries";
 import { toast } from "../../lib/toast";
 import { useMyPermissions } from "../../hooks/use-org-settings";
 import { SlackChannelPicker } from "../slack/slack-channel-picker";

@@ -1,0 +1,30 @@
+{
+  "semi": true,
+  "trailingComma": "es5",
+  "singleQuote": false,
+  "printWidth": 80,
+  "tabWidth": 2,
+  "useTabs": false,
+  "arrowParens": "always",
+  "endOfLine": "lf",
+  "sortPackageJson": false,
+  "ignorePatterns": [
+    "node_modules",
+    "dist",
+    ".vite",
+    "build",
+    "out",
+    "*.dmg",
+    "*.zip",
+    "*.deb",
+    "*.rpm",
+    "*.snap",
+    "coverage",
+    ".next",
+    ".cache",
+    "*.log",
+    "*.lock",
+    "bun.lock",
+    "package-lock.json"
+  ]
+}

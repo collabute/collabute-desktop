@@ -42,8 +42,9 @@ export function BulkTaskPreviewCard({
   const state = data.confirmationState ?? "pending";
   const result = data.confirmationResult ?? null;
   const error =
-    (typeof data.confirmationError === "string" ? data.confirmationError : null) ??
-    localError;
+    (typeof data.confirmationError === "string"
+      ? data.confirmationError
+      : null) ?? localError;
 
   const handleConfirm = async () => {
     setLocalError(null);
@@ -65,7 +66,9 @@ export function BulkTaskPreviewCard({
       try {
         const linearStatus = await window.collabute.linear.getStatus();
         if (!linearStatus.connected) {
-          setLocalError("Linear is not connected. Reconnect Linear in Settings > Integrations.");
+          setLocalError(
+            "Linear is not connected. Reconnect Linear in Settings > Integrations."
+          );
           return;
         }
         if (!linearStatus.teamId) {
@@ -75,7 +78,10 @@ export function BulkTaskPreviewCard({
           return;
         }
       } catch (statusError) {
-        console.warn("[BulkTaskPreviewCard] Failed to verify Linear status:", statusError);
+        console.warn(
+          "[BulkTaskPreviewCard] Failed to verify Linear status:",
+          statusError
+        );
       }
 
       const res = await onConfirm(data.pendingId, true, modifications);

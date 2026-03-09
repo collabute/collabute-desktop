@@ -53,8 +53,12 @@ export function SearchCommandDialog({
 
   const sortedMeetings = useMemo(() => {
     return [...meetings].sort((a, b) => {
-      const dateA = new Date(a.actualEnd || a.actualStart || a.createdAt).getTime();
-      const dateB = new Date(b.actualEnd || b.actualStart || b.createdAt).getTime();
+      const dateA = new Date(
+        a.actualEnd || a.actualStart || a.createdAt
+      ).getTime();
+      const dateB = new Date(
+        b.actualEnd || b.actualStart || b.createdAt
+      ).getTime();
       return dateB - dateA;
     });
   }, [meetings]);
@@ -92,7 +96,9 @@ export function SearchCommandDialog({
           ) : (
             sortedMeetings.slice(0, 10).map((meeting) => {
               const meetingDate =
-                meeting.actualStart || meeting.scheduledStart || meeting.createdAt;
+                meeting.actualStart ||
+                meeting.scheduledStart ||
+                meeting.createdAt;
               const timeAgo = meeting.actualEnd
                 ? formatRelativeTime(meeting.actualEnd)
                 : meeting.createdAt
@@ -107,7 +113,10 @@ export function SearchCommandDialog({
                   onSelect={() => handleSelect(meeting.id)}
                 >
                   {meetingDate && (
-                    <DateBadge date={meetingDate} className="w-8 h-8 shrink-0" />
+                    <DateBadge
+                      date={meetingDate}
+                      className="w-8 h-8 shrink-0"
+                    />
                   )}
                   <div className="flex-1 min-w-0">
                     <p className="text-sm text-foreground truncate">{title}</p>
@@ -124,7 +133,10 @@ export function SearchCommandDialog({
           )}
         </CommandGroup>
         {!isLoading && meetings.length > 0 && (
-          <CommandItem onSelect={handleViewAll} className="text-muted-foreground">
+          <CommandItem
+            onSelect={handleViewAll}
+            className="text-muted-foreground"
+          >
             <VideoCameraIcon size={16} />
             View all meetings
           </CommandItem>

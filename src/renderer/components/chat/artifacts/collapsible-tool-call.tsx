@@ -1,15 +1,15 @@
-import { useState, type ComponentType, type ReactNode } from "react"
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
-import { CaretRightIcon } from "@phosphor-icons/react"
-import { cn } from "../../../lib/utils"
+import { useState, type ComponentType, type ReactNode } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { CaretRightIcon } from "@phosphor-icons/react";
+import { cn } from "../../../lib/utils";
 
 interface CollapsibleToolCallProps {
-  label: string
-  icon: ComponentType<{ className?: string }>
-  iconClassName?: string
-  children: ReactNode
-  defaultExpanded?: boolean
-  className?: string
+  label: string;
+  icon: ComponentType<{ className?: string }>;
+  iconClassName?: string;
+  children: ReactNode;
+  defaultExpanded?: boolean;
+  className?: string;
 }
 
 export function CollapsibleToolCall({
@@ -20,8 +20,8 @@ export function CollapsibleToolCall({
   defaultExpanded = false,
   className,
 }: CollapsibleToolCallProps) {
-  const [isExpanded, setIsExpanded] = useState(defaultExpanded)
-  const shouldReduceMotion = useReducedMotion()
+  const [isExpanded, setIsExpanded] = useState(defaultExpanded);
+  const shouldReduceMotion = useReducedMotion();
 
   return (
     <motion.div
@@ -61,5 +61,5 @@ export function CollapsibleToolCall({
         )}
       </AnimatePresence>
     </motion.div>
-  )
+  );
 }

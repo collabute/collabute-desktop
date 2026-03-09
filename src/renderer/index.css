@@ -34,7 +34,8 @@
     --radius: 0.5rem;
 
     /* AI conversation card shadow (uses accent) */
-    --ai-card-shadow: 0 2px 24px -4px color-mix(in srgb, var(--accent) 8%, transparent),
+    --ai-card-shadow:
+      0 2px 24px -4px color-mix(in srgb, var(--accent) 8%, transparent),
       0 0 48px -8px color-mix(in srgb, var(--accent) 5%, transparent);
 
     /* Sidebar specific */
@@ -76,7 +77,8 @@
     --input: #e2e8f0;
     --ring: #3a9ddd;
 
-    --ai-card-shadow: 0 2px 24px -4px color-mix(in srgb, var(--accent) 8%, transparent),
+    --ai-card-shadow:
+      0 2px 24px -4px color-mix(in srgb, var(--accent) 8%, transparent),
       0 0 48px -8px color-mix(in srgb, var(--accent) 5%, transparent);
 
     --sidebar: #f9fafb;
@@ -270,8 +272,16 @@
 
   .ai-assigned-key-gradient {
     background-image:
-      radial-gradient(circle at 22% 28%, rgba(186, 230, 253, 0.42), transparent 44%),
-      radial-gradient(circle at 78% 72%, rgba(147, 197, 253, 0.34), transparent 48%),
+      radial-gradient(
+        circle at 22% 28%,
+        rgba(186, 230, 253, 0.42),
+        transparent 44%
+      ),
+      radial-gradient(
+        circle at 78% 72%,
+        rgba(147, 197, 253, 0.34),
+        transparent 48%
+      ),
       linear-gradient(135deg, #1e293b 0%, #334155 52%, #3b82f6 100%);
     background-size: 170% 170%;
     animation: aiKeyGradient 8s ease-in-out infinite;

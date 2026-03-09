@@ -6,10 +6,13 @@ import { capturePageview } from "../lib/posthog";
  * Since Electron apps don't have real page navigations, we track view changes manually
  * Note: Only tracks on pageName changes - properties are captured but don't trigger re-tracking
  */
-export function usePostHogPageview(pageName: string, properties?: Record<string, unknown>): void {
+export function usePostHogPageview(
+  pageName: string,
+  properties?: Record<string, unknown>
+): void {
   const prevPageNameRef = useRef<string | null>(null);
   const propertiesRef = useRef(properties);
-  
+
   // Update properties ref without triggering effect
   propertiesRef.current = properties;
 

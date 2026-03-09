@@ -2,32 +2,43 @@
  * Analytics event types and interfaces
  */
 
-export type ContextType = "home" | "meeting" | "ticket" | "search" | "settings" | "dashboard";
+export type ContextType =
+  | "home"
+  | "meeting"
+  | "ticket"
+  | "search"
+  | "settings"
+  | "dashboard";
 
-export type UserRole = "product_manager" | "cto" | "engineering_lead" | "developer" | "other";
+export type UserRole =
+  | "product_manager"
+  | "cto"
+  | "engineering_lead"
+  | "developer"
+  | "other";
 
 export interface BaseEventProperties {
   // User context
   userId?: string;
   organizationId?: string;
   userRole?: UserRole;
-  
+
   // Session context
   sessionId?: string;
   timestamp?: number;
-  
+
   // Feature context
   feature?: string;
   contextType?: ContextType;
-  
+
   // Performance metrics (when applicable)
   duration?: number;
   latency?: number;
-  
+
   // Error context (when applicable)
   errorType?: string;
   errorMessage?: string;
-  
+
   // Additional custom properties
   [key: string]: unknown;
 }

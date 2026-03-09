@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { PaperPlaneTiltIcon, XIcon, ClockIcon, UsersIcon, TrashIcon, CheckIcon, HourglassIcon } from "@phosphor-icons/react";
+import {
+  PaperPlaneTiltIcon,
+  XIcon,
+  ClockIcon,
+  UsersIcon,
+  TrashIcon,
+  CheckIcon,
+  HourglassIcon,
+} from "@phosphor-icons/react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import {
@@ -33,7 +41,13 @@ import type { AuthUser, TeamMember } from "../../../shared/types";
 import { PermissionNotice } from "./permission-notice";
 import { toast } from "../../lib/toast";
 
-function MemberAvatar({ name, image }: { name: string | null; image: string | null }) {
+function MemberAvatar({
+  name,
+  image,
+}: {
+  name: string | null;
+  image: string | null;
+}) {
   if (image) {
     return (
       <img
@@ -70,7 +84,8 @@ export function TeamSettings() {
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [inviteSuccess, setInviteSuccess] = useState(false);
-  const [inviteSuccessMessage, setInviteSuccessMessage] = useState("Invitation sent!");
+  const [inviteSuccessMessage, setInviteSuccessMessage] =
+    useState("Invitation sent!");
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [memberToRemove, setMemberToRemove] = useState<TeamMember | null>(null);
   const [updatingMemberId, setUpdatingMemberId] = useState<string | null>(null);
@@ -87,9 +102,11 @@ export function TeamSettings() {
   const removeMember = useRemoveMember();
 
   // Permission checks
-  const canInvite = permissions?.permissions?.includes(OrgPermission.MEMBER_INVITE) ?? false;
+  const canInvite =
+    permissions?.permissions?.includes(OrgPermission.MEMBER_INVITE) ?? false;
   const canUpdateRole =
-    permissions?.permissions?.includes(OrgPermission.MEMBER_ROLE_UPDATE) ?? false;
+    permissions?.permissions?.includes(OrgPermission.MEMBER_ROLE_UPDATE) ??
+    false;
   const canRemove =
     permissions?.permissions?.includes(OrgPermission.MEMBER_REMOVE) ?? false;
 
@@ -97,20 +114,24 @@ export function TeamSettings() {
     window.collabute.auth.getUser().then(setCurrentUser);
   }, []);
 
-  const currentUserId = useMemo(() => currentUser?.id ?? null, [currentUser?.id]);
+  const currentUserId = useMemo(
+    () => currentUser?.id ?? null,
+    [currentUser?.id]
+  );
   const adminCount = useMemo(
-    () => members.filter((m) => m.role === "admin" || m.role === "owner").length,
-    [members],
+    () =>
+      members.filter((m) => m.role === "admin" || m.role === "owner").length,
+    [members]
   );
 
   const pendingApprovals = useMemo(
     () => invitations.filter((inv) => inv.status === "pending_approval"),
-    [invitations],
+    [invitations]
   );
 
   const sentInvitations = useMemo(
     () => invitations.filter((inv) => inv.status === "pending"),
-    [invitations],
+    [invitations]
   );
 
   const handleInvite = (e: React.FormEvent) => {
@@ -125,7 +146,8 @@ export function TeamSettings() {
     sendInvitation.mutate(trimmedEmail, {
       onSuccess: (result) => {
         if (result.success) {
-          const isPendingApproval = result.invitation?.status === "pending_approval";
+          const isPendingApproval =
+            result.invitation?.status === "pending_approval";
           const msg = isPendingApproval
             ? "Invite request submitted — awaiting admin approval."
             : "Invitation sent!";
@@ -140,7 +162,7 @@ export function TeamSettings() {
       },
       onError: (err) => {
         setInviteError(
-          err instanceof Error ? err.message : "Failed to send invitation",
+          err instanceof Error ? err.message : "Failed to send invitation"
         );
       },
     });
@@ -175,7 +197,10 @@ export function TeamSettings() {
                 "Sending..."
               ) : (
                 <>
-                  <PaperPlaneTiltIcon weight="regular" className="w-3.5 h-3.5 mr-1.5" />
+                  <PaperPlaneTiltIcon
+                    weight="regular"
+                    className="w-3.5 h-3.5 mr-1.5"
+                  />
                   Invite
                 </>
               )}
@@ -185,9 +210,7 @@ export function TeamSettings() {
             <p className="text-xs text-destructive">{inviteError}</p>
           )}
           {inviteSuccess && (
-            <p className="text-xs text-success">
-              {inviteSuccessMessage}
-            </p>
+            <p className="text-xs text-success">{inviteSuccessMessage}</p>
           )}
         </section>
       ) : (
@@ -202,10 +225,11 @@ export function TeamSettings() {
       {/* Members list */}
       <section className="flex flex-col gap-3">
         <div className="flex items-center gap-2">
-          <UsersIcon weight="regular" className="w-4 h-4 text-muted-foreground" />
-          <h2 className={sectionHeading}>
-            Members ({members.length})
-          </h2>
+          <UsersIcon
+            weight="regular"
+            className="w-4 h-4 text-muted-foreground"
+          />
+          <h2 className={sectionHeading}>Members ({members.length})</h2>
         </div>
 
         {membersLoading ? (
@@ -236,7 +260,7 @@ export function TeamSettings() {
                       setUpdatingMemberId(m.id);
                       updateMemberRole.mutate(
                         { memberId: m.id, role: value },
-                        { onSettled: () => setUpdatingMemberId(null) },
+                        { onSettled: () => setUpdatingMemberId(null) }
                       );
                     }}
                     disabled={
@@ -304,7 +328,10 @@ export function TeamSettings() {
                 className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/60"
               >
                 <div className="w-8 h-8 rounded-full bg-warning/10 border border-dashed border-warning/30 flex items-center justify-center">
-                  <HourglassIcon weight="regular" className="w-3.5 h-3.5 text-warning" />
+                  <HourglassIcon
+                    weight="regular"
+                    className="w-3.5 h-3.5 text-warning"
+                  />
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm text-foreground truncate">
@@ -321,7 +348,10 @@ export function TeamSettings() {
                       variant="ghost"
                       size="sm"
                       onClick={() => approveInvitation.mutate(inv.id)}
-                      disabled={approveInvitation.isPending || rejectInvitation.isPending}
+                      disabled={
+                        approveInvitation.isPending ||
+                        rejectInvitation.isPending
+                      }
                       className="text-success hover:text-success/90 hover:bg-success/10"
                     >
                       <CheckIcon weight="bold" className="w-3.5 h-3.5 mr-1" />
@@ -331,7 +361,10 @@ export function TeamSettings() {
                       variant="ghost"
                       size="sm"
                       onClick={() => rejectInvitation.mutate(inv.id)}
-                      disabled={approveInvitation.isPending || rejectInvitation.isPending}
+                      disabled={
+                        approveInvitation.isPending ||
+                        rejectInvitation.isPending
+                      }
                       className="text-muted-foreground hover:text-destructive"
                     >
                       <XIcon weight="regular" className="w-3.5 h-3.5" />
@@ -348,14 +381,19 @@ export function TeamSettings() {
       {(sentInvitations.length > 0 || invitationsLoading) && (
         <section className="flex flex-col gap-3">
           <div className="flex items-center gap-2">
-            <ClockIcon weight="regular" className="w-4 h-4 text-muted-foreground" />
+            <ClockIcon
+              weight="regular"
+              className="w-4 h-4 text-muted-foreground"
+            />
             <h2 className={sectionHeading}>
               Pending invitations ({sentInvitations.length})
             </h2>
           </div>
 
           {invitationsLoading ? (
-            <p className="text-xs text-muted-foreground">Loading invitations...</p>
+            <p className="text-xs text-muted-foreground">
+              Loading invitations...
+            </p>
           ) : (
             <div className="space-y-1">
               {sentInvitations.map((inv) => (
@@ -364,7 +402,10 @@ export function TeamSettings() {
                   className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/60"
                 >
                   <div className="w-8 h-8 rounded-full bg-muted/60 border border-dashed border-border flex items-center justify-center">
-                    <PaperPlaneTiltIcon weight="regular" className="w-3.5 h-3.5 text-muted-foreground" />
+                    <PaperPlaneTiltIcon
+                      weight="regular"
+                      className="w-3.5 h-3.5 text-muted-foreground"
+                    />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm text-foreground truncate">
@@ -392,17 +433,25 @@ export function TeamSettings() {
           )}
         </section>
       )}
-      <Dialog open={!!memberToRemove} onOpenChange={(open) => !open && setMemberToRemove(null)}>
+      <Dialog
+        open={!!memberToRemove}
+        onOpenChange={(open) => !open && setMemberToRemove(null)}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Remove member</DialogTitle>
             <DialogDescription>
-              Are you sure you want to remove {memberToRemove?.name ?? memberToRemove?.email} from
-              the organization? This action cannot be undone.
+              Are you sure you want to remove{" "}
+              {memberToRemove?.name ?? memberToRemove?.email} from the
+              organization? This action cannot be undone.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" size="sm" onClick={() => setMemberToRemove(null)}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setMemberToRemove(null)}
+            >
               Cancel
             </Button>
             <Button

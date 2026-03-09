@@ -164,7 +164,9 @@ end tell
     return { appName, windowTitle, meetingUrl };
   }
 
-  private toMeetingDetection(context: FrontmostContext): MeetingDetectedEvent | null {
+  private toMeetingDetection(
+    context: FrontmostContext
+  ): MeetingDetectedEvent | null {
     const title = this.normalizeTitle(context.windowTitle, context.appName);
     const fingerprint = this.buildFingerprint(context, title);
 
@@ -287,7 +289,9 @@ end tell
     return code ?? null;
   }
 
-  private async getChromiumActiveTabUrl(appName: string): Promise<string | null> {
+  private async getChromiumActiveTabUrl(
+    appName: string
+  ): Promise<string | null> {
     const url = await this.runAppleScript(`
 tell application "${appName}"
   if (count of windows) is 0 then return ""

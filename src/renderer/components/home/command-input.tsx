@@ -26,7 +26,7 @@ export function CommandInput({
       // Will be implemented in Phase 4
       onSend(message);
     },
-    [onSend],
+    [onSend]
   );
 
   return (

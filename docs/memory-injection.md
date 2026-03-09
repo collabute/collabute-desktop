@@ -4,7 +4,7 @@ Make both Home chat and Meeting-detail chat run on a shared memory-first retriev
 Scope
 
 Desktop app (collabute-desktop)
-Gateway (/api/chat/*, /api/qa/*, /api/insights/memory/*)
+Gateway (/api/chat/_, /api/qa/_, /api/insights/memory/\*)
 Meeting service (meeting-context retrieval + transcript fallback)
 Task service (recommendations + task context fallback)
 Context graph pipeline (Redis pub/sub -> Neo4j ingest/index)

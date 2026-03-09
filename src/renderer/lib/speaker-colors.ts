@@ -45,7 +45,7 @@ function createSpeakerColorMap(selfName?: string): {
  */
 function getSpeakerColor(
   speakerLabel: string | null,
-  speakerIndex: number,
+  speakerIndex: number
 ): SpeakerColorClass {
   const label = (speakerLabel ?? "").toLowerCase();
   if (label === "you" || label === "me") return SELF_COLOR;
@@ -60,7 +60,7 @@ function getSpeakerColor(
 function formatSpeaker(
   speaker: string,
   source?: "system" | "microphone",
-  selfName?: string,
+  selfName?: string
 ): string {
   const self = selfName ?? "You";
   if (source === "microphone") return self;

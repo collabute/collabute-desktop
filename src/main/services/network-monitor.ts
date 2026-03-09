@@ -55,7 +55,9 @@ export class NetworkMonitor extends EventEmitter<NetworkMonitorEvents> {
     if (this.online === isOnline) return;
     this.online = isOnline;
 
-    console.log(`[NetworkMonitor] ${isOnline ? "online" : "offline"} (${source})`);
+    console.log(
+      `[NetworkMonitor] ${isOnline ? "online" : "offline"} (${source})`
+    );
     ipcBroadcaster.broadcast(IPC_CHANNELS.NETWORK_STATUS, isOnline);
     this.emit("statusChanged", isOnline);
     this.emit(isOnline ? "online" : "offline");

@@ -275,7 +275,10 @@ export class AuthService extends EventEmitter<AuthEvents> {
       this.lastValidationResult = true;
       return true;
     } catch (error) {
-      console.error("[Auth] Session validation failed (network/transient):", error);
+      console.error(
+        "[Auth] Session validation failed (network/transient):",
+        error
+      );
       // Network/transient errors - keep tokens, user may be offline or gateway down
       this.stopRefreshTimer();
       this.lastValidationTime = now;
@@ -296,7 +299,8 @@ export class AuthService extends EventEmitter<AuthEvents> {
     // With 5-min access token, we must use refresh_token to get new tokens proactively.
     const tokenExpiredOrExpiringSoon =
       isTokenExpired(tokens.expiresAt) ||
-      (tokens.expiresAt != null && tokens.expiresAt - Date.now() < 2 * 60 * 1000); // within 2 min
+      (tokens.expiresAt != null &&
+        tokens.expiresAt - Date.now() < 2 * 60 * 1000); // within 2 min
 
     if (tokens.refreshToken && tokenExpiredOrExpiringSoon) {
       return this.refreshWithToken(tokens.refreshToken);
@@ -348,16 +352,13 @@ export class AuthService extends EventEmitter<AuthEvents> {
     const apiUrl = this.storageService.getResolvedApiUrl();
 
     try {
-      const response = await fetch(
-        `${apiUrl}/api/auth/token/refresh`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ refreshToken }),
-        }
-      );
+      const response = await fetch(`${apiUrl}/api/auth/token/refresh`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ refreshToken }),
+      });
 
       if (!response.ok) {
         // 401 = refresh token invalid/expired
@@ -485,7 +486,10 @@ export class AuthService extends EventEmitter<AuthEvents> {
       } else {
         // Retry in 90s on failure (network etc) - don't lose the timer forever
         this.refreshTimer = timerRegistry.setTimeout(
-          () => this.refreshSession().then(scheduleNextRefresh).catch(console.error),
+          () =>
+            this.refreshSession()
+              .then(scheduleNextRefresh)
+              .catch(console.error),
           90000
         );
         this.refreshTimerType = "timeout";

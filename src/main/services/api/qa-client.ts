@@ -63,13 +63,21 @@ export class QAClient {
   async getStatus(meetingId: string): Promise<QAStatusResponse> {
     const url = `${this.config.baseUrl}/api/meetings/${meetingId}/qa/status`;
     console.log("[QAClient] Getting status:", url);
-    
+
     const response = await fetch(url, { headers: this.headers });
-    console.log("[QAClient] Status response:", response.status, response.statusText);
+    console.log(
+      "[QAClient] Status response:",
+      response.status,
+      response.statusText
+    );
 
     if (!response.ok) {
       const errorText = await response.text().catch(() => "");
-      console.error("[QAClient] Status request failed:", response.status, errorText);
+      console.error(
+        "[QAClient] Status request failed:",
+        response.status,
+        errorText
+      );
       throw new Error(`Failed to get Q&A status: ${response.statusText}`);
     }
 
@@ -85,11 +93,11 @@ export class QAClient {
   async askQuestion(
     meetingId: string,
     request: QARequest,
-    onEvent: QAStreamCallback,
+    onEvent: QAStreamCallback
   ): Promise<() => void> {
     const controller = new AbortController();
     const url = `${this.config.baseUrl}/api/meetings/${meetingId}/qa/stream`;
-    
+
     console.log("[QAClient] Asking question:", {
       url,
       meetingId,
@@ -103,7 +111,11 @@ export class QAClient {
       signal: controller.signal,
     });
 
-    console.log("[QAClient] Question response:", response.status, response.statusText);
+    console.log(
+      "[QAClient] Question response:",
+      response.status,
+      response.statusText
+    );
 
     if (!response.ok) {
       if (response.status === 429) {
@@ -115,7 +127,11 @@ export class QAClient {
       const errorText = errorData.code
         ? `${errorData.code}: ${errorData.message}`
         : errorData.message;
-      console.error("[QAClient] Question request failed:", response.status, errorText);
+      console.error(
+        "[QAClient] Question request failed:",
+        response.status,
+        errorText
+      );
       throw new Error(errorText);
     }
 
@@ -125,7 +141,8 @@ export class QAClient {
       console.error("[QAClient] Stream processing error:", error);
       onEvent({
         type: "error",
-        error: error instanceof Error ? error.message : "Stream processing error",
+        error:
+          error instanceof Error ? error.message : "Stream processing error",
       });
     });
 
@@ -145,7 +162,7 @@ export class QAClient {
     meetingId: string,
     request: QARequest,
     fileParts: FilePart[],
-    onEvent: QAStreamCallback,
+    onEvent: QAStreamCallback
   ): Promise<() => void> {
     const controller = new AbortController();
     const url = `${this.config.baseUrl}/api/meetings/${meetingId}/qa/stream`;
@@ -179,7 +196,11 @@ export class QAClient {
       signal: controller.signal,
     });
 
-    console.log("[QAClient] Question response:", response.status, response.statusText);
+    console.log(
+      "[QAClient] Question response:",
+      response.status,
+      response.statusText
+    );
 
     if (!response.ok) {
       if (response.status === 429) {
@@ -191,7 +212,11 @@ export class QAClient {
       const errorText = errorData.code
         ? `${errorData.code}: ${errorData.message}`
         : errorData.message;
-      console.error("[QAClient] Question request failed:", response.status, errorText);
+      console.error(
+        "[QAClient] Question request failed:",
+        response.status,
+        errorText
+      );
       throw new Error(errorText);
     }
 
@@ -200,7 +225,8 @@ export class QAClient {
       console.error("[QAClient] Stream processing error:", error);
       onEvent({
         type: "error",
-        error: error instanceof Error ? error.message : "Stream processing error",
+        error:
+          error instanceof Error ? error.message : "Stream processing error",
       });
     });
 
@@ -212,7 +238,7 @@ export class QAClient {
 
   private async processStream(
     response: Response,
-    onEvent: QAStreamCallback,
+    onEvent: QAStreamCallback
   ): Promise<void> {
     const reader = response.body?.getReader();
     if (!reader) {
@@ -248,13 +274,19 @@ export class QAClient {
         // Process all complete lines immediately
         for (const line of lines) {
           if (line.trim() === "") continue; // Skip empty lines
-          
+
           if (line.startsWith("data: ")) {
             try {
               const event = JSON.parse(line.slice(6)) as QAStreamEvent;
               chunkCount++;
-              console.log("[QAClient] Stream event #" + chunkCount + ":", event.type, event.type === "chunk" ? `(content length: ${event.content?.length ?? 0})` : "");
-              
+              console.log(
+                "[QAClient] Stream event #" + chunkCount + ":",
+                event.type,
+                event.type === "chunk"
+                  ? `(content length: ${event.content?.length ?? 0})`
+                  : ""
+              );
+
               // Send event immediately - don't wait
               onEvent(event);
 
@@ -263,7 +295,11 @@ export class QAClient {
                 return;
               }
             } catch (parseError) {
-              console.warn("[QAClient] Failed to parse SSE line:", line, parseError);
+              console.warn(
+                "[QAClient] Failed to parse SSE line:",
+                line,
+                parseError
+              );
               // Skip invalid JSON lines
             }
           } else if (line.startsWith(":")) {
@@ -271,7 +307,10 @@ export class QAClient {
             continue;
           } else if (line.trim() !== "") {
             // Log unexpected lines for debugging
-            console.warn("[QAClient] Unexpected SSE line:", line.substring(0, 100));
+            console.warn(
+              "[QAClient] Unexpected SSE line:",
+              line.substring(0, 100)
+            );
           }
         }
       }
@@ -300,7 +339,7 @@ export class QAClient {
 export class QARateLimitError extends Error {
   constructor(
     message: string,
-    public readonly retryAfter: number,
+    public readonly retryAfter: number
   ) {
     super(message);
     this.name = "QARateLimitError";

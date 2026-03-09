@@ -16,7 +16,7 @@ function Avatar({
       data-size={size}
       className={cn(
         "size-8 rounded-full data-[size=lg]:size-10 data-[size=sm]:size-6 data-[size=xs]:size-4 group/avatar relative flex shrink-0 select-none overflow-hidden",
-        className,
+        className
       )}
       {...props}
     />
@@ -29,7 +29,7 @@ function AvatarImage({ className, ...props }: AvatarPrimitive.Image.Props) {
       data-slot="avatar-image"
       className={cn(
         "rounded-full aspect-square size-full object-cover",
-        className,
+        className
       )}
       {...props}
     />
@@ -45,7 +45,7 @@ function AvatarFallback({
       data-slot="avatar-fallback"
       className={cn(
         "bg-muted text-muted-foreground rounded-full flex size-full items-center justify-center text-sm group-data-[size=sm]/avatar:text-xs group-data-[size=xs]/avatar:text-[9px]",
-        className,
+        className
       )}
       {...props}
     />

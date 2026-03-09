@@ -96,7 +96,9 @@ export function normalizeAssistantToolTrace({
     if (part.type === "tool_result") step.hasResult = true;
   }
 
-  const artifactsById = new Map((artifacts ?? []).map((artifact) => [artifact.id, artifact]));
+  const artifactsById = new Map(
+    (artifacts ?? []).map((artifact) => [artifact.id, artifact])
+  );
 
   const fallbackSteps: AssistantTraceStep[] = steps.map((step) => {
     const artifact = artifactsById.get(step.toolCallId);

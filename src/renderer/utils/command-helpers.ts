@@ -2,22 +2,23 @@ import type { Command, CommandContext } from "../hooks/use-command-palette";
 
 export function filterCommandsByContext(
   commands: Command[],
-  context: CommandContext,
+  context: CommandContext
 ): Command[] {
   return commands.filter((cmd) => {
     if (!cmd.context || cmd.context.length === 0) {
       return true; // No context restriction means available everywhere
     }
     return (
-      cmd.context.includes("both") ||
-      cmd.context.includes(context.contextType)
+      cmd.context.includes("both") || cmd.context.includes(context.contextType)
     );
   });
 }
 
-export function groupCommandsByCategory(commands: Command[]): Map<string, Command[]> {
+export function groupCommandsByCategory(
+  commands: Command[]
+): Map<string, Command[]> {
   const grouped = new Map<string, Command[]>();
-  
+
   commands.forEach((cmd) => {
     const category = cmd.category || "Other";
     if (!grouped.has(category)) {
@@ -25,13 +26,13 @@ export function groupCommandsByCategory(commands: Command[]): Map<string, Comman
     }
     grouped.get(category)!.push(cmd);
   });
-  
+
   return grouped;
 }
 
 export function validateCommandArgs(
   command: Command,
-  args: string[],
+  args: string[]
 ): { valid: boolean; error?: string } {
   if (!command.args || command.args.length === 0) {
     return { valid: true };

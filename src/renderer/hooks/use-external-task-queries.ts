@@ -52,7 +52,7 @@ export function useExternalTasks(
       for (const task of tasks) {
         queryClient.setQueryData<ExternalTask | null>(
           externalTaskKeys.detail(task.id),
-          (existing) => (existing ?? task),
+          (existing) => existing ?? task
         );
       }
       return tasks;
@@ -121,7 +121,9 @@ export function useConnectLinear() {
       });
       // Refresh Linear status + integrations snapshot
       queryClient.invalidateQueries({ queryKey: linearKeys.status() });
-      queryClient.invalidateQueries({ queryKey: integrationsStatusKeys.snapshot() });
+      queryClient.invalidateQueries({
+        queryKey: integrationsStatusKeys.snapshot(),
+      });
     },
     onError: (error) => {
       trackEvent(INTEGRATION_EVENTS.FAILED_AUTH, {
@@ -144,7 +146,9 @@ export function useDisconnectLinear() {
       queryClient.invalidateQueries({ queryKey: linearKeys.status() });
       queryClient.invalidateQueries({ queryKey: linearKeys.teams() });
       queryClient.invalidateQueries({ queryKey: externalTaskKeys.all });
-      queryClient.invalidateQueries({ queryKey: integrationsStatusKeys.snapshot() });
+      queryClient.invalidateQueries({
+        queryKey: integrationsStatusKeys.snapshot(),
+      });
     },
   });
 }
@@ -156,7 +160,10 @@ export function useLinearTeams(isConnected: boolean) {
     queryFn: () => window.collabute.linear.getTeams(),
     enabled: isConnected,
     retry: (failureCount, error) => {
-      if (error instanceof Error && /\[LINEAR_TEAMS_403\]/.test(error.message)) {
+      if (
+        error instanceof Error &&
+        /\[LINEAR_TEAMS_403\]/.test(error.message)
+      ) {
         return false;
       }
       return failureCount < 2;
@@ -176,7 +183,9 @@ export function useSetLinearDefaultTeam() {
     onSuccess: () => {
       // Refresh both Linear status and integrations snapshot so sidebar + settings update
       queryClient.invalidateQueries({ queryKey: linearKeys.status() });
-      queryClient.invalidateQueries({ queryKey: integrationsStatusKeys.snapshot() });
+      queryClient.invalidateQueries({
+        queryKey: integrationsStatusKeys.snapshot(),
+      });
     },
   });
 }

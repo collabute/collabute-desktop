@@ -107,7 +107,11 @@ import type {
 function getLatestMeetingDisambiguationPrompt(
   messages: ChatMessage[]
 ): DisambiguationPromptArtifactData | null {
-  for (let messageIndex = messages.length - 1; messageIndex >= 0; messageIndex -= 1) {
+  for (
+    let messageIndex = messages.length - 1;
+    messageIndex >= 0;
+    messageIndex -= 1
+  ) {
     const message = messages[messageIndex];
     if (message.role !== "assistant" || !message.artifacts?.length) continue;
 
@@ -138,10 +142,12 @@ function shouldSuppressInlineDisambiguationArtifact(artifact: {
   );
 }
 
-function formatMeetingUserLabel(user?: {
-  name?: string | null;
-  email?: string | null;
-} | null): string {
+function formatMeetingUserLabel(
+  user?: {
+    name?: string | null;
+    email?: string | null;
+  } | null
+): string {
   return user?.name?.trim() || user?.email?.trim() || "Someone";
 }
 
@@ -253,10 +259,9 @@ export const MeetingDetail = memo(
     }, []);
 
     // Get participant emails for Slack matching (participants may be undefined when seeded from list)
-    const participantEmails =
-      (meeting?.participants ?? [])
-        .map((p) => p.email)
-        .filter((email): email is string => email !== null);
+    const participantEmails = (meeting?.participants ?? [])
+      .map((p) => p.email)
+      .filter((email): email is string => email !== null);
 
     // Fetch Slack matches for participants
     const { data: slackMatches = [] } = useSlackParticipantMatch(
@@ -272,8 +277,7 @@ export const MeetingDetail = memo(
         const normalizedName =
           candidate.displayName?.trim().toLowerCase() ?? null;
         const key =
-          normalizedEmail ??
-          (normalizedName ? `name:${normalizedName}` : null);
+          normalizedEmail ?? (normalizedName ? `name:${normalizedName}` : null);
         if (!key) return;
 
         const existing = merged.get(key);
@@ -398,7 +402,10 @@ export const MeetingDetail = memo(
             setActiveTab("notes");
           }
         } catch (error) {
-          console.error("[MeetingDetail] Failed to load UI preferences:", error);
+          console.error(
+            "[MeetingDetail] Failed to load UI preferences:",
+            error
+          );
         }
       };
 
@@ -415,7 +422,10 @@ export const MeetingDetail = memo(
           meetingDetailSplitNotesTranscript: enabled,
         });
       } catch (error) {
-        console.error("[MeetingDetail] Failed to persist split preference:", error);
+        console.error(
+          "[MeetingDetail] Failed to persist split preference:",
+          error
+        );
       }
     }, []);
 
@@ -468,7 +478,7 @@ export const MeetingDetail = memo(
         assistantId: string,
         part:
           | AssistantMessagePart
-          | ((existing: AssistantMessagePart[]) => AssistantMessagePart[]),
+          | ((existing: AssistantMessagePart[]) => AssistantMessagePart[])
       ) => {
         setChatMessages((prev) =>
           prev.map((msg) => {
@@ -489,7 +499,9 @@ export const MeetingDetail = memo(
           prev.map((msg) => {
             if (msg.id !== assistantId) return msg;
             const existing = msg.traceSteps ?? [];
-            const index = existing.findIndex((candidate) => candidate.id === step.id);
+            const index = existing.findIndex(
+              (candidate) => candidate.id === step.id
+            );
             const nextTraceSteps =
               index === -1
                 ? [...existing, step]
@@ -797,7 +809,7 @@ export const MeetingDetail = memo(
           const assistantId = currentAssistantIdRef.current;
           if (!assistantId) return;
 
-            switch (event.type) {
+          switch (event.type) {
             case "step":
               if (event.step) {
                 upsertTraceStep(assistantId, event.step);
@@ -819,7 +831,10 @@ export const MeetingDetail = memo(
                         msg.id === assistantId
                           ? {
                               ...msg,
-                              artifacts: [...(msg.artifacts || []), newArtifact],
+                              artifacts: [
+                                ...(msg.artifacts || []),
+                                newArtifact,
+                              ],
                             }
                           : msg
                       )
@@ -843,7 +858,8 @@ export const MeetingDetail = memo(
                   typeof result === "object" &&
                   result !== null &&
                   "openByDefault" in result &&
-                  (result as { openByDefault?: boolean }).openByDefault === true;
+                  (result as { openByDefault?: boolean }).openByDefault ===
+                    true;
                 flushSync(() => {
                   setChatMessages((prev) => {
                     const assistantMessage = prev.find(
@@ -895,8 +911,12 @@ export const MeetingDetail = memo(
                   const matchingCall = existing.find(
                     (
                       part
-                    ): part is Extract<AssistantMessagePart, { type: "tool_call" }> =>
-                      part.type === "tool_call" && part.toolCallId === toolResult.id
+                    ): part is Extract<
+                      AssistantMessagePart,
+                      { type: "tool_call" }
+                    > =>
+                      part.type === "tool_call" &&
+                      part.toolCallId === toolResult.id
                   );
                   const hasToolResult = existing.some(
                     (part) =>
@@ -953,7 +973,9 @@ export const MeetingDetail = memo(
                   )
                 );
                 appendAssistantPart(assistantId, (existing) => {
-                  if (existing.some((part) => part.type === "retrieval_summary")) {
+                  if (
+                    existing.some((part) => part.type === "retrieval_summary")
+                  ) {
                     return existing;
                   }
                   return [
@@ -994,7 +1016,12 @@ export const MeetingDetail = memo(
         }
       );
       return () => unsubscribe();
-    }, [appendAssistantPart, flushPendingAssistantText, schedulePendingAssistantTextFlush, upsertTraceStep]);
+    }, [
+      appendAssistantPart,
+      flushPendingAssistantText,
+      schedulePendingAssistantTextFlush,
+      upsertTraceStep,
+    ]);
 
     const handleSend = useCallback(
       async (message: string, attachments?: File[]) => {
@@ -1131,7 +1158,9 @@ export const MeetingDetail = memo(
               )
             );
             if (isRetrievalContractErrorMessage(errorMessage)) {
-              toast.error(`Retrieval contract validation failed: ${errorMessage}`);
+              toast.error(
+                `Retrieval contract validation failed: ${errorMessage}`
+              );
             }
             setIsChatLoading(false);
             currentAssistantIdRef.current = null;
@@ -1162,7 +1191,11 @@ export const MeetingDetail = memo(
     );
 
     const withTimeout = useCallback(
-      async <T,>(promise: Promise<T>, ms: number, errorMessage: string): Promise<T> => {
+      async <T,>(
+        promise: Promise<T>,
+        ms: number,
+        errorMessage: string
+      ): Promise<T> => {
         let timeoutId: ReturnType<typeof setTimeout> | null = null;
         const timeoutPromise = new Promise<never>((_, reject) => {
           timeoutId = setTimeout(() => reject(new Error(errorMessage)), ms);
@@ -1210,14 +1243,22 @@ export const MeetingDetail = memo(
           question: `Selected option: ${optionLabel?.trim() || optionId}`,
           context: meeting.brief || undefined,
           selection: { pendingId, optionId },
-          retrieval: buildRetrievalConfig("continue with selection", "meeting", {
-            meetingId,
-          }),
+          retrieval: buildRetrievalConfig(
+            "continue with selection",
+            "meeting",
+            {
+              meetingId,
+            }
+          ),
         };
 
         try {
           const result = await withTimeout(
-            window.collabute.qa.askQuestion(meetingId, selectionRequest, sessionId),
+            window.collabute.qa.askQuestion(
+              meetingId,
+              selectionRequest,
+              sessionId
+            ),
             15000,
             "Selection timed out. Please retry."
           );
@@ -1238,7 +1279,9 @@ export const MeetingDetail = memo(
           }
         } catch (error) {
           const errorMessage =
-            error instanceof Error ? error.message : "Failed to apply selection";
+            error instanceof Error
+              ? error.message
+              : "Failed to apply selection";
           setChatMessages((prev) =>
             prev.map((msg) =>
               msg.id === assistantMessage.id
@@ -1273,34 +1316,34 @@ export const MeetingDetail = memo(
       });
     };
 
-    const handleCreateDirectShares = useCallback(async (recipientUserIds: string[]) => {
-      if (!(meeting?.viewerAccess?.canShare ?? true)) return;
-      if (recipientUserIds.length === 0) {
-        toast.error("Select at least one teammate.");
-        return;
-      }
-
-      try {
-        const result = await createInternalShares.mutateAsync({
-          scope: "direct",
-          recipientUserIds,
-        });
-        if (result.created > 0) {
-          toast.success(
-            `Shared with ${result.created} ${result.created === 1 ? "teammate" : "teammates"}.`
-          );
-        } else {
-          toast.success("No new teammates were added.");
+    const handleCreateDirectShares = useCallback(
+      async (recipientUserIds: string[]) => {
+        if (!(meeting?.viewerAccess?.canShare ?? true)) return;
+        if (recipientUserIds.length === 0) {
+          toast.error("Select at least one teammate.");
+          return;
         }
-      } catch (error) {
-        toast.error(
-          error instanceof Error ? error.message : "Failed to share meeting."
-        );
-      }
-    }, [
-      createInternalShares,
-      meeting?.viewerAccess?.canShare,
-    ]);
+
+        try {
+          const result = await createInternalShares.mutateAsync({
+            scope: "direct",
+            recipientUserIds,
+          });
+          if (result.created > 0) {
+            toast.success(
+              `Shared with ${result.created} ${result.created === 1 ? "teammate" : "teammates"}.`
+            );
+          } else {
+            toast.success("No new teammates were added.");
+          }
+        } catch (error) {
+          toast.error(
+            error instanceof Error ? error.message : "Failed to share meeting."
+          );
+        }
+      },
+      [createInternalShares, meeting?.viewerAccess?.canShare]
+    );
 
     const handleCreateOrganizationShare = useCallback(async () => {
       if (!(meeting?.viewerAccess?.canShare ?? true)) return;
@@ -1510,10 +1553,7 @@ export const MeetingDetail = memo(
     // Show spinner when: no data and loading, OR we have partial data (no brief) and are fetching full detail
     const hasPartialData =
       meeting && !("brief" in meeting) && isMeetingFetching;
-    if (
-      (isMeetingLoading || hasPartialData) &&
-      !isLiveRecording
-    ) {
+    if ((isMeetingLoading || hasPartialData) && !isLiveRecording) {
       return (
         <div className="flex flex-col items-center justify-center h-full">
           <SpinnerIcon
@@ -1751,60 +1791,60 @@ export const MeetingDetail = memo(
 
                 {/* Metadata - inline pills */}
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-3 text-xs text-muted-foreground">
-                    {formattedDate && (
-                      <span className="inline-flex items-center gap-1.5">
-                        <CalendarIcon
-                          weight="fill"
-                          className="w-3 h-3"
-                          aria-hidden="true"
+                  {formattedDate && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <CalendarIcon
+                        weight="fill"
+                        className="w-3 h-3"
+                        aria-hidden="true"
+                      />
+                      {formattedDate}
+                      {formattedTime && (
+                        <>
+                          <span className="text-muted-foreground/70">·</span>
+                          {formattedTime}
+                        </>
+                      )}
+                    </span>
+                  )}
+
+                  {duration && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <ClockIcon
+                        weight="fill"
+                        className="w-3 h-3"
+                        aria-hidden="true"
+                      />
+                      {duration}
+                    </span>
+                  )}
+
+                  {participantCount > 0 && (
+                    <span className="inline-flex items-center gap-2">
+                      {participantPreview.length > 0 && (
+                        <ParticipantAvatarStack
+                          participants={participantPreview}
+                          totalCount={participantCount}
+                          size="md"
+                          maxVisible={5}
+                          tooltipPlacement="top"
                         />
-                        {formattedDate}
-                        {formattedTime && (
-                          <>
-                            <span className="text-muted-foreground/70">·</span>
-                            {formattedTime}
-                          </>
-                        )}
-                      </span>
-                    )}
+                      )}
+                      <span>{participantCount}</span>
+                    </span>
+                  )}
 
-                    {duration && (
-                      <span className="inline-flex items-center gap-1.5">
-                        <ClockIcon
-                          weight="fill"
-                          className="w-3 h-3"
-                          aria-hidden="true"
-                        />
-                        {duration}
-                      </span>
-                    )}
-
-                    {participantCount > 0 && (
-                      <span className="inline-flex items-center gap-2">
-                        {participantPreview.length > 0 && (
-                          <ParticipantAvatarStack
-                            participants={participantPreview}
-                            totalCount={participantCount}
-                            size="md"
-                            maxVisible={5}
-                            tooltipPlacement="top"
-                          />
-                        )}
-                        <span>{participantCount}</span>
-                      </span>
-                    )}
-
-                    {meeting.qualityScore && (
-                      <MeetingQualityIndicator score={meeting.qualityScore} />
-                    )}
-                    {sharedByLabel && (
-                      <Badge
-                        variant="outline"
-                        className="rounded-full border-accent/30 bg-accent/5 text-accent"
-                      >
-                        Shared by {sharedByLabel}
-                      </Badge>
-                    )}
+                  {meeting.qualityScore && (
+                    <MeetingQualityIndicator score={meeting.qualityScore} />
+                  )}
+                  {sharedByLabel && (
+                    <Badge
+                      variant="outline"
+                      className="rounded-full border-accent/30 bg-accent/5 text-accent"
+                    >
+                      Shared by {sharedByLabel}
+                    </Badge>
+                  )}
                 </div>
               </header>
 
@@ -1906,7 +1946,9 @@ export const MeetingDetail = memo(
                         splitNotesTranscriptRef.current =
                           nextState.splitNotesTranscript;
                         setSplitNotesTranscript(nextState.splitNotesTranscript);
-                        void persistSplitPreference(nextState.splitNotesTranscript);
+                        void persistSplitPreference(
+                          nextState.splitNotesTranscript
+                        );
                         trackEvent(
                           nextState.splitNotesTranscript
                             ? MEETING_DETAIL_EVENTS.SPLIT_TOGGLED_ON
@@ -2043,7 +2085,12 @@ export const MeetingDetail = memo(
                     )}
 
                     {activeTab === "ai" && (
-                      <div className={cn("relative overflow-hidden", panelHeightClass)}>
+                      <div
+                        className={cn(
+                          "relative overflow-hidden",
+                          panelHeightClass
+                        )}
+                      >
                         <div
                           ref={aiChatScrollRef}
                           onScroll={handleAiChatScroll}
@@ -2756,7 +2803,11 @@ function ChatMessagesList({
     pendingId: string,
     confirmed: boolean,
     modifications?: Record<string, unknown>
-  ) => Promise<{ success: boolean; result?: Record<string, unknown>; error?: string }>;
+  ) => Promise<{
+    success: boolean;
+    result?: Record<string, unknown>;
+    error?: string;
+  }>;
   onConnectIntegration?: () => void;
   onRetryFailed?: (failedTitles: string[]) => void;
 }) {
@@ -2826,17 +2877,20 @@ function ChatMessagesList({
                 <span
                   className={cn(
                     "text-xs font-medium block mb-1 max-w-[200px] truncate",
-                    msg.role === "user" ? "text-accent/90" : "text-foreground/80",
+                    msg.role === "user"
+                      ? "text-accent/90"
+                      : "text-foreground/80",
                     msg.role === "user" && "text-right"
                   )}
                 >
                   {msg.role === "user" ? currentUserName : "Collabute"}
                 </span>
-                {msg.role === "assistant" && msg.retrievalSummary?.fallback.used && (
-                  <span className="mb-1 inline-flex items-center rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
-                    Fallback used
-                  </span>
-                )}
+                {msg.role === "assistant" &&
+                  msg.retrievalSummary?.fallback.used && (
+                    <span className="mb-1 inline-flex items-center rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+                      Fallback used
+                    </span>
+                  )}
                 {msg.role === "user" ? (
                   <MessageContent
                     from="user"
@@ -2885,7 +2939,10 @@ function ChatMessagesList({
                           );
                         }
 
-                        if (part.type === "tool_call" || part.type === "tool_result") {
+                        if (
+                          part.type === "tool_call" ||
+                          part.type === "tool_result"
+                        ) {
                           const firstPartIndex = parts.findIndex(
                             (candidate) =>
                               (candidate.type === "tool_call" ||
@@ -2902,7 +2959,10 @@ function ChatMessagesList({
                               key={part.id}
                               initial={{ opacity: 0 }}
                               animate={{ opacity: 1 }}
-                              transition={{ duration: 0.15, delay: partIndex * 0.02 }}
+                              transition={{
+                                duration: 0.15,
+                                delay: partIndex * 0.02,
+                              }}
                               className="my-3"
                             >
                               <ArtifactRenderer
@@ -2943,7 +3003,9 @@ function ChatMessagesList({
                             <StreamingIndicator />
                           ) : null}
                         </MessageContent>
-                        <MeetingRetrievalEvidence summary={msg.retrievalSummary} />
+                        <MeetingRetrievalEvidence
+                          summary={msg.retrievalSummary}
+                        />
                         {visibleArtifacts.map((artifact, artifactIndex) => (
                           <motion.div
                             key={artifact.id}
@@ -3036,7 +3098,10 @@ function MeetingRetrievalEvidence({
       {traces.length > 0 && (
         <div className="mt-2 space-y-1 border-t border-border/40 pt-2">
           {traces.map((trace) => (
-            <div key={trace.nodeId} className="text-[10px] text-muted-foreground">
+            <div
+              key={trace.nodeId}
+              className="text-[10px] text-muted-foreground"
+            >
               <span className="font-medium text-foreground/80">Trace:</span>{" "}
               {trace.relationPath?.join(" -> ") || trace.nodeId} ·{" "}
               {trace.whySelected}

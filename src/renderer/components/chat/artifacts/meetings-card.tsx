@@ -1,8 +1,8 @@
-import { motion } from 'framer-motion';
-import { VideoIcon, CaretRightIcon, UsersIcon } from '@phosphor-icons/react';
-import type { MeetingArtifactData } from '../types';
-import { cn } from '../../../lib/utils';
-import { DateBadge } from '../../ui/date-badge';
+import { motion } from "framer-motion";
+import { VideoIcon, CaretRightIcon, UsersIcon } from "@phosphor-icons/react";
+import type { MeetingArtifactData } from "../types";
+import { cn } from "../../../lib/utils";
+import { DateBadge } from "../../ui/date-badge";
 
 interface MeetingsCardProps {
   meetings: MeetingArtifactData[];
@@ -10,16 +10,17 @@ interface MeetingsCardProps {
 }
 
 const STATUS_STYLES: Record<string, { text: string; label: string }> = {
-  COMPLETED: { text: 'text-emerald-400', label: 'Completed' },
-  PROCESSING: { text: 'text-orange-400', label: 'Processing' },
-  IN_PROGRESS: { text: 'text-sky-400', label: 'Live' },
-  SCHEDULED: { text: 'text-muted-foreground', label: 'Scheduled' },
-  FAILED: { text: 'text-red-400', label: 'Failed' },
+  COMPLETED: { text: "text-emerald-400", label: "Completed" },
+  PROCESSING: { text: "text-orange-400", label: "Processing" },
+  IN_PROGRESS: { text: "text-sky-400", label: "Live" },
+  SCHEDULED: { text: "text-muted-foreground", label: "Scheduled" },
+  FAILED: { text: "text-red-400", label: "Failed" },
 };
 
 export function MeetingsCard({ meetings, onViewMeeting }: MeetingsCardProps) {
   const formatTimeAgo = (meeting: MeetingArtifactData): string => {
-    const date = meeting.actualStart || meeting.scheduledStart || meeting.createdAt;
+    const date =
+      meeting.actualStart || meeting.scheduledStart || meeting.createdAt;
     const d = new Date(date);
     const now = new Date();
     const diffMs = now.getTime() - d.getTime();
@@ -27,13 +28,13 @@ export function MeetingsCard({ meetings, onViewMeeting }: MeetingsCardProps) {
     const diffHours = Math.floor(diffMs / 3600000);
     const diffDays = Math.floor(diffMs / 86400000);
 
-    if (diffMins < 1) return 'Just now';
+    if (diffMins < 1) return "Just now";
     if (diffMins < 60) return `${diffMins}m ago`;
     if (diffHours < 24) return `${diffHours}h ago`;
-    if (diffDays === 1) return 'Yesterday';
+    if (diffDays === 1) return "Yesterday";
     if (diffDays < 7) return `${diffDays}d ago`;
 
-    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
   };
 
   if (meetings.length === 0) {
@@ -41,7 +42,7 @@ export function MeetingsCard({ meetings, onViewMeeting }: MeetingsCardProps) {
       <motion.div
         initial={{ opacity: 0, y: 10, scale: 0.95 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.3, ease: 'easeOut' }}
+        transition={{ duration: 0.3, ease: "easeOut" }}
         className="bg-card rounded-xl p-4 border border-border"
       >
         <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
@@ -57,7 +58,7 @@ export function MeetingsCard({ meetings, onViewMeeting }: MeetingsCardProps) {
     <motion.div
       initial={{ opacity: 0, y: 10, scale: 0.95 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ duration: 0.3, ease: 'easeOut' }}
+      transition={{ duration: 0.3, ease: "easeOut" }}
       className="bg-card rounded-xl p-4 border border-border my-3"
     >
       <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
@@ -70,8 +71,10 @@ export function MeetingsCard({ meetings, onViewMeeting }: MeetingsCardProps) {
 
       <div className="space-y-2">
         {meetings.map((meeting, index) => {
-          const statusStyle = STATUS_STYLES[meeting.status] || STATUS_STYLES.SCHEDULED;
-          const meetingDate = meeting.actualStart || meeting.scheduledStart || meeting.createdAt;
+          const statusStyle =
+            STATUS_STYLES[meeting.status] || STATUS_STYLES.SCHEDULED;
+          const meetingDate =
+            meeting.actualStart || meeting.scheduledStart || meeting.createdAt;
 
           return (
             <motion.button
@@ -90,11 +93,11 @@ export function MeetingsCard({ meetings, onViewMeeting }: MeetingsCardProps) {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
                   <p className="text-[13px] font-medium text-foreground truncate">
-                    {meeting.title || 'Untitled Meeting'}
+                    {meeting.title || "Untitled Meeting"}
                   </p>
                   <span
                     className={cn(
-                      'text-[10px] font-medium shrink-0',
+                      "text-[10px] font-medium shrink-0",
                       statusStyle.text
                     )}
                   >

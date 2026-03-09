@@ -46,57 +46,55 @@ export function ChainOfThought({
       <div className="relative mt-1.5 pb-2">
         <span className="pointer-events-none absolute left-[8px] top-[6px] bottom-[6px] w-px bg-border/80" />
         <div className="space-y-1.5">
-        {steps.map((step) => {
-          const toolIcon =
-            step.source === "tool"
-              ? getToolIcon(step.key)
-              : { icon: SparkleIcon, className: "text-muted-foreground" };
-          const ToolIcon = toolIcon.icon;
-          const label = step.label || getToolLabel(step.key);
-          const circleClassName =
-            step.status === "complete"
-              ? "bg-emerald-400"
-              : step.status === "error"
-                ? "bg-red-400"
-                : step.status === "active"
-                  ? "bg-accent"
-                  : "bg-muted-foreground";
+          {steps.map((step) => {
+            const toolIcon =
+              step.source === "tool"
+                ? getToolIcon(step.key)
+                : { icon: SparkleIcon, className: "text-muted-foreground" };
+            const ToolIcon = toolIcon.icon;
+            const label = step.label || getToolLabel(step.key);
+            const circleClassName =
+              step.status === "complete"
+                ? "bg-emerald-400"
+                : step.status === "error"
+                  ? "bg-red-400"
+                  : step.status === "active"
+                    ? "bg-accent"
+                    : "bg-muted-foreground";
 
-          return (
-            <motion.div
-              key={step.id}
-              initial={{ opacity: 0, y: 2 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: shouldReduceMotion ? 0 : 0.15 }}
-              className="grid grid-cols-[18px_minmax(0,1fr)] gap-2"
-            >
-              <div className="relative flex justify-center pt-[4px]">
-                <span
-                  className={cn(
-                    "relative z-10 h-2.5 w-2.5 rounded-full border border-background/70",
-                    circleClassName
-                  )}
-                />
-              </div>
-              <div className="flex items-center gap-2 py-0.5 text-xs text-muted-foreground">
-                <ToolIcon className={cn("h-3.5 w-3.5 shrink-0", toolIcon.className)} />
-                <span className="min-w-0 flex-1 truncate">{label}</span>
-                <StepStatus status={step.status} />
-              </div>
-            </motion.div>
-          );
-        })}
+            return (
+              <motion.div
+                key={step.id}
+                initial={{ opacity: 0, y: 2 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: shouldReduceMotion ? 0 : 0.15 }}
+                className="grid grid-cols-[18px_minmax(0,1fr)] gap-2"
+              >
+                <div className="relative flex justify-center pt-[4px]">
+                  <span
+                    className={cn(
+                      "relative z-10 h-2.5 w-2.5 rounded-full border border-background/70",
+                      circleClassName
+                    )}
+                  />
+                </div>
+                <div className="flex items-center gap-2 py-0.5 text-xs text-muted-foreground">
+                  <ToolIcon
+                    className={cn("h-3.5 w-3.5 shrink-0", toolIcon.className)}
+                  />
+                  <span className="min-w-0 flex-1 truncate">{label}</span>
+                  <StepStatus status={step.status} />
+                </div>
+              </motion.div>
+            );
+          })}
         </div>
       </div>
     </motion.div>
   );
 }
 
-function StepStatus({
-  status,
-}: {
-  status: AssistantTraceStep["status"];
-}) {
+function StepStatus({ status }: { status: AssistantTraceStep["status"] }) {
   if (status === "active") {
     return (
       <span className="inline-flex items-center gap-1 text-[10px] text-accent">

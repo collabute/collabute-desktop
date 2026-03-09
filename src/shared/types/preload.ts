@@ -119,9 +119,7 @@ export interface CollabuteAPI {
   };
 
   recording: {
-    start: (
-      options?: RecordingStartOptions
-    ) => Promise<RecordingStartResponse>;
+    start: (options?: RecordingStartOptions) => Promise<RecordingStartResponse>;
     stop: () => Promise<RecordingControlResponse>;
     pause: () => Promise<RecordingControlResponse>;
     resume: () => Promise<RecordingControlResponse>;
@@ -200,7 +198,11 @@ export interface CollabuteAPI {
       pendingId: string;
       confirmed: boolean;
       modifications?: Record<string, unknown>;
-    }) => Promise<{ success: boolean; result?: Record<string, unknown>; error?: string }>;
+    }) => Promise<{
+      success: boolean;
+      result?: Record<string, unknown>;
+      error?: string;
+    }>;
   };
 
   tray: {
@@ -234,7 +236,9 @@ export interface CollabuteAPI {
     regenerateSummary: (
       meetingId: string
     ) => Promise<{ success: boolean; summary: string }>;
-    getInternalShares: (meetingId: string) => Promise<MeetingInternalShareEntry[]>;
+    getInternalShares: (
+      meetingId: string
+    ) => Promise<MeetingInternalShareEntry[]>;
     createInternalShares: (
       meetingId: string,
       input: CreateMeetingInternalShareInput
@@ -264,9 +268,7 @@ export interface CollabuteAPI {
 
   ui: {
     getPreferences: () => Promise<UiPreferences>;
-    setPreferences: (
-      updates: Partial<UiPreferences>
-    ) => Promise<UiPreferences>;
+    setPreferences: (updates: Partial<UiPreferences>) => Promise<UiPreferences>;
     dismissRecordingPill: () => Promise<{ success: boolean }>;
   };
 
@@ -497,8 +499,12 @@ export interface CollabuteAPI {
     getStatus: () => Promise<BillingStatus>;
     getEntitlement: () => Promise<BillingEntitlement>;
     createCheckout: () => Promise<{ url: string }>;
-    createPortal: (options?: { returnUrl?: string }) => Promise<{ url: string }>;
-    onSuccess: (callback: (data: { sessionId?: string }) => void) => UnsubscribeFn;
+    createPortal: (options?: {
+      returnUrl?: string;
+    }) => Promise<{ url: string }>;
+    onSuccess: (
+      callback: (data: { sessionId?: string }) => void
+    ) => UnsubscribeFn;
     onCancel: (callback: () => void) => UnsubscribeFn;
   };
 

@@ -21,6 +21,8 @@ final class MicrophoneCapture {
     
     func start(deviceId: String? = nil) throws {
         guard !isCapturing else { throw CaptureError.captureAlreadyRunning }
+
+        try ensureMicrophonePermission()
         
         Logger.info("MicrophoneCapture.start() called, deviceId: \(deviceId ?? "default")")
         
@@ -139,6 +141,33 @@ final class MicrophoneCapture {
         
         if convertedBuffer.frameLength > 0 {
             appendBufferToChunk(convertedBuffer)
+        }
+    }
+
+    private func ensureMicrophonePermission() throws {
+        let status = AVCaptureDevice.authorizationStatus(for: .audio)
+        switch status {
+        case .authorized:
+            return
+        case .notDetermined:
+            Logger.info("Requesting microphone access for CollabuteAudio helper")
+            let semaphore = DispatchSemaphore(value: 0)
+            var granted = false
+            AVCaptureDevice.requestAccess(for: .audio) { allowed in
+                granted = allowed
+                semaphore.signal()
+            }
+            _ = semaphore.wait(timeout: .now() + 10)
+            if !granted {
+                Logger.error("Microphone access denied for CollabuteAudio helper")
+                throw CaptureError.noMicrophoneAccess
+            }
+        case .denied, .restricted:
+            Logger.error("Microphone access denied/restricted for CollabuteAudio helper")
+            throw CaptureError.noMicrophoneAccess
+        @unknown default:
+            Logger.error("Unknown microphone permission state for CollabuteAudio helper")
+            throw CaptureError.noMicrophoneAccess
         }
     }
     

@@ -1,8 +1,4 @@
-import {
-  useQuery,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { InboxNotification } from "../../shared/types";
 
@@ -51,20 +47,18 @@ export function useMarkNotificationsRead() {
       await queryClient.cancelQueries({ queryKey: inboxKeys.all });
 
       // Snapshot previous values
-      const previousNotifications = queryClient.getQueryData<InboxNotification[]>(
-        inboxKeys.list()
-      );
+      const previousNotifications = queryClient.getQueryData<
+        InboxNotification[]
+      >(inboxKeys.list());
       const previousUnreadCount = queryClient.getQueryData<number>(
         inboxKeys.unreadCount()
       );
 
       // Optimistic update - mark as read
-      queryClient.setQueryData<InboxNotification[]>(
-        inboxKeys.list(),
-        (old) =>
-          old?.map((n) =>
-            notificationIds.includes(n.id) ? { ...n, read: true } : n
-          )
+      queryClient.setQueryData<InboxNotification[]>(inboxKeys.list(), (old) =>
+        old?.map((n) =>
+          notificationIds.includes(n.id) ? { ...n, read: true } : n
+        )
       );
 
       // Update unread count
@@ -79,7 +73,10 @@ export function useMarkNotificationsRead() {
     onError: (_, __, context) => {
       // Rollback on error
       if (context?.previousNotifications) {
-        queryClient.setQueryData(inboxKeys.list(), context.previousNotifications);
+        queryClient.setQueryData(
+          inboxKeys.list(),
+          context.previousNotifications
+        );
       }
       if (context?.previousUnreadCount !== undefined) {
         queryClient.setQueryData(
@@ -104,17 +101,16 @@ export function useMarkAllNotificationsRead() {
     onMutate: async () => {
       await queryClient.cancelQueries({ queryKey: inboxKeys.all });
 
-      const previousNotifications = queryClient.getQueryData<InboxNotification[]>(
-        inboxKeys.list()
-      );
+      const previousNotifications = queryClient.getQueryData<
+        InboxNotification[]
+      >(inboxKeys.list());
       const previousUnreadCount = queryClient.getQueryData<number>(
         inboxKeys.unreadCount()
       );
 
       // Optimistic update - mark all as read
-      queryClient.setQueryData<InboxNotification[]>(
-        inboxKeys.list(),
-        (old) => old?.map((n) => ({ ...n, read: true }))
+      queryClient.setQueryData<InboxNotification[]>(inboxKeys.list(), (old) =>
+        old?.map((n) => ({ ...n, read: true }))
       );
       queryClient.setQueryData(inboxKeys.unreadCount(), 0);
 
@@ -122,7 +118,10 @@ export function useMarkAllNotificationsRead() {
     },
     onError: (_, __, context) => {
       if (context?.previousNotifications) {
-        queryClient.setQueryData(inboxKeys.list(), context.previousNotifications);
+        queryClient.setQueryData(
+          inboxKeys.list(),
+          context.previousNotifications
+        );
       }
       if (context?.previousUnreadCount !== undefined) {
         queryClient.setQueryData(
@@ -147,28 +146,36 @@ export function useDeleteNotification() {
     onMutate: async (notificationId) => {
       await queryClient.cancelQueries({ queryKey: inboxKeys.all });
 
-      const previousNotifications = queryClient.getQueryData<InboxNotification[]>(
-        inboxKeys.list()
-      );
+      const previousNotifications = queryClient.getQueryData<
+        InboxNotification[]
+      >(inboxKeys.list());
 
       // Optimistic update - remove notification
-      queryClient.setQueryData<InboxNotification[]>(
-        inboxKeys.list(),
-        (old) => old?.filter((n) => n.id !== notificationId)
+      queryClient.setQueryData<InboxNotification[]>(inboxKeys.list(), (old) =>
+        old?.filter((n) => n.id !== notificationId)
       );
 
       // Update unread count if needed
-      const deleted = previousNotifications?.find((n) => n.id === notificationId);
+      const deleted = previousNotifications?.find(
+        (n) => n.id === notificationId
+      );
       if (deleted && !deleted.read) {
-        const prevCount = queryClient.getQueryData<number>(inboxKeys.unreadCount()) ?? 0;
-        queryClient.setQueryData(inboxKeys.unreadCount(), Math.max(0, prevCount - 1));
+        const prevCount =
+          queryClient.getQueryData<number>(inboxKeys.unreadCount()) ?? 0;
+        queryClient.setQueryData(
+          inboxKeys.unreadCount(),
+          Math.max(0, prevCount - 1)
+        );
       }
 
       return { previousNotifications };
     },
     onError: (_, __, context) => {
       if (context?.previousNotifications) {
-        queryClient.setQueryData(inboxKeys.list(), context.previousNotifications);
+        queryClient.setQueryData(
+          inboxKeys.list(),
+          context.previousNotifications
+        );
       }
     },
     onSettled: () => {
@@ -185,9 +192,8 @@ export function useInboxNewNotificationListener() {
     const unsubscribe = window.collabute.inbox.onNewNotification(
       (notification) => {
         // Add new notification to the list
-        queryClient.setQueryData<InboxNotification[]>(
-          inboxKeys.list(),
-          (old) => (old ? [notification, ...old] : [notification])
+        queryClient.setQueryData<InboxNotification[]>(inboxKeys.list(), (old) =>
+          old ? [notification, ...old] : [notification]
         );
 
         // Increment unread count

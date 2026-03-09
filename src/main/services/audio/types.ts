@@ -1,55 +1,55 @@
-export type AudioSource = 'system' | 'microphone'
+export type AudioSource = "system" | "microphone";
 
 export interface AudioChunk {
-  source: AudioSource
-  timestamp: number
-  duration: number
-  sampleRate: number
-  channels: number
-  samples: number
+  source: AudioSource;
+  timestamp: number;
+  duration: number;
+  sampleRate: number;
+  channels: number;
+  samples: number;
 }
 
 export interface AudioChunkWithData {
-  chunk: AudioChunk
-  data: Buffer
+  chunk: AudioChunk;
+  data: Buffer;
 }
 
 export interface CaptureConfig {
-  sampleRate: number
-  chunkDurationMs: number
-  captureSystemAudio: boolean
-  captureMicrophone: boolean
-  microphoneDeviceId?: string
+  sampleRate: number;
+  chunkDurationMs: number;
+  captureSystemAudio: boolean;
+  captureMicrophone: boolean;
+  microphoneDeviceId?: string;
 }
 
 export interface AudioDevice {
-  id: string
-  name: string
-  isInput: boolean
+  id: string;
+  name: string;
+  isInput: boolean;
 }
 
 export interface ChunkHeader {
-  type: 'chunk'
-  chunk: AudioChunk
-  dataLength: number
+  type: "chunk";
+  chunk: AudioChunk;
+  dataLength: number;
 }
 
 export interface StatusResponse {
-  status: string
-  isCapturing: boolean
-  error?: string
-  code?: string
+  status: string;
+  isCapturing: boolean;
+  error?: string;
+  code?: string;
 }
 
 export interface DeviceListResponse {
-  devices: AudioDevice[]
+  devices: AudioDevice[];
 }
 
 export interface LogMessage {
-  type: 'log'
-  level: 'info' | 'error' | 'debug'
-  message: string
-  timestamp: number
+  type: "log";
+  level: "info" | "error" | "debug";
+  message: string;
+  timestamp: number;
 }
 
 export const DEFAULT_CAPTURE_CONFIG: CaptureConfig = {
@@ -57,4 +57,4 @@ export const DEFAULT_CAPTURE_CONFIG: CaptureConfig = {
   chunkDurationMs: 500,
   captureSystemAudio: true,
   captureMicrophone: true,
-}
+};

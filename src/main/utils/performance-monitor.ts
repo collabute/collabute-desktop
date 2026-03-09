@@ -62,9 +62,7 @@ class MainProcessMonitor {
     // Log warnings for high memory usage
     const memoryMB = memory.heapUsed / 1024 / 1024;
     if (memoryMB > 500) {
-      console.warn(
-        `[Performance] High memory usage: ${memoryMB.toFixed(2)}MB`,
-      );
+      console.warn(`[Performance] High memory usage: ${memoryMB.toFixed(2)}MB`);
     }
   }
 
@@ -86,7 +84,7 @@ class MainProcessMonitor {
     // Warn on slow handlers
     if (duration > 100) {
       console.warn(
-        `[Performance] Slow IPC handler: ${channel} took ${duration.toFixed(2)}ms`,
+        `[Performance] Slow IPC handler: ${channel} took ${duration.toFixed(2)}ms`
       );
     }
   }

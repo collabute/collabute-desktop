@@ -31,17 +31,17 @@ class PerformanceMetrics {
   markRenderEnd(componentName: string): void {
     const markName = `render:${componentName}`;
     const startTime = this.renderStartTimes.get(componentName);
-    
+
     if (startTime) {
       performance.mark(`${markName}:end`);
       const duration = performance.now() - startTime;
-      
+
       // Measure render time
       try {
         performance.measure(
           `render:${componentName}`,
           `${markName}:start`,
-          `${markName}:end`,
+          `${markName}:end`
         );
       } catch {
         // Ignore if marks don't exist
@@ -72,10 +72,10 @@ class PerformanceMetrics {
    */
   markIpcEnd(callId: string, channel: string): void {
     const startTime = this.ipcCallTimes.get(callId);
-    
+
     if (startTime) {
       const latency = performance.now() - startTime;
-      
+
       this.recordMetric({
         name: "ipc_latency",
         value: latency,
@@ -92,7 +92,7 @@ class PerformanceMetrics {
    */
   recordMetric(metric: PerformanceMetric): void {
     this.metrics.push(metric);
-    
+
     // Keep only last maxMetrics
     if (this.metrics.length > this.maxMetrics) {
       this.metrics.shift();
@@ -101,13 +101,13 @@ class PerformanceMetrics {
     // Log slow operations
     if (metric.name === "render_time" && metric.value > 16) {
       console.warn(
-        `[Performance] Slow render: ${metric.tags?.component} took ${metric.value.toFixed(2)}ms`,
+        `[Performance] Slow render: ${metric.tags?.component} took ${metric.value.toFixed(2)}ms`
       );
     }
-    
+
     if (metric.name === "ipc_latency" && metric.value > 100) {
       console.warn(
-        `[Performance] Slow IPC: ${metric.tags?.channel} took ${metric.value.toFixed(2)}ms`,
+        `[Performance] Slow IPC: ${metric.tags?.channel} took ${metric.value.toFixed(2)}ms`
       );
     }
   }
@@ -121,7 +121,15 @@ class PerformanceMetrics {
     external: number;
   } {
     if (typeof performance !== "undefined" && "memory" in performance) {
-      const memory = (performance as { memory: { usedJSHeapSize: number; totalJSHeapSize: number; jsHeapSizeLimit: number } }).memory;
+      const memory = (
+        performance as {
+          memory: {
+            usedJSHeapSize: number;
+            totalJSHeapSize: number;
+            jsHeapSizeLimit: number;
+          };
+        }
+      ).memory;
       return {
         heapUsed: memory.usedJSHeapSize,
         heapTotal: memory.totalJSHeapSize,

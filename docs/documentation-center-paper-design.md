@@ -30,17 +30,20 @@ Primary nav adds a new top-level view: **Docs**.
 Docs page has 3-column layout:
 
 1. **Left Rail**
+
 - Collections
 - Filters (type, owner, status, date, scope)
 - Saved views (e.g. "Needs attention", "Recently used in AI")
 
 2. **Center Pane**
+
 - Upload CTA
 - Search bar
 - Document table/list
 - Bulk actions (set scope, reprocess, archive)
 
 3. **Right Inspector**
+
 - Document preview metadata
 - Parsing health
 - Context settings (included/excluded, scope)
@@ -51,6 +54,7 @@ Docs page has 3-column layout:
 ## 4) Core Screens
 
 ### A. Empty State (first visit)
+
 - Large drag-drop target
 - "Upload documents" primary CTA
 - "Try with sample docs" secondary CTA
@@ -60,6 +64,7 @@ Docs page has 3-column layout:
   - AI cites sources in responses
 
 ### B. Upload Modal
+
 - Drag-drop + file picker
 - File validation (size/type/security checks)
 - Optional metadata:
@@ -69,7 +74,9 @@ Docs page has 3-column layout:
 - Per-file row with progress + cancel
 
 ### C. Document List
+
 Each row:
+
 - File name + type icon
 - Owner
 - Scope
@@ -78,6 +85,7 @@ Each row:
 - "Used in AI" count
 
 ### D. Document Detail Panel
+
 - Original metadata (size/pages/sheets)
 - Parse diagnostics (tables extracted, OCR fallback, warnings)
 - Context footprint (chunks, token estimate, embeddings version)
@@ -88,6 +96,7 @@ Each row:
 ## 5) User Flows
 
 ### Flow 1: First-time upload
+
 1. User opens Docs.
 2. Drops mixed files (docx + xlsx + md).
 3. System validates and stores originals.
@@ -96,12 +105,14 @@ Each row:
 6. Toast: "Documents are now available in AI context."
 
 ### Flow 2: Failed parse recovery
+
 1. Row shows Failed.
 2. User opens detail panel.
 3. Sees reason (unsupported encoding, encrypted PDF, etc).
 4. User retries with suggested fix.
 
 ### Flow 3: AI answer with citations
+
 1. User asks question in chat.
 2. Retrieval returns document chunks.
 3. Answer includes source badges with anchors.
@@ -114,10 +125,12 @@ Each row:
 Pipeline:
 
 1. **Ingest**
+
 - MIME sniff + antivirus + checksum
 - write original to object storage
 
 2. **Parse**
+
 - format-specific extractor
 - normalize to structured JSON:
   - headings
@@ -127,6 +140,7 @@ Pipeline:
   - page references
 
 3. **Chunk**
+
 - semantic + section-aware chunking
 - chunk metadata:
   - docId
@@ -136,15 +150,18 @@ Pipeline:
   - permissions scope
 
 4. **Embed + Index**
+
 - generate embeddings per chunk
 - store in vector index
 - optionally link into graph memory nodes
 
 5. **Retrieve + Rerank**
+
 - hybrid search (semantic + keyword)
 - rerank by relevance + recency + permission
 
 6. **Grounded Generation**
+
 - send top chunks to model
 - output citations mapped to chunk IDs
 
@@ -208,17 +225,20 @@ Add retention controls:
 ## 10) Phase 1 Delivery Plan
 
 ### Milestone A - Upload + Processing
+
 - docs UI shell
 - drag/drop uploader
 - backend upload endpoint
 - async parser jobs + statuses
 
 ### Milestone B - Retrieval Integration
+
 - document chunk index
 - retrieval source integration in memory-first contract
 - citation handles in AI responses
 
 ### Milestone C - Trust UX
+
 - source badges in chat
 - open-source-to-document action
 - parse failure diagnostics panel

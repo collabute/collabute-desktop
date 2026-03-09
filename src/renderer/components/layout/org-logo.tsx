@@ -6,7 +6,10 @@ import type { AuthUser } from "../../../shared/types";
 function getEmailDomain(email: string): string | null {
   const at = email.indexOf("@");
   if (at === -1) return null;
-  const domain = email.slice(at + 1).trim().toLowerCase();
+  const domain = email
+    .slice(at + 1)
+    .trim()
+    .toLowerCase();
   return domain || null;
 }
 
@@ -28,9 +31,7 @@ export function OrgLogo({ user, className, alt = "" }: OrgLogoProps) {
   const [useFallback, setUseFallback] = useState(false);
   const domain = user?.email ? getEmailDomain(user.email) : null;
   const logoSrc =
-    domain && !useFallback
-      ? `${CLEARBIT_LOGO_BASE}/${domain}`
-      : APP_LOGO;
+    domain && !useFallback ? `${CLEARBIT_LOGO_BASE}/${domain}` : APP_LOGO;
 
   return (
     <img

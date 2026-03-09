@@ -5,7 +5,10 @@ import { Card, CardContent } from "../../ui/card";
 interface TaskExecutionProgressProps {
   message: string;
   progress?: { current: number; total: number };
-  taskStatuses?: Array<{ title: string; status: "pending" | "success" | "failed" }>;
+  taskStatuses?: Array<{
+    title: string;
+    status: "pending" | "success" | "failed";
+  }>;
 }
 
 export function TaskExecutionProgress({

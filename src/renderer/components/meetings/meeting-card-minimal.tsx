@@ -96,7 +96,8 @@ export function MeetingCardMinimal({
 
   const firstFolder = folders.find((f) => meetingFolderIds.includes(f.id));
   const isInFolder = meetingFolderIds.length > 0;
-  const shouldShowDefaultFooter = showActions && (onViewDetails || onChatWithAI);
+  const shouldShowDefaultFooter =
+    showActions && (onViewDetails || onChatWithAI);
   const shouldShowFooter = Boolean(footerActions) || shouldShowDefaultFooter;
   const sharedBadgeLabel = getSharedBadgeLabel(meeting);
 
@@ -195,16 +196,17 @@ export function MeetingCardMinimal({
                     {sharedBadgeLabel}
                   </Badge>
                 )}
-                {meeting.participantCount > 0 && participantPreview.length > 0 && (
-                  <ParticipantAvatarStack
-                    participants={participantPreview}
-                    totalCount={meeting.participantCount}
-                    size="sm"
-                    maxVisible={5}
-                    tooltipPlacement="right"
-                    className="ml-auto"
-                  />
-                )}
+                {meeting.participantCount > 0 &&
+                  participantPreview.length > 0 && (
+                    <ParticipantAvatarStack
+                      participants={participantPreview}
+                      totalCount={meeting.participantCount}
+                      size="sm"
+                      maxVisible={5}
+                      tooltipPlacement="right"
+                      className="ml-auto"
+                    />
+                  )}
               </div>
             )}
           </div>
@@ -226,7 +228,9 @@ export function MeetingCardMinimal({
                 : "text-accent opacity-0 group-hover:opacity-100 hover:text-accent/90"
             )}
             style={
-              isInFolder && firstFolder ? { color: firstFolder.color } : undefined
+              isInFolder && firstFolder
+                ? { color: firstFolder.color }
+                : undefined
             }
           >
             <FolderIcon className="w-3.5 h-3.5 shrink-0" />
@@ -240,7 +244,9 @@ export function MeetingCardMinimal({
       </div>
 
       {shouldShowFooter && (
-        <div className={cn("flex", footerBordered && "border-t border-border/80")}>
+        <div
+          className={cn("flex", footerBordered && "border-t border-border/80")}
+        >
           {footerActions ? (
             footerActions
           ) : (
@@ -255,7 +261,9 @@ export function MeetingCardMinimal({
                   <CaretRightIcon size={12} weight="bold" />
                 </button>
               )}
-              {onViewDetails && onChatWithAI && <div className="w-px bg-border/80" />}
+              {onViewDetails && onChatWithAI && (
+                <div className="w-px bg-border/80" />
+              )}
               {onChatWithAI && (
                 <button
                   type="button"

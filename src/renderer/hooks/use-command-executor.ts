@@ -15,18 +15,18 @@ export interface UseCommandExecutorResult {
   executeCommand: (
     command: Command,
     args: string[],
-    context: CommandContext,
+    context: CommandContext
   ) => Promise<void>;
 }
 
 export function useCommandExecutor(
-  callbacks: CommandExecutorCallbacks,
+  callbacks: CommandExecutorCallbacks
 ): UseCommandExecutorResult {
   const executeCommand = useCallback(
     async (
       command: Command,
       args: string[],
-      context: CommandContext,
+      context: CommandContext
     ): Promise<void> => {
       try {
         // Handle command-specific execution
@@ -46,7 +46,9 @@ export function useCommandExecutor(
             if (meetingId) {
               callbacks.onNavigate?.("meeting", { id: meetingId });
             } else {
-              callbacks.onSendMessage?.("Which meeting would you like to open?");
+              callbacks.onSendMessage?.(
+                "Which meeting would you like to open?"
+              );
             }
             break;
           }
@@ -134,16 +136,23 @@ export function useCommandExecutor(
             if (context.contextType === "meeting" && context.meetingId) {
               // Meeting context: add to folder
               if (folderName) {
-                callbacks.onAction?.("add-to-folder", { meetingId: context.meetingId, folderName });
+                callbacks.onAction?.("add-to-folder", {
+                  meetingId: context.meetingId,
+                  folderName,
+                });
               } else {
-                callbacks.onAction?.("show-folder-picker", { meetingId: context.meetingId });
+                callbacks.onAction?.("show-folder-picker", {
+                  meetingId: context.meetingId,
+                });
               }
             } else {
               // Home context: open folder
               if (folderName) {
                 callbacks.onAction?.("open-folder", { name: folderName });
               } else {
-                callbacks.onSendMessage?.("Which folder would you like to open?");
+                callbacks.onSendMessage?.(
+                  "Which folder would you like to open?"
+                );
               }
             }
             break;
@@ -162,7 +171,9 @@ export function useCommandExecutor(
           // Meeting context - Meeting Actions
           case "summary": {
             if (context.meetingId) {
-              callbacks.onAction?.("show-summary", { meetingId: context.meetingId });
+              callbacks.onAction?.("show-summary", {
+                meetingId: context.meetingId,
+              });
             } else {
               callbacks.onSendMessage?.("Show me the meeting summary");
             }
@@ -171,7 +182,9 @@ export function useCommandExecutor(
 
           case "transcript": {
             if (context.meetingId) {
-              callbacks.onAction?.("show-transcript", { meetingId: context.meetingId });
+              callbacks.onAction?.("show-transcript", {
+                meetingId: context.meetingId,
+              });
             } else {
               callbacks.onSendMessage?.("Show me the full transcript");
             }
@@ -180,7 +193,9 @@ export function useCommandExecutor(
 
           case "share": {
             if (context.meetingId) {
-              callbacks.onAction?.("share-meeting", { meetingId: context.meetingId });
+              callbacks.onAction?.("share-meeting", {
+                meetingId: context.meetingId,
+              });
             } else {
               callbacks.onSendMessage?.("Share this meeting to Slack");
             }
@@ -189,7 +204,9 @@ export function useCommandExecutor(
 
           case "regenerate": {
             if (context.meetingId) {
-              callbacks.onAction?.("regenerate-summary", { meetingId: context.meetingId });
+              callbacks.onAction?.("regenerate-summary", {
+                meetingId: context.meetingId,
+              });
             } else {
               callbacks.onSendMessage?.("Regenerate the meeting summary");
             }
@@ -198,7 +215,9 @@ export function useCommandExecutor(
 
           case "export": {
             if (context.meetingId) {
-              callbacks.onAction?.("export-meeting", { meetingId: context.meetingId });
+              callbacks.onAction?.("export-meeting", {
+                meetingId: context.meetingId,
+              });
             } else {
               callbacks.onSendMessage?.("Export this meeting data");
             }
@@ -211,23 +230,31 @@ export function useCommandExecutor(
             if (question) {
               callbacks.onSendMessage?.(question);
             } else {
-              callbacks.onSendMessage?.("What would you like to know about this meeting?");
+              callbacks.onSendMessage?.(
+                "What would you like to know about this meeting?"
+              );
             }
             break;
           }
 
           case "keypoints": {
-            callbacks.onSendMessage?.("What are the key discussion points from this meeting?");
+            callbacks.onSendMessage?.(
+              "What are the key discussion points from this meeting?"
+            );
             break;
           }
 
           case "participants": {
-            callbacks.onSendMessage?.("Who participated in this meeting and what did they contribute?");
+            callbacks.onSendMessage?.(
+              "Who participated in this meeting and what did they contribute?"
+            );
             break;
           }
 
           case "timeline": {
-            callbacks.onSendMessage?.("Show me the meeting timeline with key moments");
+            callbacks.onSendMessage?.(
+              "Show me the meeting timeline with key moments"
+            );
             break;
           }
 
@@ -266,7 +293,7 @@ export function useCommandExecutor(
         callbacks.onSendMessage?.(message);
       }
     },
-    [callbacks],
+    [callbacks]
   );
 
   return {

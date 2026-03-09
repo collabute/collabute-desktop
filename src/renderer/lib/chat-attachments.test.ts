@@ -1,5 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import { buildAttachmentContext, buildAttachmentMessage } from "./chat-attachments";
+import {
+  buildAttachmentContext,
+  buildAttachmentMessage,
+} from "./chat-attachments";
 
 describe("chat attachments", () => {
   it("returns empty context when no text files", () => {

@@ -49,7 +49,7 @@ export class PermissionsService {
         return "granted";
       }
       const status = systemPreferences.getMediaAccessStatus(
-        type as "microphone" | "camera",
+        type as "microphone" | "camera"
       );
       return this.mapMediaAccessStatus(status);
     }
@@ -59,7 +59,7 @@ export class PermissionsService {
     }
 
     const status = systemPreferences.getMediaAccessStatus(
-      type as MediaAccessType,
+      type as MediaAccessType
     );
     return this.mapMediaAccessStatus(status);
   }
@@ -85,13 +85,16 @@ export class PermissionsService {
         // On Windows, media access is controlled in OS privacy settings.
         this.openWindowsPrivacySettings(type as "microphone" | "camera");
         const status = systemPreferences.getMediaAccessStatus(
-          type as "microphone" | "camera",
+          type as "microphone" | "camera"
         );
         return this.mapMediaAccessStatus(status);
       } catch (error) {
-        console.error("[Permissions] Error requesting Windows media access:", error);
+        console.error(
+          "[Permissions] Error requesting Windows media access:",
+          error
+        );
         const status = systemPreferences.getMediaAccessStatus(
-          type as "microphone" | "camera",
+          type as "microphone" | "camera"
         );
         return this.mapMediaAccessStatus(status);
       }
@@ -108,7 +111,7 @@ export class PermissionsService {
     try {
       console.log("[Permissions] Calling askForMediaAccess for:", type);
       const granted = await systemPreferences.askForMediaAccess(
-        type as "microphone" | "camera",
+        type as "microphone" | "camera"
       );
       console.log("[Permissions] askForMediaAccess result:", granted);
       return granted ? "granted" : "denied";
@@ -222,27 +225,28 @@ export class PermissionsService {
 
     if (response === 0) {
       shell.openExternal(
-        "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+        "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
       );
     }
 
     return "not-determined";
   }
 
-  private openWindowsPrivacySettings(
-    type: "microphone" | "camera",
-  ): void {
+  private openWindowsPrivacySettings(type: "microphone" | "camera"): void {
     const target =
       type === "camera"
         ? "ms-settings:privacy-webcam"
         : "ms-settings:privacy-microphone";
     void shell.openExternal(target).catch((error) => {
-      console.warn("[Permissions] Failed to open Windows privacy settings:", error);
+      console.warn(
+        "[Permissions] Failed to open Windows privacy settings:",
+        error
+      );
     });
   }
 
   private mapMediaAccessStatus(
-    status: "not-determined" | "granted" | "denied" | "restricted" | "unknown",
+    status: "not-determined" | "granted" | "denied" | "restricted" | "unknown"
   ): PermissionStatus {
     switch (status) {
       case "granted":

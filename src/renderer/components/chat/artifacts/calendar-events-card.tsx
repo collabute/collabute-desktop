@@ -1,6 +1,10 @@
-import { motion } from 'framer-motion';
-import { CalendarIcon, ArrowSquareOutIcon, UsersIcon } from '@phosphor-icons/react';
-import type { CalendarEventArtifactData } from '../types';
+import { motion } from "framer-motion";
+import {
+  CalendarIcon,
+  ArrowSquareOutIcon,
+  UsersIcon,
+} from "@phosphor-icons/react";
+import type { CalendarEventArtifactData } from "../types";
 
 interface CalendarEventsCardProps {
   events: CalendarEventArtifactData[];
@@ -22,19 +26,27 @@ export function CalendarEventsCard({ events }: CalendarEventsCardProps) {
     tomorrow.setDate(tomorrow.getDate() + 1);
     const isTomorrow = start.toDateString() === tomorrow.toDateString();
 
-    const timeStr = start.toLocaleTimeString('en-US', {
-      hour: 'numeric',
-      minute: '2-digit',
+    const timeStr = start.toLocaleTimeString("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
       hour12: true,
     });
 
-    const endTimeStr = end.toLocaleTimeString('en-US', {
-      hour: 'numeric',
-      minute: '2-digit',
+    const endTimeStr = end.toLocaleTimeString("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
       hour12: true,
     });
 
-    const dayPrefix = isToday ? 'Today' : isTomorrow ? 'Tomorrow' : start.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    const dayPrefix = isToday
+      ? "Today"
+      : isTomorrow
+        ? "Tomorrow"
+        : start.toLocaleDateString("en-US", {
+            weekday: "short",
+            month: "short",
+            day: "numeric",
+          });
 
     return `${dayPrefix} at ${timeStr} - ${endTimeStr}`;
   };
@@ -44,14 +56,16 @@ export function CalendarEventsCard({ events }: CalendarEventsCardProps) {
       <motion.div
         initial={{ opacity: 0, y: 10, scale: 0.95 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.3, ease: 'easeOut' }}
+        transition={{ duration: 0.3, ease: "easeOut" }}
         className="bg-card rounded-xl p-4 border border-border"
       >
         <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
           <CalendarIcon className="shrink-0 transition-colors" />
           <span>Upcoming Events</span>
         </div>
-        <p className="text-sm text-muted-foreground">No upcoming events found.</p>
+        <p className="text-sm text-muted-foreground">
+          No upcoming events found.
+        </p>
       </motion.div>
     );
   }
@@ -60,7 +74,7 @@ export function CalendarEventsCard({ events }: CalendarEventsCardProps) {
     <motion.div
       initial={{ opacity: 0, y: 10, scale: 0.95 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ duration: 0.3, ease: 'easeOut' }}
+      transition={{ duration: 0.3, ease: "easeOut" }}
       className="bg-card rounded-xl p-4 border border-border mb-2"
     >
       <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
@@ -81,14 +95,19 @@ export function CalendarEventsCard({ events }: CalendarEventsCardProps) {
             className="flex items-start justify-between gap-3 p-2 rounded-lg hover:bg-muted/60 transition-colors"
           >
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-foreground truncate">{event.title}</p>
+              <p className="text-sm font-medium text-foreground truncate">
+                {event.title}
+              </p>
               <p className="text-xs text-muted-foreground mt-0.5">
                 {formatEventTime(event.startTime, event.endTime)}
               </p>
               {event.attendees?.length > 0 && (
                 <div className="flex items-center gap-1 mt-1 text-xs text-muted-foreground">
                   <UsersIcon className="shrink-0 transition-colors" />
-                  <span>{event.attendees.length} attendee{event.attendees.length !== 1 ? 's' : ''}</span>
+                  <span>
+                    {event.attendees.length} attendee
+                    {event.attendees.length !== 1 ? "s" : ""}
+                  </span>
                 </div>
               )}
             </div>

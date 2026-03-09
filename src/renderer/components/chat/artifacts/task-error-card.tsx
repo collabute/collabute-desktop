@@ -53,10 +53,7 @@ export function TaskErrorCard({
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 4 }}
-      animate={{ opacity: 1, y: 0 }}
-    >
+    <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}>
       <Card className="border-destructive/30 bg-destructive/10 border py-0 overflow-hidden">
         <CardContent className="p-4 space-y-2">
           <div className="flex items-center gap-2 text-xs font-medium text-destructive">

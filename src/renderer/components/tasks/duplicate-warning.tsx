@@ -1,4 +1,8 @@
-import { WarningIcon, ArrowSquareOutIcon, ArrowsClockwiseIcon } from "@phosphor-icons/react";
+import {
+  WarningIcon,
+  ArrowSquareOutIcon,
+  ArrowsClockwiseIcon,
+} from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import type { DuplicateIndicator } from "../../../shared/types";

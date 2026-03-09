@@ -1,9 +1,9 @@
-import { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import type { MemoryTrace } from '../../../shared/types';
-import { useMemoryTraces } from './use-memory-traces';
-import { MemoryTraceTooltip } from './memory-trace-tooltip';
-import { cn } from '../../lib/utils';
+import { useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import type { MemoryTrace } from "../../../shared/types";
+import { useMemoryTraces } from "./use-memory-traces";
+import { MemoryTraceTooltip } from "./memory-trace-tooltip";
+import { cn } from "../../lib/utils";
 
 interface MemoryTraceTextProps {
   text: string;
@@ -30,7 +30,7 @@ export function MemoryTraceText({
 
   return (
     <span
-      className={cn('relative', className)}
+      className={cn("relative", className)}
       onMouseEnter={() => setIsContainerHovered(true)}
       onMouseLeave={() => {
         setIsContainerHovered(false);
@@ -53,8 +53,8 @@ export function MemoryTraceText({
           >
             <motion.span
               className={cn(
-                'cursor-pointer transition-colors',
-                'border-b border-dotted border-current',
+                "cursor-pointer transition-colors",
+                "border-b border-dotted border-current"
               )}
               animate={{
                 opacity: isActive ? 1 : isContainerHovered ? 0.4 : 0,
@@ -62,8 +62,8 @@ export function MemoryTraceText({
               }}
               transition={{ duration: isActive ? 0.15 : 0.3 }}
               style={{
-                borderBottomStyle: 'dotted',
-                borderBottomColor: 'currentColor',
+                borderBottomStyle: "dotted",
+                borderBottomColor: "currentColor",
               }}
             >
               {segment.text}

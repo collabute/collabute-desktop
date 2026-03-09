@@ -81,7 +81,11 @@ export function validateRetrievalConfig(
   if (!Number.isInteger(memoryTopK) || memoryTopK < 1 || memoryTopK > 50) {
     return `${RETRIEVAL_VALIDATION_ERROR_CODES.RETRIEVAL_VALIDATION_FAILED}: limits.memoryTopK must be between 1 and 50`;
   }
-  if (!Number.isInteger(fallbackTopK) || fallbackTopK < 1 || fallbackTopK > 50) {
+  if (
+    !Number.isInteger(fallbackTopK) ||
+    fallbackTopK < 1 ||
+    fallbackTopK > 50
+  ) {
     return `${RETRIEVAL_VALIDATION_ERROR_CODES.RETRIEVAL_VALIDATION_FAILED}: limits.fallbackTopK must be between 1 and 50`;
   }
 

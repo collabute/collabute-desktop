@@ -15,33 +15,35 @@ export function useMeetingInvalidation() {
 
   useEffect(() => {
     // Track recording state changes
-    const unsubRecording = window.collabute.recording.onStateChanged((state) => {
-      const previousStatus = prevRecordingStatus.current;
-      const stoppedMeetingId = prevMeetingId.current;
+    const unsubRecording = window.collabute.recording.onStateChanged(
+      (state) => {
+        const previousStatus = prevRecordingStatus.current;
+        const stoppedMeetingId = prevMeetingId.current;
 
-      prevRecordingStatus.current = state.status;
-      prevMeetingId.current = state.meetingId;
+        prevRecordingStatus.current = state.status;
+        prevMeetingId.current = state.meetingId;
 
-      // When recording stops, invalidate meeting list + detail to show PROCESSING state
-      if (
-        (previousStatus === "recording" || previousStatus === "stopping") &&
-        state.status === "idle"
-      ) {
-        queryClient.invalidateQueries({ queryKey: meetingKeys.lists() });
+        // When recording stops, invalidate meeting list + detail to show PROCESSING state
+        if (
+          (previousStatus === "recording" || previousStatus === "stopping") &&
+          state.status === "idle"
+        ) {
+          queryClient.invalidateQueries({ queryKey: meetingKeys.lists() });
 
-        // Use stoppedMeetingId (captured before state cleared) — state.meetingId may already be null
-        const meetingId = stoppedMeetingId ?? state.meetingId;
-        if (meetingId) {
-          queryClient.setQueryData<MeetingDetail>(
-            meetingKeys.detail(meetingId),
-            (prev) => prev ? { ...prev, status: "PROCESSING" } : prev,
-          );
-          queryClient.invalidateQueries({
-            queryKey: meetingKeys.detail(meetingId),
-          });
+          // Use stoppedMeetingId (captured before state cleared) — state.meetingId may already be null
+          const meetingId = stoppedMeetingId ?? state.meetingId;
+          if (meetingId) {
+            queryClient.setQueryData<MeetingDetail>(
+              meetingKeys.detail(meetingId),
+              (prev) => (prev ? { ...prev, status: "PROCESSING" } : prev)
+            );
+            queryClient.invalidateQueries({
+              queryKey: meetingKeys.detail(meetingId),
+            });
+          }
         }
       }
-    });
+    );
 
     // Listen for transcript completion
     const unsubTranscript = window.collabute.transcription.onComplete(

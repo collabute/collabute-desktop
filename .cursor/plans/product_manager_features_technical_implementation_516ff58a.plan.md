@@ -143,55 +143,87 @@ All schema changes must be made in `collabute-gateway/src/database/schema/` and 
 **File**: `collabute-gateway/src/database/schema/feedback.ts`
 
 ```typescript
-export const feedbackItems = pgTable('feedback_items', {
-  id: text('id').primaryKey().$defaultFn(createId),
-  
-  // Source information
-  sourceType: text('source_type').notNull(), // 'interview', 'survey', 'support_ticket', 'canny', 'uservoice', 'intercom', 'zendesk', 'manual'
-  sourceId: text('source_id'), // External ID from source system
-  sourceUrl: text('source_url'), // Link back to original
-  
-  // Content
-  title: text('title').notNull(),
-  content: text('content').notNull(), // Full text content
-  rawContent: text('raw_content'), // Original unprocessed content
-  
-  // File attachments
-  fileUrls: jsonb('file_urls').$type<string[]>(), // S3 URLs for uploaded files
-  fileTypes: jsonb('file_types').$type<string[]>(), // MIME types
-  
-  // Metadata
-  submittedAt: timestamp('submitted_at', { withTimezone: true }),
-  submittedByUserId: text('submitted_by_user_id'), // If from internal user
-  submittedByEmail: text('submitted_by_email'), // External user email
-  submittedByName: text('submitted_by_name'), // External user name
-  
-  // Processing status
-  processingStatus: text('processing_status').notNull().default('pending'), // 'pending', 'processing', 'completed', 'failed'
-  processedAt: timestamp('processed_at', { withTimezone: true }),
-  processingError: text('processing_error'),
-  
-  // Extracted insights (populated by AI)
-  extractedInsights: jsonb('extracted_insights').$type<{
-    painPoints: Array<{ text: string; severity: 'low' | 'medium' | 'high'; confidence: number }>;
-    featureRequests: Array<{ text: string; priority: 'low' | 'medium' | 'high'; confidence: number }>;
-    userQuotes: Array<{ text: string; sentiment: 'positive' | 'neutral' | 'negative'; context: string }>;
-    themes: Array<{ name: string; confidence: number }>;
-    sentiment: { overall: 'positive' | 'neutral' | 'negative'; score: number };
-  }>(),
-  
-  // Embedding for semantic search
-  embedding: vector('embedding', { dimensions: EMBEDDING_DIMENSIONS }),
-  
-  organizationId: text('organization_id').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
-}, (table) => ({
-  orgStatusIdx: index('feedback_items_org_status_idx').on(table.organizationId, table.processingStatus),
-  sourceTypeIdx: index('feedback_items_source_type_idx').on(table.sourceType),
-  submittedAtIdx: index('feedback_items_submitted_at_idx').on(table.submittedAt),
-  embeddingIdx: index('feedback_items_embedding_idx').using('hnsw', table.embedding.op('vector_cosine_ops')),
-}));
+export const feedbackItems = pgTable(
+  "feedback_items",
+  {
+    id: text("id").primaryKey().$defaultFn(createId),
+
+    // Source information
+    sourceType: text("source_type").notNull(), // 'interview', 'survey', 'support_ticket', 'canny', 'uservoice', 'intercom', 'zendesk', 'manual'
+    sourceId: text("source_id"), // External ID from source system
+    sourceUrl: text("source_url"), // Link back to original
+
+    // Content
+    title: text("title").notNull(),
+    content: text("content").notNull(), // Full text content
+    rawContent: text("raw_content"), // Original unprocessed content
+
+    // File attachments
+    fileUrls: jsonb("file_urls").$type<string[]>(), // S3 URLs for uploaded files
+    fileTypes: jsonb("file_types").$type<string[]>(), // MIME types
+
+    // Metadata
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    submittedByUserId: text("submitted_by_user_id"), // If from internal user
+    submittedByEmail: text("submitted_by_email"), // External user email
+    submittedByName: text("submitted_by_name"), // External user name
+
+    // Processing status
+    processingStatus: text("processing_status").notNull().default("pending"), // 'pending', 'processing', 'completed', 'failed'
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+    processingError: text("processing_error"),
+
+    // Extracted insights (populated by AI)
+    extractedInsights: jsonb("extracted_insights").$type<{
+      painPoints: Array<{
+        text: string;
+        severity: "low" | "medium" | "high";
+        confidence: number;
+      }>;
+      featureRequests: Array<{
+        text: string;
+        priority: "low" | "medium" | "high";
+        confidence: number;
+      }>;
+      userQuotes: Array<{
+        text: string;
+        sentiment: "positive" | "neutral" | "negative";
+        context: string;
+      }>;
+      themes: Array<{ name: string; confidence: number }>;
+      sentiment: {
+        overall: "positive" | "neutral" | "negative";
+        score: number;
+      };
+    }>(),
+
+    // Embedding for semantic search
+    embedding: vector("embedding", { dimensions: EMBEDDING_DIMENSIONS }),
+
+    organizationId: text("organization_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => ({
+    orgStatusIdx: index("feedback_items_org_status_idx").on(
+      table.organizationId,
+      table.processingStatus
+    ),
+    sourceTypeIdx: index("feedback_items_source_type_idx").on(table.sourceType),
+    submittedAtIdx: index("feedback_items_submitted_at_idx").on(
+      table.submittedAt
+    ),
+    embeddingIdx: index("feedback_items_embedding_idx").using(
+      "hnsw",
+      table.embedding.op("vector_cosine_ops")
+    ),
+  })
+);
 ```
 
 #### 2. Product Insights Table
@@ -199,48 +231,62 @@ export const feedbackItems = pgTable('feedback_items', {
 **File**: `collabute-gateway/src/database/schema/product-insights.ts`
 
 ```typescript
-export const productInsights = pgTable('product_insights', {
-  id: text('id').primaryKey().$defaultFn(createId),
-  
-  // Insight type
-  insightType: text('insight_type').notNull(), // 'pain_point', 'feature_request', 'user_quote', 'theme', 'trend'
-  category: text('category'), // 'onboarding', 'billing', 'features', etc.
-  
-  // Content
-  title: text('title').notNull(),
-  description: text('description'),
-  summary: text('summary'), // AI-generated summary
-  
-  // Aggregation data
-  frequency: integer('frequency').notNull().default(1), // How many times mentioned
-  uniqueUsers: integer('unique_users').notNull().default(1),
-  firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull(),
-  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull(),
-  
-  // Trend analysis
-  trend: text('trend'), // 'increasing', 'stable', 'decreasing'
-  trendScore: real('trend_score'), // -1 to 1
-  
-  // Impact scoring
-  impactScore: real('impact_score'), // 0-1, calculated from frequency, sentiment, user tier
-  effortEstimate: text('effort_estimate'), // 'small', 'medium', 'large', 'xlarge'
-  
-  // Related entities
-  relatedFeedbackIds: jsonb('related_feedback_ids').$type<string[]>(),
-  relatedTaskIds: jsonb('related_task_ids').$type<string[]>(),
-  relatedMeetingIds: jsonb('related_meeting_ids').$type<string[]>(),
-  
-  // Embedding
-  embedding: vector('embedding', { dimensions: EMBEDDING_DIMENSIONS }),
-  
-  organizationId: text('organization_id').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
-}, (table) => ({
-  orgTypeIdx: index('product_insights_org_type_idx').on(table.organizationId, table.insightType),
-  impactScoreIdx: index('product_insights_impact_score_idx').on(table.impactScore),
-  trendIdx: index('product_insights_trend_idx').on(table.trend),
-}));
+export const productInsights = pgTable(
+  "product_insights",
+  {
+    id: text("id").primaryKey().$defaultFn(createId),
+
+    // Insight type
+    insightType: text("insight_type").notNull(), // 'pain_point', 'feature_request', 'user_quote', 'theme', 'trend'
+    category: text("category"), // 'onboarding', 'billing', 'features', etc.
+
+    // Content
+    title: text("title").notNull(),
+    description: text("description"),
+    summary: text("summary"), // AI-generated summary
+
+    // Aggregation data
+    frequency: integer("frequency").notNull().default(1), // How many times mentioned
+    uniqueUsers: integer("unique_users").notNull().default(1),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull(),
+
+    // Trend analysis
+    trend: text("trend"), // 'increasing', 'stable', 'decreasing'
+    trendScore: real("trend_score"), // -1 to 1
+
+    // Impact scoring
+    impactScore: real("impact_score"), // 0-1, calculated from frequency, sentiment, user tier
+    effortEstimate: text("effort_estimate"), // 'small', 'medium', 'large', 'xlarge'
+
+    // Related entities
+    relatedFeedbackIds: jsonb("related_feedback_ids").$type<string[]>(),
+    relatedTaskIds: jsonb("related_task_ids").$type<string[]>(),
+    relatedMeetingIds: jsonb("related_meeting_ids").$type<string[]>(),
+
+    // Embedding
+    embedding: vector("embedding", { dimensions: EMBEDDING_DIMENSIONS }),
+
+    organizationId: text("organization_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => ({
+    orgTypeIdx: index("product_insights_org_type_idx").on(
+      table.organizationId,
+      table.insightType
+    ),
+    impactScoreIdx: index("product_insights_impact_score_idx").on(
+      table.impactScore
+    ),
+    trendIdx: index("product_insights_trend_idx").on(table.trend),
+  })
+);
 ```
 
 #### 3. Build Recommendations Table
@@ -248,53 +294,71 @@ export const productInsights = pgTable('product_insights', {
 **File**: `collabute-gateway/src/database/schema/build-recommendations.ts`
 
 ```typescript
-export const buildRecommendations = pgTable('build_recommendations', {
-  id: text('id').primaryKey().$defaultFn(createId),
-  
-  // Recommendation content
-  title: text('title').notNull(),
-  description: text('description').notNull(),
-  rationale: text('rationale'), // Why this should be built
-  
-  // Scoring
-  demandScore: real('demand_score').notNull(), // 0-1, based on feedback frequency
-  impactScore: real('impact_score').notNull(), // 0-1, based on user impact
-  effortScore: real('effort_score').notNull(), // 0-1, effort estimate (inverted)
-  strategicScore: real('strategic_score'), // 0-1, alignment with product strategy
-  overallScore: real('overall_score').notNull(), // Weighted composite score
-  
-  // Recommendation metadata
-  recommendationType: text('recommendation_type').notNull(), // 'feature', 'improvement', 'fix', 'integration'
-  priority: text('priority').notNull(), // 'critical', 'high', 'medium', 'low'
-  
-  // Supporting evidence
-  supportingFeedbackIds: jsonb('supporting_feedback_ids').$type<string[]>(),
-  supportingInsightIds: jsonb('supporting_insight_ids').$type<string[]>(),
-  userQuotes: jsonb('user_quotes').$type<Array<{ text: string; source: string }>>(),
-  voteCount: integer('vote_count').default(0), // From Canny/UserVoice
-  
-  // Dependencies
-  dependencies: jsonb('dependencies').$type<Array<{ recommendationId: string; type: 'blocks' | 'enables' }>>(),
-  prerequisites: jsonb('prerequisites').$type<string[]>(),
-  
-  // Execution tracking
-  status: text('status').notNull().default('suggested'), // 'suggested', 'approved', 'in_progress', 'completed', 'rejected'
-  approvedAt: timestamp('approved_at', { withTimezone: true }),
-  approvedByUserId: text('approved_by_user_id'),
-  relatedTaskId: text('related_task_id'), // If converted to task
-  
-  // Roadmap
-  roadmapQuarter: text('roadmap_quarter'), // 'Q1 2026', etc.
-  roadmapSprint: text('roadmap_sprint'),
-  
-  organizationId: text('organization_id').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
-}, (table) => ({
-  orgStatusIdx: index('build_recommendations_org_status_idx').on(table.organizationId, table.status),
-  overallScoreIdx: index('build_recommendations_overall_score_idx').on(table.overallScore),
-  priorityIdx: index('build_recommendations_priority_idx').on(table.priority),
-}));
+export const buildRecommendations = pgTable(
+  "build_recommendations",
+  {
+    id: text("id").primaryKey().$defaultFn(createId),
+
+    // Recommendation content
+    title: text("title").notNull(),
+    description: text("description").notNull(),
+    rationale: text("rationale"), // Why this should be built
+
+    // Scoring
+    demandScore: real("demand_score").notNull(), // 0-1, based on feedback frequency
+    impactScore: real("impact_score").notNull(), // 0-1, based on user impact
+    effortScore: real("effort_score").notNull(), // 0-1, effort estimate (inverted)
+    strategicScore: real("strategic_score"), // 0-1, alignment with product strategy
+    overallScore: real("overall_score").notNull(), // Weighted composite score
+
+    // Recommendation metadata
+    recommendationType: text("recommendation_type").notNull(), // 'feature', 'improvement', 'fix', 'integration'
+    priority: text("priority").notNull(), // 'critical', 'high', 'medium', 'low'
+
+    // Supporting evidence
+    supportingFeedbackIds: jsonb("supporting_feedback_ids").$type<string[]>(),
+    supportingInsightIds: jsonb("supporting_insight_ids").$type<string[]>(),
+    userQuotes:
+      jsonb("user_quotes").$type<Array<{ text: string; source: string }>>(),
+    voteCount: integer("vote_count").default(0), // From Canny/UserVoice
+
+    // Dependencies
+    dependencies:
+      jsonb("dependencies").$type<
+        Array<{ recommendationId: string; type: "blocks" | "enables" }>
+      >(),
+    prerequisites: jsonb("prerequisites").$type<string[]>(),
+
+    // Execution tracking
+    status: text("status").notNull().default("suggested"), // 'suggested', 'approved', 'in_progress', 'completed', 'rejected'
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    approvedByUserId: text("approved_by_user_id"),
+    relatedTaskId: text("related_task_id"), // If converted to task
+
+    // Roadmap
+    roadmapQuarter: text("roadmap_quarter"), // 'Q1 2026', etc.
+    roadmapSprint: text("roadmap_sprint"),
+
+    organizationId: text("organization_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => ({
+    orgStatusIdx: index("build_recommendations_org_status_idx").on(
+      table.organizationId,
+      table.status
+    ),
+    overallScoreIdx: index("build_recommendations_overall_score_idx").on(
+      table.overallScore
+    ),
+    priorityIdx: index("build_recommendations_priority_idx").on(table.priority),
+  })
+);
 ```
 
 #### 4. Feedback Integrations Table
@@ -302,36 +366,48 @@ export const buildRecommendations = pgTable('build_recommendations', {
 **File**: `collabute-gateway/src/database/schema/feedback-integrations.ts`
 
 ```typescript
-export const feedbackIntegrations = pgTable('feedback_integrations', {
-  id: text('id').primaryKey().$defaultFn(createId),
-  
-  // Integration type
-  providerType: text('provider_type').notNull(), // 'canny', 'uservoice', 'intercom', 'zendesk', 'typeform', 'surveymonkey', 'github'
-  
-  // OAuth tokens (encrypted)
-  accessToken: text('access_token').notNull(), // Encrypted
-  refreshToken: text('refresh_token'),
-  tokenExpiresAt: timestamp('token_expires_at', { withTimezone: true }),
-  
-  // Provider-specific config
-  config: jsonb('config').$type<Record<string, unknown>>(), // Provider-specific settings
-  
-  // Sync status
-  lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
-  syncStatus: text('sync_status').notNull().default('active'), // 'active', 'paused', 'error'
-  syncError: text('sync_error'),
-  
-  // Webhook/subscription IDs
-  webhookId: text('webhook_id'),
-  subscriptionId: text('subscription_id'),
-  
-  organizationId: text('organization_id').notNull(),
-  userId: text('user_id').notNull(), // Who connected it
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
-}, (table) => ({
-  orgProviderIdx: index('feedback_integrations_org_provider_idx').on(table.organizationId, table.providerType),
-}));
+export const feedbackIntegrations = pgTable(
+  "feedback_integrations",
+  {
+    id: text("id").primaryKey().$defaultFn(createId),
+
+    // Integration type
+    providerType: text("provider_type").notNull(), // 'canny', 'uservoice', 'intercom', 'zendesk', 'typeform', 'surveymonkey', 'github'
+
+    // OAuth tokens (encrypted)
+    accessToken: text("access_token").notNull(), // Encrypted
+    refreshToken: text("refresh_token"),
+    tokenExpiresAt: timestamp("token_expires_at", { withTimezone: true }),
+
+    // Provider-specific config
+    config: jsonb("config").$type<Record<string, unknown>>(), // Provider-specific settings
+
+    // Sync status
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+    syncStatus: text("sync_status").notNull().default("active"), // 'active', 'paused', 'error'
+    syncError: text("sync_error"),
+
+    // Webhook/subscription IDs
+    webhookId: text("webhook_id"),
+    subscriptionId: text("subscription_id"),
+
+    organizationId: text("organization_id").notNull(),
+    userId: text("user_id").notNull(), // Who connected it
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => ({
+    orgProviderIdx: index("feedback_integrations_org_provider_idx").on(
+      table.organizationId,
+      table.providerType
+    ),
+  })
+);
 ```
 
 ## Service Implementation Details
@@ -343,22 +419,20 @@ export const feedbackIntegrations = pgTable('feedback_integrations', {
 **File**: `collabute-gateway/src/feedback/feedback.controller.ts`
 
 ```typescript
-@Controller('api/feedback')
+@Controller("api/feedback")
 @UseGuards(AuthGuard)
 export class FeedbackController {
   constructor(
     private readonly feedbackService: FeedbackService,
-    private readonly fileUploadService: FileUploadService,
+    private readonly fileUploadService: FileUploadService
   ) {}
 
-  @Post('upload')
-  @UseInterceptors(FileFieldsInterceptor([
-    { name: 'files', maxCount: 10 },
-  ]))
+  @Post("upload")
+  @UseInterceptors(FileFieldsInterceptor([{ name: "files", maxCount: 10 }]))
   async uploadFeedback(
     @CurrentUser() user: UserContext,
     @Body() dto: UploadFeedbackDto,
-    @UploadedFiles() files: { files?: Express.Multer.File[] },
+    @UploadedFiles() files: { files?: Express.Multer.File[] }
   ) {
     return this.feedbackService.uploadFeedback({
       userId: user.userId,
@@ -374,7 +448,7 @@ export class FeedbackController {
   @Get()
   async listFeedback(
     @CurrentUser() user: UserContext,
-    @Query() query: ListFeedbackQueryDto,
+    @Query() query: ListFeedbackQueryDto
   ) {
     return this.feedbackService.listFeedback({
       organizationId: user.organizationId,
@@ -382,18 +456,15 @@ export class FeedbackController {
     });
   }
 
-  @Get(':id')
-  async getFeedback(
-    @CurrentUser() user: UserContext,
-    @Param('id') id: string,
-  ) {
+  @Get(":id")
+  async getFeedback(@CurrentUser() user: UserContext, @Param("id") id: string) {
     return this.feedbackService.getFeedback(id, user.organizationId);
   }
 
-  @Post(':id/process')
+  @Post(":id/process")
   async reprocessFeedback(
     @CurrentUser() user: UserContext,
-    @Param('id') id: string,
+    @Param("id") id: string
   ) {
     return this.feedbackService.reprocessFeedback(id, user.organizationId);
   }
@@ -412,7 +483,7 @@ export class FeedbackService {
     private readonly aiService: FeedbackAiService,
     private readonly fileStorageService: FileStorageService,
     private readonly inngest: InngestService,
-    private readonly contextGraph: ContextGraphPublisherService,
+    private readonly contextGraph: ContextGraphPublisherService
   ) {}
 
   async uploadFeedback(dto: UploadFeedbackDto): Promise<FeedbackItem> {
@@ -425,28 +496,31 @@ export class FeedbackService {
           filename: file.originalname,
           mimeType: file.mimetype,
           organizationId: dto.organizationId,
-          folder: 'feedback',
+          folder: "feedback",
         });
         fileUrls.push(url);
       }
     }
 
     // 2. Create feedback item
-    const feedback = await this.drizzle.db.insert(feedbackItems).values({
-      sourceType: dto.sourceType,
-      title: dto.title,
-      content: dto.content,
-      rawContent: dto.content,
-      fileUrls,
-      fileTypes: dto.files?.map(f => f.mimetype) || [],
-      submittedByUserId: dto.userId,
-      organizationId: dto.organizationId,
-      processingStatus: 'pending',
-    }).returning();
+    const feedback = await this.drizzle.db
+      .insert(feedbackItems)
+      .values({
+        sourceType: dto.sourceType,
+        title: dto.title,
+        content: dto.content,
+        rawContent: dto.content,
+        fileUrls,
+        fileTypes: dto.files?.map((f) => f.mimetype) || [],
+        submittedByUserId: dto.userId,
+        organizationId: dto.organizationId,
+        processingStatus: "pending",
+      })
+      .returning();
 
     // 3. Trigger async processing via Inngest
     await this.inngest.send({
-      name: 'feedback/process',
+      name: "feedback/process",
       data: {
         feedbackId: feedback[0].id,
         organizationId: dto.organizationId,
@@ -461,11 +535,12 @@ export class FeedbackService {
       where: eq(feedbackItems.id, feedbackId),
     });
 
-    if (!feedback) throw new Error('Feedback not found');
+    if (!feedback) throw new Error("Feedback not found");
 
     // Update status
-    await this.drizzle.db.update(feedbackItems)
-      .set({ processingStatus: 'processing' })
+    await this.drizzle.db
+      .update(feedbackItems)
+      .set({ processingStatus: "processing" })
       .where(eq(feedbackItems.id, feedbackId));
 
     try {
@@ -473,9 +548,11 @@ export class FeedbackService {
       let fullText = feedback.content;
       if (feedback.fileUrls?.length) {
         const extractedTexts = await Promise.all(
-          feedback.fileUrls.map(url => this.extractTextFromFile(url, feedback.fileTypes))
+          feedback.fileUrls.map((url) =>
+            this.extractTextFromFile(url, feedback.fileTypes)
+          )
         );
-        fullText += '\n\n' + extractedTexts.join('\n\n');
+        fullText += "\n\n" + extractedTexts.join("\n\n");
       }
 
       // 2. AI processing
@@ -489,11 +566,12 @@ export class FeedbackService {
       const embedding = await this.aiService.generateEmbedding(fullText);
 
       // 4. Update feedback with insights
-      await this.drizzle.db.update(feedbackItems)
+      await this.drizzle.db
+        .update(feedbackItems)
         .set({
           extractedInsights: insights,
           embedding,
-          processingStatus: 'completed',
+          processingStatus: "completed",
           processedAt: new Date(),
         })
         .where(eq(feedbackItems.id, feedbackId));
@@ -507,17 +585,17 @@ export class FeedbackService {
 
       // 6. Trigger insight aggregation
       await this.inngest.send({
-        name: 'insights/aggregate',
+        name: "insights/aggregate",
         data: {
           feedbackId: feedback.id,
           organizationId: feedback.organizationId,
         },
       });
-
     } catch (error) {
-      await this.drizzle.db.update(feedbackItems)
+      await this.drizzle.db
+        .update(feedbackItems)
         .set({
-          processingStatus: 'failed',
+          processingStatus: "failed",
           processingError: error.message,
         })
         .where(eq(feedbackItems.id, feedbackId));
@@ -532,36 +610,36 @@ export class FeedbackService {
 **File**: `collabute-gateway/src/product-insights/product-insights.controller.ts`
 
 ```typescript
-@Controller('api/product-insights')
+@Controller("api/product-insights")
 @UseGuards(AuthGuard)
 export class ProductInsightsController {
   constructor(private readonly insightsService: ProductInsightsService) {}
 
-  @Get('dashboard')
+  @Get("dashboard")
   async getDashboard(@CurrentUser() user: UserContext) {
     return this.insightsService.getDashboard(user.organizationId);
   }
 
-  @Get('pain-points')
+  @Get("pain-points")
   async getPainPoints(
     @CurrentUser() user: UserContext,
-    @Query() query: InsightsQueryDto,
+    @Query() query: InsightsQueryDto
   ) {
     return this.insightsService.getPainPoints(user.organizationId, query);
   }
 
-  @Get('feature-requests')
+  @Get("feature-requests")
   async getFeatureRequests(
     @CurrentUser() user: UserContext,
-    @Query() query: InsightsQueryDto,
+    @Query() query: InsightsQueryDto
   ) {
     return this.insightsService.getFeatureRequests(user.organizationId, query);
   }
 
-  @Get('trends')
+  @Get("trends")
   async getTrends(
     @CurrentUser() user: UserContext,
-    @Query() query: TrendsQueryDto,
+    @Query() query: TrendsQueryDto
   ) {
     return this.insightsService.getTrends(user.organizationId, query);
   }
@@ -573,35 +651,35 @@ export class ProductInsightsController {
 **File**: `collabute-gateway/src/build-recommendations/build-recommendations.controller.ts`
 
 ```typescript
-@Controller('api/build-recommendations')
+@Controller("api/build-recommendations")
 @UseGuards(AuthGuard)
 export class BuildRecommendationsController {
   constructor(
     private readonly recommendationsService: BuildRecommendationsService,
-    private readonly taskService: InternalTaskServiceClient,
+    private readonly taskService: InternalTaskServiceClient
   ) {}
 
   @Get()
   async getRecommendations(
     @CurrentUser() user: UserContext,
-    @Query() query: RecommendationsQueryDto,
+    @Query() query: RecommendationsQueryDto
   ) {
     return this.recommendationsService.getRecommendations(
       user.organizationId,
-      query,
+      query
     );
   }
 
-  @Post(':id/approve')
+  @Post(":id/approve")
   async approveRecommendation(
     @CurrentUser() user: UserContext,
-    @Param('id') id: string,
-    @Body() dto: ApproveRecommendationDto,
+    @Param("id") id: string,
+    @Body() dto: ApproveRecommendationDto
   ) {
     const recommendation = await this.recommendationsService.approve(
       id,
       user.organizationId,
-      user.userId,
+      user.userId
     );
 
     // Create task in task service
@@ -616,17 +694,17 @@ export class BuildRecommendationsController {
     return recommendation;
   }
 
-  @Post(':id/reject')
+  @Post(":id/reject")
   async rejectRecommendation(
     @CurrentUser() user: UserContext,
-    @Param('id') id: string,
-    @Body() dto: RejectRecommendationDto,
+    @Param("id") id: string,
+    @Body() dto: RejectRecommendationDto
   ) {
     return this.recommendationsService.reject(
       id,
       user.organizationId,
       user.userId,
-      dto.reason,
+      dto.reason
     );
   }
 }
@@ -637,22 +715,22 @@ export class BuildRecommendationsController {
 **File**: `collabute-gateway/src/feedback-integrations/feedback-integrations.controller.ts`
 
 ```typescript
-@Controller('api/feedback-integrations')
+@Controller("api/feedback-integrations")
 @UseGuards(AuthGuard)
 export class FeedbackIntegrationsController {
   constructor(
-    private readonly integrationsService: FeedbackIntegrationsService,
+    private readonly integrationsService: FeedbackIntegrationsService
   ) {}
 
-  @Get('providers')
+  @Get("providers")
   async getAvailableProviders() {
     return this.integrationsService.getAvailableProviders();
   }
 
-  @Post(':provider/connect')
+  @Post(":provider/connect")
   async connectIntegration(
     @CurrentUser() user: UserContext,
-    @Param('provider') provider: string,
+    @Param("provider") provider: string
   ) {
     return this.integrationsService.initiateOAuth(provider, {
       userId: user.userId,
@@ -660,10 +738,8 @@ export class FeedbackIntegrationsController {
     });
   }
 
-  @Get(':provider/callback')
-  async oauthCallback(
-    @Query() query: OAuthCallbackDto,
-  ) {
+  @Get(":provider/callback")
+  async oauthCallback(@Query() query: OAuthCallbackDto) {
     return this.integrationsService.handleOAuthCallback(query);
   }
 
@@ -672,18 +748,18 @@ export class FeedbackIntegrationsController {
     return this.integrationsService.listIntegrations(user.organizationId);
   }
 
-  @Delete(':id')
+  @Delete(":id")
   async disconnectIntegration(
     @CurrentUser() user: UserContext,
-    @Param('id') id: string,
+    @Param("id") id: string
   ) {
     return this.integrationsService.disconnect(id, user.organizationId);
   }
 
-  @Post(':id/sync')
+  @Post(":id/sync")
   async syncIntegration(
     @CurrentUser() user: UserContext,
-    @Param('id') id: string,
+    @Param("id") id: string
   ) {
     return this.integrationsService.sync(id, user.organizationId);
   }
@@ -701,32 +777,32 @@ export class FeedbackIntegrationsController {
 export class FileProcessingService {
   constructor(
     private readonly transcriptionService: TranscriptionService,
-    private readonly aiService: MeetingAiService,
+    private readonly aiService: MeetingAiService
   ) {}
 
   async extractTextFromFile(
     fileUrl: string,
-    mimeType: string,
+    mimeType: string
   ): Promise<string> {
     // Download file from S3
     const fileBuffer = await this.downloadFile(fileUrl);
 
     switch (mimeType) {
-      case 'audio/mpeg':
-      case 'audio/wav':
-      case 'audio/mp4':
+      case "audio/mpeg":
+      case "audio/wav":
+      case "audio/mp4":
         // Use transcription service
         return this.transcriptionService.transcribeAudio(fileBuffer);
 
-      case 'application/pdf':
+      case "application/pdf":
         return this.extractTextFromPDF(fileBuffer);
 
-      case 'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
+      case "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
         return this.extractTextFromDocx(fileBuffer);
 
-      case 'text/plain':
-      case 'text/markdown':
-        return fileBuffer.toString('utf-8');
+      case "text/plain":
+      case "text/markdown":
+        return fileBuffer.toString("utf-8");
 
       default:
         throw new Error(`Unsupported file type: ${mimeType}`);
@@ -746,7 +822,7 @@ export class FileProcessingService {
 export class RecommendationTaskService {
   constructor(
     private readonly suggestionGenerator: SuggestionGeneratorService,
-    private readonly gatewayClient: GatewayMemoryClient,
+    private readonly gatewayClient: GatewayMemoryClient
   ) {}
 
   async createTaskFromRecommendation(dto: {
@@ -757,23 +833,24 @@ export class RecommendationTaskService {
     // Fetch recommendation from gateway
     const recommendation = await this.gatewayClient.getBuildRecommendation(
       dto.recommendationId,
-      dto.organizationId,
+      dto.organizationId
     );
 
     // Convert to task suggestion
-    const suggestion = await this.suggestionGenerator.generateFromRecommendation({
-      title: recommendation.title,
-      description: recommendation.description,
-      priority: this.mapPriority(recommendation.priority),
-      supportingFeedback: recommendation.supportingFeedbackIds,
-      organizationId: dto.organizationId,
-      createdForUserId: dto.userId,
-    });
+    const suggestion =
+      await this.suggestionGenerator.generateFromRecommendation({
+        title: recommendation.title,
+        description: recommendation.description,
+        priority: this.mapPriority(recommendation.priority),
+        supportingFeedback: recommendation.supportingFeedbackIds,
+        organizationId: dto.organizationId,
+        createdForUserId: dto.userId,
+      });
 
     // Link recommendation to task
     await this.gatewayClient.linkRecommendationToTask(
       dto.recommendationId,
-      suggestion.id,
+      suggestion.id
     );
 
     return suggestion;
@@ -793,7 +870,7 @@ export class FeedbackSyncService {
   constructor(
     private readonly gatewayClient: InternalServiceClient,
     private readonly cannyClient: CannyClient,
-    private readonly intercomClient: IntercomClient,
+    private readonly intercomClient: IntercomClient
   ) {}
 
   async syncCannyFeedback(integrationId: string): Promise<void> {
@@ -801,10 +878,10 @@ export class FeedbackSyncService {
     const posts = await this.cannyClient.getPosts(integration.accessToken);
 
     for (const post of posts) {
-      await this.gatewayClient.call('/api/feedback/sync', {
-        method: 'POST',
+      await this.gatewayClient.call("/api/feedback/sync", {
+        method: "POST",
         body: {
-          sourceType: 'canny',
+          sourceType: "canny",
           sourceId: post.id,
           title: post.title,
           content: post.details,
@@ -818,22 +895,22 @@ export class FeedbackSyncService {
   async syncIntercomConversations(integrationId: string): Promise<void> {
     const integration = await this.getIntegration(integrationId);
     const conversations = await this.intercomClient.getConversations(
-      integration.accessToken,
+      integration.accessToken
     );
 
     for (const conv of conversations) {
       const messages = await this.intercomClient.getConversationMessages(
         conv.id,
-        integration.accessToken,
+        integration.accessToken
       );
 
-      await this.gatewayClient.call('/api/feedback/sync', {
-        method: 'POST',
+      await this.gatewayClient.call("/api/feedback/sync", {
+        method: "POST",
         body: {
-          sourceType: 'intercom',
+          sourceType: "intercom",
           sourceId: conv.id,
           title: `Support Conversation: ${conv.subject}`,
-          content: messages.map(m => m.body).join('\n\n'),
+          content: messages.map((m) => m.body).join("\n\n"),
           metadata: { conversation: conv },
         },
       });
@@ -850,63 +927,63 @@ export class FeedbackSyncService {
 
 ```typescript
 export const processFeedbackFunction = inngest.createFunction(
-  { id: 'process-feedback' },
-  { event: 'feedback/process' },
+  { id: "process-feedback" },
+  { event: "feedback/process" },
   async ({ event, step }) => {
     const feedbackService = app.get(FeedbackService);
-    
-    await step.run('process', async () => {
+
+    await step.run("process", async () => {
       await feedbackService.processFeedback(event.data.feedbackId);
     });
-  },
+  }
 );
 
 export const aggregateInsightsFunction = inngest.createFunction(
-  { id: 'aggregate-insights' },
-  { event: 'insights/aggregate' },
+  { id: "aggregate-insights" },
+  { event: "insights/aggregate" },
   async ({ event, step }) => {
     const insightsService = app.get(ProductInsightsService);
-    
-    await step.run('aggregate', async () => {
+
+    await step.run("aggregate", async () => {
       await insightsService.aggregateInsightsFromFeedback(
         event.data.feedbackId,
-        event.data.organizationId,
+        event.data.organizationId
       );
     });
-  },
+  }
 );
 
 export const generateRecommendationsFunction = inngest.createFunction(
-  { id: 'generate-recommendations' },
-  { cron: '0 2 * * *' }, // Daily at 2 AM
+  { id: "generate-recommendations" },
+  { cron: "0 2 * * *" }, // Daily at 2 AM
   async ({ step }) => {
     const recommendationsService = app.get(BuildRecommendationsService);
-    
-    await step.run('generate', async () => {
+
+    await step.run("generate", async () => {
       // Get all organizations
       const orgs = await getOrganizations();
-      
+
       for (const org of orgs) {
         await recommendationsService.generateRecommendations(org.id);
       }
     });
-  },
+  }
 );
 
 export const syncFeedbackIntegrationsFunction = inngest.createFunction(
-  { id: 'sync-feedback-integrations' },
-  { cron: '0 */6 * * *' }, // Every 6 hours
+  { id: "sync-feedback-integrations" },
+  { cron: "0 */6 * * *" }, // Every 6 hours
   async ({ step }) => {
     const syncService = app.get(FeedbackSyncService);
-    
-    await step.run('sync', async () => {
+
+    await step.run("sync", async () => {
       const integrations = await getActiveIntegrations();
-      
+
       for (const integration of integrations) {
         await syncService.syncIntegration(integration.id);
       }
     });
-  },
+  }
 );
 ```
 
@@ -920,18 +997,18 @@ export const syncFeedbackIntegrationsFunction = inngest.createFunction(
 export function FeedbackUpload() {
   const [files, setFiles] = useState<File[]>([]);
   const [sourceType, setSourceType] = useState<FeedbackSourceType>('manual');
-  
+
   const uploadMutation = useMutation({
     mutationFn: async (data: UploadFeedbackData) => {
       const formData = new FormData();
       formData.append('title', data.title);
       formData.append('content', data.content);
       formData.append('sourceType', data.sourceType);
-      
+
       files.forEach(file => {
         formData.append('files', file);
       });
-      
+
       const response = await fetch(`${API_URL}/api/feedback/upload`, {
         method: 'POST',
         headers: {
@@ -939,7 +1016,7 @@ export function FeedbackUpload() {
         },
         body: formData,
       });
-      
+
       return response.json();
     },
   });
@@ -1039,7 +1116,7 @@ Update `collabute-gateway/src/routing/config/routes.json`:
 ```typescript
 export class CannyProvider {
   async getPosts(accessToken: string): Promise<CannyPost[]> {
-    const response = await fetch('https://canny.io/api/v1/posts/list', {
+    const response = await fetch("https://canny.io/api/v1/posts/list", {
       headers: {
         Authorization: `Bearer ${accessToken}`,
       },
@@ -1065,7 +1142,7 @@ export class IntercomProvider {
 
   async getConversationMessages(
     conversationId: string,
-    accessToken: string,
+    accessToken: string
   ): Promise<IntercomMessage[]> {
     // Fetch messages
   }
@@ -1101,30 +1178,33 @@ This section covers all AI-related changes: system prompts, tool calls, AI servi
 **File**: `collabute-gateway/src/feedback/feedback-ai.service.ts`
 
 ```typescript
-import { Injectable, Logger } from '@nestjs/common';
-import { VercelAiService } from '../ai/vercel-ai.service';
-import { EmbeddingService } from '../context-graph/services/embedding.service';
-import { DEFAULT_EMBEDDING_MODEL, EMBEDDING_DIMENSIONS } from '../common/constants';
+import { Injectable, Logger } from "@nestjs/common";
+import { VercelAiService } from "../ai/vercel-ai.service";
+import { EmbeddingService } from "../context-graph/services/embedding.service";
+import {
+  DEFAULT_EMBEDDING_MODEL,
+  EMBEDDING_DIMENSIONS,
+} from "../common/constants";
 
-const FEEDBACK_EXTRACTION_MODEL = 'fireworks/kimi-k2.5';
+const FEEDBACK_EXTRACTION_MODEL = "fireworks/kimi-k2.5";
 
 export interface ExtractedInsights {
   painPoints: Array<{
     text: string;
-    severity: 'low' | 'medium' | 'high';
+    severity: "low" | "medium" | "high";
     confidence: number;
     context: string; // Quote or context where found
   }>;
   featureRequests: Array<{
     text: string;
-    priority: 'low' | 'medium' | 'high';
+    priority: "low" | "medium" | "high";
     confidence: number;
     context: string;
     userImpact?: string; // Estimated impact description
   }>;
   userQuotes: Array<{
     text: string;
-    sentiment: 'positive' | 'neutral' | 'negative';
+    sentiment: "positive" | "neutral" | "negative";
     context: string;
     category?: string; // 'onboarding', 'billing', 'features', etc.
   }>;
@@ -1134,7 +1214,7 @@ export interface ExtractedInsights {
     relatedTopics: string[];
   }>;
   sentiment: {
-    overall: 'positive' | 'neutral' | 'negative';
+    overall: "positive" | "neutral" | "negative";
     score: number; // -1 to 1
   };
 }
@@ -1145,7 +1225,7 @@ export class FeedbackAiService {
 
   constructor(
     private readonly aiService: VercelAiService,
-    private readonly embeddingService: EmbeddingService,
+    private readonly embeddingService: EmbeddingService
   ) {}
 
   async extractInsights(dto: {
@@ -1154,7 +1234,7 @@ export class FeedbackAiService {
     organizationId: string;
   }): Promise<ExtractedInsights> {
     if (!this.aiService.isAvailable()) {
-      throw new Error('AI service not configured');
+      throw new Error("AI service not configured");
     }
 
     const systemPrompt = this.buildExtractionSystemPrompt(dto.sourceType);
@@ -1164,15 +1244,15 @@ export class FeedbackAiService {
       {
         model: FEEDBACK_EXTRACTION_MODEL,
         messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt },
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
         ],
         temperature: 0.3,
       },
       (text) => {
         const parsed = JSON.parse(text);
         return parsed;
-      },
+      }
     );
 
     // Validate and normalize
@@ -1181,7 +1261,7 @@ export class FeedbackAiService {
 
   async generateEmbedding(text: string): Promise<number[]> {
     if (!this.embeddingService.isAvailable()) {
-      throw new Error('Embedding service not configured');
+      throw new Error("Embedding service not configured");
     }
     return this.embeddingService.embed(text);
   }
@@ -1271,34 +1351,36 @@ Return the structured JSON with all extracted insights.`;
   private normalizeInsights(insights: ExtractedInsights): ExtractedInsights {
     // Validate and normalize the extracted insights
     return {
-      painPoints: (insights.painPoints || []).map(p => ({
+      painPoints: (insights.painPoints || []).map((p) => ({
         ...p,
-        severity: ['low', 'medium', 'high'].includes(p.severity) 
-          ? p.severity 
-          : 'medium' as const,
+        severity: ["low", "medium", "high"].includes(p.severity)
+          ? p.severity
+          : ("medium" as const),
         confidence: Math.max(0, Math.min(1, p.confidence || 0.5)),
       })),
-      featureRequests: (insights.featureRequests || []).map(f => ({
+      featureRequests: (insights.featureRequests || []).map((f) => ({
         ...f,
-        priority: ['low', 'medium', 'high'].includes(f.priority)
+        priority: ["low", "medium", "high"].includes(f.priority)
           ? f.priority
-          : 'medium' as const,
+          : ("medium" as const),
         confidence: Math.max(0, Math.min(1, f.confidence || 0.5)),
       })),
-      userQuotes: (insights.userQuotes || []).map(q => ({
+      userQuotes: (insights.userQuotes || []).map((q) => ({
         ...q,
-        sentiment: ['positive', 'neutral', 'negative'].includes(q.sentiment)
+        sentiment: ["positive", "neutral", "negative"].includes(q.sentiment)
           ? q.sentiment
-          : 'neutral' as const,
+          : ("neutral" as const),
       })),
-      themes: (insights.themes || []).map(t => ({
+      themes: (insights.themes || []).map((t) => ({
         ...t,
         confidence: Math.max(0, Math.min(1, t.confidence || 0.5)),
       })),
       sentiment: {
-        overall: ['positive', 'neutral', 'negative'].includes(insights.sentiment?.overall || 'neutral')
+        overall: ["positive", "neutral", "negative"].includes(
+          insights.sentiment?.overall || "neutral"
+        )
           ? insights.sentiment.overall
-          : 'neutral' as const,
+          : ("neutral" as const),
         score: Math.max(-1, Math.min(1, insights.sentiment?.score || 0)),
       },
     };
@@ -1311,25 +1393,28 @@ Return the structured JSON with all extracted insights.`;
 **File**: `collabute-gateway/src/build-recommendations/recommendations-ai.service.ts`
 
 ```typescript
-import { Injectable, Logger } from '@nestjs/common';
-import { VercelAiService } from '../ai/vercel-ai.service';
-import type { ProductInsight, FeedbackItem } from '../database/schema';
+import { Injectable, Logger } from "@nestjs/common";
+import { VercelAiService } from "../ai/vercel-ai.service";
+import type { ProductInsight, FeedbackItem } from "../database/schema";
 
-const RECOMMENDATION_MODEL = 'fireworks/kimi-k2.5';
+const RECOMMENDATION_MODEL = "fireworks/kimi-k2.5";
 
 export interface GeneratedRecommendation {
   title: string;
   description: string;
   rationale: string; // Why this should be built
-  recommendationType: 'feature' | 'improvement' | 'fix' | 'integration';
-  priority: 'critical' | 'high' | 'medium' | 'low';
+  recommendationType: "feature" | "improvement" | "fix" | "integration";
+  priority: "critical" | "high" | "medium" | "low";
   demandScore: number; // 0-1
   impactScore: number; // 0-1
-  effortEstimate: 'small' | 'medium' | 'large' | 'xlarge';
+  effortEstimate: "small" | "medium" | "large" | "xlarge";
   supportingFeedbackIds: string[];
   supportingInsightIds: string[];
   userQuotes: Array<{ text: string; source: string }>;
-  dependencies?: Array<{ recommendationId: string; type: 'blocks' | 'enables' }>;
+  dependencies?: Array<{
+    recommendationId: string;
+    type: "blocks" | "enables";
+  }>;
 }
 
 @Injectable()
@@ -1345,29 +1430,31 @@ export class RecommendationsAiService {
     existingRecommendations?: GeneratedRecommendation[];
   }): Promise<GeneratedRecommendation[]> {
     if (!this.aiService.isAvailable()) {
-      throw new Error('AI service not configured');
+      throw new Error("AI service not configured");
     }
 
     const systemPrompt = this.buildRecommendationSystemPrompt();
     const userPrompt = this.buildRecommendationUserPrompt(dto);
 
-    const response = await this.aiService.generateJson<GeneratedRecommendation[]>(
+    const response = await this.aiService.generateJson<
+      GeneratedRecommendation[]
+    >(
       {
         model: RECOMMENDATION_MODEL,
         messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt },
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
         ],
         temperature: 0.4,
       },
       (text) => {
         const parsed = JSON.parse(text);
         return Array.isArray(parsed) ? parsed : parsed.recommendations || [];
-      },
+      }
     );
 
     // Calculate overall scores
-    return response.map(rec => ({
+    return response.map((rec) => ({
       ...rec,
       overallScore: this.calculateOverallScore(rec),
     }));
@@ -1451,8 +1538,12 @@ Return a JSON array of recommendations:
     let prompt = `## Product Insights Summary\n\n`;
 
     // Group insights by type
-    const painPoints = dto.insights.filter(i => i.insightType === 'pain_point');
-    const featureRequests = dto.insights.filter(i => i.insightType === 'feature_request');
+    const painPoints = dto.insights.filter(
+      (i) => i.insightType === "pain_point"
+    );
+    const featureRequests = dto.insights.filter(
+      (i) => i.insightType === "feature_request"
+    );
 
     prompt += `### Top Pain Points (${painPoints.length})\n`;
     painPoints.slice(0, 10).forEach((pp, i) => {
@@ -1471,10 +1562,10 @@ Return a JSON array of recommendations:
       prompt += `${i + 1}. [${fb.sourceType}] ${fb.title}\n`;
       const insights = fb.extractedInsights as any;
       if (insights?.painPoints?.length) {
-        prompt += `   Pain Points: ${insights.painPoints.map((p: any) => p.text).join(', ')}\n`;
+        prompt += `   Pain Points: ${insights.painPoints.map((p: any) => p.text).join(", ")}\n`;
       }
       if (insights?.featureRequests?.length) {
-        prompt += `   Feature Requests: ${insights.featureRequests.map((f: any) => f.text).join(', ')}\n`;
+        prompt += `   Feature Requests: ${insights.featureRequests.map((f: any) => f.text).join(", ")}\n`;
       }
     });
 
@@ -1495,16 +1586,17 @@ Return a JSON array of recommendations:
     // Weighted composite score
     const weights = {
       demand: 0.35,
-      impact: 0.40,
+      impact: 0.4,
       effort: 0.25, // Inverted (lower effort = higher score)
     };
 
-    const effortScore = {
-      small: 1.0,
-      medium: 0.7,
-      large: 0.4,
-      xlarge: 0.1,
-    }[rec.effortEstimate] || 0.5;
+    const effortScore =
+      {
+        small: 1.0,
+        medium: 0.7,
+        large: 0.4,
+        xlarge: 0.1,
+      }[rec.effortEstimate] || 0.5;
 
     return (
       rec.demandScore * weights.demand +
@@ -2420,24 +2512,16 @@ Create a task that captures the work needed to implement this recommendation.`;
 **File**: `collabute-gateway/src/ai/ai.module.ts`
 
 ```typescript
-import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
-import { VercelAiService } from './vercel-ai.service';
-import { FeedbackAiService } from '../feedback/feedback-ai.service';
-import { RecommendationsAiService } from '../build-recommendations/recommendations-ai.service';
+import { Module } from "@nestjs/common";
+import { ConfigModule } from "@nestjs/config";
+import { VercelAiService } from "./vercel-ai.service";
+import { FeedbackAiService } from "../feedback/feedback-ai.service";
+import { RecommendationsAiService } from "../build-recommendations/recommendations-ai.service";
 
 @Module({
   imports: [ConfigModule],
-  providers: [
-    VercelAiService,
-    FeedbackAiService,
-    RecommendationsAiService,
-  ],
-  exports: [
-    VercelAiService,
-    FeedbackAiService,
-    RecommendationsAiService,
-  ],
+  providers: [VercelAiService, FeedbackAiService, RecommendationsAiService],
+  exports: [VercelAiService, FeedbackAiService, RecommendationsAiService],
 })
 export class AiModule {}
 ```
@@ -2447,10 +2531,10 @@ export class AiModule {}
 **File**: `collabute-gateway/src/ai/vercel-ai.service.ts`
 
 ```typescript
-import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { generateText, generateObject, createGateway } from 'ai';
-import { z } from 'zod';
+import { Injectable, Logger } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { generateText, generateObject, createGateway } from "ai";
+import { z } from "zod";
 
 @Injectable()
 export class VercelAiService {
@@ -2459,10 +2543,12 @@ export class VercelAiService {
   private readonly gateway: ReturnType<typeof createGateway> | null;
 
   constructor(private readonly configService: ConfigService) {
-    this.apiKey = this.configService.get<string>('AI_GATEWAY_API_KEY', '');
+    this.apiKey = this.configService.get<string>("AI_GATEWAY_API_KEY", "");
 
     if (!this.apiKey) {
-      this.logger.warn('AI_GATEWAY_API_KEY not configured - AI features disabled');
+      this.logger.warn(
+        "AI_GATEWAY_API_KEY not configured - AI features disabled"
+      );
       this.gateway = null;
     } else {
       this.gateway = createGateway({
@@ -2478,13 +2564,16 @@ export class VercelAiService {
   async generateJson<T>(
     request: {
       model: string;
-      messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
+      messages: Array<{
+        role: "system" | "user" | "assistant";
+        content: string;
+      }>;
       temperature?: number;
     },
-    parser?: (text: string) => T,
+    parser?: (text: string) => T
   ): Promise<T> {
     if (!this.gateway) {
-      throw new Error('AI Gateway not configured');
+      throw new Error("AI Gateway not configured");
     }
 
     const model = this.gateway.languageModel(request.model);
@@ -2502,16 +2591,14 @@ export class VercelAiService {
     return JSON.parse(text) as T;
   }
 
-  async generateObject<T>(
-    request: {
-      model: string;
-      messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
-      schema: z.ZodSchema<T>;
-      temperature?: number;
-    },
-  ): Promise<T> {
+  async generateObject<T>(request: {
+    model: string;
+    messages: Array<{ role: "system" | "user" | "assistant"; content: string }>;
+    schema: z.ZodSchema<T>;
+    temperature?: number;
+  }): Promise<T> {
     if (!this.gateway) {
-      throw new Error('AI Gateway not configured');
+      throw new Error("AI Gateway not configured");
     }
 
     const model = this.gateway.languageModel(request.model);
@@ -2536,21 +2623,21 @@ Add new intent types:
 
 ```typescript
 export type MemoryIntentType =
-  | 'chat'
-  | 'qa'
-  | 'summary'
-  | 'title'
-  | 'topic_extraction'
-  | 'decision_extraction'
-  | 'suggestion_ai'
-  | 'suggestion_generation'
-  | 'triage'
-  | 'message_evaluation'
-  | 'calendar_reminder'
-  | 'cross_domain_general'
-  | 'feedback_extraction' // NEW
-  | 'recommendation_generation' // NEW
-  | 'product_insights_query'; // NEW
+  | "chat"
+  | "qa"
+  | "summary"
+  | "title"
+  | "topic_extraction"
+  | "decision_extraction"
+  | "suggestion_ai"
+  | "suggestion_generation"
+  | "triage"
+  | "message_evaluation"
+  | "calendar_reminder"
+  | "cross_domain_general"
+  | "feedback_extraction" // NEW
+  | "recommendation_generation" // NEW
+  | "product_insights_query"; // NEW
 ```
 
 ### 7. Context Source Extraction Updates
@@ -2622,12 +2709,12 @@ Update `ContextSourceRef` type:
 
 ```typescript
 export type ContextSourceType =
-  | 'meeting'
-  | 'task'
-  | 'decision'
-  | 'feedback' // NEW
-  | 'insight' // NEW
-  | 'recommendation'; // NEW
+  | "meeting"
+  | "task"
+  | "decision"
+  | "feedback" // NEW
+  | "insight" // NEW
+  | "recommendation"; // NEW
 ```
 
 ### 8. AI Service Integration Points
@@ -2717,19 +2804,19 @@ async generateRecommendations(organizationId: string): Promise<void> {
 
 ```typescript
 // AI Models for different tasks
-export const DEFAULT_CHAT_MODEL = 'fireworks/kimi-k2.5';
-export const FEEDBACK_EXTRACTION_MODEL = 'fireworks/kimi-k2.5';
-export const RECOMMENDATION_MODEL = 'fireworks/kimi-k2.5';
-export const EMBEDDING_MODEL = 'openai/text-embedding-3-small';
+export const DEFAULT_CHAT_MODEL = "fireworks/kimi-k2.5";
+export const FEEDBACK_EXTRACTION_MODEL = "fireworks/kimi-k2.5";
+export const RECOMMENDATION_MODEL = "fireworks/kimi-k2.5";
+export const EMBEDDING_MODEL = "openai/text-embedding-3-small";
 export const EMBEDDING_DIMENSIONS = 1536;
 
 // Model-specific configurations
 export const MODEL_CONFIGS = {
-  'fireworks/kimi-k2.5': {
+  "fireworks/kimi-k2.5": {
     maxTokens: 4096,
     temperature: 0.3, // Lower for structured extraction
   },
-  'openai/text-embedding-3-small': {
+  "openai/text-embedding-3-small": {
     dimensions: 1536,
   },
 } as const;
@@ -2747,7 +2834,7 @@ async extractInsights(dto: ExtractInsightsDto): Promise<ExtractedInsights> {
     return await this.callAI(dto);
   } catch (error) {
     this.logger.error('AI extraction failed', error);
-    
+
     // Fallback: Return minimal structure
     return {
       painPoints: [],
@@ -2782,10 +2869,10 @@ async extractInsights(dto: ExtractInsightsDto): Promise<ExtractedInsights> {
 
   try {
     const insights = await this.callAI(dto);
-    
+
     generation?.end({ output: insights });
     trace?.update({ output: { insightCount: insights.painPoints.length + insights.featureRequests.length } });
-    
+
     return insights;
   } catch (error) {
     generation?.end({ output: null, statusMessage: String(error) });
@@ -2835,4 +2922,3 @@ async extractInsights(dto: ExtractInsightsDto): Promise<ExtractedInsights> {
 3. **API Keys**: Use environment variables, never commit
 4. **Rate Limiting**: Implement rate limits on feedback uploads
 5. **Access Control**: Verify organization membership for all operations
-

@@ -13,11 +13,7 @@ import { Input } from "../ui/input";
 import { useDropzone } from "react-dropzone";
 import { useUploadFeedback } from "../../hooks/use-feedback-queries";
 
-type FeedbackSourceType =
-  | "interview"
-  | "survey"
-  | "support_ticket"
-  | "manual";
+type FeedbackSourceType = "interview" | "survey" | "support_ticket" | "manual";
 
 interface UploadedFile {
   file: File;
@@ -44,7 +40,7 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
     "idle" | "success" | "error"
   >("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  
+
   const uploadMutation = useUploadFeedback();
 
   const onDrop = useCallback((acceptedFiles: File[]) => {
@@ -108,16 +104,16 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
     } catch (error) {
       console.error("Upload error:", error);
       setUploadStatus("error");
-      setErrorMessage(
-        error instanceof Error ? error.message : "Upload failed"
-      );
+      setErrorMessage(error instanceof Error ? error.message : "Upload failed");
     }
   };
 
   return (
     <div className="flex flex-col gap-6 p-6">
       <div>
-        <h2 className="text-lg font-semibold text-foreground">Upload Feedback</h2>
+        <h2 className="text-lg font-semibold text-foreground">
+          Upload Feedback
+        </h2>
         <p className="text-sm text-muted-foreground mt-1">
           Add user interviews, surveys, or support tickets to analyze
         </p>
@@ -244,7 +240,9 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
       <div className="flex justify-end">
         <Button
           onClick={handleSubmit}
-          disabled={uploadMutation.isPending || !title.trim() || !content.trim()}
+          disabled={
+            uploadMutation.isPending || !title.trim() || !content.trim()
+          }
           className="min-w-[120px]"
         >
           {uploadMutation.isPending ? (

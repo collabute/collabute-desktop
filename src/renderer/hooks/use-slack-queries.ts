@@ -1,8 +1,4 @@
-import {
-  useQuery,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
   SlackProactiveConfig,
   SlackProactiveRunInput,
@@ -19,12 +15,22 @@ export const slackKeys = {
   monitors: () => [...slackKeys.all, "monitors"] as const,
   suggestions: {
     all: () => [...slackKeys.all, "suggestions"] as const,
-    list: (filters?: { status?: string; contextType?: string; contextId?: string }) =>
-      [...slackKeys.suggestions.all(), "list", filters] as const,
-    detail: (id: string) => [...slackKeys.suggestions.all(), "detail", id] as const,
-    pendingCount: () => [...slackKeys.suggestions.all(), "pending-count"] as const,
+    list: (filters?: {
+      status?: string;
+      contextType?: string;
+      contextId?: string;
+    }) => [...slackKeys.suggestions.all(), "list", filters] as const,
+    detail: (id: string) =>
+      [...slackKeys.suggestions.all(), "detail", id] as const,
+    pendingCount: () =>
+      [...slackKeys.suggestions.all(), "pending-count"] as const,
     forContext: (contextType: string, contextId: string) =>
-      [...slackKeys.suggestions.all(), "context", contextType, contextId] as const,
+      [
+        ...slackKeys.suggestions.all(),
+        "context",
+        contextType,
+        contextId,
+      ] as const,
   },
   proactive: {
     config: () => [...slackKeys.all, "proactive", "config"] as const,
@@ -54,7 +60,9 @@ export function useConnectSlack() {
         integrationType: "slack",
       });
       queryClient.invalidateQueries({ queryKey: slackKeys.status() });
-      queryClient.invalidateQueries({ queryKey: integrationsStatusKeys.snapshot() });
+      queryClient.invalidateQueries({
+        queryKey: integrationsStatusKeys.snapshot(),
+      });
     },
     onError: (error) => {
       trackEvent(INTEGRATION_EVENTS.FAILED_AUTH, {
@@ -76,7 +84,9 @@ export function useDisconnectSlack() {
       queryClient.invalidateQueries({ queryKey: slackKeys.status() });
       queryClient.invalidateQueries({ queryKey: slackKeys.channels() });
       queryClient.invalidateQueries({ queryKey: slackKeys.suggestions.all() });
-      queryClient.invalidateQueries({ queryKey: integrationsStatusKeys.snapshot() });
+      queryClient.invalidateQueries({
+        queryKey: integrationsStatusKeys.snapshot(),
+      });
     },
   });
 }
@@ -136,7 +146,11 @@ export function useUpdateSlackMonitor() {
       input,
     }: {
       id: string;
-      input: { isActive?: boolean; filterKeywords?: string[]; monitorThreads?: boolean };
+      input: {
+        isActive?: boolean;
+        filterKeywords?: string[];
+        monitorThreads?: boolean;
+      };
     }) => window.collabute.slack.monitors.update(id, input),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: slackKeys.monitors() });
@@ -177,14 +191,18 @@ export function useSlackSuggestions(options?: {
 }
 
 /** Get pending suggestions for a specific context */
-export function useSlackSuggestionsForContext(contextType: string, contextId: string) {
+export function useSlackSuggestionsForContext(
+  contextType: string,
+  contextId: string
+) {
   return useQuery({
     queryKey: slackKeys.suggestions.forContext(contextType, contextId),
-    queryFn: () => window.collabute.slack.suggestions.list({
-      status: "pending",
-      contextType,
-      contextId,
-    }),
+    queryFn: () =>
+      window.collabute.slack.suggestions.list({
+        status: "pending",
+        contextType,
+        contextId,
+      }),
     enabled: Boolean(contextType && contextId),
     staleTime: 30 * 1000,
     gcTime: 5 * 60 * 1000,
@@ -217,7 +235,8 @@ export function useSendSlackSuggestion() {
 
   return useMutation({
     mutationFn: async (suggestionId: string) => {
-      const result = await window.collabute.slack.suggestions.send(suggestionId);
+      const result =
+        await window.collabute.slack.suggestions.send(suggestionId);
       if (!result.success) {
         throw new Error(result.error ?? "Failed to send Slack suggestion");
       }
@@ -235,7 +254,8 @@ export function useSkipSlackSuggestion() {
 
   return useMutation({
     mutationFn: async (suggestionId: string) => {
-      const result = await window.collabute.slack.suggestions.skip(suggestionId);
+      const result =
+        await window.collabute.slack.suggestions.skip(suggestionId);
       if (!result.success) {
         throw new Error(result.error ?? "Failed to skip Slack suggestion");
       }

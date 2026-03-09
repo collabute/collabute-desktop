@@ -130,11 +130,17 @@ export function applyTaskFiltersAndSort(
         return false;
       }
 
-      if (hasPriorityFilter && !params.filters.priorities.includes(task.priority)) {
+      if (
+        hasPriorityFilter &&
+        !params.filters.priorities.includes(task.priority)
+      ) {
         return false;
       }
 
-      if (hasAssigneeFilter && !assigneeFilterSet.has(buildTaskAssigneeValue(task))) {
+      if (
+        hasAssigneeFilter &&
+        !assigneeFilterSet.has(buildTaskAssigneeValue(task))
+      ) {
         return false;
       }
 
@@ -249,7 +255,9 @@ function mapCountsToOptions(
     .sort((left, right) => left.label.localeCompare(right.label));
 }
 
-export function buildTaskAssigneeOptions(tasks: ExternalTask[]): FilterOption[] {
+export function buildTaskAssigneeOptions(
+  tasks: ExternalTask[]
+): FilterOption[] {
   const counts = new Map<string, number>();
   const labels = new Map<string, string>();
 

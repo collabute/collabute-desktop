@@ -89,7 +89,14 @@ export const MeetingShareCard = memo(function MeetingShareCard({
       );
       setIsSharing(false);
     }
-  }, [isSharing, isShared, selectedRecipient, onShare, onDismiss, defaultSlackMessage]);
+  }, [
+    isSharing,
+    isShared,
+    selectedRecipient,
+    onShare,
+    onDismiss,
+    defaultSlackMessage,
+  ]);
 
   const handleGenerateEmail = useCallback(() => {
     if (!emailToUse) return;
@@ -299,56 +306,56 @@ export const MeetingShareCard = memo(function MeetingShareCard({
           <p className="w-full text-xs text-destructive mb-2">{shareError}</p>
         )}
         <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={handleGenerateEmail}
-          disabled={!canEmail}
-          className={cn(
-            "flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg",
-            "text-xs font-medium",
-            "bg-muted/60 hover:bg-muted",
-            "text-foreground hover:text-foreground",
-            "border border-border/60 hover:border-border",
-            "transition-all duration-150",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            "disabled:opacity-50 disabled:cursor-not-allowed"
-          )}
-        >
-          <MailIcon className="w-4 h-4" />
-          Email Instead
-        </button>
-        <button
-          type="button"
-          onClick={handleShare}
-          disabled={isSharing || isShared || !selectedRecipient?.slackUserId}
-          className={cn(
-            "flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg",
-            "text-xs font-medium",
-            "transition-all duration-150",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-            "disabled:cursor-not-allowed",
-            isShared
-              ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
-              : "bg-accent/15 hover:bg-accent/25 text-accent border border-accent/30 hover:border-accent/50 disabled:opacity-50"
-          )}
-        >
-          {isShared ? (
-            <>
-              <CheckIcon className="w-4 h-4" />
-              Sent
-            </>
-          ) : isSharing ? (
-            <>
-              <LoadingSpinner className="w-4 h-4" />
-              Sending…
-            </>
-          ) : (
-            <>
-              <SendIcon className="w-4 h-4" />
-              Send to Slack
-            </>
-          )}
-        </button>
+          <button
+            type="button"
+            onClick={handleGenerateEmail}
+            disabled={!canEmail}
+            className={cn(
+              "flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg",
+              "text-xs font-medium",
+              "bg-muted/60 hover:bg-muted",
+              "text-foreground hover:text-foreground",
+              "border border-border/60 hover:border-border",
+              "transition-all duration-150",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "disabled:opacity-50 disabled:cursor-not-allowed"
+            )}
+          >
+            <MailIcon className="w-4 h-4" />
+            Email Instead
+          </button>
+          <button
+            type="button"
+            onClick={handleShare}
+            disabled={isSharing || isShared || !selectedRecipient?.slackUserId}
+            className={cn(
+              "flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg",
+              "text-xs font-medium",
+              "transition-all duration-150",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+              "disabled:cursor-not-allowed",
+              isShared
+                ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
+                : "bg-accent/15 hover:bg-accent/25 text-accent border border-accent/30 hover:border-accent/50 disabled:opacity-50"
+            )}
+          >
+            {isShared ? (
+              <>
+                <CheckIcon className="w-4 h-4" />
+                Sent
+              </>
+            ) : isSharing ? (
+              <>
+                <LoadingSpinner className="w-4 h-4" />
+                Sending…
+              </>
+            ) : (
+              <>
+                <SendIcon className="w-4 h-4" />
+                Send to Slack
+              </>
+            )}
+          </button>
         </div>
       </div>
     </motion.div>

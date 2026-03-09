@@ -67,7 +67,7 @@ export function SettingsPanel({ user, isOpen, onClose }: SettingsPanelProps) {
                 "flex flex-1 items-center justify-center gap-2 px-4 py-3 text-sm font-medium transition-colors",
                 activeTab === tab.id
                   ? "border-b-2 border-primary text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
+                  : "text-muted-foreground hover:text-foreground"
               )}
             >
               {tab.icon}

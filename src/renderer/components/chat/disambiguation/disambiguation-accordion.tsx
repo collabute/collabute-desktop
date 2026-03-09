@@ -100,7 +100,9 @@ export function DisambiguationAccordion({
                     : "border-border bg-muted/20 hover:bg-muted/40"
                 )}
               >
-                <p className="text-xs text-foreground truncate">{option.label}</p>
+                <p className="text-xs text-foreground truncate">
+                  {option.label}
+                </p>
                 {option.description ? (
                   <p className="text-[11px] text-muted-foreground truncate">
                     {option.description}
@@ -111,7 +113,9 @@ export function DisambiguationAccordion({
           </div>
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] text-muted-foreground">
-              {isExpired ? "Selection expired. Ask again." : "Choose one and continue"}
+              {isExpired
+                ? "Selection expired. Ask again."
+                : "Choose one and continue"}
             </span>
             {submitError ? (
               <span className="text-[11px] text-red-400">{submitError}</span>
@@ -119,10 +123,16 @@ export function DisambiguationAccordion({
             <Button
               size="sm"
               className="h-7 px-2.5 text-xs"
-              disabled={!selectedOptionId || submitting || disabled || isExpired}
+              disabled={
+                !selectedOptionId || submitting || disabled || isExpired
+              }
               onClick={handleContinue}
             >
-              {submitting ? "Continuing..." : submitError ? "Retry" : "Continue"}
+              {submitting
+                ? "Continuing..."
+                : submitError
+                  ? "Retry"
+                  : "Continue"}
             </Button>
           </div>
         </div>

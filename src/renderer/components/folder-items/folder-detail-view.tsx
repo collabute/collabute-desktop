@@ -223,7 +223,10 @@ function FolderItemCard({
         )}
       >
         <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted/80">
-          <CheckSquareIcon weight="fill" className="h-[18px] w-[18px] text-primary" />
+          <CheckSquareIcon
+            weight="fill"
+            className="h-[18px] w-[18px] text-primary"
+          />
         </div>
         <div className="flex-1 min-w-0">
           <p className="text-[12px] font-medium text-foreground truncate">
@@ -231,9 +234,7 @@ function FolderItemCard({
           </p>
           <div className="mt-0.5 flex items-center gap-2 text-[10px] text-muted-foreground">
             <StatusBadge status={item.status} />
-            <span>
-              {new Date(item.createdAt).toLocaleDateString()}
-            </span>
+            <span>{new Date(item.createdAt).toLocaleDateString()}</span>
           </div>
         </div>
         <PriorityBadge priority={item.priority} />
@@ -249,7 +250,10 @@ function FolderItemCard({
       )}
     >
       <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted/80">
-        <CalendarIcon weight="fill" className="h-[18px] w-[18px] text-primary" />
+        <CalendarIcon
+          weight="fill"
+          className="h-[18px] w-[18px] text-primary"
+        />
       </div>
       <div className="flex-1 min-w-0">
         <p className="text-[12px] font-medium text-foreground truncate">
@@ -283,7 +287,9 @@ function StatusBadge({ status }: { status: string }) {
   const colorClass = colors[status] || "bg-gray-500/20 text-gray-700";
 
   return (
-    <span className={`rounded px-2 py-0.5 text-[10px] font-medium ${colorClass}`}>
+    <span
+      className={`rounded px-2 py-0.5 text-[10px] font-medium ${colorClass}`}
+    >
       {(status ?? "unknown").toLowerCase().replace("_", " ")}
     </span>
   );

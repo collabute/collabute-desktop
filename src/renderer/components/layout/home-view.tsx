@@ -114,11 +114,20 @@ function getInsightIcon(type: InsightCard["icon"]) {
 function getInfoCardIcon(type: InfoCard["type"]) {
   switch (type) {
     case "meeting":
-      return <CalendarIcon weight="fill" className="w-4 h-4 text-muted-foreground" />;
+      return (
+        <CalendarIcon weight="fill" className="w-4 h-4 text-muted-foreground" />
+      );
     case "approvals":
-      return <TicketIcon weight="fill" className="w-4 h-4 text-muted-foreground" />;
+      return (
+        <TicketIcon weight="fill" className="w-4 h-4 text-muted-foreground" />
+      );
     case "decisions":
-      return <CheckCircleIcon weight="fill" className="w-4 h-4 text-muted-foreground" />;
+      return (
+        <CheckCircleIcon
+          weight="fill"
+          className="w-4 h-4 text-muted-foreground"
+        />
+      );
   }
 }
 
@@ -236,7 +245,6 @@ export function HomeView({
     </div>
   );
 }
-
 
 function getTimeBasedGreeting(): string {
   const hour = new Date().getHours();

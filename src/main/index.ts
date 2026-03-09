@@ -374,7 +374,10 @@ class CollabuteApp {
     }
   }
 
-  private setMeetingSoonTrayState(meetingTitle: string, minutesUntil: number): void {
+  private setMeetingSoonTrayState(
+    meetingTitle: string,
+    minutesUntil: number
+  ): void {
     if (!this.trayManager) {
       return;
     }
@@ -393,7 +396,8 @@ class CollabuteApp {
       timerRegistry.clearTimeout(this.meetingSoonResetTimer);
     }
 
-    const resetDelayMs = Math.max(2, Math.min(minutesUntil + 5, 20)) * 60 * 1000;
+    const resetDelayMs =
+      Math.max(2, Math.min(minutesUntil + 5, 20)) * 60 * 1000;
     this.meetingSoonResetTimer = timerRegistry.setTimeout(() => {
       if (
         this.recordingService.getState().status === "idle" &&
@@ -422,9 +426,12 @@ class CollabuteApp {
 
   private markMeetingPromptShown(key: string): void {
     this.promptedMeetingEventIds.add(key);
-    timerRegistry.setTimeout(() => {
-      this.promptedMeetingEventIds.delete(key);
-    }, 2 * 60 * 60 * 1000);
+    timerRegistry.setTimeout(
+      () => {
+        this.promptedMeetingEventIds.delete(key);
+      },
+      2 * 60 * 60 * 1000
+    );
   }
 
   private maybePromptMeetingRecording(reminder: CalendarEventReminder): void {
@@ -503,13 +510,18 @@ class CollabuteApp {
       eventId: input.eventId ?? fallbackEventId,
       title: input.title?.trim() || "Current meeting",
       meetingUrl: input.meetingUrl ?? null,
-      sourceLabel: this.getMeetingSourceLabel(input.meetingUrl ?? null, input.sourceApp),
+      sourceLabel: this.getMeetingSourceLabel(
+        input.meetingUrl ?? null,
+        input.sourceApp
+      ),
       sourceApp: input.sourceApp,
       detectedAt: new Date().toISOString(),
     };
   }
 
-  private showMeetingPromptOverlay(payload: MeetingDetectedPromptPayload): void {
+  private showMeetingPromptOverlay(
+    payload: MeetingDetectedPromptPayload
+  ): void {
     if (this.recordingService.getState().status !== "idle") {
       return;
     }
@@ -527,12 +539,17 @@ class CollabuteApp {
     this.scheduleMeetingPromptAutoHide();
   }
 
-  private emitMeetingPromptToOverlay(payload: MeetingDetectedPromptPayload): void {
+  private emitMeetingPromptToOverlay(
+    payload: MeetingDetectedPromptPayload
+  ): void {
     if (!this.meetingPromptWindow || this.meetingPromptWindow.isDestroyed()) {
       return;
     }
     this.pendingMeetingPrompt = payload;
-    this.meetingPromptWindow.webContents.send(IPC_CHANNELS.MEETING_PROMPT_SHOW, payload);
+    this.meetingPromptWindow.webContents.send(
+      IPC_CHANNELS.MEETING_PROMPT_SHOW,
+      payload
+    );
   }
 
   private hideMeetingPromptOverlay(): void {
@@ -653,7 +670,9 @@ class CollabuteApp {
     );
   }
 
-  private syncRecordingPillVisibility(state = this.recordingService.getState()): void {
+  private syncRecordingPillVisibility(
+    state = this.recordingService.getState()
+  ): void {
     if (!this.shouldShowRecordingPill(state)) {
       if (this.recordingPillWindow && !this.recordingPillWindow.isDestroyed()) {
         this.recordingPillWindow.hide();
@@ -938,7 +957,10 @@ class CollabuteApp {
       }
 
       // Marketplace link claim: collabute://integrations/vercel/claim?pendingId=...
-      if (parsed.host === "integrations" && parsed.pathname === "/vercel/claim") {
+      if (
+        parsed.host === "integrations" &&
+        parsed.pathname === "/vercel/claim"
+      ) {
         void this.handleVercelPendingClaim(parsed);
       }
 
@@ -1146,9 +1168,8 @@ class CollabuteApp {
     );
 
     this.networkMonitor.start();
-    ipcHandlerRegistry.registerHandler(
-      IPC_CHANNELS.NETWORK_GET_STATUS,
-      () => this.networkMonitor.isOnline()
+    ipcHandlerRegistry.registerHandler(IPC_CHANNELS.NETWORK_GET_STATUS, () =>
+      this.networkMonitor.isOnline()
     );
 
     // Register custom protocol handler so the renderer can be served via collabute-app://
@@ -1637,7 +1658,10 @@ class CollabuteApp {
     // Listen for status changes to broadcast to renderer
     updaterService.on("status-changed", (status) => {
       if (this.mainWindow) {
-        this.mainWindow.webContents.send(IPC_CHANNELS.UPDATE_STATUS_CHANGED, status);
+        this.mainWindow.webContents.send(
+          IPC_CHANNELS.UPDATE_STATUS_CHANGED,
+          status
+        );
       }
     });
 

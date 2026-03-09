@@ -88,7 +88,9 @@ export function registerIpcHandlers(
       title?: string;
       meetingUrl?: string | null;
       sourceApp?: string;
-    }) => Promise<{ success: boolean; error?: string }> | { success: boolean; error?: string };
+    }) =>
+      | Promise<{ success: boolean; error?: string }>
+      | { success: boolean; error?: string };
     onMeetingPromptDismiss?: () => void;
   }
 ): void {
@@ -105,9 +107,11 @@ export function registerIpcHandlers(
       const parsed = JSON.parse(raw) as Partial<UiPreferences>;
       return {
         recordingPillEnabled:
-          parsed.recordingPillEnabled ?? DEFAULT_UI_PREFERENCES.recordingPillEnabled,
+          parsed.recordingPillEnabled ??
+          DEFAULT_UI_PREFERENCES.recordingPillEnabled,
         recordingPillPosition:
-          parsed.recordingPillPosition ?? DEFAULT_UI_PREFERENCES.recordingPillPosition,
+          parsed.recordingPillPosition ??
+          DEFAULT_UI_PREFERENCES.recordingPillPosition,
         meetingDetailSplitNotesTranscript:
           parsed.meetingDetailSplitNotesTranscript ??
           DEFAULT_UI_PREFERENCES.meetingDetailSplitNotesTranscript,
@@ -184,7 +188,10 @@ export function registerIpcHandlers(
     );
 
   const setCalendarEventMeetingMap = (map: Record<string, string>): void => {
-    storageService.setSecure(CALENDAR_EVENT_MEETING_MAP_KEY, JSON.stringify(map));
+    storageService.setSecure(
+      CALENDAR_EVENT_MEETING_MAP_KEY,
+      JSON.stringify(map)
+    );
   };
 
   const saveCalendarEventMeetingMapping = (
@@ -247,17 +254,20 @@ export function registerIpcHandlers(
     }
 
     try {
-      const response = await fetch(`${serverUrl}/api/meetings/${meetingId}/notes`, {
-        method: "PUT",
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          content: note.content,
-          updatedAt: note.updatedAt,
-        }),
-      });
+      const response = await fetch(
+        `${serverUrl}/api/meetings/${meetingId}/notes`,
+        {
+          method: "PUT",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            content: note.content,
+            updatedAt: note.updatedAt,
+          }),
+        }
+      );
 
       if (isNotesEndpointUnsupported(response.status)) {
         return { kind: "unsupported" };
@@ -283,13 +293,18 @@ export function registerIpcHandlers(
         : payload;
     if (!unwrapped || typeof unwrapped !== "object") return null;
     const maybeMeeting = unwrapped as Partial<Meeting>;
-    if (typeof maybeMeeting.id !== "string" || maybeMeeting.id.trim().length === 0) {
+    if (
+      typeof maybeMeeting.id !== "string" ||
+      maybeMeeting.id.trim().length === 0
+    ) {
       return null;
     }
     return maybeMeeting as Meeting;
   };
 
-  const inferMeetingSourceFromUrl = (meetingUrl: string | null): MeetingSource => {
+  const inferMeetingSourceFromUrl = (
+    meetingUrl: string | null
+  ): MeetingSource => {
     if (!meetingUrl) return "MANUAL";
     try {
       const host = new URL(meetingUrl).hostname.toLowerCase();
@@ -316,11 +331,14 @@ export function registerIpcHandlers(
     }
 
     try {
-      const response = await fetch(`${serverUrl}/api/meetings/${meetingId}/notes`, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
+      const response = await fetch(
+        `${serverUrl}/api/meetings/${meetingId}/notes`,
+        {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        }
+      );
 
       if (isNotesEndpointUnsupported(response.status)) {
         return { kind: "unsupported" };
@@ -453,10 +471,13 @@ export function registerIpcHandlers(
     }
   );
 
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.RECORDING_PILL_DISMISS, () => {
-    options?.onRecordingPillDismiss?.();
-    return { success: true };
-  });
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.RECORDING_PILL_DISMISS,
+    () => {
+      options?.onRecordingPillDismiss?.();
+      return { success: true };
+    }
+  );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.MEETING_PROMPT_START_RECORDING,
@@ -476,10 +497,13 @@ export function registerIpcHandlers(
     }
   );
 
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.MEETING_PROMPT_DISMISS, () => {
-    options?.onMeetingPromptDismiss?.();
-    return { success: true };
-  });
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_PROMPT_DISMISS,
+    () => {
+      options?.onMeetingPromptDismiss?.();
+      return { success: true };
+    }
+  );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.MEETING_PROMPT_SHOW_ACTIONS,
@@ -576,13 +600,19 @@ export function registerIpcHandlers(
     }
   );
 
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.SPEECH_INPUT_START, async () => {
-    return speechInputService.start();
-  });
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SPEECH_INPUT_START,
+    async () => {
+      return speechInputService.start();
+    }
+  );
 
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.SPEECH_INPUT_STOP, async () => {
-    return speechInputService.stop();
-  });
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SPEECH_INPUT_STOP,
+    async () => {
+      return speechInputService.stop();
+    }
+  );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SPEECH_INPUT_GET_STATE,
@@ -727,11 +757,14 @@ export function registerIpcHandlers(
       const map = getCalendarEventMeetingMap();
       const cachedMeetingId = map[eventId];
       if (cachedMeetingId) {
-        const response = await fetch(`${serverUrl}/api/meetings/${cachedMeetingId}`, {
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-        });
+        const response = await fetch(
+          `${serverUrl}/api/meetings/${cachedMeetingId}`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          }
+        );
         if (response.ok) {
           return { meetingId: cachedMeetingId };
         }
@@ -749,9 +782,13 @@ export function registerIpcHandlers(
       });
 
       if (createResponse.ok) {
-        const createdMeeting = parseMeetingFromApiPayload(await createResponse.json());
+        const createdMeeting = parseMeetingFromApiPayload(
+          await createResponse.json()
+        );
         if (!createdMeeting?.id) {
-          throw new Error("Meeting creation succeeded but returned invalid payload");
+          throw new Error(
+            "Meeting creation succeeded but returned invalid payload"
+          );
         }
         saveCalendarEventMeetingMapping(eventId, createdMeeting.id);
         return { meetingId: createdMeeting.id };
@@ -768,7 +805,8 @@ export function registerIpcHandlers(
         );
 
         if (listResponse.ok) {
-          const listPayload = (await listResponse.json()) as MeetingListResponse;
+          const listPayload =
+            (await listResponse.json()) as MeetingListResponse;
           const matchedMeeting = listPayload.meetings.find(
             (meeting) =>
               (meeting.scheduledStart ?? "") === request.startTime &&
@@ -924,7 +962,10 @@ export function registerIpcHandlers(
       const remoteTs = Date.parse(remoteResult.value.updatedAt);
       const normalizedLocalTs = Number.isNaN(localTs) ? 0 : localTs;
       const normalizedRemoteTs = Number.isNaN(remoteTs) ? 0 : remoteTs;
-      const merged = mergeMeetingNotesByUpdatedAt(localNote, remoteResult.value);
+      const merged = mergeMeetingNotesByUpdatedAt(
+        localNote,
+        remoteResult.value
+      );
 
       if (normalizedRemoteTs > normalizedLocalTs) {
         return meetingNotesStore.save(meetingId, {
@@ -1507,7 +1548,10 @@ export function registerIpcHandlers(
           if (typeof body.error === "string" && body.error.trim().length > 0) {
             return body.error;
           }
-          if (typeof body.message === "string" && body.message.trim().length > 0) {
+          if (
+            typeof body.message === "string" &&
+            body.message.trim().length > 0
+          ) {
             return body.message;
           }
           if (Array.isArray(body.message)) {
@@ -1529,8 +1573,7 @@ export function registerIpcHandlers(
           return {
             success: false,
             error:
-              parsedError ??
-              `Failed to confirm action (${response.status})`,
+              parsedError ?? `Failed to confirm action (${response.status})`,
           };
         }
 
@@ -2219,7 +2262,10 @@ export function registerIpcHandlers(
             });
           } catch (syncError) {
             // Non-blocking: OAuth success should still return to renderer.
-            console.warn("[GoogleCalendar] Initial sync after connect failed:", syncError);
+            console.warn(
+              "[GoogleCalendar] Initial sync after connect failed:",
+              syncError
+            );
           }
 
           // Notify renderer of successful connection
@@ -2519,11 +2565,7 @@ export function registerIpcHandlers(
   // Suggestions handlers (AI task suggestions)
   // ============================================
 
-  const PLACEHOLDER_TEXT_VALUES = new Set([
-    "<unknown>",
-    "unknown",
-    "n/a",
-  ]);
+  const PLACEHOLDER_TEXT_VALUES = new Set(["<unknown>", "unknown", "n/a"]);
 
   const normalizeDisplayText = (
     value: string | null | undefined
@@ -2543,18 +2585,22 @@ export function registerIpcHandlers(
           if (!normalizedValue) return null;
           return { ...label, value: normalizedValue };
         })
-        .filter((label): label is NonNullable<typeof label> => Boolean(label)) ??
-      undefined;
+        .filter((label): label is NonNullable<typeof label> =>
+          Boolean(label)
+        ) ?? undefined;
 
     return {
       ...suggestion,
-      suggestedAssigneeName: normalizeDisplayText(suggestion.suggestedAssigneeName),
+      suggestedAssigneeName: normalizeDisplayText(
+        suggestion.suggestedAssigneeName
+      ),
       inferredLabels: inferredLabels?.length ? inferredLabels : undefined,
     };
   };
 
-  const normalizeSuggestions = (suggestions: TaskSuggestion[]): TaskSuggestion[] =>
-    suggestions.map(normalizeSuggestion);
+  const normalizeSuggestions = (
+    suggestions: TaskSuggestion[]
+  ): TaskSuggestion[] => suggestions.map(normalizeSuggestion);
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SUGGESTIONS_LIST,
@@ -3432,7 +3478,10 @@ export function registerIpcHandlers(
         await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
         try {
           const pollController = new AbortController();
-          const pollTimeoutId = setTimeout(() => pollController.abort(), pollTimeoutMs);
+          const pollTimeoutId = setTimeout(
+            () => pollController.abort(),
+            pollTimeoutMs
+          );
           const statusResponse = await fetch(`${serverUrl}/api/vercel/status`, {
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
@@ -3753,7 +3802,9 @@ export function registerIpcHandlers(
           continue;
         }
         console.error("[Linear] Error fetching teams:", error);
-        throw error instanceof Error ? error : new Error("Failed to fetch teams");
+        throw error instanceof Error
+          ? error
+          : new Error("Failed to fetch teams");
       }
     }
 
@@ -5805,7 +5856,9 @@ export function registerIpcHandlers(
       if (!response.ok) {
         const err = await response.json().catch(() => ({}));
         if (response.status === 403) {
-          throw new Error("Only organization admins/owners can manage billing.");
+          throw new Error(
+            "Only organization admins/owners can manage billing."
+          );
         }
         throw new Error(err.message ?? "Failed to create checkout");
       }
@@ -5840,7 +5893,9 @@ export function registerIpcHandlers(
       if (!response.ok) {
         const err = await response.json().catch(() => ({}));
         if (response.status === 403) {
-          throw new Error("Only organization admins/owners can manage billing.");
+          throw new Error(
+            "Only organization admins/owners can manage billing."
+          );
         }
         throw new Error(err.message ?? "Failed to open billing portal");
       }
@@ -6117,7 +6172,10 @@ export function registerIpcHandlers(
 
   ipcHandlerRegistry.registerHandler(
     "memory:search",
-    async (_event, request: MemorySearchRequest): Promise<MemorySearchResponse> => {
+    async (
+      _event,
+      request: MemorySearchRequest
+    ): Promise<MemorySearchResponse> => {
       const tokens = authService.getTokens();
       if (!tokens?.accessToken) {
         throw new Error("Not authenticated");
@@ -6146,7 +6204,10 @@ export function registerIpcHandlers(
 
   ipcHandlerRegistry.registerHandler(
     "memory:get-meeting-connections",
-    async (_event, meetingId: string): Promise<MeetingConnectionsResponse | null> => {
+    async (
+      _event,
+      meetingId: string
+    ): Promise<MeetingConnectionsResponse | null> => {
       try {
         const tokens = authService.getTokens();
         if (!tokens?.accessToken) return null;

@@ -38,7 +38,9 @@ const SPRING = {
   row: { type: "spring" as const, stiffness: 360, damping: 30 },
 };
 
-function formatRelativeTime(dateLike: string | null | undefined): string | null {
+function formatRelativeTime(
+  dateLike: string | null | undefined
+): string | null {
   if (!dateLike) return null;
 
   const date = new Date(dateLike);
@@ -123,10 +125,14 @@ function Shell({
     <motion.div
       initial={{ opacity: 0, y: 8, scale: 0.985 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={shouldReduceMotion ? { duration: 0 } : { ...SPRING.shell, duration: TIMING.shellAppear }}
+      transition={
+        shouldReduceMotion
+          ? { duration: 0 }
+          : { ...SPRING.shell, duration: TIMING.shellAppear }
+      }
       className={cn(
         "bg-card rounded-xl p-4 border text-xs",
-        critical ? "border-red-500/30" : "border-border",
+        critical ? "border-red-500/30" : "border-border"
       )}
     >
       <div className="mb-3 flex items-center gap-2 text-xs text-muted-foreground">
@@ -202,7 +208,10 @@ export function VercelProjectSelectionCard({
             </Badge>
           </Row>
           {data.project.latestDeploymentUrl ? (
-            <Row index={1} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2">
+            <Row
+              index={1}
+              className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2"
+            >
               <p className="truncate text-muted-foreground">
                 {data.project.latestDeploymentUrl}
               </p>
@@ -216,7 +225,8 @@ export function VercelProjectSelectionCard({
               </button>
             </Row>
           ) : null}
-          {Array.isArray(data.project.domains) && data.project.domains.length > 0 ? (
+          {Array.isArray(data.project.domains) &&
+          data.project.domains.length > 0 ? (
             <Row index={2} className="text-muted-foreground">
               Domains: {data.project.domains.slice(0, 3).join(", ")}
             </Row>
@@ -276,7 +286,9 @@ export function VercelDeploymentStatusCard({
   if (!deployment) {
     return (
       <Shell title="Deployment Status">
-        <p className="text-sm text-muted-foreground">No deployment details available.</p>
+        <p className="text-sm text-muted-foreground">
+          No deployment details available.
+        </p>
       </Shell>
     );
   }
@@ -291,7 +303,10 @@ export function VercelDeploymentStatusCard({
     <Shell title="Deployment Status" critical={stateTone.isCritical}>
       <div className="space-y-2.5">
         <Row index={0} className="flex items-center gap-2">
-          <Badge variant="outline" className={cn("text-[10px] border", stateTone.className)}>
+          <Badge
+            variant="outline"
+            className={cn("text-[10px] border", stateTone.className)}
+          >
             {stateTone.label}
           </Badge>
           {deployment.target ? (
@@ -300,12 +315,17 @@ export function VercelDeploymentStatusCard({
             </Badge>
           ) : null}
           {deployment.id ? (
-            <span className="ml-auto text-[10px] text-muted-foreground">#{deployment.id.slice(0, 8)}</span>
+            <span className="ml-auto text-[10px] text-muted-foreground">
+              #{deployment.id.slice(0, 8)}
+            </span>
           ) : null}
         </Row>
 
         {deployment.url ? (
-          <Row index={1} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2">
+          <Row
+            index={1}
+            className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2"
+          >
             <p className="truncate text-muted-foreground">{deployment.url}</p>
             <button
               type="button"
@@ -347,7 +367,9 @@ export function VercelDeploymentStatusCard({
                   index={index + 4}
                   className="flex items-center gap-2 text-[11px] text-muted-foreground"
                 >
-                  <span className="truncate">{item.url ?? item.id ?? "unknown deployment"}</span>
+                  <span className="truncate">
+                    {item.url ?? item.id ?? "unknown deployment"}
+                  </span>
                   <span className="ml-auto">{item.state ?? "UNKNOWN"}</span>
                 </Row>
               ))}
@@ -384,12 +406,18 @@ export function VercelBuildLogSummaryCard({
       <div className="space-y-2.5">
         <Row index={0} className="flex items-center gap-2">
           {rootCauses.length > 0 ? (
-            <Badge variant="outline" className="border-red-500/30 bg-red-500/10 text-red-300">
+            <Badge
+              variant="outline"
+              className="border-red-500/30 bg-red-500/10 text-red-300"
+            >
               <WarningCircleIcon />
               Root causes found
             </Badge>
           ) : (
-            <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-300">
+            <Badge
+              variant="outline"
+              className="border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+            >
               <CheckCircleIcon />
               No clear root cause
             </Badge>
@@ -404,15 +432,22 @@ export function VercelBuildLogSummaryCard({
                 index={index + 1}
                 className="rounded-lg border border-border bg-muted/30 px-2.5 py-1.5 text-muted-foreground"
               >
-                <span className="text-foreground font-medium">{cause.label}</span>
-                <span className="ml-2 text-muted-foreground">({cause.count})</span>
+                <span className="text-foreground font-medium">
+                  {cause.label}
+                </span>
+                <span className="ml-2 text-muted-foreground">
+                  ({cause.count})
+                </span>
               </Row>
             ))}
           </div>
         ) : null}
 
         {likelyFixes.length > 0 ? (
-          <Row index={6} className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-muted-foreground">
+          <Row
+            index={6}
+            className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-muted-foreground"
+          >
             <span className="text-foreground font-medium">Likely fix:</span>{" "}
             {likelyFixes[0]}
           </Row>
@@ -472,12 +507,19 @@ export function VercelRuntimeIncidentSummaryCard({
       <div className="space-y-2.5">
         <Row index={0} className="flex items-center gap-2">
           {hasIncidents ? (
-            <Badge variant="outline" className="border-orange-500/30 bg-orange-500/10 text-orange-300">
+            <Badge
+              variant="outline"
+              className="border-orange-500/30 bg-orange-500/10 text-orange-300"
+            >
               <WarningCircleIcon />
-              {data.incidentCount} incident pattern{data.incidentCount === 1 ? "" : "s"}
+              {data.incidentCount} incident pattern
+              {data.incidentCount === 1 ? "" : "s"}
             </Badge>
           ) : (
-            <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-300">
+            <Badge
+              variant="outline"
+              className="border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+            >
               <CheckCircleIcon />
               No incident spikes
             </Badge>
@@ -500,7 +542,9 @@ export function VercelRuntimeIncidentSummaryCard({
                     </p>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
                       {incident.count} hit{incident.count === 1 ? "" : "s"}
-                      {incident.statusCode ? ` • HTTP ${incident.statusCode}` : ""}
+                      {incident.statusCode
+                        ? ` • HTTP ${incident.statusCode}`
+                        : ""}
                     </p>
                   </div>
                 </div>
@@ -558,23 +602,31 @@ export function VercelBillingSummaryCard({
   const maxDaily = Math.max(1, ...daily.map((entry) => entry.amount || 0));
   const topServices = Array.isArray(data.topServices) ? data.topServices : [];
   const topProjects = Array.isArray(data.topProjects) ? data.topProjects : [];
-  const gaps = Array.isArray(data.optimizationGaps) ? data.optimizationGaps : [];
+  const gaps = Array.isArray(data.optimizationGaps)
+    ? data.optimizationGaps
+    : [];
 
   return (
     <Shell title="Billing Summary">
       <div className="space-y-2.5">
         <Row index={0} className="flex items-center justify-between gap-2">
-          <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-300">
+          <Badge
+            variant="outline"
+            className="border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+          >
             Total {data.totalCost.currency} {data.totalCost.amount.toFixed(2)}
           </Badge>
           <span className="text-[11px] text-muted-foreground">
-            {new Date(data.from).toLocaleDateString()} - {new Date(data.to).toLocaleDateString()}
+            {new Date(data.from).toLocaleDateString()} -{" "}
+            {new Date(data.to).toLocaleDateString()}
           </span>
         </Row>
 
         {topServices.length > 0 ? (
           <div className="space-y-1.5">
-            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Top services</p>
+            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
+              Top services
+            </p>
             {topServices.slice(0, 3).map((service, index) => (
               <Row
                 key={`${service.name}-${index}`}
@@ -582,7 +634,9 @@ export function VercelBillingSummaryCard({
                 className="rounded-lg border border-border bg-muted/30 px-2.5 py-1.5 text-muted-foreground"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="truncate text-foreground">{service.name}</span>
+                  <span className="truncate text-foreground">
+                    {service.name}
+                  </span>
                   <span className="text-[11px]">
                     {service.amount.toFixed(2)} ({service.pct.toFixed(1)}%)
                   </span>
@@ -594,7 +648,9 @@ export function VercelBillingSummaryCard({
 
         {topProjects.length > 0 ? (
           <div className="space-y-1.5">
-            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Top projects</p>
+            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
+              Top projects
+            </p>
             {topProjects.slice(0, 3).map((project, index) => (
               <Row
                 key={`${project.project}-${index}`}
@@ -602,7 +658,9 @@ export function VercelBillingSummaryCard({
                 className="rounded-lg border border-border bg-muted/30 px-2.5 py-1.5 text-muted-foreground"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="truncate text-foreground">{project.project}</span>
+                  <span className="truncate text-foreground">
+                    {project.project}
+                  </span>
                   <span className="text-[11px]">
                     {project.amount.toFixed(2)} ({project.pct.toFixed(1)}%)
                   </span>
@@ -639,7 +697,9 @@ export function VercelBillingSummaryCard({
 
         {gaps.length > 0 ? (
           <div className="space-y-1.5">
-            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Optimization gaps</p>
+            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
+              Optimization gaps
+            </p>
             {gaps.slice(0, 3).map((gap, index) => (
               <Row
                 key={`${gap.title}-${index}`}
@@ -648,7 +708,8 @@ export function VercelBillingSummaryCard({
               >
                 <p className="text-foreground font-medium">{gap.title}</p>
                 <p className="text-[11px] mt-0.5">
-                  Potential impact: ${gap.impactUsd.toFixed(2)} - {gap.suggestion}
+                  Potential impact: ${gap.impactUsd.toFixed(2)} -{" "}
+                  {gap.suggestion}
                 </p>
               </Row>
             ))}
@@ -658,7 +719,10 @@ export function VercelBillingSummaryCard({
         {Array.isArray(data.notes) && data.notes.length > 0 ? (
           <div className="space-y-1">
             {data.notes.slice(0, 2).map((note, index) => (
-              <p key={`note-${index}`} className="text-[11px] text-muted-foreground">
+              <p
+                key={`note-${index}`}
+                className="text-[11px] text-muted-foreground"
+              >
                 {note}
               </p>
             ))}

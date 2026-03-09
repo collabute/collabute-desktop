@@ -44,8 +44,7 @@ export class RecordingService {
   private apiClient: MeetingApiClient | null = null;
   private currentMeeting: Meeting | null = null;
   private chunkHandlers: Set<ChunkHandler> = new Set();
-  private stateChangeHandlers: Set<(state: RecordingState) => void> =
-    new Set();
+  private stateChangeHandlers: Set<(state: RecordingState) => void> = new Set();
 
   getState(): RecordingState {
     return { ...this.state };
@@ -72,9 +71,7 @@ export class RecordingService {
    *   Phase 2 (parallel): WebSocket connect + AudioBridge start
    *   Audio chunks are buffered until WebSocket connects.
    */
-  async start(
-    options: RecordingOptions = {}
-  ): Promise<RecordingStartResponse> {
+  async start(options: RecordingOptions = {}): Promise<RecordingStartResponse> {
     if (this.state.status !== "idle") {
       return {
         success: false,
@@ -122,7 +119,8 @@ export class RecordingService {
         ...DEFAULT_CAPTURE_CONFIG,
         ...captureConfig,
       };
-      const capabilityError = this.validateCaptureCapabilities(finalCaptureConfig);
+      const capabilityError =
+        this.validateCaptureCapabilities(finalCaptureConfig);
       if (capabilityError) {
         this.updateState({
           status: "idle",
@@ -153,7 +151,10 @@ export class RecordingService {
           // Pre-warmed: only quickStart
           this.audioBridge = this.sharedAudioBridge;
           this.setupAudioBridgeHandlers();
-          meeting = await this.apiClient.quickStart({ title, source: "MANUAL" });
+          meeting = await this.apiClient.quickStart({
+            title,
+            source: "MANUAL",
+          });
         } else {
           // Cold: quickStart + warmup in parallel
           this.audioBridge = this.createAudioBridge();
@@ -215,7 +216,10 @@ export class RecordingService {
       return { success: true, meetingId };
     } catch (error) {
       const normalizedError = this.normalizeStartError(error);
-      console.error("[RecordingService] Failed to start:", normalizedError.error);
+      console.error(
+        "[RecordingService] Failed to start:",
+        normalizedError.error
+      );
 
       if (normalizedError.code === "AUDIO_CAPTURE_RUNNING") {
         await this.resetAudioBridges();
@@ -588,9 +592,7 @@ export class RecordingService {
     if (error instanceof Error) {
       const errorWithCode = error as Error & { code?: unknown };
       const errorCode =
-        typeof errorWithCode.code === "string"
-          ? errorWithCode.code
-          : null;
+        typeof errorWithCode.code === "string" ? errorWithCode.code : null;
 
       if (/audio capture already running/i.test(error.message)) {
         return {
@@ -601,7 +603,11 @@ export class RecordingService {
           activeMeetingName: this.state.meetingName ?? undefined,
         };
       }
-      if (/system audio capture not supported on this platform/i.test(error.message)) {
+      if (
+        /system audio capture not supported on this platform/i.test(
+          error.message
+        )
+      ) {
         return {
           success: false,
           error:
@@ -697,7 +703,10 @@ export class RecordingService {
       try {
         await bridge.stop();
       } catch (error) {
-        console.warn("[RecordingService] Failed to stop bridge during reset:", error);
+        console.warn(
+          "[RecordingService] Failed to stop bridge during reset:",
+          error
+        );
       }
       bridge.destroy();
     }
@@ -729,7 +738,10 @@ export class RecordingService {
     return process.platform === "darwin" || process.platform === "win32";
   }
 
-  private getCaptureBackend(): "native-swift" | "windows-webaudio" | "unsupported" {
+  private getCaptureBackend():
+    | "native-swift"
+    | "windows-webaudio"
+    | "unsupported" {
     if (process.platform === "darwin") {
       return "native-swift";
     }
@@ -742,7 +754,10 @@ export class RecordingService {
   private validateCaptureCapabilities(
     captureConfig: CaptureConfig
   ): RecordingStartResponse | null {
-    if (!this.isCapturePlatformSupported() && captureConfig.captureSystemAudio) {
+    if (
+      !this.isCapturePlatformSupported() &&
+      captureConfig.captureSystemAudio
+    ) {
       return {
         success: false,
         error:

@@ -15,7 +15,7 @@ interface UseSlackParticipantMatchResult {
 export function useSlackParticipantMatch(
   meetingId: string,
   participantEmails: string[],
-  enabled = true,
+  enabled = true
 ): UseSlackParticipantMatchResult {
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["slack-participant-match", meetingId, participantEmails],
@@ -26,7 +26,7 @@ export function useSlackParticipantMatch(
 
       const result = await window.collabute.slack.matchParticipants(
         meetingId,
-        participantEmails,
+        participantEmails
       );
 
       if (!result.success || !result.matches) {

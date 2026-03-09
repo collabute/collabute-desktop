@@ -357,8 +357,7 @@ export const LINEAR_EVENTS = {
   PROJECT_SELECTED: "Linear_Project_Selected",
   TEAM_SELECTED: "Linear_Team_Selected",
   AUTO_ASSIGN_RECONNECT_REQUIRED: "Linear_AutoAssign_Reconnect_Required",
-  AUTO_ASSIGN_AGENT_INSTALL_REQUIRED:
-    "Linear_AutoAssign_AgentInstall_Required",
+  AUTO_ASSIGN_AGENT_INSTALL_REQUIRED: "Linear_AutoAssign_AgentInstall_Required",
   DISCONNECTED: "Linear_Disconnected",
 } as const;
 
@@ -456,31 +455,31 @@ export const PERFORMANCE_EVENTS = {
 
 // All event names as a union type for type safety
 export type AnalyticsEventName =
-  | typeof APP_EVENTS[keyof typeof APP_EVENTS]
-  | typeof SESSION_EVENTS[keyof typeof SESSION_EVENTS]
-  | typeof AUTH_EVENTS[keyof typeof AUTH_EVENTS]
-  | typeof ONBOARDING_EVENTS[keyof typeof ONBOARDING_EVENTS]
-  | typeof PERMISSION_EVENTS[keyof typeof PERMISSION_EVENTS]
-  | typeof MEETING_EVENTS[keyof typeof MEETING_EVENTS]
-  | typeof RECORDING_EVENTS[keyof typeof RECORDING_EVENTS]
-  | typeof TRANSCRIPT_EVENTS[keyof typeof TRANSCRIPT_EVENTS]
-  | typeof SIDEBAR_EVENTS[keyof typeof SIDEBAR_EVENTS]
-  | typeof FLOAT_EVENTS[keyof typeof FLOAT_EVENTS]
-  | typeof AI_PROCESSING_EVENTS[keyof typeof AI_PROCESSING_EVENTS]
-  | typeof SUMMARY_EVENTS[keyof typeof SUMMARY_EVENTS]
-  | typeof TICKET_EVENTS[keyof typeof TICKET_EVENTS]
-  | typeof SEARCH_EVENTS[keyof typeof SEARCH_EVENTS]
-  | typeof CHAT_EVENTS[keyof typeof CHAT_EVENTS]
-  | typeof AI_CHAT_EVENTS[keyof typeof AI_CHAT_EVENTS]
-  | typeof QUICK_ACTION_EVENTS[keyof typeof QUICK_ACTION_EVENTS]
-  | typeof DASHBOARD_EVENTS[keyof typeof DASHBOARD_EVENTS]
-  | typeof MEETING_LIBRARY_EVENTS[keyof typeof MEETING_LIBRARY_EVENTS]
-  | typeof MEETING_DETAIL_EVENTS[keyof typeof MEETING_DETAIL_EVENTS]
-  | typeof INTEGRATION_EVENTS[keyof typeof INTEGRATION_EVENTS]
-  | typeof LINEAR_EVENTS[keyof typeof LINEAR_EVENTS]
-  | typeof SLACK_EVENTS[keyof typeof SLACK_EVENTS]
-  | typeof NOTIFICATION_EVENTS[keyof typeof NOTIFICATION_EVENTS]
-  | typeof SETTINGS_EVENTS[keyof typeof SETTINGS_EVENTS]
-  | typeof REFERRAL_EVENTS[keyof typeof REFERRAL_EVENTS]
-  | typeof ERROR_EVENTS[keyof typeof ERROR_EVENTS]
-  | typeof PERFORMANCE_EVENTS[keyof typeof PERFORMANCE_EVENTS];
+  | (typeof APP_EVENTS)[keyof typeof APP_EVENTS]
+  | (typeof SESSION_EVENTS)[keyof typeof SESSION_EVENTS]
+  | (typeof AUTH_EVENTS)[keyof typeof AUTH_EVENTS]
+  | (typeof ONBOARDING_EVENTS)[keyof typeof ONBOARDING_EVENTS]
+  | (typeof PERMISSION_EVENTS)[keyof typeof PERMISSION_EVENTS]
+  | (typeof MEETING_EVENTS)[keyof typeof MEETING_EVENTS]
+  | (typeof RECORDING_EVENTS)[keyof typeof RECORDING_EVENTS]
+  | (typeof TRANSCRIPT_EVENTS)[keyof typeof TRANSCRIPT_EVENTS]
+  | (typeof SIDEBAR_EVENTS)[keyof typeof SIDEBAR_EVENTS]
+  | (typeof FLOAT_EVENTS)[keyof typeof FLOAT_EVENTS]
+  | (typeof AI_PROCESSING_EVENTS)[keyof typeof AI_PROCESSING_EVENTS]
+  | (typeof SUMMARY_EVENTS)[keyof typeof SUMMARY_EVENTS]
+  | (typeof TICKET_EVENTS)[keyof typeof TICKET_EVENTS]
+  | (typeof SEARCH_EVENTS)[keyof typeof SEARCH_EVENTS]
+  | (typeof CHAT_EVENTS)[keyof typeof CHAT_EVENTS]
+  | (typeof AI_CHAT_EVENTS)[keyof typeof AI_CHAT_EVENTS]
+  | (typeof QUICK_ACTION_EVENTS)[keyof typeof QUICK_ACTION_EVENTS]
+  | (typeof DASHBOARD_EVENTS)[keyof typeof DASHBOARD_EVENTS]
+  | (typeof MEETING_LIBRARY_EVENTS)[keyof typeof MEETING_LIBRARY_EVENTS]
+  | (typeof MEETING_DETAIL_EVENTS)[keyof typeof MEETING_DETAIL_EVENTS]
+  | (typeof INTEGRATION_EVENTS)[keyof typeof INTEGRATION_EVENTS]
+  | (typeof LINEAR_EVENTS)[keyof typeof LINEAR_EVENTS]
+  | (typeof SLACK_EVENTS)[keyof typeof SLACK_EVENTS]
+  | (typeof NOTIFICATION_EVENTS)[keyof typeof NOTIFICATION_EVENTS]
+  | (typeof SETTINGS_EVENTS)[keyof typeof SETTINGS_EVENTS]
+  | (typeof REFERRAL_EVENTS)[keyof typeof REFERRAL_EVENTS]
+  | (typeof ERROR_EVENTS)[keyof typeof ERROR_EVENTS]
+  | (typeof PERFORMANCE_EVENTS)[keyof typeof PERFORMANCE_EVENTS];

@@ -32,11 +32,7 @@ export class IpcBroadcaster {
   /**
    * Broadcast with debouncing (for frequent updates like audio level)
    */
-  broadcastDebounced(
-    channel: string,
-    delay: number,
-    ...args: unknown[]
-  ): void {
+  broadcastDebounced(channel: string, delay: number, ...args: unknown[]): void {
     const existingTimer = this.debounceTimers.get(channel);
     if (existingTimer) {
       timerRegistry.clearTimeout(existingTimer);
@@ -78,7 +74,7 @@ export class IpcBroadcaster {
 
     const windows = BrowserWindow.getAllWindows();
     const visibleWindows = windows.filter(
-      (win) => win && !win.isDestroyed() && win.isVisible(),
+      (win) => win && !win.isDestroyed() && win.isVisible()
     );
 
     if (visibleWindows.length === 0) {

@@ -36,7 +36,10 @@ function parseTimestamp(value: string | null | undefined): number {
   return Number.isNaN(parsed) ? 0 : parsed;
 }
 
-function normalizeTimestamp(value: string | null | undefined, fallback: string): string {
+function normalizeTimestamp(
+  value: string | null | undefined,
+  fallback: string
+): string {
   const parsed = parseTimestamp(value);
   if (parsed <= 0) return fallback;
   return new Date(parsed).toISOString();
@@ -91,7 +94,8 @@ export class MeetingNotesStore {
       }
       this.cache = {
         version: STORAGE_VERSION,
-        notes: typeof parsed.notes === "object" && parsed.notes ? parsed.notes : {},
+        notes:
+          typeof parsed.notes === "object" && parsed.notes ? parsed.notes : {},
       };
     } catch (error) {
       console.error("[MeetingNotesStore] Failed to load notes storage:", error);
@@ -170,7 +174,8 @@ export class MeetingNotesStore {
         input.lastSyncedAt === undefined
           ? (existing?.lastSyncedAt ?? null)
           : input.lastSyncedAt,
-      remoteSupported: input.remoteSupported ?? existing?.remoteSupported ?? true,
+      remoteSupported:
+        input.remoteSupported ?? existing?.remoteSupported ?? true,
     };
 
     const nextData: MeetingNotesFile = {
@@ -182,6 +187,10 @@ export class MeetingNotesStore {
     };
 
     await this.persist(nextData);
-    return this.toMeetingNotes(meetingId, nextRecord, input.syncState ?? "synced");
+    return this.toMeetingNotes(
+      meetingId,
+      nextRecord,
+      input.syncState ?? "synced"
+    );
   }
 }

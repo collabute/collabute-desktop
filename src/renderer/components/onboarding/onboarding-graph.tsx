@@ -15,12 +15,19 @@ interface NodeProps {
   delay?: number;
 }
 
-function GraphNode({ x, y, label, isPrimary = false, visible, delay = 0 }: NodeProps) {
+function GraphNode({
+  x,
+  y,
+  label,
+  isPrimary = false,
+  visible,
+  delay = 0,
+}: NodeProps) {
   // Use accent color for primary node, lighter gray for secondary nodes (better contrast on dark bg)
   const nodeColor = isPrimary ? "#3a9ddd" : "#5a6578"; // accent or lighter gray
   const borderColor = isPrimary ? "#3a9ddd" : "#6b7280"; // accent or medium gray
   const fillColor = isPrimary ? "#3a9ddd" : "#3a3f4a"; // accent or subtle dark fill
-  
+
   return (
     <motion.g
       initial={{ opacity: 0, scale: 0.8 }}
@@ -89,7 +96,11 @@ function GraphEdge({ x1, y1, x2, y2, visible, delay = 0 }: EdgeProps) {
       strokeWidth={2}
       strokeLinecap="round"
       initial={{ pathLength: 0, opacity: 0 }}
-      animate={visible ? { pathLength: 1, opacity: 0.6 } : { pathLength: 0, opacity: 0 }}
+      animate={
+        visible
+          ? { pathLength: 1, opacity: 0.6 }
+          : { pathLength: 0, opacity: 0 }
+      }
       transition={{ duration: 0.6, delay, ease: "easeOut" }}
       strokeDasharray={length}
       strokeDashoffset={0}
@@ -97,7 +108,11 @@ function GraphEdge({ x1, y1, x2, y2, visible, delay = 0 }: EdgeProps) {
   );
 }
 
-export function OnboardingGraph({ userName, companyName, role }: OnboardingGraphProps) {
+export function OnboardingGraph({
+  userName,
+  companyName,
+  role,
+}: OnboardingGraphProps) {
   const hasUser = userName.length >= 2;
   const hasCompany = companyName.length >= 2;
   const hasRole = role.length >= 2;

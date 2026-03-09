@@ -1,7 +1,7 @@
-import { spawn, ChildProcess } from 'node:child_process'
-import path from 'node:path'
-import { app } from 'electron'
-import { EventEmitter } from 'node:events'
+import { spawn, ChildProcess } from "node:child_process";
+import path from "node:path";
+import { app } from "electron";
+import { EventEmitter } from "node:events";
 import type {
   AudioChunkWithData,
   CaptureConfig,
@@ -10,25 +10,25 @@ import type {
   LogMessage,
   StatusResponse,
   DeviceListResponse,
-} from './types'
-import { DEFAULT_CAPTURE_CONFIG } from './types'
+} from "./types";
+import { DEFAULT_CAPTURE_CONFIG } from "./types";
 
 type AudioBridgeEvents = {
-  chunk: [AudioChunkWithData]
-  status: [StatusResponse]
-  devices: [AudioDevice[]]
-  error: [Error]
-  log: [LogMessage]
-  ready: []
-  stopped: []
-}
+  chunk: [AudioChunkWithData];
+  status: [StatusResponse];
+  devices: [AudioDevice[]];
+  error: [Error];
+  log: [LogMessage];
+  ready: [];
+  stopped: [];
+};
 
 export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
-  private process: ChildProcess | null = null
-  private pendingHeader: ChunkHeader | null = null
-  private isRunning = false
-  private stdoutBuffer = ''  // Buffer for incomplete lines
-  private isDestroyed = false
+  private process: ChildProcess | null = null;
+  private pendingHeader: ChunkHeader | null = null;
+  private isRunning = false;
+  private stdoutBuffer = ""; // Buffer for incomplete lines
+  private isDestroyed = false;
 
   /** True if bridge has a live process and can be reused (e.g. after warmup or stop) */
   hasProcess(): boolean {
@@ -41,266 +41,287 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
   }
 
   private getBinaryPath(): string {
-    const isDev = process.env.NODE_ENV === 'development'
+    const isDev = process.env.NODE_ENV === "development";
     if (isDev) {
-      return path.join(app.getAppPath(), 'native', 'CollabuteAudio', '.build', 'release', 'collabute-audio')
+      return path.join(
+        app.getAppPath(),
+        "native",
+        "CollabuteAudio",
+        ".build",
+        "release",
+        "collabute-audio"
+      );
     }
-    return path.join(process.resourcesPath, 'collabute-audio')
+    return path.join(process.resourcesPath, "collabute-audio");
   }
 
   /** Spawn the native binary and wait for ready without starting capture */
   async warmup(): Promise<void> {
     if (this.isDestroyed) {
-      throw new Error('AudioBridge has been destroyed')
+      throw new Error("AudioBridge has been destroyed");
     }
-    if (this.isRunning || this.process) return
+    if (this.isRunning || this.process) return;
 
-    const binaryPath = this.getBinaryPath()
-    console.log('[AudioBridge] Warming up with binary:', binaryPath)
+    const binaryPath = this.getBinaryPath();
+    console.log("[AudioBridge] Warming up with binary:", binaryPath);
 
     this.process = spawn(binaryPath, [], {
-      stdio: ['pipe', 'pipe', 'pipe'],
-    })
+      stdio: ["pipe", "pipe", "pipe"],
+    });
 
-    this.setupProcessHandlers()
-    await this.waitForReady()
-    console.log('[AudioBridge] Process warmed up and ready')
+    this.setupProcessHandlers();
+    await this.waitForReady();
+    console.log("[AudioBridge] Process warmed up and ready");
   }
 
   async start(config: CaptureConfig = DEFAULT_CAPTURE_CONFIG): Promise<void> {
     if (this.isDestroyed) {
-      throw new Error('AudioBridge has been destroyed')
+      throw new Error("AudioBridge has been destroyed");
     }
     if (this.isRunning) {
-      throw new Error('Audio capture already running')
+      throw new Error("Audio capture already running");
     }
 
     // If not pre-warmed, do full spawn + ready flow
     if (!this.process) {
-      const binaryPath = this.getBinaryPath()
-      console.log('[AudioBridge] Starting with binary:', binaryPath)
+      const binaryPath = this.getBinaryPath();
+      console.log("[AudioBridge] Starting with binary:", binaryPath);
 
       this.process = spawn(binaryPath, [], {
-        stdio: ['pipe', 'pipe', 'pipe'],
-      })
+        stdio: ["pipe", "pipe", "pipe"],
+      });
 
-      this.setupProcessHandlers()
-      await this.waitForReady()
+      this.setupProcessHandlers();
+      await this.waitForReady();
     }
 
-    console.log('[AudioBridge] Process ready, sending start command')
-    this.isRunning = true
-    this.sendCommand({ action: 'start', config })
+    console.log("[AudioBridge] Process ready, sending start command");
+    this.isRunning = true;
+    this.sendCommand({ action: "start", config });
   }
 
   async stop(): Promise<void> {
-    if (this.isDestroyed || !this.process || !this.isRunning) return
+    if (this.isDestroyed || !this.process || !this.isRunning) return;
 
-    this.sendCommand({ action: 'stop', config: null })
-    
+    this.sendCommand({ action: "stop", config: null });
+
     await new Promise<void>((resolve) => {
       const timeout = setTimeout(() => {
-        this.forceKill()
-        resolve()
-      }, 5000)
+        this.forceKill();
+        resolve();
+      }, 5000);
 
-      this.once('stopped', () => {
-        clearTimeout(timeout)
-        resolve()
-      })
-    })
+      this.once("stopped", () => {
+        clearTimeout(timeout);
+        resolve();
+      });
+    });
   }
 
   async listDevices(): Promise<AudioDevice[]> {
     if (this.isDestroyed) {
-      throw new Error('AudioBridge has been destroyed')
+      throw new Error("AudioBridge has been destroyed");
     }
     return new Promise((resolve, reject) => {
       if (!this.process) {
-        const binaryPath = this.getBinaryPath()
-        this.process = spawn(binaryPath, [], { stdio: ['pipe', 'pipe', 'pipe'] })
-        this.setupProcessHandlers()
+        const binaryPath = this.getBinaryPath();
+        this.process = spawn(binaryPath, [], {
+          stdio: ["pipe", "pipe", "pipe"],
+        });
+        this.setupProcessHandlers();
       }
 
       const timeout = setTimeout(() => {
         // Cleanup temporary process if timeout
         if (this.process && !this.isRunning) {
-          this.process.stdout?.removeAllListeners()
-          this.process.stderr?.removeAllListeners()
-          this.process.removeAllListeners()
-          this.process.kill('SIGKILL')
-          this.process = null
+          this.process.stdout?.removeAllListeners();
+          this.process.stderr?.removeAllListeners();
+          this.process.removeAllListeners();
+          this.process.kill("SIGKILL");
+          this.process = null;
         }
-        reject(new Error('Device list timeout'))
-      }, 5000)
+        reject(new Error("Device list timeout"));
+      }, 5000);
 
-      this.once('devices', (devices) => {
-        clearTimeout(timeout)
+      this.once("devices", (devices) => {
+        clearTimeout(timeout);
         // Cleanup temporary process after getting devices
         if (this.process && !this.isRunning) {
-          this.process.stdout?.removeAllListeners()
-          this.process.stderr?.removeAllListeners()
-          this.process.removeAllListeners()
-          this.process.kill('SIGKILL')
-          this.process = null
+          this.process.stdout?.removeAllListeners();
+          this.process.stderr?.removeAllListeners();
+          this.process.removeAllListeners();
+          this.process.kill("SIGKILL");
+          this.process = null;
         }
-        resolve(devices)
-      })
+        resolve(devices);
+      });
 
-      this.sendCommand({ action: 'list-devices', config: null })
-    })
+      this.sendCommand({ action: "list-devices", config: null });
+    });
   }
 
   private setupProcessHandlers(): void {
-    if (!this.process) return
+    if (!this.process) return;
 
-    this.process.stdout?.on('data', (data: Buffer) => {
-      this.handleStdout(data.toString())
-    })
+    this.process.stdout?.on("data", (data: Buffer) => {
+      this.handleStdout(data.toString());
+    });
 
-    this.process.stderr?.on('data', (data: Buffer) => {
-      this.handleStderr(data.toString())
-    })
+    this.process.stderr?.on("data", (data: Buffer) => {
+      this.handleStderr(data.toString());
+    });
 
-    this.process.on('error', (error) => {
-      this.emit('error', error)
-      this.cleanup()
-    })
+    this.process.on("error", (error) => {
+      this.emit("error", error);
+      this.cleanup();
+    });
 
-    this.process.on('exit', (code) => {
+    this.process.on("exit", (code) => {
       if (code !== 0 && code !== null) {
-        this.emit('error', new Error(`Process exited with code ${code}`))
+        this.emit("error", new Error(`Process exited with code ${code}`));
       }
-      this.cleanup()
-    })
+      this.cleanup();
+    });
   }
 
   private handleStdout(data: string): void {
     // Buffer incomplete lines - stdout chunks may split across data events
-    this.stdoutBuffer += data
-    
+    this.stdoutBuffer += data;
+
     // Process complete lines (ending with \n)
-    const lines = this.stdoutBuffer.split('\n')
-    
+    const lines = this.stdoutBuffer.split("\n");
+
     // Keep the last incomplete line in the buffer
-    this.stdoutBuffer = lines.pop() ?? ''
+    this.stdoutBuffer = lines.pop() ?? "";
 
     for (const line of lines) {
-      if (!line) continue
-      
-      if (line.startsWith('HEADER:')) {
-        const headerJson = line.slice(7)
+      if (!line) continue;
+
+      if (line.startsWith("HEADER:")) {
+        const headerJson = line.slice(7);
         try {
-          this.pendingHeader = JSON.parse(headerJson) as ChunkHeader
+          this.pendingHeader = JSON.parse(headerJson) as ChunkHeader;
         } catch {
-          this.emit('error', new Error('Invalid header JSON'))
+          this.emit("error", new Error("Invalid header JSON"));
         }
-      } else if (line.startsWith('DATA:')) {
+      } else if (line.startsWith("DATA:")) {
         if (this.pendingHeader) {
-          const base64Data = line.slice(5)
-          const buffer = Buffer.from(base64Data, 'base64')
-          
+          const base64Data = line.slice(5);
+          const buffer = Buffer.from(base64Data, "base64");
+
           // Verify we got the expected data length
-          const expectedBytes = this.pendingHeader.dataLength
+          const expectedBytes = this.pendingHeader.dataLength;
           if (buffer.length !== expectedBytes) {
-            console.warn('[AudioBridge] Data length mismatch: expected', expectedBytes, 'got', buffer.length)
+            console.warn(
+              "[AudioBridge] Data length mismatch: expected",
+              expectedBytes,
+              "got",
+              buffer.length
+            );
           }
-          
-          this.emit('chunk', {
+
+          this.emit("chunk", {
             chunk: this.pendingHeader.chunk,
             data: buffer,
-          })
-          this.pendingHeader = null
+          });
+          this.pendingHeader = null;
         }
-      } else if (line.startsWith('JSON:')) {
-        const json = line.slice(5)
+      } else if (line.startsWith("JSON:")) {
+        const json = line.slice(5);
         try {
-          const parsed = JSON.parse(json)
-          this.handleJsonMessage(parsed)
+          const parsed = JSON.parse(json);
+          this.handleJsonMessage(parsed);
         } catch {
-          this.emit('error', new Error('Invalid JSON message'))
+          this.emit("error", new Error("Invalid JSON message"));
         }
       }
     }
   }
 
   private handleStderr(data: string): void {
-    const lines = data.split('\n').filter(Boolean)
+    const lines = data.split("\n").filter(Boolean);
 
     for (const line of lines) {
       try {
-        const logMessage = JSON.parse(line) as LogMessage
-        this.emit('log', logMessage)
+        const logMessage = JSON.parse(line) as LogMessage;
+        this.emit("log", logMessage);
 
         // Log all levels for debugging
-        console.log('[CollabuteAudio]', `[${logMessage.level}]`, logMessage.message)
+        console.log(
+          "[CollabuteAudio]",
+          `[${logMessage.level}]`,
+          logMessage.message
+        );
       } catch {
-        console.error('[CollabuteAudio]', line)
+        console.error("[CollabuteAudio]", line);
       }
     }
   }
 
   private handleJsonMessage(message: Record<string, unknown>): void {
-    if ('status' in message && 'isCapturing' in message) {
-      const status = message as unknown as StatusResponse
-      this.emit('status', status)
+    if ("status" in message && "isCapturing" in message) {
+      const status = message as unknown as StatusResponse;
+      this.emit("status", status);
 
-      if (status.status === 'stopped') {
-        this.emit('stopped')
+      if (status.status === "stopped") {
+        this.emit("stopped");
       }
-    } else if ('devices' in message) {
-      const deviceList = message as unknown as DeviceListResponse
-      this.emit('devices', deviceList.devices)
-    } else if ('type' in message && message.type === 'pong') {
-      this.emit('ready')
+    } else if ("devices" in message) {
+      const deviceList = message as unknown as DeviceListResponse;
+      this.emit("devices", deviceList.devices);
+    } else if ("type" in message && message.type === "pong") {
+      this.emit("ready");
     }
   }
 
-  private sendCommand(command: { action: string; config: CaptureConfig | null }): void {
-    if (!this.process?.stdin?.writable) return
+  private sendCommand(command: {
+    action: string;
+    config: CaptureConfig | null;
+  }): void {
+    if (!this.process?.stdin?.writable) return;
 
-    const json = JSON.stringify(command)
-    this.process.stdin.write(json + '\n')
+    const json = JSON.stringify(command);
+    this.process.stdin.write(json + "\n");
   }
 
   private async waitForReady(): Promise<void> {
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
-        reject(new Error('Process startup timeout'))
-      }, 5000)
+        reject(new Error("Process startup timeout"));
+      }, 5000);
 
-      this.once('ready', () => {
-        clearTimeout(timeout)
-        resolve()
-      })
+      this.once("ready", () => {
+        clearTimeout(timeout);
+        resolve();
+      });
 
-      this.sendCommand({ action: 'ping', config: null })
-    })
+      this.sendCommand({ action: "ping", config: null });
+    });
   }
 
   private forceKill(): void {
     if (this.process) {
       // Clear event listeners before killing to prevent leaks
-      this.process.stdout?.removeAllListeners()
-      this.process.stderr?.removeAllListeners()
-      this.process.removeAllListeners()
-      this.process.kill('SIGKILL')
+      this.process.stdout?.removeAllListeners();
+      this.process.stderr?.removeAllListeners();
+      this.process.removeAllListeners();
+      this.process.kill("SIGKILL");
     }
-    this.cleanup()
+    this.cleanup();
   }
 
   private cleanup(): void {
-    if (this.isDestroyed) return
-    this.process = null
-    this.isRunning = false
-    this.pendingHeader = null
-    this.stdoutBuffer = ''
+    if (this.isDestroyed) return;
+    this.process = null;
+    this.isRunning = false;
+    this.pendingHeader = null;
+    this.stdoutBuffer = "";
   }
 
   destroy(): void {
-    if (this.isDestroyed) return
-    this.isDestroyed = true
-    this.forceKill()
-    this.removeAllListeners()
+    if (this.isDestroyed) return;
+    this.isDestroyed = true;
+    this.forceKill();
+    this.removeAllListeners();
   }
 }

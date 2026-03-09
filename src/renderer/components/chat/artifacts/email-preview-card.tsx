@@ -42,8 +42,9 @@ export function EmailPreviewCard({
   const state = data.confirmationState ?? "pending";
   const result = data.confirmationResult ?? null;
   const error =
-    (typeof data.confirmationError === "string" ? data.confirmationError : null) ??
-    localError;
+    (typeof data.confirmationError === "string"
+      ? data.confirmationError
+      : null) ?? localError;
 
   const parseEmails = (s: string): string[] =>
     s

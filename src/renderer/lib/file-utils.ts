@@ -4,7 +4,7 @@
  */
 
 export interface FilePart {
-  type: 'file';
+  type: "file";
   mediaType: string;
   url: string;
   filename?: string;
@@ -16,20 +16,20 @@ export interface FilePart {
 export function convertFileToDataURL(file: File): Promise<FilePart> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    
+
     reader.onload = () => {
       resolve({
-        type: 'file',
-        mediaType: file.type || 'application/octet-stream',
+        type: "file",
+        mediaType: file.type || "application/octet-stream",
         url: reader.result as string,
         filename: file.name,
       });
     };
-    
+
     reader.onerror = () => {
       reject(new Error(`Failed to read file: ${file.name}`));
     };
-    
+
     reader.readAsDataURL(file);
   });
 }
@@ -46,10 +46,8 @@ export async function convertFilesToDataURLs(
   }
 
   const fileArray = Array.from(files);
-  
-  return Promise.all(
-    fileArray.map((file) => convertFileToDataURL(file))
-  );
+
+  return Promise.all(fileArray.map((file) => convertFileToDataURL(file)));
 }
 
 /**
@@ -63,7 +61,7 @@ export function extractBase64FromDataURL(dataURL: string): {
   if (!match) {
     return null;
   }
-  
+
   return {
     mediaType: match[1],
     base64: match[2],
@@ -78,14 +76,14 @@ export function dataURLToBuffer(dataURL: string): Uint8Array | null {
   if (!extracted) {
     return null;
   }
-  
+
   const binaryString = atob(extracted.base64);
   const bytes = new Uint8Array(binaryString.length);
-  
+
   for (let i = 0; i < binaryString.length; i++) {
     bytes[i] = binaryString.charCodeAt(i);
   }
-  
+
   return bytes;
 }
 
@@ -93,23 +91,25 @@ export function dataURLToBuffer(dataURL: string): Uint8Array | null {
  * Check if a file type is an image
  */
 export function isImageType(mediaType: string): boolean {
-  return mediaType.startsWith('image/');
+  return mediaType.startsWith("image/");
 }
 
 /**
  * Check if a file type is a PDF
  */
 export function isPDFType(mediaType: string): boolean {
-  return mediaType === 'application/pdf';
+  return mediaType === "application/pdf";
 }
 
 /**
  * Check if a file type is a text file
  */
 export function isTextType(mediaType: string): boolean {
-  return mediaType.startsWith('text/') || 
-    mediaType === 'application/json' ||
-    mediaType === 'application/xml';
+  return (
+    mediaType.startsWith("text/") ||
+    mediaType === "application/json" ||
+    mediaType === "application/xml"
+  );
 }
 
 /**
@@ -123,13 +123,13 @@ const MAX_INLINE_TEXT_CHARS = 100_000;
  * Claude API doesn't support .md/.txt as file attachments — read as text instead
  */
 export function shouldInlineAsText(file: File): boolean {
-  const textMediaTypes = ['text/plain', 'text/markdown', 'text/x-markdown'];
-  const textExtensions = ['.md', '.txt', '.markdown'];
-  
+  const textMediaTypes = ["text/plain", "text/markdown", "text/x-markdown"];
+  const textExtensions = [".md", ".txt", ".markdown"];
+
   if (textMediaTypes.includes(file.type)) return true;
-  
+
   // Fallback: check extension (browsers sometimes set empty type for .md)
-  const ext = file.name.toLowerCase().slice(file.name.lastIndexOf('.'));
+  const ext = file.name.toLowerCase().slice(file.name.lastIndexOf("."));
   return textExtensions.includes(ext);
 }
 
@@ -140,7 +140,8 @@ export function readFileAsText(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(new Error(`Failed to read file: ${file.name}`));
+    reader.onerror = () =>
+      reject(new Error(`Failed to read file: ${file.name}`));
     reader.readAsText(file);
   });
 }
@@ -149,15 +150,19 @@ export function readFileAsText(file: File): Promise<string> {
  * Format inlined text file content for inclusion in a chat message
  * Truncates content exceeding MAX_INLINE_TEXT_CHARS to avoid blowing the context window
  */
-export function formatInlinedFileContent(filename: string, content: string): string {
-  const ext = filename.toLowerCase().slice(filename.lastIndexOf('.'));
-  const label = ext === '.md' || ext === '.markdown' ? 'Markdown' : 'Text';
-  
+export function formatInlinedFileContent(
+  filename: string,
+  content: string
+): string {
+  const ext = filename.toLowerCase().slice(filename.lastIndexOf("."));
+  const label = ext === ".md" || ext === ".markdown" ? "Markdown" : "Text";
+
   const truncated = content.length > MAX_INLINE_TEXT_CHARS;
   const safeContent = truncated
-    ? content.slice(0, MAX_INLINE_TEXT_CHARS) + '\n\n[... content truncated — file too large to include in full]'
+    ? content.slice(0, MAX_INLINE_TEXT_CHARS) +
+      "\n\n[... content truncated — file too large to include in full]"
     : content;
-  
+
   return `\n\n---\n${label} file: ${filename}\n\n${safeContent}\n---`;
 }
 
@@ -165,17 +170,17 @@ export function formatInlinedFileContent(filename: string, content: string): str
  * Check if a file type is audio
  */
 export function isAudioType(mediaType: string): boolean {
-  return mediaType.startsWith('audio/');
+  return mediaType.startsWith("audio/");
 }
 
 /**
  * Get a display name for a file type
  */
 export function getFileTypeDisplayName(mediaType: string): string {
-  if (isImageType(mediaType)) return 'Image';
-  if (isPDFType(mediaType)) return 'PDF';
-  if (isTextType(mediaType)) return 'Text';
-  if (isAudioType(mediaType)) return 'Audio';
-  if (mediaType.includes('word')) return 'Document';
-  return 'File';
+  if (isImageType(mediaType)) return "Image";
+  if (isPDFType(mediaType)) return "PDF";
+  if (isTextType(mediaType)) return "Text";
+  if (isAudioType(mediaType)) return "Audio";
+  if (mediaType.includes("word")) return "Document";
+  return "File";
 }

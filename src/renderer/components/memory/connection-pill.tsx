@@ -1,8 +1,8 @@
-import { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { VideoCameraIcon, ScalesIcon } from '@phosphor-icons/react';
-import type { MeetingConnection } from '../../../shared/types';
-import { cn } from '../../lib/utils';
+import { useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { VideoCameraIcon, ScalesIcon } from "@phosphor-icons/react";
+import type { MeetingConnection } from "../../../shared/types";
+import { cn } from "../../lib/utils";
 
 const TYPE_ICONS = {
   meeting: VideoCameraIcon,
@@ -14,7 +14,10 @@ interface ConnectionPillProps {
   onNavigate?: (id: string, type: string) => void;
 }
 
-export function ConnectionPill({ connections, onNavigate }: ConnectionPillProps) {
+export function ConnectionPill({
+  connections,
+  onNavigate,
+}: ConnectionPillProps) {
   const [isExpanded, setIsExpanded] = useState(false);
 
   if (!connections.length) return null;
@@ -25,9 +28,9 @@ export function ConnectionPill({ connections, onNavigate }: ConnectionPillProps)
       onMouseEnter={() => setIsExpanded(true)}
       onMouseLeave={() => setIsExpanded(false)}
       className={cn(
-        'inline-flex flex-col rounded-none border border-border',
-        'bg-popover overflow-hidden transition-colors',
-        isExpanded && 'bg-muted',
+        "inline-flex flex-col rounded-none border border-border",
+        "bg-popover overflow-hidden transition-colors",
+        isExpanded && "bg-muted"
       )}
     >
       <div className="flex items-center gap-1.5 px-2.5 py-1.5 cursor-default">
@@ -37,7 +40,7 @@ export function ConnectionPill({ connections, onNavigate }: ConnectionPillProps)
           className="w-1.5 h-1.5 rounded-full bg-blue-500"
         />
         <span className="text-[11px] text-muted-foreground">
-          {connections.length} connection{connections.length !== 1 ? 's' : ''}
+          {connections.length} connection{connections.length !== 1 ? "s" : ""}
         </span>
       </div>
 
@@ -45,20 +48,20 @@ export function ConnectionPill({ connections, onNavigate }: ConnectionPillProps)
         {isExpanded && (
           <motion.div
             initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
+            animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.15, ease: 'easeOut' }}
+            transition={{ duration: 0.15, ease: "easeOut" }}
             className="overflow-hidden"
           >
             <div className="px-2.5 pb-2 space-y-0.5">
               {connections.map((conn, i) => {
                 const Icon = TYPE_ICONS[conn.type] ?? VideoCameraIcon;
                 const date = conn.date
-                  ? new Date(conn.date).toLocaleDateString('en-US', {
-                      month: 'short',
-                      day: 'numeric',
+                  ? new Date(conn.date).toLocaleDateString("en-US", {
+                      month: "short",
+                      day: "numeric",
                     })
-                  : '';
+                  : "";
 
                 return (
                   <motion.button
@@ -68,8 +71,8 @@ export function ConnectionPill({ connections, onNavigate }: ConnectionPillProps)
                     transition={{ delay: i * 0.05 }}
                     onClick={() => onNavigate?.(conn.id, conn.type)}
                     className={cn(
-                      'flex items-center gap-2 w-full rounded-none px-1.5 py-1',
-                      'hover:bg-muted transition-colors text-left',
+                      "flex items-center gap-2 w-full rounded-none px-1.5 py-1",
+                      "hover:bg-muted transition-colors text-left"
                     )}
                   >
                     <Icon

@@ -336,7 +336,8 @@ export function IntegrationsSettings() {
     ? "Premium plan required"
     : "Subscribe to unlock Linear, Slack, and Vercel";
   const needsLinearTeamSelection = linearConnected && !linearStatus.teamId;
-  const teamsErrorMessage = teamsQueryError instanceof Error ? teamsQueryError.message : null;
+  const teamsErrorMessage =
+    teamsQueryError instanceof Error ? teamsQueryError.message : null;
   const linearTeamsErrorText =
     teamsErrorMessage?.replace(/^\[LINEAR_TEAMS_\d+\]\s*/, "") ??
     "Failed to load teams";
@@ -602,9 +603,7 @@ export function IntegrationsSettings() {
                     },
                   });
                 }}
-                connectDisabledReason={
-                  "Ask your admin to connect"
-                }
+                connectDisabledReason={"Ask your admin to connect"}
                 disconnectDisabled={!canConnectOrgIntegrations}
                 connectDisabled={!canConnectOrgIntegrations}
               />
@@ -875,7 +874,9 @@ export function IntegrationsSettings() {
                   : "Ask your admin to connect"
               }
               showDisabledConnectButton={!canUsePremiumIntegrations}
-              disabledBadgeLabel={!canUsePremiumIntegrations ? "Pro" : undefined}
+              disabledBadgeLabel={
+                !canUsePremiumIntegrations ? "Pro" : undefined
+              }
               disabledTooltip={
                 !canUsePremiumIntegrations ? "Upgrade to Pro" : undefined
               }

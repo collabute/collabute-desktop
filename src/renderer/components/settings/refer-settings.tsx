@@ -54,7 +54,13 @@ function statusBadgeProps(status: string): {
   }
 }
 
-function ReferralAvatar({ name, email }: { name: string | null; email: string | null }) {
+function ReferralAvatar({
+  name,
+  email,
+}: {
+  name: string | null;
+  email: string | null;
+}) {
   const display = name ?? email ?? "?";
   const initials = display
     .split(/[\s@]/)
@@ -72,7 +78,9 @@ function ReferralAvatar({ name, email }: { name: string | null; email: string | 
 }
 
 function SkeletonLine({ className }: { className?: string }) {
-  return <div className={cn("h-4 bg-muted rounded animate-pulse", className)} />;
+  return (
+    <div className={cn("h-4 bg-muted rounded animate-pulse", className)} />
+  );
 }
 
 function ReferralLinkSection() {
@@ -92,7 +100,8 @@ function ReferralLinkSection() {
     <section className="flex flex-col gap-3">
       <h3 className="text-label">Your referral link</h3>
       <p className="text-xs text-muted-foreground">
-        Share your link. When someone signs up and starts using Collabute, you both earn $10 in credits.
+        Share your link. When someone signs up and starts using Collabute, you
+        both earn $10 in credits.
       </p>
       {isLoading ? (
         <SkeletonLine className="h-12 w-full" />
@@ -253,7 +262,9 @@ function ReferralHistorySection() {
                 />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-foreground truncate">
-                    {item.referredUserName ?? item.referredUserEmail ?? "Unknown"}
+                    {item.referredUserName ??
+                      item.referredUserEmail ??
+                      "Unknown"}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {formatDate(item.createdAt)}

@@ -18,7 +18,7 @@ interface DisplaySegment {
 
 function formatSpeaker(
   speaker: string,
-  source: "system" | "microphone",
+  source: "system" | "microphone"
 ): string {
   // Microphone source is always "You"
   if (source === "microphone") return "You";
@@ -64,172 +64,174 @@ function formatTimestamp(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
-export const TranscriptPopover = memo(function TranscriptPopover({
-  isOpen,
-  onClose,
-  anchorRef,
-}: TranscriptPopoverProps) {
-  const [segments, setSegments] = useState<DisplaySegment[]>([]);
-  const contentRef = useRef<HTMLDivElement>(null);
-  const popoverRef = useRef<HTMLDivElement>(null);
+export const TranscriptPopover = memo(
+  function TranscriptPopover({
+    isOpen,
+    onClose,
+    anchorRef,
+  }: TranscriptPopoverProps) {
+    const [segments, setSegments] = useState<DisplaySegment[]>([]);
+    const contentRef = useRef<HTMLDivElement>(null);
+    const popoverRef = useRef<HTMLDivElement>(null);
 
-  // Subscribe to transcript updates
-  useEffect(() => {
-    if (!isOpen) return;
+    // Subscribe to transcript updates
+    useEffect(() => {
+      if (!isOpen) return;
 
-    console.log("[TranscriptPopover] Subscribing to transcript updates");
+      console.log("[TranscriptPopover] Subscribing to transcript updates");
 
-    const unsubscribe = window.collabute.transcription.onUpdate(
-      (segment: TranscriptSegment) => {
-        console.log("[TranscriptPopover] Received segment:", {
-          id: segment.id,
-          text: segment.text.substring(0, 50),
-          speaker: segment.speaker,
-          isFinal: segment.isFinal,
-        });
-        setSegments((prev) => {
-          const displaySegment: DisplaySegment = {
+      const unsubscribe = window.collabute.transcription.onUpdate(
+        (segment: TranscriptSegment) => {
+          console.log("[TranscriptPopover] Received segment:", {
             id: segment.id,
-            speaker: formatSpeaker(segment.speaker, segment.source),
-            text: segment.text,
-            timestamp: segment.startTime,
+            text: segment.text.substring(0, 50),
+            speaker: segment.speaker,
             isFinal: segment.isFinal,
-          };
+          });
+          setSegments((prev) => {
+            const displaySegment: DisplaySegment = {
+              id: segment.id,
+              speaker: formatSpeaker(segment.speaker, segment.source),
+              text: segment.text,
+              timestamp: segment.startTime,
+              isFinal: segment.isFinal,
+            };
 
-          // For interim results, update existing segment with same id
-          if (!segment.isFinal) {
-            const existingIndex = prev.findIndex((s) => s.id === segment.id);
-            if (existingIndex !== -1) {
-              const updated = [...prev];
-              updated[existingIndex] = displaySegment;
-              return updated;
+            // For interim results, update existing segment with same id
+            if (!segment.isFinal) {
+              const existingIndex = prev.findIndex((s) => s.id === segment.id);
+              if (existingIndex !== -1) {
+                const updated = [...prev];
+                updated[existingIndex] = displaySegment;
+                return updated;
+              }
             }
-          }
 
-          // For final results or new segments, add to list
-          const existing = prev.find((s) => s.id === segment.id);
-          if (existing) {
-            return prev.map((s) => (s.id === segment.id ? displaySegment : s));
-          }
+            // For final results or new segments, add to list
+            const existing = prev.find((s) => s.id === segment.id);
+            if (existing) {
+              return prev.map((s) =>
+                s.id === segment.id ? displaySegment : s
+              );
+            }
 
-          // Keep only last 50 segments to prevent memory issues
-          const newSegments = [...prev, displaySegment];
-          if (newSegments.length > 50) {
-            return newSegments.slice(-50);
-          }
-          return newSegments;
-        });
-      },
-    );
+            // Keep only last 50 segments to prevent memory issues
+            const newSegments = [...prev, displaySegment];
+            if (newSegments.length > 50) {
+              return newSegments.slice(-50);
+            }
+            return newSegments;
+          });
+        }
+      );
 
-    return () => unsubscribe();
-  }, [isOpen]);
+      return () => unsubscribe();
+    }, [isOpen]);
 
-  // Auto-scroll to bottom when new segments arrive
-  useEffect(() => {
-    if (contentRef.current) {
-      contentRef.current.scrollTop = contentRef.current.scrollHeight;
-    }
-  }, [segments]);
-
-  // Close on escape key
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
+    // Auto-scroll to bottom when new segments arrive
+    useEffect(() => {
+      if (contentRef.current) {
+        contentRef.current.scrollTop = contentRef.current.scrollHeight;
       }
-    };
+    }, [segments]);
 
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+    // Close on escape key
+    useEffect(() => {
+      if (!isOpen) return;
 
-  // Close on click outside
-  useEffect(() => {
-    if (!isOpen) return;
+      const handleKeyDown = (e: KeyboardEvent) => {
+        if (e.key === "Escape") {
+          onClose();
+        }
+      };
 
-    const handleClickOutside = (e: MouseEvent) => {
-      if (
-        popoverRef.current &&
-        !popoverRef.current.contains(e.target as Node) &&
-        anchorRef.current &&
-        !anchorRef.current.contains(e.target as Node)
-      ) {
-        onClose();
-      }
-    };
+      window.addEventListener("keydown", handleKeyDown);
+      return () => window.removeEventListener("keydown", handleKeyDown);
+    }, [isOpen, onClose]);
 
-    // Delay to avoid immediate close on open click
-    const timer = setTimeout(() => {
-      document.addEventListener("mousedown", handleClickOutside);
-    }, 100);
+    // Close on click outside
+    useEffect(() => {
+      if (!isOpen) return;
 
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
-  }, [isOpen, onClose, anchorRef]);
+      const handleClickOutside = (e: MouseEvent) => {
+        if (
+          popoverRef.current &&
+          !popoverRef.current.contains(e.target as Node) &&
+          anchorRef.current &&
+          !anchorRef.current.contains(e.target as Node)
+        ) {
+          onClose();
+        }
+      };
 
-  if (!isOpen) return null;
+      // Delay to avoid immediate close on open click
+      const timer = setTimeout(() => {
+        document.addEventListener("mousedown", handleClickOutside);
+      }, 100);
 
-  return (
-    <div
-      ref={popoverRef}
-      className={cn(
-        "absolute bottom-full left-0 right-0 mb-2 mx-3",
-        "max-h-80 overflow-hidden rounded-xl",
-        "border border-border bg-popover backdrop-blur-sm",
-        "shadow-xl shadow-black/20",
-        "animate-popover-in",
-      )}
-    >
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
-        <div className="flex items-center gap-2">
-          <div className="h-2 w-2 animate-pulse rounded-full bg-red-500" />
-          <span className="text-sm font-medium text-foreground">
-            Live Transcript
-          </span>
-        </div>
-        <button
-          onClick={onClose}
-          className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-          aria-label="Close transcript"
-        >
-          <CloseIcon />
-        </button>
-      </div>
+      return () => {
+        clearTimeout(timer);
+        document.removeEventListener("mousedown", handleClickOutside);
+      };
+    }, [isOpen, onClose, anchorRef]);
 
-      {/* Content */}
+    if (!isOpen) return null;
+
+    return (
       <div
-        ref={contentRef}
-        className="max-h-64 overflow-y-auto px-4 py-3"
-      >
-        {segments.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">
-            <WaveformIcon />
-            <p className="mt-2 text-sm">Waiting for speech...</p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {segments.map((segment) => (
-              <TranscriptEntry key={segment.id} segment={segment} />
-            ))}
-          </div>
+        ref={popoverRef}
+        className={cn(
+          "absolute bottom-full left-0 right-0 mb-2 mx-3",
+          "max-h-80 overflow-hidden rounded-xl",
+          "border border-border bg-popover backdrop-blur-sm",
+          "shadow-xl shadow-black/20",
+          "animate-popover-in"
         )}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
+          <div className="flex items-center gap-2">
+            <div className="h-2 w-2 animate-pulse rounded-full bg-red-500" />
+            <span className="text-sm font-medium text-foreground">
+              Live Transcript
+            </span>
+          </div>
+          <button
+            onClick={onClose}
+            className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+            aria-label="Close transcript"
+          >
+            <CloseIcon />
+          </button>
+        </div>
+
+        {/* Content */}
+        <div ref={contentRef} className="max-h-64 overflow-y-auto px-4 py-3">
+          {segments.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">
+              <WaveformIcon />
+              <p className="mt-2 text-sm">Waiting for speech...</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {segments.map((segment) => (
+                <TranscriptEntry key={segment.id} segment={segment} />
+              ))}
+            </div>
+          )}
+        </div>
       </div>
-    </div>
-  );
-}, (prevProps, nextProps) => {
-  // Only re-render if isOpen changes
-  return (
-    prevProps.isOpen === nextProps.isOpen &&
-    prevProps.onClose === nextProps.onClose &&
-    prevProps.anchorRef === nextProps.anchorRef
-  )
-})
+    );
+  },
+  (prevProps, nextProps) => {
+    // Only re-render if isOpen changes
+    return (
+      prevProps.isOpen === nextProps.isOpen &&
+      prevProps.onClose === nextProps.onClose &&
+      prevProps.anchorRef === nextProps.anchorRef
+    );
+  }
+);
 
 interface TranscriptEntryProps {
   segment: DisplaySegment;
@@ -246,7 +248,7 @@ function TranscriptEntry({ segment }: TranscriptEntryProps) {
         <span
           className={cn(
             "text-xs font-medium",
-            isYou ? "text-accent" : "text-accent",
+            isYou ? "text-accent" : "text-accent"
           )}
         >
           {segment.speaker}
@@ -255,7 +257,9 @@ function TranscriptEntry({ segment }: TranscriptEntryProps) {
           {formatTimestamp(segment.timestamp)}
         </span>
         {!segment.isFinal && (
-          <span className="text-xs italic text-muted-foreground">typing...</span>
+          <span className="text-xs italic text-muted-foreground">
+            typing...
+          </span>
         )}
       </div>
       <p className="text-sm leading-relaxed text-foreground">{segment.text}</p>

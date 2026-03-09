@@ -23,7 +23,7 @@ interface AudioProcessingResult {
 function calculateRmsLevel(
   buffer: ArrayBuffer,
   byteOffset: number,
-  length: number,
+  length: number
 ): number {
   const floatArray = new Float32Array(buffer, byteOffset, length / 4);
   let sum = 0;
@@ -41,7 +41,7 @@ parentPort?.on("message", (message: AudioProcessingMessage) => {
       const rmsLevel = calculateRmsLevel(
         message.buffer,
         message.byteOffset,
-        message.length,
+        message.length
       );
 
       const result: AudioProcessingResult = {

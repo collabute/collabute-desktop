@@ -279,7 +279,9 @@ export function logPostHogDiagnostics(label = "runtime"): void {
     internalReplayStarted: phAny.sessionRecording?.started ?? null,
     disableExternalDependencyLoading:
       phAny.config?.disable_external_dependency_loading ?? null,
-    hasPosthogExtensionLoader: Boolean(w.__PosthogExtensions__?.loadExternalDependency),
+    hasPosthogExtensionLoader: Boolean(
+      w.__PosthogExtensions__?.loadExternalDependency
+    ),
     hasPosthogRrweb: Boolean(w.__PosthogExtensions__?.rrweb?.record),
     hasPosthogInitSessionRecording: Boolean(
       w.__PosthogExtensions__?.initSessionRecording
@@ -288,7 +290,10 @@ export function logPostHogDiagnostics(label = "runtime"): void {
 
   console.info("[PostHog][diag]", label, diagnostics);
   // Also emit JSON for Electron's forwarded console logs (avoids [object Object]).
-  console.info("[PostHog][diag:json]", JSON.stringify({ label, ...diagnostics }));
+  console.info(
+    "[PostHog][diag:json]",
+    JSON.stringify({ label, ...diagnostics })
+  );
 }
 
 /**

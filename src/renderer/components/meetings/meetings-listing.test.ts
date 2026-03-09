@@ -10,7 +10,9 @@ import {
   buildMeetingParticipantOptions,
 } from "./meetings-listing";
 
-function createMeeting(overrides: Partial<MeetingListItem> = {}): MeetingListItem {
+function createMeeting(
+  overrides: Partial<MeetingListItem> = {}
+): MeetingListItem {
   return {
     id: "meeting-1",
     title: "Meeting",
@@ -94,7 +96,10 @@ describe("meetings-listing", () => {
     });
 
     expect(result.mode).toBe("flat");
-    expect(result.flat.map((meeting) => meeting.id)).toEqual(["newer", "older"]);
+    expect(result.flat.map((meeting) => meeting.id)).toEqual([
+      "newer",
+      "older",
+    ]);
   });
 
   it("sorts flat oldest first", () => {
@@ -120,7 +125,10 @@ describe("meetings-listing", () => {
       },
     });
 
-    expect(result.flat.map((meeting) => meeting.id)).toEqual(["older", "newer"]);
+    expect(result.flat.map((meeting) => meeting.id)).toEqual([
+      "older",
+      "newer",
+    ]);
   });
 
   it("filters by keyword tokens from title and participant", () => {
@@ -311,7 +319,9 @@ describe("meetings-listing", () => {
     const labelOptions = buildMeetingLabelOptions(meetings);
     const participantOptions = buildMeetingParticipantOptions(meetings);
 
-    expect(labelOptions.some((option) => option.value === "source:ZOOM")).toBe(true);
+    expect(labelOptions.some((option) => option.value === "source:ZOOM")).toBe(
+      true
+    );
     expect(
       participantOptions.some(
         (option) => option.value === NO_PARTICIPANT_FILTER_VALUE

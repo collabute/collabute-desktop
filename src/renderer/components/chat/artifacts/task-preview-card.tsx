@@ -85,8 +85,9 @@ export function TaskPreviewCard({
   const state = data.confirmationState ?? "pending";
   const result = data.confirmationResult ?? null;
   const error =
-    (typeof data.confirmationError === "string" ? data.confirmationError : null) ??
-    localError;
+    (typeof data.confirmationError === "string"
+      ? data.confirmationError
+      : null) ?? localError;
 
   const handleConfirm = async () => {
     setLocalError(null);
@@ -118,7 +119,9 @@ export function TaskPreviewCard({
         try {
           const linearStatus = await window.collabute.linear.getStatus();
           if (!linearStatus.connected) {
-            setLocalError("Linear is not connected. Reconnect Linear in Settings > Integrations.");
+            setLocalError(
+              "Linear is not connected. Reconnect Linear in Settings > Integrations."
+            );
             return;
           }
           if (!linearStatus.teamId) {
@@ -128,7 +131,10 @@ export function TaskPreviewCard({
             return;
           }
         } catch (statusError) {
-          console.warn("[TaskPreviewCard] Failed to verify Linear status:", statusError);
+          console.warn(
+            "[TaskPreviewCard] Failed to verify Linear status:",
+            statusError
+          );
         }
       }
 
@@ -435,7 +441,10 @@ export function TaskPreviewCard({
               variant="default"
               size="sm"
               onClick={handleConfirm}
-              disabled={state !== "pending" || (data.action === "create" && !editTitle.trim())}
+              disabled={
+                state !== "pending" ||
+                (data.action === "create" && !editTitle.trim())
+              }
               className="flex-1"
             >
               <CheckIcon />

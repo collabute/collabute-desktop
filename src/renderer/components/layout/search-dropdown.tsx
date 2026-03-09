@@ -44,8 +44,12 @@ export function SearchDropdown({
           m.id.toLowerCase().includes(normalizedQuery)
       )
       .sort((a, b) => {
-        const dateA = new Date(a.actualEnd || a.actualStart || a.createdAt).getTime();
-        const dateB = new Date(b.actualEnd || b.actualStart || b.createdAt).getTime();
+        const dateA = new Date(
+          a.actualEnd || a.actualStart || a.createdAt
+        ).getTime();
+        const dateB = new Date(
+          b.actualEnd || b.actualStart || b.createdAt
+        ).getTime();
         return dateB - dateA;
       });
 
@@ -175,7 +179,8 @@ function SearchResultItem({
   meeting: MeetingListItem;
   onClick: () => void;
 }) {
-  const meetingDate = meeting.actualStart || meeting.scheduledStart || meeting.createdAt;
+  const meetingDate =
+    meeting.actualStart || meeting.scheduledStart || meeting.createdAt;
   const timeAgo = meeting.actualEnd
     ? formatRelativeTime(meeting.actualEnd)
     : meeting.createdAt

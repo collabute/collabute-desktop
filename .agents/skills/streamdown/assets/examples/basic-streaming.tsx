@@ -1,7 +1,7 @@
-'use client';
+"use client";
 
-import { useChat } from '@ai-sdk/react';
-import { Streamdown } from 'streamdown';
+import { useChat } from "@ai-sdk/react";
+import { Streamdown } from "streamdown";
 
 export default function ChatPage() {
   const { messages, input, handleInputChange, handleSubmit, isLoading } =
@@ -13,15 +13,11 @@ export default function ChatPage() {
         {messages.map((message) => (
           <div
             key={message.id}
-            className={
-              message.role === 'user' ? 'text-right' : 'text-left'
-            }
+            className={message.role === "user" ? "text-right" : "text-left"}
           >
             <div className="inline-block max-w-2xl">
               <Streamdown
-                isAnimating={
-                  isLoading && message.role === 'assistant'
-                }
+                isAnimating={isLoading && message.role === "assistant"}
               >
                 {message.content}
               </Streamdown>

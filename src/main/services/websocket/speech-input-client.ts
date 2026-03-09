@@ -3,6 +3,7 @@ import { io, type Socket } from "socket.io-client";
 import type { AudioChunkWithData } from "../audio/types";
 import {
   WS_EVENTS,
+  type SpeechInputErrorEvent,
   type SpeechInputStartResponse,
   type SpeechInputTranscriptEvent,
 } from "../../../shared/types";
@@ -30,10 +31,16 @@ interface SpeechInputAudioChunkPayload {
   data: string;
 }
 
+interface SpeechInputChunkResponse {
+  success?: boolean;
+  error?: string;
+}
+
 export class SpeechInputClient extends EventEmitter<SpeechInputClientEvents> {
   private socket: Socket | null = null;
   private config: SpeechInputClientConfig | null = null;
   private isDestroyed = false;
+  private chunkSendFailures = 0;
 
   async connect(config: SpeechInputClientConfig): Promise<void> {
     if (this.isDestroyed) {
@@ -120,6 +127,10 @@ export class SpeechInputClient extends EventEmitter<SpeechInputClientEvents> {
 
   sendChunk(sessionId: string, chunkWithData: AudioChunkWithData): void {
     if (!this.socket?.connected) {
+      this.emit(
+        "error",
+        new Error("Speech input chunk dropped because socket is disconnected.")
+      );
       return;
     }
 
@@ -134,7 +145,32 @@ export class SpeechInputClient extends EventEmitter<SpeechInputClientEvents> {
       data: data.toString("base64"),
     };
 
-    this.socket.emit(WS_EVENTS.CLIENT.SPEECH_INPUT_CHUNK, payload);
+    this.socket.emit(
+      WS_EVENTS.CLIENT.SPEECH_INPUT_CHUNK,
+      payload,
+      (response?: SpeechInputChunkResponse) => {
+        if (response?.success === false) {
+          this.chunkSendFailures += 1;
+          // Avoid flooding errors for every chunk rejection.
+          if (
+            this.chunkSendFailures === 1 ||
+            this.chunkSendFailures % 20 === 0
+          ) {
+            this.emit(
+              "error",
+              new Error(
+                `Speech input chunk rejected by backend: ${response.error || "Unknown error"}`
+              )
+            );
+          }
+          return;
+        }
+
+        if (response?.success) {
+          this.chunkSendFailures = 0;
+        }
+      }
+    );
   }
 
   async stopSession(sessionId: string): Promise<void> {
@@ -179,17 +215,13 @@ export class SpeechInputClient extends EventEmitter<SpeechInputClientEvents> {
 
   private authenticateSocket(token: string): Promise<void> {
     if (!this.socket?.connected) {
-      return Promise.reject(
-        new Error("Speech input socket is not connected")
-      );
+      return Promise.reject(new Error("Speech input socket is not connected"));
     }
 
     return new Promise<void>((resolve, reject) => {
       const timeout = setTimeout(() => {
         reject(
-          new Error(
-            "Speech input authentication did not complete in time."
-          )
+          new Error("Speech input authentication did not complete in time.")
         );
       }, 10000);
 
@@ -199,9 +231,7 @@ export class SpeechInputClient extends EventEmitter<SpeechInputClientEvents> {
         (response?: { success?: boolean; error?: string }) => {
           clearTimeout(timeout);
           if (!response?.success) {
-            reject(
-              new Error(response?.error || "Not authenticated")
-            );
+            reject(new Error(response?.error || "Not authenticated"));
             return;
           }
           resolve();
@@ -223,6 +253,25 @@ export class SpeechInputClient extends EventEmitter<SpeechInputClientEvents> {
     this.socket.on(WS_EVENTS.SERVER.SPEECH_INPUT_STOPPED, () => {
       this.emit("stopped");
     });
+
+    this.socket.on(
+      WS_EVENTS.SERVER.SPEECH_INPUT_ERROR,
+      (event: SpeechInputErrorEvent) => {
+        const details = [
+          event.code,
+          event.status ? `status=${event.status}` : null,
+          event.providerCode ? `provider=${event.providerCode}` : null,
+          event.requestId ? `requestId=${event.requestId}` : null,
+        ]
+          .filter(Boolean)
+          .join(" ");
+
+        this.emit(
+          "error",
+          new Error(details ? `${event.message} (${details})` : event.message)
+        );
+      }
+    );
 
     this.socket.on(WS_EVENTS.SERVER.ERROR, (error: { message?: string }) => {
       this.emit("error", new Error(error.message || "Speech input error"));

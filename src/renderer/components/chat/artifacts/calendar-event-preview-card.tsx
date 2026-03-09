@@ -35,7 +35,11 @@ interface CalendarEventPreviewCardProps {
     pendingId: string,
     confirmed: boolean,
     modifications?: Record<string, unknown>
-  ) => Promise<{ success: boolean; result?: Record<string, unknown>; error?: string }>;
+  ) => Promise<{
+    success: boolean;
+    result?: Record<string, unknown>;
+    error?: string;
+  }>;
   onConnectIntegration?: (integrationType: string) => void;
 }
 
@@ -64,8 +68,9 @@ export function CalendarEventPreviewCard({
   const state = data.confirmationState ?? "pending";
   const result = data.confirmationResult ?? null;
   const error =
-    (typeof data.confirmationError === "string" ? data.confirmationError : null) ??
-    localError;
+    (typeof data.confirmationError === "string"
+      ? data.confirmationError
+      : null) ?? localError;
 
   const handleConfirm = async () => {
     if (!data.pendingId) return;
@@ -162,7 +167,9 @@ export function CalendarEventPreviewCard({
     const isUpdate = data.action === "update";
     return (
       <TaskExecutionProgress
-        message={isUpdate ? "Updating calendar event..." : "Creating calendar event..."}
+        message={
+          isUpdate ? "Updating calendar event..." : "Creating calendar event..."
+        }
       />
     );
   }
@@ -187,10 +194,7 @@ export function CalendarEventPreviewCard({
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-    >
+    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
       <Card className="border-border py-0 overflow-hidden">
         <CardContent className="p-4 space-y-3">
           <div className="space-y-2">

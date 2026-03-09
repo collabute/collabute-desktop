@@ -62,7 +62,11 @@ import {
 function getLatestDisambiguationPrompt(
   messages: ChatMessage[]
 ): DisambiguationPromptArtifactData | null {
-  for (let messageIndex = messages.length - 1; messageIndex >= 0; messageIndex -= 1) {
+  for (
+    let messageIndex = messages.length - 1;
+    messageIndex >= 0;
+    messageIndex -= 1
+  ) {
     const message = messages[messageIndex];
     if (message.role !== "assistant" || !message.artifacts?.length) continue;
 
@@ -105,7 +109,11 @@ interface HomeViewMinimalProps {
     pendingId: string,
     confirmed: boolean,
     modifications?: Record<string, unknown>
-  ) => Promise<{ success: boolean; result?: Record<string, unknown>; error?: string }>;
+  ) => Promise<{
+    success: boolean;
+    result?: Record<string, unknown>;
+    error?: string;
+  }>;
   onSubmitSelection?: (
     pendingId: string,
     optionId: string,
@@ -177,9 +185,12 @@ export const HomeViewMinimal = memo(
       const normalizedEmail = user.email.trim().toLowerCase();
       const matchedMember =
         members.find((member) => member.userId === user.id) ??
-        members.find((member) => member.email.trim().toLowerCase() === normalizedEmail);
+        members.find(
+          (member) => member.email.trim().toLowerCase() === normalizedEmail
+        );
 
-      const fallbackNameFromEmail = normalizedEmail.split("@")[0]?.trim() || "User";
+      const fallbackNameFromEmail =
+        normalizedEmail.split("@")[0]?.trim() || "User";
       const displayName =
         matchedMember?.name?.trim() ||
         user.name?.trim() ||
@@ -247,7 +258,9 @@ export const HomeViewMinimal = memo(
       const container = scrollRef.current;
       const { scrollTop, scrollHeight, clientHeight } = container;
       const isNearBottom = scrollHeight - scrollTop - clientHeight < 150;
-      const isStreamingResponse = messages.some((message) => message.isStreaming);
+      const isStreamingResponse = messages.some(
+        (message) => message.isStreaming
+      );
       const didMessageCountChange =
         messages.length !== previousMessageCountRef.current;
 
@@ -580,15 +593,19 @@ function UpcomingEventsSection({
       if (!onViewMeeting) return;
       setOpeningEventId(event.id);
       try {
-        const response = await window.collabute.meetings.ensureFromCalendarEvent({
-          eventId: event.id,
-          title: event.title,
-          startTime: event.startTime,
-          meetingUrl: event.meetingUrl,
-        });
+        const response =
+          await window.collabute.meetings.ensureFromCalendarEvent({
+            eventId: event.id,
+            title: event.title,
+            startTime: event.startTime,
+            meetingUrl: event.meetingUrl,
+          });
         onViewMeeting(response.meetingId);
       } catch (error) {
-        console.error("[HomeViewMinimal] Failed to ensure meeting record:", error);
+        console.error(
+          "[HomeViewMinimal] Failed to ensure meeting record:",
+          error
+        );
         toast.error("Could not open meeting details. Please try again.");
       } finally {
         setOpeningEventId((current) => (current === event.id ? null : current));
@@ -753,7 +770,11 @@ function ChatView({
     pendingId: string,
     confirmed: boolean,
     modifications?: Record<string, unknown>
-  ) => Promise<{ success: boolean; result?: Record<string, unknown>; error?: string }>;
+  ) => Promise<{
+    success: boolean;
+    result?: Record<string, unknown>;
+    error?: string;
+  }>;
   onDisambiguationSelect?: (
     pendingId: string,
     optionId: string
@@ -794,7 +815,9 @@ function ChatView({
             onConnectIntegration={onConnectIntegration ?? onOpenSettings}
             onConfirmAction={onConfirmAction}
             onRetryFailed={(titles) =>
-              onSuggestionClick(`Retry creating these tasks: ${titles.join(", ")}`)
+              onSuggestionClick(
+                `Retry creating these tasks: ${titles.join(", ")}`
+              )
             }
             onDisambiguationSelect={onDisambiguationSelect}
           />
@@ -1000,7 +1023,11 @@ function ChatBubble({
     pendingId: string,
     confirmed: boolean,
     modifications?: Record<string, unknown>
-  ) => Promise<{ success: boolean; result?: Record<string, unknown>; error?: string }>;
+  ) => Promise<{
+    success: boolean;
+    result?: Record<string, unknown>;
+    error?: string;
+  }>;
   onRetryFailed?: (failedTitles: string[]) => void;
   onDisambiguationSelect?: (
     pendingId: string,
@@ -1235,11 +1262,7 @@ function ChatBubble({
   );
 }
 
-function RetrievalEvidence({
-  summary,
-}: {
-  summary?: RetrievalSummaryPayload;
-}) {
+function RetrievalEvidence({ summary }: { summary?: RetrievalSummaryPayload }) {
   if (!summary) return null;
 
   const memoryItems = summary.memory.items.slice(0, 3);
@@ -1274,7 +1297,10 @@ function RetrievalEvidence({
       {traces.length > 0 && (
         <div className="mt-2 space-y-1 border-t border-border/40 pt-2">
           {traces.map((trace) => (
-            <div key={trace.nodeId} className="text-[10px] text-muted-foreground">
+            <div
+              key={trace.nodeId}
+              className="text-[10px] text-muted-foreground"
+            >
               <span className="font-medium text-foreground/80">Trace:</span>{" "}
               {trace.relationPath?.join(" -> ") || trace.nodeId} ·{" "}
               {trace.whySelected}

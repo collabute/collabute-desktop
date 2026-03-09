@@ -1,5 +1,9 @@
 import { useMemo, useState } from "react";
-import { CaretRightIcon, CheckCircleIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import {
+  CaretRightIcon,
+  CheckCircleIcon,
+  WarningCircleIcon,
+} from "@phosphor-icons/react";
 import type { DisambiguationPromptArtifactData } from "../types";
 import { Button } from "../../ui/button";
 import { cn } from "../../../lib/utils";
@@ -52,7 +56,9 @@ export function DisambiguationPromptCard({
         <div className="min-w-0">
           <p className="text-sm font-medium text-foreground">{data.title}</p>
           {data.description ? (
-            <p className="text-xs text-muted-foreground mt-1">{data.description}</p>
+            <p className="text-xs text-muted-foreground mt-1">
+              {data.description}
+            </p>
           ) : null}
         </div>
       </div>
@@ -71,7 +77,9 @@ export function DisambiguationPromptCard({
             )}
             disabled={expired || submitting}
           >
-            <p className="text-xs font-medium text-foreground truncate">{option.label}</p>
+            <p className="text-xs font-medium text-foreground truncate">
+              {option.label}
+            </p>
             {option.description ? (
               <p className="text-[11px] text-muted-foreground truncate mt-0.5">
                 {option.description}

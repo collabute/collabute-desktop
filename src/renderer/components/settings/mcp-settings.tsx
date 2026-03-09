@@ -322,7 +322,11 @@ function CommandSnippet({
           onClick={() => onCopy(snippet)}
           className="h-6 px-2 text-[11px]"
         >
-          {isCopied ? <CheckIcon className="h-3 w-3 text-success" /> : <CopyIcon className="h-3 w-3" />}
+          {isCopied ? (
+            <CheckIcon className="h-3 w-3 text-success" />
+          ) : (
+            <CopyIcon className="h-3 w-3" />
+          )}
           {isCopied ? "Copied" : "Copy"}
         </Button>
       </div>
@@ -339,7 +343,8 @@ export function McpSettings() {
   const copiedTimeoutRef = useRef<number | null>(null);
 
   const selectedAgent =
-    AGENT_GUIDES.find((agent) => agent.id === selectedAgentId) ?? AGENT_GUIDES[0];
+    AGENT_GUIDES.find((agent) => agent.id === selectedAgentId) ??
+    AGENT_GUIDES[0];
 
   const handleCopy = useCallback(async (snippet: InstructionSnippet) => {
     try {
@@ -390,11 +395,13 @@ export function McpSettings() {
           <h2 className="text-lg font-semibold text-foreground">
             MCP Coding Agents
           </h2>
-          <Badge className="bg-primary/15 text-primary border-0">OAuth-first</Badge>
+          <Badge className="bg-primary/15 text-primary border-0">
+            OAuth-first
+          </Badge>
         </div>
         <p className="text-sm text-muted-foreground max-w-[70ch]">
-          Pick your coding agent, run its setup flow, then approve Collabute OAuth.
-          Static PAT headers are not supported.
+          Pick your coding agent, run its setup flow, then approve Collabute
+          OAuth. Static PAT headers are not supported.
         </p>
       </section>
 
@@ -406,7 +413,9 @@ export function McpSettings() {
             </span>
             <div>
               <p className="text-sm font-medium text-foreground">MCP URL</p>
-              <p className="text-xs text-muted-foreground">Use this URL for every supported coding agent.</p>
+              <p className="text-xs text-muted-foreground">
+                Use this URL for every supported coding agent.
+              </p>
             </div>
           </div>
           <Button
@@ -416,7 +425,11 @@ export function McpSettings() {
             className="h-7 px-2"
             onClick={handleCopyMcpUrl}
           >
-            {copiedKey === "mcp-url" ? <CheckIcon className="h-3 w-3 text-success" /> : <CopyIcon className="h-3 w-3" />}
+            {copiedKey === "mcp-url" ? (
+              <CheckIcon className="h-3 w-3 text-success" />
+            ) : (
+              <CopyIcon className="h-3 w-3" />
+            )}
             {copiedKey === "mcp-url" ? "Copied" : "Copy"}
           </Button>
         </div>
@@ -427,7 +440,9 @@ export function McpSettings() {
 
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold text-foreground">Choose your coding agent</h3>
+          <h3 className="text-sm font-semibold text-foreground">
+            Choose your coding agent
+          </h3>
           <span className="text-xs text-muted-foreground">Step 1 of 2</span>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -455,8 +470,15 @@ export function McpSettings() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-sm font-medium text-foreground truncate">{agent.name}</p>
-                      {selected && <CheckCircleIcon className="h-4 w-4 text-primary shrink-0" weight="fill" />}
+                      <p className="text-sm font-medium text-foreground truncate">
+                        {agent.name}
+                      </p>
+                      {selected && (
+                        <CheckCircleIcon
+                          className="h-4 w-4 text-primary shrink-0"
+                          weight="fill"
+                        />
+                      )}
                     </div>
                     <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
                       {agent.subtitle}
@@ -474,7 +496,9 @@ export function McpSettings() {
 
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold text-foreground">Setup instructions</h3>
+          <h3 className="text-sm font-semibold text-foreground">
+            Setup instructions
+          </h3>
           <span className="text-xs text-muted-foreground">Step 2 of 2</span>
         </div>
 
@@ -494,8 +518,12 @@ export function McpSettings() {
                 className="w-7 h-7 object-contain rounded-md"
               />
               <div>
-                <p className="text-sm font-medium text-foreground">{selectedAgent.name}</p>
-                <p className="text-xs text-muted-foreground">{selectedAgent.subtitle}</p>
+                <p className="text-sm font-medium text-foreground">
+                  {selectedAgent.name}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {selectedAgent.subtitle}
+                </p>
               </div>
             </div>
 
@@ -506,12 +534,17 @@ export function McpSettings() {
                     <span className="mt-0.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-muted text-[11px] font-medium text-foreground shrink-0">
                       {index + 1}
                     </span>
-                    <p className="text-sm text-foreground leading-relaxed">{step.text}</p>
+                    <p className="text-sm text-foreground leading-relaxed">
+                      {step.text}
+                    </p>
                   </div>
                   {step.bullets && step.bullets.length > 0 && (
                     <div className="ml-7 space-y-1">
                       {step.bullets.map((bullet) => (
-                        <p key={bullet} className="text-xs text-muted-foreground">
+                        <p
+                          key={bullet}
+                          className="text-xs text-muted-foreground"
+                        >
                           • {bullet}
                         </p>
                       ))}

@@ -188,7 +188,10 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
       WS_EVENTS.SERVER.INBOX_NOTIFICATION,
       (event: InboxNotificationEvent) => {
         if (!event?.notification) {
-          console.warn("[UserNotificationClient] Inbox notification event missing notification payload:", event);
+          console.warn(
+            "[UserNotificationClient] Inbox notification event missing notification payload:",
+            event
+          );
           return;
         }
         console.log("[UserNotificationClient] Inbox notification:", {

@@ -73,7 +73,9 @@ export function usePainPoints(options?: { page?: number; limit?: number }) {
   return useQuery({
     queryKey: insightsKeys.painPoints(options),
     queryFn: async () => {
-      return window.collabute.insights.painPoints(options) as Promise<InsightsListResponse>;
+      return window.collabute.insights.painPoints(
+        options
+      ) as Promise<InsightsListResponse>;
     },
     staleTime: 5 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
@@ -83,11 +85,16 @@ export function usePainPoints(options?: { page?: number; limit?: number }) {
 /**
  * Get paginated feature requests
  */
-export function useFeatureRequests(options?: { page?: number; limit?: number }) {
+export function useFeatureRequests(options?: {
+  page?: number;
+  limit?: number;
+}) {
   return useQuery({
     queryKey: insightsKeys.featureRequests(options),
     queryFn: async () => {
-      return window.collabute.insights.featureRequests(options) as Promise<InsightsListResponse>;
+      return window.collabute.insights.featureRequests(
+        options
+      ) as Promise<InsightsListResponse>;
     },
     staleTime: 5 * 60 * 1000,
     gcTime: 15 * 60 * 1000,

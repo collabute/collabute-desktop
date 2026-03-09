@@ -30,7 +30,11 @@ export const AVAILABLE_COMMANDS: Command[] = [
     category: "Meetings",
     context: ["home"],
     args: [
-      { name: "filter", description: "Filter: today, week, month, upcoming, past", optional: true },
+      {
+        name: "filter",
+        description: "Filter: today, week, month, upcoming, past",
+        optional: true,
+      },
     ],
   },
   {
@@ -39,9 +43,7 @@ export const AVAILABLE_COMMANDS: Command[] = [
     description: "Open a specific meeting",
     category: "Meetings",
     context: ["home"],
-    args: [
-      { name: "id", description: "Meeting ID to open", optional: false },
-    ],
+    args: [{ name: "id", description: "Meeting ID to open", optional: false }],
   },
   {
     id: "upcoming",
@@ -57,7 +59,7 @@ export const AVAILABLE_COMMANDS: Command[] = [
     category: "Meetings",
     context: ["home"],
   },
-  
+
   // Home Context Commands - Task Management
   {
     id: "tasks",
@@ -66,7 +68,11 @@ export const AVAILABLE_COMMANDS: Command[] = [
     category: "Tasks",
     context: ["home"],
     args: [
-      { name: "filter", description: "Filter: open, assigned, completed, overdue", optional: true },
+      {
+        name: "filter",
+        description: "Filter: open, assigned, completed, overdue",
+        optional: true,
+      },
     ],
   },
   {
@@ -75,9 +81,7 @@ export const AVAILABLE_COMMANDS: Command[] = [
     description: "Create a new task",
     category: "Tasks",
     context: ["home"],
-    args: [
-      { name: "title", description: "Task title", optional: false },
-    ],
+    args: [{ name: "title", description: "Task title", optional: false }],
   },
   {
     id: "suggestions",
@@ -93,7 +97,7 @@ export const AVAILABLE_COMMANDS: Command[] = [
     category: "Tasks",
     context: ["home"],
   },
-  
+
   // Home Context Commands - Decisions & Memory
   {
     id: "decisions",
@@ -102,7 +106,11 @@ export const AVAILABLE_COMMANDS: Command[] = [
     category: "Decisions",
     context: ["home"],
     args: [
-      { name: "topic", description: "Filter by topic or keyword", optional: true },
+      {
+        name: "topic",
+        description: "Filter by topic or keyword",
+        optional: true,
+      },
     ],
   },
   {
@@ -119,7 +127,7 @@ export const AVAILABLE_COMMANDS: Command[] = [
     category: "Decisions",
     context: ["home"],
   },
-  
+
   // Home Context Commands - Organization
   {
     id: "folders",
@@ -134,9 +142,7 @@ export const AVAILABLE_COMMANDS: Command[] = [
     description: "Create or open a folder",
     category: "Organization",
     context: ["home"],
-    args: [
-      { name: "name", description: "Folder name", optional: false },
-    ],
+    args: [{ name: "name", description: "Folder name", optional: false }],
   },
   {
     id: "search",
@@ -144,11 +150,9 @@ export const AVAILABLE_COMMANDS: Command[] = [
     description: "Search across meetings, tasks, decisions",
     category: "Organization",
     context: ["home"],
-    args: [
-      { name: "query", description: "Search query", optional: false },
-    ],
+    args: [{ name: "query", description: "Search query", optional: false }],
   },
-  
+
   // Meeting Context Commands - Meeting-Specific
   {
     id: "summary",
@@ -199,7 +203,7 @@ export const AVAILABLE_COMMANDS: Command[] = [
     category: "Meeting Actions",
     context: ["meeting"],
   },
-  
+
   // Meeting Context Commands - Q&A & Analysis
   {
     id: "ask",
@@ -207,9 +211,7 @@ export const AVAILABLE_COMMANDS: Command[] = [
     description: "Ask a question about this meeting",
     category: "Q&A",
     context: ["meeting"],
-    args: [
-      { name: "question", description: "Your question", optional: false },
-    ],
+    args: [{ name: "question", description: "Your question", optional: false }],
   },
   {
     id: "keypoints",
@@ -232,8 +234,7 @@ export const AVAILABLE_COMMANDS: Command[] = [
     category: "Q&A",
     context: ["meeting"],
   },
-  
-  
+
   // Common Commands
   {
     id: "help",
@@ -267,7 +268,11 @@ export interface UseCommandPaletteResult {
 export function useCommandPalette(
   input: string,
   context: CommandContext,
-  onExecute?: (command: Command, args: string[], context: CommandContext) => void | Promise<void>,
+  onExecute?: (
+    command: Command,
+    args: string[],
+    context: CommandContext
+  ) => void | Promise<void>
 ): UseCommandPaletteResult {
   const [selectedIndex, setSelectedIndex] = useState(0);
 
@@ -280,21 +285,24 @@ export function useCommandPalette(
     return filterCommandsByContext(AVAILABLE_COMMANDS, context);
   }, [context]);
 
-  const parseCommand = useCallback((cmdInput: string): { command: Command | null; args: string[] } => {
-    if (!cmdInput.trim().startsWith("/")) {
-      return { command: null, args: [] };
-    }
+  const parseCommand = useCallback(
+    (cmdInput: string): { command: Command | null; args: string[] } => {
+      if (!cmdInput.trim().startsWith("/")) {
+        return { command: null, args: [] };
+      }
 
-    const parts = cmdInput.slice(1).trim().split(/\s+/);
-    const commandName = parts[0]?.toLowerCase() || "";
-    const args = parts.slice(1);
+      const parts = cmdInput.slice(1).trim().split(/\s+/);
+      const commandName = parts[0]?.toLowerCase() || "";
+      const args = parts.slice(1);
 
-    const command = availableCommands.find(
-      (cmd) => cmd.name.toLowerCase().startsWith(commandName),
-    );
+      const command = availableCommands.find((cmd) =>
+        cmd.name.toLowerCase().startsWith(commandName)
+      );
 
-    return { command: command || null, args };
-  }, [availableCommands]);
+      return { command: command || null, args };
+    },
+    [availableCommands]
+  );
 
   const currentCommand = useMemo(() => {
     if (!isCommandMode) return null;
@@ -313,7 +321,7 @@ export function useCommandPalette(
     }
 
     return availableCommands.filter((cmd) =>
-      cmd.name.toLowerCase().startsWith(commandName),
+      cmd.name.toLowerCase().startsWith(commandName)
     );
   }, [input, isCommandMode, availableCommands]);
 
@@ -324,7 +332,9 @@ export function useCommandPalette(
 
   const selectPrevious = useCallback(() => {
     if (suggestions.length === 0) return;
-    setSelectedIndex((prev) => (prev - 1 + suggestions.length) % suggestions.length);
+    setSelectedIndex(
+      (prev) => (prev - 1 + suggestions.length) % suggestions.length
+    );
   }, [suggestions.length]);
 
   const executeCommand = useCallback(
@@ -335,7 +345,7 @@ export function useCommandPalette(
         await command.execute(args, context);
       }
     },
-    [onExecute, context],
+    [onExecute, context]
   );
 
   // Reset selected index when input changes significantly

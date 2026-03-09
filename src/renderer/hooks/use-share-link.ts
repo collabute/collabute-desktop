@@ -31,7 +31,7 @@ export function useCreateShareLink() {
       if (data) {
         queryClient.setQueryData<ShareLinkInfo>(
           shareLinkKeys.detail(meetingId),
-          data,
+          data
         );
       }
     },

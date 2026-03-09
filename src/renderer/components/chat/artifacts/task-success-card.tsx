@@ -16,7 +16,12 @@ interface TaskInfo {
 interface TaskSuccessCardProps {
   action: "create" | "update" | "assign";
   task?: TaskInfo;
-  tasks?: Array<{ success: boolean; task?: TaskInfo; title?: string; error?: string }>;
+  tasks?: Array<{
+    success: boolean;
+    task?: TaskInfo;
+    title?: string;
+    error?: string;
+  }>;
   created?: number;
   failed?: number;
   onRetryFailed?: (failedTitles: string[]) => void;
@@ -48,7 +53,9 @@ export function TaskSuccessCard({
   const isPartialSuccess = isBulk && failed > 0;
   const successTasks = tasks?.filter((t) => t.success && t.task) ?? [];
   const failedTasks = tasks?.filter((t) => !t.success) ?? [];
-  const failedTitles = failedTasks.map((t) => t.title ?? "Task").filter(Boolean);
+  const failedTitles = failedTasks
+    .map((t) => t.title ?? "Task")
+    .filter(Boolean);
 
   const openLinear = (url: string) => {
     window.collabute.shell.openExternal(url);
@@ -116,17 +123,18 @@ export function TaskSuccessCard({
               ))}
             </div>
             <div className="flex flex-wrap gap-2 pt-1">
-              {successTasks.length > 0 && successTasks.some((t) => t.task?.url) && (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => openLinear(successTasks[0].task!.url!)}
-                  className="text-success"
-                >
-                  View in Linear
-                  <ArrowSquareOutIcon />
-                </Button>
-              )}
+              {successTasks.length > 0 &&
+                successTasks.some((t) => t.task?.url) && (
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => openLinear(successTasks[0].task!.url!)}
+                    className="text-success"
+                  >
+                    View in Linear
+                    <ArrowSquareOutIcon />
+                  </Button>
+                )}
               {isPartialSuccess && failedTitles.length > 0 && onRetryFailed && (
                 <Button
                   variant="ghost"

@@ -1,8 +1,8 @@
-'use client';
+"use client";
 
-import { useChat } from '@ai-sdk/react';
-import { Streamdown } from 'streamdown';
-import { code } from '@streamdown/code';
+import { useChat } from "@ai-sdk/react";
+import { Streamdown } from "streamdown";
+import { code } from "@streamdown/code";
 
 export default function ChatWithCaret() {
   const { messages, input, handleInputChange, handleSubmit, isLoading } =
@@ -19,7 +19,7 @@ export default function ChatWithCaret() {
               isAnimating={
                 isLoading &&
                 index === messages.length - 1 &&
-                message.role === 'assistant'
+                message.role === "assistant"
               }
             >
               {message.content}

@@ -3,9 +3,12 @@ import { CaretDownIcon, SpinnerIcon } from "@phosphor-icons/react";
 import type { MeetingDetectedPromptPayload } from "../../../shared/types";
 
 export function MeetingDetectedOverlay() {
-  const [prompt, setPrompt] = useState<MeetingDetectedPromptPayload | null>(null);
+  const [prompt, setPrompt] = useState<MeetingDetectedPromptPayload | null>(
+    null
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const sourceContext = prompt?.sourceApp?.trim() || prompt?.sourceLabel || "Meeting";
+  const sourceContext =
+    prompt?.sourceApp?.trim() || prompt?.sourceLabel || "Meeting";
 
   useEffect(() => {
     document.documentElement.style.background = "transparent";
@@ -87,7 +90,9 @@ export function MeetingDetectedOverlay() {
         />
 
         <div className="min-w-0 flex-1">
-          <p className="text-[12px] font-semibold leading-tight">Meeting detected</p>
+          <p className="text-[12px] font-semibold leading-tight">
+            Meeting detected
+          </p>
           <p className="mt-0.5 truncate text-[11px] leading-tight text-[#66666f]">
             {sourceContext}
           </p>
@@ -131,7 +136,10 @@ export function MeetingDetectedOverlay() {
               }}
             >
               {isSubmitting ? (
-                <SpinnerIcon className="h-3.5 w-3.5 animate-spin" weight="bold" />
+                <SpinnerIcon
+                  className="h-3.5 w-3.5 animate-spin"
+                  weight="bold"
+                />
               ) : (
                 <CaretDownIcon className="h-3.5 w-3.5" weight="bold" />
               )}

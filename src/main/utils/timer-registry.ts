@@ -16,7 +16,11 @@ export class TimerRegistry {
   ): NodeJS.Timeout {
     // In Node.js, setInterval returns NodeJS.Timeout, but TypeScript may infer number
     // Cast through unknown to handle type compatibility
-    const id = setInterval(callback, delay, ...args) as unknown as NodeJS.Timeout;
+    const id = setInterval(
+      callback,
+      delay,
+      ...args
+    ) as unknown as NodeJS.Timeout;
     this.intervals.add(id);
     return id;
   }
@@ -31,7 +35,11 @@ export class TimerRegistry {
   ): NodeJS.Timeout {
     // In Node.js, setTimeout returns NodeJS.Timeout, but TypeScript may infer number
     // Cast through unknown to handle type compatibility
-    const id = setTimeout(callback, delay, ...args) as unknown as NodeJS.Timeout;
+    const id = setTimeout(
+      callback,
+      delay,
+      ...args
+    ) as unknown as NodeJS.Timeout;
     this.timeouts.add(id);
     return id;
   }

@@ -405,7 +405,9 @@ function InsightCard({
             <h4 className="font-medium text-foreground">{item.title}</h4>
           </div>
           {item.description && (
-            <p className="text-sm text-muted-foreground mt-1">{item.description}</p>
+            <p className="text-sm text-muted-foreground mt-1">
+              {item.description}
+            </p>
           )}
         </div>
         <div className="flex items-center gap-3 text-sm">
@@ -472,7 +474,9 @@ function ThemesTab({
     <div className="flex flex-col gap-3">
       {themes.map((theme, i) => (
         <div key={i} className="flex items-center gap-4">
-          <div className="w-32 text-sm text-foreground truncate">{theme.name}</div>
+          <div className="w-32 text-sm text-foreground truncate">
+            {theme.name}
+          </div>
           <div className="flex-1 h-6 bg-muted rounded-full overflow-hidden relative">
             <div
               className="h-full bg-accent rounded-full transition-all"

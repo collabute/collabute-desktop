@@ -1,18 +1,18 @@
-import { motion, useReducedMotion } from "framer-motion"
+import { motion, useReducedMotion } from "framer-motion";
 
 interface StreamingIndicatorProps {
-  className?: string
+  className?: string;
 }
 
 export function StreamingIndicator({ className }: StreamingIndicatorProps) {
-  const shouldReduceMotion = useReducedMotion()
+  const shouldReduceMotion = useReducedMotion();
 
   if (shouldReduceMotion) {
     return (
       <div className={`flex items-center gap-1 ${className || ""}`}>
         <span className="text-muted-foreground text-sm">Thinking...</span>
       </div>
-    )
+    );
   }
 
   return (
@@ -49,5 +49,5 @@ export function StreamingIndicator({ className }: StreamingIndicatorProps) {
         ))}
       </div>
     </div>
-  )
+  );
 }

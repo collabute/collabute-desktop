@@ -48,8 +48,6 @@ flowchart LR
   Desktop -->|"Badge filters + grouped list"| User["User"]
 ```
 
-
-
 ## Changes Required (6 layers)
 
 ### 1. Schema -- Gateway (source of truth)
@@ -112,4 +110,3 @@ Add same two columns to match gateway.
 1. **Multi-select or single-select?** Should users filter by one project at a time, or toggle multiple project badges simultaneously?
 2. **Re-sync needed?** Existing tasks in the DB won't have `projectId` until next sync. Should we auto-trigger a full sync after schema update, or just let it populate on next manual sync?
 3. **"All Projects" default?** When no badge is selected, show all tasks grouped by project -- or just flat list as today?
-

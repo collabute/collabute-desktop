@@ -25,7 +25,7 @@ type WindowsAudioBridgeEvents = {
 class WindowsCaptureStartError extends Error {
   constructor(
     readonly code: string,
-    message: string,
+    message: string
   ) {
     super(message);
     this.name = "WindowsCaptureStartError";
@@ -325,7 +325,9 @@ export class WindowsAudioBridge extends EventEmitter<WindowsAudioBridgeEvents> {
   private pollTimer: NodeJS.Timeout | null = null;
 
   hasProcess(): boolean {
-    return !this.isDestroyed && this.window != null && !this.window.isDestroyed();
+    return (
+      !this.isDestroyed && this.window != null && !this.window.isDestroyed()
+    );
   }
 
   isCapturing(): boolean {
@@ -357,7 +359,7 @@ export class WindowsAudioBridge extends EventEmitter<WindowsAudioBridgeEvents> {
     if (!status.isCapturing) {
       throw new WindowsCaptureStartError(
         status.code || "WINDOWS_CAPTURE_INIT_FAILED",
-        status.error || "Windows audio capture failed to start",
+        status.error || "Windows audio capture failed to start"
       );
     }
 
@@ -374,7 +376,7 @@ export class WindowsAudioBridge extends EventEmitter<WindowsAudioBridgeEvents> {
     } catch (error) {
       this.emit(
         "error",
-        error instanceof Error ? error : new Error(String(error)),
+        error instanceof Error ? error : new Error(String(error))
       );
     }
 
@@ -415,9 +417,10 @@ export class WindowsAudioBridge extends EventEmitter<WindowsAudioBridgeEvents> {
     }
 
     try {
-      const chunks = await this.invokeInWindow<
-        Array<{ chunk: ChunkHeader["chunk"]; dataBase64: string }>
-      >("drain");
+      const chunks =
+        await this.invokeInWindow<
+          Array<{ chunk: ChunkHeader["chunk"]; dataBase64: string }>
+        >("drain");
 
       if (!Array.isArray(chunks) || chunks.length === 0) {
         return;
@@ -430,7 +433,7 @@ export class WindowsAudioBridge extends EventEmitter<WindowsAudioBridgeEvents> {
     } catch (error) {
       this.emit(
         "error",
-        error instanceof Error ? error : new Error(String(error)),
+        error instanceof Error ? error : new Error(String(error))
       );
     }
   }
@@ -476,7 +479,7 @@ export class WindowsAudioBridge extends EventEmitter<WindowsAudioBridgeEvents> {
         } catch {
           callback({});
         }
-      },
+      }
     );
 
     await this.window.loadURL(this.getCaptureWindowUrl());
@@ -485,7 +488,7 @@ export class WindowsAudioBridge extends EventEmitter<WindowsAudioBridgeEvents> {
     const handleConsoleMessage = (
       _event: Electron.Event,
       _level: number,
-      message: string,
+      message: string
     ) => {
       try {
         const payload = JSON.parse(message) as LogMessage;
@@ -504,7 +507,7 @@ export class WindowsAudioBridge extends EventEmitter<WindowsAudioBridgeEvents> {
     if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
       return new URL(
         "windows-capture.html",
-        MAIN_WINDOW_VITE_DEV_SERVER_URL,
+        MAIN_WINDOW_VITE_DEV_SERVER_URL
       ).toString();
     }
     return "collabute-app://./windows-capture.html";
@@ -521,7 +524,10 @@ export class WindowsAudioBridge extends EventEmitter<WindowsAudioBridgeEvents> {
     const serializedArgs = JSON.stringify(args);
     const script = `window.__collabuteWindowsCapture.${method}.apply(window.__collabuteWindowsCapture, ${serializedArgs})`;
 
-    return this.window.webContents.executeJavaScript(script, true) as Promise<T>;
+    return this.window.webContents.executeJavaScript(
+      script,
+      true
+    ) as Promise<T>;
   }
 
   destroy(): void {

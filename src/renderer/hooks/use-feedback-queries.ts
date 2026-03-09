@@ -43,7 +43,7 @@ export function useUploadFeedback() {
             data: Array.from(new Uint8Array(arrayBuffer)),
             type: file.type,
           };
-        }),
+        })
       );
 
       return window.collabute.feedback.upload({
@@ -73,7 +73,9 @@ export function useFeedbackList(filters?: {
   return useQuery({
     queryKey: feedbackKeys.list(filters),
     queryFn: async () => {
-      return window.collabute.feedback.list(filters) as Promise<FeedbackListResponse>;
+      return window.collabute.feedback.list(
+        filters
+      ) as Promise<FeedbackListResponse>;
     },
     staleTime: 2 * 60 * 1000, // 2 minutes
     gcTime: 10 * 60 * 1000,
@@ -102,7 +104,9 @@ export function useSearchFeedback(query: string) {
   return useQuery({
     queryKey: feedbackKeys.search(query),
     queryFn: async () => {
-      return window.collabute.feedback.search(query) as Promise<FeedbackListResponse>;
+      return window.collabute.feedback.search(
+        query
+      ) as Promise<FeedbackListResponse>;
     },
     enabled: query.length > 0,
     staleTime: 60 * 1000, // 1 minute — search results can be cached briefly

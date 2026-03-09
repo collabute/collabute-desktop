@@ -5,7 +5,10 @@ import { useMeetings } from "../../hooks";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { MEETING_LIBRARY_EVENTS } from "../../lib/analytics/events";
 import { MeetingCardMinimal } from "./meeting-card-minimal";
-import { MeetingsActiveFilterPills, MeetingsListControls } from "./meetings-list-controls";
+import {
+  MeetingsActiveFilterPills,
+  MeetingsListControls,
+} from "./meetings-list-controls";
 import {
   applyMeetingFiltersAndSort,
   buildMeetingLabelOptions,
@@ -53,7 +56,9 @@ export function MeetingsViewMinimal({
   const [upcomingLimit, setUpcomingLimit] = useState(ITEMS_PER_LOAD);
   const [flatLimit, setFlatLimit] = useState(ITEMS_PER_LOAD);
   const [sort, setSort] = useState<MeetingSortOption>("smart");
-  const [filters, setFilters] = useState<MeetingAdvancedFilters>(EMPTY_MEETING_FILTERS);
+  const [filters, setFilters] = useState<MeetingAdvancedFilters>(
+    EMPTY_MEETING_FILTERS
+  );
   const [localSearch, setLocalSearch] = useState("");
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -89,7 +94,10 @@ export function MeetingsViewMinimal({
     };
   }, []);
 
-  const labelOptions = useMemo(() => buildMeetingLabelOptions(allMeetings), [allMeetings]);
+  const labelOptions = useMemo(
+    () => buildMeetingLabelOptions(allMeetings),
+    [allMeetings]
+  );
   const participantOptions = useMemo(
     () => buildMeetingParticipantOptions(allMeetings),
     [allMeetings]
@@ -99,7 +107,8 @@ export function MeetingsViewMinimal({
     [labelOptions]
   );
   const participantMap = useMemo(
-    () => new Map(participantOptions.map((option) => [option.value, option.label])),
+    () =>
+      new Map(participantOptions.map((option) => [option.value, option.label])),
     [participantOptions]
   );
 
@@ -206,7 +215,9 @@ export function MeetingsViewMinimal({
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-16">
             <SpinnerIcon className="h-8 w-8 animate-spin text-muted-foreground" />
-            <p className="mt-3 text-sm text-muted-foreground">Loading meetings...</p>
+            <p className="mt-3 text-sm text-muted-foreground">
+              Loading meetings...
+            </p>
           </div>
         ) : listing.total === 0 ? (
           <MeetingsEmptyState searchQuery={combinedSearchQuery} />
@@ -237,7 +248,8 @@ export function MeetingsViewMinimal({
                     onClick={() => setUpcomingLimit(listing.upcoming.length)}
                     className="mt-3 w-full py-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
                   >
-                    Show all ({listing.upcoming.length - visibleUpcoming.length} remaining)
+                    Show all ({listing.upcoming.length - visibleUpcoming.length}{" "}
+                    remaining)
                   </button>
                 )}
               </section>
@@ -268,7 +280,8 @@ export function MeetingsViewMinimal({
                     onClick={() => setRecentLimit(listing.recent.length)}
                     className="mt-3 w-full py-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
                   >
-                    Show all ({listing.recent.length - visibleRecent.length} remaining)
+                    Show all ({listing.recent.length - visibleRecent.length}{" "}
+                    remaining)
                   </button>
                 )}
               </section>
@@ -333,5 +346,11 @@ function MeetingsEmptyState({ searchQuery }: { searchQuery: string }) {
     ? `No meetings found for "${searchQuery}"`
     : "No meetings yet. Start a recording to create your first meeting.";
 
-  return <EmptyState icon={CalendarIcon} title="No meetings" description={description} />;
+  return (
+    <EmptyState
+      icon={CalendarIcon}
+      title="No meetings"
+      description={description}
+    />
+  );
 }

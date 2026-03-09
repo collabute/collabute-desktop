@@ -72,7 +72,7 @@ const config: ForgeConfig = {
       {
         icon: "./assets/icons/app-icon.icns",
       },
-      ["darwin"],
+      ["darwin"]
     ),
     new MakerZIP({}, ["darwin"]),
     new MakerRpm({

@@ -1,12 +1,6 @@
 import { useCallback, useEffect } from "react";
-import {
-  ArrowSquareOutIcon,
-  ArrowsClockwiseIcon,
-} from "@phosphor-icons/react";
-import {
-  Card,
-  CardContent,
-} from "../ui/card";
+import { ArrowSquareOutIcon, ArrowsClockwiseIcon } from "@phosphor-icons/react";
+import { Card, CardContent } from "../ui/card";
 import { Button } from "../ui/button";
 import {
   useBillingEntitlement,

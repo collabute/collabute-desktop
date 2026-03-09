@@ -55,7 +55,8 @@ export function shouldHideArtifact(
   const resultType = result?.type;
   const isAlwaysVisible =
     ALWAYS_VISIBLE_TOOLS.has(toolName) ||
-    (typeof resultType === "string" && ALWAYS_VISIBLE_RESULT_TYPES.has(resultType));
+    (typeof resultType === "string" &&
+      ALWAYS_VISIBLE_RESULT_TYPES.has(resultType));
 
   // Always show artifacts with errors if they're user-facing actions
   // But hide background tool calls that failed

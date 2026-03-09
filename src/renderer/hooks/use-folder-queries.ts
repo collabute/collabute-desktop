@@ -1,8 +1,4 @@
-import {
-  useQuery,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
   Folder,
   CreateFolderRequest,
@@ -106,7 +102,9 @@ export function useAddToFolder() {
       itemType: FolderItemType;
       itemId: string;
     }) =>
-      window.collabute.folders.addItems(folderId, [{ type: itemType, id: itemId }]),
+      window.collabute.folders.addItems(folderId, [
+        { type: itemType, id: itemId },
+      ]),
     onMutate: async ({ folderId, itemType, itemId }) => {
       // Cancel outgoing refetches
       await queryClient.cancelQueries({
@@ -200,14 +198,12 @@ export function useToggleItemFolder() {
   const removeFromFolder = useRemoveFromFolder();
 
   return {
-    mutate: (
-      params: {
-        folderId: string;
-        itemType: FolderItemType;
-        itemId: string;
-        isSelected: boolean;
-      }
-    ) => {
+    mutate: (params: {
+      folderId: string;
+      itemType: FolderItemType;
+      itemId: string;
+      isSelected: boolean;
+    }) => {
       const { folderId, itemType, itemId, isSelected } = params;
       if (isSelected) {
         addToFolder.mutate({ folderId, itemType, itemId });

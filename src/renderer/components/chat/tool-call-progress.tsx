@@ -1,13 +1,17 @@
-import { motion, useReducedMotion } from "framer-motion"
-import { CheckCircleIcon, XCircleIcon, SpinnerIcon } from "@phosphor-icons/react"
-import { cn } from "../../lib/utils"
-import { getToolIcon, getToolLabel } from "./artifacts/types"
+import { motion, useReducedMotion } from "framer-motion";
+import {
+  CheckCircleIcon,
+  XCircleIcon,
+  SpinnerIcon,
+} from "@phosphor-icons/react";
+import { cn } from "../../lib/utils";
+import { getToolIcon, getToolLabel } from "./artifacts/types";
 
 interface ToolCallProgressProps {
-  toolName: string
-  status: "loading" | "complete" | "error"
-  progress?: number // 0-100, optional for indeterminate progress
-  className?: string
+  toolName: string;
+  status: "loading" | "complete" | "error";
+  progress?: number; // 0-100, optional for indeterminate progress
+  className?: string;
 }
 
 export function ToolCallProgress({
@@ -15,11 +19,16 @@ export function ToolCallProgress({
   status,
   className,
 }: ToolCallProgressProps) {
-  const shouldReduceMotion = useReducedMotion()
-  const label = getToolLabel(toolName)
-  const toolIcon = getToolIcon(toolName)
-  const ToolIcon = toolIcon.icon
-  const StatusIcon = status === "complete" ? CheckCircleIcon : status === "error" ? XCircleIcon : SpinnerIcon
+  const shouldReduceMotion = useReducedMotion();
+  const label = getToolLabel(toolName);
+  const toolIcon = getToolIcon(toolName);
+  const ToolIcon = toolIcon.icon;
+  const StatusIcon =
+    status === "complete"
+      ? CheckCircleIcon
+      : status === "error"
+        ? XCircleIcon
+        : SpinnerIcon;
 
   return (
     <motion.div
@@ -60,5 +69,5 @@ export function ToolCallProgress({
         )}
       </motion.div>
     </motion.div>
-  )
+  );
 }

@@ -4,11 +4,7 @@ import { CalendarIcon } from "@phosphor-icons/react";
 
 import { cn } from "../../lib/utils";
 import { Calendar } from "./calendar";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "./popover";
+import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 
 interface DatePickerProps {
   value?: string;
@@ -52,11 +48,7 @@ export function DatePicker({
         {date ? format(date, "MM/dd/yyyy") : <span>{placeholder}</span>}
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start">
-        <Calendar
-          mode="single"
-          selected={date}
-          onSelect={handleSelect}
-        />
+        <Calendar mode="single" selected={date} onSelect={handleSelect} />
       </PopoverContent>
     </Popover>
   );

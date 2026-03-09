@@ -42,11 +42,15 @@ export function ParticipantAvatarStack({
   const hiddenCount = Math.max(totalCount - visibleParticipants.length, 0);
   const collapsedWidth =
     visibleParticipants.length > 0
-      ? px + (visibleParticipants.length - 1) * overlap + (hiddenCount > 0 ? overlap : 0)
+      ? px +
+        (visibleParticipants.length - 1) * overlap +
+        (hiddenCount > 0 ? overlap : 0)
       : px;
   const expandedWidth =
     visibleParticipants.length > 0
-      ? px + (visibleParticipants.length - 1) * spacing + (hiddenCount > 0 ? spacing : 0)
+      ? px +
+        (visibleParticipants.length - 1) * spacing +
+        (hiddenCount > 0 ? spacing : 0)
       : px;
 
   return (
@@ -98,9 +102,13 @@ export function ParticipantAvatarStack({
               aria-label={displayName}
               className="relative block rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
               onMouseEnter={() => setActiveIndex(index)}
-              onMouseLeave={() => setActiveIndex((prev) => (prev === index ? null : prev))}
+              onMouseLeave={() =>
+                setActiveIndex((prev) => (prev === index ? null : prev))
+              }
               onFocus={() => setActiveIndex(index)}
-              onBlur={() => setActiveIndex((prev) => (prev === index ? null : prev))}
+              onBlur={() =>
+                setActiveIndex((prev) => (prev === index ? null : prev))
+              }
             >
               <Avatar
                 size={avatarSize}
@@ -114,7 +122,9 @@ export function ParticipantAvatarStack({
                 {participant.avatarUrl ? (
                   <AvatarImage src={participant.avatarUrl} alt={displayName} />
                 ) : null}
-                <AvatarFallback className={cn(size === "xs" ? "text-[8px]" : "text-[10px]")}>
+                <AvatarFallback
+                  className={cn(size === "xs" ? "text-[8px]" : "text-[10px]")}
+                >
                   {getInitials(displayName)}
                 </AvatarFallback>
               </Avatar>
@@ -122,10 +132,21 @@ export function ParticipantAvatarStack({
               <AnimatePresence>
                 {isActive && (
                   <motion.span
-                    initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 3, x: -2 }}
+                    initial={
+                      shouldReduceMotion
+                        ? { opacity: 1 }
+                        : { opacity: 0, y: 3, x: -2 }
+                    }
                     animate={{ opacity: 1, y: 0, x: 0 }}
-                    exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 2, x: -2 }}
-                    transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: "easeOut" }}
+                    exit={
+                      shouldReduceMotion
+                        ? { opacity: 0 }
+                        : { opacity: 0, y: 2, x: -2 }
+                    }
+                    transition={{
+                      duration: shouldReduceMotion ? 0 : 0.18,
+                      ease: "easeOut",
+                    }}
                     className={cn(
                       "pointer-events-none absolute z-50 whitespace-nowrap rounded-md border border-border bg-popover px-2 py-1 text-[10px] font-medium text-popover-foreground shadow-lg",
                       tooltipPlacement === "top"
@@ -145,7 +166,9 @@ export function ParticipantAvatarStack({
       {hiddenCount > 0 && (
         <motion.div
           initial={false}
-          animate={{ x: expanded ? visibleParticipants.length * (spacing - overlap) : 0 }}
+          animate={{
+            x: expanded ? visibleParticipants.length * (spacing - overlap) : 0,
+          }}
           transition={
             shouldReduceMotion
               ? { duration: 0 }
@@ -174,13 +197,20 @@ export function ParticipantAvatarStack({
   );
 }
 
-function getParticipantKey(participant: MeetingParticipantPreview, index: number): string {
+function getParticipantKey(
+  participant: MeetingParticipantPreview,
+  index: number
+): string {
   if (participant.email) return participant.email.toLowerCase();
-  if (participant.displayName) return `name:${participant.displayName.toLowerCase()}`;
+  if (participant.displayName)
+    return `name:${participant.displayName.toLowerCase()}`;
   return `participant-${index}`;
 }
 
-function getDisplayName(participant: MeetingParticipantPreview, order: number): string {
+function getDisplayName(
+  participant: MeetingParticipantPreview,
+  order: number
+): string {
   if (participant.displayName?.trim()) return participant.displayName.trim();
   if (participant.email?.trim()) return participant.email.trim();
   return `Participant ${order}`;
@@ -196,4 +226,3 @@ function getInitials(name: string): string {
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
-

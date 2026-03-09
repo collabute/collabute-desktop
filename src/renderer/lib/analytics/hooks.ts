@@ -3,7 +3,13 @@
  */
 
 import { useCallback } from "react";
-import { trackEvent, trackPageview, trackUserAction, trackError, trackPerformance } from "./tracker";
+import {
+  trackEvent,
+  trackPageview,
+  trackUserAction,
+  trackError,
+  trackPerformance,
+} from "./tracker";
 import type { BaseEventProperties } from "./types";
 import type { AnalyticsEventName } from "./events";
 
@@ -12,38 +18,41 @@ import type { AnalyticsEventName } from "./events";
  */
 export function useAnalytics() {
   const track = useCallback(
-    (eventName: AnalyticsEventName | string, properties?: BaseEventProperties) => {
+    (
+      eventName: AnalyticsEventName | string,
+      properties?: BaseEventProperties
+    ) => {
       trackEvent(eventName, properties);
     },
-    [],
+    []
   );
 
   const trackPage = useCallback(
     (pageName: string, properties?: BaseEventProperties) => {
       trackPageview(pageName, properties);
     },
-    [],
+    []
   );
 
   const trackAction = useCallback(
     (action: string, context?: Partial<BaseEventProperties>) => {
       trackUserAction(action, context ?? {});
     },
-    [],
+    []
   );
 
   const trackErr = useCallback(
     (error: Error | string, context?: Partial<BaseEventProperties>) => {
       trackError(error, context);
     },
-    [],
+    []
   );
 
   const trackPerf = useCallback(
     (metric: string, value: number, context?: Partial<BaseEventProperties>) => {
       trackPerformance(metric, value, context);
     },
-    [],
+    []
   );
 
   return {
@@ -60,10 +69,13 @@ export function useAnalytics() {
  */
 export function useTrackEvent() {
   return useCallback(
-    (eventName: AnalyticsEventName | string, properties?: BaseEventProperties) => {
+    (
+      eventName: AnalyticsEventName | string,
+      properties?: BaseEventProperties
+    ) => {
       trackEvent(eventName, properties);
     },
-    [],
+    []
   );
 }
 
@@ -71,12 +83,9 @@ export function useTrackEvent() {
  * Hook for tracking pageviews (enhanced version of existing hook)
  */
 export function useTrackPageview() {
-  return useCallback(
-    (pageName: string, properties?: BaseEventProperties) => {
-      trackPageview(pageName, properties);
-    },
-    [],
-  );
+  return useCallback((pageName: string, properties?: BaseEventProperties) => {
+    trackPageview(pageName, properties);
+  }, []);
 }
 
 /**
@@ -87,6 +96,6 @@ export function useTrackUserAction() {
     (action: string, context?: Partial<BaseEventProperties>) => {
       trackUserAction(action, context ?? {});
     },
-    [],
+    []
   );
 }

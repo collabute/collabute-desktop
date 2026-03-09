@@ -29,7 +29,15 @@ interface ExternalTaskCardProps {
   task: ExternalTask;
   onClick?: () => void;
   onSettingsClick?: (
-    tab?: "profile" | "integrations" | "mcp" | "team" | "refer" | "billing" | "organization" | "about"
+    tab?:
+      | "profile"
+      | "integrations"
+      | "mcp"
+      | "team"
+      | "refer"
+      | "billing"
+      | "organization"
+      | "about"
   ) => void;
 }
 
@@ -102,7 +110,9 @@ export function ExternalTaskCard({
     if (!result.error) return;
 
     const message =
-      result.error instanceof Error ? result.error.message : "Auto-assign failed";
+      result.error instanceof Error
+        ? result.error.message
+        : "Auto-assign failed";
 
     if (message.includes(LINEAR_RECONNECT_ERROR_CODE)) {
       trackEvent(LINEAR_EVENTS.AUTO_ASSIGN_RECONNECT_REQUIRED, {});

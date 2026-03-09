@@ -50,7 +50,9 @@ export function SidebarUpdateCard({
 
   const progress = Math.min(100, Math.max(0, status.progress ?? 0));
   const versionLabel =
-    status.version != null ? `v${status.version} available` : "New version available";
+    status.version != null
+      ? `v${status.version} available`
+      : "New version available";
 
   return (
     <motion.div

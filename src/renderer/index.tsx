@@ -10,13 +10,18 @@ import { MeetingDetectedOverlay } from "./components/recording/meeting-detected-
 import { initPostHog, shutdownPostHog } from "./lib/posthog";
 import { trackEvent, trackFatalError } from "./lib/analytics/tracker";
 import { APP_EVENTS } from "./lib/analytics/events";
-import { applyInitialTheme, ThemeProvider, useTheme } from "./lib/theme/theme-provider";
+import {
+  applyInitialTheme,
+  ThemeProvider,
+  useTheme,
+} from "./lib/theme/theme-provider";
 import { NetworkOfflineError } from "./lib/api";
 import { QUERY_CACHE_STORAGE_KEY } from "./lib/cache-keys";
 import "./index.css";
 
 const overlayMode = new URLSearchParams(window.location.search).get("overlay");
-const isOverlayMode = overlayMode === "recording-pill" || overlayMode === "meeting-detected";
+const isOverlayMode =
+  overlayMode === "recording-pill" || overlayMode === "meeting-detected";
 const isRecordingPillOverlay = overlayMode === "recording-pill";
 const isMeetingDetectedOverlay = overlayMode === "meeting-detected";
 
@@ -34,7 +39,10 @@ class RootErrorBoundary extends Component<
   componentDidCatch(error: Error) {
     console.error("[RootErrorBoundary]", error);
     // Use fatal severity for errors that crash the React tree
-    trackFatalError(error, { component: "RootErrorBoundary", action: "componentDidCatch" });
+    trackFatalError(error, {
+      component: "RootErrorBoundary",
+      action: "componentDidCatch",
+    });
   }
 
   render() {
@@ -182,7 +190,12 @@ const root = createRoot(container);
 function ThemedToaster() {
   const { resolvedTheme } = useTheme();
   return (
-    <Toaster position="bottom-right" theme={resolvedTheme} richColors closeButton />
+    <Toaster
+      position="bottom-right"
+      theme={resolvedTheme}
+      richColors
+      closeButton
+    />
   );
 }
 

@@ -105,7 +105,13 @@ export function MeetingShareButtons({
       );
       setIsSharing(false);
     }
-  }, [isSharing, isShared, selectedRecipient, onShareToSlack, defaultSlackMessage]);
+  }, [
+    isSharing,
+    isShared,
+    selectedRecipient,
+    onShareToSlack,
+    defaultSlackMessage,
+  ]);
 
   const handleEmailShare = useCallback(() => {
     const trimmed = emailInput.trim();

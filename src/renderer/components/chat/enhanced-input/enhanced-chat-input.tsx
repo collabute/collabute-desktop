@@ -111,7 +111,7 @@ export function EnhancedChatInput({
       contextType,
       meetingId: meetingId || null,
     }),
-    [contextType, meetingId],
+    [contextType, meetingId]
   );
 
   // Command executor
@@ -137,7 +137,7 @@ export function EnhancedChatInput({
         setInput("");
       }
     },
-    [executeCommandAction, onSend],
+    [executeCommandAction, onSend]
   );
 
   const {
@@ -159,8 +159,8 @@ export function EnhancedChatInput({
   const audioLevel = recording?.audioLevel ?? 0;
   const meetingRecordingActive = Boolean(
     recording &&
-      recording.status !== "idle" &&
-      recording.status !== "processing",
+    recording.status !== "idle" &&
+    recording.status !== "processing"
   );
 
   const status: ChatStatus = isLoading ? "streaming" : "idle";
@@ -228,7 +228,7 @@ export function EnhancedChatInput({
         // Don't clear input on error so user can retry
       }
     },
-    [displayValue, isLoading, onSend, attachments],
+    [displayValue, isLoading, onSend, attachments]
   );
 
   const handleKeyDown = useCallback(
@@ -253,7 +253,7 @@ export function EnhancedChatInput({
             executeCommand(selectedCommand, args).catch((error: unknown) => {
               console.error(
                 "[EnhancedChatInput] Error executing command:",
-                error,
+                error
               );
               setInput("");
             });
@@ -327,7 +327,7 @@ export function EnhancedChatInput({
       speechReadOnly,
       onToggleSpeechInput,
       isTranscriptOpen,
-    ],
+    ]
   );
 
   const handleRecordingToggle = useCallback(() => {
@@ -391,7 +391,7 @@ export function EnhancedChatInput({
         fileInputRef.current.value = "";
       }
     },
-    [validateFiles],
+    [validateFiles]
   );
 
   // Drag-and-drop handler
@@ -401,7 +401,7 @@ export function EnhancedChatInput({
       const validFiles = validateFiles(acceptedFiles);
       setAttachments((prev) => [...prev, ...validFiles].slice(0, 5)); // Max 5 files
     },
-    [showAttachments, validateFiles],
+    [showAttachments, validateFiles]
   );
 
   const {
@@ -460,7 +460,7 @@ export function EnhancedChatInput({
         isDragActive &&
           showAttachments &&
           "ring-2 ring-accent ring-offset-2 ring-offset-background",
-        className,
+        className
       )}
     >
       {/* Transcript Popover */}
@@ -517,7 +517,7 @@ export function EnhancedChatInput({
                 } catch (error) {
                   console.error(
                     "[EnhancedChatInput] Error selecting command:",
-                    error,
+                    error
                   );
                   setInput("");
                 }
@@ -538,7 +538,7 @@ export function EnhancedChatInput({
                 className={cn(
                   "p-1.5 rounded-md transition-colors shrink-0",
                   "text-muted-foreground hover:text-foreground hover:bg-muted/50",
-                  "disabled:opacity-40 disabled:cursor-not-allowed",
+                  "disabled:opacity-40 disabled:cursor-not-allowed"
                 )}
                 aria-label="Attach file"
                 title="Attach file"
@@ -578,7 +578,7 @@ export function EnhancedChatInput({
                   "transition-colors min-h-[36px] max-h-[200px]",
                   showOverlay &&
                     "text-transparent placeholder:text-transparent caret-transparent selection:bg-transparent",
-                  speechReadOnly && "cursor-default",
+                  speechReadOnly && "cursor-default"
                 )}
               />
               {showOverlay && (
@@ -660,7 +660,7 @@ export function EnhancedChatInput({
               className={cn(
                 "min-w-0 truncate text-[10px]",
                 speechState.status === "error" && "text-destructive",
-                speechState.status === "listening" && "text-accent",
+                speechState.status === "listening" && "text-accent"
               )}
             >
               {speechFeedback ||
@@ -731,8 +731,8 @@ function RecordingButton({
       className="flex items-center gap-1 shrink-0"
     >
       {/* Recording indicator - pulsing red icon, hidden when transcript is already inline */}
-      {!hideIndicator && (
-        onToggleTranscript ? (
+      {!hideIndicator &&
+        (onToggleTranscript ? (
           <motion.button
             ref={transcriptButtonRef}
             type="button"
@@ -780,8 +780,7 @@ function RecordingButton({
           >
             <RecordIcon size={16} weight="fill" />
           </motion.div>
-        )
-      )}
+        ))}
 
       {/* Stop button */}
       <motion.button
@@ -828,15 +827,9 @@ function SpeechInputButton({
       }}
       whileHover={disabled ? {} : { scale: 1.05 }}
       whileTap={disabled ? {} : { scale: 0.95 }}
-      animate={
-        isError
-          ? { x: [0, -3, 3, -2, 2, 0] }
-          : { scale: amplitude }
-      }
+      animate={isError ? { x: [0, -3, 3, -2, 2, 0] } : { scale: amplitude }}
       transition={
-        isError
-          ? { duration: 0.28 }
-          : { duration: 0.18, ease: "easeOut" }
+        isError ? { duration: 0.28 } : { duration: 0.18, ease: "easeOut" }
       }
       className={cn(
         "relative flex h-8 w-8 items-center justify-center rounded-md transition-colors shrink-0",
@@ -844,7 +837,7 @@ function SpeechInputButton({
           ? "cursor-not-allowed text-muted-foreground/50"
           : isListening
             ? "bg-accent/15 text-accent"
-            : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+            : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
       )}
       aria-label="Toggle speech input"
       title={disabled ? disabledReason : "Toggle speech input"}
@@ -902,7 +895,7 @@ function DictationOverlay({
       aria-hidden="true"
       className={cn(
         "pointer-events-none absolute inset-0 overflow-hidden px-2 py-1.5 text-sm leading-relaxed",
-        "whitespace-pre-wrap break-words text-foreground",
+        "whitespace-pre-wrap break-words text-foreground"
       )}
     >
       {!hasText ? (
@@ -959,7 +952,7 @@ function SubmitButton({ disabled, status }: SubmitButtonProps) {
         "flex h-8 w-8 items-center justify-center rounded-md transition-colors shrink-0",
         disabled
           ? "cursor-not-allowed text-muted-foreground"
-          : "bg-primary text-primary-foreground hover:bg-primary/90",
+          : "bg-primary text-primary-foreground hover:bg-primary/90"
       )}
       aria-label="Send message"
     >
@@ -981,7 +974,7 @@ function SubmitButton({ disabled, status }: SubmitButtonProps) {
             exit={{ scale: 0 }}
             transition={{ duration: 0.15 }}
           >
-            <PaperPlaneTiltIcon  />
+            <PaperPlaneTiltIcon />
           </motion.div>
         )}
       </AnimatePresence>

@@ -207,7 +207,9 @@ export function OrganizationSettings() {
         },
         onError: (err) => {
           setSaveState("idle");
-          toast.error(err instanceof Error ? err.message : "Failed to save settings");
+          toast.error(
+            err instanceof Error ? err.message : "Failed to save settings"
+          );
         },
       }
     );
@@ -238,9 +240,7 @@ export function OrganizationSettings() {
       transition={shouldReduceMotion ? { duration: 0 } : SPRING.pageEntrance}
     >
       <div className="flex items-center justify-between gap-4">
-        <h2 className={sectionHeading}>
-          Organization
-        </h2>
+        <h2 className={sectionHeading}>Organization</h2>
         <Button
           size="sm"
           onClick={handleSave}
@@ -302,9 +302,7 @@ export function OrganizationSettings() {
             weight="regular"
             className="h-4 w-4 text-muted-foreground"
           />
-          <h3 className={sectionHeading}>
-            Organization Profile
-          </h3>
+          <h3 className={sectionHeading}>Organization Profile</h3>
         </div>
         <Card className="border-border py-0">
           <CardContent className="p-4 space-y-4">
@@ -360,9 +358,7 @@ export function OrganizationSettings() {
             weight="regular"
             className="h-4 w-4 text-muted-foreground"
           />
-          <h3 className={sectionHeading}>
-            Policies
-          </h3>
+          <h3 className={sectionHeading}>Policies</h3>
         </div>
         <Card className="border-border py-0">
           <CardContent className="p-4 space-y-4">
@@ -431,9 +427,7 @@ export function OrganizationSettings() {
               weight="regular"
               className="h-4 w-4 text-muted-foreground"
             />
-            <h3 className={sectionHeading}>
-              Activity Log
-            </h3>
+            <h3 className={sectionHeading}>Activity Log</h3>
           </div>
           <Card className="border-border py-0">
             <CardContent className="p-0">

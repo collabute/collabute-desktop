@@ -27,7 +27,13 @@ import type {
   PermissionState,
 } from "../../../shared/types";
 
-type ActiveView = "home" | "meetings" | "tasks" | "inbox" | "insights" | "settings";
+type ActiveView =
+  | "home"
+  | "meetings"
+  | "tasks"
+  | "inbox"
+  | "insights"
+  | "settings";
 
 interface SidebarProps {
   user: AuthUser | null;

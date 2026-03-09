@@ -44,7 +44,10 @@ const TASK_SORT_OPTIONS: { value: TaskSortOption; label: string }[] = [
   { value: "oldest", label: "Oldest" },
 ];
 
-const SUGGESTION_SORT_OPTIONS: { value: SuggestionSortOption; label: string }[] = [
+const SUGGESTION_SORT_OPTIONS: {
+  value: SuggestionSortOption;
+  label: string;
+}[] = [
   { value: "triage", label: "Triage" },
   { value: "newest", label: "Newest" },
   { value: "oldest", label: "Oldest" },
@@ -166,7 +169,10 @@ function CheckboxRow({
   );
 }
 
-export function ActiveFilterPills({ pills, onClearAll }: ActiveFilterPillsProps) {
+export function ActiveFilterPills({
+  pills,
+  onClearAll,
+}: ActiveFilterPillsProps) {
   if (pills.length === 0) return null;
 
   return (
@@ -215,7 +221,10 @@ export function TasksTabControls({
   onTaskSearchExpandedChange,
   taskSearchInputRef,
 }: TasksTabControlsProps) {
-  const activeFilterCount = countTaskActiveFilters(taskAdvancedFilters, taskTodayOnly);
+  const activeFilterCount = countTaskActiveFilters(
+    taskAdvancedFilters,
+    taskTodayOnly
+  );
 
   return (
     <>
@@ -405,7 +414,9 @@ export function TasksTabControls({
               className={cn(
                 "ml-2 h-full min-w-0 bg-transparent text-xs text-foreground placeholder:text-muted-foreground/70",
                 "outline-none transition-opacity duration-200",
-                isSearchExpanded ? "opacity-100" : "pointer-events-none opacity-0"
+                isSearchExpanded
+                  ? "opacity-100"
+                  : "pointer-events-none opacity-0"
               )}
               aria-label="Search tasks"
             />

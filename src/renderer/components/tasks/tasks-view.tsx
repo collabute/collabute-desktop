@@ -92,7 +92,15 @@ const TIER_LABELS: Record<SuggestionTierFilter, string> = {
 
 type TasksViewProps = {
   onSettingsClick?: (
-    tab?: "profile" | "integrations" | "mcp" | "team" | "refer" | "billing" | "organization" | "about"
+    tab?:
+      | "profile"
+      | "integrations"
+      | "mcp"
+      | "team"
+      | "refer"
+      | "billing"
+      | "organization"
+      | "about"
   ) => void;
   onSelectTask?: (taskId: string) => void;
 };
@@ -106,9 +114,8 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
     useState<SuggestionSortOption>("triage");
   const [taskTodayOnly, setTaskTodayOnly] = useState(false);
   const [suggestionTodayOnly, setSuggestionTodayOnly] = useState(false);
-  const [taskAdvancedFilters, setTaskAdvancedFilters] = useState<TaskAdvancedFilters>(
-    EMPTY_TASK_ADVANCED_FILTERS
-  );
+  const [taskAdvancedFilters, setTaskAdvancedFilters] =
+    useState<TaskAdvancedFilters>(EMPTY_TASK_ADVANCED_FILTERS);
   const [suggestionAdvancedFilters, setSuggestionAdvancedFilters] =
     useState<SuggestionAdvancedFilters>(EMPTY_SUGGESTION_ADVANCED_FILTERS);
   const [taskSearch, setTaskSearch] = useState("");
@@ -148,7 +155,10 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
   const isSyncing = syncTasks.isPending || (syncStatus?.inProgress ?? false);
   const deferredTaskSearch = useDeferredValue(taskSearch);
 
-  const taskAssigneeOptions = useMemo(() => buildTaskAssigneeOptions(tasks), [tasks]);
+  const taskAssigneeOptions = useMemo(
+    () => buildTaskAssigneeOptions(tasks),
+    [tasks]
+  );
   const suggestionAssigneeOptions = useMemo(
     () => buildSuggestionAssigneeOptions(suggestions),
     [suggestions]
@@ -172,11 +182,19 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
         todayOnly: suggestionTodayOnly,
         filters: suggestionAdvancedFilters,
       }),
-    [suggestions, suggestionSort, suggestionTodayOnly, suggestionAdvancedFilters]
+    [
+      suggestions,
+      suggestionSort,
+      suggestionTodayOnly,
+      suggestionAdvancedFilters,
+    ]
   );
 
   const taskAssigneeLabelMap = useMemo(
-    () => new Map(taskAssigneeOptions.map((option) => [option.value, option.label])),
+    () =>
+      new Map(
+        taskAssigneeOptions.map((option) => [option.value, option.label])
+      ),
     [taskAssigneeOptions]
   );
   const suggestionAssigneeLabelMap = useMemo(
@@ -213,7 +231,9 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
         onRemove: () =>
           setTaskAdvancedFilters((previous) => ({
             ...previous,
-            priorities: previous.priorities.filter((value) => value !== priority),
+            priorities: previous.priorities.filter(
+              (value) => value !== priority
+            ),
           })),
       })),
       ...taskAdvancedFilters.assignees.map((assignee) => ({
@@ -246,7 +266,9 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
         onRemove: () =>
           setSuggestionAdvancedFilters((previous) => ({
             ...previous,
-            priorities: previous.priorities.filter((value) => value !== priority),
+            priorities: previous.priorities.filter(
+              (value) => value !== priority
+            ),
           })),
       })),
       ...suggestionAdvancedFilters.assignees.map((assignee) => ({
@@ -268,11 +290,7 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
           })),
       })),
     ],
-    [
-      suggestionTodayOnly,
-      suggestionAdvancedFilters,
-      suggestionAssigneeLabelMap,
-    ]
+    [suggestionTodayOnly, suggestionAdvancedFilters, suggestionAssigneeLabelMap]
   );
 
   const handleApprove = async (id: string) => {
@@ -426,7 +444,9 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
               taskSort={taskSort}
               onTaskSortChange={setTaskSort}
               taskTodayOnly={taskTodayOnly}
-              onTaskTodayToggle={() => setTaskTodayOnly((previous) => !previous)}
+              onTaskTodayToggle={() =>
+                setTaskTodayOnly((previous) => !previous)
+              }
               taskAdvancedFilters={taskAdvancedFilters}
               onTaskAdvancedFiltersChange={setTaskAdvancedFilters}
               taskAssigneeOptions={taskAssigneeOptions}
@@ -436,8 +456,14 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
               onTaskSearchExpandedChange={setIsSearchExpanded}
               taskSearchInputRef={taskSearchInputRef}
             />
-            <ActiveFilterPills pills={taskActivePills} onClearAll={clearTaskFilters} />
-            <p className="px-2 pb-2 text-[11px] text-muted-foreground" aria-live="polite">
+            <ActiveFilterPills
+              pills={taskActivePills}
+              onClearAll={clearTaskFilters}
+            />
+            <p
+              className="px-2 pb-2 text-[11px] text-muted-foreground"
+              aria-live="polite"
+            >
               {taskCountSummary}
             </p>
           </>
@@ -460,7 +486,10 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
               pills={suggestionActivePills}
               onClearAll={clearSuggestionFilters}
             />
-            <p className="px-2 pb-2 text-[11px] text-muted-foreground" aria-live="polite">
+            <p
+              className="px-2 pb-2 text-[11px] text-muted-foreground"
+              aria-live="polite"
+            >
               {suggestionCountSummary}
             </p>
           </>
@@ -732,11 +761,18 @@ function TasksErrorState({
       <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10">
         <WarningCircleIcon size={24} className="text-destructive" />
       </div>
-      <h3 className="text-sm font-medium text-foreground">Failed to load tasks</h3>
+      <h3 className="text-sm font-medium text-foreground">
+        Failed to load tasks
+      </h3>
       <p className="mt-1 max-w-sm text-center text-xs text-muted-foreground">
         {message}
       </p>
-      <Button variant="outline" size="sm" onClick={onRetry} className="mt-4 gap-1.5">
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={onRetry}
+        className="mt-4 gap-1.5"
+      >
         <ArrowsClockwiseIcon size={14} />
         Retry
       </Button>
@@ -748,7 +784,15 @@ function NotConnectedState({
   onSettingsClick,
 }: {
   onSettingsClick?: (
-    tab?: "profile" | "integrations" | "mcp" | "team" | "refer" | "billing" | "organization" | "about"
+    tab?:
+      | "profile"
+      | "integrations"
+      | "mcp"
+      | "team"
+      | "refer"
+      | "billing"
+      | "organization"
+      | "about"
   ) => void;
 }) {
   return (

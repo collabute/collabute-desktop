@@ -43,9 +43,8 @@ export function useSpeechDictation({
   textareaRef,
   meetingRecordingActive,
 }: UseSpeechDictationArgs) {
-  const [speechState, setSpeechState] = useState<SpeechInputState>(
-    IDLE_SPEECH_STATE
-  );
+  const [speechState, setSpeechState] =
+    useState<SpeechInputState>(IDLE_SPEECH_STATE);
   const [draftState, setDraftState] = useState<SpeechDraftState | null>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const activeSessionIdRef = useRef<string | null>(null);
@@ -75,23 +74,25 @@ export function useSpeechDictation({
       activeSessionIdRef.current = state.sessionId;
     });
 
-    const unsubTranscript = window.collabute.speechInput.onTranscript((event) => {
-      if (event.sessionId !== activeSessionIdRef.current) {
-        return;
-      }
-
-      setDraftState((prev) => {
-        if (!prev) return prev;
-        if (event.isFinal) {
-          if (finalEventIdsRef.current.has(event.id)) {
-            return prev;
-          }
-          finalEventIdsRef.current.add(event.id);
-          return applySpeechFinal(prev, event.text);
+    const unsubTranscript = window.collabute.speechInput.onTranscript(
+      (event) => {
+        if (event.sessionId !== activeSessionIdRef.current) {
+          return;
         }
-        return applySpeechInterim(prev, event.text);
-      });
-    });
+
+        setDraftState((prev) => {
+          if (!prev) return prev;
+          if (event.isFinal) {
+            if (finalEventIdsRef.current.has(event.id)) {
+              return prev;
+            }
+            finalEventIdsRef.current.add(event.id);
+            return applySpeechFinal(prev, event.text);
+          }
+          return applySpeechInterim(prev, event.text);
+        });
+      }
+    );
 
     return () => {
       mounted = false;
@@ -147,7 +148,11 @@ export function useSpeechDictation({
     const textarea = textareaRef.current;
     const selectionStart = textarea?.selectionStart ?? input.length;
     const selectionEnd = textarea?.selectionEnd ?? selectionStart;
-    const nextDraft = createSpeechDraftState(input, selectionStart, selectionEnd);
+    const nextDraft = createSpeechDraftState(
+      input,
+      selectionStart,
+      selectionEnd
+    );
 
     setDraftState(nextDraft);
     finalEventIdsRef.current.clear();

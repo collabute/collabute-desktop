@@ -46,9 +46,7 @@ export function EmptyState({
             size={isCompact ? 32 : 24}
             weight="fill"
             className={
-              isCompact
-                ? "text-muted-foreground/60"
-                : "text-muted-foreground"
+              isCompact ? "text-muted-foreground/60" : "text-muted-foreground"
             }
           />
         </div>

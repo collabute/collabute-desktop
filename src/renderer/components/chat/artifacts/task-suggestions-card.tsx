@@ -1,18 +1,21 @@
-import { motion } from 'framer-motion';
-import { ListChecksIcon } from '@phosphor-icons/react';
+import { motion } from "framer-motion";
+import { ListChecksIcon } from "@phosphor-icons/react";
 import type {
   TaskSuggestion,
   SuggestionModifications,
   SuggestionApproveResponse,
   LinearTeamMember,
-} from '../../../../shared/types';
-import { TaskSuggestionItem } from './task-suggestion-item';
+} from "../../../../shared/types";
+import { TaskSuggestionItem } from "./task-suggestion-item";
 
 interface TaskSuggestionsCardProps {
   suggestions: TaskSuggestion[];
   meetingTitle: string | null;
   teamMembers?: LinearTeamMember[];
-  onApprove?: (id: string, modifications?: SuggestionModifications) => Promise<SuggestionApproveResponse>;
+  onApprove?: (
+    id: string,
+    modifications?: SuggestionModifications
+  ) => Promise<SuggestionApproveResponse>;
   onReject?: (id: string) => Promise<{ success: boolean }>;
 }
 
@@ -24,9 +27,11 @@ export function TaskSuggestionsCard({
   onReject,
 }: TaskSuggestionsCardProps) {
   // Default handlers that return error if not provided
-  const handleApprove = onApprove || (async () => ({
-    result: { success: false, error: 'Approval not configured' }
-  }));
+  const handleApprove =
+    onApprove ||
+    (async () => ({
+      result: { success: false, error: "Approval not configured" },
+    }));
 
   const handleReject = onReject || (async () => ({ success: false }));
 
@@ -35,7 +40,7 @@ export function TaskSuggestionsCard({
       <motion.div
         initial={{ opacity: 0, y: 10, scale: 0.95 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.3, ease: 'easeOut' }}
+        transition={{ duration: 0.3, ease: "easeOut" }}
         className="bg-card rounded-xl p-4 border border-border"
       >
         <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
@@ -48,14 +53,14 @@ export function TaskSuggestionsCard({
   }
 
   const headerText = meetingTitle
-    ? `${suggestions.length} action item${suggestions.length !== 1 ? 's' : ''} from "${meetingTitle}"`
-    : `${suggestions.length} action item${suggestions.length !== 1 ? 's' : ''}`;
+    ? `${suggestions.length} action item${suggestions.length !== 1 ? "s" : ""} from "${meetingTitle}"`
+    : `${suggestions.length} action item${suggestions.length !== 1 ? "s" : ""}`;
 
   return (
     <motion.div
       initial={{ opacity: 0, y: 10, scale: 0.95 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ duration: 0.3, ease: 'easeOut' }}
+      transition={{ duration: 0.3, ease: "easeOut" }}
       className="bg-card rounded-xl p-4 border border-border"
     >
       {/* Header */}

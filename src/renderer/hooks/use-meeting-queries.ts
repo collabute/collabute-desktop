@@ -1,4 +1,9 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { meetingKeys } from "./query-keys";
 import type {
   MeetingListQuery,
@@ -91,8 +96,13 @@ export function useCreateMeetingInternalShares(meetingId: string) {
     mutationFn: (input: CreateMeetingInternalShareInput) =>
       window.collabute.meetings.createInternalShares(meetingId, input),
     onSuccess: (result: CreateMeetingInternalShareResult) => {
-      queryClient.setQueryData(meetingKeys.internalShares(meetingId), result.shares);
-      queryClient.invalidateQueries({ queryKey: meetingKeys.detail(meetingId) });
+      queryClient.setQueryData(
+        meetingKeys.internalShares(meetingId),
+        result.shares
+      );
+      queryClient.invalidateQueries({
+        queryKey: meetingKeys.detail(meetingId),
+      });
       queryClient.invalidateQueries({ queryKey: meetingKeys.lists() });
     },
   });
@@ -105,8 +115,12 @@ export function useRevokeMeetingInternalShare(meetingId: string) {
     mutationFn: (input: RevokeMeetingInternalShareInput) =>
       window.collabute.meetings.revokeInternalShare(meetingId, input),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: meetingKeys.internalShares(meetingId) });
-      queryClient.invalidateQueries({ queryKey: meetingKeys.detail(meetingId) });
+      queryClient.invalidateQueries({
+        queryKey: meetingKeys.internalShares(meetingId),
+      });
+      queryClient.invalidateQueries({
+        queryKey: meetingKeys.detail(meetingId),
+      });
       queryClient.invalidateQueries({ queryKey: meetingKeys.lists() });
     },
   });

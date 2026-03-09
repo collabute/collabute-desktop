@@ -24,7 +24,11 @@ interface InboxDropdownProps {
   anchorRef: RefObject<HTMLButtonElement>;
 }
 
-export function InboxDropdown({ isOpen, onClose, anchorRef }: InboxDropdownProps) {
+export function InboxDropdown({
+  isOpen,
+  onClose,
+  anchorRef,
+}: InboxDropdownProps) {
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Fetch notifications
@@ -148,12 +152,14 @@ export function InboxDropdown({ isOpen, onClose, anchorRef }: InboxDropdownProps
 function LoadingState() {
   return (
     <div className="flex flex-col items-center justify-center py-12 px-4">
-      <ArrowsClockwiseIcon size={24} className="text-muted-foreground animate-spin" />
+      <ArrowsClockwiseIcon
+        size={24}
+        className="text-muted-foreground animate-spin"
+      />
       <p className="text-sm text-muted-foreground mt-2">Loading...</p>
     </div>
   );
 }
-
 
 function NotificationItem({
   notification,
@@ -165,22 +171,48 @@ function NotificationItem({
   const getIcon = () => {
     switch (notification.type) {
       case "TRANSCRIPT_READY":
-        return <FileTextIcon size={16} weight="fill" className="text-emerald-400" />;
+        return (
+          <FileTextIcon size={16} weight="fill" className="text-emerald-400" />
+        );
       case "MEETING_COMPLETED":
-        return <VideoCameraIcon size={16} weight="fill" className="text-sky-400" />;
+        return (
+          <VideoCameraIcon size={16} weight="fill" className="text-sky-400" />
+        );
       case "TASK_CREATED":
       case "TASK_APPROVED":
       case "TASK_UPDATED":
-        return <CheckCircleIcon size={16} weight="fill" className="text-amber-400" />;
+        return (
+          <CheckCircleIcon size={16} weight="fill" className="text-amber-400" />
+        );
       case "SUGGESTION_CREATED":
-        return <ListChecksIcon size={16} weight="fill" className="text-purple-400" />;
+        return (
+          <ListChecksIcon size={16} weight="fill" className="text-purple-400" />
+        );
       case "SYNC_COMPLETED":
-        return <ArrowsClockwiseIcon size={16} weight="fill" className="text-teal-400" />;
+        return (
+          <ArrowsClockwiseIcon
+            size={16}
+            weight="fill"
+            className="text-teal-400"
+          />
+        );
       case "VERCEL_DEPLOY_FAILED":
       case "VERCEL_RUNTIME_ERROR_SPIKE":
-        return <WarningCircleIcon size={16} weight="fill" className="text-orange-400" />;
+        return (
+          <WarningCircleIcon
+            size={16}
+            weight="fill"
+            className="text-orange-400"
+          />
+        );
       default:
-        return <WarningCircleIcon size={16} weight="fill" className="text-muted-foreground" />;
+        return (
+          <WarningCircleIcon
+            size={16}
+            weight="fill"
+            className="text-muted-foreground"
+          />
+        );
     }
   };
 
@@ -213,7 +245,9 @@ function NotificationItem({
         <p
           className={cn(
             "text-sm",
-            notification.read ? "text-muted-foreground" : "text-foreground font-medium"
+            notification.read
+              ? "text-muted-foreground"
+              : "text-foreground font-medium"
           )}
         >
           {notification.title}

@@ -18,7 +18,10 @@ interface OnboardingFormProps {
   initialName?: string;
   organizationName?: string;
   onSubmit: (data: { name: string; companyName: string; role: string }) => void;
-  onFieldChange: (field: "name" | "companyName" | "role", value: string) => void;
+  onFieldChange: (
+    field: "name" | "companyName" | "role",
+    value: string
+  ) => void;
   isSubmitting?: boolean;
 }
 
@@ -63,7 +66,8 @@ export function OnboardingForm({
   const handleCompanyChange = (value: string) => {
     setCompanyName(value);
     onFieldChange("companyName", value);
-    if (!touched.companyName) setTouched((prev) => ({ ...prev, companyName: true }));
+    if (!touched.companyName)
+      setTouched((prev) => ({ ...prev, companyName: true }));
   };
 
   const handleRoleSelect = (role: string) => {
@@ -101,7 +105,10 @@ export function OnboardingForm({
       <div className="space-y-4">
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <label htmlFor="name" className="text-sm font-medium text-foreground">
+            <label
+              htmlFor="name"
+              className="text-sm font-medium text-foreground"
+            >
               Your name
             </label>
             {touched.name && name.length > 0 && (
@@ -128,14 +135,19 @@ export function OnboardingForm({
 
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <label htmlFor="company" className="text-sm font-medium text-foreground">
+            <label
+              htmlFor="company"
+              className="text-sm font-medium text-foreground"
+            >
               Company name
             </label>
-            {!organizationName && touched.companyName && companyName.length > 0 && (
-              <span className="text-xs text-muted-foreground">
-                {companyName.length}/100
-              </span>
-            )}
+            {!organizationName &&
+              touched.companyName &&
+              companyName.length > 0 && (
+                <span className="text-xs text-muted-foreground">
+                  {companyName.length}/100
+                </span>
+              )}
           </div>
           {organizationName ? (
             <div className="px-3 py-2 bg-neutral-800/50 border border-neutral-700 rounded-md text-sm text-neutral-300">
@@ -146,7 +158,9 @@ export function OnboardingForm({
               id="company"
               value={companyName}
               onChange={(e) => handleCompanyChange(e.target.value)}
-              onBlur={() => setTouched((prev) => ({ ...prev, companyName: true }))}
+              onBlur={() =>
+                setTouched((prev) => ({ ...prev, companyName: true }))
+              }
               placeholder="Enter your company name"
               className={cn(companyError && "border-destructive")}
             />
@@ -159,7 +173,9 @@ export function OnboardingForm({
         </div>
 
         <div className="space-y-2">
-          <label className="text-sm font-medium text-foreground">Your role</label>
+          <label className="text-sm font-medium text-foreground">
+            Your role
+          </label>
           <div className="flex flex-wrap gap-2">
             {ROLE_OPTIONS.map((role) => (
               <button
@@ -194,7 +210,7 @@ export function OnboardingForm({
               )}
             </div>
           )}
-          
+
           {roleError && (
             <p className="text-xs text-destructive">
               Please select or enter your role
@@ -210,7 +226,8 @@ export function OnboardingForm({
             checked={acceptedLegal}
             onChange={(e) => {
               setAcceptedLegal(e.target.checked);
-              if (!touched.legal) setTouched((prev) => ({ ...prev, legal: true }));
+              if (!touched.legal)
+                setTouched((prev) => ({ ...prev, legal: true }));
             }}
             onBlur={() => setTouched((prev) => ({ ...prev, legal: true }))}
             className={cn(
@@ -252,7 +269,11 @@ export function OnboardingForm({
         )}
       </div>
 
-      <Button type="submit" disabled={!isValid || isSubmitting} className="w-full">
+      <Button
+        type="submit"
+        disabled={!isValid || isSubmitting}
+        className="w-full"
+      >
         {isSubmitting ? "Setting up..." : "Continue"}
       </Button>
     </form>

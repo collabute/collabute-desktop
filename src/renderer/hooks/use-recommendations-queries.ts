@@ -45,7 +45,9 @@ export function useRecommendations(filters?: {
   return useQuery({
     queryKey: recommendationsKeys.list(filters),
     queryFn: async () => {
-      return (await window.collabute.recommendations.list(filters)) as RecommendationsListResponse;
+      return (await window.collabute.recommendations.list(
+        filters
+      )) as RecommendationsListResponse;
     },
     staleTime: 5 * 60 * 1000, // 5 minutes
     gcTime: 15 * 60 * 1000,
@@ -100,13 +102,7 @@ export function useRejectRecommendation() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({
-      id,
-      reason,
-    }: {
-      id: string;
-      reason?: string;
-    }) => {
+    mutationFn: async ({ id, reason }: { id: string; reason?: string }) => {
       return await window.collabute.recommendations.reject(id, reason);
     },
     onSuccess: () => {

@@ -39,7 +39,10 @@ interface OTLPLogRecord {
   severityNumber: number;
   severityText: string;
   body: { stringValue: string };
-  attributes: Array<{ key: string; value: { stringValue?: string; intValue?: string; boolValue?: boolean } }>;
+  attributes: Array<{
+    key: string;
+    value: { stringValue?: string; intValue?: string; boolValue?: boolean };
+  }>;
 }
 
 class PostHogLoggerService {
@@ -61,7 +64,9 @@ class PostHogLoggerService {
     this.host = process.env.POSTHOG_HOST ?? "https://us.i.posthog.com";
 
     if (!this.apiKey) {
-      console.warn("[PostHogLogger] API key not found. Logging to PostHog disabled.");
+      console.warn(
+        "[PostHogLogger] API key not found. Logging to PostHog disabled."
+      );
       return;
     }
 
@@ -98,8 +103,11 @@ class PostHogLoggerService {
    */
   private toOTLPAttribute(
     key: string,
-    value: unknown,
-  ): { key: string; value: { stringValue?: string; intValue?: string; boolValue?: boolean } } {
+    value: unknown
+  ): {
+    key: string;
+    value: { stringValue?: string; intValue?: string; boolValue?: boolean };
+  } {
     if (typeof value === "boolean") {
       return { key, value: { boolValue: value } };
     }
@@ -112,19 +120,28 @@ class PostHogLoggerService {
   /**
    * Queue a log record in OTLP format
    */
-  private queueLog(level: LogLevel, message: string, context?: LogContext): void {
+  private queueLog(
+    level: LogLevel,
+    message: string,
+    context?: LogContext
+  ): void {
     if (!this.isInitialized || !this.apiKey) {
       return;
     }
 
-    const attributes: Array<{ key: string; value: { stringValue?: string; intValue?: string; boolValue?: boolean } }> =
-      [
-        this.toOTLPAttribute("service.name", "collabute-desktop"),
-        this.toOTLPAttribute("service.version", app.getVersion()),
-        this.toOTLPAttribute("deployment.environment", app.isPackaged ? "production" : "development"),
-        this.toOTLPAttribute("os.type", process.platform),
-        this.toOTLPAttribute("process.type", "main"),
-      ];
+    const attributes: Array<{
+      key: string;
+      value: { stringValue?: string; intValue?: string; boolValue?: boolean };
+    }> = [
+      this.toOTLPAttribute("service.name", "collabute-desktop"),
+      this.toOTLPAttribute("service.version", app.getVersion()),
+      this.toOTLPAttribute(
+        "deployment.environment",
+        app.isPackaged ? "production" : "development"
+      ),
+      this.toOTLPAttribute("os.type", process.platform),
+      this.toOTLPAttribute("process.type", "main"),
+    ];
 
     // Add session context for replay linking
     if (this.sessionId) {
@@ -154,7 +171,11 @@ class PostHogLoggerService {
     this.pendingLogs.push(logRecord);
 
     // Flush immediately for errors/fatals
-    if (this.pendingLogs.length >= this.MAX_BATCH_SIZE || level === "error" || level === "fatal") {
+    if (
+      this.pendingLogs.length >= this.MAX_BATCH_SIZE ||
+      level === "error" ||
+      level === "fatal"
+    ) {
       void this.flush();
     }
   }
@@ -170,7 +191,10 @@ class PostHogLoggerService {
             attributes: [
               this.toOTLPAttribute("service.name", "collabute-desktop"),
               this.toOTLPAttribute("service.version", app.getVersion()),
-              this.toOTLPAttribute("deployment.environment", app.isPackaged ? "production" : "development"),
+              this.toOTLPAttribute(
+                "deployment.environment",
+                app.isPackaged ? "production" : "development"
+              ),
               this.toOTLPAttribute("os.type", process.platform),
             ],
           },
@@ -218,11 +242,19 @@ class PostHogLoggerService {
             responseBody += chunk.toString();
           });
           response.on("end", () => {
-            if (response.statusCode && response.statusCode >= 200 && response.statusCode < 300) {
-              console.log(`[PostHogLogger] Sent ${logsCount} logs successfully`);
+            if (
+              response.statusCode &&
+              response.statusCode >= 200 &&
+              response.statusCode < 300
+            ) {
+              console.log(
+                `[PostHogLogger] Sent ${logsCount} logs successfully`
+              );
               resolve();
             } else {
-              console.warn(`[PostHogLogger] API returned ${response.statusCode}: ${responseBody}`);
+              console.warn(
+                `[PostHogLogger] API returned ${response.statusCode}: ${responseBody}`
+              );
               reject(new Error(`PostHog API returned ${response.statusCode}`));
             }
           });
@@ -283,7 +315,7 @@ class PostHogLoggerService {
   captureException(
     error: Error,
     severity: "fatal" | "error" | "warning" | "info" = "error",
-    context?: LogContext,
+    context?: LogContext
   ): void {
     const levelMap: Record<string, LogLevel> = {
       fatal: "fatal",
@@ -295,11 +327,11 @@ class PostHogLoggerService {
 
     this.queueLog(level, error.message, {
       ...context,
-      "$exception_type": error.name,
-      "$exception_message": error.message,
-      "$exception_stack_trace_raw": error.stack,
-      "$exception_level": severity,
-      "$exception_source": "main",
+      $exception_type: error.name,
+      $exception_message: error.message,
+      $exception_stack_trace_raw: error.stack,
+      $exception_level: severity,
+      $exception_source: "main",
     });
   }
 

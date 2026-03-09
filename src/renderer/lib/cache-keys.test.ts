@@ -1,5 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import { clearPersistedQueryCache, QUERY_CACHE_STORAGE_KEY } from "./cache-keys";
+import {
+  clearPersistedQueryCache,
+  QUERY_CACHE_STORAGE_KEY,
+} from "./cache-keys";
 
 describe("cache key helpers", () => {
   it("removes only the persisted query cache key", () => {

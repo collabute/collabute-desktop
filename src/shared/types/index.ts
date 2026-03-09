@@ -141,6 +141,17 @@ export interface SpeechInputTranscriptEvent {
   createdAt: number;
 }
 
+export interface SpeechInputErrorEvent {
+  sessionId: string;
+  utteranceIndex: number;
+  code: string;
+  message: string;
+  status?: number;
+  providerCode?: string;
+  requestId?: string;
+  retryable: boolean;
+}
+
 // API Types aligned with backend (uppercase enums to match Prisma schema)
 export type MeetingSource = "MANUAL" | "GOOGLE_MEET" | "ZOOM";
 
@@ -1064,6 +1075,7 @@ export const WS_EVENTS = {
     TRANSCRIPT_REALTIME: "transcript:realtime",
     SPEECH_INPUT_STARTED: "speech-input:started",
     SPEECH_INPUT_TRANSCRIPT: "speech-input:transcript",
+    SPEECH_INPUT_ERROR: "speech-input:error",
     SPEECH_INPUT_STOPPED: "speech-input:stopped",
     CALENDAR_EVENT_REMINDER: "calendar:event-reminder",
     MEETING_STATUS_CHANGED: "meeting:status-changed",
@@ -1638,13 +1650,7 @@ export interface SlackSuggestion {
   recipientType: "user" | "channel";
   message: string;
   messageBlocks: Record<string, unknown>[] | null;
-  status:
-    | "pending"
-    | "sent"
-    | "skipped"
-    | "edited"
-    | "expired"
-    | "snoozed";
+  status: "pending" | "sent" | "skipped" | "edited" | "expired" | "snoozed";
   relevanceScore: number;
   aiReasoning?: string;
   metadata: Record<string, unknown>;

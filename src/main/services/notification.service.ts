@@ -51,7 +51,7 @@ export class NotificationService extends EventEmitter {
    * Updates notification settings
    */
   async setSettings(
-    settings: Partial<NotificationSettings>,
+    settings: Partial<NotificationSettings>
   ): Promise<NotificationSettings> {
     const current = await this.getSettings();
     const updated = { ...current, ...settings };
@@ -103,7 +103,7 @@ export class NotificationService extends EventEmitter {
     reminder: Pick<
       CalendarEventReminder,
       "eventId" | "title" | "meetingUrl"
-    > & { sourceApp?: string },
+    > & { sourceApp?: string }
   ): Promise<void> {
     const settings = await this.getSettings();
     if (!settings.enabled || !settings.meetingReminders) {
@@ -115,7 +115,10 @@ export class NotificationService extends EventEmitter {
 
     const notification = new Notification({
       title: NOTIFICATION_TITLES.MEETING_DETECTED,
-      subtitle: this.getMeetingSourceLabel(reminder.meetingUrl, reminder.sourceApp),
+      subtitle: this.getMeetingSourceLabel(
+        reminder.meetingUrl,
+        reminder.sourceApp
+      ),
       body: reminder.title || NOTIFICATION_BODY.UNTITLED_MEETING,
       silent: !settings.sound,
       urgency: "critical",
@@ -161,7 +164,7 @@ export class NotificationService extends EventEmitter {
   showNotification(
     title: string,
     body: string,
-    options?: { silent?: boolean },
+    options?: { silent?: boolean }
   ): void {
     const notification = new Notification({
       title,
@@ -211,7 +214,7 @@ export class NotificationService extends EventEmitter {
 
   private getMeetingSourceLabel(
     meetingUrl: string | null,
-    sourceApp?: string,
+    sourceApp?: string
   ): string {
     if (!meetingUrl) {
       return sourceApp || "Meeting";

@@ -268,11 +268,11 @@ interface AuthAPI {
 
   // Event subscriptions
   onLogin(
-    callback: (data: { user: AuthUser; tokens: AuthTokens }) => void,
+    callback: (data: { user: AuthUser; tokens: AuthTokens }) => void
   ): UnsubscribeFn;
   onLogout(callback: () => void): UnsubscribeFn;
   onError(
-    callback: (error: { error: string; message: string }) => void,
+    callback: (error: { error: string; message: string }) => void
   ): UnsubscribeFn;
 }
 ```

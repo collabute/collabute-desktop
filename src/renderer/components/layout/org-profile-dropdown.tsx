@@ -9,7 +9,15 @@ interface OrgProfileDropdownProps {
   isOpen: boolean;
   onClose: () => void;
   onSettingsClick: (
-    tab?: "profile" | "integrations" | "mcp" | "team" | "refer" | "billing" | "organization" | "about"
+    tab?:
+      | "profile"
+      | "integrations"
+      | "mcp"
+      | "team"
+      | "refer"
+      | "billing"
+      | "organization"
+      | "about"
   ) => void;
   onInviteClick?: () => void;
   onLogout: () => void;

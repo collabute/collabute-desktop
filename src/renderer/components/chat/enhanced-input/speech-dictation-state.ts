@@ -34,8 +34,14 @@ export function createSpeechDraftState(
   selectionStart: number | null | undefined,
   selectionEnd: number | null | undefined
 ): SpeechDraftState {
-  const safeStart = Math.max(0, Math.min(selectionStart ?? value.length, value.length));
-  const safeEnd = Math.max(safeStart, Math.min(selectionEnd ?? safeStart, value.length));
+  const safeStart = Math.max(
+    0,
+    Math.min(selectionStart ?? value.length, value.length)
+  );
+  const safeEnd = Math.max(
+    safeStart,
+    Math.min(selectionEnd ?? safeStart, value.length)
+  );
 
   return {
     originalValue: value,

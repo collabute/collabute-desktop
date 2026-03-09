@@ -25,7 +25,8 @@ const buttonVariants = cva(
         sm: "h-7 gap-1 rounded-[var(--radius)] px-2.5 [&_svg:not([class*='size-'])]:size-3.5",
         lg: "h-9 gap-1.5 px-3",
         icon: "size-8",
-        "icon-xs": "size-6 rounded-[var(--radius)] [&_svg:not([class*='size-'])]:size-3",
+        "icon-xs":
+          "size-6 rounded-[var(--radius)] [&_svg:not([class*='size-'])]:size-3",
         "icon-sm": "size-7 rounded-[var(--radius)]",
         "icon-lg": "size-9",
       },
@@ -34,7 +35,7 @@ const buttonVariants = cva(
       variant: "default",
       size: "default",
     },
-  },
+  }
 );
 
 interface ButtonProps
@@ -44,7 +45,7 @@ interface ButtonProps
 
 const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { className, variant = "default", size = "default", ...props },
-  ref,
+  ref
 ) {
   return (
     <ButtonPrimitive

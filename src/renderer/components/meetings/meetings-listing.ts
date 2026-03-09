@@ -6,7 +6,12 @@ import type {
 } from "../../../shared/types";
 
 export type MeetingSortOption = "smart" | "newest" | "oldest";
-export type MeetingDateFilter = "all" | "today" | "last_7_days" | "last_30_days" | "upcoming";
+export type MeetingDateFilter =
+  | "all"
+  | "today"
+  | "last_7_days"
+  | "last_30_days"
+  | "upcoming";
 export type MeetingTaskFilter = "all" | "with_tasks" | "without_tasks";
 
 export interface MeetingAdvancedFilters {
@@ -76,7 +81,9 @@ function compareByTimestampThenTitle(
     return sort === "newest" ? rightTime - leftTime : leftTime - rightTime;
   }
 
-  return leftTitle.localeCompare(rightTitle, undefined, { sensitivity: "base" });
+  return leftTitle.localeCompare(rightTitle, undefined, {
+    sensitivity: "base",
+  });
 }
 
 function normalizeText(value: string | null | undefined) {
@@ -112,7 +119,9 @@ function buildRecentReferenceTime(meeting: MeetingListItem): number | null {
 }
 
 function buildUpcomingReferenceTime(meeting: MeetingListItem): number | null {
-  return toTimestamp(meeting.actualStart) ?? toTimestamp(meeting.scheduledStart);
+  return (
+    toTimestamp(meeting.actualStart) ?? toTimestamp(meeting.scheduledStart)
+  );
 }
 
 function isUpcomingMeeting(meeting: MeetingListItem, nowMs: number): boolean {
@@ -181,15 +190,24 @@ function matchesParticipantsFilter(
   );
 }
 
-function matchesLabelFilter(meeting: MeetingListItem, labels: string[]): boolean {
+function matchesLabelFilter(
+  meeting: MeetingListItem,
+  labels: string[]
+): boolean {
   if (labels.length === 0) return true;
 
   const labelSet = new Set(labels);
-  const meetingLabels = [`status:${meeting.status}`, `source:${meeting.source}`];
+  const meetingLabels = [
+    `status:${meeting.status}`,
+    `source:${meeting.source}`,
+  ];
   return meetingLabels.some((label) => labelSet.has(label));
 }
 
-function matchesTaskFilter(meeting: MeetingListItem, taskFilter: MeetingTaskFilter): boolean {
+function matchesTaskFilter(
+  meeting: MeetingListItem,
+  taskFilter: MeetingTaskFilter
+): boolean {
   if (taskFilter === "all") return true;
   if (taskFilter === "with_tasks") return meeting.taskCount > 0;
   return meeting.taskCount === 0;
@@ -201,11 +219,7 @@ export function applyMeetingFiltersAndSort(
 ): MeetingListingResult {
   const nowMs = params.nowMs ?? Date.now();
   const queryTokens =
-    params.searchQuery
-      ?.trim()
-      .toLowerCase()
-      .split(/\s+/)
-      .filter(Boolean) ?? [];
+    params.searchQuery?.trim().toLowerCase().split(/\s+/).filter(Boolean) ?? [];
 
   const filtered = meetings.filter((meeting) => {
     if (queryTokens.length > 0) {
@@ -216,7 +230,8 @@ export function applyMeetingFiltersAndSort(
       if (!matchesAllTokens) return false;
     }
     if (!matchesLabelFilter(meeting, params.filters.labels)) return false;
-    if (!matchesParticipantsFilter(meeting, params.filters.participants)) return false;
+    if (!matchesParticipantsFilter(meeting, params.filters.participants))
+      return false;
     if (!matchesDateFilter(meeting, params.filters.date, nowMs)) return false;
     if (!matchesTaskFilter(meeting, params.filters.task)) return false;
     return true;
@@ -346,7 +361,9 @@ export function buildMeetingParticipantOptions(
       if (value === NO_PARTICIPANT_FILTER_VALUE) continue;
 
       const label =
-        participant.displayName?.trim() || participant.email?.trim() || "Unknown";
+        participant.displayName?.trim() ||
+        participant.email?.trim() ||
+        "Unknown";
       pushOption(counts, labels, value, label);
     }
   }

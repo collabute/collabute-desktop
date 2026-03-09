@@ -61,12 +61,12 @@ export function InviteModal({ isOpen, onClose }: InviteModalProps) {
         },
         onError: (err) => {
           setError(
-            err instanceof Error ? err.message : "Failed to send invitation",
+            err instanceof Error ? err.message : "Failed to send invitation"
           );
         },
       });
     },
-    [email, sendInvitation, onClose],
+    [email, sendInvitation, onClose]
   );
 
   if (!isOpen) return null;
@@ -133,7 +133,10 @@ export function InviteModal({ isOpen, onClose }: InviteModalProps) {
                 "Sending..."
               ) : (
                 <>
-                  <PaperPlaneTiltIcon weight="regular" className="w-3.5 h-3.5 mr-1.5" />
+                  <PaperPlaneTiltIcon
+                    weight="regular"
+                    className="w-3.5 h-3.5 mr-1.5"
+                  />
                   Send Invite
                 </>
               )}

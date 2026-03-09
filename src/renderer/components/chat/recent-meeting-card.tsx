@@ -36,7 +36,8 @@ export function RecentMeetingCard({
     scheduledStart: null,
     actualStart: meeting.actualStart,
     actualEnd: meeting.actualEnd,
-    createdAt: meeting.actualEnd || meeting.actualStart || new Date().toISOString(),
+    createdAt:
+      meeting.actualEnd || meeting.actualStart || new Date().toISOString(),
     participantCount: meeting.participantCount,
     taskCount: 0,
     hasTranscription: meeting.hasTranscription,

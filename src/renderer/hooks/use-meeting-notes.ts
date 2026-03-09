@@ -15,11 +15,14 @@ interface UseMeetingNotesResult {
   remoteSupported: boolean;
 }
 
-export function useMeetingNotes(meetingId: string | null): UseMeetingNotesResult {
+export function useMeetingNotes(
+  meetingId: string | null
+): UseMeetingNotesResult {
   const { isOnline } = useNetworkStatus();
   const [content, setContentState] = useState("");
   const [updatedAt, setUpdatedAt] = useState(EMPTY_UPDATED_AT);
-  const [syncState, setSyncState] = useState<MeetingNotes["syncState"]>("synced");
+  const [syncState, setSyncState] =
+    useState<MeetingNotes["syncState"]>("synced");
   const [remoteSupported, setRemoteSupported] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -112,7 +115,8 @@ export function useMeetingNotes(meetingId: string | null): UseMeetingNotesResult
 
     const load = async () => {
       try {
-        const localNote = await window.collabute.meetings.getNotes(activeMeetingId);
+        const localNote =
+          await window.collabute.meetings.getNotes(activeMeetingId);
         if (cancelled) return;
         applyMeetingNote(localNote);
       } catch (error) {
@@ -128,7 +132,8 @@ export function useMeetingNotes(meetingId: string | null): UseMeetingNotesResult
 
       if (!cancelled && isOnlineRef.current) {
         try {
-          const syncedNote = await window.collabute.meetings.syncNotes(activeMeetingId);
+          const syncedNote =
+            await window.collabute.meetings.syncNotes(activeMeetingId);
           if (!cancelled) {
             applyMeetingNote(syncedNote);
           }
