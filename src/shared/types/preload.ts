@@ -322,6 +322,7 @@ export interface CollabuteAPI {
   };
 
   calendar: {
+    sync: () => Promise<{ success: boolean; error?: string }>;
     getEvents: (hoursAhead?: number) => Promise<CalendarEvent[]>;
     dismissEvent: (
       eventId: string

@@ -631,6 +631,9 @@ const collabuteAPI = {
   },
 
   calendar: {
+    sync: (): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CALENDAR_SYNC),
+
     getEvents: (hoursAhead?: number): Promise<CalendarEvent[]> =>
       ipcRenderer.invoke(IPC_CHANNELS.CALENDAR_EVENTS, hoursAhead),
 

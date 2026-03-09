@@ -30,6 +30,14 @@ export interface MeetingListingResult {
   recent: MeetingListItem[];
 }
 
+export interface MeetingListingResultFor<T extends MeetingListItem> {
+  mode: "smart" | "flat";
+  total: number;
+  flat: T[];
+  upcoming: T[];
+  recent: T[];
+}
+
 interface ApplyMeetingFiltersAndSortParams {
   searchQuery?: string;
   sort: MeetingSortOption;
@@ -81,6 +89,60 @@ function compareByTimestampThenTitle(
 
 function normalizeText(value: string | null | undefined) {
   return (value ?? "").trim().toLowerCase();
+}
+
+function toMinuteBucketFromTimestamp(timestamp: number | null): string {
+  if (timestamp === null) return "";
+  return Math.floor(timestamp / 60_000).toString();
+}
+
+function buildDisplayDedupeKey(meeting: MeetingListItem): string {
+  const primaryReferenceTime = buildRecentReferenceTime(meeting);
+  return [
+    normalizeText(meeting.title),
+    meeting.source,
+    meeting.status,
+    toMinuteBucketFromTimestamp(primaryReferenceTime),
+    meeting.participantCount.toString(),
+    meeting.taskCount.toString(),
+  ].join("::");
+}
+
+function isPreferredDisplayCandidate(current: MeetingListItem, next: MeetingListItem): boolean {
+  const currentScore =
+    (current.hasTranscription ? 2 : 0) +
+    (current.actualEnd ? 2 : 0) +
+    (current.actualStart ? 1 : 0) +
+    Math.min(current.taskCount, 3);
+  const nextScore =
+    (next.hasTranscription ? 2 : 0) +
+    (next.actualEnd ? 2 : 0) +
+    (next.actualStart ? 1 : 0) +
+    Math.min(next.taskCount, 3);
+
+  if (nextScore !== currentScore) return nextScore > currentScore;
+
+  const currentTime = buildRecentReferenceTime(current) ?? 0;
+  const nextTime = buildRecentReferenceTime(next) ?? 0;
+  return nextTime > currentTime;
+}
+
+function dedupeMeetingsForDisplay<T extends MeetingListItem>(meetings: T[]): T[] {
+  const byId = new Map<string, T>();
+  for (const meeting of meetings) {
+    byId.set(meeting.id, meeting);
+  }
+
+  const bySemanticKey = new Map<string, T>();
+  for (const meeting of byId.values()) {
+    const key = buildDisplayDedupeKey(meeting);
+    const existing = bySemanticKey.get(key);
+    if (!existing || isPreferredDisplayCandidate(existing, meeting)) {
+      bySemanticKey.set(key, meeting);
+    }
+  }
+
+  return Array.from(bySemanticKey.values());
 }
 
 function buildSearchContent(meeting: MeetingListItem): string {
@@ -195,10 +257,11 @@ function matchesTaskFilter(meeting: MeetingListItem, taskFilter: MeetingTaskFilt
   return meeting.taskCount === 0;
 }
 
-export function applyMeetingFiltersAndSort(
-  meetings: MeetingListItem[],
+export function applyMeetingFiltersAndSort<T extends MeetingListItem>(
+  meetings: T[],
   params: ApplyMeetingFiltersAndSortParams
-): MeetingListingResult {
+): MeetingListingResultFor<T> {
+  const uniqueMeetings = dedupeMeetingsForDisplay(meetings);
   const nowMs = params.nowMs ?? Date.now();
   const queryTokens =
     params.searchQuery
@@ -207,7 +270,7 @@ export function applyMeetingFiltersAndSort(
       .split(/\s+/)
       .filter(Boolean) ?? [];
 
-  const filtered = meetings.filter((meeting) => {
+  const filtered = uniqueMeetings.filter((meeting) => {
     if (queryTokens.length > 0) {
       const content = buildSearchContent(meeting);
       const matchesAllTokens = queryTokens.every((token) =>
@@ -302,10 +365,11 @@ function optionsFromMaps(
 export function buildMeetingLabelOptions(
   meetings: MeetingListItem[]
 ): MeetingFilterOption[] {
+  const uniqueMeetings = dedupeMeetingsForDisplay(meetings);
   const counts = new Map<string, number>();
   const labels = new Map<string, string>();
 
-  for (const meeting of meetings) {
+  for (const meeting of uniqueMeetings) {
     pushOption(
       counts,
       labels,
@@ -326,10 +390,11 @@ export function buildMeetingLabelOptions(
 export function buildMeetingParticipantOptions(
   meetings: MeetingListItem[]
 ): MeetingFilterOption[] {
+  const uniqueMeetings = dedupeMeetingsForDisplay(meetings);
   const counts = new Map<string, number>();
   const labels = new Map<string, string>();
 
-  for (const meeting of meetings) {
+  for (const meeting of uniqueMeetings) {
     const participants = meeting.participantsPreview ?? [];
     if (participants.length === 0 || meeting.participantCount === 0) {
       pushOption(

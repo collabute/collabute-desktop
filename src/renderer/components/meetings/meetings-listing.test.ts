@@ -123,6 +123,92 @@ describe("meetings-listing", () => {
     expect(result.flat.map((meeting) => meeting.id)).toEqual(["older", "newer"]);
   });
 
+  it("does not create duplicate rows when duplicate meeting ids are present", () => {
+    const duplicate = createMeeting({
+      id: "duplicate",
+      actualEnd: "2026-02-25T12:00:00.000Z",
+    });
+
+    const result = applyMeetingFiltersAndSort([duplicate, duplicate], {
+      searchQuery: "",
+      sort: "newest",
+      filters: {
+        labels: [],
+        participants: [],
+        date: "all",
+        task: "all",
+      },
+    });
+
+    expect(result.flat.map((meeting) => meeting.id)).toEqual(["duplicate"]);
+  });
+
+  it("dedupes semantic clones with different ids in recent listings", () => {
+    const original = createMeeting({
+      id: "m-1",
+      title: "Solid code review",
+      status: "COMPLETED",
+      actualStart: "2026-03-09T12:20:00.000Z",
+      actualEnd: "2026-03-09T12:45:00.000Z",
+      createdAt: "2026-03-09T12:20:10.000Z",
+    });
+    const clone = createMeeting({
+      id: "m-2",
+      title: "Solid code review",
+      status: "COMPLETED",
+      actualStart: "2026-03-09T12:20:20.000Z",
+      actualEnd: "2026-03-09T12:45:20.000Z",
+      createdAt: "2026-03-09T12:20:30.000Z",
+    });
+
+    const result = applyMeetingFiltersAndSort([original, clone], {
+      searchQuery: "",
+      sort: "smart",
+      filters: {
+        labels: [],
+        participants: [],
+        date: "all",
+        task: "all",
+      },
+      nowMs: Date.parse("2026-03-09T13:00:00.000Z"),
+    });
+
+    expect(result.recent).toHaveLength(1);
+    expect(["m-1", "m-2"]).toContain(result.recent[0]?.id);
+  });
+
+  it("keeps separate meetings when title matches but times differ", () => {
+    const first = createMeeting({
+      id: "morning",
+      title: "Solid code review",
+      actualStart: "2026-03-09T09:00:00.000Z",
+      actualEnd: "2026-03-09T09:30:00.000Z",
+    });
+    const second = createMeeting({
+      id: "afternoon",
+      title: "Solid code review",
+      actualStart: "2026-03-09T15:00:00.000Z",
+      actualEnd: "2026-03-09T15:30:00.000Z",
+    });
+
+    const result = applyMeetingFiltersAndSort([first, second], {
+      searchQuery: "",
+      sort: "smart",
+      filters: {
+        labels: [],
+        participants: [],
+        date: "all",
+        task: "all",
+      },
+      nowMs: Date.parse("2026-03-10T09:00:00.000Z"),
+    });
+
+    expect(result.recent.map((meeting) => meeting.id).sort()).toEqual([
+      "afternoon",
+      "morning",
+    ]);
+  });
+
   it("filters by keyword tokens from title and participant", () => {
     const meetings = [
       createMeeting({
@@ -291,11 +377,13 @@ describe("meetings-listing", () => {
   it("builds label and participant option lists", () => {
     const meetings = [
       createMeeting({
+        id: "zoom-meeting",
         source: "ZOOM",
         participantsPreview: [],
         participantCount: 0,
       }),
       createMeeting({
+        id: "google-meeting",
         source: "GOOGLE_MEET",
         participantsPreview: [
           {

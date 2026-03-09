@@ -43,7 +43,9 @@ const config: ForgeConfig = {
       : undefined,
     extraResource: [
       "./assets",
-      "./native/CollabuteAudio/.build/release/collabute-audio",
+      ...(process.platform === "darwin"
+        ? ["./native/CollabuteAudio/.build/release/collabute-audio"]
+        : []),
       "./app-update.yml",
     ],
     protocols: [
@@ -66,7 +68,6 @@ const config: ForgeConfig = {
   makers: [
     new MakerSquirrel({
       name: "Collabute",
-      setupIcon: "./assets/icons/app-icon.ico",
     }),
     new MakerDMG(
       {

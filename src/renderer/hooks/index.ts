@@ -10,6 +10,8 @@ export {
 // Meeting queries
 export {
   useMeetings,
+  useMeetingsLibrary,
+  getMeetingsListError,
   useMeeting,
   useMeetingTranscript,
   useMeetingMessages,
@@ -17,6 +19,7 @@ export {
   useCreateMeetingInternalShares,
   useRevokeMeetingInternalShare,
   type MeetingMessage,
+  type MeetingsLibraryItem,
 } from "./use-meeting-queries";
 export { useMeetingNotes } from "./use-meeting-notes";
 

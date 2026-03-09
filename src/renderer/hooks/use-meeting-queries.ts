@@ -1,11 +1,39 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { meetingKeys } from "./query-keys";
+import { useCalendarEvents } from "./use-calendar-queries";
 import type {
   MeetingListQuery,
+  MeetingListResponse,
   CreateMeetingInternalShareInput,
   CreateMeetingInternalShareResult,
   RevokeMeetingInternalShareInput,
 } from "../../shared/types";
+import {
+  normalizeMeetingListResponse,
+  parseMeetingsListError,
+  type MeetingsListErrorShape,
+} from "../../shared/meetings-list";
+import {
+  buildMeetingsLibrary,
+  type MeetingsLibraryItem,
+  type MeetingsLibraryResponse,
+} from "../../shared/meetings-library";
+
+export type { MeetingsLibraryItem, MeetingsLibraryResponse } from "../../shared/meetings-library";
+
+export function getMeetingsListError(error: unknown): MeetingsListErrorShape | null {
+  const parsed = parseMeetingsListError(error);
+  if (parsed) return parsed;
+
+  if (error instanceof Error) {
+    return {
+      code: "NETWORK_ERROR",
+      message: error.message || "Unable to refresh meetings right now.",
+    };
+  }
+
+  return null;
+}
 
 /**
  * Fetch paginated meeting list with stale-while-revalidate
@@ -13,15 +41,34 @@ import type {
 export function useMeetings(filters?: MeetingListQuery) {
   return useQuery({
     queryKey: meetingKeys.list(filters),
-    queryFn: () =>
-      window.collabute.meetings.list({
+    queryFn: async (): Promise<MeetingListResponse> => {
+      const response = await window.collabute.meetings.list({
         page: filters?.page ?? 1,
         limit: filters?.limit ?? 100,
         status: filters?.status,
-      }),
+      });
+      return normalizeMeetingListResponse(response, filters);
+    },
     staleTime: 2 * 60 * 1000, // 2 minutes
     gcTime: 10 * 60 * 1000, // 10 minutes
+    placeholderData: keepPreviousData,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
   });
+}
+
+export function useMeetingsLibrary(filters?: MeetingListQuery, hoursAhead = 24) {
+  const meetingsQuery = useMeetings(filters);
+  const calendarQuery = useCalendarEvents(hoursAhead);
+
+  const data = buildMeetingsLibrary(meetingsQuery.data, calendarQuery.data);
+
+  return {
+    data,
+    isLoading: meetingsQuery.isLoading && calendarQuery.isLoading,
+    isFetching: meetingsQuery.isFetching || calendarQuery.isFetching,
+    error: meetingsQuery.error ?? calendarQuery.error,
+  };
 }
 
 /**

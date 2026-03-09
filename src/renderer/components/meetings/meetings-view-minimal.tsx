@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarIcon, SpinnerIcon } from "@phosphor-icons/react";
+import { useQueryClient } from "@tanstack/react-query";
 import { EmptyState } from "../ui/empty-state";
-import { useMeetings } from "../../hooks";
+import { calendarKeys, getMeetingsListError, meetingKeys, useMeetingsLibrary, type MeetingsLibraryItem } from "../../hooks";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { MEETING_LIBRARY_EVENTS } from "../../lib/analytics/events";
 import { MeetingCardMinimal } from "./meeting-card-minimal";
+import { Badge } from "../ui/badge";
+import { toast } from "../../lib/toast";
 import { MeetingsActiveFilterPills, MeetingsListControls } from "./meetings-list-controls";
 import {
   applyMeetingFiltersAndSort,
@@ -57,9 +60,12 @@ export function MeetingsViewMinimal({
   const [localSearch, setLocalSearch] = useState("");
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [openingItemId, setOpeningItemId] = useState<string | null>(null);
+  const queryClient = useQueryClient();
 
-  const { data, isLoading } = useMeetings();
+  const { data, error, isLoading, isFetching } = useMeetingsLibrary();
   const allMeetings = data?.meetings ?? [];
+  const meetingsError = getMeetingsListError(error);
 
   const combinedSearchQuery = useMemo(() => {
     const tokens = [searchQuery.trim(), localSearch.trim()].filter(Boolean);
@@ -182,6 +188,39 @@ export function MeetingsViewMinimal({
     });
   };
 
+  const openMeetingItem = async (meeting: MeetingsLibraryItem) => {
+    if (meeting.origin === "meeting") {
+      onSelectMeeting(meeting.id);
+      return;
+    }
+
+    const event = meeting.calendarEvent;
+    if (!event) {
+      toast.error("Could not open this calendar event.");
+      return;
+    }
+
+    setOpeningItemId(meeting.id);
+    try {
+      const response = await window.collabute.meetings.ensureFromCalendarEvent({
+        eventId: event.id,
+        title: event.title,
+        startTime: event.startTime,
+        meetingUrl: event.meetingUrl,
+      });
+      await Promise.allSettled([
+        queryClient.invalidateQueries({ queryKey: meetingKeys.lists() }),
+        queryClient.invalidateQueries({ queryKey: calendarKeys.all }),
+      ]);
+      onSelectMeeting(response.meetingId);
+    } catch (error) {
+      console.error("[MeetingsViewMinimal] Failed to ensure meeting record:", error);
+      toast.error("Could not open meeting details. Please try again.");
+    } finally {
+      setOpeningItemId((current) => (current === meeting.id ? null : current));
+    }
+  };
+
   return (
     <div className="flex h-full flex-col bg-background">
       <MeetingsListControls
@@ -203,11 +242,19 @@ export function MeetingsViewMinimal({
       />
 
       <div className="flex-1 overflow-y-auto px-2 py-4">
-        {isLoading ? (
+        {meetingsError && (
+          <div className="mb-4 rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+            {meetingsError.message}
+            {allMeetings.length > 0 ? " Showing your last synced meetings." : ""}
+          </div>
+        )}
+        {isLoading && allMeetings.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16">
             <SpinnerIcon className="h-8 w-8 animate-spin text-muted-foreground" />
             <p className="mt-3 text-sm text-muted-foreground">Loading meetings...</p>
           </div>
+        ) : meetingsError && allMeetings.length === 0 ? (
+          <MeetingsErrorState message={meetingsError.message} />
         ) : listing.total === 0 ? (
           <MeetingsEmptyState searchQuery={combinedSearchQuery} />
         ) : listing.mode === "smart" ? (
@@ -221,13 +268,25 @@ export function MeetingsViewMinimal({
                       key={meeting.id}
                       meeting={meeting}
                       className="border-none"
+                      metadataOverride={
+                        meeting.origin === "calendar_event" ? (
+                          <SyntheticMeetingMetadata meeting={meeting} />
+                        ) : undefined
+                      }
                       onClick={() => {
                         trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {
                           meetingId: meeting.id,
                           section: "upcoming",
+                          origin: meeting.origin,
                         });
-                        onSelectMeeting(meeting.id);
+                        void openMeetingItem(meeting);
                       }}
+                      inlineActions={
+                        openingItemId === meeting.id ? (
+                          <SpinnerIcon className="h-4 w-4 animate-spin text-muted-foreground" />
+                        ) : undefined
+                      }
+                      showFolderControl={meeting.origin === "meeting"}
                     />
                   ))}
                 </div>
@@ -256,9 +315,16 @@ export function MeetingsViewMinimal({
                         trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {
                           meetingId: meeting.id,
                           section: "recent",
+                          origin: meeting.origin,
                         });
-                        onSelectMeeting(meeting.id);
+                        void openMeetingItem(meeting);
                       }}
+                      inlineActions={
+                        openingItemId === meeting.id ? (
+                          <SpinnerIcon className="h-4 w-4 animate-spin text-muted-foreground" />
+                        ) : undefined
+                      }
+                      showFolderControl={meeting.origin === "meeting"}
                     />
                   ))}
                 </div>
@@ -282,6 +348,11 @@ export function MeetingsViewMinimal({
                 Showing {visibleCount} of {listing.total} meetings
               </p>
             )}
+            {isFetching && !isLoading && (
+              <p className="text-center text-[11px] text-muted-foreground">
+                Refreshing meetings...
+              </p>
+            )}
           </div>
         ) : (
           <section className="w-full">
@@ -294,13 +365,25 @@ export function MeetingsViewMinimal({
                   key={meeting.id}
                   meeting={meeting}
                   className="border-none"
+                  metadataOverride={
+                    meeting.origin === "calendar_event" ? (
+                      <SyntheticMeetingMetadata meeting={meeting} />
+                    ) : undefined
+                  }
                   onClick={() => {
                     trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {
                       meetingId: meeting.id,
                       section: "sorted",
+                      origin: meeting.origin,
                     });
-                    onSelectMeeting(meeting.id);
+                    void openMeetingItem(meeting);
                   }}
+                  inlineActions={
+                    openingItemId === meeting.id ? (
+                      <SpinnerIcon className="h-4 w-4 animate-spin text-muted-foreground" />
+                    ) : undefined
+                  }
+                  showFolderControl={meeting.origin === "meeting"}
                 />
               ))}
             </div>
@@ -321,6 +404,11 @@ export function MeetingsViewMinimal({
                 Showing {visibleCount} of {listing.total} meetings
               </p>
             )}
+            {isFetching && !isLoading && (
+              <p className="pt-2 text-center text-[11px] text-muted-foreground">
+                Refreshing meetings...
+              </p>
+            )}
           </section>
         )}
       </div>
@@ -334,4 +422,55 @@ function MeetingsEmptyState({ searchQuery }: { searchQuery: string }) {
     : "No meetings yet. Start a recording to create your first meeting.";
 
   return <EmptyState icon={CalendarIcon} title="No meetings" description={description} />;
+}
+
+function MeetingsErrorState({ message }: { message: string }) {
+  return (
+    <EmptyState
+      icon={CalendarIcon}
+      title="Unable to load meetings"
+      description={message}
+    />
+  );
+}
+
+function SyntheticMeetingMetadata({ meeting }: { meeting: MeetingsLibraryItem }) {
+  const event = meeting.calendarEvent;
+  const startLabel = formatSyntheticMeetingTime(event?.startTime ?? meeting.scheduledStart);
+
+  return (
+    <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground">
+      <Badge
+        variant="outline"
+        className="h-4 rounded-full border-sky-500/30 bg-sky-500/5 px-1.5 text-[9px] font-medium text-sky-300"
+      >
+        Calendar
+      </Badge>
+      {startLabel && <span>{startLabel}</span>}
+      <span>
+        {meeting.participantCount} participant{meeting.participantCount === 1 ? "" : "s"}
+      </span>
+      <span>Open to create notes</span>
+    </div>
+  );
+}
+
+function formatSyntheticMeetingTime(dateValue: string | null | undefined): string {
+  if (!dateValue) return "";
+  const date = new Date(dateValue);
+  const now = new Date();
+  const isToday = date.toDateString() === now.toDateString();
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const isTomorrow = date.toDateString() === tomorrow.toDateString();
+
+  const time = date.toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+
+  if (isToday) return `Today ${time}`;
+  if (isTomorrow) return `Tomorrow ${time}`;
+  return `${date.toLocaleDateString("en-US", { month: "short", day: "numeric" })} ${time}`;
 }

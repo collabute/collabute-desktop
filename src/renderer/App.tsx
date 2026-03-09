@@ -461,7 +461,13 @@ export function App() {
                 }),
                 queryClient.prefetchQuery({
                   queryKey: calendarKeys.events(24),
-                  queryFn: () => window.collabute.calendar.getEvents(24),
+                  queryFn: async () => {
+                    const syncResult = await window.collabute.calendar.sync();
+                    if (!syncResult.success) {
+                      console.warn("[App] Calendar prefetch sync failed:", syncResult.error);
+                    }
+                    return window.collabute.calendar.getEvents(24);
+                  },
                   staleTime: 1 * 60 * 1000,
                 }),
                 queryClient.prefetchQuery({
