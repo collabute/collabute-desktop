@@ -2151,7 +2151,7 @@ export const MeetingDetail = memo(
               <ChatActionTray
                 action={activeChatAction}
                 disabled={isChatLoading}
-                teamMembers={teamMembers}
+                teamMembers={linearTeamMembers}
                 onSubmit={handleActionSubmit}
                 onConfirmAction={(pendingId, confirmed, modifications) =>
                   window.collabute.chat.confirmAction({

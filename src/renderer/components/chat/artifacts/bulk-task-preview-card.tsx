@@ -17,7 +17,9 @@ interface BulkTaskPreviewCardProps {
   teamMembers?: LinearTeamMember[];
   autoSubmitNonce?: number;
   autoCancelNonce?: number;
-  onStateChange?: (state: "pending" | "executing" | "done" | "cancelled") => void;
+  onStateChange?: (
+    state: "pending" | "executing" | "done" | "cancelled" | "failed"
+  ) => void;
   onConfirm: (
     pendingId: string,
     confirmed: boolean,

@@ -30,7 +30,12 @@ import type {
   ChatActionSubmission,
 } from "./types";
 
-type ReviewState = "pending" | "executing" | "done" | "cancelled";
+type ReviewState =
+  | "pending"
+  | "executing"
+  | "done"
+  | "cancelled"
+  | "failed";
 
 interface ChatActionTrayProps {
   action: ChatAction | null;
@@ -94,6 +99,8 @@ function getReviewStateLabel(state: ReviewState): string {
       return "Completed";
     case "cancelled":
       return "Cancelled";
+    case "failed":
+      return "Needs attention";
     default:
       return "Needs review";
   }
