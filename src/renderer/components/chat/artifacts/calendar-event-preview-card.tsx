@@ -31,6 +31,11 @@ function fromDatetimeLocalToISO(value: string): string {
 
 interface CalendarEventPreviewCardProps {
   data: CalendarEventPreviewArtifactData;
+  autoSubmitNonce?: number;
+  autoCancelNonce?: number;
+  onStateChange?: (
+    state: "pending" | "executing" | "done" | "cancelled" | "failed"
+  ) => void;
   onConfirm: (
     pendingId: string,
     confirmed: boolean,
@@ -45,6 +50,9 @@ interface CalendarEventPreviewCardProps {
 
 export function CalendarEventPreviewCard({
   data,
+  autoSubmitNonce = 0,
+  autoCancelNonce = 0,
+  onStateChange,
   onConfirm,
   onConnectIntegration,
 }: CalendarEventPreviewCardProps) {
@@ -125,6 +133,20 @@ export function CalendarEventPreviewCard({
   const handleCancelRef = useRef(handleCancel);
   handleConfirmRef.current = handleConfirm;
   handleCancelRef.current = handleCancel;
+  useEffect(() => {
+    onStateChange?.(state);
+  }, [onStateChange, state]);
+
+  useEffect(() => {
+    if (!autoSubmitNonce || state !== "pending") return;
+    void handleConfirmRef.current();
+  }, [autoSubmitNonce, state]);
+
+  useEffect(() => {
+    if (!autoCancelNonce || state !== "pending") return;
+    void handleCancelRef.current();
+  }, [autoCancelNonce, state]);
+
   useEffect(() => {
     if (state !== "pending") return;
     const onKeyDown = (e: KeyboardEvent) => {
