@@ -1,0 +1,644 @@
+import { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  CaretRightIcon,
+  CheckCircleIcon,
+  CircleIcon,
+  SparkleIcon,
+  WarningCircleIcon,
+} from "@phosphor-icons/react";
+import type { LinearTeamMember } from "../../../../shared/types";
+import { cn } from "../../../lib/utils";
+import { Button } from "../../ui/button";
+import { CalendarEventPreviewCard } from "../artifacts/calendar-event-preview-card";
+import { BulkTaskPreviewCard } from "../artifacts/bulk-task-preview-card";
+import { ConnectPromptCard } from "../artifacts/connect-prompt-card";
+import { EmailPreviewCard } from "../artifacts/email-preview-card";
+import { TaskPreviewCard } from "../artifacts/task-preview-card";
+import { getToolIcon, getToolLabel } from "../artifacts/types";
+import type {
+  BulkTaskPreviewArtifactData,
+  CalendarEventPreviewArtifactData,
+  ConnectPromptArtifactData,
+  EmailPreviewArtifactData,
+  TaskPreviewArtifactData,
+} from "../types";
+import type {
+  ChatAction,
+  ChatActionOption,
+  ChatReviewArtifactAction,
+  ChatActionSubmission,
+} from "./types";
+
+type ReviewState = "pending" | "executing" | "done" | "cancelled";
+
+interface ChatActionTrayProps {
+  action: ChatAction | null;
+  disabled?: boolean;
+  teamMembers?: LinearTeamMember[];
+  onSubmit: (submission: ChatActionSubmission) => Promise<void>;
+  onConfirmAction?: (
+    pendingId: string,
+    confirmed: boolean,
+    modifications?: Record<string, unknown>
+  ) => Promise<{
+    success: boolean;
+    result?: Record<string, unknown>;
+    error?: string;
+  }>;
+  onConnectIntegration?: (integrationType: string) => void;
+  onRetryFailed?: (failedTitles: string[]) => void;
+}
+
+function getInitialSelectedOptionId(action: ChatAction | null): string | null {
+  if (!action || action.kind !== "single_select") {
+    return null;
+  }
+
+  if (action.options.length === 1) {
+    return action.options[0]?.id ?? null;
+  }
+
+  return null;
+}
+
+function isExpired(expiresAt?: string): boolean {
+  if (!expiresAt) {
+    return false;
+  }
+
+  const time = new Date(expiresAt).getTime();
+  return Number.isFinite(time) && time < Date.now();
+}
+
+function buildOptionMeta(option: ChatActionOption): string | null {
+  const metadata = option.metadata;
+  if (!metadata) {
+    return null;
+  }
+
+  const summary = [
+    typeof metadata.team === "string" ? metadata.team : null,
+    typeof metadata.environment === "string" ? metadata.environment : null,
+    typeof metadata.owner === "string" ? metadata.owner : null,
+  ].filter(Boolean);
+
+  return summary.length > 0 ? summary.join(" • ") : null;
+}
+
+function getReviewStateLabel(state: ReviewState): string {
+  switch (state) {
+    case "executing":
+      return "Working";
+    case "done":
+      return "Completed";
+    case "cancelled":
+      return "Cancelled";
+    default:
+      return "Needs review";
+  }
+}
+
+function renderReviewArtifact({
+  action,
+  autoSubmitNonce,
+  autoCancelNonce,
+  teamMembers,
+  onConfirmAction,
+  onConnectIntegration,
+  onRetryFailed,
+  onStateChange,
+}: {
+  action: ChatReviewArtifactAction;
+  autoSubmitNonce: number;
+  autoCancelNonce: number;
+  teamMembers?: LinearTeamMember[];
+  onConfirmAction?: ChatActionTrayProps["onConfirmAction"];
+  onConnectIntegration?: ChatActionTrayProps["onConnectIntegration"];
+  onRetryFailed?: ChatActionTrayProps["onRetryFailed"];
+  onStateChange: (state: ReviewState) => void;
+}) {
+  if (!onConfirmAction) {
+    return null;
+  }
+
+  if (action.artifact.type === "task_preview") {
+    return (
+      <TaskPreviewCard
+        data={action.artifact.data as TaskPreviewArtifactData}
+        teamMembers={teamMembers}
+        autoSubmitNonce={autoSubmitNonce}
+        autoCancelNonce={autoCancelNonce}
+        onStateChange={onStateChange}
+        onConfirm={onConfirmAction}
+        onConnectIntegration={onConnectIntegration}
+      />
+    );
+  }
+
+  if (action.artifact.type === "bulk_task_preview") {
+    return (
+      <BulkTaskPreviewCard
+        data={action.artifact.data as BulkTaskPreviewArtifactData}
+        teamMembers={teamMembers}
+        autoSubmitNonce={autoSubmitNonce}
+        autoCancelNonce={autoCancelNonce}
+        onStateChange={onStateChange}
+        onConfirm={onConfirmAction}
+        onConnectIntegration={onConnectIntegration}
+        onRetryFailed={onRetryFailed}
+      />
+    );
+  }
+
+  if (action.artifact.type === "calendar_event_preview") {
+    return (
+      <CalendarEventPreviewCard
+        data={action.artifact.data as CalendarEventPreviewArtifactData}
+        autoSubmitNonce={autoSubmitNonce}
+        autoCancelNonce={autoCancelNonce}
+        onStateChange={onStateChange}
+        onConfirm={onConfirmAction}
+        onConnectIntegration={onConnectIntegration}
+      />
+    );
+  }
+
+  if (action.artifact.type === "email_preview") {
+    return (
+      <EmailPreviewCard
+        data={action.artifact.data as EmailPreviewArtifactData}
+        autoSubmitNonce={autoSubmitNonce}
+        autoCancelNonce={autoCancelNonce}
+        onStateChange={onStateChange}
+        onConfirm={onConfirmAction}
+        onConnectIntegration={onConnectIntegration}
+      />
+    );
+  }
+
+  if (action.artifact.type === "connect_prompt") {
+    const data = action.artifact.data as ConnectPromptArtifactData;
+    return (
+      <ConnectPromptCard
+        integrationType={data.integrationType}
+        integrationName={data.integrationName}
+        message={data.message}
+        onConnect={
+          onConnectIntegration
+            ? () => onConnectIntegration(data.integrationType)
+            : undefined
+        }
+      />
+    );
+  }
+
+  return null;
+}
+
+export function ChatActionTray({
+  action,
+  disabled = false,
+  teamMembers,
+  onSubmit,
+  onConfirmAction,
+  onConnectIntegration,
+  onRetryFailed,
+}: ChatActionTrayProps) {
+  const [selectedOptionId, setSelectedOptionId] = useState<string | null>(
+    getInitialSelectedOptionId(action)
+  );
+  const [submittingIntent, setSubmittingIntent] = useState<
+    "primary" | "secondary" | null
+  >(null);
+  const [resolvedPendingId, setResolvedPendingId] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewState, setReviewState] = useState<ReviewState>("pending");
+  const [autoSubmitNonce, setAutoSubmitNonce] = useState(0);
+  const [autoCancelNonce, setAutoCancelNonce] = useState(0);
+
+  useEffect(() => {
+    setSelectedOptionId(getInitialSelectedOptionId(action));
+    setSubmittingIntent(null);
+    setResolvedPendingId(null);
+    setSubmitError(null);
+    setReviewOpen(false);
+    setReviewState("pending");
+  }, [action?.pendingId]);
+
+  const expired = useMemo(() => isExpired(action?.expiresAt), [action?.expiresAt]);
+
+  if (!action || resolvedPendingId === action.pendingId) {
+    return null;
+  }
+
+  const toolPresentation = action.sourceTool
+    ? getToolIcon(action.sourceTool)
+    : { icon: SparkleIcon, className: "text-accent" };
+  const ToolIcon = toolPresentation.icon;
+  const interactionLabel = action.sourceTool
+    ? getToolLabel(action.sourceTool)
+    : "Assistant input";
+  const busy =
+    disabled ||
+    submittingIntent !== null ||
+    expired ||
+    (action.kind === "review_artifact" && reviewState === "executing");
+  const reviewResolved =
+    action.kind === "review_artifact" &&
+    (reviewState === "done" || reviewState === "cancelled");
+
+  const handleSingleSelectSubmit = async () => {
+    if (action.kind !== "single_select" || !selectedOptionId || busy) {
+      return;
+    }
+
+    const selectedOption = action.options.find(
+      (option) => option.id === selectedOptionId
+    );
+
+    setSubmittingIntent("primary");
+    setSubmitError(null);
+
+    try {
+      await onSubmit({
+        kind: "single_select",
+        pendingId: action.pendingId,
+        optionId: selectedOptionId,
+        optionLabel: selectedOption?.label,
+      });
+      setResolvedPendingId(action.pendingId);
+    } catch (error) {
+      setSubmitError(
+        error instanceof Error
+          ? error.message
+          : "Unable to apply your selection. Please retry."
+      );
+    } finally {
+      setSubmittingIntent(null);
+    }
+  };
+
+  const handleConfirm = async (confirmed: boolean) => {
+    if (action.kind !== "confirm" || busy) {
+      return;
+    }
+
+    setSubmittingIntent(confirmed ? "primary" : "secondary");
+    setSubmitError(null);
+
+    try {
+      await onSubmit({
+        kind: "confirm",
+        pendingId: action.pendingId,
+        confirmed,
+      });
+      setResolvedPendingId(action.pendingId);
+    } catch (error) {
+      setSubmitError(
+        error instanceof Error
+          ? error.message
+          : "Unable to submit your response. Please retry."
+      );
+    } finally {
+      setSubmittingIntent(null);
+    }
+  };
+
+  const handleConnect = async () => {
+    if (action.kind !== "connect" || busy) {
+      return;
+    }
+
+    setSubmittingIntent("primary");
+    setSubmitError(null);
+
+    try {
+      await onSubmit({
+        kind: "connect",
+        integrationType: action.integrationType,
+      });
+      setResolvedPendingId(action.pendingId);
+    } catch (error) {
+      setSubmitError(
+        error instanceof Error
+          ? error.message
+          : "Unable to open the integration flow. Please retry."
+      );
+    } finally {
+      setSubmittingIntent(null);
+    }
+  };
+
+  const statusText = expired
+    ? "This request expired. Ask the assistant again."
+    : submitError
+      ? submitError
+      : action.kind === "single_select"
+        ? action.required
+          ? "Choose one option to continue."
+          : "Choose an option or keep chatting."
+        : action.kind === "review_artifact"
+          ? reviewResolved
+            ? "This action is complete. Dismiss it when you're ready."
+            : reviewOpen
+              ? "Review the details, then approve or cancel from the panel below."
+              : "Approve now or review the full details before continuing."
+          : action.kind === "connect"
+            ? "Connect the required integration to continue."
+            : "Review the action and respond.";
+
+  return (
+    <AnimatePresence initial={false}>
+      <motion.div
+        key={action.pendingId}
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: 6 }}
+        transition={{ duration: 0.18, ease: "easeOut" }}
+        className="mb-3 overflow-hidden rounded-2xl border border-border bg-card shadow-sm backdrop-blur"
+      >
+        <div className="border-b border-border/60 px-3 py-2.5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-accent/25 bg-accent/10">
+                <ToolIcon className={cn("h-4 w-4", toolPresentation.className)} />
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                    {reviewResolved ? "Action resolved" : "Assistant needs input"}
+                  </span>
+                  <span className="inline-flex items-center rounded-full border border-border/70 bg-background/70 px-2 py-0.5 text-[10px] font-medium text-foreground/80">
+                    {action.kind === "single_select"
+                      ? `${action.options.length} option${action.options.length === 1 ? "" : "s"}`
+                      : action.kind === "review_artifact"
+                        ? getReviewStateLabel(reviewState)
+                        : action.kind === "connect"
+                          ? "Connection"
+                          : "Confirmation"}
+                  </span>
+                  {action.required ? (
+                    <span className="inline-flex items-center rounded-full border border-accent/30 bg-accent/10 px-2 py-0.5 text-[10px] font-medium text-accent">
+                      Required
+                    </span>
+                  ) : null}
+                </div>
+                <p className="mt-1 truncate text-[11px] text-muted-foreground">
+                  {interactionLabel}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {expired ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[10px] font-medium text-amber-300">
+                  <WarningCircleIcon className="h-3.5 w-3.5" />
+                  Expired
+                </span>
+              ) : null}
+              {reviewResolved ? (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  className="rounded-full px-2.5"
+                  onClick={() => setResolvedPendingId(action.pendingId)}
+                >
+                  Done
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-4 px-3 py-3">
+          <div className="space-y-1">
+            <h3 className="text-[15px] font-semibold leading-5 text-foreground">
+              {action.title}
+            </h3>
+            {action.description ? (
+              <p className="max-w-2xl text-[13px] leading-5 text-muted-foreground">
+                {action.description}
+              </p>
+            ) : null}
+          </div>
+
+          {action.kind === "single_select" ? (
+            <div
+              role="radiogroup"
+              aria-label={action.title}
+              className="grid max-h-56 gap-2 overflow-y-auto pr-1"
+            >
+              {action.options.map((option) => {
+                const meta = buildOptionMeta(option);
+                const selected = option.id === selectedOptionId;
+
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => setSelectedOptionId(option.id)}
+                    disabled={busy}
+                    className={cn(
+                      "group rounded-xl border px-3 py-3 text-left transition-all",
+                      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
+                      selected
+                        ? "border-accent/60 bg-accent/10 shadow-[inset_0_0_0_1px_rgba(16,185,129,0.16)]"
+                        : "border-border/80 bg-background/70 hover:border-border hover:bg-muted/40",
+                      busy && "cursor-not-allowed opacity-70"
+                    )}
+                  >
+                    <div className="flex items-start gap-3">
+                      <span
+                        className={cn(
+                          "mt-0.5 shrink-0 transition-colors",
+                          selected ? "text-accent" : "text-muted-foreground"
+                        )}
+                      >
+                        {selected ? (
+                          <CheckCircleIcon className="h-4 w-4" weight="fill" />
+                        ) : (
+                          <CircleIcon className="h-4 w-4" />
+                        )}
+                      </span>
+
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-medium leading-5 text-foreground">
+                          {option.label}
+                        </span>
+                        {option.description ? (
+                          <span className="mt-1 block text-[12px] leading-5 text-muted-foreground">
+                            {option.description}
+                          </span>
+                        ) : null}
+                        {meta ? (
+                          <span className="mt-2 inline-flex items-center rounded-full border border-border/70 bg-background/70 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                            {meta}
+                          </span>
+                        ) : null}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+
+          {action.kind === "review_artifact" && reviewOpen ? (
+            <div className="rounded-xl border border-border/70 bg-muted/20 p-2">
+              {renderReviewArtifact({
+                action,
+                autoSubmitNonce,
+                autoCancelNonce,
+                teamMembers,
+                onConfirmAction,
+                onConnectIntegration,
+                onRetryFailed,
+                onStateChange: setReviewState,
+              })}
+            </div>
+          ) : null}
+
+          {action.kind === "review_artifact" && !reviewOpen ? (
+            <div className="rounded-xl border border-border/80 bg-background/70 px-3 py-3 text-[13px] leading-5 text-muted-foreground">
+              Use the quick action to approve immediately, or open review details to inspect and edit before continuing.
+            </div>
+          ) : null}
+
+          {action.kind === "connect" ? (
+            <div className="rounded-xl border border-border/80 bg-background/70 px-3 py-3 text-[13px] leading-5 text-muted-foreground">
+              Connect {action.integrationName} to unblock this workflow directly from the chat surface.
+            </div>
+          ) : null}
+
+          {action.kind === "confirm" ? (
+            <div className="rounded-xl border border-border/80 bg-background/70 px-3 py-3 text-[13px] leading-5 text-muted-foreground">
+              Confirm to let the assistant continue with this action.
+            </div>
+          ) : null}
+
+          <div className="flex flex-col gap-3 border-t border-border/60 pt-3 sm:flex-row sm:items-center sm:justify-between">
+            <p
+              className={cn(
+                "text-[12px] leading-5",
+                submitError
+                  ? "text-red-400"
+                  : expired
+                    ? "text-amber-300"
+                    : "text-muted-foreground"
+              )}
+            >
+              {statusText}
+            </p>
+
+            {action.kind === "single_select" ? (
+              <Button
+                size="sm"
+                className="h-9 rounded-xl px-3 text-sm"
+                disabled={!selectedOptionId || busy}
+                onClick={handleSingleSelectSubmit}
+              >
+                <CaretRightIcon className="h-4 w-4" />
+                {submittingIntent === "primary"
+                  ? "Continuing..."
+                  : action.submitLabel ?? "Continue"}
+              </Button>
+            ) : null}
+
+            {action.kind === "confirm" ? (
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-9 rounded-xl px-3 text-sm"
+                  disabled={busy}
+                  onClick={() => handleConfirm(false)}
+                >
+                  {submittingIntent === "secondary"
+                    ? "Working..."
+                    : action.cancelLabel ?? "Cancel"}
+                </Button>
+                <Button
+                  size="sm"
+                  variant={action.tone === "warning" ? "destructive" : "default"}
+                  className="h-9 rounded-xl px-3 text-sm"
+                  disabled={busy}
+                  onClick={() => handleConfirm(true)}
+                >
+                  {submittingIntent === "primary"
+                    ? "Working..."
+                    : action.confirmLabel ?? "Confirm"}
+                </Button>
+              </div>
+            ) : null}
+
+            {action.kind === "connect" ? (
+              <Button
+                size="sm"
+                className="h-9 rounded-xl px-3 text-sm"
+                disabled={busy}
+                onClick={handleConnect}
+              >
+                {submittingIntent === "primary"
+                  ? "Opening..."
+                  : action.actionLabel ?? `Connect ${action.integrationName}`}
+              </Button>
+            ) : null}
+
+            {action.kind === "review_artifact" && !reviewOpen && !reviewResolved ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-9 rounded-xl px-3 text-sm"
+                  disabled={busy}
+                  onClick={() => {
+                    setReviewOpen(true);
+                    setAutoCancelNonce((value) => value + 1);
+                  }}
+                >
+                  {action.cancelLabel ?? "Cancel"}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-9 rounded-xl px-3 text-sm"
+                  disabled={busy}
+                  onClick={() => setReviewOpen(true)}
+                >
+                  {action.reviewLabel ?? "Review details"}
+                </Button>
+                <Button
+                  size="sm"
+                  className="h-9 rounded-xl px-3 text-sm"
+                  disabled={busy}
+                  onClick={() => {
+                    setReviewOpen(true);
+                    setAutoSubmitNonce((value) => value + 1);
+                  }}
+                >
+                  {action.approveLabel ?? "Approve"}
+                </Button>
+              </div>
+            ) : null}
+
+            {action.kind === "review_artifact" && reviewOpen && !reviewResolved ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-9 rounded-xl px-3 text-sm"
+                disabled={busy}
+                onClick={() => setReviewOpen(false)}
+              >
+                Hide details
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      </motion.div>
+    </AnimatePresence>
+  );
+}

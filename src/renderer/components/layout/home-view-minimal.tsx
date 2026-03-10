@@ -34,9 +34,14 @@ import type {
 import type {
   ChatMessage,
   MessagePart,
-  DisambiguationPromptArtifactData,
 } from "../chat/types";
 import { ArtifactRenderer } from "../chat/artifacts";
+import {
+  ChatActionTray,
+  getLatestPendingChatAction,
+  shouldSuppressInlineChatActionArtifact,
+  type ChatActionSubmission,
+} from "../chat/action-tray";
 import {
   isImageType,
   isPDFType,
@@ -53,47 +58,10 @@ import {
 } from "../chat/recent-meeting-card";
 import { MeetingCardMinimal } from "../meetings/meeting-card-minimal";
 import { EnhancedChatInput } from "../chat/enhanced-input/enhanced-chat-input";
-import { DisambiguationAccordion } from "../chat/disambiguation/disambiguation-accordion";
 import {
   createSpeakerColorMap,
   formatSpeaker as formatSpeakerLabel,
 } from "../../lib/speaker-colors";
-
-function getLatestDisambiguationPrompt(
-  messages: ChatMessage[]
-): DisambiguationPromptArtifactData | null {
-  for (let messageIndex = messages.length - 1; messageIndex >= 0; messageIndex -= 1) {
-    const message = messages[messageIndex];
-    if (message.role !== "assistant" || !message.artifacts?.length) continue;
-
-    for (
-      let artifactIndex = message.artifacts.length - 1;
-      artifactIndex >= 0;
-      artifactIndex -= 1
-    ) {
-      const artifact = message.artifacts[artifactIndex];
-      if (artifact.status !== "complete" || !artifact.data) continue;
-
-      const data = artifact.data as { type?: string };
-      if (data.type === "disambiguation_prompt") {
-        return artifact.data as DisambiguationPromptArtifactData;
-      }
-    }
-  }
-
-  return null;
-}
-
-function shouldSuppressInlineDisambiguationArtifact(artifact: {
-  type: string;
-  toolName: string;
-}): boolean {
-  return (
-    artifact.type === "disambiguation_prompt" ||
-    artifact.toolName === "requestDisambiguation" ||
-    artifact.toolName === "resolveDisambiguationSelection"
-  );
-}
 
 interface HomeViewMinimalProps {
   user: AuthUser | null;
@@ -186,6 +154,10 @@ export const HomeViewMinimal = memo(
 
     const isRecording = recording?.status === "recording";
     const isStarting = recording?.status === "starting";
+    const activeChatAction = useMemo(
+      () => getLatestPendingChatAction(messages),
+      [messages]
+    );
 
     // Auto-select the first upcoming event when events load
     useEffect(() => {
@@ -265,6 +237,59 @@ export const HomeViewMinimal = memo(
         onSendMessage(message, attachments);
       },
       [onSendMessage]
+    );
+
+    const handleConfirmChatAction = useCallback(
+      (
+        pendingId: string,
+        confirmed: boolean,
+        modifications?: Record<string, unknown>
+      ) =>
+        window.collabute.chat.confirmAction({
+          pendingId,
+          confirmed,
+          modifications,
+        }),
+      []
+    );
+
+    const handleRetryFailed = useCallback(
+      (titles: string[]) =>
+        handleSendMessage(`Retry creating these tasks: ${titles.join(", ")}`),
+      [handleSendMessage]
+    );
+
+    const handleActionSubmit = useCallback(
+      async (submission: ChatActionSubmission) => {
+        if (submission.kind === "single_select") {
+          if (!onSubmitSelection) {
+            throw new Error("This interaction is not available.");
+          }
+
+          await onSubmitSelection(
+            submission.pendingId,
+            submission.optionId,
+            submission.optionLabel
+          );
+          return;
+        }
+
+        if (submission.kind === "confirm") {
+          await handleConfirmChatAction(
+            submission.pendingId,
+            submission.confirmed
+          );
+          return;
+        }
+
+        if (submission.kind === "connect") {
+          onConnectIntegration?.();
+          return;
+        }
+
+        throw new Error("Unsupported interaction.");
+      },
+      [handleConfirmChatAction, onConnectIntegration, onSubmitSelection]
     );
 
     // Starting state
@@ -347,8 +372,26 @@ export const HomeViewMinimal = memo(
             showRecording={true}
             showAttachments={true}
             showCommands={true}
+            suppressCommandPalette={Boolean(activeChatAction)}
             showSuggestions={true}
             placeholder="Ask about this meeting..."
+            topContent={
+              onSubmitSelection ? (
+                <ChatActionTray
+                  action={activeChatAction}
+                  disabled={isLoading}
+                  teamMembers={teamMembers}
+                  onSubmit={handleActionSubmit}
+                  onConfirmAction={handleConfirmChatAction}
+                  onConnectIntegration={
+                    onConnectIntegration
+                      ? () => onConnectIntegration()
+                      : undefined
+                  }
+                  onRetryFailed={handleRetryFailed}
+                />
+              ) : null
+            }
             onNavigate={(path, params) => {
               if (path === "meeting" && params?.id) {
                 onViewMeeting?.(params.id);
@@ -430,13 +473,22 @@ export const HomeViewMinimal = memo(
           onPrefillApplied={onPrefillApplied}
           topContent={
             onSubmitSelection ? (
-              <DisambiguationAccordion
-                prompt={getLatestDisambiguationPrompt(messages)}
+              <ChatActionTray
+                action={activeChatAction}
                 disabled={isLoading}
-                onSelect={onSubmitSelection}
+                teamMembers={teamMembers}
+                onSubmit={handleActionSubmit}
+                onConfirmAction={handleConfirmChatAction}
+                onConnectIntegration={
+                  onConnectIntegration
+                    ? () => onConnectIntegration()
+                    : undefined
+                }
+                onRetryFailed={handleRetryFailed}
               />
             ) : null
           }
+          suppressCommandPalette={Boolean(activeChatAction)}
           onNavigate={(path, params) => {
             if (path === "meeting" && params?.id) {
               onViewMeeting?.(params.id);
@@ -1055,9 +1107,11 @@ function ChatBubble({
       }
 
       if (
-        shouldSuppressInlineDisambiguationArtifact({
+        shouldSuppressInlineChatActionArtifact({
           type: artifact.type,
           toolName: artifact.toolName,
+          status: artifact.status,
+          data: artifact.data,
         })
       ) {
         return false;

@@ -17,7 +17,12 @@ import { cn } from "../../lib/utils";
 import { EmptyState } from "../ui/empty-state";
 import { Tabs } from "../ui/tabs";
 import { EnhancedChatInput } from "../chat/enhanced-input/enhanced-chat-input";
-import { DisambiguationAccordion } from "../chat/disambiguation/disambiguation-accordion";
+import {
+  ChatActionTray,
+  getLatestPendingChatAction,
+  shouldSuppressInlineChatActionArtifact,
+  type ChatActionSubmission,
+} from "../chat/action-tray";
 import { FolderPicker } from "../folders";
 import { MessageResponse, MessageContent } from "../chat/message";
 import { StreamingIndicator } from "../chat/streaming-indicator";
@@ -91,42 +96,7 @@ import { getArtifactType } from "../chat/artifacts/types";
 import type {
   Artifact,
   AssistantMessagePart,
-  DisambiguationPromptArtifactData,
 } from "../chat/types";
-
-function getLatestMeetingDisambiguationPrompt(
-  messages: ChatMessage[]
-): DisambiguationPromptArtifactData | null {
-  for (let messageIndex = messages.length - 1; messageIndex >= 0; messageIndex -= 1) {
-    const message = messages[messageIndex];
-    if (message.role !== "assistant" || !message.artifacts?.length) continue;
-
-    for (
-      let artifactIndex = message.artifacts.length - 1;
-      artifactIndex >= 0;
-      artifactIndex -= 1
-    ) {
-      const artifact = message.artifacts[artifactIndex];
-      if (artifact.status !== "complete" || !artifact.data) continue;
-      const data = artifact.data as { type?: string };
-      if (data.type === "disambiguation_prompt") {
-        return artifact.data as DisambiguationPromptArtifactData;
-      }
-    }
-  }
-  return null;
-}
-
-function shouldSuppressInlineDisambiguationArtifact(artifact: {
-  type: string;
-  toolName: string;
-}): boolean {
-  return (
-    artifact.type === "disambiguation_prompt" ||
-    artifact.toolName === "requestDisambiguation" ||
-    artifact.toolName === "resolveDisambiguationSelection"
-  );
-}
 
 interface MeetingDetailProps {
   meetingId: string;
@@ -913,6 +883,10 @@ export const MeetingDetail = memo(
       },
       []
     );
+    const activeChatAction = useMemo(
+      () => getLatestPendingChatAction(chatMessages),
+      [chatMessages]
+    );
 
     const handleSubmitSelection = useCallback(
       async (pendingId: string, optionId: string, optionLabel?: string) => {
@@ -990,6 +964,35 @@ export const MeetingDetail = memo(
         }
       },
       [isChatLoading, meeting, meetingId, openAiTab, withTimeout]
+    );
+
+    const handleActionSubmit = useCallback(
+      async (submission: ChatActionSubmission) => {
+        if (submission.kind === "single_select") {
+          await handleSubmitSelection(
+            submission.pendingId,
+            submission.optionId,
+            submission.optionLabel
+          );
+          return;
+        }
+
+        if (submission.kind === "confirm") {
+          await window.collabute.chat.confirmAction({
+            pendingId: submission.pendingId,
+            confirmed: submission.confirmed,
+          });
+          return;
+        }
+
+        if (submission.kind === "connect") {
+          onConnectIntegration?.();
+          return;
+        }
+
+        throw new Error("This interaction is not available.");
+      },
+      [handleSubmitSelection, onConnectIntegration]
     );
 
     const handleAiChatScroll = useCallback(() => {
@@ -1717,10 +1720,26 @@ export const MeetingDetail = memo(
             isLoading={isChatLoading}
             onSend={handleSend}
             topContent={
-              <DisambiguationAccordion
-                prompt={getLatestMeetingDisambiguationPrompt(chatMessages)}
+              <ChatActionTray
+                action={activeChatAction}
                 disabled={isChatLoading}
-                onSelect={handleSubmitSelection}
+                teamMembers={teamMembers}
+                onSubmit={handleActionSubmit}
+                onConfirmAction={(pendingId, confirmed, modifications) =>
+                  window.collabute.chat.confirmAction({
+                    pendingId,
+                    confirmed,
+                    modifications,
+                  })
+                }
+                onConnectIntegration={
+                  onConnectIntegration
+                    ? () => onConnectIntegration()
+                    : undefined
+                }
+                onRetryFailed={(titles) =>
+                  handleSend(`Retry creating these tasks: ${titles.join(", ")}`)
+                }
               />
             }
             contextType="meeting"
@@ -1732,6 +1751,7 @@ export const MeetingDetail = memo(
             onStopRecording={isLiveRecording ? onStopRecording : undefined}
             showAttachments={true}
             showCommands={true}
+            suppressCommandPalette={Boolean(activeChatAction)}
             showSuggestions={true}
             placeholder="Ask about this meeting..."
           />
@@ -2388,9 +2408,11 @@ function ChatMessagesList({
             }
 
             if (
-              shouldSuppressInlineDisambiguationArtifact({
+              shouldSuppressInlineChatActionArtifact({
                 type: artifact.type,
                 toolName: artifact.toolName,
+                status: artifact.status,
+                data: artifact.data,
               })
             ) {
               return false;

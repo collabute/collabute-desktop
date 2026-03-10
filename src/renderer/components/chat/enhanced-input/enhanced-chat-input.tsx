@@ -52,6 +52,7 @@ export interface EnhancedChatInputProps extends Omit<
   // Features
   showSuggestions?: boolean;
   showCommands?: boolean;
+  suppressCommandPalette?: boolean;
   showAttachments?: boolean;
   showRecording?: boolean;
   hideRecordingIndicator?: boolean;
@@ -79,6 +80,7 @@ export function EnhancedChatInput({
   contextType = "home",
   showSuggestions: _showSuggestions = true,
   showCommands = true,
+  suppressCommandPalette = false,
   showAttachments = true,
   showRecording = true,
   hideRecordingIndicator = false,
@@ -464,7 +466,7 @@ export function EnhancedChatInput({
           transition={{ duration: 0.15 }}
         >
           {/* Command Palette - positioned above input */}
-          {showCommands && isCommandMode && (
+          {showCommands && isCommandMode && !suppressCommandPalette && (
             <CommandPalette
               isOpen={isCommandMode}
               suggestions={suggestions}
