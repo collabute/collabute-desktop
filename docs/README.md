@@ -5,6 +5,7 @@ Technical documentation for the Collabute Desktop application.
 ## Table of Contents
 
 - [Authentication](./AUTHENTICATION.md) - OAuth 2.0 flow, token storage, session management
+- [Release Pipeline](./release-pipeline.md) - step-by-step macOS + Windows release runbook
 
 ## Architecture Overview
 
@@ -131,3 +132,4 @@ COLLABUTE_WS_URL=http://localhost:3001     # WebSocket URL
 ## Related Documentation
 
 - [Authentication Flow](./AUTHENTICATION.md)
+- [Release Pipeline](./release-pipeline.md)

@@ -10,7 +10,6 @@ import {
   Menu,
 } from "electron";
 import { pathToFileURL } from "node:url";
-import started from "electron-squirrel-startup";
 import path from "node:path";
 import fs from "node:fs";
 import { registerIpcHandlers } from "./ipc/handlers";
@@ -49,6 +48,10 @@ if (debugElectron) {
   app.commandLine.appendSwitch("enable-logging");
 }
 
+if (process.platform === "win32") {
+  app.setAppUserModelId("com.collabute.desktop");
+}
+
 // Register custom protocol BEFORE app.ready so the renderer can load via a proper
 // origin instead of file:// (which breaks ES module scripts in packaged Electron apps).
 protocol.registerSchemesAsPrivileged([
@@ -64,12 +67,9 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-if (started) {
-  app.quit();
-}
-
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string;
 declare const MAIN_WINDOW_VITE_NAME: string;
+declare const MAIN_WINDOW_VITE_BUNDLE_DIR: string;
 
 class CollabuteApp {
   private static readonly UI_PREFERENCES_KEY = "ui_preferences";
@@ -707,7 +707,12 @@ class CollabuteApp {
 
     const isProd = !MAIN_WINDOW_VITE_DEV_SERVER_URL;
     const preloadPath = isProd
-      ? path.join(app.getAppPath(), ".vite", "build", "preload.js")
+      ? path.join(
+          app.getAppPath(),
+          MAIN_WINDOW_VITE_BUNDLE_DIR,
+          "build",
+          "preload.js"
+        )
       : path.join(__dirname, "preload.js");
 
     this.recordingPillWindow = new BrowserWindow({
@@ -785,7 +790,12 @@ class CollabuteApp {
 
     const isProd = !MAIN_WINDOW_VITE_DEV_SERVER_URL;
     const preloadPath = isProd
-      ? path.join(app.getAppPath(), ".vite", "build", "preload.js")
+      ? path.join(
+          app.getAppPath(),
+          MAIN_WINDOW_VITE_BUNDLE_DIR,
+          "build",
+          "preload.js"
+        )
       : path.join(__dirname, "preload.js");
 
     this.meetingPromptWindow = new BrowserWindow({
@@ -1178,7 +1188,7 @@ class CollabuteApp {
     if (!MAIN_WINDOW_VITE_DEV_SERVER_URL) {
       const rendererBase = path.join(
         app.getAppPath(),
-        ".vite",
+        MAIN_WINDOW_VITE_BUNDLE_DIR,
         "renderer",
         MAIN_WINDOW_VITE_NAME
       );
@@ -1305,12 +1315,17 @@ class CollabuteApp {
     // In production, resolve paths from app root so they work reliably inside asar
     const isProd = !MAIN_WINDOW_VITE_DEV_SERVER_URL;
     const preloadPath = isProd
-      ? path.join(app.getAppPath(), ".vite", "build", "preload.js")
+      ? path.join(
+          app.getAppPath(),
+          MAIN_WINDOW_VITE_BUNDLE_DIR,
+          "build",
+          "preload.js"
+        )
       : path.join(__dirname, "preload.js");
     const rendererPath = isProd
       ? path.join(
           app.getAppPath(),
-          ".vite",
+          MAIN_WINDOW_VITE_BUNDLE_DIR,
           "renderer",
           MAIN_WINDOW_VITE_NAME,
           "index.html"

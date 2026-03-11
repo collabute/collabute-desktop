@@ -30,12 +30,7 @@ import type {
   ChatActionSubmission,
 } from "./types";
 
-type ReviewState =
-  | "pending"
-  | "executing"
-  | "done"
-  | "cancelled"
-  | "failed";
+type ReviewState = "pending" | "executing" | "done" | "cancelled" | "failed";
 
 interface ChatActionTrayProps {
   action: ChatAction | null;
@@ -218,7 +213,9 @@ export function ChatActionTray({
   const [submittingIntent, setSubmittingIntent] = useState<
     "primary" | "secondary" | null
   >(null);
-  const [resolvedPendingId, setResolvedPendingId] = useState<string | null>(null);
+  const [resolvedPendingId, setResolvedPendingId] = useState<string | null>(
+    null
+  );
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewState, setReviewState] = useState<ReviewState>("pending");
@@ -234,7 +231,10 @@ export function ChatActionTray({
     setReviewState("pending");
   }, [action?.pendingId]);
 
-  const expired = useMemo(() => isExpired(action?.expiresAt), [action?.expiresAt]);
+  const expired = useMemo(
+    () => isExpired(action?.expiresAt),
+    [action?.expiresAt]
+  );
 
   if (!action || resolvedPendingId === action.pendingId) {
     return null;
@@ -370,12 +370,16 @@ export function ChatActionTray({
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2">
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-accent/25 bg-accent/10">
-                <ToolIcon className={cn("h-4 w-4", toolPresentation.className)} />
+                <ToolIcon
+                  className={cn("h-4 w-4", toolPresentation.className)}
+                />
               </div>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                    {reviewResolved ? "Action resolved" : "Assistant needs input"}
+                    {reviewResolved
+                      ? "Action resolved"
+                      : "Assistant needs input"}
                   </span>
                   <span className="inline-flex items-center rounded-full border border-border/70 bg-background/70 px-2 py-0.5 text-[10px] font-medium text-foreground/80">
                     {action.kind === "single_select"
@@ -511,13 +515,15 @@ export function ChatActionTray({
 
           {action.kind === "review_artifact" && !reviewOpen ? (
             <div className="rounded-xl border border-border/80 bg-background/70 px-3 py-3 text-[13px] leading-5 text-muted-foreground">
-              Use the quick action to approve immediately, or open review details to inspect and edit before continuing.
+              Use the quick action to approve immediately, or open review
+              details to inspect and edit before continuing.
             </div>
           ) : null}
 
           {action.kind === "connect" ? (
             <div className="rounded-xl border border-border/80 bg-background/70 px-3 py-3 text-[13px] leading-5 text-muted-foreground">
-              Connect {action.integrationName} to unblock this workflow directly from the chat surface.
+              Connect {action.integrationName} to unblock this workflow directly
+              from the chat surface.
             </div>
           ) : null}
 
@@ -551,7 +557,7 @@ export function ChatActionTray({
                 <CaretRightIcon className="h-4 w-4" />
                 {submittingIntent === "primary"
                   ? "Continuing..."
-                  : action.submitLabel ?? "Continue"}
+                  : (action.submitLabel ?? "Continue")}
               </Button>
             ) : null}
 
@@ -566,18 +572,20 @@ export function ChatActionTray({
                 >
                   {submittingIntent === "secondary"
                     ? "Working..."
-                    : action.cancelLabel ?? "Cancel"}
+                    : (action.cancelLabel ?? "Cancel")}
                 </Button>
                 <Button
                   size="sm"
-                  variant={action.tone === "warning" ? "destructive" : "default"}
+                  variant={
+                    action.tone === "warning" ? "destructive" : "default"
+                  }
                   className="h-9 rounded-xl px-3 text-sm"
                   disabled={busy}
                   onClick={() => handleConfirm(true)}
                 >
                   {submittingIntent === "primary"
                     ? "Working..."
-                    : action.confirmLabel ?? "Confirm"}
+                    : (action.confirmLabel ?? "Confirm")}
                 </Button>
               </div>
             ) : null}
@@ -591,11 +599,13 @@ export function ChatActionTray({
               >
                 {submittingIntent === "primary"
                   ? "Opening..."
-                  : action.actionLabel ?? `Connect ${action.integrationName}`}
+                  : (action.actionLabel ?? `Connect ${action.integrationName}`)}
               </Button>
             ) : null}
 
-            {action.kind === "review_artifact" && !reviewOpen && !reviewResolved ? (
+            {action.kind === "review_artifact" &&
+            !reviewOpen &&
+            !reviewResolved ? (
               <div className="flex flex-wrap items-center gap-2">
                 <Button
                   size="sm"
@@ -632,7 +642,9 @@ export function ChatActionTray({
               </div>
             ) : null}
 
-            {action.kind === "review_artifact" && reviewOpen && !reviewResolved ? (
+            {action.kind === "review_artifact" &&
+            reviewOpen &&
+            !reviewResolved ? (
               <Button
                 size="sm"
                 variant="ghost"

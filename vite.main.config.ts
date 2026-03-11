@@ -3,6 +3,10 @@ import path from "node:path";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
+  const bundleDir =
+    env.MAIN_WINDOW_VITE_BUNDLE_DIR ??
+    process.env.MAIN_WINDOW_VITE_BUNDLE_DIR ??
+    ".vite";
 
   return {
     resolve: {
@@ -13,6 +17,21 @@ export default defineConfig(({ mode }) => {
       },
     },
     define: {
+      MAIN_WINDOW_VITE_DEV_SERVER_URL: JSON.stringify(
+        env.MAIN_WINDOW_VITE_DEV_SERVER_URL ??
+          process.env.MAIN_WINDOW_VITE_DEV_SERVER_URL ??
+          ""
+      ),
+      MAIN_WINDOW_VITE_NAME: JSON.stringify(
+        env.MAIN_WINDOW_VITE_NAME ??
+          process.env.MAIN_WINDOW_VITE_NAME ??
+          "main_window"
+      ),
+      MAIN_WINDOW_VITE_BUNDLE_DIR: JSON.stringify(
+        env.MAIN_WINDOW_VITE_BUNDLE_DIR ??
+          process.env.MAIN_WINDOW_VITE_BUNDLE_DIR ??
+          ".vite"
+      ),
       // Inject environment variables at build time
       // Fallback to process.env when .env is moved (e.g. dev/uat/production builds)
       "process.env.COLLABUTE_API_URL": JSON.stringify(
@@ -39,7 +58,12 @@ export default defineConfig(({ mode }) => {
       ),
     },
     build: {
+      outDir: path.resolve(__dirname, bundleDir, "build"),
+      emptyOutDir: false,
       rollupOptions: {
+        output: {
+          entryFileNames: "index.js",
+        },
         external: ["bufferutil", "utf-8-validate"],
       },
     },

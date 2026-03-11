@@ -31,10 +31,7 @@ import {
   type LinearTeamMember,
   createDefaultMeetingViewerAccess,
 } from "../../../shared/types";
-import type {
-  ChatMessage,
-  MessagePart,
-} from "../chat/types";
+import type { ChatMessage, MessagePart } from "../chat/types";
 import { ArtifactRenderer } from "../chat/artifacts";
 import {
   ChatActionTray,

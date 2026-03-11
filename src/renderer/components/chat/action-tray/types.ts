@@ -268,7 +268,8 @@ function toChatAction(artifact: Artifact): ChatAction | null {
       pendingId: emailData.pendingId,
       title: "Review email before sending",
       description:
-        emailData.email?.subject?.trim() || `Check the draft and ${recipientLabel}.`,
+        emailData.email?.subject?.trim() ||
+        `Check the draft and ${recipientLabel}.`,
       sourceTool: artifact.toolName,
       artifact,
       approveLabel: "Send email",
@@ -301,7 +302,11 @@ function toChatAction(artifact: Artifact): ChatAction | null {
 export function getLatestPendingChatAction(
   messages: MessageWithArtifacts[]
 ): ChatAction | null {
-  for (let messageIndex = messages.length - 1; messageIndex >= 0; messageIndex -= 1) {
+  for (
+    let messageIndex = messages.length - 1;
+    messageIndex >= 0;
+    messageIndex -= 1
+  ) {
     const message = messages[messageIndex];
     if (message.role !== "assistant" || !message.artifacts?.length) {
       continue;

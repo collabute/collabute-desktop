@@ -2,6 +2,7 @@ import { spawn, ChildProcess } from "node:child_process";
 import path from "node:path";
 import { app } from "electron";
 import { EventEmitter } from "node:events";
+import { existsSync } from "node:fs";
 import type {
   AudioChunkWithData,
   CaptureConfig,
@@ -52,7 +53,18 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
         "collabute-audio"
       );
     }
-    return path.join(process.resourcesPath, "collabute-audio");
+    const packagedCandidates = [
+      path.join(process.resourcesPath, "collabute-audio"),
+      path.join(process.resourcesPath, "bin", "collabute-audio"),
+    ];
+
+    for (const candidate of packagedCandidates) {
+      if (existsSync(candidate)) {
+        return candidate;
+      }
+    }
+
+    return packagedCandidates[0];
   }
 
   /** Spawn the native binary and wait for ready without starting capture */

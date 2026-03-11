@@ -37,7 +37,7 @@ export class UpdaterService extends EventEmitter {
       console.log("[Updater] Feed URL configured:", this.configuredUpdateUrl);
     } else {
       console.warn(
-        "[Updater] Feed URL is not configured. Set COLLABUTE_UPDATE_URL or bundle app-update.yml with a valid URL."
+        "[Updater] Feed URL is not configured. Set COLLABUTE_UPDATE_BASE_URL or COLLABUTE_UPDATE_URL."
       );
     }
 
@@ -153,7 +153,7 @@ export class UpdaterService extends EventEmitter {
   }
 
   private normalizeUpdateUrl(url: string): string {
-    const withoutYml = url.replace(/\/latest-mac\.yml$/i, "");
+    const withoutYml = url.replace(/\/latest(?:-mac)?\.yml$/i, "");
     return withoutYml.replace(/\/+$/, "");
   }
 
@@ -219,7 +219,7 @@ export class UpdaterService extends EventEmitter {
 
     if (!updateUrl) {
       const message =
-        "Update URL not configured. Set COLLABUTE_UPDATE_URL or provide app-update.yml.";
+        "Update URL not configured. Set COLLABUTE_UPDATE_BASE_URL or COLLABUTE_UPDATE_URL.";
       console.log("[Updater] No update URL configured, skipping check");
       this.updateStatus({ status: "error", error: message });
       return this.status;

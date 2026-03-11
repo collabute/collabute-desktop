@@ -1,5 +1,4 @@
 import type { ForgeConfig } from "@electron-forge/shared-types";
-import { MakerSquirrel } from "@electron-forge/maker-squirrel";
 import { MakerDMG } from "@electron-forge/maker-dmg";
 import { MakerZIP } from "@electron-forge/maker-zip";
 import { MakerDeb } from "@electron-forge/maker-deb";
@@ -16,6 +15,12 @@ const hasAppleCredentials = !!(
   process.env.APPLE_PASSWORD &&
   appleTeamId
 );
+
+const extraResources = ["./assets"];
+
+if (process.platform === "darwin") {
+  extraResources.push("./resources/bin/collabute-audio");
+}
 
 const config: ForgeConfig = {
   packagerConfig: {
@@ -41,11 +46,7 @@ const config: ForgeConfig = {
           teamId: appleTeamId,
         }
       : undefined,
-    extraResource: [
-      "./assets",
-      "./native/CollabuteAudio/.build/release/collabute-audio",
-      "./app-update.yml",
-    ],
+    extraResource: extraResources,
     protocols: [
       {
         name: "Collabute",
@@ -64,10 +65,6 @@ const config: ForgeConfig = {
   },
   rebuildConfig: {},
   makers: [
-    new MakerSquirrel({
-      name: "Collabute",
-      setupIcon: "./assets/icons/app-icon.ico",
-    }),
     new MakerDMG(
       {
         icon: "./assets/icons/app-icon.icns",
