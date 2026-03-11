@@ -2,6 +2,8 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "node:path";
 
+const bundleDir = process.env.MAIN_WINDOW_VITE_BUNDLE_DIR ?? ".vite";
+
 /**
  * Strips the `crossorigin` attribute from <script> and <link> tags in the built HTML.
  * When Electron loads pages via loadFile (file:// protocol), the crossorigin attribute
@@ -35,6 +37,8 @@ export default defineConfig({
     },
   },
   build: {
+    outDir: path.resolve(__dirname, bundleDir, "renderer", "main_window"),
+    emptyOutDir: false,
     rollupOptions: {
       input: {
         main_window: path.resolve(__dirname, "index.html"),
