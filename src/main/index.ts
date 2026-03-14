@@ -1358,6 +1358,8 @@ class CollabuteApp {
       },
     });
 
+    updaterService.setMainWindow(this.mainWindow);
+
     // Diagnostic: log renderer load failures
     this.mainWindow.webContents.on(
       "did-fail-load",
@@ -1680,12 +1682,30 @@ class CollabuteApp {
       }
     });
 
-    // Check for updates silently on startup (after a short delay)
+    // Check for updates on startup once the app is settled.
     setTimeout(() => {
-      updaterService.checkForUpdates(true).catch((err) => {
-        console.error("[App] Startup update check failed:", err);
-      });
+      void this.checkForUpdatesOnLaunch();
     }, 5000);
+  }
+
+  private async checkForUpdatesOnLaunch(): Promise<void> {
+    try {
+      const status = await updaterService.checkForUpdates(true);
+
+      if (status.status !== "available") {
+        return;
+      }
+
+      const shouldDownload = await updaterService.showUpdateAvailableDialog(
+        status.version
+      );
+
+      if (shouldDownload) {
+        await updaterService.downloadUpdate();
+      }
+    } catch (err) {
+      console.error("[App] Startup update check failed:", err);
+    }
   }
 
   private async checkForUpdatesManual(): Promise<void> {
@@ -1694,7 +1714,13 @@ class CollabuteApp {
     if (status.status === "not-available") {
       await updaterService.showNoUpdateDialog();
     } else if (status.status === "available") {
-      await updaterService.downloadUpdate();
+      const shouldDownload = await updaterService.showUpdateAvailableDialog(
+        status.version
+      );
+
+      if (shouldDownload) {
+        await updaterService.downloadUpdate();
+      }
     }
   }
 

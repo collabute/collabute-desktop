@@ -827,8 +827,11 @@ const collabuteAPI = {
         modifications
       ),
 
-    reject: (suggestionId: string): Promise<{ success: boolean }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTIONS_REJECT, suggestionId),
+    reject: (
+      suggestionId: string,
+      reason?: string
+    ): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTIONS_REJECT, suggestionId, reason),
 
     transformToUpdate: (
       suggestionId: string,

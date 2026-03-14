@@ -117,14 +117,107 @@ set_version() {
   ' "$version"
 }
 
+has_forge_apple_credentials() {
+  [ -n "${APPLE_ID:-}" ] &&
+    [ -n "${APPLE_PASSWORD:-}" ] &&
+    [ -n "${APPLE_TEAM_ID:-}" ]
+}
+
+create_latest_mac_manifest() {
+  local zip_path="$1"
+  local zip_name
+  local zip_size
+  local zip_sha512
+  local version
+
+  zip_name="$(basename "$zip_path")"
+  zip_size="$(stat -f%z "$zip_path" 2>/dev/null || stat -c%s "$zip_path" 2>/dev/null)"
+  zip_sha512="$(shasum -a 512 "$zip_path" | cut -d ' ' -f 1)"
+  version="$(bun -e 'console.log(require("./package.json").version)')"
+
+  cat > "out/make/latest-mac.yml" <<EOF
+version: ${version}
+files:
+  - url: ${zip_name}
+    sha512: ${zip_sha512}
+    size: ${zip_size}
+path: ${zip_name}
+sha512: ${zip_sha512}
+releaseDate: $(date -u +"%Y-%m-%dT%H:%M:%S.000Z")
+EOF
+}
+
+package_macos_with_forge() {
+  local app_path dmg_name zip_name dmg_file zip_file zip_path
+
+  echo "Building native macOS audio binary..."
+  ./native/build.sh
+
+  if has_forge_apple_credentials; then
+    echo "Packaging macOS release artifacts with Electron Forge..."
+    bun run make
+
+    dmg_file="$(find out/make -name "*.dmg" -type f | head -n 1)"
+    zip_file="$(find out/make -path "*/zip/darwin/*/*.zip" -type f | head -n 1)"
+
+    if [ -z "$dmg_file" ] || [ -z "$zip_file" ]; then
+      echo "Expected Forge macOS artifacts were not created" >&2
+      exit 1
+    fi
+
+    dmg_name="Collabute-macOS-arm64-${BUILD_SUFFIX}.dmg"
+    zip_name="Collabute-macOS-arm64-${BUILD_SUFFIX}.zip"
+    mv "$dmg_file" "$(dirname "$dmg_file")/$dmg_name"
+    mv "$zip_file" "$(dirname "$zip_file")/$zip_name"
+    zip_path="$(dirname "$zip_file")/$zip_name"
+  else
+    echo "Packaging macOS app with Electron Forge..."
+    bun run package
+
+    app_path="out/Collabute-darwin-arm64/Collabute.app"
+    if [ ! -d "$app_path" ]; then
+      echo "Expected packaged app not found at $app_path" >&2
+      exit 1
+    fi
+
+    echo "Signing packaged app ad-hoc for local development..."
+    find "$app_path/Contents/Frameworks" -type f -name "*.dylib" -exec codesign --force --sign - {} \; 2>/dev/null || true
+    find "$app_path/Contents/Frameworks" -type d -name "*.framework" -exec codesign --force --sign - {} \; 2>/dev/null || true
+    find "$app_path/Contents/Frameworks" -type d -name "*.app" -exec codesign --force --sign - {} \; 2>/dev/null || true
+    codesign --force --sign - --entitlements ./entitlements.mac.plist "$app_path" >/dev/null 2>&1 || true
+
+    mkdir -p "out/make/zip/darwin/arm64"
+    dmg_name="Collabute-macOS-arm64-${BUILD_SUFFIX}.dmg"
+    zip_name="Collabute-macOS-arm64-${BUILD_SUFFIX}.zip"
+
+    rm -rf out/dmg-staging
+    mkdir -p out/dmg-staging
+    cp -R "$app_path" out/dmg-staging/
+    ln -s /Applications out/dmg-staging/Applications
+
+    hdiutil create \
+      -volname "Collabute" \
+      -srcfolder "out/dmg-staging" \
+      -ov \
+      -format UDZO \
+      "out/make/${dmg_name}"
+
+    rm -rf out/dmg-staging
+
+    (
+      cd out/Collabute-darwin-arm64
+      zip -r -y "../make/zip/darwin/arm64/${zip_name}" "Collabute.app" >/dev/null
+    )
+    zip_path="out/make/zip/darwin/arm64/${zip_name}"
+  fi
+
+  create_latest_mac_manifest "$zip_path"
+}
+
 run_release_build() {
   case "$TARGET_PLATFORM" in
     darwin)
-      echo "Building native macOS audio binary..."
-      ./native/build.sh
-
-      echo "Packaging macOS release artifacts..."
-      bun run dist:mac
+      package_macos_with_forge
       ;;
     win32)
       echo "Packaging Windows release artifacts..."
@@ -141,6 +234,33 @@ show_release_summary() {
   ls -la "$BUILD_OUT_DIR"
   echo ""
   echo "Upload with: bun run upload-release ${ENVIRONMENT}"
+}
+
+apply_platform_signing_env() {
+  case "$TARGET_PLATFORM" in
+    darwin)
+      if [ -z "${APPLE_PASSWORD:-}" ] && [ -n "${APPLE_APP_SPECIFIC_PASSWORD:-}" ]; then
+        export APPLE_PASSWORD="$APPLE_APP_SPECIFIC_PASSWORD"
+      fi
+
+      if [ -z "${CSC_LINK:-}" ] && [ -n "${MAC_CSC_LINK:-}" ]; then
+        export CSC_LINK="$MAC_CSC_LINK"
+      fi
+
+      if [ -z "${CSC_KEY_PASSWORD:-}" ] && [ -n "${MAC_CSC_KEY_PASSWORD:-}" ]; then
+        export CSC_KEY_PASSWORD="$MAC_CSC_KEY_PASSWORD"
+      fi
+      ;;
+    win32)
+      if [ -z "${CSC_LINK:-}" ] && [ -n "${WIN_CSC_LINK:-}" ]; then
+        export CSC_LINK="$WIN_CSC_LINK"
+      fi
+
+      if [ -z "${CSC_KEY_PASSWORD:-}" ] && [ -n "${WIN_CSC_KEY_PASSWORD:-}" ]; then
+        export CSC_KEY_PASSWORD="$WIN_CSC_KEY_PASSWORD"
+      fi
+      ;;
+  esac
 }
 
 trap restore_env EXIT
@@ -160,21 +280,25 @@ case "$ENVIRONMENT" in
     export COLLABUTE_API_URL="https://collabute-gateway-dev.up.railway.app"
     export COLLABUTE_WS_URL="https://collabute-meeting-service-dev.up.railway.app"
     export COLLABUTE_RELEASE_ENV="dev"
+    BUILD_SUFFIX="Dev"
     ;;
   uat)
     export COLLABUTE_API_URL="https://collabute-gateway-uat.up.railway.app"
     export COLLABUTE_WS_URL="https://collabute-meeting-service-uat.up.railway.app"
     export COLLABUTE_RELEASE_ENV="uat"
+    BUILD_SUFFIX="UAT"
     ;;
   production)
     export COLLABUTE_API_URL="https://api.collabute.ai"
     export COLLABUTE_WS_URL="https://collabute-meeting-service-prod.up.railway.app"
     export COLLABUTE_RELEASE_ENV="production"
+    BUILD_SUFFIX="Production"
     ;;
   local)
     export COLLABUTE_API_URL="http://localhost:8080"
     export COLLABUTE_WS_URL="http://localhost:3001"
     export COLLABUTE_RELEASE_ENV="local"
+    BUILD_SUFFIX="Local"
     ;;
   *)
     echo "Invalid environment: $ENVIRONMENT" >&2
@@ -204,6 +328,8 @@ export MAIN_WINDOW_VITE_NAME="main_window"
 export MAIN_WINDOW_VITE_DEV_SERVER_URL=""
 export MAIN_WINDOW_VITE_BUNDLE_DIR="app-build"
 export NODE_ENV="production"
+
+apply_platform_signing_env
 
 if [ -n "${RELEASE_VERSION:-}" ]; then
   echo "Setting release version to ${RELEASE_VERSION}..."
@@ -258,14 +384,16 @@ if [ "$ENVIRONMENT" != "local" ] && [ -f .env ]; then
 fi
 
 echo "Cleaning previous build output..."
-rm -rf .vite app-build dist out/release "$BUILD_OUT_DIR"
+rm -rf .vite app-build dist out
 
 if [ "$TARGET_PLATFORM" = "darwin" ] && [ -z "${CSC_LINK:-}" ] && [ -z "${CSC_NAME:-}" ]; then
   export CSC_IDENTITY_AUTO_DISCOVERY="${CSC_IDENTITY_AUTO_DISCOVERY:-false}"
 fi
 
-echo "Building Vite bundles..."
-bun run build:release
+if [ "$TARGET_PLATFORM" = "win32" ]; then
+  echo "Building Vite bundles..."
+  bun run build:release
+fi
 
 run_release_build
 

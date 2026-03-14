@@ -157,7 +157,7 @@ export function Sidebar({
       { id: "refer", label: "Refer" },
       { id: "billing", label: "Billing" },
       { id: "organization", label: "Organization" },
-      { id: "about", label: "About" },
+      { id: "about", label: "Update" },
     ];
 
     return (

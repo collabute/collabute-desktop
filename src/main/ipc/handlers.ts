@@ -2750,17 +2750,21 @@ export function registerIpcHandlers(
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SUGGESTIONS_REJECT,
-    async (_, suggestionId: string): Promise<{ success: boolean }> => {
+    async (
+      _,
+      suggestionId: string,
+      reason?: string
+    ): Promise<{ success: boolean; error?: string }> => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
-        return { success: false };
+        return { success: false, error: "Not authenticated" };
       }
 
       if (isOffline()) {
         warnOffline("SUGGESTIONS_REJECT");
-        return { success: false };
+        return { success: false, error: "Offline" };
       }
 
       try {
@@ -2769,15 +2773,39 @@ export function registerIpcHandlers(
           {
             method: "POST",
             headers: {
+              "Content-Type": "application/json",
               Authorization: `Bearer ${tokens.accessToken}`,
             },
+            body: JSON.stringify(reason ? { reason } : {}),
           }
         );
 
-        return { success: response.ok };
+        if (!response.ok) {
+          const errorText = await response.text();
+          let errorMessage = errorText || `Error: ${response.status}`;
+
+          if (errorText) {
+            try {
+              const errorData = JSON.parse(errorText) as { message?: string };
+              errorMessage = errorData.message ?? errorMessage;
+            } catch {
+              // Ignore non-JSON error bodies and use the raw text instead.
+            }
+          }
+
+          return {
+            success: false,
+            error: errorMessage,
+          };
+        }
+
+        return { success: true };
       } catch (error) {
         console.error("[Suggestions] Error rejecting:", error);
-        return { success: false };
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
       }
     }
   );

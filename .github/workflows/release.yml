@@ -81,9 +81,10 @@ jobs:
       BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
       VITE_POSTHOG_API_KEY: ${{ secrets.VITE_POSTHOG_API_KEY }}
       VITE_POSTHOG_HOST: ${{ secrets.VITE_POSTHOG_HOST }}
-      CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
-      CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+      MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+      MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
       APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
       APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     steps:
@@ -96,6 +97,30 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
+
+      - name: Install macOS signing certificate
+        if: ${{ env.MAC_CSC_LINK != '' }}
+        run: |
+          CERT_PATH="$RUNNER_TEMP/collabute-macos-signing.p12"
+          KEYCHAIN_PATH="$RUNNER_TEMP/collabute-build.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+
+          if [[ "$MAC_CSC_LINK" == file://* ]]; then
+            cp "${MAC_CSC_LINK#file://}" "$CERT_PATH"
+          elif [[ -f "$MAC_CSC_LINK" ]]; then
+            cp "$MAC_CSC_LINK" "$CERT_PATH"
+          else
+            printf '%s' "$MAC_CSC_LINK" | base64 --decode > "$CERT_PATH" 2>/dev/null || \
+              printf '%s' "$MAC_CSC_LINK" | base64 -D > "$CERT_PATH"
+          fi
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -k "$KEYCHAIN_PATH" -P "$MAC_CSC_KEY_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security default-keychain -s "$KEYCHAIN_PATH"
+          security find-identity -v "$KEYCHAIN_PATH"
 
       - name: Prepare scripts
         run: chmod +x build-with-env.sh native/build.sh
@@ -122,14 +147,16 @@ jobs:
         shell: bash
     permissions:
       contents: read
+      id-token: write
     env:
       RELEASE_VERSION: ${{ needs.prepare-release.outputs.release_version }}
       COLLABUTE_UPDATE_BASE_URL: ${{ secrets.COLLABUTE_UPDATE_BASE_URL }}
       BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
       VITE_POSTHOG_API_KEY: ${{ secrets.VITE_POSTHOG_API_KEY }}
       VITE_POSTHOG_HOST: ${{ secrets.VITE_POSTHOG_HOST }}
-      CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-      CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+      AZURE_ARTIFACT_SIGNING_ENDPOINT: ${{ vars.AZURE_ARTIFACT_SIGNING_ENDPOINT }}
+      AZURE_ARTIFACT_SIGNING_ACCOUNT_NAME: ${{ vars.AZURE_ARTIFACT_SIGNING_ACCOUNT_NAME }}
+      AZURE_ARTIFACT_SIGNING_CERT_PROFILE_NAME: ${{ vars.AZURE_ARTIFACT_SIGNING_CERT_PROFILE_NAME }}
     steps:
       - uses: actions/checkout@v4
 
@@ -146,6 +173,26 @@ jobs:
 
       - name: Build Windows release
         run: ./build-with-env.sh "${{ inputs.environment }}" skip
+
+      - name: Azure login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign staged Windows installer
+        uses: azure/artifact-signing-action@v1
+        with:
+          endpoint: ${{ env.AZURE_ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ env.AZURE_ARTIFACT_SIGNING_ACCOUNT_NAME }}
+          certificate-profile-name: ${{ env.AZURE_ARTIFACT_SIGNING_CERT_PROFILE_NAME }}
+          files-folder: ${{ github.workspace }}\out\make\${{ inputs.environment }}
+          files-folder-filter: "*.exe"
+          files-folder-recurse: false
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
 
       - name: Upload Windows workflow artifact
         uses: actions/upload-artifact@v4

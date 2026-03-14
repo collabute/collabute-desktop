@@ -7,6 +7,51 @@ export default defineConfig(({ mode }) => {
     env.MAIN_WINDOW_VITE_BUNDLE_DIR ??
     process.env.MAIN_WINDOW_VITE_BUNDLE_DIR ??
     ".vite";
+  const mainWindowViteDevServerUrl =
+    env.MAIN_WINDOW_VITE_DEV_SERVER_URL ??
+    process.env.MAIN_WINDOW_VITE_DEV_SERVER_URL;
+  const mainWindowViteName =
+    env.MAIN_WINDOW_VITE_NAME ?? process.env.MAIN_WINDOW_VITE_NAME;
+  const defineValues: Record<string, string> = {
+    // Inject environment variables at build time
+    // Fallback to process.env when .env is moved (e.g. dev/uat/production builds)
+    "process.env.COLLABUTE_API_URL": JSON.stringify(
+      env.COLLABUTE_API_URL ?? process.env.COLLABUTE_API_URL
+    ),
+    "process.env.COLLABUTE_WS_URL": JSON.stringify(
+      env.COLLABUTE_WS_URL ?? process.env.COLLABUTE_WS_URL
+    ),
+    "process.env.COLLABUTE_UPDATE_URL": JSON.stringify(
+      env.COLLABUTE_UPDATE_URL ?? process.env.COLLABUTE_UPDATE_URL
+    ),
+    "process.env.COLLABUTE_UPDATE_BASE_URL": JSON.stringify(
+      env.COLLABUTE_UPDATE_BASE_URL ?? process.env.COLLABUTE_UPDATE_BASE_URL
+    ),
+    "process.env.COLLABUTE_RELEASE_ENV": JSON.stringify(
+      env.COLLABUTE_RELEASE_ENV ?? process.env.COLLABUTE_RELEASE_ENV
+    ),
+    // PostHog for main process logging
+    "process.env.POSTHOG_API_KEY": JSON.stringify(
+      env.POSTHOG_API_KEY ?? process.env.POSTHOG_API_KEY
+    ),
+    "process.env.POSTHOG_HOST": JSON.stringify(
+      env.POSTHOG_HOST ?? process.env.POSTHOG_HOST
+    ),
+  };
+
+  if (mainWindowViteDevServerUrl !== undefined) {
+    defineValues.MAIN_WINDOW_VITE_DEV_SERVER_URL = JSON.stringify(
+      mainWindowViteDevServerUrl
+    );
+  }
+
+  if (mainWindowViteName !== undefined) {
+    defineValues.MAIN_WINDOW_VITE_NAME = JSON.stringify(mainWindowViteName);
+  }
+
+  if (bundleDir !== undefined) {
+    defineValues.MAIN_WINDOW_VITE_BUNDLE_DIR = JSON.stringify(bundleDir);
+  }
 
   return {
     resolve: {
@@ -16,47 +61,7 @@ export default defineConfig(({ mode }) => {
         "@shared": path.resolve(__dirname, "src/shared"),
       },
     },
-    define: {
-      MAIN_WINDOW_VITE_DEV_SERVER_URL: JSON.stringify(
-        env.MAIN_WINDOW_VITE_DEV_SERVER_URL ??
-          process.env.MAIN_WINDOW_VITE_DEV_SERVER_URL ??
-          ""
-      ),
-      MAIN_WINDOW_VITE_NAME: JSON.stringify(
-        env.MAIN_WINDOW_VITE_NAME ??
-          process.env.MAIN_WINDOW_VITE_NAME ??
-          "main_window"
-      ),
-      MAIN_WINDOW_VITE_BUNDLE_DIR: JSON.stringify(
-        env.MAIN_WINDOW_VITE_BUNDLE_DIR ??
-          process.env.MAIN_WINDOW_VITE_BUNDLE_DIR ??
-          ".vite"
-      ),
-      // Inject environment variables at build time
-      // Fallback to process.env when .env is moved (e.g. dev/uat/production builds)
-      "process.env.COLLABUTE_API_URL": JSON.stringify(
-        env.COLLABUTE_API_URL ?? process.env.COLLABUTE_API_URL
-      ),
-      "process.env.COLLABUTE_WS_URL": JSON.stringify(
-        env.COLLABUTE_WS_URL ?? process.env.COLLABUTE_WS_URL
-      ),
-      "process.env.COLLABUTE_UPDATE_URL": JSON.stringify(
-        env.COLLABUTE_UPDATE_URL ?? process.env.COLLABUTE_UPDATE_URL
-      ),
-      "process.env.COLLABUTE_UPDATE_BASE_URL": JSON.stringify(
-        env.COLLABUTE_UPDATE_BASE_URL ?? process.env.COLLABUTE_UPDATE_BASE_URL
-      ),
-      "process.env.COLLABUTE_RELEASE_ENV": JSON.stringify(
-        env.COLLABUTE_RELEASE_ENV ?? process.env.COLLABUTE_RELEASE_ENV
-      ),
-      // PostHog for main process logging
-      "process.env.POSTHOG_API_KEY": JSON.stringify(
-        env.POSTHOG_API_KEY ?? process.env.POSTHOG_API_KEY
-      ),
-      "process.env.POSTHOG_HOST": JSON.stringify(
-        env.POSTHOG_HOST ?? process.env.POSTHOG_HOST
-      ),
-    },
+    define: defineValues,
     build: {
       outDir: path.resolve(__dirname, bundleDir, "build"),
       emptyOutDir: false,

@@ -211,8 +211,17 @@ The GitHub Actions workflow expects these secrets:
 | `APPLE_ID` | macOS | Apple notarization login |
 | `APPLE_APP_SPECIFIC_PASSWORD` | macOS | Apple notarization password |
 | `APPLE_TEAM_ID` | macOS | Apple team identifier |
-| `WIN_CSC_LINK` | Windows | Windows signing certificate |
-| `WIN_CSC_KEY_PASSWORD` | Windows | Windows signing password |
+| `AZURE_CLIENT_ID` | Windows | Azure OIDC application client ID |
+| `AZURE_TENANT_ID` | Windows | Azure tenant ID |
+| `AZURE_SUBSCRIPTION_ID` | Windows | Azure subscription ID |
+
+The Windows CI job also expects these repository variables:
+
+| Variable | Used by | Purpose |
+| --- | --- | --- |
+| `AZURE_ARTIFACT_SIGNING_ENDPOINT` | Windows | Azure Artifact Signing regional endpoint |
+| `AZURE_ARTIFACT_SIGNING_ACCOUNT_NAME` | Windows | Azure Artifact Signing account name |
+| `AZURE_ARTIFACT_SIGNING_CERT_PROFILE_NAME` | Windows | Azure Artifact Signing certificate profile |
 
 ## Local Release: macOS
 
@@ -551,8 +560,12 @@ Check these in order:
 
 Check these in order:
 
-1. `WIN_CSC_LINK`
-2. `WIN_CSC_KEY_PASSWORD`
+1. `AZURE_CLIENT_ID`
+2. `AZURE_TENANT_ID`
+3. `AZURE_SUBSCRIPTION_ID`
+4. `AZURE_ARTIFACT_SIGNING_ENDPOINT`
+5. `AZURE_ARTIFACT_SIGNING_ACCOUNT_NAME`
+6. `AZURE_ARTIFACT_SIGNING_CERT_PROFILE_NAME`
 
 ### Problem: Windows local build fails before packaging starts
 

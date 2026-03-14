@@ -25,13 +25,7 @@ if (!["darwin", "win32"].includes(platform)) {
   process.exit(1);
 }
 
-const releaseDir = join(process.cwd(), "out", "release");
 const outputDir = join(process.cwd(), "out", "make", envName);
-
-if (!existsSync(releaseDir)) {
-  console.error(`Release directory not found: ${releaseDir}`);
-  process.exit(1);
-}
 
 const platformMatchers: Record<string, ((name: string) => boolean)[]> = {
   darwin: [
@@ -47,12 +41,31 @@ const platformMatchers: Record<string, ((name: string) => boolean)[]> = {
   ],
 };
 
+const sourceDirs =
+  platform === "darwin"
+    ? [join(process.cwd(), "out", "make")]
+    : [join(process.cwd(), "out", "release")];
+
+for (const sourceDir of sourceDirs) {
+  if (!existsSync(sourceDir)) {
+    console.error(`Release directory not found: ${sourceDir}`);
+    process.exit(1);
+  }
+}
+
 function walk(dir: string): string[] {
+  if (dir === outputDir) {
+    return [];
+  }
+
   const entries = readdirSync(dir, { withFileTypes: true });
   const files: string[] = [];
 
   for (const entry of entries) {
     const fullPath = join(dir, entry.name);
+    if (fullPath === outputDir) {
+      continue;
+    }
     if (entry.isDirectory()) {
       files.push(...walk(fullPath));
       continue;
@@ -65,13 +78,17 @@ function walk(dir: string): string[] {
   return files;
 }
 
-const stagedFiles = walk(releaseDir).filter((filePath) => {
-  const name = basename(filePath);
-  return platformMatchers[platform].some((matcher) => matcher(name));
-});
+const stagedFiles = sourceDirs
+  .flatMap((sourceDir) => walk(sourceDir))
+  .filter((filePath) => {
+    const name = basename(filePath);
+    return platformMatchers[platform].some((matcher) => matcher(name));
+  });
 
 if (stagedFiles.length === 0) {
-  console.error(`No release artifacts found for ${platform} in ${releaseDir}`);
+  console.error(
+    `No release artifacts found for ${platform} in ${sourceDirs.join(", ")}`
+  );
   process.exit(1);
 }
 

@@ -134,13 +134,18 @@ export function TaskSuggestionItem({
 
   const handleReject = async () => {
     setState("executing");
+    setError(null);
     trackTicketAction("SUGGESTION_REJECTED", {
       suggestionId: suggestion.id,
       meetingId: suggestion.sourceMeetingId ?? undefined,
       integrationType: suggestion.providerType?.toLowerCase() ?? undefined,
     });
     try {
-      await onReject(suggestion.id);
+      const result = await onReject(suggestion.id);
+      if (!result.success) {
+        throw new Error("Failed to reject suggestion");
+      }
+
       setState("rejected");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");

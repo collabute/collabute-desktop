@@ -358,16 +358,16 @@ export class UpdaterService extends EventEmitter {
   /**
    * Show dialog when update is available (for manual check)
    */
-  async showUpdateAvailableDialog(info: UpdateInfo): Promise<boolean> {
+  async showUpdateAvailableDialog(version?: string): Promise<boolean> {
     const window = this.mainWindow ?? BrowserWindow.getFocusedWindow();
     const { response } = await dialog.showMessageBox(
       window ?? (undefined as never),
       {
         type: "info",
         title: "Update Available",
-        message: `Version ${info.version} is available.`,
+        message: `Version ${version ?? "new"} is available.`,
         detail: `Current version: ${this.getCurrentVersion()}\n\nWould you like to download it now?`,
-        buttons: ["Download", "Later"],
+        buttons: ["Update Now", "Later"],
         defaultId: 0,
         cancelId: 1,
       }

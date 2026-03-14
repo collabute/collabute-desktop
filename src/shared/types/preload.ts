@@ -427,7 +427,10 @@ export interface CollabuteAPI {
       suggestionId: string,
       modifications?: SuggestionModifications
     ) => Promise<SuggestionApproveResponse>;
-    reject: (suggestionId: string) => Promise<{ success: boolean }>;
+    reject: (
+      suggestionId: string,
+      reason?: string
+    ) => Promise<{ success: boolean; error?: string }>;
     transformToUpdate: (
       suggestionId: string,
       targetExternalTaskKey: string

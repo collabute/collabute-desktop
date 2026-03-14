@@ -231,6 +231,34 @@ export function useAssignTask() {
   });
 }
 
+/** Update task details in provider */
+export function useUpdateExternalTask() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      taskId,
+      updates,
+    }: {
+      taskId: string;
+      updates: Record<string, unknown>;
+    }) => window.collabute.externalTasks.update(taskId, updates),
+    onSuccess: (task, { taskId }) => {
+      if (!task) {
+        queryClient.invalidateQueries({ queryKey: externalTaskKeys.all });
+        return;
+      }
+
+      queryClient.setQueryData(externalTaskKeys.detail(taskId), task);
+      queryClient.setQueriesData(
+        { queryKey: ["external-tasks", "list"] },
+        (existing: ExternalTask[] | undefined) =>
+          existing?.map((item) => (item.id === taskId ? task : item))
+      );
+    },
+  });
+}
+
 /** Poll sync status — refetches tasks when sync completes */
 export function useExternalTasksSyncStatus(enabled = true) {
   const queryClient = useQueryClient();

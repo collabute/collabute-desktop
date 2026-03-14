@@ -70,10 +70,60 @@ export function useRejectSuggestion() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (suggestionId: string) =>
-      window.collabute.suggestions.reject(suggestionId),
+    mutationFn: async (suggestionId: string) => {
+      const result = await window.collabute.suggestions.reject(suggestionId);
+      if (!result.success) {
+        throw new Error(result.error || "Failed to reject suggestion");
+      }
+
+      return result;
+    },
+    onMutate: async (suggestionId) => {
+      await queryClient.cancelQueries({ queryKey: suggestionKeys.all });
+
+      const previousSuggestions = queryClient.getQueriesData<TaskSuggestion[]>({
+        predicate: (query) =>
+          Array.isArray(query.queryKey) &&
+          query.queryKey[0] === suggestionKeys.all[0] &&
+          query.queryKey[1] === "list",
+      });
+      const previousPendingCount = queryClient.getQueryData<number>(
+        suggestionKeys.pendingCount()
+      );
+
+      queryClient.setQueriesData<TaskSuggestion[]>(
+        {
+          predicate: (query) =>
+            Array.isArray(query.queryKey) &&
+            query.queryKey[0] === suggestionKeys.all[0] &&
+            query.queryKey[1] === "list",
+        },
+        (currentSuggestions) =>
+          currentSuggestions?.filter(
+            (suggestion) => suggestion.id !== suggestionId
+          )
+      );
+      queryClient.setQueryData<number>(suggestionKeys.pendingCount(), (count) =>
+        typeof count === "number" ? Math.max(0, count - 1) : count
+      );
+
+      return { previousSuggestions, previousPendingCount };
+    },
+    onError: (_, __, context) => {
+      context?.previousSuggestions.forEach(([queryKey, suggestions]) => {
+        queryClient.setQueryData(queryKey, suggestions);
+      });
+
+      if (typeof context?.previousPendingCount === "number") {
+        queryClient.setQueryData(
+          suggestionKeys.pendingCount(),
+          context.previousPendingCount
+        );
+      }
+    },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: suggestionKeys.all });
+      queryClient.invalidateQueries({ queryKey: inboxKeys.all });
     },
   });
 }

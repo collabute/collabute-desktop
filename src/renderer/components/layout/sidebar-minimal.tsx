@@ -14,7 +14,7 @@ import {
   BuildingsIcon,
   GiftIcon,
   CreditCardIcon,
-  InfoIcon,
+  ArrowClockwiseIcon,
   FolderIcon,
   CaretDownIcon,
   CaretRightIcon,
@@ -276,7 +276,7 @@ export function SidebarMinimal({
           } as const,
         ]
       : []),
-    { id: "about", icon: InfoIcon, label: "About" },
+    { id: "about", icon: ArrowClockwiseIcon, label: "Update" },
   ];
 
   const getTotalCount = (folder: Folder): number => {
