@@ -37,7 +37,7 @@ interface MeetingCardMinimalProps {
   footerActions?: ReactNode;
   footerBordered?: boolean;
   inlineActions?: ReactNode;
-  dateBadgeVariant?: DateBadgeVariant;
+  dateBadgeVariant?: "default" | "upcoming";
 }
 
 export function MeetingCardMinimal({
@@ -131,9 +131,7 @@ export function MeetingCardMinimal({
             onDismiss && "pr-8"
           )}
         >
-          {meetingDate && (
-            <DateBadge date={meetingDate} variant={dateBadgeVariant} />
-          )}
+          {meetingDate && <DateBadge date={meetingDate} variant={dateBadgeVariant} />}
 
           <div className="flex-1 min-w-0 space-y-1">
             <h3 className="text-[12px] font-medium text-foreground truncate">

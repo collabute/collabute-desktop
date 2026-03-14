@@ -5,7 +5,7 @@ export type DateBadgeVariant = "default" | "accent";
 interface DateBadgeProps {
   date: string | Date;
   className?: string;
-  variant?: DateBadgeVariant;
+  variant?: "default" | "upcoming";
 }
 
 function getDateParts(date: string | Date): { month: string; day: string } {
@@ -22,21 +22,20 @@ export function DateBadge({
   variant = "default",
 }: DateBadgeProps) {
   const { month, day } = getDateParts(date);
+  const isUpcoming = variant === "upcoming";
 
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center w-10 h-10 rounded-md shrink-0",
-        variant === "default" && "bg-muted/80 border border-border",
-        variant === "accent" && "bg-accent border border-accent",
+        "flex flex-col items-center justify-center w-10 h-10 rounded-md border shrink-0",
+        isUpcoming ? "bg-accent border-accent/70" : "bg-muted/80 border-border",
         className
       )}
     >
       <span
         className={cn(
           "text-[9px] font-medium leading-none tracking-wide",
-          variant === "default" && "text-accent/90",
-          variant === "accent" && "text-black"
+          isUpcoming ? "text-black" : "text-accent/90"
         )}
       >
         {month}
@@ -44,8 +43,7 @@ export function DateBadge({
       <span
         className={cn(
           "text-[15px] font-semibold leading-none mt-0.5",
-          variant === "default" && "text-accent",
-          variant === "accent" && "text-black"
+          isUpcoming ? "text-black" : "text-accent"
         )}
       >
         {day}
