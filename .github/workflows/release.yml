@@ -138,77 +138,79 @@ jobs:
       - name: Publish macOS release artifacts
         run: bun run upload-release "${{ inputs.environment }}"
 
-  build-windows:
-    needs:
-      - prepare-release
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: bash
-    permissions:
-      contents: read
-      id-token: write
-    env:
-      RELEASE_VERSION: ${{ needs.prepare-release.outputs.release_version }}
-      COLLABUTE_UPDATE_BASE_URL: ${{ secrets.COLLABUTE_UPDATE_BASE_URL }}
-      BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
-      VITE_POSTHOG_API_KEY: ${{ secrets.VITE_POSTHOG_API_KEY }}
-      VITE_POSTHOG_HOST: ${{ secrets.VITE_POSTHOG_HOST }}
-      AZURE_ARTIFACT_SIGNING_ENDPOINT: ${{ vars.AZURE_ARTIFACT_SIGNING_ENDPOINT }}
-      AZURE_ARTIFACT_SIGNING_ACCOUNT_NAME: ${{ vars.AZURE_ARTIFACT_SIGNING_ACCOUNT_NAME }}
-      AZURE_ARTIFACT_SIGNING_CERT_PROFILE_NAME: ${{ vars.AZURE_ARTIFACT_SIGNING_CERT_PROFILE_NAME }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
-
-      - name: Prepare scripts
-        run: chmod +x build-with-env.sh
-
-      - name: Build Windows release
-        run: ./build-with-env.sh "${{ inputs.environment }}" skip
-
-      - name: Azure login
-        uses: azure/login@v2
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Sign staged Windows installer
-        uses: azure/artifact-signing-action@v1
-        with:
-          endpoint: ${{ env.AZURE_ARTIFACT_SIGNING_ENDPOINT }}
-          signing-account-name: ${{ env.AZURE_ARTIFACT_SIGNING_ACCOUNT_NAME }}
-          certificate-profile-name: ${{ env.AZURE_ARTIFACT_SIGNING_CERT_PROFILE_NAME }}
-          files-folder: ${{ github.workspace }}\out\make\${{ inputs.environment }}
-          files-folder-filter: "*.exe"
-          files-folder-recurse: false
-          file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
-          timestamp-digest: SHA256
-
-      - name: Upload Windows workflow artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: collabute-windows-${{ inputs.environment }}
-          path: out/make/${{ inputs.environment }}
-          if-no-files-found: error
-
-      - name: Publish Windows release artifacts
-        run: bun run upload-release "${{ inputs.environment }}"
+  # Windows release pipeline is intentionally disabled for now.
+  # Re-enable this job when Windows packaging/signing is ready again.
+  #
+  # build-windows:
+  #   needs:
+  #     - prepare-release
+  #   runs-on: windows-latest
+  #   defaults:
+  #     run:
+  #       shell: bash
+  #   permissions:
+  #     contents: read
+  #     id-token: write
+  #   env:
+  #     RELEASE_VERSION: ${{ needs.prepare-release.outputs.release_version }}
+  #     COLLABUTE_UPDATE_BASE_URL: ${{ secrets.COLLABUTE_UPDATE_BASE_URL }}
+  #     BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+  #     VITE_POSTHOG_API_KEY: ${{ secrets.VITE_POSTHOG_API_KEY }}
+  #     VITE_POSTHOG_HOST: ${{ secrets.VITE_POSTHOG_HOST }}
+  #     AZURE_ARTIFACT_SIGNING_ENDPOINT: ${{ vars.AZURE_ARTIFACT_SIGNING_ENDPOINT }}
+  #     AZURE_ARTIFACT_SIGNING_ACCOUNT_NAME: ${{ vars.AZURE_ARTIFACT_SIGNING_ACCOUNT_NAME }}
+  #     AZURE_ARTIFACT_SIGNING_CERT_PROFILE_NAME: ${{ vars.AZURE_ARTIFACT_SIGNING_CERT_PROFILE_NAME }}
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #
+  #     - uses: actions/setup-node@v4
+  #       with:
+  #         node-version: 20
+  #
+  #     - uses: oven-sh/setup-bun@v2
+  #       with:
+  #         bun-version: latest
+  #
+  #     - name: Prepare scripts
+  #       run: chmod +x build-with-env.sh
+  #
+  #     - name: Build Windows release
+  #       run: ./build-with-env.sh "${{ inputs.environment }}" skip
+  #
+  #     - name: Azure login
+  #       uses: azure/login@v2
+  #       with:
+  #         client-id: ${{ secrets.AZURE_CLIENT_ID }}
+  #         tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+  #         subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+  #
+  #     - name: Sign staged Windows installer
+  #       uses: azure/artifact-signing-action@v1
+  #       with:
+  #         endpoint: ${{ env.AZURE_ARTIFACT_SIGNING_ENDPOINT }}
+  #         signing-account-name: ${{ env.AZURE_ARTIFACT_SIGNING_ACCOUNT_NAME }}
+  #         certificate-profile-name: ${{ env.AZURE_ARTIFACT_SIGNING_CERT_PROFILE_NAME }}
+  #         files-folder: ${{ github.workspace }}\out\make\${{ inputs.environment }}
+  #         files-folder-filter: "*.exe"
+  #         files-folder-recurse: false
+  #         file-digest: SHA256
+  #         timestamp-rfc3161: http://timestamp.acs.microsoft.com
+  #         timestamp-digest: SHA256
+  #
+  #     - name: Upload Windows workflow artifact
+  #       uses: actions/upload-artifact@v4
+  #       with:
+  #         name: collabute-windows-${{ inputs.environment }}
+  #         path: out/make/${{ inputs.environment }}
+  #         if-no-files-found: error
+  #
+  #     - name: Publish Windows release artifacts
+  #       run: bun run upload-release "${{ inputs.environment }}"
 
   verify-release:
     needs:
       - prepare-release
       - build-macos
-      - build-windows
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -226,4 +228,4 @@ jobs:
           bun-version: latest
 
       - name: Verify published updater manifests
-        run: bun run verify-release "${{ inputs.environment }}" all
+        run: bun run verify-release "${{ inputs.environment }}" mac

@@ -156,6 +156,10 @@ export function shouldCreateArtifactForTool(toolName: string): boolean {
   return !TRACE_ONLY_TOOLS.has(toolName);
 }
 
+export function shouldShowToolInTrace(toolName: string): boolean {
+  return !TRACE_ONLY_TOOLS.has(toolName);
+}
+
 /**
  * Determines if an artifact should render inline when trace rows are shown.
  * Keeps rich, user-facing cards and suppresses low-signal progress-only rows.

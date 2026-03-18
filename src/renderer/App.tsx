@@ -72,6 +72,7 @@ import { toast } from "./lib/toast";
 import { clearPersistedQueryCache } from "./lib/cache-keys";
 import { RecordingConflictDialog } from "./components/recording/recording-conflict-dialog";
 import { isMacPlatform } from "./lib/platform";
+import { getSuggestionCreatedEventKey } from "./lib/suggestion-events";
 
 // Lazy load heavy views for code splitting
 const SettingsView = lazy(() =>
@@ -196,6 +197,9 @@ export function App() {
   const recordingStateRef = useRef<RecordingState | null>(null);
   const userRef = useRef<AuthUser | null>(null);
   const slackSuggestionEventTimestampsRef = useRef<Map<string, number>>(
+    new Map()
+  );
+  const suggestionCreatedEventTimestampsRef = useRef<Map<string, number>>(
     new Map()
   );
 
@@ -769,6 +773,35 @@ export function App() {
         queryClient.invalidateQueries({ queryKey: inboxKeys.unreadCount() });
       });
 
+    const unsubSuggestionCreated = window.collabute.suggestions.onCreated(
+      (payload) => {
+        const now = Date.now();
+        const eventKey = getSuggestionCreatedEventKey(payload);
+        const seenAt =
+          suggestionCreatedEventTimestampsRef.current.get(eventKey);
+        if (seenAt && now - seenAt < 3000) {
+          return;
+        }
+
+        suggestionCreatedEventTimestampsRef.current.set(eventKey, now);
+        for (const [
+          candidateKey,
+          timestamp,
+        ] of suggestionCreatedEventTimestampsRef.current) {
+          if (now - timestamp > 15000) {
+            suggestionCreatedEventTimestampsRef.current.delete(candidateKey);
+          }
+        }
+
+        queryClient.invalidateQueries({ queryKey: suggestionKeys.all });
+        queryClient.invalidateQueries({
+          queryKey: suggestionKeys.pendingCount(),
+        });
+        queryClient.invalidateQueries({ queryKey: inboxKeys.all });
+        queryClient.invalidateQueries({ queryKey: inboxKeys.unreadCount() });
+      }
+    );
+
     // Listen for notification clicks to navigate
     const unsubNotificationClick = window.collabute.notifications.onClicked(
       (data) => {
@@ -835,6 +868,7 @@ export function App() {
       unsubTranscriptComplete();
       unsubShareReady();
       unsubSlackSuggestionReady();
+      unsubSuggestionCreated();
       unsubNotificationClick();
       unsubLogin();
       unsubLogout();
@@ -1120,6 +1154,49 @@ export function App() {
     [entitlement, sendMessage, showSubscriptionGate]
   );
 
+  const refreshPostOnboardingState = useCallback(async () => {
+    try {
+      const freshUser = await window.collabute.auth.getUser();
+      setUser(freshUser);
+      if (freshUser) {
+        setShowOnboardingChecklist(isOnboardingChecklistEligible(freshUser.id));
+      } else {
+        setShowOnboardingChecklist(false);
+      }
+
+      void window.collabute.auth.validateSession().catch((error) => {
+        console.error(
+          "[App] Failed to validate session after onboarding:",
+          error
+        );
+      });
+      await checkSubscriptionRequired();
+    } catch (error) {
+      console.error("[App] Failed to refresh post-onboarding state:", error);
+    }
+  }, [checkSubscriptionRequired, isOnboardingChecklistEligible]);
+
+  const handleCompleteOnboarding = useCallback(
+    (activeGate: "organization" | "personal") => {
+      if (activeGate === "organization") {
+        setNeedsOnboarding(false);
+      } else {
+        setNeedsPersonalOnboarding(false);
+      }
+
+      setNeedsPermissions(false);
+      setPermissionsContext("initial");
+      setActiveView("home");
+      setSelectedMeetingId(null);
+      setSelectedTaskId(null);
+      setSelectedFolder(null);
+      setChatMeetingId(null);
+
+      void refreshPostOnboardingState();
+    },
+    [refreshPostOnboardingState]
+  );
+
   const handleOpenPermissionsSetup = useCallback(() => {
     setPermissionsContext("initial");
     setNeedsPermissions(true);
@@ -1350,21 +1427,8 @@ export function App() {
     return withOfflineOverlay(
       <OnboardingView
         userName={user?.name ?? undefined}
-        onComplete={async () => {
-          setNeedsOnboarding(false);
-          setNeedsPermissions(false);
-
-          const freshUser = await window.collabute.auth.getUser();
-          setUser(freshUser);
-          if (freshUser) {
-            setShowOnboardingChecklist(
-              isOnboardingChecklistEligible(freshUser.id)
-            );
-          }
-
-          // Re-validate in background to refresh server-backed user fields without blocking UI.
-          void window.collabute.auth.validateSession();
-          await checkSubscriptionRequired();
+        onComplete={() => {
+          handleCompleteOnboarding("organization");
         }}
       />
     );
@@ -1376,21 +1440,8 @@ export function App() {
         userName={user?.name ?? undefined}
         organizationName={user?.organizationName ?? undefined}
         isPersonalOnboarding
-        onComplete={async () => {
-          setNeedsPersonalOnboarding(false);
-          setNeedsPermissions(false);
-
-          const freshUser = await window.collabute.auth.getUser();
-          setUser(freshUser);
-          if (freshUser) {
-            setShowOnboardingChecklist(
-              isOnboardingChecklistEligible(freshUser.id)
-            );
-          }
-
-          // Re-validate in background to refresh server-backed user fields without blocking UI.
-          void window.collabute.auth.validateSession();
-          await checkSubscriptionRequired();
+        onComplete={() => {
+          handleCompleteOnboarding("personal");
         }}
       />
     );

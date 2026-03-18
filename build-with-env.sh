@@ -318,15 +318,17 @@ fi
 export VITE_API_URL="$COLLABUTE_API_URL"
 export VITE_POSTHOG_API_KEY="${VITE_POSTHOG_API_KEY:-phc_vwVfxLQmovEAV2b6HqVomFrLb57Oz2m4Sp9GdQM3zMw}"
 export VITE_POSTHOG_HOST="${VITE_POSTHOG_HOST:-https://us.i.posthog.com}"
-# These names come from the Electron Forge Vite plugin convention:
-# - MAIN_WINDOW_VITE_NAME identifies the renderer entry/window name
-# - MAIN_WINDOW_VITE_DEV_SERVER_URL is only populated in dev; we force it empty
-#   here so release builds load files from disk instead of a dev server
-# - MAIN_WINDOW_VITE_BUNDLE_DIR tells the Vite configs where to write the
-#   packaged production assets that electron-builder will bundle
 export MAIN_WINDOW_VITE_NAME="main_window"
 export MAIN_WINDOW_VITE_DEV_SERVER_URL=""
-export MAIN_WINDOW_VITE_BUNDLE_DIR="app-build"
+
+# Forge expects the default .vite layout from package.json's main entry.
+# electron-builder uses a separate app-build layout for Windows release bundling.
+if [ "$TARGET_PLATFORM" = "darwin" ]; then
+  export MAIN_WINDOW_VITE_BUNDLE_DIR=".vite"
+else
+  export MAIN_WINDOW_VITE_BUNDLE_DIR="app-build"
+fi
+
 export NODE_ENV="production"
 
 apply_platform_signing_env

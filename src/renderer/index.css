@@ -32,6 +32,8 @@
     --input: #333333;
     --ring: #3a9ddd;
     --radius: 0.5rem;
+    --streaming-indicator-dot: rgba(231, 231, 231, 0.92);
+    --streaming-indicator-glow: rgba(231, 231, 231, 0.2);
 
     /* AI conversation card shadow (uses accent) */
     --ai-card-shadow:
@@ -76,6 +78,8 @@
     --border: #e2e8f0;
     --input: #e2e8f0;
     --ring: #3a9ddd;
+    --streaming-indicator-dot: rgba(15, 23, 42, 0.88);
+    --streaming-indicator-glow: rgba(15, 23, 42, 0.16);
 
     --ai-card-shadow:
       0 2px 24px -4px color-mix(in srgb, var(--accent) 8%, transparent),
@@ -270,6 +274,14 @@
     background-color: color-mix(in srgb, var(--muted) 88%, var(--background));
   }
 
+  .streaming-indicator-dot {
+    background-color: var(--streaming-indicator-dot);
+    opacity: 0.14;
+    transform: scale(1);
+    animation: streamingIndicatorWave 1080ms linear infinite;
+    will-change: opacity, transform, box-shadow;
+  }
+
   .ai-assigned-key-gradient {
     background-image:
       radial-gradient(
@@ -385,6 +397,41 @@
     50% {
       transform: scaleY(1.2);
       opacity: 1;
+    }
+  }
+
+  @keyframes streamingIndicatorWave {
+    0%,
+    100% {
+      opacity: 0.14;
+      transform: scale(1);
+      box-shadow: 0 0 0 0 transparent;
+    }
+
+    12% {
+      opacity: 0.32;
+      transform: scale(1.08);
+      box-shadow: 0 0 0.35rem 0
+        color-mix(in srgb, var(--streaming-indicator-glow) 65%, transparent);
+    }
+
+    22% {
+      opacity: 1;
+      transform: scale(1.22);
+      box-shadow: 0 0 0.55rem 0 var(--streaming-indicator-glow);
+    }
+
+    34% {
+      opacity: 0.42;
+      transform: scale(1.1);
+      box-shadow: 0 0 0.4rem 0
+        color-mix(in srgb, var(--streaming-indicator-glow) 55%, transparent);
+    }
+
+    48% {
+      opacity: 0.14;
+      transform: scale(1);
+      box-shadow: 0 0 0 0 transparent;
     }
   }
 

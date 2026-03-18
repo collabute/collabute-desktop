@@ -220,6 +220,15 @@ class CollabuteApp {
       }
     });
 
+    this.userNotificationClient.on("suggestionCreated", (event) => {
+      if (this.mainWindow) {
+        this.mainWindow.webContents.send(
+          IPC_CHANNELS.SUGGESTION_CREATED,
+          event
+        );
+      }
+    });
+
     // Handle Slack suggestion ready events
     this.userNotificationClient.on("slackSuggestionReady", (event) => {
       if (this.mainWindow) {

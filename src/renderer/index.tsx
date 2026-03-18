@@ -17,6 +17,7 @@ import {
 } from "./lib/theme/theme-provider";
 import { NetworkOfflineError } from "./lib/api";
 import { QUERY_CACHE_STORAGE_KEY } from "./lib/cache-keys";
+import "streamdown/styles.css";
 import "./index.css";
 
 const overlayMode = new URLSearchParams(window.location.search).get("overlay");

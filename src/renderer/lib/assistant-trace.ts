@@ -1,6 +1,7 @@
 import type { StreamStepInfo } from "../../shared/types";
 import { getToolLabel } from "../components/chat/artifacts/types";
 import type { Artifact, AssistantMessagePart } from "../components/chat/types";
+import { shouldShowToolInTrace } from "./artifact-filter";
 
 export type AssistantTraceStepStatus =
   | "pending"
@@ -33,6 +34,41 @@ interface StepAccumulator {
   hasResult: boolean;
 }
 
+const TRACE_STATUS_PRIORITY: Record<AssistantTraceStepStatus, number> = {
+  pending: 0,
+  active: 1,
+  complete: 2,
+  error: 3,
+};
+
+function getAssistantTraceStepStatus(
+  status: StreamStepInfo["status"]
+): AssistantTraceStepStatus {
+  return status === "started"
+    ? "active"
+    : status === "complete"
+      ? "complete"
+      : "error";
+}
+
+function mergeAssistantTraceStep(
+  existing: AssistantTraceStep,
+  incoming: AssistantTraceStep
+): AssistantTraceStep {
+  return {
+    ...existing,
+    key: existing.key === "unknown" ? incoming.key : existing.key,
+    label: existing.label || incoming.label,
+    toolCallId: existing.toolCallId ?? incoming.toolCallId,
+    detail: existing.detail ?? incoming.detail,
+    status:
+      TRACE_STATUS_PRIORITY[incoming.status] >
+      TRACE_STATUS_PRIORITY[existing.status]
+        ? incoming.status
+        : existing.status,
+  };
+}
+
 export function normalizeAssistantToolTrace({
   traceSteps,
   assistantParts,
@@ -40,12 +76,16 @@ export function normalizeAssistantToolTrace({
   isStreaming = false,
 }: NormalizeAssistantToolTraceInput): AssistantTraceStep[] {
   const normalizedSteps: AssistantTraceStep[] = [];
-  const seenStepKeys = new Set<string>();
+  const visibleStepIndexes = new Map<string, number>();
 
   if (traceSteps?.length) {
     for (const step of traceSteps) {
+      if (step.source !== "tool" || !shouldShowToolInTrace(step.key)) {
+        continue;
+      }
+
       const dedupeKey = step.toolCallId ?? step.id;
-      seenStepKeys.add(dedupeKey);
+      visibleStepIndexes.set(dedupeKey, normalizedSteps.length);
       normalizedSteps.push({
         id: step.id,
         key: step.key,
@@ -53,12 +93,7 @@ export function normalizeAssistantToolTrace({
         source: step.source,
         toolCallId: step.toolCallId,
         detail: step.detail,
-        status:
-          step.status === "started"
-            ? "active"
-            : step.status === "complete"
-              ? "complete"
-              : "error",
+        status: getAssistantTraceStepStatus(step.status),
       });
     }
   }
@@ -100,46 +135,58 @@ export function normalizeAssistantToolTrace({
     (artifacts ?? []).map((artifact) => [artifact.id, artifact])
   );
 
-  const fallbackSteps: AssistantTraceStep[] = steps.map((step) => {
-    const artifact = artifactsById.get(step.toolCallId);
-    const toolName = step.toolName || artifact?.toolName || "unknown";
-    const artifactStatus = artifact?.status;
+  const fallbackSteps: AssistantTraceStep[] = steps
+    .map((step): AssistantTraceStep => {
+      const artifact = artifactsById.get(step.toolCallId);
+      const toolName = step.toolName || artifact?.toolName || "unknown";
+      const artifactStatus = artifact?.status;
 
-    if (artifactStatus === "error") {
+      if (artifactStatus === "error") {
+        return {
+          id: step.id,
+          key: toolName,
+          label: getToolLabel(toolName),
+          source: "tool" as const,
+          toolCallId: step.toolCallId,
+          status: "error" as const,
+        };
+      }
+
+      if (step.hasResult || artifactStatus === "complete") {
+        return {
+          id: step.id,
+          key: toolName,
+          label: getToolLabel(toolName),
+          source: "tool" as const,
+          toolCallId: step.toolCallId,
+          status: "complete" as const,
+        };
+      }
+
       return {
         id: step.id,
         key: toolName,
         label: getToolLabel(toolName),
         source: "tool" as const,
         toolCallId: step.toolCallId,
-        status: "error" as const,
+        status: isStreaming ? "active" : "pending",
       };
-    }
-
-    if (step.hasResult || artifactStatus === "complete") {
-      return {
-        id: step.id,
-        key: toolName,
-        label: getToolLabel(toolName),
-        source: "tool" as const,
-        toolCallId: step.toolCallId,
-        status: "complete" as const,
-      };
-    }
-
-    return {
-      id: step.id,
-      key: toolName,
-      label: getToolLabel(toolName),
-      source: "tool" as const,
-      toolCallId: step.toolCallId,
-      status: isStreaming ? "active" : "pending",
-    };
-  });
+    })
+    .filter((step) => shouldShowToolInTrace(step.key));
 
   for (const step of fallbackSteps) {
     const dedupeKey = step.toolCallId ?? step.id;
-    if (seenStepKeys.has(dedupeKey)) continue;
+    const existingIndex = visibleStepIndexes.get(dedupeKey);
+
+    if (existingIndex !== undefined) {
+      normalizedSteps[existingIndex] = mergeAssistantTraceStep(
+        normalizedSteps[existingIndex],
+        step
+      );
+      continue;
+    }
+
+    visibleStepIndexes.set(dedupeKey, normalizedSteps.length);
     normalizedSteps.push(step);
   }
 

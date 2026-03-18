@@ -924,6 +924,7 @@ export const IPC_CHANNELS = {
   SUGGESTIONS_REJECT: "suggestions:reject",
   SUGGESTIONS_GET: "suggestions:get",
   SUGGESTIONS_TRANSFORM: "suggestions:transform",
+  SUGGESTION_CREATED: "suggestion:created",
 
   // External Tasks (Linear, Jira, etc.)
   EXTERNAL_TASKS_LIST: "external-tasks:list",

@@ -12,7 +12,7 @@ import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { cn } from "../../lib/utils";
 import { StreamingIndicator } from "../chat/streaming-indicator";
 import { Message, MessageContent, MessageResponse } from "../chat/message";
-import { ChainOfThought } from "../chat/chain-of-thought";
+import { ToolTrace } from "../chat/chain-of-thought";
 import { LlmFeedback } from "../chat/llm-feedback";
 import { Button } from "../ui/button";
 import { useCalendarEvents } from "../../hooks";
@@ -1197,11 +1197,7 @@ function ChatBubble({
           )}
         </div>
         {traceSteps.length > 0 && (
-          <ChainOfThought
-            steps={traceSteps}
-            isStreaming={message.isStreaming}
-            className="!my-3"
-          />
+          <ToolTrace steps={traceSteps} className="!my-3" />
         )}
 
         {message.assistantParts && message.assistantParts.length > 0 ? (

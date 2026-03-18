@@ -63,6 +63,7 @@ export {
   usePendingSuggestionCount,
   useApproveSuggestion,
   useRejectSuggestion,
+  useTransformSuggestion,
 } from "./use-suggestion-queries";
 
 // External task queries

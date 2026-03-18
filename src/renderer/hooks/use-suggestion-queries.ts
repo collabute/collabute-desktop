@@ -12,13 +12,19 @@ export const suggestionKeys = {
 };
 
 /** Fetch suggestions with optional filters */
-export function useSuggestions(options?: {
-  status?: SuggestionStatus;
-  meetingId?: string;
-}) {
+export function useSuggestions(
+  options?: {
+    status?: SuggestionStatus;
+    meetingId?: string;
+  },
+  queryOptions?: {
+    enabled?: boolean;
+  }
+) {
   return useQuery({
     queryKey: suggestionKeys.list(options),
     queryFn: () => window.collabute.suggestions.list(options),
+    enabled: queryOptions?.enabled ?? true,
     staleTime: 2 * 60 * 1000, // 2 minutes — only changes after meeting processing
     gcTime: 10 * 60 * 1000,
   });

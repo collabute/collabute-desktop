@@ -50,6 +50,7 @@ import type {
   InboxNotification,
   TaskSuggestion,
   SuggestionStatus,
+  SuggestionCreatedEvent,
   SuggestionModifications,
   SuggestionApproveResponse,
   ExternalTask,
@@ -842,6 +843,18 @@ const collabuteAPI = {
         suggestionId,
         targetExternalTaskKey
       ),
+
+    onCreated: (
+      callback: (payload: SuggestionCreatedEvent) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        payload: SuggestionCreatedEvent
+      ) => callback(payload);
+      ipcRenderer.on(IPC_CHANNELS.SUGGESTION_CREATED, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.SUGGESTION_CREATED, handler);
+    },
   },
 
   externalTasks: {

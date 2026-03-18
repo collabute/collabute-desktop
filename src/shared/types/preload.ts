@@ -45,6 +45,7 @@ import type {
   InboxNotification,
   TaskSuggestion,
   SuggestionStatus,
+  SuggestionCreatedEvent,
   SuggestionModifications,
   SuggestionApproveResponse,
   ExternalTask,
@@ -435,6 +436,9 @@ export interface CollabuteAPI {
       suggestionId: string,
       targetExternalTaskKey: string
     ) => Promise<TaskSuggestion | null>;
+    onCreated: (
+      callback: (payload: SuggestionCreatedEvent) => void
+    ) => UnsubscribeFn;
   };
 
   externalTasks: {

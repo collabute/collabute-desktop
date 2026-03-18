@@ -19,11 +19,15 @@ type ConnectionState = "loading" | "connected" | "disconnected" | "error";
 interface IntegrationsSetupStepProps {
   onComplete: () => void;
   onSkip: () => void;
+  isFinalizing: boolean;
+  finalizingAction: "continue" | "skip" | null;
 }
 
 export function IntegrationsSetupStep({
   onComplete,
   onSkip,
+  isFinalizing,
+  finalizingAction,
 }: IntegrationsSetupStepProps) {
   // Google Calendar state
   const [googleState, setGoogleState] = useState<ConnectionState>("loading");
@@ -379,12 +383,34 @@ export function IntegrationsSetupStep({
 
       {/* Actions */}
       <div className="flex items-center justify-between pt-1">
-        <Button variant="ghost" size="sm" type="button" onClick={onSkip}>
-          Skip for now
+        <Button
+          variant="ghost"
+          size="sm"
+          type="button"
+          onClick={onSkip}
+          disabled={isFinalizing}
+        >
+          {finalizingAction === "skip" ? (
+            <>
+              <SpinnerIcon className="animate-spin mr-1.5" />
+              Skipping for now...
+            </>
+          ) : (
+            "Skip for now"
+          )}
         </Button>
-        <Button type="button" onClick={onComplete}>
-          Continue
-          <ArrowRightIcon className="h-4 w-4 ml-1.5" />
+        <Button type="button" onClick={onComplete} disabled={isFinalizing}>
+          {finalizingAction === "continue" ? (
+            <>
+              <SpinnerIcon className="animate-spin mr-1.5" />
+              Opening app...
+            </>
+          ) : (
+            <>
+              Continue
+              <ArrowRightIcon className="h-4 w-4 ml-1.5" />
+            </>
+          )}
         </Button>
       </div>
     </div>

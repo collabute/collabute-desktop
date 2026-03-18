@@ -1,9 +1,7 @@
-import { useMemo } from "react";
 import {
   CheckCircleIcon,
   CircleNotchIcon,
   ClockIcon,
-  SparkleIcon,
   WarningCircleIcon,
 } from "@phosphor-icons/react";
 import { motion, useReducedMotion } from "framer-motion";
@@ -11,23 +9,13 @@ import { cn } from "../../lib/utils";
 import { getToolIcon, getToolLabel } from "./artifacts/types";
 import type { AssistantTraceStep } from "../../lib/assistant-trace";
 
-interface ChainOfThoughtProps {
+interface ToolTraceProps {
   steps: AssistantTraceStep[];
-  isStreaming?: boolean;
   className?: string;
 }
 
-export function ChainOfThought({
-  steps,
-  isStreaming = false,
-  className,
-}: ChainOfThoughtProps) {
+export function ToolTrace({ steps, className }: ToolTraceProps) {
   const shouldReduceMotion = useReducedMotion();
-
-  const headerText = useMemo(() => {
-    if (isStreaming) return "Thinking";
-    return `Thought process (${steps.length})`;
-  }, [isStreaming, steps.length]);
 
   if (steps.length === 0) return null;
 
@@ -39,18 +27,17 @@ export function ChainOfThought({
       className={cn("w-full", className)}
     >
       <div className="flex items-center gap-2 px-1 py-1.5 text-xs text-muted-foreground">
-        <span className="font-medium">{headerText}</span>
-        <span className="text-[10px]">{steps.length} steps</span>
+        <span className="font-medium">Tools used</span>
+        <span className="text-[10px]">
+          {steps.length} {steps.length === 1 ? "tool" : "tools"}
+        </span>
       </div>
 
       <div className="relative mt-1.5 pb-2">
         <span className="pointer-events-none absolute left-[8px] top-[6px] bottom-[6px] w-px bg-border/80" />
         <div className="space-y-1.5">
           {steps.map((step) => {
-            const toolIcon =
-              step.source === "tool"
-                ? getToolIcon(step.key)
-                : { icon: SparkleIcon, className: "text-muted-foreground" };
+            const toolIcon = getToolIcon(step.key);
             const ToolIcon = toolIcon.icon;
             const label = step.label || getToolLabel(step.key);
             const circleClassName =
@@ -134,3 +121,5 @@ function StepStatus({ status }: { status: AssistantTraceStep["status"] }) {
     </span>
   );
 }
+
+export { ToolTrace as ChainOfThought };

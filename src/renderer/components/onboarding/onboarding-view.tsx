@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { CaretLeftIcon } from "@phosphor-icons/react";
 import { Button } from "../ui/button";
 import { OnboardingForm } from "./onboarding-form";
@@ -6,6 +6,8 @@ import { OnboardingGraph } from "./onboarding-graph";
 import { IntegrationsSetupStep } from "./integrations-setup-step";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { ONBOARDING_EVENTS } from "../../lib/analytics/events";
+
+type FinalizingAction = "continue" | "skip";
 
 interface OnboardingViewProps {
   userName?: string;
@@ -28,7 +30,11 @@ export function OnboardingView({
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSkipping, setIsSkipping] = useState(false);
+  const [isFinalizing, setIsFinalizing] = useState(false);
+  const [finalizingAction, setFinalizingAction] =
+    useState<FinalizingAction | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const finalizingRef = useRef(false);
 
   const handleFieldChange = useCallback(
     (field: "name" | "companyName" | "role", value: string) => {
@@ -120,12 +126,38 @@ export function OnboardingView({
     }
   };
 
+  const handleFinalizeIntegrations = useCallback(
+    async (action: FinalizingAction) => {
+      if (finalizingRef.current) {
+        return;
+      }
+
+      finalizingRef.current = true;
+      setIsFinalizing(true);
+      setFinalizingAction(action);
+      setError(null);
+
+      if (action === "skip") {
+        trackEvent(ONBOARDING_EVENTS.SKIPPED_STEP, {
+          step: "integrations",
+          reason: "slack_onboarding_skipped",
+        });
+      }
+
+      try {
+        await Promise.resolve(onComplete());
+      } catch (err) {
+        finalizingRef.current = false;
+        setIsFinalizing(false);
+        setFinalizingAction(null);
+        setError(err instanceof Error ? err.message : "An error occurred");
+      }
+    },
+    [onComplete]
+  );
+
   const handleSkipIntegrations = async () => {
-    trackEvent(ONBOARDING_EVENTS.SKIPPED_STEP, {
-      step: "integrations",
-      reason: "slack_onboarding_skipped",
-    });
-    await handleSkip();
+    await handleFinalizeIntegrations("skip");
   };
 
   return (
@@ -185,6 +217,11 @@ export function OnboardingView({
 
         {step === "integrations" && (
           <div className="max-w-md mx-auto w-full">
+            {error && (
+              <div className="mb-4 p-3 bg-destructive/10 border border-destructive/20 text-destructive text-sm rounded">
+                {error}
+              </div>
+            )}
             <Button
               variant="ghost"
               size="sm"
@@ -194,14 +231,17 @@ export function OnboardingView({
                   step: "integrations",
                 });
               }}
+              disabled={isFinalizing}
               className="mb-4 -ml-2"
             >
               <CaretLeftIcon weight="regular" className="h-4 w-4 mr-1.5" />
               Back
             </Button>
             <IntegrationsSetupStep
-              onComplete={onComplete}
+              onComplete={() => handleFinalizeIntegrations("continue")}
               onSkip={handleSkipIntegrations}
+              isFinalizing={isFinalizing}
+              finalizingAction={finalizingAction}
             />
           </div>
         )}

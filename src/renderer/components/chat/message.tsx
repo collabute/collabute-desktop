@@ -1,14 +1,18 @@
-import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 import {
   motion,
   AnimatePresence,
-  useAnimationControls,
-  useReducedMotion,
   type HTMLMotionProps,
+  useReducedMotion,
 } from "framer-motion";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
-import { FileIcon } from "@phosphor-icons/react";
+import {
+  ArrowsClockwiseIcon,
+  CopySimpleIcon,
+  FileIcon,
+  XCircleIcon,
+} from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import type { ChatMessage as ChatMessageType, MessagePart } from "./types";
 import {
@@ -25,11 +29,6 @@ const MESSAGE_LAYOUT_TRANSITION = {
   type: "spring" as const,
   bounce: 0.16,
   duration: 0.34,
-};
-
-const STREAM_APPEND_TEXT_TRANSITION = {
-  duration: 0.42,
-  ease: [0.22, 1, 0.36, 1] as const,
 };
 
 // Message container
@@ -66,7 +65,7 @@ export function MessageContent({
   children,
   className,
   from,
-  isStreaming,
+  isStreaming: _isStreaming,
   ...props
 }: MessageContentProps) {
   const shouldReduceMotion = useReducedMotion();
@@ -105,59 +104,34 @@ export const MessageResponse = memo(
   ({ children, className, isStreaming }: MessageResponseProps) => {
     const shouldReduceMotion = useReducedMotion();
     const { resolvedTheme } = useTheme();
-    const appendControls = useAnimationControls();
-    const previousLengthRef = useRef(children.length);
-
-    useEffect(() => {
-      const previousLength = previousLengthRef.current;
-      const nextLength = children.length;
-
-      previousLengthRef.current = nextLength;
-
-      if (shouldReduceMotion || !isStreaming || nextLength <= previousLength) {
-        return;
-      }
-
-      void appendControls.start({
-        opacity: [1, 0.992, 1],
-        filter: ["brightness(1)", "brightness(1.012)", "brightness(1)"],
-        transition: STREAM_APPEND_TEXT_TRANSITION,
-      });
-    }, [appendControls, children, isStreaming, shouldReduceMotion]);
 
     return (
-      <motion.div
-        layout={!shouldReduceMotion}
-        initial={
-          isStreaming && !shouldReduceMotion ? { opacity: 0 } : { opacity: 1 }
-        }
-        animate={{ opacity: 1 }}
-        transition={
-          shouldReduceMotion
-            ? { duration: 0 }
-            : {
-                duration: 0.24,
-                layout: MESSAGE_LAYOUT_TRANSITION,
-              }
-        }
+      <div
         className={cn(
           "relative prose prose-sm max-w-none",
           resolvedTheme === "dark" && "prose-invert",
           className
         )}
       >
-        <motion.div animate={appendControls}>
-          <Streamdown
-            parseIncompleteMarkdown={isStreaming}
-            plugins={{ code }}
-            caret="block"
-            isAnimating={isStreaming}
-            linkSafety={{ enabled: true }}
-          >
-            {children}
-          </Streamdown>
-        </motion.div>
-      </motion.div>
+        <Streamdown
+          animated={
+            shouldReduceMotion
+              ? undefined
+              : {
+                  animation: "blurIn",
+                  duration: 250,
+                  easing: "ease-out",
+                }
+          }
+          parseIncompleteMarkdown={isStreaming}
+          plugins={{ code }}
+          caret="block"
+          isAnimating={isStreaming}
+          linkSafety={{ enabled: true }}
+        >
+          {children}
+        </Streamdown>
+      </div>
     );
   },
   (prevProps, nextProps) =>
@@ -460,47 +434,13 @@ function getFileSizeLabel(dataUrl: string): string | null {
 
 // Icons
 function CopyIcon() {
-  return (
-    <svg
-      className="h-4 w-4"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-    >
-      <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-    </svg>
-  );
+  return <CopySimpleIcon />;
 }
 
 function RetryIcon() {
-  return (
-    <svg
-      className="h-4 w-4"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-    >
-      <polyline points="23 4 23 10 17 10" />
-      <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-    </svg>
-  );
+  return <ArrowsClockwiseIcon />;
 }
 
 function ErrorIcon() {
-  return (
-    <svg
-      className="h-4 w-4"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-    >
-      <circle cx="12" cy="12" r="10" />
-      <line x1="12" y1="8" x2="12" y2="12" />
-      <line x1="12" y1="16" x2="12.01" y2="16" />
-    </svg>
-  );
+  return <XCircleIcon />;
 }

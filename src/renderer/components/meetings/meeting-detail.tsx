@@ -27,13 +27,14 @@ import {
 import { FolderPicker } from "../folders";
 import { MessageResponse, MessageContent } from "../chat/message";
 import { StreamingIndicator } from "../chat/streaming-indicator";
-import { ChainOfThought } from "../chat/chain-of-thought";
+import { ToolTrace } from "../chat/chain-of-thought";
 import { LlmFeedback } from "../chat/llm-feedback";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { ConnectionPill } from "../memory";
 import { MeetingShareCompact } from "./meeting-share-compact";
 import { ParticipantAvatarStack } from "./participant-avatar-stack";
 import { MeetingNotesPanel } from "./meeting-notes-panel";
+import { MeetingTaskSuggestions } from "./meeting-task-suggestions";
 import {
   handleMeetingDetailTabChange,
   type MeetingDetailTab,
@@ -2069,6 +2070,11 @@ export const MeetingDetail = memo(
                             variant="minimal"
                           />
                         )}
+
+                        <MeetingTaskSuggestions
+                          meetingId={meetingId}
+                          meetingStatus={meeting.status}
+                        />
                       </>
                     )}
 
@@ -2919,11 +2925,7 @@ function ChatMessagesList({
                 ) : (
                   <div className="space-y-2">
                     {traceSteps.length > 0 && (
-                      <ChainOfThought
-                        steps={traceSteps}
-                        isStreaming={msg.isStreaming}
-                        className="mb-5"
-                      />
+                      <ToolTrace steps={traceSteps} className="mb-5" />
                     )}
                     {msg.assistantParts && msg.assistantParts.length > 0 ? (
                       msg.assistantParts.map((part, partIndex, parts) => {
@@ -3001,20 +3003,9 @@ function ChatMessagesList({
                           className="text-[13px] leading-5"
                         >
                           {msg.content ? (
-                            <>
-                              <MessageResponse isStreaming={msg.isStreaming}>
-                                {msg.content}
-                              </MessageResponse>
-                              {msg.isStreaming && (
-                                <span
-                                  className="inline-flex items-center gap-1 mt-1 text-xs text-muted-foreground"
-                                  aria-live="polite"
-                                >
-                                  <span className="inline-block w-0.5 h-3 bg-accent animate-pulse" />
-                                  Thinking...
-                                </span>
-                              )}
-                            </>
+                            <MessageResponse isStreaming={msg.isStreaming}>
+                              {msg.content}
+                            </MessageResponse>
                           ) : msg.isStreaming ? (
                             <StreamingIndicator />
                           ) : null}
