@@ -1,6 +1,7 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { CovidInfoIcon, SparklesIcon } from "@hugeicons/core-free-icons";
 import { useState, useRef, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
-import { SparkleIcon, InfoIcon } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import type { ConfidenceFactors } from "../../../shared/types";
 
@@ -69,7 +70,7 @@ export function ConfidenceBreakdown({
         onMouseLeave={() => setIsOpen(false)}
       >
         <div className="flex items-center gap-2 mb-3">
-          <SparkleIcon size={14} weight="fill" className="text-primary" />
+          <HugeiconsIcon icon={SparklesIcon} size={14} weight="fill" className="text-primary" />
           <span className="text-xs font-medium text-foreground">
             Confidence Breakdown
           </span>
@@ -142,9 +143,9 @@ export function ConfidenceBreakdown({
         }}
         className="text-[10px] text-muted-foreground flex items-center gap-1 hover:text-foreground transition-colors"
       >
-        <SparkleIcon size={10} weight="fill" />
+        <HugeiconsIcon icon={SparklesIcon} size={10} weight="fill" />
         {Math.round(confidence * 100)}% confidence
-        {factors && <InfoIcon size={10} className="opacity-50" />}
+        {factors && <HugeiconsIcon icon={CovidInfoIcon} size={10} className="opacity-50" />}
       </button>
 
       {popupContent && createPortal(popupContent, document.body)}

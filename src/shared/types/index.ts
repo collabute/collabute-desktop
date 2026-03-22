@@ -35,6 +35,43 @@ export interface TrayStateInfo {
   errorMessage?: string;
 }
 
+export interface TrayAnalyticsEvent {
+  type:
+    | "clicked"
+    | "menu-opened"
+    | "menu-closed"
+    | "start-recording"
+    | "stop-recording"
+    | "quit-requested"
+    | "state-changed";
+  state?: TrayState;
+  tooltip?: string;
+  meetingName?: string;
+}
+
+export interface NativeNotificationEvent {
+  type:
+    | "shown"
+    | "clicked"
+    | "dismissed"
+    | "snoozed"
+    | "action-clicked";
+  notificationType:
+    | "meeting-starting"
+    | "processing-complete"
+    | "tickets-ready"
+    | "assignment-received"
+    | "error"
+    | "generic";
+  surface: "native" | "inbox";
+  title?: string;
+  eventId?: string;
+  meetingId?: string;
+  meetingUrl?: string | null;
+  hasSound?: boolean;
+  actionId?: string;
+}
+
 export type RecordingStatus =
   | "idle"
   | "starting"
@@ -807,6 +844,7 @@ export const IPC_CHANNELS = {
   // Tray
   TRAY_STATE_CHANGED: "tray:state-changed",
   TRAY_CLICKED: "tray:clicked",
+  TRAY_EVENT: "tray:event",
   TRAY_START_RECORDING: "tray:start-recording",
   TRAY_STOP_RECORDING: "tray:stop-recording",
 
@@ -887,6 +925,7 @@ export const IPC_CHANNELS = {
   // Notifications
   NOTIFICATION_SHOW: "notification:show",
   NOTIFICATION_CLICKED: "notification:clicked",
+  NOTIFICATION_EVENT: "notification:event",
   NOTIFICATION_SETTINGS_GET: "notification:settings:get",
   NOTIFICATION_SETTINGS_SET: "notification:settings:set",
 
@@ -922,6 +961,7 @@ export const IPC_CHANNELS = {
   SUGGESTIONS_PENDING_COUNT: "suggestions:pending-count",
   SUGGESTIONS_APPROVE: "suggestions:approve",
   SUGGESTIONS_REJECT: "suggestions:reject",
+  SUGGESTIONS_MODIFY: "suggestions:modify",
   SUGGESTIONS_GET: "suggestions:get",
   SUGGESTIONS_TRANSFORM: "suggestions:transform",
   SUGGESTION_CREATED: "suggestion:created",
@@ -1416,6 +1456,9 @@ export interface TaskSuggestion {
   triageReason?: string;
   triageScore?: number;
   triagedAt?: string;
+  lastModifiedAt?: string | null;
+  lastModificationPrompt?: string | null;
+  revisionCount?: number;
 }
 
 export type TriageTier = "critical" | "should-do" | "nice-to-have";
@@ -1458,6 +1501,16 @@ export interface SuggestionApproveResponse {
     externalTaskUrl?: string;
     error?: string;
   };
+}
+
+export interface SuggestionModifyRequest {
+  prompt: string;
+}
+
+export interface SuggestionModifyResponse {
+  success: boolean;
+  suggestion?: TaskSuggestion | null;
+  error?: string;
 }
 
 export interface SuggestionModifications {

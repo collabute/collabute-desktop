@@ -1,5 +1,6 @@
+import { HugeiconsIcon, MagnifyingGlassIcon } from "@renderer/lib/hugeicons";
+import { Clock01Icon } from "@hugeicons/core-free-icons";
 import { useEffect, useRef, useMemo, type RefObject } from "react";
-import { MagnifyingGlassIcon, ClockIcon } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { DateBadge } from "../ui/date-badge";
 import { EmptyState } from "../ui/empty-state";
@@ -204,7 +205,7 @@ function SearchResultItem({
         </p>
         {timeAgo && (
           <p className="text-[11px] text-muted-foreground flex items-center gap-1">
-            <ClockIcon size={10} weight="bold" />
+            <HugeiconsIcon icon={Clock01Icon} size={10} weight="bold" />
             {timeAgo}
           </p>
         )}

@@ -1,13 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { Airplane01Icon, BashIcon, Cancel01Icon, CheckListIcon, Clock01Icon, HourglassIcon, User02Icon } from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useState } from "react";
-import {
-  PaperPlaneTiltIcon,
-  XIcon,
-  ClockIcon,
-  UsersIcon,
-  TrashIcon,
-  CheckIcon,
-  HourglassIcon,
-} from "@phosphor-icons/react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import {
@@ -197,10 +190,7 @@ export function TeamSettings() {
                 "Sending..."
               ) : (
                 <>
-                  <PaperPlaneTiltIcon
-                    weight="regular"
-                    className="w-3.5 h-3.5 mr-1.5"
-                  />
+                  <HugeiconsIcon icon={Airplane01Icon} weight="regular" className="w-3.5 h-3.5 mr-1.5" />
                   Invite
                 </>
               )}
@@ -225,10 +215,7 @@ export function TeamSettings() {
       {/* Members list */}
       <section className="flex flex-col gap-3">
         <div className="flex items-center gap-2">
-          <UsersIcon
-            weight="regular"
-            className="w-4 h-4 text-muted-foreground"
-          />
+          <HugeiconsIcon icon={User02Icon} weight="regular" className="w-4 h-4 text-muted-foreground" />
           <h2 className={sectionHeading}>Members ({members.length})</h2>
         </div>
 
@@ -302,7 +289,7 @@ export function TeamSettings() {
                     }
                     className="text-muted-foreground hover:text-destructive"
                   >
-                    <TrashIcon weight="regular" className="h-3.5 w-3.5" />
+                    <HugeiconsIcon icon={BashIcon} weight="regular" className="h-3.5 w-3.5" />
                   </Button>
                 )}
               </div>
@@ -316,7 +303,7 @@ export function TeamSettings() {
       {!invitationsLoading && pendingApprovals.length > 0 && (
         <section className="flex flex-col gap-3">
           <div className="flex items-center gap-2">
-            <HourglassIcon weight="regular" className="w-4 h-4 text-warning" />
+            <HugeiconsIcon icon={HourglassIcon} weight="regular" className="w-4 h-4 text-warning" />
             <h2 className={sectionHeading}>
               Awaiting approval ({pendingApprovals.length})
             </h2>
@@ -328,10 +315,7 @@ export function TeamSettings() {
                 className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/60"
               >
                 <div className="w-8 h-8 rounded-full bg-warning/10 border border-dashed border-warning/30 flex items-center justify-center">
-                  <HourglassIcon
-                    weight="regular"
-                    className="w-3.5 h-3.5 text-warning"
-                  />
+                  <HugeiconsIcon icon={HourglassIcon} weight="regular" className="w-3.5 h-3.5 text-warning" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm text-foreground truncate">
@@ -354,7 +338,7 @@ export function TeamSettings() {
                       }
                       className="text-success hover:text-success/90 hover:bg-success/10"
                     >
-                      <CheckIcon weight="bold" className="w-3.5 h-3.5 mr-1" />
+                      <HugeiconsIcon icon={CheckListIcon} weight="bold" className="w-3.5 h-3.5 mr-1" />
                       Approve
                     </Button>
                     <Button
@@ -367,7 +351,7 @@ export function TeamSettings() {
                       }
                       className="text-muted-foreground hover:text-destructive"
                     >
-                      <XIcon weight="regular" className="w-3.5 h-3.5" />
+                      <HugeiconsIcon icon={Cancel01Icon} weight="regular" className="w-3.5 h-3.5" />
                     </Button>
                   </div>
                 )}
@@ -381,10 +365,7 @@ export function TeamSettings() {
       {(sentInvitations.length > 0 || invitationsLoading) && (
         <section className="flex flex-col gap-3">
           <div className="flex items-center gap-2">
-            <ClockIcon
-              weight="regular"
-              className="w-4 h-4 text-muted-foreground"
-            />
+            <HugeiconsIcon icon={Clock01Icon} weight="regular" className="w-4 h-4 text-muted-foreground" />
             <h2 className={sectionHeading}>
               Pending invitations ({sentInvitations.length})
             </h2>
@@ -402,10 +383,7 @@ export function TeamSettings() {
                   className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/60"
                 >
                   <div className="w-8 h-8 rounded-full bg-muted/60 border border-dashed border-border flex items-center justify-center">
-                    <PaperPlaneTiltIcon
-                      weight="regular"
-                      className="w-3.5 h-3.5 text-muted-foreground"
-                    />
+                    <HugeiconsIcon icon={Airplane01Icon} weight="regular" className="w-3.5 h-3.5 text-muted-foreground" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm text-foreground truncate">
@@ -424,7 +402,7 @@ export function TeamSettings() {
                       disabled={revokeInvitation.isPending}
                       className="text-muted-foreground hover:text-destructive"
                     >
-                      <XIcon weight="regular" className="w-3.5 h-3.5" />
+                      <HugeiconsIcon icon={Cancel01Icon} weight="regular" className="w-3.5 h-3.5" />
                     </Button>
                   )}
                 </div>

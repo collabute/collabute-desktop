@@ -1,9 +1,5 @@
-import {
-  CheckCircleIcon,
-  CircleNotchIcon,
-  ClockIcon,
-  WarningCircleIcon,
-} from "@phosphor-icons/react";
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { CheckmarkCircle01Icon, Clock01Icon, NineCircleIcon, RootCircleIcon } from "@hugeicons/core-free-icons";
 import { motion, useReducedMotion } from "framer-motion";
 import { cn } from "../../lib/utils";
 import { getToolIcon, getToolLabel } from "./artifacts/types";
@@ -89,7 +85,7 @@ function StepStatus({ status }: { status: AssistantTraceStep["status"] }) {
           animate={{ rotate: 360 }}
           transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
         >
-          <CircleNotchIcon className="h-3 w-3" />
+          <HugeiconsIcon icon={RootCircleIcon} className="h-3 w-3" />
         </motion.span>
         Active
       </span>
@@ -99,7 +95,7 @@ function StepStatus({ status }: { status: AssistantTraceStep["status"] }) {
   if (status === "complete") {
     return (
       <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400">
-        <CheckCircleIcon className="h-3 w-3" />
+        <HugeiconsIcon icon={CheckmarkCircle01Icon} className="h-3 w-3" />
         Done
       </span>
     );
@@ -108,7 +104,7 @@ function StepStatus({ status }: { status: AssistantTraceStep["status"] }) {
   if (status === "error") {
     return (
       <span className="inline-flex items-center gap-1 text-[10px] text-red-400">
-        <WarningCircleIcon className="h-3 w-3" />
+        <HugeiconsIcon icon={NineCircleIcon} className="h-3 w-3" />
         Failed
       </span>
     );
@@ -116,7 +112,7 @@ function StepStatus({ status }: { status: AssistantTraceStep["status"] }) {
 
   return (
     <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
-      <ClockIcon className="h-3 w-3" />
+      <HugeiconsIcon icon={Clock01Icon} className="h-3 w-3" />
       Pending
     </span>
   );

@@ -6,14 +6,10 @@
  *  300ms   content fully visible
  * ───────────────────────────────────────────────────────── */
 
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { ArrowDown01Icon, ArrowUp01Icon, CheckmarkCircle01Icon, Package01Icon } from "@hugeicons/core-free-icons";
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  CheckCircleIcon,
-  PackageIcon,
-} from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import type { UpdateStatus as UpdateStatusType } from "../../../shared/types";
 
@@ -80,11 +76,11 @@ export function SidebarUpdateCard({
         <div className="flex items-center gap-2">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
             {status.status === "downloaded" ? (
-              <CheckCircleIcon className="h-4 w-4" weight="fill" />
+              <HugeiconsIcon icon={CheckmarkCircle01Icon} className="h-4 w-4" weight="fill" />
             ) : status.status === "downloading" ? (
-              <PackageIcon className="h-4 w-4" weight="duotone" />
+              <HugeiconsIcon icon={Package01Icon} className="h-4 w-4" weight="duotone" />
             ) : (
-              <ArrowDownIcon className="h-4 w-4" weight="bold" />
+              <HugeiconsIcon icon={ArrowDown01Icon} className="h-4 w-4" weight="bold" />
             )}
           </div>
           <div className="min-w-0 flex-1">
@@ -110,7 +106,7 @@ export function SidebarUpdateCard({
               "hover:bg-primary/90 active:scale-[0.98] transition-all"
             )}
           >
-            <ArrowDownIcon className="h-4 w-4" weight="bold" />
+            <HugeiconsIcon icon={ArrowDown01Icon} className="h-4 w-4" weight="bold" />
             Download update
           </button>
         )}
@@ -141,7 +137,7 @@ export function SidebarUpdateCard({
               "hover:bg-success/90 active:scale-[0.98] transition-all"
             )}
           >
-            <ArrowUpIcon className="h-4 w-4" weight="bold" />
+            <HugeiconsIcon icon={ArrowUp01Icon} className="h-4 w-4" weight="bold" />
             Restart to update
           </button>
         )}

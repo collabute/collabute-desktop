@@ -1,11 +1,12 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
-  SparkleIcon,
-  ListChecksIcon,
-  ArrowsClockwiseIcon,
-  CheckCircleIcon,
-  WarningCircleIcon,
-} from "@phosphor-icons/react";
+  CheckListIcon,
+  CheckmarkCircle01Icon,
+  NineCircleIcon,
+  RotateClockwiseIcon,
+  SparklesIcon,
+} from "@hugeicons/core-free-icons";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Tabs, type TabItem } from "../ui/tabs";
@@ -16,6 +17,7 @@ import {
   usePendingSuggestions,
   usePendingSuggestionCount,
   useApproveSuggestion,
+  useModifySuggestion,
   useRejectSuggestion,
   useTransformSuggestion,
 } from "../../hooks/use-suggestion-queries";
@@ -23,11 +25,14 @@ import {
   useExternalTasks,
   useSyncExternalTasks,
   useLinearStatus,
+  useLinearTeamMembers,
   useExternalTasksSyncStatus,
 } from "../../hooks/use-external-task-queries";
 import { TasksSyncingSkeleton } from "./task-card-skeleton";
 import type {
+  LinearTeamMember,
   NormalizedTaskPriority,
+  SuggestionModifications,
   TaskSuggestion,
   TriageTier,
 } from "../../../shared/types";
@@ -121,6 +126,7 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
   const [taskSearch, setTaskSearch] = useState("");
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const [approvingId, setApprovingId] = useState<string | null>(null);
+  const [modifyingId, setModifyingId] = useState<string | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [approvedId, setApprovedId] = useState<string | null>(null);
   const [rejectedId, setRejectedId] = useState<string | null>(null);
@@ -130,8 +136,10 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
     usePendingSuggestions();
   const { data: pendingCount = 0 } = usePendingSuggestionCount();
   const approveMutation = useApproveSuggestion();
+  const modifyMutation = useModifySuggestion();
   const rejectMutation = useRejectSuggestion();
   const transformMutation = useTransformSuggestion();
+  const { data: teamMembers = [] } = useLinearTeamMembers();
 
   const { data: linearStatus, isLoading: linearStatusLoading } =
     useLinearStatus();
@@ -293,12 +301,21 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
     [suggestionTodayOnly, suggestionAdvancedFilters, suggestionAssigneeLabelMap]
   );
 
-  const handleApprove = async (id: string) => {
+  const handleApprove = async (
+    id: string,
+    modifications?: SuggestionModifications
+  ) => {
     setApprovingId(id);
     setApprovedId(null);
     const suggestion = suggestions.find((s) => s.id === id);
     try {
-      const result = await approveMutation.mutateAsync(id);
+      const result = await approveMutation.mutateAsync({
+        suggestionId: id,
+        modifications,
+      });
+      if (!result.result.success) {
+        throw new Error(result.result.error || "Failed to create task");
+      }
       setApprovedId(id);
       if (result?.result?.externalTaskId) {
         trackTicketAction("CREATED_LINEAR", {
@@ -313,11 +330,29 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
     }
   };
 
+  const handleModify = async (id: string, prompt: string) => {
+    setModifyingId(id);
+    try {
+      const result = await modifyMutation.mutateAsync({
+        suggestionId: id,
+        prompt,
+      });
+      if (!result.success) {
+        throw new Error(result.error || "Failed to update suggestion");
+      }
+    } finally {
+      setModifyingId(null);
+    }
+  };
+
   const handleReject = async (id: string) => {
     setRejectingId(id);
     setRejectedId(null);
     try {
-      await rejectMutation.mutateAsync(id);
+      const result = await rejectMutation.mutateAsync(id);
+      if (!result.success) {
+        throw new Error(result.error || "Failed to reject suggestion");
+      }
       setRejectedId(id);
     } finally {
       setRejectingId(null);
@@ -388,13 +423,13 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
       {
         id: "suggestions",
         label: "Suggestions",
-        icon: <SparkleIcon size={16} weight="regular" />,
+        icon: <HugeiconsIcon icon={SparklesIcon} size={16} weight="regular" />,
         badge: pendingCount > 0 ? pendingCount : undefined,
       },
       {
         id: "tasks",
         label: "Tasks",
-        icon: <ListChecksIcon size={16} weight="regular" />,
+        icon: <HugeiconsIcon icon={CheckListIcon} size={16} weight="regular" />,
       },
     ],
     [pendingCount]
@@ -427,7 +462,8 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
               disabled={isSyncing}
               className="gap-1.5"
             >
-              <ArrowsClockwiseIcon
+              <HugeiconsIcon
+                icon={RotateClockwiseIcon}
                 size={14}
                 className={cn(isSyncing && "animate-spin")}
               />
@@ -503,24 +539,27 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
               <LoadingState message="Loading suggestions..." />
             ) : suggestions.length === 0 ? (
               <TasksEmptyState
-                icon={SparkleIcon}
+                icon={SparklesIcon}
                 title="No pending suggestions"
                 description="AI suggestions from your meetings will appear here for review"
               />
             ) : visibleSuggestions.length === 0 ? (
               <TasksEmptyState
-                icon={SparkleIcon}
+                icon={SparklesIcon}
                 title="No matching suggestions"
                 description="Try changing filters to see more suggestions"
               />
             ) : (
               <TriagedSuggestionsList
                 suggestions={visibleSuggestions}
+                teamMembers={teamMembers}
                 sortMode={suggestionSort}
                 onApprove={handleApprove}
+                onModify={handleModify}
                 onReject={handleReject}
                 onTransformToUpdate={handleTransformToUpdate}
                 approvingId={approvingId}
+                modifyingId={modifyingId}
                 rejectingId={rejectingId}
                 approvedId={approvedId}
                 rejectedId={rejectedId}
@@ -553,7 +592,7 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
               <TasksSyncingSkeleton />
             ) : (
               <TasksEmptyState
-                icon={ListChecksIcon}
+                icon={CheckListIcon}
                 title={
                   taskHasSearch || taskHasExtraFilters
                     ? "No matching tasks"
@@ -587,7 +626,8 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
 function LoadingState({ message }: { message: string }) {
   return (
     <div className="flex flex-col items-center justify-center py-16">
-      <ArrowsClockwiseIcon
+      <HugeiconsIcon
+        icon={RotateClockwiseIcon}
         size={24}
         className="animate-spin text-muted-foreground"
       />
@@ -601,7 +641,7 @@ function TasksEmptyState({
   title,
   description,
 }: {
-  icon: typeof SparkleIcon;
+  icon: typeof SparklesIcon;
   title: string;
   description: string;
 }) {
@@ -620,22 +660,28 @@ const TRIAGE_TIERS: { tier: TriageTier; label: string; color: string }[] = [
 
 function TriagedSuggestionsList({
   suggestions,
+  teamMembers,
   sortMode,
   onApprove,
+  onModify,
   onReject,
   onTransformToUpdate,
   approvingId,
+  modifyingId,
   rejectingId,
   approvedId,
   rejectedId,
   transformingId,
 }: {
   suggestions: TaskSuggestion[];
+  teamMembers: LinearTeamMember[];
   sortMode: SuggestionSortOption;
-  onApprove: (id: string) => void;
+  onApprove: (id: string, modifications?: SuggestionModifications) => void;
+  onModify: (id: string, prompt: string) => Promise<void>;
   onReject: (id: string) => void;
   onTransformToUpdate: (id: string, key: string) => void;
   approvingId: string | null;
+  modifyingId: string | null;
   rejectingId: string | null;
   approvedId: string | null;
   rejectedId: string | null;
@@ -648,10 +694,13 @@ function TriagedSuggestionsList({
           <SuggestionCard
             key={suggestion.id}
             suggestion={suggestion}
+            teamMembers={teamMembers}
             onApprove={onApprove}
+            onModify={onModify}
             onReject={onReject}
             onTransformToUpdate={onTransformToUpdate}
             isApproving={approvingId === suggestion.id}
+            isModifying={modifyingId === suggestion.id}
             isRejecting={rejectingId === suggestion.id}
             isApproved={approvedId === suggestion.id}
             isRejected={rejectedId === suggestion.id}
@@ -670,10 +719,13 @@ function TriagedSuggestionsList({
           <SuggestionCard
             key={suggestion.id}
             suggestion={suggestion}
+            teamMembers={teamMembers}
             onApprove={onApprove}
+            onModify={onModify}
             onReject={onReject}
             onTransformToUpdate={onTransformToUpdate}
             isApproving={approvingId === suggestion.id}
+            isModifying={modifyingId === suggestion.id}
             isRejecting={rejectingId === suggestion.id}
             isApproved={approvedId === suggestion.id}
             isRejected={rejectedId === suggestion.id}
@@ -717,10 +769,13 @@ function TriagedSuggestionsList({
               <SuggestionCard
                 key={suggestion.id}
                 suggestion={suggestion}
+                teamMembers={teamMembers}
                 onApprove={onApprove}
+                onModify={onModify}
                 onReject={onReject}
                 onTransformToUpdate={onTransformToUpdate}
                 isApproving={approvingId === suggestion.id}
+                isModifying={modifyingId === suggestion.id}
                 isRejecting={rejectingId === suggestion.id}
                 isApproved={approvedId === suggestion.id}
                 isRejected={rejectedId === suggestion.id}
@@ -735,10 +790,13 @@ function TriagedSuggestionsList({
         <SuggestionCard
           key={suggestion.id}
           suggestion={suggestion}
+          teamMembers={teamMembers}
           onApprove={onApprove}
+          onModify={onModify}
           onReject={onReject}
           onTransformToUpdate={onTransformToUpdate}
           isApproving={approvingId === suggestion.id}
+          isModifying={modifyingId === suggestion.id}
           isRejecting={rejectingId === suggestion.id}
           isApproved={approvedId === suggestion.id}
           isRejected={rejectedId === suggestion.id}
@@ -759,7 +817,11 @@ function TasksErrorState({
   return (
     <div className="flex flex-col items-center justify-center py-16">
       <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10">
-        <WarningCircleIcon size={24} className="text-destructive" />
+        <HugeiconsIcon
+          icon={NineCircleIcon}
+          size={24}
+          className="text-destructive"
+        />
       </div>
       <h3 className="text-sm font-medium text-foreground">
         Failed to load tasks
@@ -773,7 +835,7 @@ function TasksErrorState({
         onClick={onRetry}
         className="mt-4 gap-1.5"
       >
-        <ArrowsClockwiseIcon size={14} />
+        <HugeiconsIcon icon={RotateClockwiseIcon} size={14} />
         Retry
       </Button>
     </div>
@@ -798,7 +860,11 @@ function NotConnectedState({
   return (
     <div className="flex flex-col items-center justify-center py-16">
       <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
-        <ListChecksIcon size={24} className="text-muted-foreground" />
+        <HugeiconsIcon
+          icon={CheckListIcon}
+          size={24}
+          className="text-muted-foreground"
+        />
       </div>
       <h3 className="text-sm font-medium text-foreground">Connect Linear</h3>
       <p className="mt-1 max-w-sm text-center text-xs text-muted-foreground">
@@ -810,7 +876,7 @@ function NotConnectedState({
         className="mt-4 gap-1.5"
         onClick={() => onSettingsClick?.("integrations")}
       >
-        <CheckCircleIcon size={14} weight="fill" />
+        <HugeiconsIcon icon={CheckmarkCircle01Icon} size={14} weight="fill" />
         Go to Settings
       </Button>
     </div>

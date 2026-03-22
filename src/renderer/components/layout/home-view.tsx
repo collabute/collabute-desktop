@@ -1,10 +1,5 @@
-import {
-  ClockIcon,
-  TicketIcon,
-  CheckCircleIcon,
-  CalendarIcon,
-  SparkleIcon,
-} from "@phosphor-icons/react";
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { Calendar01Icon, CheckmarkCircle01Icon, Clock01Icon, SparklesIcon, Ticket01Icon } from "@hugeicons/core-free-icons";
 import { Button } from "../ui/button";
 import { Card, CardContent } from "../ui/card";
 import { CommandInput } from "../home/command-input";
@@ -103,11 +98,11 @@ const DEFAULT_INFO_CARDS: InfoCard[] = [
 function getInsightIcon(type: InsightCard["icon"]) {
   switch (type) {
     case "clock":
-      return <ClockIcon weight="fill" className="w-5 h-5" />;
+      return <HugeiconsIcon icon={Clock01Icon} weight="fill" className="w-5 h-5" />;
     case "ticket":
-      return <TicketIcon weight="fill" className="w-5 h-5" />;
+      return <HugeiconsIcon icon={Ticket01Icon} weight="fill" className="w-5 h-5" />;
     case "check":
-      return <CheckCircleIcon weight="fill" className="w-5 h-5" />;
+      return <HugeiconsIcon icon={CheckmarkCircle01Icon} weight="fill" className="w-5 h-5" />;
   }
 }
 
@@ -115,18 +110,15 @@ function getInfoCardIcon(type: InfoCard["type"]) {
   switch (type) {
     case "meeting":
       return (
-        <CalendarIcon weight="fill" className="w-4 h-4 text-muted-foreground" />
+        <HugeiconsIcon icon={Calendar01Icon} weight="fill" className="w-4 h-4 text-muted-foreground" />
       );
     case "approvals":
       return (
-        <TicketIcon weight="fill" className="w-4 h-4 text-muted-foreground" />
+        <HugeiconsIcon icon={Ticket01Icon} weight="fill" className="w-4 h-4 text-muted-foreground" />
       );
     case "decisions":
       return (
-        <CheckCircleIcon
-          weight="fill"
-          className="w-4 h-4 text-muted-foreground"
-        />
+        <HugeiconsIcon icon={CheckmarkCircle01Icon} weight="fill" className="w-4 h-4 text-muted-foreground" />
       );
   }
 }
@@ -198,7 +190,7 @@ export function HomeView({
                 className="gap-2"
               >
                 {action.variant === "primary" && (
-                  <SparkleIcon weight="fill" className="w-4 h-4" />
+                  <HugeiconsIcon icon={SparklesIcon} weight="fill" className="w-4 h-4" />
                 )}
                 {action.label}
               </Button>

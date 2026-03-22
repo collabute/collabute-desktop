@@ -3,7 +3,7 @@ import { DayPicker, DayFlag, SelectionState, UI } from "react-day-picker";
 
 import { cn } from "../../lib/utils";
 import { buttonVariants } from "./button";
-import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
+import { CaretLeftIcon, CaretRightIcon } from "@renderer/lib/hugeicons";
 
 export type CalendarProps = React.ComponentProps<typeof DayPicker>;
 

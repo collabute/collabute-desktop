@@ -1,9 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { CreditCardIcon, SparklesIcon, SquareArrowUp01Icon } from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  ArrowSquareOutIcon,
-  CreditCardIcon,
-  SparkleIcon,
-} from "@phosphor-icons/react";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import {
@@ -199,7 +196,7 @@ export function SubscriptionSetupStep({
         <div className="max-w-md mx-auto w-full space-y-5">
           <div className="space-y-3">
             <Badge className="bg-primary/15 text-primary border-0 gap-1.5">
-              <SparkleIcon className="h-3 w-3" />
+              <HugeiconsIcon icon={SparklesIcon} className="h-3 w-3" />
               30 days free
             </Badge>
             <h1 className="text-2xl font-semibold text-foreground">
@@ -236,12 +233,12 @@ export function SubscriptionSetupStep({
               >
                 {isPastDue ? (
                   <>
-                    <ArrowSquareOutIcon className="h-4 w-4" />
+                    <HugeiconsIcon icon={SquareArrowUp01Icon} className="h-4 w-4" />
                     Update payment
                   </>
                 ) : (
                   <>
-                    <CreditCardIcon className="h-4 w-4" />
+                    <HugeiconsIcon icon={CreditCardIcon} className="h-4 w-4" />
                     Start free trial
                   </>
                 )}

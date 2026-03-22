@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
-  SpinnerIcon,
-  CheckIcon,
-  XIcon,
-  ArrowsCounterClockwiseIcon,
-} from "@phosphor-icons/react";
+  Cancel01Icon,
+  CheckListIcon,
+  Refresh01Icon,
+  LinerIcon,
+} from "@hugeicons/core-free-icons";
+import { useCallback, useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "../../lib/utils";
 import { Card, CardContent } from "../ui/card";
@@ -165,7 +166,12 @@ function IntegrationButton({
   const [isHovered, setIsHovered] = useState(false);
 
   if (isLoading) {
-    return <SpinnerIcon className="animate-spin text-muted-foreground" />;
+    return (
+      <HugeiconsIcon
+        icon={LinerIcon}
+        className="animate-spin text-muted-foreground"
+      />
+    );
   }
 
   if (!isConnected) {
@@ -202,7 +208,7 @@ function IntegrationButton({
       >
         {isActionPending ? (
           <>
-            <SpinnerIcon className="animate-spin mr-1.5" />
+            <HugeiconsIcon icon={LinerIcon} className="animate-spin mr-1.5" />
             Connecting
           </>
         ) : (
@@ -215,7 +221,7 @@ function IntegrationButton({
   if (disconnectDisabled) {
     return (
       <span className="flex items-center gap-1.5 text-xs text-success">
-        <CheckIcon className="h-3.5 w-3.5" />
+        <HugeiconsIcon icon={CheckListIcon} className="h-3.5 w-3.5" />
         Connected
       </span>
     );
@@ -241,17 +247,17 @@ function IntegrationButton({
     >
       {isActionPending ? (
         <>
-          <SpinnerIcon className="animate-spin mr-1.5" />
+          <HugeiconsIcon icon={LinerIcon} className="animate-spin mr-1.5" />
           Disconnecting
         </>
       ) : isHovered ? (
         <>
-          <XIcon />
+          <HugeiconsIcon icon={Cancel01Icon} />
           Disconnect?
         </>
       ) : (
         <>
-          <CheckIcon />
+          <HugeiconsIcon icon={CheckListIcon} />
           Connected
         </>
       )}
@@ -444,7 +450,7 @@ export function IntegrationsSettings() {
     return (
       <div className="flex flex-col gap-6">
         <div className="flex items-center gap-2 py-4 text-muted-foreground">
-          <SpinnerIcon className="animate-spin shrink-0" />
+          <HugeiconsIcon icon={LinerIcon} className="animate-spin shrink-0" />
           <span className="text-sm">Loading integration status...</span>
         </div>
       </div>
@@ -472,7 +478,8 @@ export function IntegrationsSettings() {
           className="gap-1.5 text-muted-foreground"
           aria-label="Refresh integration status"
         >
-          <ArrowsCounterClockwiseIcon
+          <HugeiconsIcon
+            icon={Refresh01Icon}
             weight="regular"
             className={cn("h-3 w-3", isRefreshing && "animate-spin")}
           />
@@ -483,7 +490,11 @@ export function IntegrationsSettings() {
       {/* Error Message */}
       {errorMessage && (
         <div className="flex items-center gap-2 px-3 py-2 text-sm text-destructive bg-destructive/10 rounded-lg border border-destructive/20">
-          <XIcon weight="regular" className="h-4 w-4 shrink-0" />
+          <HugeiconsIcon
+            icon={Cancel01Icon}
+            weight="regular"
+            className="h-4 w-4 shrink-0"
+          />
           {errorMessage}
         </div>
       )}
@@ -637,12 +648,12 @@ export function IntegrationsSettings() {
                 </div>
               ) : teamsLoading ? (
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <SpinnerIcon className="animate-spin" />
+                  <HugeiconsIcon icon={LinerIcon} className="animate-spin" />
                   Loading teams...
                 </div>
               ) : teamsError ? (
                 <div className="flex items-center gap-2 text-xs text-destructive">
-                  <XIcon className="h-3.5 w-3.5" />
+                  <HugeiconsIcon icon={Cancel01Icon} className="h-3.5 w-3.5" />
                   <span>{linearTeamsErrorText}</span>
                   <button
                     type="button"

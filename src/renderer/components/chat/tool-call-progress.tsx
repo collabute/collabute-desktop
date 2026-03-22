@@ -3,7 +3,7 @@ import {
   CheckCircleIcon,
   XCircleIcon,
   SpinnerIcon,
-} from "@phosphor-icons/react";
+} from "@renderer/lib/hugeicons";
 import { cn } from "../../lib/utils";
 import { getToolIcon, getToolLabel } from "./artifacts/types";
 

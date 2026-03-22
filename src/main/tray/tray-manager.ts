@@ -1,7 +1,12 @@
 import { Tray, Menu, nativeImage, app, BrowserWindow } from "electron";
 import path from "node:path";
 import fs from "node:fs";
-import type { TrayState, TrayStateInfo } from "../../shared/types";
+import {
+  IPC_CHANNELS,
+  type TrayAnalyticsEvent,
+  type TrayState,
+  type TrayStateInfo,
+} from "../../shared/types";
 import { timerRegistry } from "../utils/timer-registry";
 
 const ICON_SIZE = 22;
@@ -112,6 +117,8 @@ export class TrayManager {
     this.tray.setToolTip("Collabute");
 
     this.tray.on("click", () => {
+      this.emitTrayEvent({ type: "clicked" });
+      this.emitToWindows(IPC_CHANNELS.TRAY_CLICKED);
       this.onClickCallback();
     });
 
@@ -155,14 +162,27 @@ export class TrayManager {
     menuItems.push(
       { label: "Open Collabute", click: () => this.onClickCallback() },
       { type: "separator" },
-      { label: "Quit", click: () => app.quit() }
+      {
+        label: "Quit",
+        click: () => {
+          this.emitTrayEvent({ type: "quit-requested" });
+          timerRegistry.setTimeout(() => app.quit(), 120);
+        },
+      }
     );
 
     const contextMenu = Menu.buildFromTemplate(menuItems);
+    contextMenu.on("menu-will-show", () => {
+      this.emitTrayEvent({ type: "menu-opened" });
+    });
+    contextMenu.on("menu-will-close", () => {
+      this.emitTrayEvent({ type: "menu-closed" });
+    });
     this.tray.setContextMenu(contextMenu);
   }
 
   private handleStartMeetingFromTray(): void {
+    this.emitTrayEvent({ type: "start-recording" });
     this.emitStartRecording();
     this.onClickCallback();
   }
@@ -223,6 +243,13 @@ export class TrayManager {
       this.stopRecordingAnimation();
     }
 
+    this.emitTrayEvent({
+      type: "state-changed",
+      state: stateInfo.state,
+      tooltip: stateInfo.tooltip,
+      meetingName: stateInfo.meetingName,
+    });
+    this.emitToWindows(IPC_CHANNELS.TRAY_STATE_CHANGED, stateInfo);
     this.updateContextMenu();
   }
 
@@ -236,5 +263,16 @@ export class TrayManager {
       this.tray.destroy();
       this.tray = null;
     }
+  }
+
+  private emitTrayEvent(event: TrayAnalyticsEvent): void {
+    this.emitToWindows(IPC_CHANNELS.TRAY_EVENT, event);
+  }
+
+  private emitToWindows(channel: string, payload?: unknown): void {
+    const windows = BrowserWindow.getAllWindows();
+    windows.forEach((win) => {
+      win.webContents.send(channel, payload);
+    });
   }
 }

@@ -1,5 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { SparklesIcon, User02Icon } from "@hugeicons/core-free-icons";
 import { useState } from "react";
-import { SparkleIcon, UserIcon } from "@phosphor-icons/react";
 import { AnimatePresence } from "framer-motion";
 import { cn } from "../../lib/utils";
 import { Badge } from "../ui/badge";
@@ -205,10 +206,7 @@ export function ExternalTaskCard({
                     </AvatarFallback>
                   </Avatar>
                 ) : (
-                  <UserIcon
-                    size={12}
-                    className="shrink-0 text-muted-foreground"
-                  />
+                  <HugeiconsIcon icon={User02Icon} size={12} className="shrink-0 text-muted-foreground" />
                 )}
                 <span className="truncate">{displayAssigneeName}</span>
               </>
@@ -239,7 +237,7 @@ export function ExternalTaskCard({
                 )}
                 title="Auto-assign with AI"
               >
-                <SparkleIcon size={12} weight="fill" />
+                <HugeiconsIcon icon={SparklesIcon} size={12} weight="fill" />
                 Assign
               </button>
             ) : (

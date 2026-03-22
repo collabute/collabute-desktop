@@ -1,6 +1,7 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { Cancel01Icon, CheckListIcon } from "@hugeicons/core-free-icons";
 import { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
-import { CheckIcon, XIcon } from "@phosphor-icons/react";
 import type { BulkTaskPreviewArtifactData } from "../types";
 import type { LinearTeamMember } from "../../../../shared/types";
 import { TaskExecutionProgress } from "./task-execution-progress";
@@ -225,7 +226,7 @@ export function BulkTaskPreviewCard({
               disabled={state !== "pending"}
               className="flex-1"
             >
-              <CheckIcon />
+              <HugeiconsIcon icon={CheckListIcon} />
               Create all
             </Button>
             <Button
@@ -235,7 +236,7 @@ export function BulkTaskPreviewCard({
               disabled={state !== "pending"}
               className="flex-1"
             >
-              <XIcon />
+              <HugeiconsIcon icon={Cancel01Icon} />
               Cancel
             </Button>
           </div>

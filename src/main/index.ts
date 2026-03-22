@@ -52,6 +52,8 @@ if (process.platform === "win32") {
   app.setAppUserModelId("com.collabute.desktop");
 }
 
+app.setName("Collabute");
+
 // Register custom protocol BEFORE app.ready so the renderer can load via a proper
 // origin instead of file:// (which breaks ES module scripts in packaged Electron apps).
 protocol.registerSchemesAsPrivileged([
@@ -179,6 +181,13 @@ class CollabuteApp {
           });
         }
       }
+    });
+
+    this.notificationService.on("notification-event", (data) => {
+      if (!this.mainWindow) {
+        return;
+      }
+      this.mainWindow.webContents.send(IPC_CHANNELS.NOTIFICATION_EVENT, data);
     });
 
     this.userNotificationClient.on("calendarReminder", (reminder) => {
@@ -1354,8 +1363,9 @@ class CollabuteApp {
       y: Math.floor((screenHeight - windowHeight) / 2),
       minWidth: 800,
       minHeight: 600,
+      transparent: true,
       titleBarStyle: "hiddenInset",
-      vibrancy: "under-window",
+      vibrancy: "sidebar",
       visualEffectState: "active",
       backgroundColor: "#00000000",
       show: false,

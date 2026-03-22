@@ -1,12 +1,13 @@
-import { useState, useEffect, useCallback } from "react";
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
-  MicrophoneIcon,
-  ScreencastIcon,
-  BellIcon,
-  CheckCircleIcon,
-  ArrowRightIcon,
-  GearIcon,
-} from "@phosphor-icons/react";
+  ArrowRight01Icon,
+  BeltIcon,
+  Video02Icon,
+  CheckmarkCircle01Icon,
+  FullScreenIcon,
+  GearsIcon,
+} from "@hugeicons/core-free-icons";
+import { useState, useEffect, useCallback } from "react";
 import { Button } from "../ui/button";
 import type { PermissionState, PermissionStatus } from "../../../shared/types";
 import { isMacPlatform, isWindowsPlatform } from "../../lib/platform";
@@ -59,7 +60,11 @@ function PermissionRow({
 
       {isGranted ? (
         <div className="flex items-center gap-1.5 text-primary">
-          <CheckCircleIcon className="h-4 w-4" weight="fill" />
+          <HugeiconsIcon
+            icon={CheckmarkCircle01Icon}
+            className="h-4 w-4"
+            weight="fill"
+          />
           <span className="text-xs font-medium">Granted</span>
         </div>
       ) : (
@@ -72,7 +77,9 @@ function PermissionRow({
           }}
           className="gap-1.5"
         >
-          {opensSystemPrefs && <GearIcon className="h-3.5 w-3.5" />}
+          {opensSystemPrefs && (
+            <HugeiconsIcon icon={GearsIcon} className="h-3.5 w-3.5" />
+          )}
           {opensSystemPrefs ? "Open Preferences" : "Enable"}
         </Button>
       )}
@@ -205,7 +212,13 @@ export function PermissionsSetupStep({
 
       <div className="flex flex-col gap-3">
         <PermissionRow
-          icon={<MicrophoneIcon className="h-5 w-5" weight="duotone" />}
+          icon={
+            <HugeiconsIcon
+              icon={Video02Icon}
+              className="h-5 w-5"
+              weight="duotone"
+            />
+          }
           label="Microphone"
           description="Capture your voice during meetings"
           status={permissions?.microphone ?? "not-determined"}
@@ -214,7 +227,13 @@ export function PermissionsSetupStep({
         />
 
         <PermissionRow
-          icon={<ScreencastIcon className="h-5 w-5" weight="duotone" />}
+          icon={
+            <HugeiconsIcon
+              icon={FullScreenIcon}
+              className="h-5 w-5"
+              weight="duotone"
+            />
+          }
           label={isWindows ? "System Audio Capture" : "Screen Recording"}
           description={
             isWindows
@@ -228,7 +247,13 @@ export function PermissionsSetupStep({
         />
 
         <PermissionRow
-          icon={<BellIcon className="h-5 w-5" weight="duotone" />}
+          icon={
+            <HugeiconsIcon
+              icon={BeltIcon}
+              className="h-5 w-5"
+              weight="duotone"
+            />
+          }
           label="Notifications"
           description="Get reminders before meetings start"
           status={permissions?.notifications ?? "not-determined"}
@@ -256,7 +281,7 @@ export function PermissionsSetupStep({
           className="w-full gap-2"
         >
           Continue
-          <ArrowRightIcon className="h-4 w-4" />
+          <HugeiconsIcon icon={ArrowRight01Icon} className="h-4 w-4" />
         </Button>
 
         {!requiredGranted && (

@@ -3,7 +3,7 @@
 import * as React from "react";
 import type { DialogProps } from "@radix-ui/react-dialog";
 import { Command as CommandPrimitive } from "cmdk";
-import { MagnifyingGlassIcon } from "@phosphor-icons/react";
+import { MagnifyingGlassIcon } from "@renderer/lib/hugeicons";
 
 import { cn } from "../../lib/utils";
 import { Dialog, DialogContent } from "./dialog";
@@ -15,7 +15,7 @@ const Command = React.forwardRef<
   <CommandPrimitive
     ref={ref}
     className={cn(
-      "flex h-full w-full flex-col overflow-hidden rounded-md bg-popover text-popover-foreground",
+      "flex h-full w-full flex-col overflow-hidden rounded-[18px] bg-transparent text-popover-foreground",
       className
     )}
     {...props}
@@ -38,7 +38,7 @@ const CommandInput = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof CommandPrimitive.Input>
 >(({ className, ...props }, ref) => (
   <div
-    className="flex items-center border-b border-border px-3"
+    className="flex items-center border-b border-border/70 px-3"
     cmdk-input-wrapper=""
   >
     <MagnifyingGlassIcon
@@ -48,7 +48,7 @@ const CommandInput = React.forwardRef<
     <CommandPrimitive.Input
       ref={ref}
       className={cn(
-        "flex h-11 w-full rounded-md bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
+        "flex h-11 w-full rounded-md bg-transparent py-3 text-[13px] outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
         className
       )}
       {...props}
@@ -65,7 +65,7 @@ const CommandList = React.forwardRef<
   <CommandPrimitive.List
     ref={ref}
     className={cn(
-      "min-h-[340px] flex-1 overflow-y-auto overflow-x-hidden flex flex-col",
+      "min-h-[340px] flex flex-1 flex-col overflow-x-hidden overflow-y-auto",
       className
     )}
     {...props}
@@ -122,7 +122,12 @@ const CommandItem = React.forwardRef<
   <CommandPrimitive.Item
     ref={ref}
     className={cn(
-      "relative flex cursor-default gap-2 select-none items-center rounded-md px-2 py-2.5 text-sm outline-none data-[disabled=true]:pointer-events-none data-[selected=true]:bg-muted data-[selected=true]:text-foreground data-[disabled=true]:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+      "relative flex cursor-default gap-2 select-none items-center overflow-hidden rounded-[14px] border border-transparent px-2.5 py-2.5 text-[13px] outline-none",
+      "transition-[background-color,border-color,box-shadow] duration-150 ease-out",
+      "hover:border-border/60 hover:bg-white/[0.035] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]",
+      "data-[selected=true]:border-border/60 data-[selected=true]:bg-white/[0.04] data-[selected=true]:text-foreground data-[selected=true]:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]",
+      "data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50",
+      "[&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
       className
     )}
     {...props}

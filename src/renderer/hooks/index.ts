@@ -62,6 +62,7 @@ export {
   useSuggestion,
   usePendingSuggestionCount,
   useApproveSuggestion,
+  useModifySuggestion,
   useRejectSuggestion,
   useTransformSuggestion,
 } from "./use-suggestion-queries";

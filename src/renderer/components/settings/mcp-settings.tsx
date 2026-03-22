@@ -1,10 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { CheckListIcon, CheckmarkCircle01Icon, Copy01Icon, Link01Icon } from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  CheckCircleIcon,
-  CheckIcon,
-  CopyIcon,
-  LinkIcon,
-} from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "../../lib/utils";
 import { Badge } from "../ui/badge";
@@ -323,9 +319,9 @@ function CommandSnippet({
           className="h-6 px-2 text-[11px]"
         >
           {isCopied ? (
-            <CheckIcon className="h-3 w-3 text-success" />
+            <HugeiconsIcon icon={CheckListIcon} className="h-3 w-3 text-success" />
           ) : (
-            <CopyIcon className="h-3 w-3" />
+            <HugeiconsIcon icon={Copy01Icon} className="h-3 w-3" />
           )}
           {isCopied ? "Copied" : "Copy"}
         </Button>
@@ -409,7 +405,7 @@ export function McpSettings() {
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <span className="w-7 h-7 rounded-md bg-primary/10 text-primary inline-flex items-center justify-center">
-              <LinkIcon className="h-4 w-4" />
+              <HugeiconsIcon icon={Link01Icon} className="h-4 w-4" />
             </span>
             <div>
               <p className="text-sm font-medium text-foreground">MCP URL</p>
@@ -426,9 +422,9 @@ export function McpSettings() {
             onClick={handleCopyMcpUrl}
           >
             {copiedKey === "mcp-url" ? (
-              <CheckIcon className="h-3 w-3 text-success" />
+              <HugeiconsIcon icon={CheckListIcon} className="h-3 w-3 text-success" />
             ) : (
-              <CopyIcon className="h-3 w-3" />
+              <HugeiconsIcon icon={Copy01Icon} className="h-3 w-3" />
             )}
             {copiedKey === "mcp-url" ? "Copied" : "Copy"}
           </Button>
@@ -474,10 +470,7 @@ export function McpSettings() {
                         {agent.name}
                       </p>
                       {selected && (
-                        <CheckCircleIcon
-                          className="h-4 w-4 text-primary shrink-0"
-                          weight="fill"
-                        />
+                        <HugeiconsIcon icon={CheckmarkCircle01Icon} className="h-4 w-4 text-primary shrink-0" weight="fill" />
                       )}
                     </div>
                     <p className="text-[11px] uppercase tracking-wide text-muted-foreground">

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { VideoCameraIcon, ScalesIcon } from "@phosphor-icons/react";
+import { VideoCameraIcon, ScalesIcon } from "@renderer/lib/hugeicons";
 import type { MeetingConnection } from "../../../shared/types";
 import { cn } from "../../lib/utils";
 

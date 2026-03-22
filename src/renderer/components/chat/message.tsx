@@ -1,3 +1,5 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { CircleIcon, CodeSimpleIcon, File01Icon, RotateClockwiseIcon } from "@hugeicons/core-free-icons";
 import { memo, useState, type ReactNode } from "react";
 import {
   motion,
@@ -7,12 +9,6 @@ import {
 } from "framer-motion";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
-import {
-  ArrowsClockwiseIcon,
-  CopySimpleIcon,
-  FileIcon,
-  XCircleIcon,
-} from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import type { ChatMessage as ChatMessageType, MessagePart } from "./types";
 import {
@@ -384,9 +380,9 @@ function FilePartPreview({ part }: FilePartPreviewProps) {
             className="h-full w-full object-cover"
           />
         ) : isPDF ? (
-          <FileIcon size={20} weight="fill" className="text-red-400" />
+          <HugeiconsIcon icon={File01Icon} size={20} weight="fill" className="text-red-400" />
         ) : (
-          <FileIcon size={20} weight="fill" className="text-muted-foreground" />
+          <HugeiconsIcon icon={File01Icon} size={20} weight="fill" className="text-muted-foreground" />
         )}
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -434,13 +430,13 @@ function getFileSizeLabel(dataUrl: string): string | null {
 
 // Icons
 function CopyIcon() {
-  return <CopySimpleIcon />;
+  return <HugeiconsIcon icon={CodeSimpleIcon} />;
 }
 
 function RetryIcon() {
-  return <ArrowsClockwiseIcon />;
+  return <HugeiconsIcon icon={RotateClockwiseIcon} />;
 }
 
 function ErrorIcon() {
-  return <XCircleIcon />;
+  return <HugeiconsIcon icon={CircleIcon} />;
 }

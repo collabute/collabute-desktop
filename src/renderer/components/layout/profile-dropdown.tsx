@@ -1,11 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { CheckListIcon, GearsIcon, NoSignalIcon, QuestionIcon, User02Icon } from "@hugeicons/core-free-icons";
 import { useRef, useEffect } from "react";
-import {
-  GearIcon,
-  QuestionIcon,
-  SignOutIcon,
-  CheckIcon,
-  UsersIcon,
-} from "@phosphor-icons/react";
 import type { AuthUser } from "../../../shared/types";
 
 interface ProfileDropdownProps {
@@ -114,7 +109,7 @@ export function ProfileDropdown({
           }}
           className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 bg-muted hover:bg-muted/80 text-foreground text-[12px] font-medium rounded-md transition-colors"
         >
-          <UsersIcon weight="fill" className="w-3.5 h-3.5" />
+          <HugeiconsIcon icon={User02Icon} weight="fill" className="w-3.5 h-3.5" />
           Invite teammates
         </button>
       </div>
@@ -138,7 +133,7 @@ export function ProfileDropdown({
             </span>
           </div>
           <span className="flex-1 text-foreground text-left">{orgName}</span>
-          <CheckIcon className="w-3.5 h-3.5 text-emerald-400" />
+          <HugeiconsIcon icon={CheckListIcon} className="w-3.5 h-3.5 text-emerald-400" />
         </button>
       </div>
 
@@ -146,9 +141,9 @@ export function ProfileDropdown({
 
       {/* Menu items */}
       <div className="p-1.5">
-        <MenuItem icon={<QuestionIcon weight="fill" />} label="Help Center" />
+        <MenuItem icon={<HugeiconsIcon icon={QuestionIcon} weight="fill" />} label="Help Center" />
         <MenuItem
-          icon={<GearIcon weight="fill" />}
+          icon={<HugeiconsIcon icon={GearsIcon} weight="fill" />}
           label="Settings"
           shortcut="⌘ ,"
           onClick={() => {
@@ -163,7 +158,7 @@ export function ProfileDropdown({
       {/* Logout */}
       <div className="p-1.5">
         <MenuItem
-          icon={<SignOutIcon weight="fill" />}
+          icon={<HugeiconsIcon icon={NoSignalIcon} weight="fill" />}
           label="Log out"
           onClick={onLogout}
           variant="danger"

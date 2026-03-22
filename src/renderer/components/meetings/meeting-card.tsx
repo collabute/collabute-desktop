@@ -1,5 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { Clock01Icon, Folder01Icon, User02Icon } from "@hugeicons/core-free-icons";
 import { useState, useRef } from "react";
-import { ClockIcon, FolderIcon, UsersIcon } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { DateBadge } from "../ui/date-badge";
 import { Badge } from "../ui/badge";
@@ -115,18 +116,18 @@ export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
               <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
                 {(startTimeLabel || timeAgo) && (
                   <span className="flex items-center gap-1">
-                    <ClockIcon className="w-3 h-3" />
+                    <HugeiconsIcon icon={Clock01Icon} className="w-3 h-3" />
                     {[startTimeLabel, timeAgo].filter(Boolean).join(" ")}
                   </span>
                 )}
                 {duration && (
                   <span className="flex items-center gap-1">
-                    <ClockIcon className="w-3 h-3" />
+                    <HugeiconsIcon icon={Clock01Icon} className="w-3 h-3" />
                     {duration}
                   </span>
                 )}
                 <span className="flex items-center gap-1">
-                  <UsersIcon className="w-3 h-3" />
+                  <HugeiconsIcon icon={User02Icon} className="w-3 h-3" />
                   {pluralize(meeting.participantCount, "participant")}
                 </span>
                 <span>{pluralize(meeting.taskCount, "task")}</span>
@@ -159,7 +160,7 @@ export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
                 : undefined
             }
           >
-            <FolderIcon size={14} className="shrink-0" />
+            <HugeiconsIcon icon={Folder01Icon} size={14} className="shrink-0" />
             {isInFolder && firstFolder ? (
               <span className="truncate max-w-24">{firstFolder.name}</span>
             ) : (

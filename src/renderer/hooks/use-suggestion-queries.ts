@@ -1,5 +1,10 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import type { TaskSuggestion, SuggestionStatus } from "../../shared/types";
+import type {
+  TaskSuggestion,
+  SuggestionStatus,
+  SuggestionModifyResponse,
+  SuggestionModifications,
+} from "../../shared/types";
 import { inboxKeys } from "./use-inbox-queries";
 
 // Query keys
@@ -10,6 +15,27 @@ export const suggestionKeys = {
   detail: (id: string) => [...suggestionKeys.all, "detail", id] as const,
   pendingCount: () => [...suggestionKeys.all, "pending-count"] as const,
 };
+
+function upsertSuggestionInCache(
+  queryClient: ReturnType<typeof useQueryClient>,
+  suggestion: TaskSuggestion
+) {
+  queryClient.setQueryData<TaskSuggestion | null>(
+    suggestionKeys.detail(suggestion.id),
+    suggestion
+  );
+
+  queryClient.setQueriesData<TaskSuggestion[]>(
+    {
+      predicate: (query) =>
+        Array.isArray(query.queryKey) &&
+        query.queryKey[0] === suggestionKeys.all[0] &&
+        query.queryKey[1] === "list",
+    },
+    (existing) =>
+      existing?.map((item) => (item.id === suggestion.id ? suggestion : item))
+  );
+}
 
 /** Fetch suggestions with optional filters */
 export function useSuggestions(
@@ -62,8 +88,13 @@ export function useApproveSuggestion() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (suggestionId: string) =>
-      window.collabute.suggestions.approve(suggestionId),
+    mutationFn: ({
+      suggestionId,
+      modifications,
+    }: {
+      suggestionId: string;
+      modifications?: SuggestionModifications;
+    }) => window.collabute.suggestions.approve(suggestionId, modifications),
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: suggestionKeys.all });
       queryClient.invalidateQueries({ queryKey: inboxKeys.all });
@@ -185,6 +216,30 @@ export function useTransformSuggestion() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: suggestionKeys.all });
+    },
+  });
+}
+
+/** Modify a pending suggestion using a natural-language prompt */
+export function useModifySuggestion() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      suggestionId,
+      prompt,
+    }: {
+      suggestionId: string;
+      prompt: string;
+    }) => window.collabute.suggestions.modify(suggestionId, prompt),
+    onSuccess: (result: SuggestionModifyResponse) => {
+      if (!result.success || !result.suggestion) {
+        return;
+      }
+
+      upsertSuggestionInCache(queryClient, result.suggestion);
+      queryClient.invalidateQueries({ queryKey: suggestionKeys.all });
+      queryClient.invalidateQueries({ queryKey: inboxKeys.all });
     },
   });
 }

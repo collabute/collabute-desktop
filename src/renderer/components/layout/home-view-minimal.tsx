@@ -1,13 +1,12 @@
-import { useState, useEffect, useRef, useCallback, useMemo, memo } from "react";
+import { HugeiconsIcon, SpinnerGapIcon } from "@renderer/lib/hugeicons";
 import {
-  MicrophoneIcon,
-  WaveformIcon,
-  SpinnerGapIcon,
-  PlusIcon,
-  SparkleIcon,
-  FileIcon,
-  ImageIcon,
-} from "@phosphor-icons/react";
+  Video02Icon,
+  File01Icon,
+  Image01Icon,
+  Plug01Icon,
+  SparklesIcon,
+} from "@hugeicons/core-free-icons";
+import { useState, useEffect, useRef, useCallback, useMemo, memo } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { cn } from "../../lib/utils";
 import { StreamingIndicator } from "../chat/streaming-indicator";
@@ -29,6 +28,7 @@ import {
   type RetrievalSummaryPayload,
   type SuggestionModifications,
   type SuggestionApproveResponse,
+  type SuggestionModifyResponse,
   type LinearTeamMember,
   createDefaultMeetingViewerAccess,
 } from "../../../shared/types";
@@ -90,6 +90,10 @@ interface HomeViewMinimalProps {
     id: string,
     modifications?: SuggestionModifications
   ) => Promise<SuggestionApproveResponse>;
+  onSuggestionModify?: (
+    id: string,
+    prompt: string
+  ) => Promise<SuggestionModifyResponse>;
   onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   teamMembers?: LinearTeamMember[];
   onOpenSettings?: () => void;
@@ -116,6 +120,7 @@ export const HomeViewMinimal = memo(
     onAskAboutMeeting,
     onDismissLastMeeting,
     onSuggestionApprove,
+    onSuggestionModify,
     onSuggestionReject,
     teamMembers,
     onOpenSettings,
@@ -383,6 +388,7 @@ export const HomeViewMinimal = memo(
                   onConfirmAction={onConfirmAction}
                   onViewMeeting={onViewMeeting}
                   onSuggestionApprove={onSuggestionApprove}
+                  onSuggestionModify={onSuggestionModify}
                   onSuggestionReject={onSuggestionReject}
                   teamMembers={teamMembers}
                   isRecording={true}
@@ -467,6 +473,7 @@ export const HomeViewMinimal = memo(
                 onConfirmAction={onConfirmAction}
                 onViewMeeting={onViewMeeting}
                 onSuggestionApprove={onSuggestionApprove}
+                onSuggestionModify={onSuggestionModify}
                 onSuggestionReject={onSuggestionReject}
                 teamMembers={teamMembers}
                 isRecording={false}
@@ -702,8 +709,8 @@ function UpcomingEventsSection({
                   className="text-xs"
                   disabled={openingEventId === e.id}
                 >
-                  <PlusIcon size={12} weight="bold" />
-                  <span>Note</span>
+                  <HugeiconsIcon icon={Plug01Icon} size={12} weight="bold" />
+                  <span>Notes</span>
                 </Button>
                 <Button
                   type="button"
@@ -715,7 +722,7 @@ function UpcomingEventsSection({
                   size="sm"
                   className="group/capture text-xs"
                 >
-                  <CaptureWaveIcon />
+                  <HugeiconsIcon icon={Video02Icon} size={12} weight="fill" />
                   <span>Capture</span>
                 </Button>
               </div>
@@ -724,30 +731,6 @@ function UpcomingEventsSection({
         ))}
       </div>
     </div>
-  );
-}
-
-function CaptureWaveIcon() {
-  return (
-    <span className="relative inline-flex h-3 w-3 items-center justify-center">
-      <WaveformIcon
-        size={12}
-        weight="regular"
-        className="transition-opacity duration-150 group-hover/capture:opacity-0"
-      />
-      <span className="pointer-events-none absolute inset-0 inline-flex items-center justify-center opacity-0 transition-opacity duration-150 group-hover/capture:opacity-100">
-        <span className="capture-wave-bars">
-          {[0, 1, 2, 3, 4].map((index) => (
-            <span
-              // Delay each bar so the pulse travels left->right like a wave.
-              key={index}
-              className="capture-wave-bar"
-              style={{ animationDelay: `${index * 90}ms` }}
-            />
-          ))}
-        </span>
-      </span>
-    </span>
   );
 }
 
@@ -814,6 +797,7 @@ function ChatView({
   onSuggestionClick,
   onViewMeeting,
   onSuggestionApprove,
+  onSuggestionModify,
   onSuggestionReject,
   teamMembers,
   isRecording = false,
@@ -830,6 +814,10 @@ function ChatView({
     id: string,
     modifications?: SuggestionModifications
   ) => Promise<SuggestionApproveResponse>;
+  onSuggestionModify?: (
+    id: string,
+    prompt: string
+  ) => Promise<SuggestionModifyResponse>;
   onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   teamMembers?: LinearTeamMember[];
   isRecording?: boolean;
@@ -879,6 +867,7 @@ function ChatView({
             currentUserName={currentUserName}
             onViewMeeting={onViewMeeting}
             onSuggestionApprove={onSuggestionApprove}
+            onSuggestionModify={onSuggestionModify}
             onSuggestionReject={onSuggestionReject}
             teamMembers={teamMembers}
             onConnectIntegration={onConnectIntegration ?? onOpenSettings}
@@ -927,9 +916,19 @@ function ChatEmptyState({
     <div className="flex flex-col items-center justify-center py-8">
       <div className="w-12 h-12 rounded-full bg-accent/20 flex items-center justify-center mb-4">
         {isRecording ? (
-          <MicrophoneIcon size={24} weight="fill" className="text-accent" />
+          <HugeiconsIcon
+            icon={Video02Icon}
+            size={24}
+            weight="fill"
+            className="text-accent"
+          />
         ) : (
-          <SparkleIcon size={24} weight="fill" className="text-accent" />
+          <HugeiconsIcon
+            icon={SparklesIcon}
+            size={24}
+            weight="fill"
+            className="text-accent"
+          />
         )}
       </div>
       <h3 className="text-lg font-medium text-foreground mb-2">{title}</h3>
@@ -1030,7 +1029,12 @@ function FilePartBubble({
   if (isPDF) {
     return (
       <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/40 px-3 py-2">
-        <FileIcon size={18} weight="fill" className="text-red-300 shrink-0" />
+        <HugeiconsIcon
+          icon={File01Icon}
+          size={18}
+          weight="fill"
+          className="text-red-300 shrink-0"
+        />
         <div className="flex flex-col min-w-0">
           <span className="text-xs font-medium truncate">
             {part.filename ?? "PDF Document"}
@@ -1045,9 +1049,15 @@ function FilePartBubble({
   return (
     <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/40 px-3 py-2">
       {isImageType(part.mediaType) ? (
-        <ImageIcon size={18} weight="fill" className="text-blue-300 shrink-0" />
+        <HugeiconsIcon
+          icon={Image01Icon}
+          size={18}
+          weight="fill"
+          className="text-blue-300 shrink-0"
+        />
       ) : (
-        <FileIcon
+        <HugeiconsIcon
+          icon={File01Icon}
           size={18}
           weight="fill"
           className="text-muted-foreground shrink-0"
@@ -1071,6 +1081,7 @@ function ChatBubble({
   currentUserName,
   onViewMeeting,
   onSuggestionApprove,
+  onSuggestionModify,
   onSuggestionReject,
   teamMembers,
   onConnectIntegration,
@@ -1085,6 +1096,10 @@ function ChatBubble({
     id: string,
     modifications?: SuggestionModifications
   ) => Promise<SuggestionApproveResponse>;
+  onSuggestionModify?: (
+    id: string,
+    prompt: string
+  ) => Promise<SuggestionModifyResponse>;
   onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   teamMembers?: LinearTeamMember[];
   onConnectIntegration?: () => void;
@@ -1254,6 +1269,7 @@ function ChatBubble({
                       artifact={artifact}
                       onViewMeeting={onViewMeeting}
                       onSuggestionApprove={onSuggestionApprove}
+                      onSuggestionModify={onSuggestionModify}
                       onSuggestionReject={onSuggestionReject}
                       teamMembers={teamMembers}
                       onConnectIntegration={onConnectIntegration}
@@ -1299,6 +1315,7 @@ function ChatBubble({
                     artifact={artifact}
                     onViewMeeting={onViewMeeting}
                     onSuggestionApprove={onSuggestionApprove}
+                    onSuggestionModify={onSuggestionModify}
                     onSuggestionReject={onSuggestionReject}
                     teamMembers={teamMembers}
                     onConnectIntegration={onConnectIntegration}

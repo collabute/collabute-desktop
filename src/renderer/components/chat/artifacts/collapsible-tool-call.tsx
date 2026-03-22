@@ -1,6 +1,7 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { useState, type ComponentType, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { CaretRightIcon } from "@phosphor-icons/react";
 import { cn } from "../../../lib/utils";
 
 interface CollapsibleToolCallProps {
@@ -43,7 +44,7 @@ export function CollapsibleToolCall({
           transition={{ duration: shouldReduceMotion ? 0 : 0.15 }}
           className="text-muted-foreground"
         >
-          <CaretRightIcon className="shrink-0 transition-colors" />
+          <HugeiconsIcon icon={ArrowRight01Icon} className="shrink-0 transition-colors" />
         </motion.div>
       </button>
 

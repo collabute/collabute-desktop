@@ -1,15 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { BulbIcon, Cancel01Icon, CheckmarkCircle01Icon, Clock01Icon, CropIcon, LinerIcon, Rocket01Icon, Target01Icon, UserWarning01Icon } from "@hugeicons/core-free-icons";
 import { useState } from "react";
-import {
-  LightbulbIcon,
-  RocketIcon,
-  CheckCircleIcon,
-  XIcon,
-  SpinnerIcon,
-  TrophyIcon,
-  TargetIcon,
-  ClockIcon,
-  WarningIcon,
-} from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
@@ -127,7 +118,7 @@ export function BuildRecommendationsView({
   if (error) {
     return (
       <div className="flex flex-col items-center justify-center h-64 gap-4">
-        <WarningIcon className="w-12 h-12 text-destructive" />
+        <HugeiconsIcon icon={UserWarning01Icon} className="w-12 h-12 text-destructive" />
         <p className="text-foreground font-medium">
           Failed to load recommendations
         </p>
@@ -154,12 +145,12 @@ export function BuildRecommendationsView({
           <Button onClick={handleGenerate} disabled={isGenerating}>
             {isGenerating ? (
               <>
-                <SpinnerIcon className="w-4 h-4 mr-2 animate-spin" />
+                <HugeiconsIcon icon={LinerIcon} className="w-4 h-4 mr-2 animate-spin" />
                 Generating...
               </>
             ) : (
               <>
-                <LightbulbIcon className="w-4 h-4 mr-2" />
+                <HugeiconsIcon icon={BulbIcon} className="w-4 h-4 mr-2" />
                 Generate New
               </>
             )}
@@ -170,7 +161,7 @@ export function BuildRecommendationsView({
       {/* Generate Error */}
       {generateError && (
         <div className="flex items-center gap-2 p-3 rounded-md bg-destructive/10 border border-destructive/30">
-          <WarningIcon className="w-4 h-4 text-destructive flex-shrink-0" />
+          <HugeiconsIcon icon={UserWarning01Icon} className="w-4 h-4 text-destructive flex-shrink-0" />
           <span className="text-sm text-destructive">{generateError}</span>
         </div>
       )}
@@ -232,7 +223,7 @@ export function BuildRecommendationsView({
       {/* Recommendations List */}
       {sortedRecs.length === 0 ? (
         <div className="flex flex-col items-center justify-center h-48 gap-4">
-          <LightbulbIcon className="w-12 h-12 text-muted-foreground" />
+          <HugeiconsIcon icon={BulbIcon} className="w-12 h-12 text-muted-foreground" />
           <p className="text-muted-foreground">No recommendations yet</p>
           <p className="text-sm text-muted-foreground/70">
             Upload feedback and generate recommendations
@@ -328,7 +319,7 @@ function RecommendationCard({
             </span>
             {recommendation.effortEstimate && (
               <span className="text-xs text-muted-foreground flex items-center gap-1">
-                <ClockIcon className="w-3 h-3" />
+                <HugeiconsIcon icon={Clock01Icon} className="w-3 h-3" />
                 {EFFORT_LABELS[recommendation.effortEstimate]}
               </span>
             )}
@@ -344,21 +335,21 @@ function RecommendationCard({
           {/* Scores */}
           <div className="flex items-center gap-4 mt-3 text-xs">
             <div className="flex items-center gap-1">
-              <TrophyIcon className="w-3 h-3 text-yellow-400" />
+              <HugeiconsIcon icon={CropIcon} className="w-3 h-3 text-yellow-400" />
               <span className="text-muted-foreground">Demand:</span>
               <span className="text-foreground">
                 {Math.round(recommendation.demandScore * 100)}%
               </span>
             </div>
             <div className="flex items-center gap-1">
-              <TargetIcon className="w-3 h-3 text-blue-400" />
+              <HugeiconsIcon icon={Target01Icon} className="w-3 h-3 text-blue-400" />
               <span className="text-muted-foreground">Impact:</span>
               <span className="text-foreground">
                 {Math.round(recommendation.impactScore * 100)}%
               </span>
             </div>
             <div className="flex items-center gap-1">
-              <RocketIcon className="w-3 h-3 text-green-400" />
+              <HugeiconsIcon icon={Rocket01Icon} className="w-3 h-3 text-green-400" />
               <span className="text-muted-foreground">Effort:</span>
               <span className="text-foreground">
                 {Math.round(recommendation.effortScore * 100)}%
@@ -377,17 +368,17 @@ function RecommendationCard({
               disabled={isRejecting}
             >
               {isRejecting ? (
-                <SpinnerIcon className="w-4 h-4 animate-spin" />
+                <HugeiconsIcon icon={LinerIcon} className="w-4 h-4 animate-spin" />
               ) : (
-                <XIcon className="w-4 h-4" />
+                <HugeiconsIcon icon={Cancel01Icon} className="w-4 h-4" />
               )}
             </Button>
             <Button size="sm" onClick={handleApprove} disabled={isApproving}>
               {isApproving ? (
-                <SpinnerIcon className="w-4 h-4 animate-spin" />
+                <HugeiconsIcon icon={LinerIcon} className="w-4 h-4 animate-spin" />
               ) : (
                 <>
-                  <CheckCircleIcon className="w-4 h-4 mr-1" />
+                  <HugeiconsIcon icon={CheckmarkCircle01Icon} className="w-4 h-4 mr-1" />
                   Approve
                 </>
               )}

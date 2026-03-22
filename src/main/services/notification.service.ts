@@ -3,6 +3,7 @@ import { EventEmitter } from "events";
 import type { StorageService } from "./storage";
 import type {
   CalendarEventReminder,
+  NativeNotificationEvent,
   NotificationSettings,
 } from "../../shared/types";
 import {
@@ -82,7 +83,31 @@ export class NotificationService extends EventEmitter {
       urgency: reminder.reminderType === "1min" ? "critical" : "normal",
     });
 
+    let interacted = false;
+
+    notification.on("show", () => {
+      this.emitNotificationEvent({
+        type: "shown",
+        notificationType: "meeting-starting",
+        surface: "native",
+        title: reminder.title,
+        eventId: reminder.eventId,
+        meetingUrl: reminder.meetingUrl,
+        hasSound: settings.sound,
+      });
+    });
+
     notification.on("click", () => {
+      interacted = true;
+      this.emitNotificationEvent({
+        type: "clicked",
+        notificationType: "meeting-starting",
+        surface: "native",
+        title: reminder.title,
+        eventId: reminder.eventId,
+        meetingUrl: reminder.meetingUrl,
+        hasSound: settings.sound,
+      });
       this.emit("notification-clicked", {
         type: "meeting-reminder",
         eventId: reminder.eventId,
@@ -91,6 +116,19 @@ export class NotificationService extends EventEmitter {
       });
 
       this.focusMainWindow();
+    });
+
+    notification.on("close", () => {
+      if (interacted) return;
+      this.emitNotificationEvent({
+        type: "dismissed",
+        notificationType: "meeting-starting",
+        surface: "native",
+        title: reminder.title,
+        eventId: reminder.eventId,
+        meetingUrl: reminder.meetingUrl,
+        hasSound: settings.sound,
+      });
     });
 
     notification.show();
@@ -133,8 +171,33 @@ export class NotificationService extends EventEmitter {
         : {}),
     });
 
+    let interacted = false;
+
+    notification.on("show", () => {
+      this.emitNotificationEvent({
+        type: "shown",
+        notificationType: "meeting-starting",
+        surface: "native",
+        title: reminder.title,
+        eventId: reminder.eventId,
+        meetingUrl: reminder.meetingUrl,
+        hasSound: settings.sound,
+      });
+    });
+
     notification.on("action", (_, index) => {
       if (index === 0) {
+        interacted = true;
+        this.emitNotificationEvent({
+          type: "action-clicked",
+          notificationType: "meeting-starting",
+          surface: "native",
+          title: reminder.title,
+          eventId: reminder.eventId,
+          meetingUrl: reminder.meetingUrl,
+          actionId: "take-notes",
+          hasSound: settings.sound,
+        });
         this.emit("notification-clicked", {
           type: "meeting-recording-start",
           eventId: reminder.eventId,
@@ -142,10 +205,32 @@ export class NotificationService extends EventEmitter {
           meetingUrl: reminder.meetingUrl,
         });
         this.focusMainWindow();
+      } else {
+        interacted = true;
+        this.emitNotificationEvent({
+          type: "snoozed",
+          notificationType: "meeting-starting",
+          surface: "native",
+          title: reminder.title,
+          eventId: reminder.eventId,
+          meetingUrl: reminder.meetingUrl,
+          actionId: "later",
+          hasSound: settings.sound,
+        });
       }
     });
 
     notification.on("click", () => {
+      interacted = true;
+      this.emitNotificationEvent({
+        type: "clicked",
+        notificationType: "meeting-starting",
+        surface: "native",
+        title: reminder.title,
+        eventId: reminder.eventId,
+        meetingUrl: reminder.meetingUrl,
+        hasSound: settings.sound,
+      });
       this.emit("notification-clicked", {
         type: "meeting-detected",
         eventId: reminder.eventId,
@@ -153,6 +238,19 @@ export class NotificationService extends EventEmitter {
         meetingUrl: reminder.meetingUrl,
       });
       this.focusMainWindow();
+    });
+
+    notification.on("close", () => {
+      if (interacted) return;
+      this.emitNotificationEvent({
+        type: "dismissed",
+        notificationType: "meeting-starting",
+        surface: "native",
+        title: reminder.title,
+        eventId: reminder.eventId,
+        meetingUrl: reminder.meetingUrl,
+        hasSound: settings.sound,
+      });
     });
 
     notification.show();
@@ -172,8 +270,39 @@ export class NotificationService extends EventEmitter {
       silent: options?.silent ?? true,
     });
 
+    let interacted = false;
+
+    notification.on("show", () => {
+      this.emitNotificationEvent({
+        type: "shown",
+        notificationType: "generic",
+        surface: "native",
+        title,
+        hasSound: !(options?.silent ?? true),
+      });
+    });
+
     notification.on("click", () => {
+      interacted = true;
+      this.emitNotificationEvent({
+        type: "clicked",
+        notificationType: "generic",
+        surface: "native",
+        title,
+        hasSound: !(options?.silent ?? true),
+      });
       this.emit("notification-clicked", { type: "generic" });
+    });
+
+    notification.on("close", () => {
+      if (interacted) return;
+      this.emitNotificationEvent({
+        type: "dismissed",
+        notificationType: "generic",
+        surface: "native",
+        title,
+        hasSound: !(options?.silent ?? true),
+      });
     });
 
     notification.show();
@@ -189,13 +318,47 @@ export class NotificationService extends EventEmitter {
       silent: false,
     });
 
+    let interacted = false;
+
+    notification.on("show", () => {
+      this.emitNotificationEvent({
+        type: "shown",
+        notificationType: "processing-complete",
+        surface: "native",
+        title,
+        meetingId,
+        hasSound: true,
+      });
+    });
+
     notification.on("click", () => {
+      interacted = true;
+      this.emitNotificationEvent({
+        type: "clicked",
+        notificationType: "processing-complete",
+        surface: "native",
+        title,
+        meetingId,
+        hasSound: true,
+      });
       this.emit("notification-clicked", {
         type: "transcript-ready",
         meetingId,
       });
 
       this.focusMainWindow();
+    });
+
+    notification.on("close", () => {
+      if (interacted) return;
+      this.emitNotificationEvent({
+        type: "dismissed",
+        notificationType: "processing-complete",
+        surface: "native",
+        title,
+        meetingId,
+        hasSound: true,
+      });
     });
 
     notification.show();
@@ -230,5 +393,9 @@ export class NotificationService extends EventEmitter {
     } catch {
       return sourceApp || "Meeting";
     }
+  }
+
+  private emitNotificationEvent(event: NativeNotificationEvent): void {
+    this.emit("notification-event", event);
   }
 }

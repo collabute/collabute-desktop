@@ -1,8 +1,5 @@
-import {
-  WarningIcon,
-  ArrowSquareOutIcon,
-  ArrowsClockwiseIcon,
-} from "@phosphor-icons/react";
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { RotateClockwiseIcon, SquareArrowUp01Icon, UserWarning01Icon } from "@hugeicons/core-free-icons";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import type { DuplicateIndicator } from "../../../shared/types";
@@ -32,11 +29,7 @@ export function DuplicateWarning({
       )}
     >
       <div className="flex items-start gap-2">
-        <WarningIcon
-          size={16}
-          weight="fill"
-          className="text-amber-500 shrink-0 mt-0.5"
-        />
+        <HugeiconsIcon icon={UserWarning01Icon} size={16} weight="fill" className="text-amber-500 shrink-0 mt-0.5" />
         <div className="flex-1 min-w-0">
           <p className="text-xs font-medium text-amber-400">
             Possible duplicate of{" "}
@@ -68,9 +61,9 @@ export function DuplicateWarning({
               )}
             >
               {isTransforming ? (
-                <ArrowsClockwiseIcon size={12} className="animate-spin" />
+                <HugeiconsIcon icon={RotateClockwiseIcon} size={12} className="animate-spin" />
               ) : (
-                <ArrowSquareOutIcon size={12} />
+                <HugeiconsIcon icon={SquareArrowUp01Icon} size={12} />
               )}
               Update existing
             </Button>

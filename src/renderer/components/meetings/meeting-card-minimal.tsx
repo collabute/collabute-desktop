@@ -1,15 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { ArrowRight01Icon, Cancel01Icon, Chat01Icon, CheckmarkCircle01Icon, Clock01Icon, Folder01Icon, LinerIcon, NineCircleIcon, User02Icon } from "@hugeicons/core-free-icons";
 import { useRef, useState, type ReactNode } from "react";
-import {
-  CaretRightIcon,
-  ChatIcon,
-  ClockIcon,
-  FolderIcon,
-  UsersIcon,
-  XIcon,
-  CheckCircleIcon,
-  SpinnerIcon,
-  WarningCircleIcon,
-} from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { DateBadge, type DateBadgeVariant } from "../ui/date-badge";
 import { Badge } from "../ui/badge";
@@ -118,7 +109,7 @@ export function MeetingCardMinimal({
           className="absolute right-2 top-2 z-10 p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
           aria-label="Dismiss"
         >
-          <XIcon size={14} weight="bold" />
+          <HugeiconsIcon icon={Cancel01Icon} size={14} weight="bold" />
         </button>
       )}
 
@@ -149,13 +140,13 @@ export function MeetingCardMinimal({
                   )}
                 >
                   {meeting.status === "COMPLETED" && (
-                    <CheckCircleIcon size={12} weight="fill" />
+                    <HugeiconsIcon icon={CheckmarkCircle01Icon} size={12} weight="fill" />
                   )}
                   {meeting.status === "PROCESSING" && (
-                    <SpinnerIcon size={12} className="animate-spin" />
+                    <HugeiconsIcon icon={LinerIcon} size={12} className="animate-spin" />
                   )}
                   {meeting.status === "FAILED" && (
-                    <WarningCircleIcon size={12} weight="fill" />
+                    <HugeiconsIcon icon={NineCircleIcon} size={12} weight="fill" />
                   )}
                   {formatStatus(meeting.status)}
                 </span>
@@ -171,18 +162,18 @@ export function MeetingCardMinimal({
               <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
                 {(startTimeLabel || timeAgo) && !showStatus && (
                   <span className="flex items-center gap-1">
-                    <ClockIcon className="w-3 h-3" />
+                    <HugeiconsIcon icon={Clock01Icon} className="w-3 h-3" />
                     {[startTimeLabel, timeAgo].filter(Boolean).join(" ")}
                   </span>
                 )}
                 {duration && (
                   <span className="flex items-center gap-1">
-                    <ClockIcon className="w-3 h-3" />
+                    <HugeiconsIcon icon={Clock01Icon} className="w-3 h-3" />
                     {duration}
                   </span>
                 )}
                 <span className="flex items-center gap-1">
-                  <UsersIcon className="w-3 h-3" />
+                  <HugeiconsIcon icon={User02Icon} className="w-3 h-3" />
                   {pluralize(meeting.participantCount, "participant")}
                 </span>
                 <span>{pluralize(meeting.taskCount, "task")}</span>
@@ -231,7 +222,7 @@ export function MeetingCardMinimal({
                 : undefined
             }
           >
-            <FolderIcon className="w-3.5 h-3.5 shrink-0" />
+            <HugeiconsIcon icon={Folder01Icon} className="w-3.5 h-3.5 shrink-0" />
             {isInFolder && firstFolder ? (
               <span className="truncate max-w-24">{firstFolder.name}</span>
             ) : (
@@ -256,7 +247,7 @@ export function MeetingCardMinimal({
                   className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-[12px] text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
                 >
                   <span>View details</span>
-                  <CaretRightIcon size={12} weight="bold" />
+                  <HugeiconsIcon icon={ArrowRight01Icon} size={12} weight="bold" />
                 </button>
               )}
               {onViewDetails && onChatWithAI && (
@@ -274,7 +265,7 @@ export function MeetingCardMinimal({
                       : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
                   )}
                 >
-                  <ChatIcon size={12} weight="fill" />
+                  <HugeiconsIcon icon={Chat01Icon} size={12} weight="fill" />
                   <span>Chat with AI</span>
                 </button>
               )}

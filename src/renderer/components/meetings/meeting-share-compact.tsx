@@ -9,15 +9,9 @@
  *  Spring  stiffness 400, damping 28 — snappy, natural
  * ───────────────────────────────────────────────────────── */
 
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { AiNetworkIcon, Link02Icon, MentoringIcon, SquareLock01Icon, TimeZoneIcon, ValidationIcon } from "@hugeicons/core-free-icons";
 import { useState, useCallback, useEffect, useRef } from "react";
-import {
-  ShareNetworkIcon,
-  LinkSimple,
-  Check,
-  Globe,
-  Lock,
-  UsersThree,
-} from "@phosphor-icons/react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "../../lib/utils";
 import type {
@@ -276,11 +270,7 @@ export function MeetingShareCompact({
             "text-muted-foreground hover:text-foreground"
           )}
         >
-          <ShareNetworkIcon
-            weight="bold"
-            className="w-4 h-4 shrink-0"
-            aria-hidden
-          />
+          <HugeiconsIcon icon={AiNetworkIcon} weight="bold" className="w-4 h-4 shrink-0" aria-hidden />
           Share
         </span>
 
@@ -319,9 +309,9 @@ export function MeetingShareCompact({
                       }
                     >
                       {isLinkCopied ? (
-                        <Check weight="bold" className="w-4 h-4" />
+                        <HugeiconsIcon icon={ValidationIcon} weight="bold" className="w-4 h-4" />
                       ) : (
-                        <LinkSimple weight="bold" className="w-4 h-4" />
+                        <HugeiconsIcon icon={Link02Icon} weight="bold" className="w-4 h-4" />
                       )}
                     </motion.button>
 
@@ -355,10 +345,7 @@ export function MeetingShareCompact({
                               : "hover:bg-muted/60 border border-transparent"
                           )}
                         >
-                          <Globe
-                            weight="bold"
-                            className="w-4 h-4 shrink-0 mt-0.5 text-muted-foreground"
-                          />
+                          <HugeiconsIcon icon={TimeZoneIcon} weight="bold" className="w-4 h-4 shrink-0 mt-0.5 text-muted-foreground" />
                           <div className="flex-1 min-w-0">
                             <p className="text-sm font-medium">
                               Anyone with the link
@@ -380,10 +367,7 @@ export function MeetingShareCompact({
                               : "hover:bg-muted/60 border border-transparent"
                           )}
                         >
-                          <Lock
-                            weight="bold"
-                            className="w-4 h-4 shrink-0 mt-0.5 text-muted-foreground"
-                          />
+                          <HugeiconsIcon icon={SquareLock01Icon} weight="bold" className="w-4 h-4 shrink-0 mt-0.5 text-muted-foreground" />
                           <div className="flex-1 min-w-0">
                             <p className="text-sm font-medium">
                               Organization members
@@ -653,7 +637,7 @@ export function MeetingShareCompact({
                       )}
                       aria-label="Share with organization members"
                     >
-                      <UsersThree weight="bold" className="w-4 h-4" />
+                      <HugeiconsIcon icon={MentoringIcon} weight="bold" className="w-4 h-4" />
                     </motion.button>
 
                     {teamOpen && (
@@ -747,10 +731,7 @@ export function MeetingShareCompact({
                                               : "border-border bg-background text-transparent"
                                           )}
                                         >
-                                          <Check
-                                            className="h-2.5 w-2.5"
-                                            weight="bold"
-                                          />
+                                          <HugeiconsIcon icon={ValidationIcon} className="h-2.5 w-2.5" weight="bold" />
                                         </span>
                                         <input
                                           type="checkbox"

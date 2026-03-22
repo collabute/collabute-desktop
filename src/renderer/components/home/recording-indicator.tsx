@@ -1,5 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { useEffect, useRef, useState, useMemo, memo } from "react";
-import { XIcon } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import type { RecordingState, TranscriptSegment } from "../../../shared/types";
 import { trackEvent } from "../../lib/analytics/tracker";
@@ -270,7 +271,7 @@ export const RecordingIndicator = memo(
                 onClick={() => setIsOverlayOpen(false)}
                 className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
               >
-                <XIcon weight="fill" className="w-4 h-4" />
+                <HugeiconsIcon icon={Cancel01Icon} weight="fill" className="w-4 h-4" />
               </button>
             </div>
 

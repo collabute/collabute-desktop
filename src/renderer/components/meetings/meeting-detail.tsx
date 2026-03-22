@@ -1,16 +1,17 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import {
+  Calendar01Icon,
+  Clock01Icon,
+  File01Icon,
+  FourSquareIcon,
+  Home01Icon,
+  Refresh01Icon,
+  LinerIcon,
+  MoreHorizontalSquare01Icon,
+  SparklesIcon,
+} from "@hugeicons/core-free-icons";
 import { useEffect, useState, useCallback, useRef, useMemo, memo } from "react";
 import { flushSync } from "react-dom";
-import {
-  SpinnerIcon,
-  FileTextIcon,
-  ArrowsCounterClockwiseIcon,
-  ClockIcon,
-  CalendarIcon,
-  SquaresFourIcon,
-  SparkleIcon,
-  PencilSimpleIcon,
-  SquareSplitHorizontalIcon,
-} from "@phosphor-icons/react";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
 import { cn } from "../../lib/utils";
@@ -65,6 +66,9 @@ import type {
   TranscriptSegment,
   RecordingState,
   LinearTeamMember,
+  SuggestionApproveResponse,
+  SuggestionModifyResponse,
+  SuggestionModifications,
   MeetingInternalShareEntry,
   MeetingShareReadyPayload,
   SlackShareToRecipientInput,
@@ -125,6 +129,15 @@ interface MeetingDetailProps {
   recording?: RecordingState | null;
   onStartRecording?: () => void;
   onStopRecording?: () => void;
+  onSuggestionApprove?: (
+    id: string,
+    modifications?: SuggestionModifications
+  ) => Promise<SuggestionApproveResponse>;
+  onSuggestionModify?: (
+    id: string,
+    prompt: string
+  ) => Promise<SuggestionModifyResponse>;
+  onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   /** Opens settings to integrations tab (e.g. for Connect Linear) */
   onConnectIntegration?: () => void;
   shareReadyPayload?: MeetingShareReadyPayload | null;
@@ -185,6 +198,9 @@ export const MeetingDetail = memo(
     recording,
     onStartRecording,
     onStopRecording,
+    onSuggestionApprove,
+    onSuggestionModify,
+    onSuggestionReject,
     onConnectIntegration,
     shareReadyPayload,
   }: MeetingDetailProps) {
@@ -1554,7 +1570,8 @@ export const MeetingDetail = memo(
     if ((isMeetingLoading || hasPartialData) && !isLiveRecording) {
       return (
         <div className="flex flex-col items-center justify-center h-full">
-          <SpinnerIcon
+          <HugeiconsIcon
+            icon={LinerIcon}
             className="w-6 h-6 animate-spin text-muted-foreground"
             aria-hidden="true"
           />
@@ -1791,7 +1808,8 @@ export const MeetingDetail = memo(
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-3 text-xs text-muted-foreground">
                   {formattedDate && (
                     <span className="inline-flex items-center gap-1.5">
-                      <CalendarIcon
+                      <HugeiconsIcon
+                        icon={Calendar01Icon}
                         weight="fill"
                         className="w-3 h-3"
                         aria-hidden="true"
@@ -1808,7 +1826,8 @@ export const MeetingDetail = memo(
 
                   {duration && (
                     <span className="inline-flex items-center gap-1.5">
-                      <ClockIcon
+                      <HugeiconsIcon
+                        icon={Clock01Icon}
                         weight="fill"
                         className="w-3 h-3"
                         aria-hidden="true"
@@ -1867,7 +1886,8 @@ export const MeetingDetail = memo(
                               id: "overview" as const,
                               label: "Overview",
                               icon: (
-                                <SquaresFourIcon
+                                <HugeiconsIcon
+                                  icon={FourSquareIcon}
                                   weight="fill"
                                   className="w-4 h-4"
                                   aria-hidden="true"
@@ -1880,7 +1900,8 @@ export const MeetingDetail = memo(
                         id: "notes" as const,
                         label: "Notes",
                         icon: (
-                          <PencilSimpleIcon
+                          <HugeiconsIcon
+                            icon={Home01Icon}
                             weight="fill"
                             className="w-4 h-4"
                             aria-hidden="true"
@@ -1893,7 +1914,8 @@ export const MeetingDetail = memo(
                               id: "ai" as const,
                               label: "AI",
                               icon: (
-                                <SparkleIcon
+                                <HugeiconsIcon
+                                  icon={SparklesIcon}
                                   weight="fill"
                                   className="w-4 h-4"
                                   aria-hidden="true"
@@ -1908,7 +1930,8 @@ export const MeetingDetail = memo(
                               id: "transcript" as const,
                               label: "Transcript",
                               icon: (
-                                <FileTextIcon
+                                <HugeiconsIcon
+                                  icon={File01Icon}
                                   weight="fill"
                                   className="w-4 h-4"
                                   aria-hidden="true"
@@ -1978,7 +2001,8 @@ export const MeetingDetail = memo(
                         : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
                     )}
                   >
-                    <SquareSplitHorizontalIcon
+                    <HugeiconsIcon
+                      icon={MoreHorizontalSquare01Icon}
                       className="h-3.5 w-3.5"
                       weight="regular"
                       aria-hidden="true"
@@ -2074,6 +2098,7 @@ export const MeetingDetail = memo(
                         <MeetingTaskSuggestions
                           meetingId={meetingId}
                           meetingStatus={meeting.status}
+                          teamMembers={linearTeamMembers}
                         />
                       </>
                     )}
@@ -2104,6 +2129,9 @@ export const MeetingDetail = memo(
                               messages={chatMessages}
                               currentUserName={currentUserName}
                               teamMembers={linearTeamMembers}
+                              onSuggestionApprove={onSuggestionApprove}
+                              onSuggestionModify={onSuggestionModify}
+                              onSuggestionReject={onSuggestionReject}
                               onConfirmAction={handleConfirmAction}
                               onConnectIntegration={onConnectIntegration}
                               onRetryFailed={(titles) =>
@@ -2222,7 +2250,8 @@ function ProcessingSkeleton({
         className="flex flex-col items-center justify-center min-h-[320px] gap-4"
         aria-busy="true"
       >
-        <SpinnerIcon
+        <HugeiconsIcon
+          icon={LinerIcon}
           className="w-8 h-8 animate-spin text-primary/70"
           aria-hidden="true"
         />
@@ -2303,7 +2332,8 @@ function ProcessingSkeleton({
 
       {/* Processing message */}
       <div className="flex items-center justify-center gap-2.5 pt-2">
-        <SpinnerIcon
+        <HugeiconsIcon
+          icon={LinerIcon}
           className="w-4 h-4 animate-spin text-muted-foreground/60"
           aria-hidden="true"
         />
@@ -2332,7 +2362,8 @@ function FailedState({ onRetry }: { onRetry: () => void }) {
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50"
         )}
       >
-        <ArrowsCounterClockwiseIcon
+        <HugeiconsIcon
+          icon={Refresh01Icon}
           weight="fill"
           className="w-3.5 h-3.5"
           aria-hidden="true"
@@ -2371,7 +2402,8 @@ function MeetingDetailSkeleton({
           {/* Tab bar — transcript active */}
           <div className="flex border-b border-border/60 mb-5 -mx-6 px-6">
             <div className="flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 -mb-px border-transparent text-muted-foreground">
-              <SquaresFourIcon
+              <HugeiconsIcon
+                icon={FourSquareIcon}
                 weight="fill"
                 className="w-4 h-4"
                 aria-hidden="true"
@@ -2379,7 +2411,8 @@ function MeetingDetailSkeleton({
               Overview
             </div>
             <div className="flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 -mb-px border-primary text-foreground">
-              <FileTextIcon
+              <HugeiconsIcon
+                icon={File01Icon}
                 weight="fill"
                 className="w-4 h-4"
                 aria-hidden="true"
@@ -2812,6 +2845,9 @@ function ChatMessagesList({
   messages,
   currentUserName,
   teamMembers = [],
+  onSuggestionApprove,
+  onSuggestionModify,
+  onSuggestionReject,
   onConfirmAction,
   onConnectIntegration,
   onRetryFailed,
@@ -2819,6 +2855,15 @@ function ChatMessagesList({
   messages: ChatMessage[];
   currentUserName: string;
   teamMembers?: LinearTeamMember[];
+  onSuggestionApprove?: (
+    id: string,
+    modifications?: SuggestionModifications
+  ) => Promise<SuggestionApproveResponse>;
+  onSuggestionModify?: (
+    id: string,
+    prompt: string
+  ) => Promise<SuggestionModifyResponse>;
+  onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   onConfirmAction?: (
     pendingId: string,
     confirmed: boolean,
@@ -2985,6 +3030,9 @@ function ChatMessagesList({
                             >
                               <ArtifactRenderer
                                 artifact={artifact}
+                                onSuggestionApprove={onSuggestionApprove}
+                                onSuggestionModify={onSuggestionModify}
+                                onSuggestionReject={onSuggestionReject}
                                 teamMembers={teamMembers}
                                 onConfirmAction={onConfirmAction}
                                 onConnectIntegration={onConnectIntegration}
@@ -3026,6 +3074,9 @@ function ChatMessagesList({
                           >
                             <ArtifactRenderer
                               artifact={artifact}
+                              onSuggestionApprove={onSuggestionApprove}
+                              onSuggestionModify={onSuggestionModify}
+                              onSuggestionReject={onSuggestionReject}
                               teamMembers={teamMembers}
                               onConfirmAction={onConfirmAction}
                               onConnectIntegration={onConnectIntegration}

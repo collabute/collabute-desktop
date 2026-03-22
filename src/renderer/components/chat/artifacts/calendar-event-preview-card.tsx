@@ -1,6 +1,7 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { Cancel01Icon, CheckListIcon } from "@hugeicons/core-free-icons";
 import { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
-import { CheckIcon, XIcon } from "@phosphor-icons/react";
 import type { CalendarEventPreviewArtifactData } from "../types";
 import { cn } from "../../../lib/utils";
 import { TaskExecutionProgress } from "./task-execution-progress";
@@ -315,7 +316,7 @@ export function CalendarEventPreviewCard({
               }
               className="flex-1"
             >
-              <CheckIcon />
+              <HugeiconsIcon icon={CheckListIcon} />
               Confirm
             </Button>
             <Button
@@ -325,7 +326,7 @@ export function CalendarEventPreviewCard({
               disabled={state !== "pending"}
               className="flex-1"
             >
-              <XIcon />
+              <HugeiconsIcon icon={Cancel01Icon} />
               Cancel
             </Button>
           </div>

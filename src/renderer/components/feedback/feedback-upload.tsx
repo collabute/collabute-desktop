@@ -1,12 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { Cancel01Icon, CheckmarkCircle01Icon, File01Icon, LinerIcon, Upload01Icon, UserWarning01Icon } from "@hugeicons/core-free-icons";
 import { useState, useCallback } from "react";
-import {
-  UploadIcon,
-  FileIcon,
-  XIcon,
-  SpinnerIcon,
-  CheckCircleIcon,
-  WarningIcon,
-} from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -180,7 +174,7 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
           )}
         >
           <input {...getInputProps()} />
-          <UploadIcon className="w-8 h-8 mx-auto mb-2 text-muted-foreground" />
+          <HugeiconsIcon icon={Upload01Icon} className="w-8 h-8 mx-auto mb-2 text-muted-foreground" />
           <p className="text-sm text-muted-foreground">
             {isDragActive
               ? "Drop files here..."
@@ -199,7 +193,7 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
                 key={index}
                 className="flex items-center gap-3 p-2 rounded-md bg-muted"
               >
-                <FileIcon className="w-4 h-4 text-muted-foreground" />
+                <HugeiconsIcon icon={File01Icon} className="w-4 h-4 text-muted-foreground" />
                 <span className="text-sm text-foreground flex-1 truncate">
                   {f.file.name}
                 </span>
@@ -210,7 +204,7 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
                   onClick={() => removeFile(index)}
                   className="p-1 hover:bg-muted/80 rounded"
                 >
-                  <XIcon className="w-4 h-4 text-muted-foreground" />
+                  <HugeiconsIcon icon={Cancel01Icon} className="w-4 h-4 text-muted-foreground" />
                 </button>
               </div>
             ))}
@@ -221,7 +215,7 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
       {/* Error Message */}
       {errorMessage && (
         <div className="flex items-center gap-2 p-3 rounded-md bg-destructive/10 border border-destructive/30">
-          <WarningIcon className="w-4 h-4 text-destructive" />
+          <HugeiconsIcon icon={UserWarning01Icon} className="w-4 h-4 text-destructive" />
           <span className="text-sm text-destructive">{errorMessage}</span>
         </div>
       )}
@@ -229,7 +223,7 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
       {/* Success Message */}
       {uploadStatus === "success" && (
         <div className="flex items-center gap-2 p-3 rounded-md bg-green-500/10 border border-green-500/30">
-          <CheckCircleIcon className="w-4 h-4 text-green-600 dark:text-green-400" />
+          <HugeiconsIcon icon={CheckmarkCircle01Icon} className="w-4 h-4 text-green-600 dark:text-green-400" />
           <span className="text-sm text-green-600 dark:text-green-400">
             Feedback uploaded successfully! Processing will begin shortly.
           </span>
@@ -247,7 +241,7 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
         >
           {uploadMutation.isPending ? (
             <>
-              <SpinnerIcon className="w-4 h-4 mr-2 animate-spin" />
+              <HugeiconsIcon icon={LinerIcon} className="w-4 h-4 mr-2 animate-spin" />
               Uploading...
             </>
           ) : (

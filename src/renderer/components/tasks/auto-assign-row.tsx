@@ -1,5 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { SparklesIcon } from "@hugeicons/core-free-icons";
 import { motion, AnimatePresence } from "framer-motion";
-import { SparkleIcon } from "@phosphor-icons/react";
 import { Avatar, AvatarImage, AvatarFallback } from "../ui/avatar";
 import { cn } from "../../lib/utils";
 import type { AssigneeSuggestion } from "../../../shared/types";
@@ -49,11 +50,7 @@ export function AutoAssignRow({
           exit={{ opacity: 0, height: 0 }}
           className="flex items-center gap-3 pt-3 overflow-hidden"
         >
-          <SparkleIcon
-            size={14}
-            weight="fill"
-            className="text-primary animate-pulse shrink-0"
-          />
+          <HugeiconsIcon icon={SparklesIcon} size={14} weight="fill" className="text-primary animate-pulse shrink-0" />
           <span className="text-[11px] text-muted-foreground">
             Finding best match
           </span>
@@ -79,11 +76,7 @@ export function AutoAssignRow({
           className="flex flex-col gap-1.5 pt-3 overflow-hidden"
         >
           <div className="flex items-center gap-1.5">
-            <SparkleIcon
-              size={12}
-              weight="fill"
-              className="text-primary/60 shrink-0"
-            />
+            <HugeiconsIcon icon={SparklesIcon} size={12} weight="fill" className="text-primary/60 shrink-0" />
             <span className="text-[11px] text-muted-foreground">
               Suggested assignees
             </span>

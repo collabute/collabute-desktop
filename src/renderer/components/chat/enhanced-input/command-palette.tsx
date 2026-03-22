@@ -6,8 +6,8 @@ import type {
   Command,
   CommandContext,
 } from "../../../hooks/use-command-palette";
-import type { IconProps } from "@phosphor-icons/react";
 import {
+  type IconProps,
   FileTextIcon,
   CheckSquareIcon,
   ChatCircleIcon,
@@ -26,7 +26,7 @@ import {
   ClockIcon,
   UsersIcon,
   HashIcon,
-} from "@phosphor-icons/react";
+} from "@renderer/lib/hugeicons";
 
 interface CommandPaletteProps {
   isOpen: boolean;

@@ -1,11 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { ArrowRight01Icon, Calendar01Icon, File01Icon, LinerIcon, User02Icon } from "@hugeicons/core-free-icons";
 import { motion } from "framer-motion";
-import {
-  FileTextIcon,
-  CalendarIcon,
-  UsersIcon,
-  CaretRightIcon,
-  SpinnerIcon,
-} from "@phosphor-icons/react";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
 import type { MeetingSummaryArtifactData } from "../types";
@@ -87,7 +82,7 @@ export function MeetingSummaryCard({
     >
       {/* Header */}
       <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
-        <FileTextIcon className="shrink-0 transition-colors" />
+        <HugeiconsIcon icon={File01Icon} className="shrink-0 transition-colors" />
         <span>Meeting Summary</span>
       </div>
 
@@ -110,12 +105,12 @@ export function MeetingSummaryCard({
 
         <div className="flex items-center gap-4 text-xs text-muted-foreground">
           <span className="flex items-center gap-1">
-            <CalendarIcon className="shrink-0 transition-colors" />
+            <HugeiconsIcon icon={Calendar01Icon} className="shrink-0 transition-colors" />
             {formatDate()}
           </span>
           {meeting.participantCount > 0 && (
             <span className="flex items-center gap-1">
-              <UsersIcon className="shrink-0 transition-colors" />
+              <HugeiconsIcon icon={User02Icon} className="shrink-0 transition-colors" />
               {meeting.participantCount} participants
             </span>
           )}
@@ -125,7 +120,7 @@ export function MeetingSummaryCard({
       {/* Summary Content */}
       {isProcessing ? (
         <div className="flex items-center gap-2 text-accent text-sm bg-accent/10 rounded-lg p-3">
-          <SpinnerIcon className="animate-spin shrink-0" />
+          <HugeiconsIcon icon={LinerIcon} className="animate-spin shrink-0" />
           <span>
             This meeting is still being processed. Summary will be available
             soon.
@@ -163,7 +158,7 @@ export function MeetingSummaryCard({
           className="w-full mt-3 flex items-center justify-center gap-2 py-2 rounded-lg bg-muted hover:bg-muted/80 transition-colors text-sm text-foreground"
         >
           <span>View Full Meeting</span>
-          <CaretRightIcon className="shrink-0 transition-colors" />
+          <HugeiconsIcon icon={ArrowRight01Icon} className="shrink-0 transition-colors" />
         </motion.button>
       )}
     </motion.div>

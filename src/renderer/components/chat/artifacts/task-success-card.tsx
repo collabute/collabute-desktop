@@ -1,5 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { CheckListIcon, SquareArrowUp01Icon } from "@hugeicons/core-free-icons";
 import { motion } from "framer-motion";
-import { CheckIcon, ArrowSquareOutIcon } from "@phosphor-icons/react";
 import { cn } from "../../../lib/utils";
 import { Card, CardContent } from "../../ui/card";
 import { Button } from "../../ui/button";
@@ -79,7 +80,7 @@ export function TaskSuccessCard({
                 isPartialSuccess ? "text-warning" : "text-success"
               )}
             >
-              <CheckIcon className="shrink-0" />
+              <HugeiconsIcon icon={CheckListIcon} className="shrink-0" />
               <span>
                 {isPartialSuccess
                   ? `${created} of ${created + failed} tasks created`
@@ -107,7 +108,7 @@ export function TaskSuccessCard({
                           className="shrink-0 h-6 px-1.5 text-success"
                         >
                           {t.task.key ?? "View"}
-                          <ArrowSquareOutIcon />
+                          <HugeiconsIcon icon={SquareArrowUp01Icon} />
                         </Button>
                       )}
                     </>
@@ -132,7 +133,7 @@ export function TaskSuccessCard({
                     className="text-success"
                   >
                     View in Linear
-                    <ArrowSquareOutIcon />
+                    <HugeiconsIcon icon={SquareArrowUp01Icon} />
                   </Button>
                 )}
               {isPartialSuccess && failedTitles.length > 0 && onRetryFailed && (
@@ -163,7 +164,7 @@ export function TaskSuccessCard({
         <Card className="border-success/30 bg-success/10 border py-0 overflow-hidden">
           <CardContent className="p-4 space-y-2">
             <div className="flex items-center gap-2 text-xs font-medium text-success">
-              <CheckIcon className="shrink-0" />
+              <HugeiconsIcon icon={CheckListIcon} className="shrink-0" />
               <span>
                 {action === "create"
                   ? "Task created"
@@ -191,7 +192,7 @@ export function TaskSuccessCard({
                 className="text-success"
               >
                 View in Linear
-                <ArrowSquareOutIcon />
+                <HugeiconsIcon icon={SquareArrowUp01Icon} />
               </Button>
             )}
           </CardContent>

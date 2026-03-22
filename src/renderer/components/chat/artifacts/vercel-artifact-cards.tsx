@@ -1,11 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { CheckListIcon, CheckmarkCircle01Icon, CloudIcon, NineCircleIcon, SquareArrowUp01Icon } from "@hugeicons/core-free-icons";
 import { motion, useReducedMotion } from "framer-motion";
-import {
-  ArrowSquareOutIcon,
-  CheckCircleIcon,
-  CloudIcon,
-  ListChecksIcon,
-  WarningCircleIcon,
-} from "@phosphor-icons/react";
 import type {
   VercelBillingSummaryArtifactData,
   VercelBuildLogSummaryArtifactData,
@@ -136,7 +131,7 @@ function Shell({
       )}
     >
       <div className="mb-3 flex items-center gap-2 text-xs text-muted-foreground">
-        <CloudIcon className="shrink-0 transition-colors" />
+        <HugeiconsIcon icon={CloudIcon} className="shrink-0 transition-colors" />
         <span className="font-medium">{title}</span>
         {typeof count === "number" ? (
           <span className="ml-auto bg-muted px-1.5 py-0.5 rounded text-muted-foreground">
@@ -188,7 +183,7 @@ export function VercelProjectSelectionCard({
     return (
       <Shell title="Vercel Project Lookup" critical>
         <div className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-red-300">
-          <WarningCircleIcon className="mt-0.5 shrink-0" />
+          <HugeiconsIcon icon={NineCircleIcon} className="mt-0.5 shrink-0" />
           <p>{data.error}</p>
         </div>
       </Shell>
@@ -221,7 +216,7 @@ export function VercelProjectSelectionCard({
                 className="shrink-0 rounded-md px-2 py-1 text-foreground hover:bg-muted transition-colors"
                 title="Open deployment"
               >
-                <ArrowSquareOutIcon />
+                <HugeiconsIcon icon={SquareArrowUp01Icon} />
               </button>
             </Row>
           ) : null}
@@ -275,7 +270,7 @@ export function VercelDeploymentStatusCard({
     return (
       <Shell title="Deployment Status" critical>
         <div className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-red-300">
-          <WarningCircleIcon className="mt-0.5 shrink-0" />
+          <HugeiconsIcon icon={NineCircleIcon} className="mt-0.5 shrink-0" />
           <p>{data.error}</p>
         </div>
       </Shell>
@@ -333,7 +328,7 @@ export function VercelDeploymentStatusCard({
               className="shrink-0 rounded-md px-2 py-1 text-foreground hover:bg-muted transition-colors"
               title="Open deployment"
             >
-              <ArrowSquareOutIcon />
+              <HugeiconsIcon icon={SquareArrowUp01Icon} />
             </button>
           </Row>
         ) : null}
@@ -390,7 +385,7 @@ export function VercelBuildLogSummaryCard({
     return (
       <Shell title="Build Log Summary" critical>
         <div className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-red-300">
-          <WarningCircleIcon className="mt-0.5 shrink-0" />
+          <HugeiconsIcon icon={NineCircleIcon} className="mt-0.5 shrink-0" />
           <p>{data.error}</p>
         </div>
       </Shell>
@@ -410,7 +405,7 @@ export function VercelBuildLogSummaryCard({
               variant="outline"
               className="border-red-500/30 bg-red-500/10 text-red-300"
             >
-              <WarningCircleIcon />
+              <HugeiconsIcon icon={NineCircleIcon} />
               Root causes found
             </Badge>
           ) : (
@@ -418,7 +413,7 @@ export function VercelBuildLogSummaryCard({
               variant="outline"
               className="border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
             >
-              <CheckCircleIcon />
+              <HugeiconsIcon icon={CheckmarkCircle01Icon} />
               No clear root cause
             </Badge>
           )}
@@ -488,7 +483,7 @@ export function VercelRuntimeIncidentSummaryCard({
     return (
       <Shell title="Runtime Incident Summary" critical>
         <div className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-red-300">
-          <WarningCircleIcon className="mt-0.5 shrink-0" />
+          <HugeiconsIcon icon={NineCircleIcon} className="mt-0.5 shrink-0" />
           <p>{data.error}</p>
         </div>
       </Shell>
@@ -511,7 +506,7 @@ export function VercelRuntimeIncidentSummaryCard({
               variant="outline"
               className="border-orange-500/30 bg-orange-500/10 text-orange-300"
             >
-              <WarningCircleIcon />
+              <HugeiconsIcon icon={NineCircleIcon} />
               {data.incidentCount} incident pattern
               {data.incidentCount === 1 ? "" : "s"}
             </Badge>
@@ -520,7 +515,7 @@ export function VercelRuntimeIncidentSummaryCard({
               variant="outline"
               className="border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
             >
-              <CheckCircleIcon />
+              <HugeiconsIcon icon={CheckmarkCircle01Icon} />
               No incident spikes
             </Badge>
           )}
@@ -535,7 +530,7 @@ export function VercelRuntimeIncidentSummaryCard({
                 className="rounded-lg border border-border bg-muted/30 px-2.5 py-1.5 text-muted-foreground"
               >
                 <div className="flex items-start gap-2">
-                  <ListChecksIcon className="mt-0.5 shrink-0 text-muted-foreground" />
+                  <HugeiconsIcon icon={CheckListIcon} className="mt-0.5 shrink-0 text-muted-foreground" />
                   <div className="min-w-0">
                     <p className="truncate text-foreground">
                       [{incident.level}] {incident.sampleMessage}
@@ -591,7 +586,7 @@ export function VercelBillingSummaryCard({
     return (
       <Shell title="Billing Summary" critical>
         <div className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-red-300">
-          <WarningCircleIcon className="mt-0.5 shrink-0" />
+          <HugeiconsIcon icon={NineCircleIcon} className="mt-0.5 shrink-0" />
           <p>{data.error}</p>
         </div>
       </Shell>

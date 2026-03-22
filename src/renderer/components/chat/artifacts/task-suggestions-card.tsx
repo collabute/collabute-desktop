@@ -1,9 +1,11 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { CheckListIcon } from "@hugeicons/core-free-icons";
 import { motion } from "framer-motion";
-import { ListChecksIcon } from "@phosphor-icons/react";
 import type {
   TaskSuggestion,
   SuggestionModifications,
   SuggestionApproveResponse,
+  SuggestionModifyResponse,
   LinearTeamMember,
 } from "../../../../shared/types";
 import { TaskSuggestionItem } from "./task-suggestion-item";
@@ -17,6 +19,7 @@ interface TaskSuggestionsCardProps {
     modifications?: SuggestionModifications
   ) => Promise<SuggestionApproveResponse>;
   onReject?: (id: string) => Promise<{ success: boolean }>;
+  onModify?: (id: string, prompt: string) => Promise<SuggestionModifyResponse>;
 }
 
 export function TaskSuggestionsCard({
@@ -25,6 +28,7 @@ export function TaskSuggestionsCard({
   teamMembers,
   onApprove,
   onReject,
+  onModify,
 }: TaskSuggestionsCardProps) {
   // Default handlers that return error if not provided
   const handleApprove =
@@ -34,6 +38,12 @@ export function TaskSuggestionsCard({
     }));
 
   const handleReject = onReject || (async () => ({ success: false }));
+  const handleModify =
+    onModify ||
+    (async () => ({
+      success: false,
+      error: "Modify not configured",
+    }));
 
   if (suggestions.length === 0) {
     return (
@@ -44,7 +54,7 @@ export function TaskSuggestionsCard({
         className="bg-card rounded-xl p-4 border border-border"
       >
         <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
-          <ListChecksIcon className="shrink-0 transition-colors" />
+          <HugeiconsIcon icon={CheckListIcon} className="shrink-0 transition-colors" />
           <span>Action Items</span>
         </div>
         <p className="text-sm text-muted-foreground">No action items found.</p>
@@ -65,7 +75,7 @@ export function TaskSuggestionsCard({
     >
       {/* Header */}
       <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
-        <ListChecksIcon className="shrink-0 transition-colors" />
+        <HugeiconsIcon icon={CheckListIcon} className="shrink-0 transition-colors" />
         <span className="truncate">{headerText}</span>
         <span className="ml-auto bg-muted px-1.5 py-0.5 rounded text-muted-foreground shrink-0">
           {suggestions.length}
@@ -85,6 +95,7 @@ export function TaskSuggestionsCard({
               suggestion={suggestion}
               teamMembers={teamMembers}
               onApprove={handleApprove}
+              onModify={handleModify}
               onReject={handleReject}
             />
           </motion.div>

@@ -1,4 +1,5 @@
 import { app, shell, BrowserWindow, clipboard, Menu } from "electron";
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { IPC_CHANNELS } from "../../shared/types";
 import type {
@@ -40,6 +41,8 @@ import type {
   SuggestionsListResponse,
   SuggestionsPendingCountResponse,
   SuggestionApproveResponse,
+  SuggestionModifyRequest,
+  SuggestionModifyResponse,
   SuggestionModifications,
   SuggestionStatus,
   ExternalTask,
@@ -132,29 +135,106 @@ export function registerIpcHandlers(
     }
   };
 
-  /** Parse API error response; gateway returns { error: { message } } or { message }. Never expose raw "Error: 500". */
-  const parseApiError = async (response: Response): Promise<string> => {
+  type ParsedApiErrorDetails = {
+    code?: string;
+    message: string;
+    requestId?: string;
+    details?: unknown;
+  };
+
+  const appendRequestIdToMessage = (
+    message: string,
+    requestId?: string
+  ): string =>
+    requestId && !message.includes("Request ID:")
+      ? `${message} Request ID: ${requestId}`
+      : message;
+
+  const createTraceableError = (
+    message: string,
+    details?: Omit<ParsedApiErrorDetails, "message"> & { status?: number }
+  ): Error => {
+    const error = new Error(
+      appendRequestIdToMessage(message, details?.requestId)
+    ) as Error & {
+      code?: string;
+      details?: unknown;
+      requestId?: string;
+      status?: number;
+    };
+
+    error.code = details?.code;
+    error.details = details?.details;
+    error.requestId = details?.requestId;
+    error.status = details?.status;
+
+    return error;
+  };
+
+  const parseApiErrorDetails = async (
+    response: Response
+  ): Promise<ParsedApiErrorDetails> => {
     const fallback =
       response.status >= 500
         ? "Something went wrong. Please try again in a moment."
         : "Something went wrong. Please try again.";
+    const responseRequestId = response.headers.get("x-request-id") ?? undefined;
+
     try {
-      const data = (await response.json().catch(() => ({}))) as {
-        error?: { message?: string };
-        message?: string;
+      const raw = await response.text();
+      const parsed = raw
+        ? (JSON.parse(raw) as {
+            requestId?: string;
+            code?: string;
+            message?: string | { code?: string; message?: string };
+            details?: unknown;
+            error?: {
+              code?: string;
+              message?: string;
+              details?: unknown;
+            };
+          })
+        : {};
+
+      const messageCandidate =
+        typeof parsed.message === "string"
+          ? parsed.message
+          : parsed.message?.message ?? parsed.error?.message;
+
+      const technical =
+        typeof messageCandidate === "string" &&
+        /^(Error:\s*\d{3}|Failed query|duplicate key|constraint|ECONNREFUSED|ETIMEDOUT)/i.test(
+          messageCandidate
+        );
+
+      return {
+        code:
+          typeof parsed.code === "string"
+            ? parsed.code
+            : parsed.error?.code,
+        message:
+          typeof messageCandidate === "string" && messageCandidate.trim().length > 0
+            ? technical
+              ? fallback
+              : messageCandidate
+            : fallback,
+        requestId:
+          responseRequestId ??
+          (typeof parsed.requestId === "string" ? parsed.requestId : undefined),
+        details: parsed.details ?? parsed.error?.details,
       };
-      const msg = data.error?.message ?? data.message;
-      if (typeof msg === "string" && msg.trim().length > 0) {
-        const technical =
-          /^(Error:\s*\d{3}|Failed query|duplicate key|constraint|ECONNREFUSED|ETIMEDOUT)/i.test(
-            msg
-          );
-        return technical ? fallback : msg;
-      }
     } catch {
-      /* ignore */
+      return {
+        message: fallback,
+        requestId: responseRequestId,
+      };
     }
-    return fallback;
+  };
+
+  /** Parse API error response; gateway returns { error: { message } } or { message }. Never expose raw "Error: 500". */
+  const parseApiError = async (response: Response): Promise<string> => {
+    const details = await parseApiErrorDetails(response);
+    return details.message;
   };
 
   const meetingNotesStore = new MeetingNotesStore(
@@ -2749,6 +2829,80 @@ export function registerIpcHandlers(
   );
 
   ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SUGGESTIONS_MODIFY,
+    async (
+      _,
+      suggestionId: string,
+      request: SuggestionModifyRequest
+    ): Promise<SuggestionModifyResponse> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("SUGGESTIONS_MODIFY");
+        return { success: false, error: "Offline" };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/suggestions/${suggestionId}/modify`,
+          {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            body: JSON.stringify(request),
+          }
+        );
+
+        if (!response.ok) {
+          const errorText = await response.text();
+          let errorMessage = errorText || `Error: ${response.status}`;
+
+          if (errorText) {
+            try {
+              const errorData = JSON.parse(errorText) as { message?: string };
+              errorMessage = errorData.message ?? errorMessage;
+            } catch {
+              // Ignore non-JSON error bodies and use the raw text instead.
+            }
+          }
+
+          return { success: false, error: errorMessage };
+        }
+
+        const data = (await response.json()) as
+          | TaskSuggestion
+          | { suggestion?: TaskSuggestion | null };
+        const suggestion =
+          "suggestion" in data
+            ? data.suggestion
+            : (data as TaskSuggestion | null);
+
+        if (!suggestion) {
+          return { success: false, error: "No updated suggestion returned" };
+        }
+
+        return {
+          success: true,
+          suggestion: normalizeSuggestion(suggestion),
+        };
+      } catch (error) {
+        console.error("[Suggestions] Error modifying:", error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SUGGESTIONS_REJECT,
     async (
       _,
@@ -3884,6 +4038,7 @@ export function registerIpcHandlers(
     async (): Promise<LinearTeamMember[]> => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
+      const requestId = `desktop_linear_team_members_${randomUUID()}`;
 
       if (!tokens?.accessToken) {
         return [];
@@ -3898,21 +4053,48 @@ export function registerIpcHandlers(
         const response = await fetch(`${serverUrl}/api/linear/team-members`, {
           headers: {
             Authorization: `Bearer ${tokens.accessToken}`,
+            "X-Request-ID": requestId,
           },
         });
 
         if (!response.ok) {
-          console.error(
-            "[Linear] Error fetching team members:",
-            response.status
-          );
-          return [];
+          const apiError = await parseApiErrorDetails(response);
+          const resolvedRequestId = apiError.requestId ?? requestId;
+          console.error("[Linear] Error fetching team members:", {
+            status: response.status,
+            code: apiError.code,
+            message: apiError.message,
+            requestId: resolvedRequestId,
+            details: apiError.details,
+          });
+          throw createTraceableError(apiError.message, {
+            code: apiError.code,
+            details: apiError.details,
+            requestId: resolvedRequestId,
+            status: response.status,
+          });
         }
 
         return (await response.json()) as LinearTeamMember[];
       } catch (error) {
-        console.error("[Linear] Error fetching team members:", error);
-        return [];
+        if (error instanceof Error) {
+          console.error("[Linear] Error fetching team members:", {
+            message: error.message,
+            requestId:
+              "requestId" in error && typeof error.requestId === "string"
+                ? error.requestId
+                : requestId,
+          });
+          throw error;
+        }
+
+        console.error("[Linear] Error fetching team members:", {
+          error,
+          requestId,
+        });
+        throw createTraceableError("Failed to fetch Linear team members.", {
+          requestId,
+        });
       }
     }
   );
@@ -5930,7 +6112,6 @@ export function registerIpcHandlers(
       return await response.json();
     }
   );
-
   // ============================================
   // Meeting Share handlers
   // ============================================

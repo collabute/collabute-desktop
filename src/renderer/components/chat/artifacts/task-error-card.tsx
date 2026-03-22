@@ -1,5 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { Cancel01Icon, Link01Icon } from "@hugeicons/core-free-icons";
 import { motion } from "framer-motion";
-import { XIcon, LinkIcon } from "@phosphor-icons/react";
 import { Card, CardContent } from "../../ui/card";
 import { Button } from "../../ui/button";
 import type { TaskErrorKind } from "../../../lib/task-error-parse";
@@ -57,7 +58,7 @@ export function TaskErrorCard({
       <Card className="border-destructive/30 bg-destructive/10 border py-0 overflow-hidden">
         <CardContent className="p-4 space-y-2">
           <div className="flex items-center gap-2 text-xs font-medium text-destructive">
-            <XIcon className="shrink-0 transition-colors" />
+            <HugeiconsIcon icon={Cancel01Icon} className="shrink-0 transition-colors" />
             <span>{config.title}</span>
           </div>
           <p className="text-sm text-muted-foreground">{getBody()}</p>
@@ -68,7 +69,7 @@ export function TaskErrorCard({
               onClick={onConnectLinear}
               className="border-destructive/50 bg-destructive/10 text-destructive"
             >
-              <LinkIcon />
+              <HugeiconsIcon icon={Link01Icon} />
               Connect Linear
             </Button>
           )}

@@ -1,11 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { Calendar01Icon, CheckmarkSquare01Icon, Folder01Icon, LinerIcon, Video01Icon } from "@hugeicons/core-free-icons";
 import { useState } from "react";
-import {
-  CalendarIcon,
-  CheckSquareIcon,
-  VideoIcon,
-  SpinnerIcon,
-  FolderIcon,
-} from "@phosphor-icons/react";
 import { useFolderItems } from "../../hooks/use-folder-queries";
 import { cn } from "../../lib/utils";
 import { EmptyState } from "../ui/empty-state";
@@ -56,7 +51,7 @@ export function FolderDetailView({
           counts={counts}
         />
         <div className="flex-1 flex items-center justify-center">
-          <SpinnerIcon className="w-8 h-8 animate-spin text-muted-foreground" />
+          <HugeiconsIcon icon={LinerIcon} className="w-8 h-8 animate-spin text-muted-foreground" />
           <p className="mt-3 text-sm text-muted-foreground ml-2">
             Loading folder contents...
           </p>
@@ -131,21 +126,21 @@ function FolderFiltersBar({
             active={filter === "meeting"}
             onClick={() => setFilter("meeting")}
           >
-            <VideoIcon weight="fill" className="w-4 h-4 mr-1.5" />
+            <HugeiconsIcon icon={Video01Icon} weight="fill" className="w-4 h-4 mr-1.5" />
             Meetings ({counts.meeting})
           </FilterButton>
           <FilterButton
             active={filter === "task"}
             onClick={() => setFilter("task")}
           >
-            <CheckSquareIcon weight="fill" className="w-4 h-4 mr-1.5" />
+            <HugeiconsIcon icon={CheckmarkSquare01Icon} weight="fill" className="w-4 h-4 mr-1.5" />
             Tasks ({counts.task})
           </FilterButton>
           <FilterButton
             active={filter === "event"}
             onClick={() => setFilter("event")}
           >
-            <CalendarIcon weight="fill" className="w-4 h-4 mr-1.5" />
+            <HugeiconsIcon icon={Calendar01Icon} weight="fill" className="w-4 h-4 mr-1.5" />
             Events ({counts.event})
           </FilterButton>
         </div>
@@ -223,10 +218,7 @@ function FolderItemCard({
         )}
       >
         <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted/80">
-          <CheckSquareIcon
-            weight="fill"
-            className="h-[18px] w-[18px] text-primary"
-          />
+          <HugeiconsIcon icon={CheckmarkSquare01Icon} weight="fill" className="h-[18px] w-[18px] text-primary" />
         </div>
         <div className="flex-1 min-w-0">
           <p className="text-[12px] font-medium text-foreground truncate">
@@ -250,10 +242,7 @@ function FolderItemCard({
       )}
     >
       <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted/80">
-        <CalendarIcon
-          weight="fill"
-          className="h-[18px] w-[18px] text-primary"
-        />
+        <HugeiconsIcon icon={Calendar01Icon} weight="fill" className="h-[18px] w-[18px] text-primary" />
       </div>
       <div className="flex-1 min-w-0">
         <p className="text-[12px] font-medium text-foreground truncate">
@@ -321,7 +310,7 @@ function FolderEmptyState({ filter }: { filter: ItemTypeFilter }) {
 
   return (
     <EmptyState
-      icon={FolderIcon}
+      icon={Folder01Icon}
       title="Empty folder"
       description={messages[filter]}
     />

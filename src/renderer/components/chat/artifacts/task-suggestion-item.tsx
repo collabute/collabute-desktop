@@ -1,24 +1,25 @@
-import { useState } from "react";
-import { motion } from "framer-motion";
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
-  CheckIcon,
-  XIcon,
-  PencilSimpleIcon,
-  SpinnerIcon,
-  ArrowSquareOutIcon,
-  WarningCircleIcon,
-  ArrowCounterClockwiseIcon,
-} from "@phosphor-icons/react";
+  Cancel01Icon,
+  CheckListIcon,
+  Refresh01Icon,
+  LinerIcon,
+  NineCircleIcon,
+  SparklesIcon,
+  SquareArrowUp01Icon,
+} from "@hugeicons/core-free-icons";
+import { useEffect, useState } from "react";
+import { motion } from "framer-motion";
 import type {
   TaskSuggestion,
   SuggestionModifications,
   SuggestionApproveResponse,
-  NormalizedTaskPriority,
+  SuggestionModifyResponse,
   LinearTeamMember,
 } from "../../../../shared/types";
 import { cn } from "../../../lib/utils";
 import { trackTicketAction } from "../../../lib/analytics/helpers";
-import { DatePicker } from "../../ui/date-picker";
+import { SuggestionEditorPanel } from "../../tasks/suggestion-editor-panel";
 
 type ItemState =
   | "pending"
@@ -35,34 +36,18 @@ interface TaskSuggestionItemProps {
     id: string,
     modifications?: SuggestionModifications
   ) => Promise<SuggestionApproveResponse>;
+  onModify: (id: string, prompt: string) => Promise<SuggestionModifyResponse>;
   onReject: (id: string) => Promise<{ success: boolean }>;
 }
-
-const PRIORITY_STYLES: Record<
-  NormalizedTaskPriority,
-  { bg: string; text: string }
-> = {
-  NONE: { bg: "bg-muted", text: "text-muted-foreground" },
-  LOW: { bg: "bg-sky-900/50", text: "text-sky-400" },
-  MEDIUM: { bg: "bg-accent/10", text: "text-accent" },
-  HIGH: { bg: "bg-orange-900/50", text: "text-orange-400" },
-  URGENT: { bg: "bg-red-900/50", text: "text-red-400" },
-};
-
-const PRIORITY_OPTIONS: NormalizedTaskPriority[] = [
-  "NONE",
-  "LOW",
-  "MEDIUM",
-  "HIGH",
-  "URGENT",
-];
 
 export function TaskSuggestionItem({
   suggestion,
   teamMembers,
   onApprove,
+  onModify,
   onReject,
 }: TaskSuggestionItemProps) {
+  const [currentSuggestion, setCurrentSuggestion] = useState(suggestion);
   const [state, setState] = useState<ItemState>(
     suggestion.status === "APPROVED"
       ? "approved"
@@ -74,24 +59,11 @@ export function TaskSuggestionItem({
   const [approvalResult, setApprovalResult] = useState<
     SuggestionApproveResponse["result"] | null
   >(null);
+  const [lastAction, setLastAction] = useState<"approve" | "modify">("approve");
 
-  // Edit form state
-  const [editTitle, setEditTitle] = useState(
-    suggestion.suggestedTitle || suggestion.title
-  );
-  const [editDescription, setEditDescription] = useState(
-    suggestion.suggestedDescription || suggestion.description || ""
-  );
-  const [editPriority, setEditPriority] = useState<NormalizedTaskPriority>(
-    suggestion.suggestedPriority || "MEDIUM"
-  );
-  const [editDueDate, setEditDueDate] = useState(
-    suggestion.suggestedDueDate || ""
-  );
-  const [editAssigneeId, setEditAssigneeId] = useState<string | null>(null);
-
-  const priority = suggestion.suggestedPriority || "MEDIUM";
-  const priorityStyle = PRIORITY_STYLES[priority];
+  useEffect(() => {
+    setCurrentSuggestion(suggestion);
+  }, [suggestion]);
 
   const formatDate = (dateStr: string | null): string => {
     if (!dateStr) return "";
@@ -102,14 +74,16 @@ export function TaskSuggestionItem({
   const handleApprove = async (modifications?: SuggestionModifications) => {
     setState("executing");
     setError(null);
+    setLastAction("approve");
     trackTicketAction("SUGGESTION_ACCEPTED", {
-      suggestionId: suggestion.id,
-      meetingId: suggestion.sourceMeetingId ?? undefined,
-      integrationType: suggestion.providerType?.toLowerCase() ?? undefined,
+      suggestionId: currentSuggestion.id,
+      meetingId: currentSuggestion.sourceMeetingId ?? undefined,
+      integrationType:
+        currentSuggestion.providerType?.toLowerCase() ?? undefined,
       hasModifications: !!modifications,
     });
     try {
-      const result = await onApprove(suggestion.id, modifications);
+      const result = await onApprove(currentSuggestion.id, modifications);
       if (result.result.success) {
         setApprovalResult(result.result);
         setState("approved");
@@ -117,8 +91,8 @@ export function TaskSuggestionItem({
         if (result.result.externalTaskId) {
           trackTicketAction("CREATED_LINEAR", {
             ticketId: result.result.externalTaskId,
-            suggestionId: suggestion.id,
-            meetingId: suggestion.sourceMeetingId ?? undefined,
+            suggestionId: currentSuggestion.id,
+            meetingId: currentSuggestion.sourceMeetingId ?? undefined,
             integrationType: "linear",
           });
         }
@@ -135,13 +109,15 @@ export function TaskSuggestionItem({
   const handleReject = async () => {
     setState("executing");
     setError(null);
+    setLastAction("approve");
     trackTicketAction("SUGGESTION_REJECTED", {
-      suggestionId: suggestion.id,
-      meetingId: suggestion.sourceMeetingId ?? undefined,
-      integrationType: suggestion.providerType?.toLowerCase() ?? undefined,
+      suggestionId: currentSuggestion.id,
+      meetingId: currentSuggestion.sourceMeetingId ?? undefined,
+      integrationType:
+        currentSuggestion.providerType?.toLowerCase() ?? undefined,
     });
     try {
-      const result = await onReject(suggestion.id);
+      const result = await onReject(currentSuggestion.id);
       if (!result.success) {
         throw new Error("Failed to reject suggestion");
       }
@@ -153,29 +129,27 @@ export function TaskSuggestionItem({
     }
   };
 
-  const handleSaveAndApprove = () => {
-    const modifications: SuggestionModifications = {};
-    if (editTitle !== (suggestion.suggestedTitle || suggestion.title)) {
-      modifications.title = editTitle;
+  const handleModify = async (prompt: string) => {
+    trackTicketAction("SUGGESTION_MODIFIED", {
+      suggestionId: currentSuggestion.id,
+      meetingId: currentSuggestion.sourceMeetingId ?? undefined,
+      integrationType:
+        currentSuggestion.providerType?.toLowerCase() ?? undefined,
+    });
+    const result = await onModify(currentSuggestion.id, prompt);
+    if (!result.success || !result.suggestion) {
+      throw new Error(result.error || "Failed to update suggestion");
     }
-    if (
-      editDescription !==
-      (suggestion.suggestedDescription || suggestion.description || "")
-    ) {
-      modifications.description = editDescription;
-    }
-    if (editPriority !== (suggestion.suggestedPriority || "MEDIUM")) {
-      modifications.priority = editPriority;
-    }
-    if (editDueDate !== (suggestion.suggestedDueDate || "")) {
-      modifications.dueDate = editDueDate || null;
-    }
-    if (editAssigneeId) {
-      modifications.assigneeId = editAssigneeId;
-    }
-    handleApprove(
-      Object.keys(modifications).length > 0 ? modifications : undefined
-    );
+
+    setCurrentSuggestion({
+      ...result.suggestion,
+      lastModifiedAt:
+        result.suggestion.lastModifiedAt || new Date().toISOString(),
+      lastModificationPrompt:
+        result.suggestion.lastModificationPrompt || prompt,
+    });
+    setError(null);
+    setState("pending");
   };
 
   // Approved state
@@ -186,9 +160,12 @@ export function TaskSuggestionItem({
         animate={{ opacity: 1 }}
         className="flex items-center gap-3 px-3 py-2.5 bg-emerald-900/20 border border-emerald-800/50 rounded-lg"
       >
-        <CheckIcon className="shrink-0 text-success transition-colors" />
+        <HugeiconsIcon
+          icon={CheckListIcon}
+          className="shrink-0 text-success transition-colors"
+        />
         <span className="text-sm text-foreground truncate flex-1">
-          {suggestion.suggestedTitle || suggestion.title}
+          {currentSuggestion.suggestedTitle || currentSuggestion.title}
         </span>
         {approvalResult?.externalTaskKey && (
           <a
@@ -204,7 +181,10 @@ export function TaskSuggestionItem({
             className="flex items-center gap-1 text-xs text-emerald-400 hover:text-emerald-300 transition-colors"
           >
             {approvalResult.externalTaskKey}
-            <ArrowSquareOutIcon className="shrink-0 transition-colors" />
+            <HugeiconsIcon
+              icon={SquareArrowUp01Icon}
+              className="shrink-0 transition-colors"
+            />
           </a>
         )}
       </motion.div>
@@ -219,9 +199,12 @@ export function TaskSuggestionItem({
         animate={{ opacity: 0.6 }}
         className="flex items-center gap-3 px-3 py-2.5 bg-muted/40 border border-border/60 rounded-lg"
       >
-        <XIcon className="shrink-0 text-muted-foreground transition-colors" />
+        <HugeiconsIcon
+          icon={Cancel01Icon}
+          className="shrink-0 text-muted-foreground transition-colors"
+        />
         <span className="text-sm text-muted-foreground line-through truncate flex-1">
-          {suggestion.suggestedTitle || suggestion.title}
+          {currentSuggestion.suggestedTitle || currentSuggestion.title}
         </span>
         <span className="text-xs text-muted-foreground">Dismissed</span>
       </motion.div>
@@ -237,10 +220,13 @@ export function TaskSuggestionItem({
         className="px-3 py-3 bg-red-900/20 border border-red-800/50 rounded-lg"
       >
         <div className="flex items-start gap-2 mb-2">
-          <WarningCircleIcon className="shrink-0 text-destructive transition-colors mt-0.5" />
+          <HugeiconsIcon
+            icon={NineCircleIcon}
+            className="shrink-0 text-destructive transition-colors mt-0.5"
+          />
           <div className="flex-1 min-w-0">
             <p className="text-sm text-foreground truncate">
-              {suggestion.suggestedTitle || suggestion.title}
+              {currentSuggestion.suggestedTitle || currentSuggestion.title}
             </p>
             <p className="text-xs text-red-400 mt-1">{error}</p>
           </div>
@@ -248,11 +234,16 @@ export function TaskSuggestionItem({
         <div className="flex justify-end">
           <button
             type="button"
-            onClick={() => handleApprove()}
+            onClick={() =>
+              lastAction === "modify" ? setState("editing") : handleApprove()
+            }
             className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-400 hover:text-red-300 bg-red-900/30 hover:bg-red-900/50 rounded transition-colors"
           >
-            <ArrowCounterClockwiseIcon className="shrink-0 transition-colors" />
-            Retry
+            <HugeiconsIcon
+              icon={Refresh01Icon}
+              className="shrink-0 transition-colors"
+            />
+            {lastAction === "modify" ? "Try again" : "Retry"}
           </button>
         </div>
       </motion.div>
@@ -267,8 +258,15 @@ export function TaskSuggestionItem({
         animate={{ opacity: 1 }}
         className="flex items-center gap-3 px-3 py-3 bg-card border border-border rounded-lg"
       >
-        <SpinnerIcon className="animate-spin shrink-0 transition-colors" />
-        <span className="text-sm text-muted-foreground">Creating task...</span>
+        <HugeiconsIcon
+          icon={LinerIcon}
+          className="animate-spin shrink-0 transition-colors"
+        />
+        <span className="text-sm text-muted-foreground">
+          {lastAction === "modify"
+            ? "Updating suggestion..."
+            : "Creating task..."}
+        </span>
       </motion.div>
     );
   }
@@ -279,111 +277,32 @@ export function TaskSuggestionItem({
       <motion.div
         initial={{ opacity: 0, height: 0 }}
         animate={{ opacity: 1, height: "auto" }}
-        className="px-3 py-3 bg-card border border-border rounded-lg space-y-3"
+        className="px-3 py-3 bg-card border border-border rounded-lg"
       >
-        {/* Title */}
-        <div>
-          <label className="block text-xs text-muted-foreground mb-1">
-            Title
-          </label>
-          <input
-            type="text"
-            value={editTitle}
-            onChange={(e) => setEditTitle(e.target.value)}
-            className="w-full px-2.5 py-1.5 text-sm bg-muted border border-border rounded text-foreground focus:outline-none focus:border-accent"
-          />
-        </div>
-
-        {/* Description */}
-        <div>
-          <label className="block text-xs text-muted-foreground mb-1">
-            Description
-          </label>
-          <textarea
-            value={editDescription}
-            onChange={(e) => setEditDescription(e.target.value)}
-            rows={2}
-            className="w-full px-2.5 py-1.5 text-sm bg-muted border border-border rounded text-foreground focus:outline-none focus:border-amber-600 resize-none"
-          />
-        </div>
-
-        {/* Priority & Due Date row */}
-        <div className="flex gap-3">
-          <div className="flex-1">
-            <label className="block text-xs text-muted-foreground mb-1">
-              Priority
-            </label>
-            <select
-              value={editPriority}
-              onChange={(e) =>
-                setEditPriority(e.target.value as NormalizedTaskPriority)
-              }
-              className="w-full px-2.5 py-1.5 text-sm bg-muted border border-border rounded text-foreground focus:outline-none focus:border-accent"
-            >
-              {PRIORITY_OPTIONS.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="flex-1">
-            <label className="block text-xs text-muted-foreground mb-1">
-              Due Date
-            </label>
-            <DatePicker
-              value={editDueDate ? editDueDate.split("T")[0] : undefined}
-              onChange={(v) => setEditDueDate(v ? `${v}T00:00:00Z` : "")}
-              placeholder="mm/dd/yyyy"
-            />
-          </div>
-        </div>
-
-        {/* Assignee */}
-        {teamMembers && teamMembers.length > 0 && (
-          <div>
-            <label className="block text-xs text-muted-foreground mb-1">
-              Assignee
-            </label>
-            <select
-              value={editAssigneeId || ""}
-              onChange={(e) => setEditAssigneeId(e.target.value || null)}
-              className="w-full px-2.5 py-1.5 text-sm bg-muted border border-border rounded text-foreground focus:outline-none focus:border-accent"
-            >
-              <option value="">Unassigned</option>
-              {teamMembers
-                .filter((m) => m.active)
-                .map((member) => (
-                  <option key={member.id} value={member.id}>
-                    {member.displayName || member.name}
-                  </option>
-                ))}
-            </select>
-          </div>
-        )}
-
-        {/* Actions */}
-        <div className="flex justify-end gap-2 pt-1">
-          <button
-            type="button"
-            onClick={() => setState("pending")}
-            className="px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleSaveAndApprove}
-            className="px-3 py-1.5 text-xs font-medium text-white bg-accent hover:bg-accent/90 rounded transition-colors"
-          >
-            Save & Approve
-          </button>
-        </div>
+        <SuggestionEditorPanel
+          suggestion={currentSuggestion}
+          teamMembers={teamMembers}
+          onModify={handleModify}
+          onManualApprove={handleApprove}
+          onClose={() => {
+            setError(null);
+            setState("pending");
+          }}
+        />
       </motion.div>
     );
   }
 
   // Pending state (default)
+  const priority = currentSuggestion.suggestedPriority || "MEDIUM";
+  const priorityStyle = {
+    NONE: { bg: "bg-muted", text: "text-muted-foreground" },
+    LOW: { bg: "bg-sky-900/50", text: "text-sky-400" },
+    MEDIUM: { bg: "bg-accent/10", text: "text-accent" },
+    HIGH: { bg: "bg-orange-900/50", text: "text-orange-400" },
+    URGENT: { bg: "bg-red-900/50", text: "text-red-400" },
+  }[priority];
+
   return (
     <motion.div
       initial={{ opacity: 0, x: -10 }}
@@ -393,7 +312,7 @@ export function TaskSuggestionItem({
       {/* Header: Title + Priority */}
       <div className="flex items-start gap-2 mb-1.5">
         <p className="text-sm font-medium text-foreground flex-1">
-          {suggestion.suggestedTitle || suggestion.title}
+          {currentSuggestion.suggestedTitle || currentSuggestion.title}
         </p>
         <span
           className={cn(
@@ -407,24 +326,41 @@ export function TaskSuggestionItem({
       </div>
 
       {/* Description */}
-      {(suggestion.suggestedDescription || suggestion.description) && (
+      {(currentSuggestion.suggestedDescription ||
+        currentSuggestion.description) && (
         <p className="text-xs text-muted-foreground mb-2 line-clamp-2">
-          {suggestion.suggestedDescription || suggestion.description}
+          {currentSuggestion.suggestedDescription ||
+            currentSuggestion.description}
         </p>
       )}
 
       {/* Meta: Due date, Confidence, Source */}
       <div className="flex items-center gap-3 text-[11px] text-muted-foreground mb-3">
-        {suggestion.suggestedDueDate && (
-          <span>Due: {formatDate(suggestion.suggestedDueDate)}</span>
+        {currentSuggestion.suggestedDueDate && (
+          <span>Due: {formatDate(currentSuggestion.suggestedDueDate)}</span>
         )}
-        <span>{Math.round(suggestion.confidence * 100)}% confidence</span>
+        <span>
+          {Math.round(currentSuggestion.confidence * 100)}% confidence
+        </span>
       </div>
 
       {/* Source context */}
-      {suggestion.sourceContext && (
+      {currentSuggestion.lastModifiedAt ? (
+        <div className="mb-3 rounded-md border border-primary/20 bg-primary/5 px-2.5 py-2">
+          <div className="flex items-center gap-1 text-[11px] font-medium text-primary">
+            <HugeiconsIcon icon={SparklesIcon} size={11} weight="fill" />
+            Updated from your prompt
+          </div>
+          {currentSuggestion.lastModificationPrompt ? (
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              "{currentSuggestion.lastModificationPrompt}"
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {currentSuggestion.sourceContext && (
         <p className="text-[11px] text-muted-foreground italic mb-3 line-clamp-1">
-          "{suggestion.sourceContext}"
+          "{currentSuggestion.sourceContext}"
         </p>
       )}
 
@@ -442,7 +378,11 @@ export function TaskSuggestionItem({
           onClick={() => setState("editing")}
           className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-foreground bg-muted hover:bg-muted/80 rounded transition-colors"
         >
-          <PencilSimpleIcon className="shrink-0 transition-colors" />
+          <HugeiconsIcon
+            icon={SparklesIcon}
+            className="shrink-0 transition-colors"
+            weight="fill"
+          />
           Edit
         </button>
         <button

@@ -1,5 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { motion } from "framer-motion";
-import { XIcon } from "@phosphor-icons/react";
 import { Card, CardContent } from "../../ui/card";
 
 interface CalendarEventErrorCardProps {
@@ -14,7 +15,7 @@ export function CalendarEventErrorCard({
       <Card className="border-destructive/30 bg-destructive/10 border py-0 overflow-hidden">
         <CardContent className="p-4 space-y-2">
           <div className="flex items-center gap-2 text-xs font-medium text-destructive">
-            <XIcon className="shrink-0 transition-colors" />
+            <HugeiconsIcon icon={Cancel01Icon} className="shrink-0 transition-colors" />
             <span>Failed to create event</span>
           </div>
 

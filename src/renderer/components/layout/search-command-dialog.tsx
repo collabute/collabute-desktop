@@ -1,5 +1,6 @@
-import { useEffect, useMemo } from "react";
-import { ClockIcon, VideoCameraIcon } from "@phosphor-icons/react";
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { Clock01Icon, Video02Icon } from "@hugeicons/core-free-icons";
+import { useEffect, useMemo, useState } from "react";
 import {
   CommandDialog,
   CommandEmpty,
@@ -42,17 +43,32 @@ export function SearchCommandDialog({
   onSelectMeeting,
   onViewAll,
 }: SearchCommandDialogProps) {
+  const [query, setQuery] = useState("");
   const { data, isLoading } = useMeetings();
   const meetings = data?.meetings ?? [];
 
   useEffect(() => {
     if (open) {
       trackSearchAction("OPENED_FROM_DASHBOARD", { trigger: "search_icon" });
+    } else {
+      setQuery("");
     }
   }, [open]);
 
   const sortedMeetings = useMemo(() => {
-    return [...meetings].sort((a, b) => {
+    const normalizedQuery = query.trim().toLowerCase();
+    return meetings
+      .filter((meeting) => {
+        if (!normalizedQuery) {
+          return true;
+        }
+
+        return (
+          meeting.title?.toLowerCase().includes(normalizedQuery) ||
+          meeting.id.toLowerCase().includes(normalizedQuery)
+        );
+      })
+      .sort((a, b) => {
       const dateA = new Date(
         a.actualEnd || a.actualStart || a.createdAt
       ).getTime();
@@ -61,12 +77,24 @@ export function SearchCommandDialog({
       ).getTime();
       return dateB - dateA;
     });
-  }, [meetings]);
+  }, [meetings, query]);
+
+  useEffect(() => {
+    const trimmedQuery = query.trim();
+    if (!open || !trimmedQuery) {
+      return;
+    }
+
+    trackSearchAction("QUERY_ENTERED", {
+      query: trimmedQuery,
+      resultCount: sortedMeetings.length,
+    });
+  }, [open, query, sortedMeetings.length]);
 
   const handleSelect = (meetingId: string) => {
     trackSearchAction("RESULT_CLICKED", {
-      query: "",
-      resultCount: meetings.length,
+      query: query.trim(),
+      resultCount: sortedMeetings.length,
       meetingId,
     });
     onSelectMeeting(meetingId);
@@ -75,8 +103,8 @@ export function SearchCommandDialog({
 
   const handleViewAll = () => {
     trackSearchAction("RESULT_CLICKED", {
-      query: "",
-      resultCount: meetings.length,
+      query: query.trim(),
+      resultCount: sortedMeetings.length,
       action: "view_all",
     });
     onViewAll();
@@ -85,7 +113,11 @@ export function SearchCommandDialog({
 
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange}>
-      <CommandInput placeholder="Search meetings... ⌘K" />
+      <CommandInput
+        placeholder="Search meetings... ⌘K"
+        value={query}
+        onValueChange={setQuery}
+      />
       <CommandList>
         <CommandEmpty>No meetings found.</CommandEmpty>
         <CommandGroup heading="Meetings">
@@ -122,7 +154,7 @@ export function SearchCommandDialog({
                     <p className="text-sm text-foreground truncate">{title}</p>
                     {timeAgo && (
                       <p className="text-[11px] text-muted-foreground flex items-center gap-1">
-                        <ClockIcon size={10} />
+                        <HugeiconsIcon icon={Clock01Icon} size={10} />
                         {timeAgo}
                       </p>
                     )}
@@ -137,7 +169,7 @@ export function SearchCommandDialog({
             onSelect={handleViewAll}
             className="text-muted-foreground"
           >
-            <VideoCameraIcon size={16} />
+            <HugeiconsIcon icon={Video02Icon} size={16} />
             View all meetings
           </CommandItem>
         )}

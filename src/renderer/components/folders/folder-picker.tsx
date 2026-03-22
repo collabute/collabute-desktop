@@ -1,5 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { CheckListIcon, Folder01Icon, Plug01Icon } from "@hugeicons/core-free-icons";
 import { useState, useEffect, useRef } from "react";
-import { CheckIcon, PlusIcon, FolderIcon } from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import type { Folder } from "../../../shared/types";
 
@@ -99,13 +100,10 @@ export function FolderPicker({
                   )}
                 >
                   {isSelected && (
-                    <CheckIcon className="w-3 h-3 text-primary-foreground" />
+                    <HugeiconsIcon icon={CheckListIcon} className="w-3 h-3 text-primary-foreground" />
                   )}
                 </div>
-                <FolderIcon
-                  className="w-4 h-4"
-                  style={{ color: folder.color }}
-                />
+                <HugeiconsIcon icon={Folder01Icon} className="w-4 h-4" style={{ color: folder.color }} />
                 <span className="truncate flex-1 text-left">{folder.name}</span>
               </button>
             );
@@ -122,7 +120,7 @@ export function FolderPicker({
             }}
             className="w-full flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
           >
-            <PlusIcon weight="fill" className="w-4 h-4" />
+            <HugeiconsIcon icon={Plug01Icon} weight="fill" className="w-4 h-4" />
             New folder
           </button>
         </>
@@ -154,7 +152,7 @@ export function FolderTags({
           key={folder.id}
           className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium bg-muted hover:bg-muted/80 transition-colors group"
         >
-          <FolderIcon className="w-3 h-3" style={{ color: folder.color }} />
+          <HugeiconsIcon icon={Folder01Icon} className="w-3 h-3" style={{ color: folder.color }} />
           {folder.name}
           <button
             onClick={() => onRemoveFromFolder(folder.id)}
@@ -168,7 +166,7 @@ export function FolderTags({
         onClick={onAddToFolder}
         className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
       >
-        <PlusIcon weight="fill" className="w-3 h-3" />
+        <HugeiconsIcon icon={Plug01Icon} weight="fill" className="w-3 h-3" />
         Add to folder
       </button>
     </div>

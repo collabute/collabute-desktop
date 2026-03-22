@@ -1,8 +1,14 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { CheckListIcon } from "@hugeicons/core-free-icons";
 import { useEffect, useState } from "react";
-import { ListChecksIcon } from "@phosphor-icons/react";
-import type { MeetingStatus } from "../../../shared/types";
+import type {
+  LinearTeamMember,
+  MeetingStatus,
+  SuggestionModifications,
+} from "../../../shared/types";
 import {
   useApproveSuggestion,
+  useModifySuggestion,
   useRejectSuggestion,
   useSuggestions,
   useTransformSuggestion,
@@ -15,11 +21,13 @@ import { shouldRenderMeetingTaskSuggestions } from "./meeting-task-suggestions-s
 interface MeetingTaskSuggestionsProps {
   meetingId: string;
   meetingStatus: MeetingStatus;
+  teamMembers?: LinearTeamMember[];
 }
 
 export function MeetingTaskSuggestions({
   meetingId,
   meetingStatus,
+  teamMembers,
 }: MeetingTaskSuggestionsProps) {
   const { data: suggestions = [] } = useSuggestions(
     {
@@ -31,9 +39,11 @@ export function MeetingTaskSuggestions({
     }
   );
   const approveMutation = useApproveSuggestion();
+  const modifyMutation = useModifySuggestion();
   const rejectMutation = useRejectSuggestion();
   const transformMutation = useTransformSuggestion();
   const [approvingId, setApprovingId] = useState<string | null>(null);
+  const [modifyingId, setModifyingId] = useState<string | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [approvedId, setApprovedId] = useState<string | null>(null);
   const [rejectedId, setRejectedId] = useState<string | null>(null);
@@ -58,13 +68,22 @@ export function MeetingTaskSuggestions({
     return null;
   }
 
-  const handleApprove = async (id: string) => {
+  const handleApprove = async (
+    id: string,
+    modifications?: SuggestionModifications
+  ) => {
     setApprovingId(id);
     setApprovedId(null);
     const suggestion = suggestions.find((candidate) => candidate.id === id);
 
     try {
-      const result = await approveMutation.mutateAsync(id);
+      const result = await approveMutation.mutateAsync({
+        suggestionId: id,
+        modifications,
+      });
+      if (!result.result.success) {
+        throw new Error(result.result.error || "Failed to create task");
+      }
       setApprovedId(id);
       if (result?.result?.externalTaskId) {
         trackTicketAction("CREATED_LINEAR", {
@@ -79,11 +98,29 @@ export function MeetingTaskSuggestions({
     }
   };
 
+  const handleModify = async (id: string, prompt: string) => {
+    setModifyingId(id);
+    try {
+      const result = await modifyMutation.mutateAsync({
+        suggestionId: id,
+        prompt,
+      });
+      if (!result.success) {
+        throw new Error(result.error || "Failed to update suggestion");
+      }
+    } finally {
+      setModifyingId(null);
+    }
+  };
+
   const handleReject = async (id: string) => {
     setRejectingId(id);
     setRejectedId(null);
     try {
-      await rejectMutation.mutateAsync(id);
+      const result = await rejectMutation.mutateAsync(id);
+      if (!result.success) {
+        throw new Error(result.error || "Failed to reject suggestion");
+      }
       setRejectedId(id);
     } finally {
       setRejectingId(null);
@@ -109,7 +146,7 @@ export function MeetingTaskSuggestions({
     <section className="space-y-3 border-t border-border/60 pt-5">
       <div className="flex items-center gap-2">
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <ListChecksIcon size={16} weight="fill" />
+          <HugeiconsIcon icon={CheckListIcon} size={16} weight="fill" />
         </div>
         <div className="min-w-0">
           <h3 className="text-sm font-medium text-foreground">
@@ -129,10 +166,13 @@ export function MeetingTaskSuggestions({
           <SuggestionCard
             key={suggestion.id}
             suggestion={suggestion}
+            teamMembers={teamMembers}
             onApprove={handleApprove}
+            onModify={handleModify}
             onReject={handleReject}
             onTransformToUpdate={handleTransformToUpdate}
             isApproving={approvingId === suggestion.id}
+            isModifying={modifyingId === suggestion.id}
             isRejecting={rejectingId === suggestion.id}
             isApproved={approvedId === suggestion.id}
             isRejected={rejectedId === suggestion.id}

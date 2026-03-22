@@ -1,15 +1,19 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { Calendar01Icon } from "@hugeicons/core-free-icons";
 import * as React from "react";
 import { format } from "date-fns";
-import { CalendarIcon } from "@phosphor-icons/react";
-
 import { cn } from "../../lib/utils";
+import { Button } from "./button";
 import { Calendar } from "./calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 
 interface DatePickerProps {
   value?: string;
   onChange: (value: string) => void;
+  onClear?: () => void;
   placeholder?: string;
+  displayFormat?: string;
+  clearLabel?: string;
   className?: string;
   disabled?: boolean;
 }
@@ -18,10 +22,14 @@ interface DatePickerProps {
 export function DatePicker({
   value,
   onChange,
+  onClear,
   placeholder = "mm/dd/yyyy",
+  displayFormat = "MM/dd/yyyy",
+  clearLabel = "Clear date",
   className,
   disabled,
 }: DatePickerProps) {
+  const [open, setOpen] = React.useState(false);
   const date = value?.trim()
     ? new Date(value.trim() + "T12:00:00.000Z")
     : undefined;
@@ -29,10 +37,11 @@ export function DatePicker({
   const handleSelect = (d: Date | undefined) => {
     if (!d) return;
     onChange(format(d, "yyyy-MM-dd"));
+    setOpen(false);
   };
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         type="button"
         disabled={disabled}
@@ -44,11 +53,29 @@ export function DatePicker({
           className
         )}
       >
-        <CalendarIcon className="h-4 w-4 shrink-0" />
-        {date ? format(date, "MM/dd/yyyy") : <span>{placeholder}</span>}
+        <HugeiconsIcon icon={Calendar01Icon} className="h-4 w-4 shrink-0" />
+        {date ? format(date, displayFormat) : <span>{placeholder}</span>}
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start">
-        <Calendar mode="single" selected={date} onSelect={handleSelect} />
+        <div className="overflow-hidden rounded-[inherit]">
+          <Calendar mode="single" selected={date} onSelect={handleSelect} />
+          {date && onClear ? (
+            <div className="border-t border-border/70 p-1.5">
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                className="w-full justify-center"
+                onClick={() => {
+                  onClear();
+                  setOpen(false);
+                }}
+              >
+                {clearLabel}
+              </Button>
+            </div>
+          ) : null}
+        </div>
       </PopoverContent>
     </Popover>
   );

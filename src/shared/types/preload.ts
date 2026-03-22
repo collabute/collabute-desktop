@@ -13,6 +13,7 @@ import type {
   SpeechInputTranscriptEvent,
   TranscriptSegment,
   TrayStateInfo,
+  TrayAnalyticsEvent,
   UpcomingMeeting,
   Meeting,
   QARequest,
@@ -48,6 +49,7 @@ import type {
   SuggestionCreatedEvent,
   SuggestionModifications,
   SuggestionApproveResponse,
+  SuggestionModifyResponse,
   ExternalTask,
   TaskProviderType,
   AssigneeSuggestion,
@@ -89,6 +91,7 @@ import type {
   BillingStatus,
   BillingEntitlement,
   MeetingDetectedPromptPayload,
+  NativeNotificationEvent,
 } from "./index";
 
 type UnsubscribeFn = () => void;
@@ -208,6 +211,7 @@ export interface CollabuteAPI {
 
   tray: {
     onStateChanged: (callback: (state: TrayStateInfo) => void) => UnsubscribeFn;
+    onEvent: (callback: (event: TrayAnalyticsEvent) => void) => UnsubscribeFn;
     onStartRecording: (callback: () => void) => UnsubscribeFn;
     onStopRecording: (callback: () => void) => UnsubscribeFn;
   };
@@ -369,6 +373,7 @@ export interface CollabuteAPI {
         meetingId?: string;
       }) => void
     ) => UnsubscribeFn;
+    onEvent: (callback: (event: NativeNotificationEvent) => void) => UnsubscribeFn;
   };
 
   widgets: {
@@ -428,6 +433,10 @@ export interface CollabuteAPI {
       suggestionId: string,
       modifications?: SuggestionModifications
     ) => Promise<SuggestionApproveResponse>;
+    modify: (
+      suggestionId: string,
+      prompt: string
+    ) => Promise<SuggestionModifyResponse>;
     reject: (
       suggestionId: string,
       reason?: string

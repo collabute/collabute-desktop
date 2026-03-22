@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { UploadIcon, ChartBarIcon, LightbulbIcon } from "@phosphor-icons/react";
+import { UploadIcon, ChartBarIcon, LightbulbIcon } from "@renderer/lib/hugeicons";
 import { cn } from "../../lib/utils";
 import { FeedbackUpload } from "../feedback/feedback-upload";
 import { InsightsDashboard } from "../feedback/insights-dashboard";

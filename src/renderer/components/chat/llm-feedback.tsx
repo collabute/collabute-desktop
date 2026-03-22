@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { Airplane01Icon, ThumbsDownIcon, ThumbsUpIcon } from "@hugeicons/core-free-icons";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  PaperPlaneTiltIcon,
-  ThumbsDownIcon,
-  ThumbsUpIcon,
-} from "@phosphor-icons/react";
+  ADVANCED_FEATURE_EVENTS,
+  HELP_EVENTS,
+} from "../../lib/analytics/events";
+import { trackEvent } from "../../lib/analytics/tracker";
 import { cn } from "../../lib/utils";
 import { getPostHog } from "../../lib/posthog";
 
@@ -22,19 +24,95 @@ export function LlmFeedback({ traceId, className }: LlmFeedbackProps) {
   const [submissionId, setSubmissionId] = useState<string | null>(null);
   const [followUpText, setFollowUpText] = useState("");
   const [followUpSubmitted, setFollowUpSubmitted] = useState(false);
+  const responseRef = useRef<FeedbackResponse | null>(null);
+  const followUpSubmittedRef = useRef(false);
+  const surveyCompletedRef = useRef(false);
+  const feedbackDismissedRef = useRef(false);
+  const promptShownRef = useRef(false);
+
+  useEffect(() => {
+    responseRef.current = response;
+  }, [response]);
+
+  useEffect(() => {
+    followUpSubmittedRef.current = followUpSubmitted;
+  }, [followUpSubmitted]);
+
+  const completeSurvey = useCallback(
+    (properties?: Record<string, unknown>) => {
+      if (surveyCompletedRef.current) {
+        return;
+      }
+
+      surveyCompletedRef.current = true;
+      trackEvent(HELP_EVENTS.FEEDBACK_SUBMITTED, {
+        traceId,
+        ...properties,
+      });
+      trackEvent(ADVANCED_FEATURE_EVENTS.AI_MODEL_FEEDBACK_PROVIDED, {
+        traceId,
+        ...properties,
+      });
+      trackEvent(HELP_EVENTS.SURVEY_COMPLETED, {
+        traceId,
+        ...properties,
+      });
+    },
+    [traceId]
+  );
 
   useEffect(() => {
     if (shownSurveyTraceIds.has(traceId)) return;
 
     const posthog = getPostHog();
-    if (!posthog) return;
-
-    posthog.capture("survey shown", {
+    posthog?.capture("survey shown", {
       $survey_id: POSTHOG_LLM_FEEDBACK_SURVEY_ID,
       $ai_trace_id: traceId,
     });
 
     shownSurveyTraceIds.add(traceId);
+    promptShownRef.current = true;
+    trackEvent(HELP_EVENTS.FEEDBACK_PROMPT_SHOWN, {
+      traceId,
+      surveyId: POSTHOG_LLM_FEEDBACK_SURVEY_ID,
+    });
+    trackEvent(HELP_EVENTS.SURVEY_STARTED, {
+      traceId,
+      surveyId: POSTHOG_LLM_FEEDBACK_SURVEY_ID,
+    });
+  }, [traceId]);
+
+  useEffect(() => {
+    return () => {
+      if (!promptShownRef.current || surveyCompletedRef.current) {
+        return;
+      }
+
+      if (
+        responseRef.current === "down" &&
+        !followUpSubmittedRef.current &&
+        !feedbackDismissedRef.current
+      ) {
+        feedbackDismissedRef.current = true;
+        trackEvent(HELP_EVENTS.SURVEY_ABANDONED, {
+          traceId,
+          rating: "down",
+        });
+        trackEvent(HELP_EVENTS.FEEDBACK_DISMISSED, {
+          traceId,
+          stage: "follow_up",
+        });
+        return;
+      }
+
+      if (!responseRef.current && !feedbackDismissedRef.current) {
+        feedbackDismissedRef.current = true;
+        trackEvent(HELP_EVENTS.FEEDBACK_DISMISSED, {
+          traceId,
+          stage: "prompt",
+        });
+      }
+    };
   }, [traceId]);
 
   const handleRespond = useCallback(
@@ -53,8 +131,22 @@ export function LlmFeedback({ traceId, className }: LlmFeedbackProps) {
         $survey_submission_id: nextSubmissionId,
         $survey_completed: nextResponse === "up",
       });
+
+      trackEvent(ADVANCED_FEATURE_EVENTS.AI_RESPONSE_RATED, {
+        traceId,
+        rating: nextResponse,
+        submissionId: nextSubmissionId,
+      });
+
+      if (nextResponse === "up") {
+        completeSurvey({
+          rating: nextResponse,
+          submissionId: nextSubmissionId,
+          hasComment: false,
+        });
+      }
     },
-    [response, traceId]
+    [completeSurvey, response, traceId]
   );
 
   const submitFollowUp = useCallback(() => {
@@ -73,7 +165,20 @@ export function LlmFeedback({ traceId, className }: LlmFeedbackProps) {
     });
 
     setFollowUpSubmitted(true);
-  }, [followUpSubmitted, followUpText, response, submissionId, traceId]);
+    completeSurvey({
+      rating: "down",
+      submissionId,
+      hasComment: true,
+      feedbackLength: trimmedFeedback.length,
+    });
+  }, [
+    completeSurvey,
+    followUpSubmitted,
+    followUpText,
+    response,
+    submissionId,
+    traceId,
+  ]);
 
   const skipFollowUp = useCallback(() => {
     if (response !== "down" || !submissionId || followUpSubmitted) return;
@@ -87,7 +192,13 @@ export function LlmFeedback({ traceId, className }: LlmFeedbackProps) {
     });
 
     setFollowUpSubmitted(true);
-  }, [followUpSubmitted, response, submissionId, traceId]);
+    completeSurvey({
+      rating: "down",
+      submissionId,
+      hasComment: false,
+      skippedFollowUp: true,
+    });
+  }, [completeSurvey, followUpSubmitted, response, submissionId, traceId]);
 
   return (
     <div className={cn("!mt-4 rounded-md` py-2", className)}>
@@ -106,10 +217,7 @@ export function LlmFeedback({ traceId, className }: LlmFeedbackProps) {
                 "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
             )}
           >
-            <ThumbsUpIcon
-              size={14}
-              weight={response === "up" ? "fill" : "regular"}
-            />
+            <HugeiconsIcon icon={ThumbsUpIcon} size={14} weight={response === "up" ? "fill" : "regular"} />
           </button>
           <button
             type="button"
@@ -124,10 +232,7 @@ export function LlmFeedback({ traceId, className }: LlmFeedbackProps) {
                 "border-red-500/40 bg-red-500/15 text-red-300"
             )}
           >
-            <ThumbsDownIcon
-              size={14}
-              weight={response === "down" ? "fill" : "regular"}
-            />
+            <HugeiconsIcon icon={ThumbsDownIcon} size={14} weight={response === "down" ? "fill" : "regular"} />
           </button>
         </div>
       </div>
@@ -161,7 +266,7 @@ export function LlmFeedback({ traceId, className }: LlmFeedbackProps) {
               disabled={!followUpText.trim()}
               className="inline-flex items-center gap-1 rounded-md border border-border/70 px-2 py-1 text-[11px] text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <PaperPlaneTiltIcon size={12} />
+              <HugeiconsIcon icon={Airplane01Icon} size={12} />
               Send
             </button>
           </div>

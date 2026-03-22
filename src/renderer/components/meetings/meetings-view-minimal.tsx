@@ -1,5 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { Calendar01Icon, LinerIcon } from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarIcon, SpinnerIcon } from "@phosphor-icons/react";
 import { EmptyState } from "../ui/empty-state";
 import { useMeetings } from "../../hooks";
 import { trackEvent } from "../../lib/analytics/tracker";
@@ -214,7 +215,7 @@ export function MeetingsViewMinimal({
       <div className="flex-1 overflow-y-auto px-2 py-4">
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-16">
-            <SpinnerIcon className="h-8 w-8 animate-spin text-muted-foreground" />
+            <HugeiconsIcon icon={LinerIcon} className="h-8 w-8 animate-spin text-muted-foreground" />
             <p className="mt-3 text-sm text-muted-foreground">
               Loading meetings...
             </p>
@@ -348,7 +349,7 @@ function MeetingsEmptyState({ searchQuery }: { searchQuery: string }) {
 
   return (
     <EmptyState
-      icon={CalendarIcon}
+      icon={Calendar01Icon}
       title="No meetings"
       description={description}
     />

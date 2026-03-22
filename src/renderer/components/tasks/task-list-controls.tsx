@@ -1,9 +1,6 @@
+import { HugeiconsIcon, MagnifyingGlassIcon } from "@renderer/lib/hugeicons";
+import { Cancel01Icon, SlidersHorizontalIcon } from "@hugeicons/core-free-icons";
 import type { RefObject } from "react";
-import {
-  MagnifyingGlassIcon,
-  SlidersHorizontalIcon,
-  XIcon,
-} from "@phosphor-icons/react";
 import type {
   NormalizedTaskPriority,
   NormalizedTaskStatus,
@@ -188,7 +185,7 @@ export function ActiveFilterPills({
             aria-label={`Remove ${pill.label} filter`}
           >
             <span>{pill.label}</span>
-            <XIcon size={10} />
+            <HugeiconsIcon icon={Cancel01Icon} size={10} />
           </Button>
         ))}
       </div>
@@ -295,7 +292,7 @@ export function TasksTabControls({
                 "gap-1"
               )}
             >
-              <SlidersHorizontalIcon size={12} />
+              <HugeiconsIcon icon={SlidersHorizontalIcon} size={12} />
               Filters
               {activeFilterCount > 0 && (
                 <span className="ml-0.5 rounded-full bg-muted px-1.5 py-0 text-[10px]">
@@ -490,7 +487,7 @@ export function SuggestionsTabControls({
               "gap-1"
             )}
           >
-            <SlidersHorizontalIcon size={12} />
+            <HugeiconsIcon icon={SlidersHorizontalIcon} size={12} />
             Filters
             {activeFilterCount > 0 && (
               <span className="ml-0.5 rounded-full bg-muted px-1.5 py-0 text-[10px]">

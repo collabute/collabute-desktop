@@ -1,6 +1,7 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { NoSignalIcon, Setting07Icon, User02Icon } from "@hugeicons/core-free-icons";
 import { useRef, useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { GearIcon, UsersIcon, SignOutIcon } from "@phosphor-icons/react";
 import type { AuthUser } from "../../../shared/types";
 import type { RefObject, ReactNode } from "react";
 
@@ -117,7 +118,7 @@ export function OrgProfileDropdown({
     >
       <div className="px-1">
         <MenuItem
-          icon={<GearIcon size={14} weight="regular" />}
+          icon={<HugeiconsIcon icon={Setting07Icon} size={14} weight="regular" />}
           label="Settings"
           shortcut="⌘ ,"
           onClick={() => {
@@ -127,8 +128,8 @@ export function OrgProfileDropdown({
         />
         {onInviteClick && (
           <MenuItem
-            icon={<UsersIcon size={14} weight="regular" />}
-            label="Invite and manage members"
+            icon={<HugeiconsIcon icon={User02Icon} size={14} weight="regular" />}
+            label="Invite team members"
             onClick={() => {
               onInviteClick();
               onClose();
@@ -141,7 +142,7 @@ export function OrgProfileDropdown({
 
       <div className="px-1">
         <MenuItem
-          icon={<SignOutIcon size={14} weight="regular" />}
+          icon={<HugeiconsIcon icon={NoSignalIcon} size={14} weight="regular" />}
           label="Log out"
           onClick={onLogout}
           variant="danger"

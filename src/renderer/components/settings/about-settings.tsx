@@ -1,12 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { ArrowDown01Icon, ArrowUp01Icon, CheckmarkCircle01Icon, NineCircleIcon, RotateClockwiseIcon, SquareArrowUp01Icon } from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  ArrowDownIcon,
-  ArrowClockwiseIcon,
-  ArrowSquareOutIcon,
-  ArrowUpIcon,
-  CheckCircleIcon,
-  WarningCircleIcon,
-} from "@phosphor-icons/react";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Card, CardContent } from "../ui/card";
@@ -58,7 +52,7 @@ export function AboutSettings() {
         return {
           label: "Update available",
           className: "bg-primary/15 text-primary border-0",
-          icon: <ArrowUpIcon className="h-3 w-3" />,
+          icon: <HugeiconsIcon icon={ArrowUp01Icon} className="h-3 w-3" />,
         };
       case "downloading":
         return {
@@ -69,13 +63,13 @@ export function AboutSettings() {
         return {
           label: "Ready to install",
           className: "bg-success/15 text-success border-0",
-          icon: <CheckCircleIcon className="h-3 w-3" />,
+          icon: <HugeiconsIcon icon={CheckmarkCircle01Icon} className="h-3 w-3" />,
         };
       case "error":
         return {
           label: "Update error",
           className: "bg-destructive/15 text-destructive border-0",
-          icon: <WarningCircleIcon className="h-3 w-3" />,
+          icon: <HugeiconsIcon icon={NineCircleIcon} className="h-3 w-3" />,
         };
       case "not-available":
         return {
@@ -162,13 +156,11 @@ export function AboutSettings() {
                 disabled={isChecking || status.status === "checking"}
                 className="gap-1.5"
               >
-                <ArrowClockwiseIcon
-                  className={cn(
-                    "h-3.5 w-3.5",
-                    (isChecking || status.status === "checking") &&
-                      "animate-spin"
-                  )}
-                />
+                <HugeiconsIcon icon={RotateClockwiseIcon} className={cn(
+                                                  "h-3.5 w-3.5",
+                                                  (isChecking || status.status === "checking") &&
+                                                    "animate-spin"
+                                                )} />
                 Check
               </Button>
             </div>
@@ -179,7 +171,7 @@ export function AboutSettings() {
                   Current version {version}
                 </span>
                 <Button size="sm" onClick={download} className="gap-1.5">
-                  <ArrowDownIcon className="h-3.5 w-3.5" />
+                  <HugeiconsIcon icon={ArrowDown01Icon} className="h-3.5 w-3.5" />
                   Download update
                 </Button>
               </div>
@@ -209,7 +201,7 @@ export function AboutSettings() {
                   {status.version ? `(${status.version})` : ""}
                 </span>
                 <Button size="sm" onClick={install} className="gap-1.5">
-                  <ArrowUpIcon className="h-3.5 w-3.5" />
+                  <HugeiconsIcon icon={ArrowUp01Icon} className="h-3.5 w-3.5" />
                   Restart to update
                 </Button>
               </div>
@@ -217,7 +209,7 @@ export function AboutSettings() {
 
             {status.status === "error" && (
               <div className="flex items-start gap-2 rounded-lg bg-destructive/10 p-3 text-xs text-destructive">
-                <WarningCircleIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <HugeiconsIcon icon={NineCircleIcon} className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span>
                   Update check failed.{" "}
                   {status.error ? `Details: ${status.error}` : ""}
@@ -231,7 +223,7 @@ export function AboutSettings() {
               className="flex items-center gap-1 text-xs text-primary hover:underline"
             >
               Release notes
-              <ArrowSquareOutIcon className="h-3 w-3" />
+              <HugeiconsIcon icon={SquareArrowUp01Icon} className="h-3 w-3" />
             </button>
           </CardContent>
         </Card>

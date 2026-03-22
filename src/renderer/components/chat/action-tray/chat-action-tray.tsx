@@ -1,12 +1,7 @@
+import { HugeiconsIcon, SparkleIcon } from "@renderer/lib/hugeicons";
+import { ArrowRight01Icon, CheckmarkCircle01Icon, CircleIcon, NineCircleIcon } from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import {
-  CaretRightIcon,
-  CheckCircleIcon,
-  CircleIcon,
-  SparkleIcon,
-  WarningCircleIcon,
-} from "@phosphor-icons/react";
 import type { LinearTeamMember } from "../../../../shared/types";
 import { cn } from "../../../lib/utils";
 import { Button } from "../../ui/button";
@@ -405,7 +400,7 @@ export function ChatActionTray({
             <div className="flex items-center gap-2">
               {expired ? (
                 <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[10px] font-medium text-amber-300">
-                  <WarningCircleIcon className="h-3.5 w-3.5" />
+                  <HugeiconsIcon icon={NineCircleIcon} className="h-3.5 w-3.5" />
                   Expired
                 </span>
               ) : null}
@@ -470,9 +465,9 @@ export function ChatActionTray({
                         )}
                       >
                         {selected ? (
-                          <CheckCircleIcon className="h-4 w-4" weight="fill" />
+                          <HugeiconsIcon icon={CheckmarkCircle01Icon} className="h-4 w-4" weight="fill" />
                         ) : (
-                          <CircleIcon className="h-4 w-4" />
+                          <HugeiconsIcon icon={CircleIcon} className="h-4 w-4" />
                         )}
                       </span>
 
@@ -554,7 +549,7 @@ export function ChatActionTray({
                 disabled={!selectedOptionId || busy}
                 onClick={handleSingleSelectSubmit}
               >
-                <CaretRightIcon className="h-4 w-4" />
+                <HugeiconsIcon icon={ArrowRight01Icon} className="h-4 w-4" />
                 {submittingIntent === "primary"
                   ? "Continuing..."
                   : (action.submitLabel ?? "Continue")}

@@ -1,10 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { BashIcon, LinerIcon, LockIcon } from "@hugeicons/core-free-icons";
 import { useState } from "react";
-import {
-  HashIcon,
-  LockIcon,
-  SpinnerIcon,
-  TrashIcon,
-} from "@phosphor-icons/react";
 import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
 import {
@@ -55,7 +51,7 @@ export function SlackChannelPicker({ compact }: SlackChannelPickerProps) {
   if (channelsLoading || monitorsLoading) {
     return (
       <div className="flex items-center gap-2 py-3 text-sm text-muted-foreground">
-        <SpinnerIcon className="h-4 w-4 animate-spin" />
+        <HugeiconsIcon icon={LinerIcon} className="h-4 w-4 animate-spin" />
         Loading channels...
       </div>
     );
@@ -75,10 +71,7 @@ export function SlackChannelPicker({ compact }: SlackChannelPickerProps) {
               className="flex items-center justify-between px-3 py-2 rounded-md border border-border bg-muted/30"
             >
               <div className="flex items-center gap-2">
-                <HashIcon
-                  weight="fill"
-                  className="h-3.5 w-3.5 text-muted-foreground"
-                />
+                <HugeiconsIcon icon={BashIcon} weight="fill" className="h-3.5 w-3.5 text-muted-foreground" />
                 <span className="text-sm">
                   {monitor.channelName ?? monitor.channelId}
                 </span>
@@ -104,7 +97,7 @@ export function SlackChannelPicker({ compact }: SlackChannelPickerProps) {
                     void handleRemove(monitor.id);
                   }}
                 >
-                  <TrashIcon weight="fill" className="h-3.5 w-3.5" />
+                  <HugeiconsIcon icon={BashIcon} weight="fill" className="h-3.5 w-3.5" />
                 </Button>
               </div>
             </div>
@@ -131,15 +124,9 @@ export function SlackChannelPicker({ compact }: SlackChannelPickerProps) {
                   disabled={createMonitor.isPending}
                 >
                   {channel.isPrivate ? (
-                    <LockIcon
-                      weight="fill"
-                      className="h-3.5 w-3.5 text-muted-foreground"
-                    />
+                    <HugeiconsIcon icon={LockIcon} weight="fill" className="h-3.5 w-3.5 text-muted-foreground" />
                   ) : (
-                    <HashIcon
-                      weight="fill"
-                      className="h-3.5 w-3.5 text-muted-foreground"
-                    />
+                    <HugeiconsIcon icon={BashIcon} weight="fill" className="h-3.5 w-3.5 text-muted-foreground" />
                   )}
                   {channel.name}
                 </button>

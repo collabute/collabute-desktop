@@ -1,20 +1,15 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { ArrowDown01Icon, ArrowUp01Icon, Brain01Icon, CallMinus02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import {
-  BrainIcon,
-  XIcon,
-  ArrowUpIcon,
-  ArrowDownIcon,
-  MinusIcon,
-} from "@phosphor-icons/react";
 import { useOrgMemory } from "../../hooks";
 import { cn } from "../../lib/utils";
 import { EmptyState } from "../ui/empty-state";
 
 const TREND_ICONS = {
-  up: ArrowUpIcon,
-  down: ArrowDownIcon,
-  stable: MinusIcon,
+  up: ArrowUp01Icon,
+  down: ArrowDown01Icon,
+  stable: CallMinus02Icon,
 } as const;
 
 export function MemoryPopover() {
@@ -53,7 +48,7 @@ export function MemoryPopover() {
               : undefined
           }
         >
-          <BrainIcon size={16} />
+          <HugeiconsIcon icon={Brain01Icon} size={16} />
         </motion.div>
       </button>
 
@@ -78,7 +73,7 @@ export function MemoryPopover() {
                 onClick={() => setIsOpen(false)}
                 className="text-muted-foreground hover:text-foreground transition-colors"
               >
-                <XIcon size={12} />
+                <HugeiconsIcon icon={Cancel01Icon} size={12} />
               </button>
             </div>
 
@@ -86,7 +81,7 @@ export function MemoryPopover() {
               <PopoverSkeleton />
             ) : !hasMemory ? (
               <EmptyState
-                icon={BrainIcon}
+                icon={Brain01Icon}
                 title="Memory builds as you use Collabute"
                 description="Meetings, decisions, and feedback train the system"
                 variant="compact"
@@ -166,7 +161,8 @@ function PopoverContent({
                         {topic.mentions}
                       </span>
                     )}
-                    <TrendIcon
+                    <HugeiconsIcon
+                      icon={TrendIcon}
                       size={10}
                       className={cn(
                         topic.trend === "up" && "text-success",

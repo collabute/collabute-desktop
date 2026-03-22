@@ -1,5 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { ArrowRight01Icon, CheckListIcon, LinerIcon } from "@hugeicons/core-free-icons";
 import { useEffect, useState, useCallback } from "react";
-import { CheckIcon, SpinnerIcon, ArrowRightIcon } from "@phosphor-icons/react";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import {
@@ -162,7 +163,7 @@ export function IntegrationsSetupStep({
                 variant="secondary"
                 className="bg-primary/15 text-primary border-0 gap-1 text-xs"
               >
-                <CheckIcon />
+                <HugeiconsIcon icon={CheckListIcon} />
                 Connected
               </Badge>
             )}
@@ -182,7 +183,7 @@ export function IntegrationsSetupStep({
           >
             {isConnectingGoogle || googleState === "loading" ? (
               <>
-                <SpinnerIcon className="animate-spin mr-1.5" />
+                <HugeiconsIcon icon={LinerIcon} className="animate-spin mr-1.5" />
                 Connecting...
               </>
             ) : (
@@ -214,7 +215,7 @@ export function IntegrationsSetupStep({
                 variant="secondary"
                 className="bg-primary/15 text-primary border-0 gap-1 text-xs"
               >
-                <CheckIcon />
+                <HugeiconsIcon icon={CheckListIcon} />
                 Connected
               </Badge>
             )}
@@ -252,7 +253,7 @@ export function IntegrationsSetupStep({
             >
               {isConnectingLinear || linearLoading ? (
                 <>
-                  <SpinnerIcon className="animate-spin mr-1.5" />
+                  <HugeiconsIcon icon={LinerIcon} className="animate-spin mr-1.5" />
                   Connecting...
                 </>
               ) : (
@@ -275,7 +276,7 @@ export function IntegrationsSetupStep({
           </label>
           {teamsLoading ? (
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <SpinnerIcon className="animate-spin" />
+              <HugeiconsIcon icon={LinerIcon} className="animate-spin" />
               Loading teams...
             </div>
           ) : linearTeams && linearTeams.length > 0 ? (
@@ -289,7 +290,7 @@ export function IntegrationsSetupStep({
                   disabled={setDefaultTeam.isPending}
                 >
                   {setDefaultTeam.isPending ? (
-                    <SpinnerIcon className="animate-spin mr-1" />
+                    <HugeiconsIcon icon={LinerIcon} className="animate-spin mr-1" />
                   ) : null}
                   {team.name} ({team.key})
                 </Button>
@@ -319,7 +320,7 @@ export function IntegrationsSetupStep({
                 variant="secondary"
                 className="bg-primary/15 text-primary border-0 gap-1 text-xs"
               >
-                <CheckIcon />
+                <HugeiconsIcon icon={CheckListIcon} />
                 Connected
               </Badge>
             )}
@@ -340,7 +341,7 @@ export function IntegrationsSetupStep({
             >
               {isConnectingSlack || slackLoading ? (
                 <>
-                  <SpinnerIcon className="animate-spin mr-1.5" />
+                  <HugeiconsIcon icon={LinerIcon} className="animate-spin mr-1.5" />
                   Connecting...
                 </>
               ) : (
@@ -392,7 +393,7 @@ export function IntegrationsSetupStep({
         >
           {finalizingAction === "skip" ? (
             <>
-              <SpinnerIcon className="animate-spin mr-1.5" />
+              <HugeiconsIcon icon={LinerIcon} className="animate-spin mr-1.5" />
               Skipping for now...
             </>
           ) : (
@@ -402,13 +403,13 @@ export function IntegrationsSetupStep({
         <Button type="button" onClick={onComplete} disabled={isFinalizing}>
           {finalizingAction === "continue" ? (
             <>
-              <SpinnerIcon className="animate-spin mr-1.5" />
+              <HugeiconsIcon icon={LinerIcon} className="animate-spin mr-1.5" />
               Opening app...
             </>
           ) : (
             <>
               Continue
-              <ArrowRightIcon className="h-4 w-4 ml-1.5" />
+              <HugeiconsIcon icon={ArrowRight01Icon} className="h-4 w-4 ml-1.5" />
             </>
           )}
         </Button>

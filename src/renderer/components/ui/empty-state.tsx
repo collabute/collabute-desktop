@@ -1,5 +1,7 @@
+import { HugeiconsIcon, type IconSvgElement } from "@renderer/lib/hugeicons";
+
 interface EmptyStateProps {
-  icon?: React.ElementType;
+  icon?: React.ElementType | IconSvgElement;
   title?: string;
   description?: string;
   action?: { label: string; onClick: () => void };
@@ -7,7 +9,7 @@ interface EmptyStateProps {
 }
 
 export function EmptyState({
-  icon: Icon,
+  icon,
   title,
   description,
   action,
@@ -15,6 +17,8 @@ export function EmptyState({
 }: EmptyStateProps) {
   const isCompact = variant === "compact";
   const isMinimal = variant === "minimal";
+  const isSvgIcon = Array.isArray(icon);
+  const IconComponent = (isSvgIcon ? null : icon) as React.ElementType | null;
 
   if (isMinimal) {
     return (
@@ -26,6 +30,10 @@ export function EmptyState({
     );
   }
 
+  const iconClassName = isCompact
+    ? "text-muted-foreground/60"
+    : "text-muted-foreground";
+
   return (
     <div
       className={
@@ -34,7 +42,7 @@ export function EmptyState({
           : "flex flex-col items-center justify-center py-16"
       }
     >
-      {Icon && (
+      {icon && (
         <div
           className={
             isCompact
@@ -42,13 +50,20 @@ export function EmptyState({
               : "w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-4"
           }
         >
-          <Icon
-            size={isCompact ? 32 : 24}
-            weight="fill"
-            className={
-              isCompact ? "text-muted-foreground/60" : "text-muted-foreground"
-            }
-          />
+          {isSvgIcon ? (
+            <HugeiconsIcon
+              icon={icon}
+              size={isCompact ? 32 : 24}
+              weight="fill"
+              className={iconClassName}
+            />
+          ) : IconComponent ? (
+            <IconComponent
+              size={isCompact ? 32 : 24}
+              weight="fill"
+              className={iconClassName}
+            />
+          ) : null}
         </div>
       )}
       {title && (

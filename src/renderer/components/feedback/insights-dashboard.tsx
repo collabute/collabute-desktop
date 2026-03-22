@@ -1,16 +1,6 @@
+import { HugeiconsIcon, TrendUpIcon } from "@renderer/lib/hugeicons";
+import { BulbIcon, CallMinus02Icon, ChartLineData01Icon, Chat01Icon, SmileIcon, TradeDownIcon, UserWarning01Icon } from "@hugeicons/core-free-icons";
 import { useState } from "react";
-import {
-  TrendUpIcon,
-  TrendDownIcon,
-  MinusIcon,
-  WarningIcon,
-  LightbulbIcon,
-  ChatTextIcon,
-  ChartLineIcon,
-  SmileyIcon,
-  SmileyMehIcon,
-  SmileySadIcon,
-} from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
@@ -76,8 +66,8 @@ const TrendIcon = ({
   if (trend === "increasing")
     return <TrendUpIcon className="w-4 h-4 text-green-400" />;
   if (trend === "decreasing")
-    return <TrendDownIcon className="w-4 h-4 text-red-400" />;
-  return <MinusIcon className="w-4 h-4 text-muted-foreground" />;
+    return <HugeiconsIcon icon={TradeDownIcon} className="w-4 h-4 text-red-400" />;
+  return <HugeiconsIcon icon={CallMinus02Icon} className="w-4 h-4 text-muted-foreground" />;
 };
 
 export function InsightsDashboard({
@@ -102,7 +92,7 @@ export function InsightsDashboard({
 
     return (
       <div className="flex flex-col items-center justify-center h-64 gap-4">
-        <WarningIcon className="w-12 h-12 text-destructive" />
+        <HugeiconsIcon icon={UserWarning01Icon} className="w-12 h-12 text-destructive" />
         <p className="text-foreground font-medium">
           {isAuthError
             ? "Authentication required"
@@ -125,7 +115,7 @@ export function InsightsDashboard({
   if (!data) {
     return (
       <div className="flex flex-col items-center justify-center h-64 gap-4">
-        <ChatTextIcon className="w-12 h-12 text-muted-foreground" />
+        <HugeiconsIcon icon={Chat01Icon} className="w-12 h-12 text-muted-foreground" />
         <p className="text-muted-foreground">No feedback data yet</p>
         <p className="text-sm text-muted-foreground/70">
           Upload user feedback to see insights
@@ -220,7 +210,7 @@ function OverviewTab({
       {/* Summary Stats */}
       <Card className="p-4 bg-card border-border">
         <div className="flex items-center gap-2 mb-3">
-          <ChartLineIcon className="w-5 h-5 text-accent" />
+          <HugeiconsIcon icon={ChartLineData01Icon} className="w-5 h-5 text-accent" />
           <h3 className="font-medium text-foreground">Summary</h3>
         </div>
         <div className="grid grid-cols-2 gap-4">
@@ -242,20 +232,20 @@ function OverviewTab({
       {/* Sentiment */}
       <Card className="p-4 bg-card border-border">
         <div className="flex items-center gap-2 mb-3">
-          <SmileyIcon className="w-5 h-5 text-accent" />
+          <HugeiconsIcon icon={SmileIcon} className="w-5 h-5 text-accent" />
           <h3 className="font-medium text-foreground">Sentiment</h3>
         </div>
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2">
-            <SmileyIcon className="w-5 h-5 text-green-400" />
+            <HugeiconsIcon icon={SmileIcon} className="w-5 h-5 text-green-400" />
             <span className="text-foreground">{data.sentiment.positive}</span>
           </div>
           <div className="flex items-center gap-2">
-            <SmileyMehIcon className="w-5 h-5 text-yellow-400" />
+            <HugeiconsIcon icon={SmileIcon} className="w-5 h-5 text-yellow-400" />
             <span className="text-foreground">{data.sentiment.neutral}</span>
           </div>
           <div className="flex items-center gap-2">
-            <SmileySadIcon className="w-5 h-5 text-red-400" />
+            <HugeiconsIcon icon={SmileIcon} className="w-5 h-5 text-red-400" />
             <span className="text-foreground">{data.sentiment.negative}</span>
           </div>
         </div>
@@ -291,7 +281,7 @@ function OverviewTab({
           onClick={() => setActiveTab("pain-points")}
           className="flex items-center gap-2 mb-3 w-full text-left hover:opacity-80"
         >
-          <WarningIcon className="w-5 h-5 text-orange-400" />
+          <HugeiconsIcon icon={UserWarning01Icon} className="w-5 h-5 text-orange-400" />
           <h3 className="font-medium text-foreground">Top Pain Points</h3>
         </button>
         <div className="flex flex-col gap-2">
@@ -318,7 +308,7 @@ function OverviewTab({
           onClick={() => setActiveTab("features")}
           className="flex items-center gap-2 mb-3 w-full text-left hover:opacity-80"
         >
-          <LightbulbIcon className="w-5 h-5 text-yellow-400" />
+          <HugeiconsIcon icon={BulbIcon} className="w-5 h-5 text-yellow-400" />
           <h3 className="font-medium text-foreground">Top Feature Requests</h3>
         </button>
         <div className="flex flex-col gap-2">
@@ -398,9 +388,9 @@ function InsightCard({
         <div className="flex-1">
           <div className="flex items-center gap-2">
             {type === "pain_point" ? (
-              <WarningIcon className="w-4 h-4 text-orange-400 flex-shrink-0" />
+              <HugeiconsIcon icon={UserWarning01Icon} className="w-4 h-4 text-orange-400 flex-shrink-0" />
             ) : (
-              <LightbulbIcon className="w-4 h-4 text-yellow-400 flex-shrink-0" />
+              <HugeiconsIcon icon={BulbIcon} className="w-4 h-4 text-yellow-400 flex-shrink-0" />
             )}
             <h4 className="font-medium text-foreground">{item.title}</h4>
           </div>

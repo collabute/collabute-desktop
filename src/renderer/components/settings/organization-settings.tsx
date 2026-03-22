@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
-  BuildingsIcon,
-  CheckIcon,
-  CircleNotchIcon,
-  ClockCounterClockwiseIcon,
+  Building01Icon,
+  CheckListIcon,
   FloppyDiskIcon,
-  ShieldCheckIcon,
-} from "@phosphor-icons/react";
+  Refresh01Icon,
+  RootCircleIcon,
+  Shield01Icon,
+} from "@hugeicons/core-free-icons";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { Button } from "../ui/button";
 import { Card, CardContent } from "../ui/card";
@@ -262,7 +263,7 @@ export function OrganizationSettings() {
                 transition={SPRING.saveButton}
                 className="absolute inset-0 flex items-center justify-center gap-1.5"
               >
-                <FloppyDiskIcon />
+                <HugeiconsIcon icon={FloppyDiskIcon} />
                 Save changes
               </motion.span>
             )}
@@ -275,7 +276,7 @@ export function OrganizationSettings() {
                 transition={SPRING.saveButton}
                 className="absolute inset-0 flex items-center justify-center gap-1.5"
               >
-                <CircleNotchIcon className="animate-spin" />
+                <HugeiconsIcon icon={RootCircleIcon} className="animate-spin" />
                 Saving...
               </motion.span>
             )}
@@ -288,7 +289,7 @@ export function OrganizationSettings() {
                 transition={SPRING.saveButton}
                 className="absolute inset-0 flex items-center justify-center gap-1.5"
               >
-                <CheckIcon />
+                <HugeiconsIcon icon={CheckListIcon} />
                 Saved
               </motion.span>
             )}
@@ -298,7 +299,8 @@ export function OrganizationSettings() {
       {/* Org Profile */}
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-2">
-          <BuildingsIcon
+          <HugeiconsIcon
+            icon={Building01Icon}
             weight="regular"
             className="h-4 w-4 text-muted-foreground"
           />
@@ -354,7 +356,8 @@ export function OrganizationSettings() {
       {/* Policies */}
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-2">
-          <ShieldCheckIcon
+          <HugeiconsIcon
+            icon={Shield01Icon}
             weight="regular"
             className="h-4 w-4 text-muted-foreground"
           />
@@ -423,7 +426,8 @@ export function OrganizationSettings() {
       {canViewActivity && (
         <div className="flex flex-col gap-3">
           <div className="flex items-center gap-2">
-            <ClockCounterClockwiseIcon
+            <HugeiconsIcon
+              icon={Refresh01Icon}
               weight="regular"
               className="h-4 w-4 text-muted-foreground"
             />

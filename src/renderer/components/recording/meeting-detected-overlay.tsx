@@ -1,5 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { ChartDownIcon, LinerIcon } from "@hugeicons/core-free-icons";
 import { useEffect, useState } from "react";
-import { CaretDownIcon, SpinnerIcon } from "@phosphor-icons/react";
 import type { MeetingDetectedPromptPayload } from "../../../shared/types";
 
 export function MeetingDetectedOverlay() {
@@ -136,12 +137,9 @@ export function MeetingDetectedOverlay() {
               }}
             >
               {isSubmitting ? (
-                <SpinnerIcon
-                  className="h-3.5 w-3.5 animate-spin"
-                  weight="bold"
-                />
+                <HugeiconsIcon icon={LinerIcon} className="h-3.5 w-3.5 animate-spin" weight="bold" />
               ) : (
-                <CaretDownIcon className="h-3.5 w-3.5" weight="bold" />
+                <HugeiconsIcon icon={ChartDownIcon} className="h-3.5 w-3.5" weight="bold" />
               )}
             </span>
           </button>

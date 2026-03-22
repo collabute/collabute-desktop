@@ -1,16 +1,16 @@
-import { useState, useCallback, useMemo } from "react";
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
-  CheckCircleIcon,
-  WarningCircleIcon,
-  VideoCameraIcon,
-  FileTextIcon,
-  ListChecksIcon,
-  ArrowsClockwiseIcon,
-  TrashIcon,
-  CheckIcon,
-  TrayIcon,
-  SpinnerIcon,
-} from "@phosphor-icons/react";
+  BashIcon,
+  CheckListIcon,
+  CheckmarkCircle01Icon,
+  File01Icon,
+  LinerIcon,
+  NineCircleIcon,
+  RotateClockwiseIcon,
+  TramIcon,
+  Video02Icon,
+} from "@hugeicons/core-free-icons";
+import { useState, useCallback, useMemo } from "react";
 import { cn } from "../../lib/utils";
 import { EmptyState } from "../ui/empty-state";
 import { Tabs, type TabItem } from "../ui/tabs";
@@ -28,6 +28,13 @@ import {
   useEditSlackSuggestion,
   useSnoozeSlackSuggestion,
 } from "../../hooks";
+import {
+  getNotificationAnalyticsProperties,
+  mapInboxNotificationToEvent,
+} from "../../lib/analytics/notifications";
+import { trackMouseInteraction } from "../../lib/analytics/helpers";
+import { NOTIFICATION_EVENTS } from "../../lib/analytics/events";
+import { trackEvent } from "../../lib/analytics/tracker";
 import type {
   InboxNotification,
   InboxNotificationType,
@@ -65,25 +72,46 @@ function getNotificationIcon(type: InboxNotificationType) {
   switch (type) {
     case "TRANSCRIPT_READY":
       return (
-        <FileTextIcon size={size} weight="fill" className="text-emerald-500" />
+        <HugeiconsIcon
+          icon={File01Icon}
+          size={size}
+          weight="fill"
+          className="text-emerald-500"
+        />
       );
     case "MEETING_COMPLETED":
       return (
-        <VideoCameraIcon size={size} weight="fill" className="text-sky-500" />
+        <HugeiconsIcon
+          icon={Video02Icon}
+          size={size}
+          weight="fill"
+          className="text-sky-500"
+        />
       );
     case "TASK_CREATED":
     case "TASK_APPROVED":
     case "TASK_UPDATED":
       return (
-        <CheckCircleIcon size={size} weight="fill" className="text-amber-500" />
+        <HugeiconsIcon
+          icon={CheckmarkCircle01Icon}
+          size={size}
+          weight="fill"
+          className="text-amber-500"
+        />
       );
     case "SUGGESTION_CREATED":
       return (
-        <ListChecksIcon size={size} weight="fill" className="text-purple-500" />
+        <HugeiconsIcon
+          icon={CheckListIcon}
+          size={size}
+          weight="fill"
+          className="text-purple-500"
+        />
       );
     case "SYNC_COMPLETED":
       return (
-        <ArrowsClockwiseIcon
+        <HugeiconsIcon
+          icon={RotateClockwiseIcon}
           size={size}
           weight="fill"
           className="text-teal-500"
@@ -92,7 +120,8 @@ function getNotificationIcon(type: InboxNotificationType) {
     case "VERCEL_DEPLOY_FAILED":
     case "VERCEL_RUNTIME_ERROR_SPIKE":
       return (
-        <WarningCircleIcon
+        <HugeiconsIcon
+          icon={NineCircleIcon}
           size={size}
           weight="fill"
           className="text-orange-500"
@@ -100,7 +129,8 @@ function getNotificationIcon(type: InboxNotificationType) {
       );
     default:
       return (
-        <WarningCircleIcon
+        <HugeiconsIcon
+          icon={NineCircleIcon}
           size={size}
           weight="fill"
           className="text-muted-foreground"
@@ -165,10 +195,31 @@ function NotificationRow({
   const [showActions, setShowActions] = useState(false);
   const markRead = useMarkNotificationsRead();
   const deleteNotification = useDeleteNotification();
+  const analyticsEvent = mapInboxNotificationToEvent(notification);
+  const analyticsProperties = getNotificationAnalyticsProperties(analyticsEvent);
+
+  const handleActivate = (interaction: "mouse" | "keyboard") => {
+    trackEvent(NOTIFICATION_EVENTS.CLICKED, analyticsProperties);
+    if (interaction === "mouse") {
+      trackMouseInteraction("CLICKED", {
+        feature: "inbox",
+        target: "notification-row",
+        notificationId: notification.id,
+        notificationType: notification.type,
+      });
+    }
+    onClick();
+  };
 
   const handleMarkRead = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!notification.read) {
+      trackMouseInteraction("CLICKED", {
+        feature: "inbox",
+        target: "notification-mark-read",
+        notificationId: notification.id,
+        notificationType: notification.type,
+      });
       markRead.mutate([notification.id]);
       onMarkRead();
     }
@@ -176,6 +227,13 @@ function NotificationRow({
 
   const handleDelete = (e: React.MouseEvent) => {
     e.stopPropagation();
+    trackMouseInteraction("CLICKED", {
+      feature: "inbox",
+      target: "notification-delete",
+      notificationId: notification.id,
+      notificationType: notification.type,
+    });
+    trackEvent(NOTIFICATION_EVENTS.DISMISSED, analyticsProperties);
     deleteNotification.mutate(notification.id);
     onDelete();
   };
@@ -184,11 +242,11 @@ function NotificationRow({
     <div
       role="button"
       tabIndex={0}
-      onClick={onClick}
+      onClick={() => handleActivate("mouse")}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          onClick();
+          handleActivate("keyboard");
         }
       }}
       onMouseEnter={() => setShowActions(true)}
@@ -249,7 +307,7 @@ function NotificationRow({
             title="Mark as read"
             aria-label="Mark as read"
           >
-            <CheckIcon size={14} />
+            <HugeiconsIcon icon={CheckListIcon} size={14} />
           </button>
         )}
         <button
@@ -264,7 +322,7 @@ function NotificationRow({
           title="Delete"
           aria-label="Delete notification"
         >
-          <TrashIcon size={14} />
+          <HugeiconsIcon icon={BashIcon} size={14} />
         </button>
       </div>
     </div>
@@ -384,14 +442,17 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
         {filter === "slack" ? (
           isSlackLoading ? (
             <div className="flex flex-col items-center justify-center py-16">
-              <SpinnerIcon className="w-8 h-8 animate-spin text-muted-foreground" />
+              <HugeiconsIcon
+                icon={LinerIcon}
+                className="w-8 h-8 animate-spin text-muted-foreground"
+              />
               <p className="mt-3 text-sm text-muted-foreground">
                 Loading Slack suggestions...
               </p>
             </div>
           ) : slackSuggestions.length === 0 ? (
             <EmptyState
-              icon={TrayIcon}
+              icon={TramIcon}
               title="No Slack suggestions"
               description="New draft suggestions will appear here for review."
             />
@@ -590,14 +651,17 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
           )
         ) : isLoading ? (
           <div className="flex flex-col items-center justify-center py-16">
-            <SpinnerIcon className="w-8 h-8 animate-spin text-muted-foreground" />
+            <HugeiconsIcon
+              icon={LinerIcon}
+              className="w-8 h-8 animate-spin text-muted-foreground"
+            />
             <p className="mt-3 text-sm text-muted-foreground">
               Loading notifications...
             </p>
           </div>
         ) : notifications.length === 0 ? (
           <EmptyState
-            icon={TrayIcon}
+            icon={TramIcon}
             title={
               filter === "unread"
                 ? "No unread notifications"

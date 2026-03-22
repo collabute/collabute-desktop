@@ -54,6 +54,8 @@ const config: ForgeConfig = {
       },
     ],
     extendInfo: {
+      CFBundleName: "Collabute",
+      CFBundleDisplayName: "Collabute",
       NSMicrophoneUsageDescription:
         "Collabute needs microphone access to record your voice during meetings.",
       NSScreenCaptureUsageDescription:

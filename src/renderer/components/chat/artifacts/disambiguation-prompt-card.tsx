@@ -1,9 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { ArrowRight01Icon, CheckmarkCircle01Icon, NineCircleIcon } from "@hugeicons/core-free-icons";
 import { useMemo, useState } from "react";
-import {
-  CaretRightIcon,
-  CheckCircleIcon,
-  WarningCircleIcon,
-} from "@phosphor-icons/react";
 import type { DisambiguationPromptArtifactData } from "../types";
 import { Button } from "../../ui/button";
 import { cn } from "../../../lib/utils";
@@ -49,9 +46,9 @@ export function DisambiguationPromptCard({
     <div className="rounded-xl border border-border bg-card p-3 space-y-3">
       <div className="flex items-start gap-2">
         {expired || data.error ? (
-          <WarningCircleIcon className="mt-0.5 text-amber-400 shrink-0" />
+          <HugeiconsIcon icon={NineCircleIcon} className="mt-0.5 text-amber-400 shrink-0" />
         ) : (
-          <CheckCircleIcon className="mt-0.5 text-accent shrink-0" />
+          <HugeiconsIcon icon={CheckmarkCircle01Icon} className="mt-0.5 text-accent shrink-0" />
         )}
         <div className="min-w-0">
           <p className="text-sm font-medium text-foreground">{data.title}</p>
@@ -102,7 +99,7 @@ export function DisambiguationPromptCard({
           onClick={handleContinue}
           disabled={!selectedOptionId || submitting || expired || !onSelect}
         >
-          <CaretRightIcon className="mr-1" />
+          <HugeiconsIcon icon={ArrowRight01Icon} className="mr-1" />
           {submitting ? "Continuing..." : submitError ? "Retry" : "Continue"}
         </Button>
       </div>

@@ -375,14 +375,175 @@ export const NOTIFICATION_EVENTS = {
   DISPLAYED: "Notification_Displayed",
   DISPLAYED_BANNER: "Notification_Displayed_Banner",
   DISPLAYED_MENU_BAR: "Notification_Displayed_MenuBar",
+  DISPLAYED_BADGE: "Notification_Displayed_Badge",
+  DISPLAYED_SOUND: "Notification_Displayed_Sound",
   CLICKED: "Notification_Clicked",
   DISMISSED: "Notification_Dismissed",
   SNOOZED: "Notification_Snoozed",
+  ACTION_CLICKED: "Notification_Action_Clicked",
+  EXPANDED: "Notification_Expanded",
+  COLLAPSED: "Notification_Collapsed",
   MEETING_STARTING: "Notification_Meeting_Starting",
   MEETING_ENDED: "Notification_Meeting_Ended",
   PROCESSING_COMPLETE: "Notification_Processing_Complete",
   TICKETS_READY: "Notification_Tickets_Ready",
   ACTION_DUE_SOON: "Notification_Action_DueSoon",
+  ASSIGNMENT_RECEIVED: "Notification_Assignment_Received",
+  ERROR_OCCURRED: "Notification_Error_Occurred",
+} as const;
+
+export const ANALYTICS_INSIGHT_EVENTS = {
+  VIEWED_PERSONAL: "Analytics_Viewed_Personal",
+  VIEWED_TEAM: "Analytics_Viewed_Team",
+  FILTER_APPLIED: "Analytics_Filter_Applied",
+  DATE_RANGE_CHANGED: "Analytics_DateRange_Changed",
+  EXPORTED: "Analytics_Exported",
+  SHARED: "Analytics_Shared",
+  INSIGHT_DISPLAYED: "Insight_Displayed",
+  INSIGHT_CLICKED: "Insight_Clicked",
+  INSIGHT_DISMISSED: "Insight_Dismissed",
+  INSIGHT_ACTED_UPON: "Insight_Acted_Upon",
+  RECOMMENDATION_DISPLAYED: "Recommendation_Displayed",
+  RECOMMENDATION_ACCEPTED: "Recommendation_Accepted",
+  RECOMMENDATION_REJECTED: "Recommendation_Rejected",
+  RECOMMENDATION_SNOOZED: "Recommendation_Snoozed",
+  PATTERN_DETECTED_MEETING_OVERLOAD: "Pattern_Detected_MeetingOverload",
+  PATTERN_DETECTED_LOW_ENGAGEMENT: "Pattern_Detected_LowEngagement",
+  PATTERN_DETECTED_HIGH_EFFICIENCY: "Pattern_Detected_HighEfficiency",
+  PATTERN_DETECTED_BLOCKER: "Pattern_Detected_Blocker",
+} as const;
+
+export const BEHAVIORAL_EVENTS = {
+  PATTERN_IDENTIFIED_POWER_USER: "Pattern_Identified_PowerUser",
+  PATTERN_IDENTIFIED_CASUAL_USER: "Pattern_Identified_CasualUser",
+  PATTERN_IDENTIFIED_FREQUENT_SEARCHER: "Pattern_Identified_FrequentSearcher",
+  PATTERN_IDENTIFIED_MEETING_HEAVY: "Pattern_Identified_MeetingHeavy",
+  PATTERN_IDENTIFIED_MORNING_USER: "Pattern_Identified_MorningUser",
+  PATTERN_IDENTIFIED_EVENING_USER: "Pattern_Identified_EveningUser",
+  PATTERN_IDENTIFIED_WEEKEND_USER: "Pattern_Identified_WeekendUser",
+  PATTERN_IDENTIFIED_KEYBOARD_SHORTCUT_USER:
+    "Pattern_Identified_KeyboardShortcutUser",
+  PATTERN_IDENTIFIED_MOUSE_USER: "Pattern_Identified_MouseUser",
+  FEATURE_DISCOVERED_FIRST: "Feature_Discovered_First",
+  FEATURE_USED_REPEATEDLY: "Feature_Used_Repeatedly",
+  FEATURE_MASTERED: "Feature_Mastered",
+  FEATURE_ABANDONED: "Feature_Abandoned",
+  FEATURE_REDISCOVERED: "Feature_Rediscovered",
+  MILESTONE_ACHIEVED_FIRST_MEETING: "Milestone_Achieved_FirstMeeting",
+  MILESTONE_ACHIEVED_10_MEETINGS: "Milestone_Achieved_10Meetings",
+  MILESTONE_ACHIEVED_100_MEETINGS: "Milestone_Achieved_100Meetings",
+  MILESTONE_ACHIEVED_FIRST_TICKET: "Milestone_Achieved_FirstTicket",
+  MILESTONE_ACHIEVED_10_TICKETS: "Milestone_Achieved_10Tickets",
+  MILESTONE_ACHIEVED_100_TICKETS: "Milestone_Achieved_100Tickets",
+  MILESTONE_ACHIEVED_7_DAYS_ACTIVE: "Milestone_Achieved_7DaysActive",
+  MILESTONE_ACHIEVED_30_DAYS_ACTIVE: "Milestone_Achieved_30DaysActive",
+  MILESTONE_ACHIEVED_90_DAYS_ACTIVE: "Milestone_Achieved_90DaysActive",
+  STREAK_STARTED: "Streak_Started",
+  STREAK_CONTINUED: "Streak_Continued",
+  STREAK_BROKEN: "Streak_Broken",
+  ENGAGEMENT_HIGH_ACTIVITY: "Engagement_High_Activity",
+  ENGAGEMENT_LOW_ACTIVITY: "Engagement_Low_Activity",
+  ENGAGEMENT_INCREASED: "Engagement_Increased",
+  ENGAGEMENT_DECREASED: "Engagement_Decreased",
+  ENGAGEMENT_RETURNING_AFTER_ABSENCE: "Engagement_Returning_AfterAbsence",
+  ENGAGEMENT_CHURNING_SIGNALS_DETECTED:
+    "Engagement_Churning_SignalsDetected",
+  ENGAGEMENT_REACTIVATED: "Engagement_Reactivated",
+} as const;
+
+export const HELP_EVENTS = {
+  HELP_OPENED: "Help_Opened",
+  HELP_SEARCHED: "Help_Searched",
+  HELP_ARTICLE_VIEWED: "Help_Article_Viewed",
+  HELP_VIDEO_WATCHED: "Help_Video_Watched",
+  HELP_TUTORIAL_STARTED: "Help_Tutorial_Started",
+  HELP_TUTORIAL_COMPLETED: "Help_Tutorial_Completed",
+  HELP_FEEDBACK_SUBMITTED: "Help_Feedback_Submitted",
+  HELP_CONTACT_SUPPORT: "Help_Contact_Support",
+  HELP_REQUESTED_FEATURE: "Help_Requested_Feature",
+  HELP_REPORTED_BUG: "Help_Reported_Bug",
+  FEEDBACK_PROMPT_SHOWN: "Feedback_Prompt_Shown",
+  FEEDBACK_SUBMITTED: "Feedback_Submitted",
+  FEEDBACK_DISMISSED: "Feedback_Dismissed",
+  SURVEY_STARTED: "Survey_Started",
+  SURVEY_COMPLETED: "Survey_Completed",
+  SURVEY_ABANDONED: "Survey_Abandoned",
+} as const;
+
+export const MENU_BAR_EVENTS = {
+  CLICKED: "MenuBar_Clicked",
+  OPENED: "MenuBar_Opened",
+  CLOSED: "MenuBar_Closed",
+  HOVERED: "MenuBar_Hovered",
+  ICON_CHANGED: "MenuBar_Icon_Changed",
+  STATUS_UPDATED: "MenuBar_Status_Updated",
+  BADGE_DISPLAYED: "MenuBar_Badge_Displayed",
+  BADGE_CLICKED: "MenuBar_Badge_Clicked",
+  SELECTED_START_RECORDING: "MenuBar_Selected_StartRecording",
+  SELECTED_QUIT: "MenuBar_Selected_Quit",
+} as const;
+
+export const SHORTCUT_EVENTS = {
+  USED: "Shortcut_Used",
+  USED_OPEN_SEARCH: "Shortcut_Used_OpenSearch",
+  USED_START_RECORDING: "Shortcut_Used_StartRecording",
+  USED_STOP_RECORDING: "Shortcut_Used_StopRecording",
+  USED_PAUSE_RECORDING: "Shortcut_Used_PauseRecording",
+  USED_OPEN_SETTINGS: "Shortcut_Used_OpenSettings",
+} as const;
+
+export const MOUSE_EVENTS = {
+  CLICKED: "Mouse_Clicked",
+  DOUBLE_CLICKED: "Mouse_DoubleClicked",
+  RIGHT_CLICKED: "Mouse_RightClicked",
+  DRAGGED: "Mouse_Dragged",
+  HOVERED: "Mouse_Hovered",
+  SCROLLED: "Mouse_Scrolled",
+} as const;
+
+export const CONTEXT_EVENTS = {
+  SWITCHED_TO_MEETING: "Context_Switched_ToMeeting",
+  SWITCHED_TO_TICKET: "Context_Switched_ToTicket",
+  SWITCHED_TO_PROJECT: "Context_Switched_ToProject",
+  DETECTED_WORK_START: "Context_Detected_WorkStart",
+  DETECTED_WORK_END: "Context_Detected_WorkEnd",
+  DETECTED_BREAK: "Context_Detected_Break",
+} as const;
+
+export const PERSONALIZATION_EVENTS = {
+  ROLE_DETECTED: "Personalization_RoleDetected",
+  BEHAVIOR_LEARNED: "Personalization_BehaviorLearned",
+  PREFERENCE_APPLIED: "Personalization_PreferenceApplied",
+  RECOMMENDATION_SHOWN: "Personalization_RecommendationShown",
+  LAYOUT_ADAPTED: "Personalization_LayoutAdapted",
+  CONTENT_FILTERED: "Personalization_ContentFiltered",
+  TIMING_OPTIMIZED: "Personalization_TimingOptimized",
+  FEATURE_UNLOCKED: "Feature_Unlocked",
+  FEATURE_HIDDEN_FOR_USER: "Feature_HiddenForUser",
+  FEATURE_SUGGESTED_BASED_ON_BEHAVIOR: "Feature_SuggestedBasedOnBehavior",
+  ACHIEVEMENT_UNLOCKED: "Achievement_Unlocked",
+  TIP_DISPLAYED_CONTEXTUAL: "Tip_Displayed_Contextual",
+  TIP_APPLIED: "Tip_Applied",
+} as const;
+
+export const ADVANCED_FEATURE_EVENTS = {
+  AI_RESPONSE_RATED: "AI_Response_Rated",
+  AI_MODEL_FEEDBACK_PROVIDED: "AI_Model_FeedbackProvided",
+  AUTOMATION_CREATED: "Automation_Created",
+  AUTOMATION_TRIGGERED: "Automation_Triggered",
+  AUTOMATION_EXECUTED: "Automation_Executed",
+  AUTOMATION_FAILED: "Automation_Failed",
+  WORKFLOW_CREATED: "Workflow_Created",
+  WORKFLOW_STARTED: "Workflow_Started",
+  WORKFLOW_STEP_COMPLETED: "Workflow_Step_Completed",
+  WORKFLOW_COMPLETED: "Workflow_Completed",
+  WORKFLOW_FAILED: "Workflow_Failed",
+  API_KEY_GENERATED: "API_Key_Generated",
+  API_KEY_REVOKED: "API_Key_Revoked",
+  API_REQUEST_MADE: "API_Request_Made",
+  API_REQUEST_FAILED: "API_Request_Failed",
+  WEBHOOK_TRIGGERED: "Webhook_Triggered",
+  WEBHOOK_FAILED: "Webhook_Failed",
 } as const;
 
 // Settings
@@ -479,6 +640,15 @@ export type AnalyticsEventName =
   | (typeof LINEAR_EVENTS)[keyof typeof LINEAR_EVENTS]
   | (typeof SLACK_EVENTS)[keyof typeof SLACK_EVENTS]
   | (typeof NOTIFICATION_EVENTS)[keyof typeof NOTIFICATION_EVENTS]
+  | (typeof ANALYTICS_INSIGHT_EVENTS)[keyof typeof ANALYTICS_INSIGHT_EVENTS]
+  | (typeof BEHAVIORAL_EVENTS)[keyof typeof BEHAVIORAL_EVENTS]
+  | (typeof HELP_EVENTS)[keyof typeof HELP_EVENTS]
+  | (typeof MENU_BAR_EVENTS)[keyof typeof MENU_BAR_EVENTS]
+  | (typeof SHORTCUT_EVENTS)[keyof typeof SHORTCUT_EVENTS]
+  | (typeof MOUSE_EVENTS)[keyof typeof MOUSE_EVENTS]
+  | (typeof CONTEXT_EVENTS)[keyof typeof CONTEXT_EVENTS]
+  | (typeof PERSONALIZATION_EVENTS)[keyof typeof PERSONALIZATION_EVENTS]
+  | (typeof ADVANCED_FEATURE_EVENTS)[keyof typeof ADVANCED_FEATURE_EVENTS]
   | (typeof SETTINGS_EVENTS)[keyof typeof SETTINGS_EVENTS]
   | (typeof REFERRAL_EVENTS)[keyof typeof REFERRAL_EVENTS]
   | (typeof ERROR_EVENTS)[keyof typeof ERROR_EVENTS]

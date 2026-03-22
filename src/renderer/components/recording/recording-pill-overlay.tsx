@@ -1,11 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { Cancel01Icon, PauseIcon, PlayIcon, StopIcon, VerticalResizeIcon } from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useState } from "react";
-import {
-  DotsSixVerticalIcon,
-  PauseIcon,
-  PlayIcon,
-  StopIcon,
-  XIcon,
-} from "@phosphor-icons/react";
 import type { RecordingState } from "../../../shared/types";
 import { useThrottledAudioLevel } from "../../hooks/use-throttled-audio-level";
 import { cn } from "../../lib/utils";
@@ -102,7 +97,7 @@ export function RecordingPillOverlay() {
         className="flex h-5 w-5 items-center justify-center rounded-[calc(var(--radius)-2px)] text-foreground/85"
         title="Drag"
       >
-        <DotsSixVerticalIcon className="h-3 w-3" weight="bold" />
+        <HugeiconsIcon icon={VerticalResizeIcon} className="h-3 w-3" weight="bold" />
       </div>
 
       <div
@@ -129,9 +124,9 @@ export function RecordingPillOverlay() {
         disabled={isSubmitting || recording?.status === "starting"}
       >
         {isPaused ? (
-          <PlayIcon className="h-3 w-3" weight="fill" />
+          <HugeiconsIcon icon={PlayIcon} className="h-3 w-3" weight="fill" />
         ) : (
-          <PauseIcon className="h-3 w-3" weight="fill" />
+          <HugeiconsIcon icon={PauseIcon} className="h-3 w-3" weight="fill" />
         )}
       </button>
 
@@ -142,7 +137,7 @@ export function RecordingPillOverlay() {
         onClick={handleStop}
         disabled={isSubmitting}
       >
-        <StopIcon className="h-3 w-3" weight="fill" />
+        <HugeiconsIcon icon={StopIcon} className="h-3 w-3" weight="fill" />
       </button>
 
       <button
@@ -151,7 +146,7 @@ export function RecordingPillOverlay() {
         title="Dismiss for this recording"
         onClick={handleDismiss}
       >
-        <XIcon className="h-2.5 w-2.5" weight="bold" />
+        <HugeiconsIcon icon={Cancel01Icon} className="h-2.5 w-2.5" weight="bold" />
       </button>
     </div>
   );

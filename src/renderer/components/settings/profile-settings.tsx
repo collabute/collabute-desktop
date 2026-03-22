@@ -1,13 +1,14 @@
-import { useEffect, useState, useCallback } from "react";
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
-  SignOutIcon,
-  CheckIcon,
+  CheckListIcon,
+  Refresh01Icon,
   LaptopIcon,
-  MoonIcon,
-  SunIcon,
-  ArrowsCounterClockwiseIcon,
-  ArrowSquareOutIcon,
-} from "@phosphor-icons/react";
+  Moon01Icon,
+  NoSignalIcon,
+  SquareArrowUp01Icon,
+  Sun01Icon,
+} from "@hugeicons/core-free-icons";
+import { useEffect, useState, useCallback } from "react";
 import type {
   AuthUser,
   PermissionState,
@@ -57,7 +58,7 @@ function PermissionItem({
           variant="secondary"
           className="bg-success/15 text-success border-0 gap-1"
         >
-          <CheckIcon className="h-3 w-3" />
+          <HugeiconsIcon icon={CheckListIcon} className="h-3 w-3" />
           Granted
         </Badge>
       ) : isDenied ? (
@@ -75,7 +76,11 @@ function PermissionItem({
           className="gap-1.5"
         >
           {opensSystemPrefs && (
-            <ArrowSquareOutIcon weight="regular" className="h-3 w-3" />
+            <HugeiconsIcon
+              icon={SquareArrowUp01Icon}
+              weight="regular"
+              className="h-3 w-3"
+            />
           )}
           {opensSystemPrefs ? "Open Preferences" : "Enable"}
         </Button>
@@ -193,19 +198,25 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
       id: "system",
       label: "System",
       description: "Match macOS appearance",
-      icon: <LaptopIcon weight="regular" className="h-4 w-4" />,
+      icon: (
+        <HugeiconsIcon icon={LaptopIcon} weight="regular" className="h-4 w-4" />
+      ),
     },
     {
       id: "light",
       label: "Light",
       description: "Bright and clear",
-      icon: <SunIcon weight="regular" className="h-4 w-4" />,
+      icon: (
+        <HugeiconsIcon icon={Sun01Icon} weight="regular" className="h-4 w-4" />
+      ),
     },
     {
       id: "dark",
       label: "Dark",
       description: "Dim and focused",
-      icon: <MoonIcon weight="regular" className="h-4 w-4" />,
+      icon: (
+        <HugeiconsIcon icon={Moon01Icon} weight="regular" className="h-4 w-4" />
+      ),
     },
   ];
 
@@ -329,7 +340,8 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
             className="gap-1.5 text-muted-foreground"
             aria-label="Refresh permission status"
           >
-            <ArrowsCounterClockwiseIcon
+            <HugeiconsIcon
+              icon={Refresh01Icon}
               weight="regular"
               className={cn("h-3 w-3", isRefreshing && "animate-spin")}
             />
@@ -385,7 +397,11 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
           disabled={isLoggingOut}
           className="w-full gap-2 hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
         >
-          <SignOutIcon weight="regular" className="h-4 w-4" />
+          <HugeiconsIcon
+            icon={NoSignalIcon}
+            weight="regular"
+            className="h-4 w-4"
+          />
           {isLoggingOut ? "Signing out..." : "Sign out"}
         </Button>
       </div>

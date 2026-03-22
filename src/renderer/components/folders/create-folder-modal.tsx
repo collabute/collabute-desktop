@@ -7,9 +7,10 @@
  *  350ms   form content ready
  * ───────────────────────────────────────────────────────── */
 
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { useState, useCallback, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { XIcon } from "@phosphor-icons/react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { useCreateFolder } from "../../hooks/use-folder-queries";
@@ -129,7 +130,7 @@ export function CreateFolderModal({ isOpen, onClose }: CreateFolderModalProps) {
                 className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg transition-colors"
                 aria-label="Close"
               >
-                <XIcon size={16} />
+                <HugeiconsIcon icon={Cancel01Icon} size={16} />
               </button>
             </div>
 

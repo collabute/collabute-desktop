@@ -1,4 +1,5 @@
-import { CaretLeftIcon } from "@phosphor-icons/react";
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
 import { cn } from "../../lib/utils";
 
 interface BackButtonProps {
@@ -34,17 +35,11 @@ export function BackButton({
     >
       {label ? (
         <span className="flex items-center gap-2 text-muted-foreground hover:text-foreground">
-          <CaretLeftIcon
-            weight="regular"
-            className={cn(iconClass, "shrink-0")}
-          />
+          <HugeiconsIcon icon={ArrowLeft01Icon} weight="regular" className={cn(iconClass, "shrink-0")} />
           <span className="text-sm">{label}</span>
         </span>
       ) : (
-        <CaretLeftIcon
-          weight="regular"
-          className={cn(iconClass, "text-muted-foreground")}
-        />
+        <HugeiconsIcon icon={ArrowLeft01Icon} weight="regular" className={cn(iconClass, "text-muted-foreground")} />
       )}
     </button>
   );

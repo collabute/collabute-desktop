@@ -5,7 +5,7 @@ import {
   ChatIcon,
   ListChecksIcon,
   SparkleIcon,
-} from "@phosphor-icons/react";
+} from "@renderer/lib/hugeicons";
 import { createElement, type ComponentType } from "react";
 import type { ArtifactType } from "../types";
 

@@ -19,6 +19,7 @@ import type {
 import type {
   SuggestionModifications,
   SuggestionApproveResponse,
+  SuggestionModifyResponse,
   LinearTeamMember,
 } from "../../../../shared/types";
 import { LoadingArtifact } from "./loading-artifact";
@@ -50,6 +51,10 @@ interface ArtifactRendererProps {
     modifications?: SuggestionModifications
   ) => Promise<SuggestionApproveResponse>;
   onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
+  onSuggestionModify?: (
+    id: string,
+    prompt: string
+  ) => Promise<SuggestionModifyResponse>;
   teamMembers?: LinearTeamMember[];
   onConnectIntegration?: (integrationType: string) => void;
   onConfirmAction?: (
@@ -73,6 +78,7 @@ export function ArtifactRenderer({
   onViewMeeting,
   onSuggestionApprove,
   onSuggestionReject,
+  onSuggestionModify,
   teamMembers,
   onConnectIntegration,
   onConfirmAction,
@@ -174,6 +180,7 @@ export function ArtifactRenderer({
             meetingTitle={meetingTitle || null}
             teamMembers={teamMembers}
             onApprove={onSuggestionApprove}
+            onModify={onSuggestionModify}
             onReject={onSuggestionReject}
           />
         );

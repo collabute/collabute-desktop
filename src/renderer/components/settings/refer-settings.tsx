@@ -1,5 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { CheckListIcon, Copy01Icon, Link01Icon } from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useState } from "react";
-import { CopyIcon, CheckIcon, LinkIcon } from "@phosphor-icons/react";
 import { Card, CardContent } from "../ui/card";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -110,7 +111,7 @@ function ReferralLinkSection() {
           <CardContent className="p-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                <LinkIcon className="h-4 w-4 text-primary" />
+                <HugeiconsIcon icon={Link01Icon} className="h-4 w-4 text-primary" />
               </div>
               <span className="text-sm font-medium text-foreground truncate select-all">
                 {data?.referralUrl ?? "—"}
@@ -124,9 +125,9 @@ function ReferralLinkSection() {
               className="gap-1.5 shrink-0"
             >
               {copied ? (
-                <CheckIcon className="h-3.5 w-3.5 text-success" />
+                <HugeiconsIcon icon={CheckListIcon} className="h-3.5 w-3.5 text-success" />
               ) : (
-                <CopyIcon className="h-3.5 w-3.5" />
+                <HugeiconsIcon icon={Copy01Icon} className="h-3.5 w-3.5" />
               )}
               {copied ? "Copied" : "Copy"}
             </Button>

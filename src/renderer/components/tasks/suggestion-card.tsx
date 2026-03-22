@@ -1,35 +1,47 @@
-import { useState, useEffect } from "react";
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
-  CheckCircleIcon,
-  XCircleIcon,
-  ArrowSquareOutIcon,
-  SparkleIcon,
-  ArrowsClockwiseIcon,
-  UserIcon,
-  CalendarIcon,
-  BugIcon,
-  WrenchIcon,
-  PlusIcon,
-  LinkIcon,
-} from "@phosphor-icons/react";
+  Bug01Icon,
+  Calendar01Icon,
+  CheckmarkCircle01Icon,
+  CircleIcon,
+  LinerIcon,
+  Link01Icon,
+  Plug01Icon,
+  RotateClockwiseIcon,
+  SparklesIcon,
+  SquareArrowUp01Icon,
+  User02Icon,
+  Wrench01Icon,
+} from "@hugeicons/core-free-icons";
+import { useState, useEffect } from "react";
 import { cn } from "../../lib/utils";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import type { TaskSuggestion, InferredLabel } from "../../../shared/types";
+import type {
+  TaskSuggestion,
+  InferredLabel,
+  LinearTeamMember,
+  SuggestionModifications,
+} from "../../../shared/types";
 import { ConfidenceBreakdown } from "./confidence-breakdown";
 import { DuplicateWarning } from "./duplicate-warning";
 import { MemoryTraceText } from "../memory";
 import { trackTicketAction } from "../../lib/analytics/helpers";
+import { toast } from "../../lib/toast";
+import { SuggestionEditorPanel } from "./suggestion-editor-panel";
 
 interface SuggestionCardProps {
   suggestion: TaskSuggestion;
-  onApprove: (id: string) => void;
+  teamMembers?: LinearTeamMember[];
+  onApprove: (id: string, modifications?: SuggestionModifications) => void;
+  onModify: (id: string, prompt: string) => Promise<void>;
   onReject: (id: string) => void;
   onTransformToUpdate?: (
     suggestionId: string,
     targetExternalTaskId: string
   ) => void;
   isApproving?: boolean;
+  isModifying?: boolean;
   isRejecting?: boolean;
   isApproved?: boolean;
   isRejected?: boolean;
@@ -37,9 +49,9 @@ interface SuggestionCardProps {
 }
 
 const LABEL_ICONS: Record<string, React.ReactNode> = {
-  bug: <BugIcon size={10} weight="fill" />,
-  feature: <PlusIcon size={10} weight="bold" />,
-  refactor: <WrenchIcon size={10} />,
+  bug: <HugeiconsIcon icon={Bug01Icon} size={10} weight="fill" />,
+  feature: <HugeiconsIcon icon={Plug01Icon} size={10} weight="bold" />,
+  refactor: <HugeiconsIcon icon={Wrench01Icon} size={10} />,
 };
 
 const LABEL_COLORS: Record<string, string> = {
@@ -116,18 +128,22 @@ function formatRelativeTime(dateStr: string): string {
 
 export function SuggestionCard({
   suggestion,
+  teamMembers,
   onApprove,
+  onModify,
   onReject,
   onTransformToUpdate,
   isApproving,
+  isModifying,
   isRejecting,
   isApproved,
   isRejected,
   isTransforming,
 }: SuggestionCardProps) {
   const [expanded, setExpanded] = useState(false);
+  const [showEditor, setShowEditor] = useState(false);
   const [dismissedDuplicate, setDismissedDuplicate] = useState(false);
-  const isLoading = isApproving || isRejecting || isTransforming;
+  const isLoading = isApproving || isRejecting || isTransforming || isModifying;
   const isSuccess = isApproved || isRejected;
 
   // Track suggestion viewed
@@ -159,6 +175,10 @@ export function SuggestionCard({
   const displayAssigneeName = normalizeDisplayText(
     suggestion.suggestedAssigneeName
   );
+  const revisionPrompt = normalizeDisplayText(
+    suggestion.lastModificationPrompt
+  );
+  const revisionTimestamp = suggestion.lastModifiedAt || suggestion.createdAt;
 
   return (
     <div
@@ -178,7 +198,12 @@ export function SuggestionCard({
             <div className="flex items-center gap-2 flex-wrap">
               {/* AI sparkle replaces "New Task" label */}
               <div className="w-6 h-6 rounded-md bg-primary/10 flex items-center justify-center shrink-0">
-                <SparkleIcon size={12} weight="fill" className="text-primary" />
+                <HugeiconsIcon
+                  icon={SparklesIcon}
+                  size={12}
+                  weight="fill"
+                  className="text-primary"
+                />
               </div>
               {providerLogo && (
                 <img
@@ -210,7 +235,7 @@ export function SuggestionCard({
                   variant="outline"
                   className="text-[10px] gap-1 text-primary bg-primary/10 border-primary/20"
                 >
-                  <SparkleIcon size={10} weight="fill" />
+                  <HugeiconsIcon icon={SparklesIcon} size={10} weight="fill" />
                   Auto Assign
                 </Badge>
               )}
@@ -240,11 +265,19 @@ export function SuggestionCard({
             >
               {displayAssigneeName && (
                 <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                  <UserIcon size={11} className="text-muted-foreground" />
+                  <HugeiconsIcon
+                    icon={User02Icon}
+                    size={11}
+                    className="text-muted-foreground"
+                  />
                   {displayAssigneeName}
                   {suggestion.suggestedAssigneeLinearId && (
                     <span className="inline-flex items-center gap-0.5 ml-1 px-1.5 py-0 rounded text-[9px] font-medium text-primary bg-primary/10">
-                      <SparkleIcon size={8} weight="fill" />
+                      <HugeiconsIcon
+                        icon={SparklesIcon}
+                        size={8}
+                        weight="fill"
+                      />
                       Auto Assign
                     </span>
                   )}
@@ -252,7 +285,11 @@ export function SuggestionCard({
               )}
               {suggestion.suggestedDueDate && (
                 <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                  <CalendarIcon size={11} className="text-muted-foreground" />
+                  <HugeiconsIcon
+                    icon={Calendar01Icon}
+                    size={11}
+                    className="text-muted-foreground"
+                  />
                   {suggestion.rawDueDateExpression && (
                     <span className="text-muted-foreground">
                       {suggestion.rawDueDateExpression} →{" "}
@@ -276,11 +313,42 @@ export function SuggestionCard({
                     "bg-emerald-500 text-white"
                   )}
                 >
-                  <CheckCircleIcon size={12} weight="fill" />
+                  <HugeiconsIcon
+                    icon={CheckmarkCircle01Icon}
+                    size={12}
+                    weight="fill"
+                  />
                   {isApproved ? "Created" : "Dismissed"}
                 </span>
               ) : (
                 <>
+                  {isModifying ? (
+                    <span className="inline-flex h-7 items-center gap-1 rounded-md bg-primary/10 px-2.5 text-[11px] font-medium text-primary">
+                      <HugeiconsIcon
+                        icon={LinerIcon}
+                        size={12}
+                        className="animate-spin"
+                      />
+                      Updating suggestion...
+                    </span>
+                  ) : null}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowEditor((current) => !current);
+                    }}
+                    disabled={isLoading}
+                    className="h-7 px-2 text-muted-foreground hover:text-foreground"
+                  >
+                    <HugeiconsIcon
+                      icon={SparklesIcon}
+                      size={12}
+                      weight="fill"
+                    />
+                    <span className="text-[11px]">Edit</span>
+                  </Button>
                   <Button
                     variant="ghost"
                     size="sm"
@@ -292,15 +360,27 @@ export function SuggestionCard({
                         integrationType:
                           suggestion.providerType?.toLowerCase() ?? undefined,
                       });
-                      onReject(suggestion.id);
+                      void Promise.resolve(onReject(suggestion.id)).catch(
+                        (error) => {
+                          toast.error(
+                            error instanceof Error
+                              ? error.message
+                              : "Failed to reject suggestion"
+                          );
+                        }
+                      );
                     }}
                     disabled={isLoading}
                     className="h-7 px-2 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                   >
                     {isRejecting ? (
-                      <ArrowsClockwiseIcon size={12} className="animate-spin" />
+                      <HugeiconsIcon
+                        icon={RotateClockwiseIcon}
+                        size={12}
+                        className="animate-spin"
+                      />
                     ) : (
-                      <XCircleIcon size={12} />
+                      <HugeiconsIcon icon={CircleIcon} size={12} />
                     )}
                     <span className="text-[11px]">Reject</span>
                   </Button>
@@ -315,15 +395,31 @@ export function SuggestionCard({
                         integrationType:
                           suggestion.providerType?.toLowerCase() ?? undefined,
                       });
-                      onApprove(suggestion.id);
+                      void Promise.resolve(onApprove(suggestion.id)).catch(
+                        (error) => {
+                          toast.error(
+                            error instanceof Error
+                              ? error.message
+                              : "Failed to create task"
+                          );
+                        }
+                      );
                     }}
                     disabled={isLoading}
                     className="h-7 px-2.5 gap-1"
                   >
                     {isApproving ? (
-                      <ArrowsClockwiseIcon size={12} className="animate-spin" />
+                      <HugeiconsIcon
+                        icon={RotateClockwiseIcon}
+                        size={12}
+                        className="animate-spin"
+                      />
                     ) : (
-                      <CheckCircleIcon size={12} weight="fill" />
+                      <HugeiconsIcon
+                        icon={CheckmarkCircle01Icon}
+                        size={12}
+                        weight="fill"
+                      />
                     )}
                     <span className="text-[11px]">Approve</span>
                   </Button>
@@ -334,9 +430,55 @@ export function SuggestionCard({
         </div>
       </div>
 
+      {showEditor ? (
+        <div className="border-t border-border px-4 pb-4">
+          <SuggestionEditorPanel
+            suggestion={suggestion}
+            teamMembers={teamMembers}
+            onModify={async (prompt) => {
+              trackTicketAction("SUGGESTION_MODIFIED", {
+                suggestionId: suggestion.id,
+                meetingId: suggestion.sourceMeetingId ?? undefined,
+                integrationType:
+                  suggestion.providerType?.toLowerCase() ?? undefined,
+              });
+              await onModify(suggestion.id, prompt);
+            }}
+            onManualApprove={async (modifications) => {
+              trackTicketAction("SUGGESTION_ACCEPTED", {
+                suggestionId: suggestion.id,
+                meetingId: suggestion.sourceMeetingId ?? undefined,
+                integrationType:
+                  suggestion.providerType?.toLowerCase() ?? undefined,
+                hasModifications: !!modifications,
+              });
+              onApprove(suggestion.id, modifications);
+            }}
+            onClose={() => setShowEditor(false)}
+          />
+        </div>
+      ) : null}
+
       {/* Expanded details */}
       {expanded && (
         <div className="px-4 pb-3 pt-0 border-t border-border">
+          {suggestion.lastModifiedAt ? (
+            <div className="mt-3 rounded-md border border-primary/20 bg-primary/5 px-3 py-2">
+              <div className="flex items-center gap-2 text-[11px] font-medium text-primary">
+                <HugeiconsIcon icon={SparklesIcon} size={12} weight="fill" />
+                Updated from your prompt
+                <span className="text-muted-foreground">
+                  {formatRelativeTime(revisionTimestamp)}
+                </span>
+              </div>
+              {revisionPrompt ? (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  “{revisionPrompt}”
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
           {suggestion.sourceContext && (
             <div className="mt-3">
               <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">
@@ -406,9 +548,13 @@ export function SuggestionCard({
                         "flex items-center gap-1 transition-colors"
                       )}
                     >
-                      <LinkIcon size={10} />
+                      <HugeiconsIcon icon={Link01Icon} size={10} />
                       {key}
-                      <ArrowSquareOutIcon size={10} className="opacity-50" />
+                      <HugeiconsIcon
+                        icon={SquareArrowUp01Icon}
+                        size={10}
+                        className="opacity-50"
+                      />
                     </button>
                   ))}
                 </div>
@@ -417,7 +563,7 @@ export function SuggestionCard({
 
           {suggestion.providerType && (
             <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
-              <ArrowSquareOutIcon size={12} />
+              <HugeiconsIcon icon={SquareArrowUp01Icon} size={12} />
               Will create in {suggestion.providerType}
             </div>
           )}

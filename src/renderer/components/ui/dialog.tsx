@@ -1,7 +1,7 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { XIcon } from "@phosphor-icons/react";
-
 import { cn } from "../../lib/utils";
 
 const Dialog = DialogPrimitive.Root;
@@ -40,7 +40,7 @@ const DialogContent = React.forwardRef<
     >
       {children}
       <DialogClose className="absolute right-3 top-3 rounded-sm opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
-        <XIcon weight="fill" className="h-4 w-4" />
+        <HugeiconsIcon icon={Cancel01Icon} weight="fill" className="h-4 w-4" />
         <span className="sr-only">Close</span>
       </DialogClose>
     </DialogPrimitive.Content>

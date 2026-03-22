@@ -1,5 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { RotateClockwiseIcon, SquareArrowUp01Icon } from "@hugeicons/core-free-icons";
 import { useCallback, useEffect } from "react";
-import { ArrowSquareOutIcon, ArrowsClockwiseIcon } from "@phosphor-icons/react";
 import { Card, CardContent } from "../ui/card";
 import { Button } from "../ui/button";
 import {
@@ -115,9 +116,7 @@ export function BillingSettings() {
             className="h-8 w-8 p-0"
             title="Refresh billing status"
           >
-            <ArrowsClockwiseIcon
-              className={`h-4 w-4 ${isRefetching ? "animate-spin" : ""}`}
-            />
+            <HugeiconsIcon icon={RotateClockwiseIcon} className={`h-4 w-4 ${isRefetching ? "animate-spin" : ""}`} />
           </Button>
         </div>
 
@@ -199,7 +198,7 @@ export function BillingSettings() {
                   onClick={handleManageSubscription}
                   disabled={createPortal.isPending}
                 >
-                  <ArrowSquareOutIcon className="h-3.5 w-3.5" />
+                  <HugeiconsIcon icon={SquareArrowUp01Icon} className="h-3.5 w-3.5" />
                   Billing portal
                 </Button>
               )}

@@ -26,6 +26,9 @@ const isOverlayMode =
 const isRecordingPillOverlay = overlayMode === "recording-pill";
 const isMeetingDetectedOverlay = overlayMode === "meeting-detected";
 
+document.documentElement.style.background = "transparent";
+document.body.style.background = "transparent";
+
 // Root error boundary: prevents black screen in packaged app when renderer throws
 class RootErrorBoundary extends Component<
   { children: ReactNode },
@@ -128,11 +131,6 @@ window.addEventListener("unhandledrejection", (event) => {
 window.addEventListener("beforeunload", () => {
   shutdownPostHog();
 });
-
-if (isOverlayMode) {
-  document.documentElement.style.background = "transparent";
-  document.body.style.background = "transparent";
-}
 
 // Bootstrap: never throw so packaged app always mounts React (avoids black screen)
 if (!isOverlayMode) {

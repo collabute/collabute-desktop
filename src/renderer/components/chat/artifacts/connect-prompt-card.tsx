@@ -5,7 +5,7 @@ import {
   EnvelopeIcon,
   ChatIcon,
   CloudIcon,
-} from "@phosphor-icons/react";
+} from "@renderer/lib/hugeicons";
 import type { IntegrationType } from "../types";
 import { Card, CardContent } from "../../ui/card";
 import { Button } from "../../ui/button";

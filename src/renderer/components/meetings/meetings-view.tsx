@@ -1,9 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { Calendar01Icon, ChartDownIcon, LinerIcon } from "@hugeicons/core-free-icons";
 import { useEffect, useState, useCallback } from "react";
-import {
-  SpinnerIcon,
-  CalendarIcon,
-  CaretDownIcon,
-} from "@phosphor-icons/react";
 import { cn } from "../../lib/utils";
 import { EmptyState } from "../ui/empty-state";
 import { MeetingCard } from "./meeting-card";
@@ -92,7 +89,7 @@ export function MeetingsView({ onSelectMeeting }: MeetingsViewProps) {
             )}
           >
             {selectedFilterLabel}
-            <CaretDownIcon weight="fill" className="w-4 h-4" />
+            <HugeiconsIcon icon={ChartDownIcon} weight="fill" className="w-4 h-4" />
           </button>
 
           {showFilterMenu && (
@@ -124,7 +121,7 @@ export function MeetingsView({ onSelectMeeting }: MeetingsViewProps) {
       <div className="flex-1 overflow-y-auto px-2 py-4">
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-16">
-            <SpinnerIcon className="w-8 h-8 animate-spin text-muted-foreground" />
+            <HugeiconsIcon icon={LinerIcon} className="w-8 h-8 animate-spin text-muted-foreground" />
             <p className="mt-3 text-sm text-muted-foreground">
               Loading meetings...
             </p>
@@ -188,7 +185,7 @@ function MeetingsEmptyState({ statusFilter }: { statusFilter: StatusFilter }) {
 
   return (
     <EmptyState
-      icon={CalendarIcon}
+      icon={Calendar01Icon}
       title="No meetings"
       description={description}
     />

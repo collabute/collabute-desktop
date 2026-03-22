@@ -1,5 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
 import { useState, useCallback, useRef } from "react";
-import { CaretLeftIcon } from "@phosphor-icons/react";
 import { Button } from "../ui/button";
 import { OnboardingForm } from "./onboarding-form";
 import { OnboardingGraph } from "./onboarding-graph";
@@ -234,7 +235,7 @@ export function OnboardingView({
               disabled={isFinalizing}
               className="mb-4 -ml-2"
             >
-              <CaretLeftIcon weight="regular" className="h-4 w-4 mr-1.5" />
+              <HugeiconsIcon icon={ArrowLeft01Icon} weight="regular" className="h-4 w-4 mr-1.5" />
               Back
             </Button>
             <IntegrationsSetupStep

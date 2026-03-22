@@ -1,3 +1,5 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { Attachment01Icon, Cancel01Icon, RecordIcon, SentIcon, StopIcon, WaveIcon } from "@hugeicons/core-free-icons";
 import {
   useState,
   useRef,
@@ -10,14 +12,6 @@ import {
   type ReactNode,
 } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import {
-  PaperPlaneTiltIcon,
-  PaperclipIcon,
-  RecordIcon,
-  StopIcon,
-  WaveformIcon,
-  XIcon,
-} from "@phosphor-icons/react";
 import { useDropzone } from "react-dropzone";
 import { cn } from "../../../lib/utils";
 import type { RecordingState } from "../../../../shared/types";
@@ -30,7 +24,10 @@ import {
 import { useCommandExecutor } from "../../../hooks/use-command-executor";
 import { useSpeechDictation } from "../../../hooks/use-speech-dictation";
 import { CommandPalette } from "./command-palette";
-import { trackRecordingAction } from "../../../lib/analytics/helpers";
+import {
+  trackRecordingAction,
+  trackShortcutUsage,
+} from "../../../lib/analytics/helpers";
 import type { SpeechDraftState } from "./speech-dictation-state";
 
 type ChatStatus = "idle" | "submitted" | "streaming" | "error";
@@ -275,12 +272,24 @@ export function EnhancedChatInput({
         if (showRecording && onStartRecording && onStopRecording) {
           if (isRecording) {
             // Track hotkey stop
+            trackShortcutUsage("USED_STOP_RECORDING", {
+              feature: "recording",
+              shortcut: "ctrl+r",
+              contextType,
+              meetingId: meetingId ?? undefined,
+            });
             trackRecordingAction("STOPPED_MANUAL", {
               trigger: "hotkey",
             });
             onStopRecording();
           } else if (!isProcessing) {
             // Track hotkey start
+            trackShortcutUsage("USED_START_RECORDING", {
+              feature: "recording",
+              shortcut: "ctrl+r",
+              contextType,
+              meetingId: meetingId ?? undefined,
+            });
             trackRecordingAction("STARTED_FROM_HOTKEY", {
               trigger: "hotkey",
             });
@@ -326,6 +335,8 @@ export function EnhancedChatInput({
       showRecording,
       onStartRecording,
       onStopRecording,
+      contextType,
+      meetingId,
       speechReadOnly,
       onToggleSpeechInput,
       isTranscriptOpen,
@@ -478,7 +489,7 @@ export function EnhancedChatInput({
       {isDragActive && showAttachments && (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-accent/10 backdrop-blur-sm rounded-lg">
           <div className="flex flex-col items-center gap-2 text-accent">
-            <PaperclipIcon size={32} weight="fill" />
+            <HugeiconsIcon icon={Attachment01Icon} size={32} weight="fill" />
             <p className="text-sm font-medium">Drop files here to attach</p>
           </div>
         </div>
@@ -545,7 +556,7 @@ export function EnhancedChatInput({
                 aria-label="Attach file"
                 title="Attach file"
               >
-                <PaperclipIcon size={18} weight="regular" />
+                <HugeiconsIcon icon={Attachment01Icon} size={18} weight="regular" />
               </button>
             )}
 
@@ -720,7 +731,7 @@ function RecordingButton({
         aria-label="Start recording"
         title="Start recording (⌘R)"
       >
-        <RecordIcon size={18} weight="fill" />
+        <HugeiconsIcon icon={RecordIcon} size={18} weight="fill" />
       </motion.button>
     );
   }
@@ -759,7 +770,7 @@ function RecordingButton({
             aria-label="Show live transcript"
             title="Show live transcript (click to view)"
           >
-            <RecordIcon size={16} weight="fill" />
+            <HugeiconsIcon icon={RecordIcon} size={16} weight="fill" />
           </motion.button>
         ) : (
           <motion.div
@@ -780,7 +791,7 @@ function RecordingButton({
             className="flex h-8 w-8 items-center justify-center rounded-md bg-destructive/20 text-destructive"
             title="Recording"
           >
-            <RecordIcon size={16} weight="fill" />
+            <HugeiconsIcon icon={RecordIcon} size={16} weight="fill" />
           </motion.div>
         ))}
 
@@ -794,7 +805,7 @@ function RecordingButton({
         aria-label="Stop recording"
         title="Stop recording"
       >
-        <StopIcon size={14} weight="fill" />
+        <HugeiconsIcon icon={StopIcon} size={14} weight="fill" />
       </motion.button>
     </motion.div>
   );
@@ -865,9 +876,9 @@ function SpeechInputButton({
         className="relative z-10"
       >
         {state.status === "finalizing" ? (
-          <StopIcon size={16} weight="fill" />
+          <HugeiconsIcon icon={StopIcon} size={16} weight="fill" />
         ) : (
-          <WaveformIcon size={18} weight={isListening ? "fill" : "regular"} />
+          <HugeiconsIcon icon={WaveIcon} size={18} weight={isListening ? "fill" : "regular"} />
         )}
       </motion.span>
     </motion.button>
@@ -976,7 +987,7 @@ function SubmitButton({ disabled, status }: SubmitButtonProps) {
             exit={{ scale: 0 }}
             transition={{ duration: 0.15 }}
           >
-            <PaperPlaneTiltIcon />
+            <HugeiconsIcon icon={SentIcon} size={16}/>
           </motion.div>
         )}
       </AnimatePresence>
@@ -1025,7 +1036,7 @@ function AttachmentPreview({ file, onRemove }: AttachmentPreviewProps) {
         />
       ) : (
         <div className="flex h-8 w-8 items-center justify-center rounded bg-muted">
-          <PaperclipIcon size={16} weight="regular" />
+          <HugeiconsIcon icon={Attachment01Icon} size={16} weight="regular" />
         </div>
       )}
       <div className="flex flex-col min-w-0">
@@ -1040,7 +1051,7 @@ function AttachmentPreview({ file, onRemove }: AttachmentPreviewProps) {
         className="ml-1 rounded p-0.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
         aria-label="Remove attachment"
       >
-        <XIcon size={14} weight="bold" />
+        <HugeiconsIcon icon={Cancel01Icon} size={14} weight="bold" />
       </button>
     </div>
   );

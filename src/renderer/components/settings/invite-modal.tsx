@@ -1,5 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { Airplane01Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
 import { useState, useCallback, useEffect, useRef } from "react";
-import { XIcon, PaperPlaneTiltIcon } from "@phosphor-icons/react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { useSendInvitation } from "../../hooks/use-team-queries";
@@ -88,7 +89,7 @@ export function InviteModal({ isOpen, onClose }: InviteModalProps) {
             onClick={onClose}
             className="p-1 text-muted-foreground hover:text-foreground transition-colors rounded"
           >
-            <XIcon weight="regular" className="w-4 h-4" />
+            <HugeiconsIcon icon={Cancel01Icon} weight="regular" className="w-4 h-4" />
           </button>
         </div>
 
@@ -133,10 +134,7 @@ export function InviteModal({ isOpen, onClose }: InviteModalProps) {
                 "Sending..."
               ) : (
                 <>
-                  <PaperPlaneTiltIcon
-                    weight="regular"
-                    className="w-3.5 h-3.5 mr-1.5"
-                  />
+                  <HugeiconsIcon icon={Airplane01Icon} weight="regular" className="w-3.5 h-3.5 mr-1.5" />
                   Send Invite
                 </>
               )}

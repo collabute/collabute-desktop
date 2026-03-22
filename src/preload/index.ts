@@ -15,6 +15,7 @@ import type {
   SpeechInputTranscriptEvent,
   TranscriptSegment,
   TrayStateInfo,
+  TrayAnalyticsEvent,
   UpcomingMeeting,
   Meeting,
   QARequest,
@@ -53,6 +54,7 @@ import type {
   SuggestionCreatedEvent,
   SuggestionModifications,
   SuggestionApproveResponse,
+  SuggestionModifyResponse,
   ExternalTask,
   TaskProviderType,
   AssigneeSuggestion,
@@ -89,6 +91,7 @@ import type {
   BillingStatus,
   BillingEntitlement,
   MeetingDetectedPromptPayload,
+  NativeNotificationEvent,
 } from "../shared/types";
 
 type UnsubscribeFn = () => void;
@@ -374,6 +377,13 @@ const collabuteAPI = {
       ipcRenderer.on(IPC_CHANNELS.TRAY_STATE_CHANGED, handler);
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.TRAY_STATE_CHANGED, handler);
+    },
+
+    onEvent: (callback: (event: TrayAnalyticsEvent) => void): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, event: TrayAnalyticsEvent) =>
+        callback(event);
+      ipcRenderer.on(IPC_CHANNELS.TRAY_EVENT, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.TRAY_EVENT, handler);
     },
 
     onStartRecording: (callback: () => void): UnsubscribeFn => {
@@ -691,6 +701,18 @@ const collabuteAPI = {
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.NOTIFICATION_CLICKED, handler);
     },
+
+    onEvent: (
+      callback: (event: NativeNotificationEvent) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        event: NativeNotificationEvent
+      ) => callback(event);
+      ipcRenderer.on(IPC_CHANNELS.NOTIFICATION_EVENT, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.NOTIFICATION_EVENT, handler);
+    },
   },
 
   widgets: {
@@ -827,6 +849,14 @@ const collabuteAPI = {
         suggestionId,
         modifications
       ),
+
+    modify: (
+      suggestionId: string,
+      prompt: string
+    ): Promise<SuggestionModifyResponse> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTIONS_MODIFY, suggestionId, {
+        prompt,
+      }),
 
     reject: (
       suggestionId: string,

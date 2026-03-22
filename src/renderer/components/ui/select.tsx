@@ -1,7 +1,7 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { ChartDownIcon, CheckListIcon } from "@hugeicons/core-free-icons";
 import * as React from "react";
 import * as SelectPrimitive from "@radix-ui/react-select";
-import { CheckIcon, CaretDownIcon } from "@phosphor-icons/react";
-
 import { cn } from "../../lib/utils";
 
 const Select = SelectPrimitive.Root;
@@ -22,7 +22,7 @@ const SelectTrigger = React.forwardRef<
   >
     {children}
     <SelectPrimitive.Icon asChild>
-      <CaretDownIcon className="text-muted-foreground transition-colors group-hover:text-foreground" />
+      <HugeiconsIcon icon={ChartDownIcon} className="text-muted-foreground transition-colors group-hover:text-foreground" />
     </SelectPrimitive.Icon>
   </SelectPrimitive.Trigger>
 ));
@@ -36,13 +36,14 @@ const SelectContent = React.forwardRef<
     <SelectPrimitive.Content
       ref={ref}
       className={cn(
-        "relative z-50 max-h-64 min-w-[8rem] overflow-hidden rounded-md border border-border bg-popover text-foreground shadow-md",
+        "relative z-50 max-h-64 min-w-[8rem] overflow-hidden rounded-[18px] border border-border/80 bg-popover/95 text-foreground shadow-[0_18px_48px_-24px_rgba(0,0,0,0.55)] outline-none backdrop-blur-xl",
+        "animate-popover-in",
         className
       )}
       position={position}
       {...props}
     >
-      <SelectPrimitive.Viewport className="p-1">
+      <SelectPrimitive.Viewport className="p-1.5">
         {children}
       </SelectPrimitive.Viewport>
     </SelectPrimitive.Content>
@@ -57,14 +58,20 @@ const SelectItem = React.forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      "relative flex w-full cursor-default select-none items-center rounded-sm py-1.5 pl-7 pr-2 text-xs outline-none focus:bg-muted data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      "relative flex min-h-[38px] w-full cursor-default select-none items-center overflow-hidden rounded-[12px] border border-transparent py-2 pl-8 pr-3 text-[13px] text-foreground outline-none",
+      "transition-[background-color,border-color,box-shadow] duration-150 ease-out",
+      "hover:border-border/60 hover:bg-white/[0.035] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]",
+      "focus:border-border/60 focus:bg-white/[0.04] focus:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]",
+      "data-[highlighted]:border-border/60 data-[highlighted]:bg-white/[0.04] data-[highlighted]:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]",
+      "data-[state=checked]:border-border/50 data-[state=checked]:bg-muted/50",
+      "data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
       className
     )}
     {...props}
   >
-    <span className="absolute left-2 flex items-center justify-center">
+    <span className="absolute left-2.5 flex items-center justify-center">
       <SelectPrimitive.ItemIndicator>
-        <CheckIcon className="text-foreground" />
+        <HugeiconsIcon icon={CheckListIcon} className="text-foreground" />
       </SelectPrimitive.ItemIndicator>
     </span>
     <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>

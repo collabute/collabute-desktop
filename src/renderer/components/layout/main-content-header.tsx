@@ -1,4 +1,5 @@
-import { PlusIcon, RecordIcon, StopIcon } from "@phosphor-icons/react";
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { Plug01Icon, RecordIcon, StopIcon } from "@hugeicons/core-free-icons";
 import { cn } from "../../lib/utils";
 import { BackButton } from "../ui/back-button";
 import { MemoryPopover } from "../memory";
@@ -48,7 +49,7 @@ export function MainContentHeader({
   );
 
   return (
-    <header className="h-11 shrink-0 flex items-center bg-background">
+    <header className="sidebar-glass h-11 shrink-0 flex items-center">
       {/* Left - page title + icon (or drag region) */}
       <div className="flex-1 flex items-center h-full drag-region px-2 gap-2 min-w-0">
         {onBack && (
@@ -57,7 +58,7 @@ export function MainContentHeader({
           </div>
         )}
         {(pageTitle ?? pageIcon) && (
-          <div className="flex items-center gap-2 min-w-0 no-drag">
+          <div className="ml-[6px] flex items-center gap-2 min-w-0 no-drag">
             {pageIcon && (
               <span className="shrink-0 text-muted-foreground [&>svg]:w-4 [&>svg]:h-4">
                 {pageIcon}
@@ -94,7 +95,7 @@ export function MainContentHeader({
                   aria-label="Stop recording"
                   className="p-1 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
                 >
-                  <StopIcon size={12} />
+                  <HugeiconsIcon icon={StopIcon} size={12} />
                 </button>
                 <span
                   className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 text-[10px] font-medium text-popover-foreground bg-popover border border-border rounded shadow-lg whitespace-nowrap opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity"
@@ -116,7 +117,7 @@ export function MainContentHeader({
               aria-label="Start a new chat"
               className="p-1.5 rounded transition-colors text-muted-foreground hover:text-foreground hover:bg-muted"
             >
-              <PlusIcon size={16} />
+              <HugeiconsIcon icon={Plug01Icon} size={16} />
             </button>
             <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 text-[10px] font-medium text-popover-foreground bg-popover border border-border rounded shadow-lg whitespace-nowrap opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity z-50">
               Start a new chat
@@ -138,7 +139,7 @@ export function MainContentHeader({
                   : "text-muted-foreground hover:text-foreground hover:bg-muted"
               )}
             >
-              <RecordIcon size={16} />
+              <HugeiconsIcon icon={RecordIcon} size={16} />
             </button>
             <span
               className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 text-[10px] font-medium text-popover-foreground bg-popover border border-border rounded shadow-lg whitespace-nowrap opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity"

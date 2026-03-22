@@ -1,5 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { CovidInfoIcon } from "@hugeicons/core-free-icons";
 import { motion } from "framer-motion";
-import { InfoIcon } from "@phosphor-icons/react";
 import { Card, CardContent } from "../../ui/card";
 
 export function CalendarEventCancelledCard() {
@@ -8,7 +9,7 @@ export function CalendarEventCancelledCard() {
       <Card className="border-border py-0 overflow-hidden">
         <CardContent className="p-4 space-y-1">
           <div className="flex items-center gap-2 text-label">
-            <InfoIcon className="shrink-0 transition-colors" />
+            <HugeiconsIcon icon={CovidInfoIcon} className="shrink-0 transition-colors" />
             <span>Event creation cancelled</span>
           </div>
           <p className="text-xs text-muted-foreground">No changes were made.</p>

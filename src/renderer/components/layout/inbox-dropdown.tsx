@@ -1,13 +1,14 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
-  BellIcon,
-  CheckCircleIcon,
-  WarningCircleIcon,
-  VideoCameraIcon,
-  FileTextIcon,
-  ListChecksIcon,
-  ArrowsClockwiseIcon,
-} from "@phosphor-icons/react";
+  BeltIcon,
+  CheckListIcon,
+  CheckmarkCircle01Icon,
+  File01Icon,
+  NineCircleIcon,
+  RotateClockwiseIcon,
+  Video02Icon,
+} from "@hugeicons/core-free-icons";
+import { useEffect, useRef, type RefObject } from "react";
 import { cn } from "../../lib/utils";
 import { EmptyState } from "../ui/empty-state";
 import {
@@ -117,7 +118,7 @@ export function InboxDropdown({
           <LoadingState />
         ) : notifications.length === 0 ? (
           <EmptyState
-            icon={BellIcon}
+            icon={BeltIcon}
             title="No notifications yet"
             description="You'll be notified when your meetings are processed"
           />
@@ -152,7 +153,8 @@ export function InboxDropdown({
 function LoadingState() {
   return (
     <div className="flex flex-col items-center justify-center py-12 px-4">
-      <ArrowsClockwiseIcon
+      <HugeiconsIcon
+        icon={RotateClockwiseIcon}
         size={24}
         className="text-muted-foreground animate-spin"
       />
@@ -172,25 +174,46 @@ function NotificationItem({
     switch (notification.type) {
       case "TRANSCRIPT_READY":
         return (
-          <FileTextIcon size={16} weight="fill" className="text-emerald-400" />
+          <HugeiconsIcon
+            icon={File01Icon}
+            size={16}
+            weight="fill"
+            className="text-emerald-400"
+          />
         );
       case "MEETING_COMPLETED":
         return (
-          <VideoCameraIcon size={16} weight="fill" className="text-sky-400" />
+          <HugeiconsIcon
+            icon={Video02Icon}
+            size={16}
+            weight="fill"
+            className="text-sky-400"
+          />
         );
       case "TASK_CREATED":
       case "TASK_APPROVED":
       case "TASK_UPDATED":
         return (
-          <CheckCircleIcon size={16} weight="fill" className="text-amber-400" />
+          <HugeiconsIcon
+            icon={CheckmarkCircle01Icon}
+            size={16}
+            weight="fill"
+            className="text-amber-400"
+          />
         );
       case "SUGGESTION_CREATED":
         return (
-          <ListChecksIcon size={16} weight="fill" className="text-purple-400" />
+          <HugeiconsIcon
+            icon={CheckListIcon}
+            size={16}
+            weight="fill"
+            className="text-purple-400"
+          />
         );
       case "SYNC_COMPLETED":
         return (
-          <ArrowsClockwiseIcon
+          <HugeiconsIcon
+            icon={RotateClockwiseIcon}
             size={16}
             weight="fill"
             className="text-teal-400"
@@ -199,7 +222,8 @@ function NotificationItem({
       case "VERCEL_DEPLOY_FAILED":
       case "VERCEL_RUNTIME_ERROR_SPIKE":
         return (
-          <WarningCircleIcon
+          <HugeiconsIcon
+            icon={NineCircleIcon}
             size={16}
             weight="fill"
             className="text-orange-400"
@@ -207,7 +231,8 @@ function NotificationItem({
         );
       default:
         return (
-          <WarningCircleIcon
+          <HugeiconsIcon
+            icon={NineCircleIcon}
             size={16}
             weight="fill"
             className="text-muted-foreground"

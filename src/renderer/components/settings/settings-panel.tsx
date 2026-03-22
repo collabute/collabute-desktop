@@ -1,5 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { Cancel01Icon, Plug01Icon, User02Icon } from "@hugeicons/core-free-icons";
 import { useState } from "react";
-import { XIcon, UserIcon, PlugIcon } from "@phosphor-icons/react";
 import type { AuthUser } from "../../../shared/types";
 import { ProfileSettings } from "./profile-settings";
 import { IntegrationsSettings } from "./integrations-settings";
@@ -15,11 +16,11 @@ interface Tab {
 }
 
 const tabs: Tab[] = [
-  { id: "profile", label: "Profile", icon: <UserIcon className="h-4 w-4" /> },
+  { id: "profile", label: "Profile", icon: <HugeiconsIcon icon={User02Icon} className="h-4 w-4" /> },
   {
     id: "integrations",
     label: "Integrations",
-    icon: <PlugIcon className="h-4 w-4" />,
+    icon: <HugeiconsIcon icon={Plug01Icon} className="h-4 w-4" />,
   },
 ];
 
@@ -53,7 +54,7 @@ export function SettingsPanel({ user, isOpen, onClose }: SettingsPanelProps) {
             onClick={onClose}
             className="text-muted-foreground hover:text-foreground"
           >
-            <XIcon className="h-5 w-5" />
+            <HugeiconsIcon icon={Cancel01Icon} className="h-5 w-5" />
           </Button>
         </div>
 

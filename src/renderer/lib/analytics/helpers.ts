@@ -9,6 +9,7 @@ import type {
   TicketEventProperties,
   SearchEventProperties,
   AIEventProperties,
+  BaseEventProperties,
 } from "./types";
 import {
   RECORDING_EVENTS,
@@ -17,7 +18,10 @@ import {
   SEARCH_EVENTS,
   AI_CHAT_EVENTS,
   AI_PROCESSING_EVENTS,
+  SHORTCUT_EVENTS,
+  MOUSE_EVENTS,
 } from "./events";
+import { recordAnalyticsHeuristicSignal } from "./heuristics";
 
 /**
  * Track recording-related actions
@@ -61,6 +65,28 @@ export function trackSearchAction(
   properties?: Partial<SearchEventProperties>
 ): void {
   trackEvent(SEARCH_EVENTS[action], properties);
+
+  if (
+    action === "OPENED" ||
+    action === "OPENED_FROM_MENU_BAR" ||
+    action === "OPENED_FROM_SIDEBAR" ||
+    action === "OPENED_FROM_DASHBOARD" ||
+    action === "OPENED_FROM_HOTKEY" ||
+    action === "STARTED_QUERY" ||
+    action === "QUERY_ENTERED" ||
+    action === "QUERY_MODIFIED" ||
+    action === "RESULT_CLICKED" ||
+    action === "RESULT_OPENED" ||
+    action === "COMPLETED_WITH_RESULT"
+  ) {
+    recordAnalyticsHeuristicSignal({
+      type: "action",
+      kind: "search",
+      feature: "search",
+      timestamp:
+        typeof properties?.timestamp === "number" ? properties.timestamp : undefined,
+    });
+  }
 }
 
 /**
@@ -81,4 +107,46 @@ export function trackAIProcessingAction(
   properties?: Partial<AIEventProperties>
 ): void {
   trackEvent(AI_PROCESSING_EVENTS[action], properties);
+}
+
+/**
+ * Track shortcut usage and feed the local heuristic model.
+ */
+export function trackShortcutUsage(
+  action: keyof typeof SHORTCUT_EVENTS,
+  properties?: Partial<BaseEventProperties> & {
+    feature?: "search" | "recording" | "settings" | "meeting" | "ticket" | "inbox";
+  }
+): void {
+  trackEvent(SHORTCUT_EVENTS.USED, properties);
+  if (action !== "USED") {
+    trackEvent(SHORTCUT_EVENTS[action], properties);
+  }
+
+  recordAnalyticsHeuristicSignal({
+    type: "action",
+    kind: "shortcut",
+    feature: properties?.feature,
+    timestamp:
+      typeof properties?.timestamp === "number" ? properties.timestamp : undefined,
+  });
+}
+
+/**
+ * Track pointer interactions and feed the local heuristic model.
+ */
+export function trackMouseInteraction(
+  action: keyof typeof MOUSE_EVENTS,
+  properties?: Partial<BaseEventProperties> & {
+    feature?: "search" | "recording" | "settings" | "meeting" | "ticket" | "inbox";
+  }
+): void {
+  trackEvent(MOUSE_EVENTS[action], properties);
+  recordAnalyticsHeuristicSignal({
+    type: "action",
+    kind: "pointer",
+    feature: properties?.feature,
+    timestamp:
+      typeof properties?.timestamp === "number" ? properties.timestamp : undefined,
+  });
 }

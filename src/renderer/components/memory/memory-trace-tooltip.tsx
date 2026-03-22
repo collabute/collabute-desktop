@@ -1,21 +1,22 @@
-import { motion } from "framer-motion";
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
-  VideoCameraIcon,
-  ScalesIcon,
-  TagIcon,
-  ListChecksIcon,
-  TargetIcon,
-  ArrowRightIcon,
-} from "@phosphor-icons/react";
+  ArrowRight01Icon,
+  BalanceScaleIcon,
+  CheckListIcon,
+  Tag01Icon,
+  Target01Icon,
+  Video02Icon,
+} from "@hugeicons/core-free-icons";
+import { motion } from "framer-motion";
 import type { MemoryTrace } from "../../../shared/types";
 import { cn } from "../../lib/utils";
 
 const ICON_MAP = {
-  meeting: VideoCameraIcon,
-  decision: ScalesIcon,
-  topic: TagIcon,
-  task: ListChecksIcon,
-  outcome: TargetIcon,
+  meeting: Video02Icon,
+  decision: BalanceScaleIcon,
+  topic: Tag01Icon,
+  task: CheckListIcon,
+  outcome: Target01Icon,
 } as const;
 
 interface MemoryTraceTooltipProps {
@@ -27,7 +28,7 @@ export function MemoryTraceTooltip({
   trace,
   onNavigate,
 }: MemoryTraceTooltipProps) {
-  const Icon = ICON_MAP[trace.type] ?? TagIcon;
+  const Icon = ICON_MAP[trace.type] ?? Tag01Icon;
 
   const formattedDate = trace.date
     ? new Date(trace.date).toLocaleDateString("en-US", {
@@ -54,7 +55,8 @@ export function MemoryTraceTooltip({
       }}
     >
       <div className="flex items-center gap-2">
-        <Icon
+        <HugeiconsIcon
+          icon={Icon}
           size={14}
           weight="bold"
           className="text-muted-foreground shrink-0"
@@ -73,7 +75,11 @@ export function MemoryTraceTooltip({
           <span className="text-[11px] text-blue-400 hover:text-blue-300 cursor-pointer">
             View
           </span>
-          <ArrowRightIcon size={10} className="text-blue-400" />
+          <HugeiconsIcon
+            icon={ArrowRight01Icon}
+            size={10}
+            className="text-blue-400"
+          />
         </div>
       )}
     </motion.div>

@@ -1,9 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { Calendar01Icon, SquareArrowUp01Icon, User02Icon } from "@hugeicons/core-free-icons";
 import { motion } from "framer-motion";
-import {
-  CalendarIcon,
-  ArrowSquareOutIcon,
-  UsersIcon,
-} from "@phosphor-icons/react";
 import type { CalendarEventArtifactData } from "../types";
 
 interface CalendarEventsCardProps {
@@ -60,7 +57,7 @@ export function CalendarEventsCard({ events }: CalendarEventsCardProps) {
         className="bg-card rounded-xl p-4 border border-border"
       >
         <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
-          <CalendarIcon className="shrink-0 transition-colors" />
+          <HugeiconsIcon icon={Calendar01Icon} className="shrink-0 transition-colors" />
           <span>Upcoming Events</span>
         </div>
         <p className="text-sm text-muted-foreground">
@@ -78,7 +75,7 @@ export function CalendarEventsCard({ events }: CalendarEventsCardProps) {
       className="bg-card rounded-xl p-4 border border-border mb-2"
     >
       <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
-        <CalendarIcon className="shrink-0 transition-colors" />
+        <HugeiconsIcon icon={Calendar01Icon} className="shrink-0 transition-colors" />
         <span>Upcoming Events</span>
         <span className="ml-auto bg-muted px-1.5 py-0.5 rounded text-muted-foreground">
           {events.length}
@@ -103,7 +100,7 @@ export function CalendarEventsCard({ events }: CalendarEventsCardProps) {
               </p>
               {event.attendees?.length > 0 && (
                 <div className="flex items-center gap-1 mt-1 text-xs text-muted-foreground">
-                  <UsersIcon className="shrink-0 transition-colors" />
+                  <HugeiconsIcon icon={User02Icon} className="shrink-0 transition-colors" />
                   <span>
                     {event.attendees.length} attendee
                     {event.attendees.length !== 1 ? "s" : ""}
@@ -118,7 +115,7 @@ export function CalendarEventsCard({ events }: CalendarEventsCardProps) {
                 onClick={() => handleJoinMeeting(event.meetingUrl!)}
                 className="flex items-center gap-1.5 px-3 py-1.5 bg-accent hover:bg-accent/90 rounded-lg text-xs font-medium text-white transition-colors shrink-0"
               >
-                <ArrowSquareOutIcon className="shrink-0 transition-colors" />
+                <HugeiconsIcon icon={SquareArrowUp01Icon} className="shrink-0 transition-colors" />
                 Join
               </button>
             )}

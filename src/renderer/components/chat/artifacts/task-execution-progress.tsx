@@ -1,5 +1,6 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { LinerIcon } from "@hugeicons/core-free-icons";
 import { motion } from "framer-motion";
-import { SpinnerIcon } from "@phosphor-icons/react";
 import { Card, CardContent } from "../../ui/card";
 
 interface TaskExecutionProgressProps {
@@ -25,7 +26,7 @@ export function TaskExecutionProgress({
       <Card className="border-border py-0 overflow-hidden">
         <CardContent className="p-4 space-y-3">
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <SpinnerIcon className="animate-spin shrink-0" />
+            <HugeiconsIcon icon={LinerIcon} className="animate-spin shrink-0" />
             <span>{message}</span>
           </div>
           {progressPercent !== undefined && (

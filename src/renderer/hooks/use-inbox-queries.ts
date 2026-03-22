@@ -1,6 +1,12 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { InboxNotification } from "../../shared/types";
+import {
+  getNotificationAnalyticsProperties,
+  mapInboxNotificationToEvent,
+  mapNotificationEventToAnalytics,
+} from "../lib/analytics/notifications";
+import { trackEvent } from "../lib/analytics/tracker";
 
 // Query keys
 export const inboxKeys = {
@@ -201,6 +207,12 @@ export function useInboxNewNotificationListener() {
           inboxKeys.unreadCount(),
           (old) => (old ?? 0) + 1
         );
+
+        const analyticsEvent = mapInboxNotificationToEvent(notification);
+        const properties = getNotificationAnalyticsProperties(analyticsEvent);
+        for (const eventName of mapNotificationEventToAnalytics(analyticsEvent)) {
+          trackEvent(eventName, properties);
+        }
       }
     );
 
