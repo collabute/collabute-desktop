@@ -2847,6 +2847,7 @@ export function registerIpcHandlers(
     ): Promise<SuggestionModifyResponse> => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
+      const requestId = `desktop_suggestion_modify_${randomUUID()}`;
 
       if (!tokens?.accessToken) {
         return { success: false, error: "Not authenticated" };
@@ -2858,49 +2859,155 @@ export function registerIpcHandlers(
       }
 
       try {
-        const response = await fetch(
-          `${serverUrl}/api/suggestions/${suggestionId}/modify`,
-          {
-            method: "PATCH",
+        const parseSuggestionPayload = (raw: string): TaskSuggestion | null => {
+          if (!raw.trim()) {
+            return null;
+          }
+
+          const data = JSON.parse(raw) as
+            | TaskSuggestion
+            | { suggestion?: TaskSuggestion | null };
+          return "suggestion" in data
+            ? data.suggestion ?? null
+            : (data as TaskSuggestion | null);
+        };
+
+        const fetchUpdatedSuggestion = async (): Promise<TaskSuggestion | null> => {
+          const response = await fetch(
+            `${serverUrl}/api/suggestions/${suggestionId}`,
+            {
+              headers: {
+                Authorization: `Bearer ${tokens.accessToken}`,
+                "X-Request-ID": requestId,
+              },
+            }
+          );
+
+          if (!response.ok) {
+            return null;
+          }
+
+          return normalizeSuggestion((await response.json()) as TaskSuggestion);
+        };
+
+        const attemptModify = async (
+          path: string,
+          method: "PATCH" | "POST"
+        ): Promise<
+          | { ok: true; suggestion: TaskSuggestion | null }
+          | {
+              ok: false;
+              status: number;
+              error: ParsedApiErrorDetails;
+            }
+        > => {
+          const response = await fetch(`${serverUrl}${path}`, {
+            method,
             headers: {
               "Content-Type": "application/json",
               Authorization: `Bearer ${tokens.accessToken}`,
+              "X-Request-ID": requestId,
             },
             body: JSON.stringify(request),
+          });
+
+          if (!response.ok) {
+            return {
+              ok: false,
+              status: response.status,
+              error: await parseApiErrorDetails(response),
+            };
           }
-        );
 
-        if (!response.ok) {
-          const errorText = await response.text();
-          let errorMessage = errorText || `Error: ${response.status}`;
+          const raw = await response.text();
 
-          if (errorText) {
-            try {
-              const errorData = JSON.parse(errorText) as { message?: string };
-              errorMessage = errorData.message ?? errorMessage;
-            } catch {
-              // Ignore non-JSON error bodies and use the raw text instead.
+          try {
+            return {
+              ok: true,
+              suggestion: parseSuggestionPayload(raw),
+            };
+          } catch {
+            throw createTraceableError(
+              "Unexpected response while updating suggestion.",
+              { requestId, status: response.status }
+            );
+          }
+        };
+
+        const attempts = [
+          {
+            path: `/api/suggestions/${suggestionId}/modify`,
+            method: "PATCH" as const,
+          },
+          {
+            path: `/api/suggestions/${suggestionId}/modify`,
+            method: "POST" as const,
+          },
+          {
+            path: `/api/suggestions/${suggestionId}`,
+            method: "PATCH" as const,
+          },
+        ];
+
+        let lastError: ParsedApiErrorDetails | null = null;
+
+        // Support both the new desktop route and older task-service shapes.
+        for (const attempt of attempts) {
+          const result = await attemptModify(attempt.path, attempt.method);
+
+          if (result.ok) {
+            const suggestion =
+              result.suggestion ?? (await fetchUpdatedSuggestion());
+
+            if (!suggestion) {
+              return {
+                success: false,
+                error: appendRequestIdToMessage(
+                  "No updated suggestion returned",
+                  requestId
+                ),
+              };
             }
+
+            return {
+              success: true,
+              suggestion: normalizeSuggestion(suggestion),
+            };
           }
 
-          return { success: false, error: errorMessage };
-        }
+          lastError = result.error;
 
-        const data = (await response.json()) as
-          | TaskSuggestion
-          | { suggestion?: TaskSuggestion | null };
-        const suggestion =
-          "suggestion" in data
-            ? data.suggestion
-            : (data as TaskSuggestion | null);
+          const isRouteMismatch =
+            result.status === 404 ||
+            result.status === 405 ||
+            /Cannot\s+(PATCH|POST)\s+/i.test(result.error.message);
 
-        if (!suggestion) {
-          return { success: false, error: "No updated suggestion returned" };
+          if (!isRouteMismatch) {
+            return {
+              success: false,
+              error: appendRequestIdToMessage(
+                result.error.message,
+                result.error.requestId ?? requestId
+              ),
+            };
+          }
+
+          console.warn("[Suggestions] Modify route unavailable, retrying:", {
+            suggestionId,
+            method: attempt.method,
+            path: attempt.path,
+            status: result.status,
+            code: result.error.code,
+            requestId: result.error.requestId ?? requestId,
+          });
         }
 
         return {
-          success: true,
-          suggestion: normalizeSuggestion(suggestion),
+          success: false,
+          error: appendRequestIdToMessage(
+            lastError?.message ?? "Failed to update suggestion",
+            lastError?.requestId ?? requestId
+          ),
         };
       } catch (error) {
         console.error("[Suggestions] Error modifying:", error);
