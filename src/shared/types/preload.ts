@@ -29,6 +29,7 @@ import type {
   UpdateStatus,
   NotificationSettings,
   UiPreferences,
+  ThemeMode,
   MeetingListQuery,
   MeetingListResponse,
   MeetingDetail,
@@ -274,6 +275,7 @@ export interface CollabuteAPI {
   ui: {
     getPreferences: () => Promise<UiPreferences>;
     setPreferences: (updates: Partial<UiPreferences>) => Promise<UiPreferences>;
+    setThemeMode: (mode: ThemeMode) => Promise<{ success: boolean }>;
     dismissRecordingPill: () => Promise<{ success: boolean }>;
   };
 
@@ -373,7 +375,9 @@ export interface CollabuteAPI {
         meetingId?: string;
       }) => void
     ) => UnsubscribeFn;
-    onEvent: (callback: (event: NativeNotificationEvent) => void) => UnsubscribeFn;
+    onEvent: (
+      callback: (event: NativeNotificationEvent) => void
+    ) => UnsubscribeFn;
   };
 
   widgets: {

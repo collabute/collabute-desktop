@@ -50,12 +50,7 @@ export interface TrayAnalyticsEvent {
 }
 
 export interface NativeNotificationEvent {
-  type:
-    | "shown"
-    | "clicked"
-    | "dismissed"
-    | "snoozed"
-    | "action-clicked";
+  type: "shown" | "clicked" | "dismissed" | "snoozed" | "action-clicked";
   notificationType:
     | "meeting-starting"
     | "processing-complete"
@@ -893,6 +888,7 @@ export const IPC_CHANNELS = {
   APP_QUIT: "app:quit",
   UI_PREFERENCES_GET: "ui:preferences:get",
   UI_PREFERENCES_SET: "ui:preferences:set",
+  UI_THEME_SET: "ui:theme:set",
   RECORDING_PILL_DISMISS: "recording-pill:dismiss",
   MEETING_PROMPT_SHOW: "meeting-prompt:show",
   MEETING_PROMPT_HIDE: "meeting-prompt:hide",
@@ -1236,6 +1232,8 @@ export interface NotificationSettings {
   meetingReminders: boolean;
   reminderMinutesBefore: number[];
 }
+
+export type ThemeMode = "system" | "light" | "dark";
 
 export interface UiPreferences {
   recordingPillEnabled: boolean;

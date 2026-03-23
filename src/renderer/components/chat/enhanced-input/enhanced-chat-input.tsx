@@ -495,7 +495,16 @@ export function EnhancedChatInput({
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="mx-auto max-w-3xl" {...props}>
+      <form
+        onSubmit={handleSubmit}
+        className={cn(
+          "mx-auto",
+          contextType === "meeting"
+            ? "max-w-[62rem] xl:max-w-[68rem] 2xl:max-w-[74rem]"
+            : "max-w-3xl"
+        )}
+        {...props}
+      >
         {topContent}
         {/* Attachment previews */}
         {attachments.length > 0 && (

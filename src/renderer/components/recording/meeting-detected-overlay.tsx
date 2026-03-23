@@ -1,5 +1,5 @@
-import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { ChartDownIcon, LinerIcon } from "@hugeicons/core-free-icons";
+import { CaretDownIcon, HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { LinerIcon } from "@hugeicons/core-free-icons";
 import { useEffect, useState } from "react";
 import type { MeetingDetectedPromptPayload } from "../../../shared/types";
 
@@ -137,9 +137,13 @@ export function MeetingDetectedOverlay() {
               }}
             >
               {isSubmitting ? (
-                <HugeiconsIcon icon={LinerIcon} className="h-3.5 w-3.5 animate-spin" weight="bold" />
+                <HugeiconsIcon
+                  icon={LinerIcon}
+                  className="h-3.5 w-3.5 animate-spin"
+                  weight="bold"
+                />
               ) : (
-                <HugeiconsIcon icon={ChartDownIcon} className="h-3.5 w-3.5" weight="bold" />
+                <CaretDownIcon className="h-3.5 w-3.5" weight="bold" />
               )}
             </span>
           </button>

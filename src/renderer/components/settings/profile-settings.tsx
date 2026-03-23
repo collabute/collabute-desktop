@@ -270,34 +270,47 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
               </div>
             </div>
             <div
-              className="flex items-center gap-1 rounded-lg border border-border bg-muted/40 p-1"
+              className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-muted/40 p-1"
               role="radiogroup"
               aria-label="Theme preference"
             >
-              {themeOptions.map((option) => (
-                <button
-                  key={option.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={mode === option.id}
-                  onClick={() => handleThemeChange(option.id)}
-                  className={cn(
-                    "flex-1 rounded-md px-3 py-2 text-left transition-colors",
-                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-                    mode === option.id
-                      ? "bg-card text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground hover:bg-background/60"
-                  )}
-                >
-                  <div className="flex items-center gap-2">
-                    {option.icon}
-                    <span className="text-sm font-medium">{option.label}</span>
-                  </div>
-                  <span className="mt-0.5 text-[11px] text-muted-foreground">
-                    {option.description}
-                  </span>
-                </button>
-              ))}
+              {themeOptions.map((option) => {
+                const isActive = mode === option.id;
+
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isActive}
+                    onClick={() => handleThemeChange(option.id)}
+                    className={cn(
+                      "rounded-lg border px-3 py-2.5 text-left transition-all",
+                      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                      isActive
+                        ? "border-transparent bg-foreground text-background shadow-sm"
+                        : "border-transparent text-muted-foreground hover:border-border/70 hover:bg-background/70 hover:text-foreground"
+                    )}
+                  >
+                    <div className="flex items-center gap-2">
+                      {option.icon}
+                      <span className="text-sm font-medium">
+                        {option.label}
+                      </span>
+                    </div>
+                    <span
+                      className={cn(
+                        "mt-0.5 block text-[11px]",
+                        isActive
+                          ? "text-background/70"
+                          : "text-muted-foreground"
+                      )}
+                    >
+                      {option.description}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </CardContent>
         </Card>

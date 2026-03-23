@@ -1,4 +1,5 @@
 import {
+  ArrowDown01Icon as ArrowDown01Svg,
   ArrowLeft01Icon as ArrowLeft01Svg,
   ArrowRight01Icon as ArrowRight01Svg,
   BalanceScaleIcon as BalanceScaleSvg,
@@ -19,6 +20,7 @@ import {
   File01Icon as File01Svg,
   Folder01Icon as Folder01Svg,
   HashtagIcon as HashtagSvg,
+  LinerIcon as LinerSvg,
   Link01Icon as Link01Svg,
   ListViewIcon as ListViewSvg,
   Loading03Icon as Loading03Svg,
@@ -59,10 +61,21 @@ export type HugeiconsIconProps = BaseHugeiconsIconProps & {
 
 export type IconProps = Omit<HugeiconsIconProps, "icon">;
 
+// Preserve existing loader layout while replacing the legacy spinning slash glyph.
+function normalizeLoadingIcon(icon: IconSvgElement, className?: string) {
+  if (icon === LinerSvg && className?.includes("animate-spin")) {
+    return Loading03Svg;
+  }
+
+  return icon;
+}
+
 export const HugeiconsIcon = forwardRef<SVGSVGElement, HugeiconsIconProps>(
-  ({ strokeWidth, weight, ...props }, ref) => (
+  ({ strokeWidth, weight, icon, className, ...props }, ref) => (
     <BaseHugeiconsIcon
       ref={ref}
+      icon={normalizeLoadingIcon(icon, className)}
+      className={className}
       strokeWidth={
         strokeWidth ?? (weight ? WEIGHT_TO_STROKE_WIDTH[weight] : undefined)
       }
@@ -88,6 +101,10 @@ export { type IconSvgElement };
 export const ArrowClockwiseIcon = createIconComponent(
   RotateClockwiseSvg,
   "ArrowClockwiseIcon"
+);
+export const CaretDownIcon = createIconComponent(
+  ArrowDown01Svg,
+  "CaretDownIcon"
 );
 export const CaretLeftIcon = createIconComponent(
   ArrowLeft01Svg,

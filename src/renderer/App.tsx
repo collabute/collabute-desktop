@@ -1,4 +1,4 @@
-import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { HugeiconsIcon, SpinnerIcon } from "@renderer/lib/hugeicons";
 import {
   CheckListIcon,
   Folder01Icon,
@@ -1707,7 +1707,10 @@ export function App() {
   }) => (
     <div className="flex h-full items-center justify-center bg-background">
       <div className="flex flex-col items-center gap-4">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-muted border-t-primary" />
+        <SpinnerIcon
+          className="h-8 w-8 animate-spin text-muted-foreground"
+          aria-hidden="true"
+        />
         <p className="text-sm text-muted-foreground">{message}</p>
       </div>
     </div>

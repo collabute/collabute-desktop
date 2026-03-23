@@ -1,5 +1,5 @@
-import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { Calendar01Icon, ChartDownIcon, LinerIcon } from "@hugeicons/core-free-icons";
+import { CaretDownIcon, HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { Calendar01Icon, LinerIcon } from "@hugeicons/core-free-icons";
 import { useEffect, useState, useCallback } from "react";
 import { cn } from "../../lib/utils";
 import { EmptyState } from "../ui/empty-state";
@@ -89,7 +89,7 @@ export function MeetingsView({ onSelectMeeting }: MeetingsViewProps) {
             )}
           >
             {selectedFilterLabel}
-            <HugeiconsIcon icon={ChartDownIcon} weight="fill" className="w-4 h-4" />
+            <CaretDownIcon weight="bold" className="h-4 w-4" />
           </button>
 
           {showFilterMenu && (
@@ -121,7 +121,10 @@ export function MeetingsView({ onSelectMeeting }: MeetingsViewProps) {
       <div className="flex-1 overflow-y-auto px-2 py-4">
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-16">
-            <HugeiconsIcon icon={LinerIcon} className="w-8 h-8 animate-spin text-muted-foreground" />
+            <HugeiconsIcon
+              icon={LinerIcon}
+              className="w-8 h-8 animate-spin text-muted-foreground"
+            />
             <p className="mt-3 text-sm text-muted-foreground">
               Loading meetings...
             </p>

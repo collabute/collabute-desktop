@@ -49,7 +49,7 @@
     --sidebar-accent-foreground: #e7e7e7;
     --sidebar-border: #2b2b2b;
     --sidebar-ring: #3a9ddd;
-    --sidebar-glass-background: rgba(21, 21, 21, 0.09);
+    --sidebar-glass-background: rgba(21, 21, 21, 0.01);
     --sidebar-glass-edge: rgba(255, 255, 255, 0.14);
     --sidebar-glass-highlight: rgba(255, 255, 255, 0.05);
     color-scheme: dark;
@@ -96,7 +96,7 @@
     --sidebar-accent-foreground: #0f172a;
     --sidebar-border: #e2e8f0;
     --sidebar-ring: #3a9ddd;
-    --sidebar-glass-background: rgba(255, 255, 255, 0.18);
+    --sidebar-glass-background: rgba(255, 255, 255, 0.01);
     --sidebar-glass-edge: rgba(255, 255, 255, 0.56);
     --sidebar-glass-highlight: rgba(255, 255, 255, 0.18);
     color-scheme: light;

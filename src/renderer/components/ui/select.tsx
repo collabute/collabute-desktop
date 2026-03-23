@@ -1,5 +1,5 @@
-import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { ChartDownIcon, CheckListIcon } from "@hugeicons/core-free-icons";
+import { CaretDownIcon, HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { CheckListIcon } from "@hugeicons/core-free-icons";
 import * as React from "react";
 import * as SelectPrimitive from "@radix-ui/react-select";
 import { cn } from "../../lib/utils";
@@ -22,7 +22,10 @@ const SelectTrigger = React.forwardRef<
   >
     {children}
     <SelectPrimitive.Icon asChild>
-      <HugeiconsIcon icon={ChartDownIcon} className="text-muted-foreground transition-colors group-hover:text-foreground" />
+      <CaretDownIcon
+        className="h-4 w-4 text-muted-foreground transition-colors group-hover:text-foreground"
+        weight="bold"
+      />
     </SelectPrimitive.Icon>
   </SelectPrimitive.Trigger>
 ));

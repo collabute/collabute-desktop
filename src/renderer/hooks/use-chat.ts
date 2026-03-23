@@ -40,6 +40,10 @@ import {
   updateConversationIdFromEvent,
   type ConversationContextMap,
 } from "./conversation-context";
+import {
+  getNextConfirmationState,
+  patchArtifactsByPendingId,
+} from "../lib/chat-confirmation";
 
 interface UseChatOptions {
   meetingId: string | null;
@@ -98,35 +102,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
         confirmationError?: string;
       }
     ) => {
-      setMessages((prev) =>
-        prev.map((msg) => {
-          if (!msg.artifacts?.length) return msg;
-          let changed = false;
-          const artifacts = msg.artifacts.map((artifact) => {
-            if (artifact.status !== "complete" || !artifact.data)
-              return artifact;
-            if (
-              typeof artifact.data !== "object" ||
-              Array.isArray(artifact.data)
-            ) {
-              return artifact;
-            }
-            const data = artifact.data as Record<string, unknown>;
-            if (data.pendingId !== pendingId) return artifact;
-            changed = true;
-            return {
-              ...artifact,
-              data: {
-                ...data,
-                confirmationState: patch.confirmationState,
-                confirmationResult: patch.confirmationResult,
-                confirmationError: patch.confirmationError,
-              },
-            };
-          });
-          return changed ? { ...msg, artifacts } : msg;
-        })
-      );
+      setMessages((prev) => patchArtifactsByPendingId(prev, pendingId, patch));
     },
     []
   );
@@ -907,17 +883,8 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
           return { success: false, error: resultError, result };
         }
 
-        const resultType =
-          typeof result?.type === "string" ? result.type : undefined;
-        const nextState: ConfirmationState =
-          !confirmed ||
-          resultType === "task_cancelled" ||
-          resultType === "calendar_cancelled"
-            ? "cancelled"
-            : "done";
-
         updateArtifactByPendingId(pendingId, {
-          confirmationState: nextState,
+          confirmationState: getNextConfirmationState(confirmed, result),
           confirmationResult: result,
           confirmationError: undefined,
         });

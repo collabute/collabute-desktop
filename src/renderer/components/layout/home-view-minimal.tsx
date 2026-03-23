@@ -50,6 +50,7 @@ import {
   shouldRenderInlineArtifactWithTrace,
 } from "../../lib/artifact-filter";
 import { normalizeAssistantToolTrace } from "../../lib/assistant-trace";
+import { confirmChatActionOrThrow } from "../../lib/chat-confirmation";
 import {
   RecentMeetingCard,
   type RecentMeetingData,
@@ -282,12 +283,13 @@ export const HomeViewMinimal = memo(
         confirmed: boolean,
         modifications?: Record<string, unknown>
       ) =>
-        window.collabute.chat.confirmAction({
+        confirmChatActionOrThrow(
+          onConfirmAction,
           pendingId,
           confirmed,
-          modifications,
-        }),
-      []
+          modifications
+        ),
+      [onConfirmAction]
     );
 
     const handleRetryFailed = useCallback(

@@ -4,6 +4,7 @@ import {
   screen,
   shell,
   nativeImage,
+  nativeTheme,
   session,
   protocol,
   net,
@@ -29,6 +30,7 @@ import {
   type CalendarEventReminder,
   type MeetingDetectedPromptPayload,
   type RecordingState,
+  type ThemeMode,
   type UiPreferences,
 } from "../shared/types";
 import { ipcHandlerRegistry } from "./utils/ipc-handler-registry";
@@ -671,6 +673,18 @@ class CollabuteApp {
     }
   }
 
+  private syncNativeTheme(mode: ThemeMode): void {
+    nativeTheme.themeSource = mode;
+
+    if (
+      process.platform === "darwin" &&
+      this.mainWindow &&
+      !this.mainWindow.isDestroyed()
+    ) {
+      this.mainWindow.setVibrancy("sidebar");
+    }
+  }
+
   private persistUiPreferences(): void {
     this.storageService.setSecure(
       CollabuteApp.UI_PREFERENCES_KEY,
@@ -1182,6 +1196,9 @@ class CollabuteApp {
             this.recordingPillDismissed = false;
           }
           this.syncRecordingPillVisibility();
+        },
+        onThemeModeChanged: (mode) => {
+          this.syncNativeTheme(mode);
         },
         onRecordingPillDismiss: () => {
           this.recordingPillDismissed = true;

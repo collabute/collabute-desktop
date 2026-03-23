@@ -11,6 +11,7 @@ import type {
   ChatStreamEvent,
   IntegrationProvider,
   NotificationSettings,
+  ThemeMode,
   UiPreferences,
   MeetingListQuery,
   MeetingListResponse,
@@ -85,6 +86,7 @@ export function registerIpcHandlers(
   networkMonitor: NetworkMonitor,
   options?: {
     onUiPreferencesChanged?: (preferences: UiPreferences) => void;
+    onThemeModeChanged?: (mode: ThemeMode) => void;
     onRecordingPillDismiss?: () => void;
     onMeetingPromptStartRecording?: (input?: {
       eventId?: string;
@@ -199,7 +201,7 @@ export function registerIpcHandlers(
       const messageCandidate =
         typeof parsed.message === "string"
           ? parsed.message
-          : parsed.message?.message ?? parsed.error?.message;
+          : (parsed.message?.message ?? parsed.error?.message);
 
       const technical =
         typeof messageCandidate === "string" &&
@@ -209,11 +211,10 @@ export function registerIpcHandlers(
 
       return {
         code:
-          typeof parsed.code === "string"
-            ? parsed.code
-            : parsed.error?.code,
+          typeof parsed.code === "string" ? parsed.code : parsed.error?.code,
         message:
-          typeof messageCandidate === "string" && messageCandidate.trim().length > 0
+          typeof messageCandidate === "string" &&
+          messageCandidate.trim().length > 0
             ? technical
               ? fallback
               : messageCandidate
@@ -550,6 +551,15 @@ export function registerIpcHandlers(
       return next;
     }
   );
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UI_THEME_SET, (_, mode) => {
+    if (mode !== "system" && mode !== "light" && mode !== "dark") {
+      throw new Error("Invalid theme mode");
+    }
+
+    options?.onThemeModeChanged?.(mode);
+    return { success: true };
+  });
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.RECORDING_PILL_DISMISS,

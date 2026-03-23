@@ -1,4 +1,4 @@
-import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { HugeiconsIcon, SpinnerIcon } from "@renderer/lib/hugeicons";
 import {
   CheckListIcon,
   CheckmarkCircle01Icon,
@@ -626,11 +626,7 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
 function LoadingState({ message }: { message: string }) {
   return (
     <div className="flex flex-col items-center justify-center py-16">
-      <HugeiconsIcon
-        icon={RotateClockwiseIcon}
-        size={24}
-        className="animate-spin text-muted-foreground"
-      />
+      <SpinnerIcon size={24} className="animate-spin text-muted-foreground" />
       <p className="mt-3 text-sm text-muted-foreground">{message}</p>
     </div>
   );

@@ -31,6 +31,7 @@ import type {
   UpdateStatus,
   NotificationSettings,
   UiPreferences,
+  ThemeMode,
   MeetingListQuery,
   MeetingListResponse,
   MeetingDetail,
@@ -380,8 +381,10 @@ const collabuteAPI = {
     },
 
     onEvent: (callback: (event: TrayAnalyticsEvent) => void): UnsubscribeFn => {
-      const handler = (_: Electron.IpcRendererEvent, event: TrayAnalyticsEvent) =>
-        callback(event);
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        event: TrayAnalyticsEvent
+      ) => callback(event);
       ipcRenderer.on(IPC_CHANNELS.TRAY_EVENT, handler);
       return () => ipcRenderer.removeListener(IPC_CHANNELS.TRAY_EVENT, handler);
     },
@@ -521,6 +524,9 @@ const collabuteAPI = {
 
     setPreferences: (updates: Partial<UiPreferences>): Promise<UiPreferences> =>
       ipcRenderer.invoke(IPC_CHANNELS.UI_PREFERENCES_SET, updates),
+
+    setThemeMode: (mode: ThemeMode): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.UI_THEME_SET, mode),
 
     dismissRecordingPill: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.RECORDING_PILL_DISMISS),

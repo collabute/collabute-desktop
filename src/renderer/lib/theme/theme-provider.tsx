@@ -5,8 +5,9 @@ import React, {
   useMemo,
   useState,
 } from "react";
+import type { ThemeMode } from "../../../shared/types";
+export type { ThemeMode } from "../../../shared/types";
 
-export type ThemeMode = "system" | "light" | "dark";
 export type ResolvedTheme = "light" | "dark";
 
 interface ThemeContextValue {
@@ -35,6 +36,11 @@ function applyThemeToDocument(theme: ResolvedTheme): void {
   document.documentElement.style.colorScheme = theme;
 }
 
+function syncNativeTheme(mode: ThemeMode): void {
+  if (typeof window === "undefined") return;
+  void window.collabute?.ui?.setThemeMode?.(mode).catch(() => undefined);
+}
+
 function readStoredTheme(): ThemeMode | null {
   if (typeof localStorage === "undefined") return null;
   try {
@@ -61,6 +67,7 @@ export function applyInitialTheme(): ResolvedTheme {
   const mode = readStoredTheme() ?? "system";
   const resolvedTheme = resolveTheme(mode);
   applyThemeToDocument(resolvedTheme);
+  syncNativeTheme(mode);
   return resolvedTheme;
 }
 
@@ -77,6 +84,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     const nextResolved = resolveTheme(mode);
     setResolvedTheme(nextResolved);
     applyThemeToDocument(nextResolved);
+    syncNativeTheme(mode);
   }, [mode]);
 
   useEffect(() => {
