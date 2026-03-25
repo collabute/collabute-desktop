@@ -58,6 +58,8 @@ import {
 
 type TabId = "suggestions" | "tasks";
 const LINEAR_RECONNECT_ERROR_CODE = "[LINEAR_RECONNECT_REQUIRED]";
+const LINEAR_RECONNECT_MESSAGE =
+  "Linear access expired. Reconnect Linear in Integrations.";
 
 const EMPTY_TASK_ADVANCED_FILTERS: TaskAdvancedFilters = {
   priorities: [],
@@ -338,7 +340,13 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
         prompt,
       });
       if (!result.success) {
-        throw new Error(result.error || "Failed to update suggestion");
+        const message = result.error || "Failed to update suggestion";
+        if (message.includes(LINEAR_RECONNECT_ERROR_CODE)) {
+          toast.error(LINEAR_RECONNECT_MESSAGE);
+          onSettingsClick?.("integrations");
+          throw new Error(LINEAR_RECONNECT_MESSAGE);
+        }
+        throw new Error(message);
       }
     } finally {
       setModifyingId(null);
@@ -389,9 +397,7 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
       onError: (err) => {
         const message = err instanceof Error ? err.message : "Sync failed";
         if (message.includes(LINEAR_RECONNECT_ERROR_CODE)) {
-          toast.error(
-            "Linear access expired. Reconnect Linear in Integrations."
-          );
+          toast.error(LINEAR_RECONNECT_MESSAGE);
           onSettingsClick?.("integrations");
           return;
         }

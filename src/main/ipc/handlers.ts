@@ -152,6 +152,12 @@ export function registerIpcHandlers(
       ? `${message} Request ID: ${requestId}`
       : message;
 
+  const prefixErrorCodeInMessage = (
+    message: string,
+    code?: string
+  ): string =>
+    code && !message.includes(`[${code}]`) ? `[${code}] ${message}` : message;
+
   const createTraceableError = (
     message: string,
     details?: Omit<ParsedApiErrorDetails, "message"> & { status?: number }
@@ -211,7 +217,13 @@ export function registerIpcHandlers(
 
       return {
         code:
-          typeof parsed.code === "string" ? parsed.code : parsed.error?.code,
+          typeof parsed.code === "string"
+            ? parsed.code
+            : (typeof parsed.message === "object" &&
+                parsed.message &&
+                typeof parsed.message.code === "string"
+              ? parsed.message.code
+              : parsed.error?.code),
         message:
           typeof messageCandidate === "string" &&
           messageCandidate.trim().length > 0
@@ -2986,7 +2998,10 @@ export function registerIpcHandlers(
             return {
               success: false,
               error: appendRequestIdToMessage(
-                result.error.message,
+                prefixErrorCodeInMessage(
+                  result.error.message,
+                  result.error.code
+                ),
                 result.error.requestId ?? requestId
               ),
             };
@@ -3005,7 +3020,10 @@ export function registerIpcHandlers(
         return {
           success: false,
           error: appendRequestIdToMessage(
-            lastError?.message ?? "Failed to update suggestion",
+            prefixErrorCodeInMessage(
+              lastError?.message ?? "Failed to update suggestion",
+              lastError?.code
+            ),
             lastError?.requestId ?? requestId
           ),
         };
