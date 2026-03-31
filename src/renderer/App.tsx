@@ -91,6 +91,7 @@ import { clearPersistedQueryCache } from "./lib/cache-keys";
 import { RecordingConflictDialog } from "./components/recording/recording-conflict-dialog";
 import { isMacPlatform } from "./lib/platform";
 import { getSuggestionCreatedEventKey } from "./lib/suggestion-events";
+import type { UpcomingMeetingContext } from "./lib/upcoming-meeting";
 
 // Lazy load heavy views for code splitting
 const SettingsView = lazy(() =>
@@ -179,6 +180,8 @@ export function App() {
   const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(
     null
   );
+  const [upcomingMeetingContext, setUpcomingMeetingContext] =
+    useState<UpcomingMeetingContext | null>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [isCreateFolderOpen, setIsCreateFolderOpen] = useState(false);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
@@ -288,17 +291,33 @@ export function App() {
     entitlementRef.current = entitlement;
   }, [entitlement]);
 
+  const selectMeeting = useCallback(
+    (
+      meetingId: string,
+      options?: {
+        activateMeetings?: boolean;
+        upcomingContext?: UpcomingMeetingContext | null;
+      }
+    ) => {
+      startTransition(() => {
+        setUpcomingMeetingContext(options?.upcomingContext ?? null);
+        setSelectedMeetingId(meetingId);
+        if (options?.activateMeetings) {
+          setActiveView("meetings");
+        }
+      });
+    },
+    []
+  );
+
   const openCurrentMeeting = useCallback((meetingId?: string | null) => {
     const targetMeetingId = meetingId ?? recordingStateRef.current?.meetingId;
     if (!targetMeetingId) {
       return false;
     }
-    startTransition(() => {
-      setSelectedMeetingId(targetMeetingId);
-      setActiveView("meetings");
-    });
+    selectMeeting(targetMeetingId, { activateMeetings: true });
     return true;
-  }, []);
+  }, [selectMeeting]);
 
   const hydrateRecordingState = useCallback(async () => {
     try {
@@ -355,6 +374,7 @@ export function App() {
 
     setActiveView("home");
     setSelectedMeetingId(null);
+    setUpcomingMeetingContext(null);
     setSelectedTaskId(null);
     setSelectedFolder(null);
     setChatMeetingId(null);
@@ -644,10 +664,7 @@ export function App() {
           state.meetingId &&
           previousStatus !== "recording"
         ) {
-          startTransition(() => {
-            setSelectedMeetingId(state.meetingId!);
-            setActiveView("meetings");
-          });
+          selectMeeting(state.meetingId, { activateMeetings: true });
         }
 
         setRecording(state);
@@ -841,8 +858,7 @@ export function App() {
     const unsubNotificationClick = window.collabute.notifications.onClicked(
       (data) => {
         if (data.type === "transcript-ready" && data.meetingId) {
-          setSelectedMeetingId(data.meetingId);
-          setActiveView("meetings");
+          selectMeeting(data.meetingId, { activateMeetings: true });
         }
       }
     );
@@ -1104,8 +1120,7 @@ export function App() {
         timestamp: Date.now(),
       });
       if (result.meetingId) {
-        setSelectedMeetingId(result.meetingId);
-        setActiveView("meetings");
+        selectMeeting(result.meetingId, { activateMeetings: true });
       }
       trackRecordingAction("STARTED_MANUAL", {
         meetingId: result.meetingId,
@@ -1339,6 +1354,7 @@ export function App() {
     setActiveView("home");
     setSelectedFolder(null);
     setSelectedMeetingId(null);
+    setUpcomingMeetingContext(null);
     setSelectedTaskId(null);
     setChatMeetingId(null);
     clearMessages();
@@ -1348,13 +1364,14 @@ export function App() {
     trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {
       meetingId: id,
     });
-    setSelectedMeetingId(id);
-  }, []);
+    selectMeeting(id);
+  }, [selectMeeting]);
 
   const handleViewChange = useCallback((view: ActiveView) => {
     setActiveView(view);
     setSelectedFolder(null);
     setSelectedMeetingId(null);
+    setUpcomingMeetingContext(null);
     setSelectedTaskId(null);
     if (view !== "home") {
       setHomeInputPrefill(null);
@@ -1444,6 +1461,7 @@ export function App() {
       setPermissionsContext("initial");
       setActiveView("home");
       setSelectedMeetingId(null);
+      setUpcomingMeetingContext(null);
       setSelectedTaskId(null);
       setSelectedFolder(null);
       setChatMeetingId(null);
@@ -1462,6 +1480,7 @@ export function App() {
     setActiveView("home");
     setSelectedFolder(null);
     setSelectedMeetingId(null);
+    setUpcomingMeetingContext(null);
     setSelectedTaskId(null);
     setChatMeetingId(null);
     setHomeInputPrefill(
@@ -1485,17 +1504,27 @@ export function App() {
   const handleSelectFolder = useCallback((folder: Folder) => {
     setSelectedFolder(folder);
     setSelectedMeetingId(null);
+    setUpcomingMeetingContext(null);
   }, []);
 
   const handleSelectMeetingFromFolder = useCallback((meetingId: string) => {
-    setSelectedMeetingId(meetingId);
-  }, []);
+    selectMeeting(meetingId);
+  }, [selectMeeting]);
 
   // Handler for viewing a meeting from chat artifacts or recent meeting card
   const handleViewMeeting = useCallback((id: string) => {
-    setSelectedMeetingId(id);
-    setActiveView("meetings");
-  }, []);
+    selectMeeting(id, { activateMeetings: true });
+  }, [selectMeeting]);
+
+  const handleViewUpcomingMeeting = useCallback(
+    (context: UpcomingMeetingContext) => {
+      selectMeeting(context.meetingId, {
+        activateMeetings: true,
+        upcomingContext: context,
+      });
+    },
+    [selectMeeting]
+  );
 
   // Handler for "Ask AI about this meeting" from recent meeting card
   const handleAskAboutMeeting = useCallback(
@@ -1522,6 +1551,7 @@ export function App() {
       setSelectedTaskId(null);
     } else if (selectedMeetingId) {
       setSelectedMeetingId(null);
+      setUpcomingMeetingContext(null);
     } else if (selectedFolder) {
       setSelectedFolder(null);
     } else if (activeView === "settings") {
@@ -1895,6 +1925,7 @@ export function App() {
                     >
                       <MeetingDetail
                         meetingId={selectedMeetingId}
+                        upcomingContext={upcomingMeetingContext}
                         isLiveRecording={
                           recording?.status === "recording" &&
                           recording?.meetingId === selectedMeetingId
@@ -1938,6 +1969,7 @@ export function App() {
                         onStopRecording={stopRecordingIntent}
                         lastCompletedMeeting={lastCompletedMeeting}
                         onViewMeeting={handleViewMeeting}
+                        onViewUpcomingMeeting={handleViewUpcomingMeeting}
                         onAskAboutMeeting={handleAskAboutMeeting}
                         onDismissLastMeeting={handleDismissLastMeeting}
                         onSuggestionApprove={handleSuggestionApprove}
@@ -1962,6 +1994,7 @@ export function App() {
                         >
                           <MeetingDetail
                             meetingId={selectedMeetingId}
+                            upcomingContext={upcomingMeetingContext}
                             isLiveRecording={
                               recording?.status === "recording" &&
                               recording?.meetingId === selectedMeetingId
@@ -2028,8 +2061,9 @@ export function App() {
                               notification.sourceType === "MEETING" &&
                               notification.sourceId
                             ) {
-                              setSelectedMeetingId(notification.sourceId);
-                              setActiveView("meetings");
+                              selectMeeting(notification.sourceId, {
+                                activateMeetings: true,
+                              });
                             }
                           }}
                         />

@@ -2,6 +2,7 @@ import * as React from "react";
 import { Avatar as AvatarPrimitive } from "@base-ui/react/avatar";
 
 import { cn } from "../../lib/utils";
+import { getSafeAvatarUrl } from "../../lib/avatar-url";
 
 function Avatar({
   className,
@@ -24,6 +25,17 @@ function Avatar({
 }
 
 function AvatarImage({ className, ...props }: AvatarPrimitive.Image.Props) {
+  const [hasError, setHasError] = React.useState(false);
+  const src = typeof props.src === "string" ? getSafeAvatarUrl(props.src) : null;
+
+  React.useEffect(() => {
+    setHasError(false);
+  }, [src]);
+
+  if (!src || hasError) {
+    return null;
+  }
+
   return (
     <AvatarPrimitive.Image
       data-slot="avatar-image"
@@ -32,6 +44,11 @@ function AvatarImage({ className, ...props }: AvatarPrimitive.Image.Props) {
         className
       )}
       {...props}
+      src={src}
+      onError={(event) => {
+        setHasError(true);
+        props.onError?.(event);
+      }}
     />
   );
 }

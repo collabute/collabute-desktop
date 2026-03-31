@@ -15,51 +15,52 @@ export const TOOL_LABELS: Record<string, string> = {
   getUpcomingCalendarEvents: "Checking your calendar",
   getRecentMeetings: "Finding your meetings",
   getMeetingSummary: "Loading meeting summary",
-  searchMeetings: "Searching meetings",
+  searchMeetings: "Searching your meetings",
   getTaskSuggestions: "Finding action items",
-  getMeetingTaskSuggestions: "Loading task suggestions",
+  getMeetingTaskSuggestions: "Looking for task suggestions",
   // Calendar
-  getCalendarEventsForDate: "Checking calendar events",
-  prepareCreateCalendarEvent: "Create calendar event",
+  getCalendarEventsForDate: "Checking your calendar",
+  prepareCreateCalendarEvent: "Setting up a calendar event",
   // Gmail
-  searchEmails: "Searching emails",
-  prepareCreateEmail: "Send email",
+  searchEmails: "Searching your emails",
+  prepareCreateEmail: "Drafting an email",
   // Linear
-  fetchWorkspaceContext: "Loading workspace context",
+  fetchWorkspaceContext: "Loading your workspace",
   getProjectStatus: "Checking project status",
-  getMyTasks: "Fetching your tasks",
-  getRecentActivity: "Getting recent activity",
-  getOverdueTasks: "Finding overdue tasks",
-  searchTasks: "Searching tasks",
-  prepareCreateTask: "Create task",
-  prepareBulkCreateTasks: "Create tasks",
-  prepareUpdateTask: "Update task",
-  prepareAssignTask: "Assign task",
-  confirmAction: "Confirm action",
+  getMyTasks: "Pulling up your tasks",
+  getRecentActivity: "Checking recent activity",
+  getOverdueTasks: "Looking for overdue tasks",
+  searchTasks: "Searching your tasks",
+  prepareCreateTask: "Preparing a new task",
+  prepareBulkCreateTasks: "Preparing your tasks",
+  prepareBulkUpdateTasks: "Updating your tasks",
+  prepareUpdateTask: "Updating the task",
+  prepareAssignTask: "Assigning the task",
+  confirmAction: "Waiting for your confirmation",
   // Slack
   getSlackConversations: "Fetching Slack messages",
   searchSlackMessages: "Searching Slack",
-  listSlackChannels: "Listing Slack channels",
-  getSlackChannelInfo: "Getting channel info",
-  listSlackUsers: "Listing Slack users",
-  getSlackUserInfo: "Getting user info",
+  listSlackChannels: "Looking up Slack channels",
+  getSlackChannelInfo: "Loading channel info",
+  listSlackUsers: "Looking up Slack users",
+  getSlackUserInfo: "Loading user info",
   getSlackThreadReplies: "Fetching thread replies",
-  sendSlackMessage: "Sending message",
+  sendSlackMessage: "Sending your message",
   // Vercel
-  listVercelTeams: "Listing Vercel teams",
-  listVercelProjects: "Listing Vercel projects",
-  getVercelProject: "Loading Vercel project",
-  listVercelDeployments: "Checking deployments",
-  getVercelDeployment: "Loading deployment status",
-  getVercelDeploymentBuildLogs: "Diagnosing build failure",
-  getVercelRuntimeLogs: "Investigating runtime incidents",
-  getVercelBillingCharges: "Loading billing charges",
-  summarizeVercelBilling: "Summarizing billing costs",
-  findVercelBillingOptimizationGaps: "Finding cost optimizations",
-  getVercelAccessLink: "Creating access link",
-  fetchVercelUrl: "Fetching deployment URL",
+  listVercelTeams: "Loading your Vercel teams",
+  listVercelProjects: "Loading your Vercel projects",
+  getVercelProject: "Loading project details",
+  listVercelDeployments: "Checking your deployments",
+  getVercelDeployment: "Loading deployment details",
+  getVercelDeploymentBuildLogs: "Diagnosing the build failure",
+  getVercelRuntimeLogs: "Investigating runtime issues",
+  getVercelBillingCharges: "Pulling up billing charges",
+  summarizeVercelBilling: "Summarizing your billing",
+  findVercelBillingOptimizationGaps: "Finding cost savings",
+  getVercelAccessLink: "Creating an access link",
+  fetchVercelUrl: "Loading the deployment URL",
   requestDisambiguation: "Needs your selection",
-  resolveDisambiguationSelection: "Applying selection",
+  resolveDisambiguationSelection: "Applying your selection",
 };
 
 interface ToolIconConfig {
@@ -109,6 +110,7 @@ const TOOL_ICONS: Record<string, ToolIconConfig> = {
   searchTasks: { icon: ListChecksIcon, className: "text-accent" },
   prepareCreateTask: { icon: ListChecksIcon, className: "text-accent" },
   prepareBulkCreateTasks: { icon: ListChecksIcon, className: "text-accent" },
+  prepareBulkUpdateTasks: { icon: ListChecksIcon, className: "text-accent" },
   prepareUpdateTask: { icon: ListChecksIcon, className: "text-accent" },
   prepareAssignTask: { icon: ListChecksIcon, className: "text-accent" },
   confirmAction: { icon: ListChecksIcon, className: "text-accent" },
@@ -170,6 +172,7 @@ export const TOOL_TO_ARTIFACT_TYPE: Record<string, ArtifactType> = {
   searchTasks: "meetings",
   prepareCreateTask: "task_preview",
   prepareBulkCreateTasks: "bulk_task_preview",
+  prepareBulkUpdateTasks: "bulk_task_preview",
   prepareUpdateTask: "task_preview",
   prepareAssignTask: "task_preview",
   confirmAction: "meetings",
@@ -200,9 +203,48 @@ export const TOOL_TO_ARTIFACT_TYPE: Record<string, ArtifactType> = {
   fetchWorkspaceContext: "meetings",
 };
 
+// Check if a tool has a client-side label mapping
+export function hasToolLabel(toolName: string): boolean {
+  return toolName in TOOL_LABELS;
+}
+
+/** Convert camelCase tool name to a natural active-voice label */
+function humanizeToolName(toolName: string): string {
+  const verbMap: Record<string, string> = {
+    prepare: "Preparing",
+    get: "Loading",
+    fetch: "Fetching",
+    list: "Looking up",
+    search: "Searching",
+    find: "Finding",
+    load: "Loading",
+    check: "Checking",
+    resolve: "Resolving",
+    send: "Sending",
+    create: "Creating",
+    update: "Updating",
+    delete: "Removing",
+    confirm: "Confirming",
+    summarize: "Summarizing",
+    request: "Requesting",
+  };
+
+  const match = toolName.match(/^([a-z]+?)([A-Z].*)/);
+  if (!match) return "Working on it";
+
+  const [, prefix, rest] = match;
+  const verb = verbMap[prefix] ?? `${prefix.charAt(0).toUpperCase()}${prefix.slice(1)}ing`;
+  const noun = rest
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+    .toLowerCase();
+
+  return `${verb} ${noun}`;
+}
+
 // Get human-readable label for a tool
 export function getToolLabel(toolName: string): string {
-  return TOOL_LABELS[toolName] || "Working on it";
+  return TOOL_LABELS[toolName] || humanizeToolName(toolName);
 }
 
 // Get artifact type for a tool

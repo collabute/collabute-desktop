@@ -6,6 +6,7 @@ import type {
   SuggestionModifications,
 } from "../../shared/types";
 import { inboxKeys } from "./use-inbox-queries";
+import type { QueryClient } from "@tanstack/react-query";
 
 // Query keys
 export const suggestionKeys = {
@@ -16,8 +17,19 @@ export const suggestionKeys = {
   pendingCount: () => [...suggestionKeys.all, "pending-count"] as const,
 };
 
-function upsertSuggestionInCache(
-  queryClient: ReturnType<typeof useQueryClient>,
+export function mergeUpdatedSuggestionIntoList(
+  existing: TaskSuggestion[] | undefined,
+  suggestion: TaskSuggestion
+): TaskSuggestion[] | undefined {
+  if (!existing) {
+    return existing;
+  }
+
+  return existing.map((item) => (item.id === suggestion.id ? suggestion : item));
+}
+
+export function applySuggestionUpdateToCache(
+  queryClient: QueryClient,
   suggestion: TaskSuggestion
 ) {
   queryClient.setQueryData<TaskSuggestion | null>(
@@ -32,8 +44,7 @@ function upsertSuggestionInCache(
         query.queryKey[0] === suggestionKeys.all[0] &&
         query.queryKey[1] === "list",
     },
-    (existing) =>
-      existing?.map((item) => (item.id === suggestion.id ? suggestion : item))
+    (existing) => mergeUpdatedSuggestionIntoList(existing, suggestion)
   );
 }
 
@@ -237,8 +248,7 @@ export function useModifySuggestion() {
         return;
       }
 
-      upsertSuggestionInCache(queryClient, result.suggestion);
-      queryClient.invalidateQueries({ queryKey: suggestionKeys.all });
+      applySuggestionUpdateToCache(queryClient, result.suggestion);
       queryClient.invalidateQueries({ queryKey: inboxKeys.all });
     },
   });

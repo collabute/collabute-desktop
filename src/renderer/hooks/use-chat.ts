@@ -6,7 +6,11 @@ import type {
   AssistantMessagePart,
   ConfirmationState,
 } from "../components/chat/types";
-import type { ChatStreamEvent, ChatMessagePart } from "../../shared/types";
+import type {
+  ChatStreamEvent,
+  ChatMessagePart,
+  LinearTeamMember,
+} from "../../shared/types";
 import { getArtifactType } from "../components/chat/artifacts";
 import {
   convertFilesToDataURLs,
@@ -41,9 +45,14 @@ import {
   type ConversationContextMap,
 } from "./conversation-context";
 import {
-  getNextConfirmationState,
   patchArtifactsByPendingId,
+  runChatConfirmation,
+  type ChatConfirmActionResponse,
 } from "../lib/chat-confirmation";
+import {
+  buildLinearMemberDirectoryContext,
+  shouldAttachLinearMemberContext,
+} from "../lib/linear-member-chat-context";
 
 interface UseChatOptions {
   meetingId: string | null;
@@ -84,12 +93,22 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
   const conversationIdByContextRef = useRef<ConversationContextMap>(
     resetConversationContext()
   );
+  const linearTeamMembersCacheRef = useRef<{
+    members: LinearTeamMember[];
+    fetchedAt: number;
+  } | null>(null);
+  const linearMemberDirectoryFailureRef = useRef<{
+    code?: string;
+    failedAt: number;
+  } | null>(null);
   const currentContextKeyRef = useRef<string>(
     getConversationContextKey(meetingId)
   );
   const activeConversationContextRef = useRef<string | null>(null);
   const hasTrackedStreamingRef = useRef<Set<string>>(new Set());
-  const inFlightConfirmationsRef = useRef<Set<string>>(new Set());
+  const inFlightConfirmationsRef = useRef<
+    Map<string, Promise<ChatConfirmActionResponse>>
+  >(new Map());
   const pendingAssistantTextRef = useRef<Record<string, string>>({});
   const pendingAssistantTextFlushTimerRef = useRef<number | null>(null);
 
@@ -235,6 +254,65 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
       }
     },
     []
+  );
+
+  const getLinearMemberDirectoryContext = useCallback(
+    async (query: string): Promise<string> => {
+      if (!shouldAttachLinearMemberContext(query)) {
+        return "";
+      }
+
+      const cached = linearTeamMembersCacheRef.current;
+      const now = Date.now();
+      if (cached && now - cached.fetchedAt < 5 * 60 * 1000) {
+        return buildLinearMemberDirectoryContext(cached.members);
+      }
+      const recentFailure = linearMemberDirectoryFailureRef.current;
+      if (
+        recentFailure?.code === "LINEAR_RECONNECT_REQUIRED" &&
+        now - recentFailure.failedAt < 5 * 60 * 1000
+      ) {
+        return "";
+      }
+
+      try {
+        const members = await withTimeout(
+          window.collabute.linear.getTeamMembers(),
+          2500,
+          "Timed out fetching Linear team members"
+        );
+
+        if (members.length > 0) {
+          linearTeamMembersCacheRef.current = {
+            members,
+            fetchedAt: now,
+          };
+        }
+        linearMemberDirectoryFailureRef.current = null;
+
+        return buildLinearMemberDirectoryContext(members);
+      } catch (fetchError) {
+        const errorCode =
+          typeof fetchError === "object" &&
+          fetchError !== null &&
+          "code" in fetchError &&
+          typeof (fetchError as { code?: unknown }).code === "string"
+            ? ((fetchError as { code?: string }).code ?? undefined)
+            : undefined;
+        if (errorCode === "LINEAR_RECONNECT_REQUIRED") {
+          linearMemberDirectoryFailureRef.current = {
+            code: errorCode,
+            failedAt: now,
+          };
+        }
+        console.warn(
+          "[useChat] Skipping Linear member directory context:",
+          fetchError
+        );
+        return "";
+      }
+    },
+    [withTimeout]
   );
 
   // Sync conversation context when meetingId changes
@@ -690,9 +768,19 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
 
       try {
         // Always use Chat API (with full tools) - meeting view gets meetingId for context
-        const requestParts: ChatMessagePart[] | undefined = attachmentContext
-          ? [{ type: "text", text: attachmentContext }]
-          : undefined;
+        const requestParts: ChatMessagePart[] = [];
+        if (attachmentContext) {
+          requestParts.push({ type: "text", text: attachmentContext });
+        }
+
+        const linearMemberDirectoryContext =
+          await getLinearMemberDirectoryContext(trimmedQuestion);
+        if (linearMemberDirectoryContext) {
+          requestParts.push({
+            type: "text",
+            text: linearMemberDirectoryContext,
+          });
+        }
 
         const retrievalQuery =
           meetingQueryEnhancements.retrievalQuery ||
@@ -717,20 +805,21 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
 
         const chatRequest = {
           message: augmentedMessageForApi,
-          parts: requestParts,
+          parts: requestParts.length > 0 ? requestParts : undefined,
           conversationId: conversationIdRef.current ?? undefined,
           meetingId: meetingId ?? undefined,
           retrieval,
         };
 
         let result: { success: boolean; error?: string };
-        if (fileParts.length > 0 || requestParts) {
+        if (fileParts.length > 0 || requestParts.length > 0) {
           console.log("[useChat] Sending message with files to Chat API", {
             message: messageForApi.substring(0, 50),
             conversationId: conversationIdRef.current,
             meetingId: meetingId ?? undefined,
             binaryFileCount: fileParts.length,
             textFileCount: textFiles.length,
+            injectedLinearMemberDirectory: Boolean(linearMemberDirectoryContext),
             usedMeetingHistoryHint: !!meetingHistoryHint,
             dateMeetingQueryMode: meetingQueryEnhancements.isDateMeetingQuery,
           });
@@ -842,65 +931,19 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
       confirmed: boolean,
       modifications?: Record<string, unknown>
     ) => {
-      if (inFlightConfirmationsRef.current.has(pendingId)) {
-        return { success: false, error: "Action already in progress" };
-      }
-
-      inFlightConfirmationsRef.current.add(pendingId);
-      updateArtifactByPendingId(pendingId, {
-        confirmationState: "executing",
-        confirmationResult: undefined,
-        confirmationError: undefined,
+      return runChatConfirmation({
+        pendingId,
+        confirmed,
+        modifications,
+        confirmAction: async (targetPendingId, nextConfirmed, nextModifications) =>
+          window.collabute.chat.confirmAction({
+            pendingId: targetPendingId,
+            confirmed: nextConfirmed,
+            modifications: nextModifications,
+          }),
+        inFlightConfirmations: inFlightConfirmationsRef.current,
+        applyPatch: (patch) => updateArtifactByPendingId(pendingId, patch),
       });
-
-      try {
-        const response = await window.collabute.chat.confirmAction({
-          pendingId,
-          confirmed,
-          modifications,
-        });
-
-        if (!response.success) {
-          updateArtifactByPendingId(pendingId, {
-            confirmationState: "pending",
-            confirmationError: response.error ?? "Failed to confirm action",
-            confirmationResult: response.result,
-          });
-          return response;
-        }
-
-        const result = response.result;
-        const resultError =
-          typeof result?.error === "string" && result.error.trim().length > 0
-            ? result.error
-            : undefined;
-        if (resultError) {
-          updateArtifactByPendingId(pendingId, {
-            confirmationState: "pending",
-            confirmationError: resultError,
-            confirmationResult: result,
-          });
-          return { success: false, error: resultError, result };
-        }
-
-        updateArtifactByPendingId(pendingId, {
-          confirmationState: getNextConfirmationState(confirmed, result),
-          confirmationResult: result,
-          confirmationError: undefined,
-        });
-        return response;
-      } catch (error) {
-        const errorMessage =
-          error instanceof Error ? error.message : "Unknown error";
-        updateArtifactByPendingId(pendingId, {
-          confirmationState: "pending",
-          confirmationError: errorMessage,
-          confirmationResult: undefined,
-        });
-        return { success: false, error: errorMessage };
-      } finally {
-        inFlightConfirmationsRef.current.delete(pendingId);
-      }
     },
     [updateArtifactByPendingId]
   );

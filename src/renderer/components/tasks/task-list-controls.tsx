@@ -1,10 +1,10 @@
 import { HugeiconsIcon, MagnifyingGlassIcon } from "@renderer/lib/hugeicons";
-import { Cancel01Icon, SlidersHorizontalIcon } from "@hugeicons/core-free-icons";
+import {
+  Cancel01Icon,
+  SlidersHorizontalIcon,
+} from "@hugeicons/core-free-icons";
 import type { RefObject } from "react";
-import type {
-  NormalizedTaskPriority,
-  NormalizedTaskStatus,
-} from "../../../shared/types";
+import type { NormalizedTaskPriority } from "../../../shared/types";
 import { cn } from "../../lib/utils";
 import { Button, buttonVariants } from "../ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
@@ -23,18 +23,6 @@ import type {
   TaskAdvancedFilters,
   TaskSortOption,
 } from "./tasks-listing";
-
-export type TaskStatusFilter = "all" | NormalizedTaskStatus;
-
-const TASK_FILTERS: { value: TaskStatusFilter; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "BACKLOG", label: "Backlog" },
-  { value: "TODO", label: "To Do" },
-  { value: "IN_PROGRESS", label: "In Progress" },
-  { value: "IN_REVIEW", label: "In Review" },
-  { value: "DONE", label: "Done" },
-  { value: "CANCELLED", label: "Cancelled" },
-];
 
 const TASK_SORT_OPTIONS: { value: TaskSortOption; label: string }[] = [
   { value: "newest", label: "Newest" },
@@ -66,8 +54,6 @@ const TRIAGE_OPTIONS: { value: SuggestionTierFilter; label: string }[] = [
 ];
 
 interface TasksTabControlsProps {
-  taskFilter: TaskStatusFilter;
-  onTaskFilterChange: (filter: TaskStatusFilter) => void;
   taskSort: TaskSortOption;
   onTaskSortChange: (sort: TaskSortOption) => void;
   taskTodayOnly: boolean;
@@ -203,8 +189,6 @@ export function ActiveFilterPills({
 }
 
 export function TasksTabControls({
-  taskFilter,
-  onTaskFilterChange,
   taskSort,
   onTaskSortChange,
   taskTodayOnly,
@@ -225,27 +209,6 @@ export function TasksTabControls({
 
   return (
     <>
-      <div className="flex items-center gap-1 px-2 pb-1">
-        {TASK_FILTERS.map((filter) => (
-          <Button
-            key={filter.value}
-            type="button"
-            variant="outline"
-            size="default"
-            onClick={() => onTaskFilterChange(filter.value)}
-            className={cn(
-              "transition-colors",
-              taskFilter === filter.value
-                ? "border-primary/40 bg-primary/10 text-primary"
-                : "text-muted-foreground"
-            )}
-            aria-label={`Filter tasks by ${filter.label}`}
-          >
-            {filter.label}
-          </Button>
-        ))}
-      </div>
-
       <div className="flex items-center gap-2 px-2 pb-2">
         <Button
           type="button"

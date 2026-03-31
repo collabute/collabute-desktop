@@ -937,6 +937,9 @@ const collabuteAPI = {
 
     getTeamMembers: (): Promise<LinearTeamMember[]> =>
       ipcRenderer.invoke(IPC_CHANNELS.LINEAR_TEAM_MEMBERS),
+
+    proxyImage: (url: string): Promise<string | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LINEAR_IMAGE_PROXY, url),
   },
 
   vercel: {

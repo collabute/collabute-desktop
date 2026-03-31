@@ -1,6 +1,6 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
-  CheckListIcon,
+  CheckmarkSquare02Icon,
   Refresh01Icon,
   LaptopIcon,
   Moon01Icon,
@@ -58,7 +58,7 @@ function PermissionItem({
           variant="secondary"
           className="bg-success/15 text-success border-0 gap-1"
         >
-          <HugeiconsIcon icon={CheckListIcon} className="h-3 w-3" />
+          <HugeiconsIcon icon={CheckmarkSquare02Icon} className="h-3 w-3" />
           Granted
         </Badge>
       ) : isDenied ? (

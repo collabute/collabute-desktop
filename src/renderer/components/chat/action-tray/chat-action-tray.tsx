@@ -13,6 +13,7 @@ import { TaskPreviewCard } from "../artifacts/task-preview-card";
 import { getToolIcon, getToolLabel } from "../artifacts/types";
 import type {
   BulkTaskPreviewArtifactData,
+  BulkRetryRequest,
   CalendarEventPreviewArtifactData,
   ConnectPromptArtifactData,
   EmailPreviewArtifactData,
@@ -42,7 +43,7 @@ interface ChatActionTrayProps {
     error?: string;
   }>;
   onConnectIntegration?: (integrationType: string) => void;
-  onRetryFailed?: (failedTitles: string[]) => void;
+  onRetryFailed?: (payload: BulkRetryRequest) => void;
 }
 
 function getInitialSelectedOptionId(action: ChatAction | null): string | null {
@@ -193,6 +194,80 @@ function renderReviewArtifact({
   return null;
 }
 
+function DismissedActionBar({
+  action,
+  teamMembers,
+  onConfirmAction,
+  onConnectIntegration,
+  onRetryFailed,
+}: {
+  action: ChatAction;
+  teamMembers?: LinearTeamMember[];
+  onConfirmAction?: ChatActionTrayProps["onConfirmAction"];
+  onConnectIntegration?: ChatActionTrayProps["onConnectIntegration"];
+  onRetryFailed?: ChatActionTrayProps["onRetryFailed"];
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const toolPresentation = action.sourceTool
+    ? getToolIcon(action.sourceTool)
+    : { icon: SparkleIcon, className: "text-accent" };
+  const DismissedIcon = toolPresentation.icon;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.15 }}
+      className="mb-3"
+    >
+      <button
+        type="button"
+        onClick={() => setExpanded((prev) => !prev)}
+        className="flex w-full items-center gap-2 rounded-xl border border-border/60 bg-card/80 px-3 py-2 text-left text-xs text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
+      >
+        <DismissedIcon
+          className={cn("h-3.5 w-3.5 shrink-0", toolPresentation.className)}
+        />
+        <HugeiconsIcon
+          icon={CheckmarkCircle01Icon}
+          className="h-3.5 w-3.5 shrink-0 text-emerald-400"
+        />
+        <span className="flex-1 truncate">{action.title}</span>
+        <motion.div
+          animate={{ rotate: expanded ? 90 : 0 }}
+          transition={{ duration: 0.15 }}
+          className="text-muted-foreground/60"
+        >
+          <HugeiconsIcon icon={ArrowRight01Icon} className="h-3.5 w-3.5 shrink-0" />
+        </motion.div>
+      </button>
+
+      <AnimatePresence>
+        {expanded && action.kind === "review_artifact" ? (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="overflow-hidden pt-2"
+          >
+            {renderReviewArtifact({
+              action,
+              autoSubmitNonce: 0,
+              autoCancelNonce: 0,
+              teamMembers,
+              onConfirmAction,
+              onConnectIntegration,
+              onRetryFailed,
+              onStateChange: () => {},
+            })}
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    </motion.div>
+  );
+}
+
 export function ChatActionTray({
   action,
   disabled = false,
@@ -231,8 +306,20 @@ export function ChatActionTray({
     [action?.expiresAt]
   );
 
-  if (!action || resolvedPendingId === action.pendingId) {
+  if (!action) {
     return null;
+  }
+
+  if (resolvedPendingId === action.pendingId) {
+    return (
+      <DismissedActionBar
+        action={action}
+        teamMembers={teamMembers}
+        onConfirmAction={onConfirmAction}
+        onConnectIntegration={onConnectIntegration}
+        onRetryFailed={onRetryFailed}
+      />
+    );
   }
 
   const toolPresentation = action.sourceTool
@@ -376,7 +463,17 @@ export function ChatActionTray({
                       ? "Action resolved"
                       : "Assistant needs input"}
                   </span>
-                  <span className="inline-flex items-center rounded-full border border-border/70 bg-background/70 px-2 py-0.5 text-[10px] font-medium text-foreground/80">
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium",
+                      action.kind === "review_artifact" && reviewState === "done"
+                        ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300"
+                        : "border-border/70 bg-background/70 text-foreground/80"
+                    )}
+                  >
+                    {action.kind === "review_artifact" && reviewState === "done" ? (
+                      <HugeiconsIcon icon={CheckmarkCircle01Icon} className="h-3 w-3" />
+                    ) : null}
                     {action.kind === "single_select"
                       ? `${action.options.length} option${action.options.length === 1 ? "" : "s"}`
                       : action.kind === "review_artifact"

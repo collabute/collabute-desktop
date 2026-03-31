@@ -1,7 +1,7 @@
 import { autoUpdater, UpdateInfo, ProgressInfo } from "electron-updater";
 import { app, BrowserWindow, dialog } from "electron";
 import { EventEmitter } from "events";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { UpdateStatus } from "../../shared/types";
 
@@ -10,6 +10,8 @@ const BUILD_TIME_ENV = {
   COLLABUTE_UPDATE_BASE_URL: process.env.COLLABUTE_UPDATE_BASE_URL,
   COLLABUTE_RELEASE_ENV: process.env.COLLABUTE_RELEASE_ENV,
 } as const;
+
+const UPDATER_CACHE_DIR_NAME = "Collabute-updater";
 
 /**
  * Service for managing application updates via electron-updater.
@@ -20,6 +22,7 @@ export class UpdaterService extends EventEmitter {
   private mainWindow: BrowserWindow | null = null;
   private isInstallInProgress = false;
   private configuredUpdateUrl: string | null = null;
+  private hasRuntimeUpdateConfig = false;
 
   constructor() {
     super();
@@ -30,11 +33,7 @@ export class UpdaterService extends EventEmitter {
     this.configuredUpdateUrl = this.resolveUpdateUrl();
 
     if (this.configuredUpdateUrl) {
-      autoUpdater.setFeedURL({
-        provider: "generic",
-        url: this.configuredUpdateUrl,
-      });
-      console.log("[Updater] Feed URL configured:", this.configuredUpdateUrl);
+      this.applyUpdateUrl(this.configuredUpdateUrl);
     } else {
       console.warn(
         "[Updater] Feed URL is not configured. Set COLLABUTE_UPDATE_BASE_URL or COLLABUTE_UPDATE_URL."
@@ -177,6 +176,40 @@ export class UpdaterService extends EventEmitter {
     }
   }
 
+  private writeRuntimeUpdateConfig(updateUrl: string): void {
+    try {
+      const updaterDir = join(app.getPath("userData"), "updater");
+      mkdirSync(updaterDir, { recursive: true });
+
+      const configPath = join(updaterDir, "app-update.yml");
+      const configContent = [
+        "provider: generic",
+        `url: ${JSON.stringify(updateUrl)}`,
+        "channel: latest",
+        `updaterCacheDirName: ${UPDATER_CACHE_DIR_NAME}`,
+        "",
+      ].join("\n");
+
+      writeFileSync(configPath, configContent, "utf-8");
+      autoUpdater.updateConfigPath = configPath;
+      this.hasRuntimeUpdateConfig = true;
+      console.log("[Updater] Runtime update config written:", configPath);
+    } catch (error) {
+      this.hasRuntimeUpdateConfig = false;
+      console.warn("[Updater] Failed to write runtime app-update.yml:", error);
+    }
+  }
+
+  private applyUpdateUrl(updateUrl: string): void {
+    this.writeRuntimeUpdateConfig(updateUrl);
+    autoUpdater.setFeedURL({
+      provider: "generic",
+      url: updateUrl,
+    });
+    this.configuredUpdateUrl = updateUrl;
+    console.log("[Updater] Feed URL configured:", updateUrl);
+  }
+
   private resolveUpdateUrl(): string | null {
     const directUrl = this.getRuntimeEnv("COLLABUTE_UPDATE_URL");
     if (directUrl) {
@@ -209,12 +242,11 @@ export class UpdaterService extends EventEmitter {
    */
   async checkForUpdates(silent = false): Promise<UpdateStatus> {
     const updateUrl = this.resolveUpdateUrl();
-    if (updateUrl && updateUrl !== this.configuredUpdateUrl) {
-      autoUpdater.setFeedURL({
-        provider: "generic",
-        url: updateUrl,
-      });
-      this.configuredUpdateUrl = updateUrl;
+    if (
+      updateUrl &&
+      (updateUrl !== this.configuredUpdateUrl || !this.hasRuntimeUpdateConfig)
+    ) {
+      this.applyUpdateUrl(updateUrl);
     }
 
     if (!updateUrl) {

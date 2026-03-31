@@ -1,6 +1,6 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
-  BashIcon,
+  Delete02Icon,
   CheckListIcon,
   CheckmarkCircle01Icon,
   File01Icon,
@@ -278,16 +278,14 @@ function NotificationRow({
         >
           {notification.title}
         </p>
-        {notification.description && (
-          <p className="text-[10px] text-muted-foreground mt-0.5 line-clamp-2">
-            {notification.description}
-          </p>
-        )}
-        <p className="text-[10px] text-muted-foreground mt-1">
-          {formatNotificationTime(notification.createdAt)}
+        <p className="text-[10px] text-muted-foreground mt-0.5 line-clamp-1">
+          {notification.description && (
+            <span>{notification.description} · </span>
+          )}
+          <span>{formatNotificationTime(notification.createdAt)}</span>
         </p>
       </div>
-      <div className="flex items-center gap-1 shrink-0">
+      <div className="flex items-center gap-1.5 shrink-0">
         {!notification.read && (
           <span
             className="h-2 w-2 shrink-0 rounded-full bg-sky-500"
@@ -322,7 +320,7 @@ function NotificationRow({
           title="Delete"
           aria-label="Delete notification"
         >
-          <HugeiconsIcon icon={BashIcon} size={14} />
+          <HugeiconsIcon icon={Delete02Icon} size={14} />
         </button>
       </div>
     </div>

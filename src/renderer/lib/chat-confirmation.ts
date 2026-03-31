@@ -18,6 +18,20 @@ export interface ConfirmationArtifactPatch {
   confirmationError?: string;
 }
 
+export interface ConfirmationErrorInfo {
+  message: string;
+  code?: string;
+}
+
+export interface RunChatConfirmationOptions {
+  pendingId: string;
+  confirmed: boolean;
+  modifications?: Record<string, unknown>;
+  confirmAction: ChatConfirmActionFn | undefined;
+  inFlightConfirmations: Map<string, Promise<ChatConfirmActionResponse>>;
+  applyPatch: (patch: ConfirmationArtifactPatch) => void;
+}
+
 export function patchArtifactsByPendingId<T extends { artifacts?: Artifact[] }>(
   messages: T[],
   pendingId: string,
@@ -55,16 +69,30 @@ export function patchArtifactsByPendingId<T extends { artifacts?: Artifact[] }>(
 export function getConfirmActionError(
   response: ChatConfirmActionResponse
 ): string | undefined {
+  return getConfirmActionErrorInfo(response)?.message;
+}
+
+export function getConfirmActionErrorInfo(
+  response: ChatConfirmActionResponse
+): ConfirmationErrorInfo | undefined {
   if (typeof response.error === "string" && response.error.trim().length > 0) {
-    return response.error;
+    return {
+      message: response.error,
+      code: getConfirmActionErrorCode(response.result),
+    };
   }
 
   const resultError = response.result?.error;
   if (typeof resultError === "string" && resultError.trim().length > 0) {
-    return resultError;
+    return {
+      message: resultError,
+      code: getConfirmActionErrorCode(response.result),
+    };
   }
 
-  return response.success ? undefined : "Failed to confirm action";
+  return response.success
+    ? undefined
+    : { message: "Failed to confirm action", code: getConfirmActionErrorCode(response.result) };
 }
 
 export function assertConfirmActionSucceeded(
@@ -92,6 +120,72 @@ export async function confirmChatActionOrThrow(
   return assertConfirmActionSucceeded(response);
 }
 
+export async function runChatConfirmation({
+  pendingId,
+  confirmed,
+  modifications,
+  confirmAction,
+  inFlightConfirmations,
+  applyPatch,
+}: RunChatConfirmationOptions): Promise<ChatConfirmActionResponse> {
+  const existingConfirmation = inFlightConfirmations.get(pendingId);
+  if (existingConfirmation) {
+    return existingConfirmation;
+  }
+
+  if (!confirmAction) {
+    return { success: false, error: "This interaction is not available." };
+  }
+
+  applyPatch({
+    confirmationState: "executing",
+    confirmationResult: undefined,
+    confirmationError: undefined,
+  });
+
+  const confirmationPromise = (async () => {
+    try {
+      const response = await confirmAction(pendingId, confirmed, modifications);
+      const failure = getConfirmActionErrorInfo(response);
+
+      if (failure) {
+        applyPatch({
+          confirmationState: "pending",
+          confirmationResult: mergeErrorCode(response.result, failure.code),
+          confirmationError: failure.message,
+        });
+
+        return {
+          success: false,
+          error: failure.message,
+          result: mergeErrorCode(response.result, failure.code),
+        };
+      }
+
+      applyPatch({
+        confirmationState: getNextConfirmationState(confirmed, response.result),
+        confirmationResult: response.result,
+        confirmationError: undefined,
+      });
+      return response;
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : "Unknown error";
+      applyPatch({
+        confirmationState: "pending",
+        confirmationResult: undefined,
+        confirmationError: errorMessage,
+      });
+      return { success: false, error: errorMessage };
+    } finally {
+      inFlightConfirmations.delete(pendingId);
+    }
+  })();
+
+  inFlightConfirmations.set(pendingId, confirmationPromise);
+  return confirmationPromise;
+}
+
 export function getNextConfirmationState(
   confirmed: boolean,
   result?: Record<string, unknown>
@@ -103,4 +197,35 @@ export function getNextConfirmationState(
     resultType === "calendar_cancelled"
     ? "cancelled"
     : "done";
+}
+
+function getConfirmActionErrorCode(
+  result?: Record<string, unknown>
+): string | undefined {
+  if (!result) return undefined;
+
+  const candidate =
+    typeof result.errorCode === "string"
+      ? result.errorCode
+      : typeof result.code === "string"
+        ? result.code
+        : typeof result.reason === "string"
+          ? result.reason
+          : undefined;
+
+  return candidate?.trim() || undefined;
+}
+
+function mergeErrorCode(
+  result: Record<string, unknown> | undefined,
+  code: string | undefined
+): Record<string, unknown> | undefined {
+  if (!result || !code || result.errorCode === code || result.code === code) {
+    return result;
+  }
+
+  return {
+    ...result,
+    errorCode: code,
+  };
 }

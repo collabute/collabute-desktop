@@ -89,7 +89,7 @@ export function normalizeAssistantToolTrace({
       normalizedSteps.push({
         id: step.id,
         key: step.key,
-        label: step.label,
+        label: getToolLabel(step.key),
         source: step.source,
         toolCallId: step.toolCallId,
         detail: step.detail,

@@ -26,6 +26,10 @@ interface SuggestionEditorPanelProps {
   ) => Promise<void> | void;
   onClose: () => void;
   defaultMode?: EditorMode;
+  aiPrompt?: string;
+  onAiPromptChange?: (value: string) => void;
+  aiError?: string | null;
+  isAiSubmitting?: boolean;
 }
 
 const PRIORITY_OPTIONS: NormalizedTaskPriority[] = [
@@ -43,9 +47,13 @@ export function SuggestionEditorPanel({
   onManualApprove,
   onClose,
   defaultMode = "ai",
+  aiPrompt,
+  onAiPromptChange,
+  aiError,
+  isAiSubmitting = false,
 }: SuggestionEditorPanelProps) {
   const [mode, setMode] = useState<EditorMode>(defaultMode);
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useState(aiPrompt ?? "");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -65,22 +73,32 @@ export function SuggestionEditorPanel({
   const [editAssigneeId, setEditAssigneeId] = useState<string | null>(
     suggestion.suggestedAssigneeLinearId || null
   );
+  const isAiControlled = typeof aiPrompt === "string" && Boolean(onAiPromptChange);
+  const promptValue = isAiControlled ? aiPrompt : prompt;
+  const promptError = isAiControlled ? aiError ?? null : error;
+  const aiSubmitting = isAiControlled ? isAiSubmitting : isSubmitting;
+  const editorDisabled = isSubmitting || aiSubmitting;
 
   useEffect(() => {
     if (mode !== "ai") return;
     textareaRef.current?.focus();
-  }, [mode]);
+  }, [mode, aiSubmitting]);
 
   useEffect(() => {
     const textarea = textareaRef.current;
     if (!textarea || mode !== "ai") return;
     textarea.style.height = "auto";
     textarea.style.height = `${Math.min(textarea.scrollHeight, 120)}px`;
-  }, [mode, prompt]);
+  }, [mode, promptValue]);
 
   const handleModify = async () => {
-    const trimmedPrompt = prompt.trim();
-    if (!trimmedPrompt || isSubmitting) return;
+    const trimmedPrompt = promptValue.trim();
+    if (!trimmedPrompt || editorDisabled) return;
+
+    if (isAiControlled) {
+      await onModify(trimmedPrompt);
+      return;
+    }
 
     setIsSubmitting(true);
     setError(null);
@@ -95,12 +113,12 @@ export function SuggestionEditorPanel({
           : "Failed to update suggestion"
       );
     } finally {
-      setIsSubmitting(false);
+    setIsSubmitting(false);
     }
   };
 
   const handleManualApprove = async () => {
-    if (isSubmitting) return;
+    if (editorDisabled) return;
 
     const modifications: SuggestionModifications = {};
 
@@ -140,7 +158,7 @@ export function SuggestionEditorPanel({
   };
 
   return (
-    <div className="mt-3 rounded-lg border border-border bg-muted/30 p-3">
+    <div className="mt-3 rounded-lg bg-muted/30 p-3">
       <div className="mb-3 flex items-center gap-2">
         <Button
           type="button"
@@ -148,9 +166,11 @@ export function SuggestionEditorPanel({
           size="xs"
           onClick={() => {
             setMode("ai");
-            setError(null);
+            if (!isAiControlled) {
+              setError(null);
+            }
           }}
-          disabled={isSubmitting}
+          disabled={editorDisabled}
         >
           <HugeiconsIcon icon={SparklesIcon} weight="fill" />
           AI edit
@@ -163,7 +183,7 @@ export function SuggestionEditorPanel({
             setMode("manual");
             setError(null);
           }}
-          disabled={isSubmitting}
+          disabled={editorDisabled}
         >
           <HugeiconsIcon icon={PencilIcon} />
           Edit fields
@@ -178,8 +198,14 @@ export function SuggestionEditorPanel({
             </label>
             <textarea
               ref={textareaRef}
-              value={prompt}
-              onChange={(event) => setPrompt(event.target.value)}
+              value={promptValue}
+              onChange={(event) => {
+                if (isAiControlled) {
+                  onAiPromptChange?.(event.target.value);
+                } else {
+                  setPrompt(event.target.value);
+                }
+              }}
               rows={1}
               placeholder="Shorten the title, remove the due date, and assign it to me."
               className={cn(
@@ -192,14 +218,16 @@ export function SuggestionEditorPanel({
               approving.
             </p>
           </div>
-          {error ? <p className="text-xs text-destructive">{error}</p> : null}
+          {promptError ? (
+            <p className="text-xs text-destructive">{promptError}</p>
+          ) : null}
           <div className="flex items-center justify-end gap-2">
             <Button
               type="button"
               variant="ghost"
               size="sm"
               onClick={onClose}
-              disabled={isSubmitting}
+              disabled={editorDisabled}
             >
               Cancel
             </Button>
@@ -207,9 +235,9 @@ export function SuggestionEditorPanel({
               type="button"
               size="sm"
               onClick={handleModify}
-              disabled={isSubmitting || !prompt.trim()}
+              disabled={editorDisabled || !promptValue.trim()}
             >
-              {isSubmitting ? (
+              {aiSubmitting ? (
                 <HugeiconsIcon icon={LinerIcon} className="animate-spin" />
               ) : (
                 <HugeiconsIcon icon={SparklesIcon} weight="fill" />
@@ -311,7 +339,7 @@ export function SuggestionEditorPanel({
               variant="ghost"
               size="sm"
               onClick={onClose}
-              disabled={isSubmitting}
+              disabled={editorDisabled}
             >
               Cancel
             </Button>
@@ -319,7 +347,7 @@ export function SuggestionEditorPanel({
               type="button"
               size="sm"
               onClick={handleManualApprove}
-              disabled={isSubmitting}
+              disabled={editorDisabled}
             >
               {isSubmitting ? (
                 <HugeiconsIcon icon={LinerIcon} className="animate-spin" />

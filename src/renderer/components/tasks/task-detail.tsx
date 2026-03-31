@@ -9,7 +9,7 @@ import {
   RotateClockwiseIcon,
 } from "@hugeicons/core-free-icons";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type {
   ExternalTask,
@@ -29,7 +29,8 @@ import { DatePicker } from "../ui/date-picker";
 import { Input } from "../ui/input";
 import { LinearAssigneePicker } from "./linear-assignee-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "../ui/select";
-import { Textarea } from "../ui/textarea";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 
 interface TaskDetailProps {
   taskId: string;
@@ -223,6 +224,10 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
   >(createActionFeedbackState);
   const [titleHasError, setTitleHasError] = useState(false);
   const [titleErrorVersion, setTitleErrorVersion] = useState(0);
+  const [isEditingDescription, setIsEditingDescription] = useState(false);
+  const focusDescriptionTextarea = useCallback((node: HTMLTextAreaElement | null) => {
+    node?.focus();
+  }, []);
   const actionResetTimersRef = useRef<Partial<Record<ActionKey, number>>>({});
   const titleResetTimerRef = useRef<number | null>(null);
   const previousTaskRef = useRef<ExternalTask | null>(null);
@@ -1027,7 +1032,7 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
                 }}
                 placeholder="Untitled task"
                 className={cn(
-                  "h-auto border-transparent bg-transparent px-0 py-0 text-base font-semibold tracking-[-0.02em] shadow-none focus-visible:border-transparent focus-visible:ring-0",
+                  "h-auto border-transparent bg-transparent px-0 py-0 text-lg font-semibold tracking-[-0.02em] shadow-none focus-visible:border-transparent focus-visible:ring-0",
                   titleHasError &&
                     "text-destructive placeholder:text-destructive/70"
                 )}
@@ -1077,8 +1082,7 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
                 }}
                 shouldReduceMotion={shouldReduceMotion}
                 variant="ghost"
-                size="sm"
-                minWidthClassName="min-w-[98px]"
+                size="xs"
                 onClick={() => void handleRefresh()}
                 disabled={
                   updateTask.isPending ||
@@ -1125,8 +1129,7 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
                 }}
                 shouldReduceMotion={shouldReduceMotion}
                 variant="ghost"
-                size="sm"
-                minWidthClassName="min-w-[88px]"
+                size="xs"
                 onClick={() => void handleOpenExternal()}
                 disabled={
                   !task.externalUrl || actionFeedback.open.phase === "pending"
@@ -1162,27 +1165,71 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
             className="space-y-1.5"
           >
             <div className="space-y-0.5">
-              <h2 className="text-sm font-medium text-foreground">
+              <h2 className="text-base font-medium text-foreground">
                 Additional info
               </h2>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-sm text-muted-foreground">
                 Provide extra context, links, or acceptance details for this
                 task.
               </p>
             </div>
-            <Textarea
-              value={draft.description}
-              onChange={(event) =>
-                setDraft((current) =>
-                  current
-                    ? { ...current, description: event.target.value }
-                    : current
-                )
-              }
-              placeholder="Provide additional info, links, or acceptance details..."
-              rows={12}
-              className="min-h-[220px] resize-y border-transparent bg-transparent px-0 py-0 leading-6 shadow-none transition-[color] duration-150 focus-visible:border-transparent focus-visible:ring-0"
-            />
+            {isEditingDescription ? (
+              <textarea
+                ref={focusDescriptionTextarea}
+                value={draft.description}
+                onChange={(event) =>
+                  setDraft((current) =>
+                    current
+                      ? { ...current, description: event.target.value }
+                      : current
+                  )
+                }
+                onBlur={() => setIsEditingDescription(false)}
+                placeholder="Provide additional info, links, or acceptance details..."
+                rows={12}
+                className="min-h-[220px] w-full resize-y border-transparent bg-transparent px-0 py-0 text-base leading-7 text-foreground shadow-none outline-none"
+              />
+            ) : draft.description ? (
+              <button
+                type="button"
+                onClick={() => setIsEditingDescription(true)}
+                className="w-full cursor-text text-left"
+              >
+                <div className="prose prose-base prose-invert max-w-none text-base leading-7 text-foreground [&_img]:my-2 [&_img]:max-w-[50%]">
+                  <ReactMarkdown
+                    remarkPlugins={[remarkGfm]}
+                    components={{
+                      img: ({ src, alt }) => (
+                        <ProxiedImage src={src} alt={alt ?? ""} />
+                      ),
+                      a: ({ href, children }) => (
+                        <a
+                          href={href}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            e.preventDefault();
+                            if (href) window.open(href, "_blank");
+                          }}
+                          className="text-primary hover:underline"
+                        >
+                          {children}
+                        </a>
+                      ),
+                    }}
+                  >
+                    {draft.description}
+                  </ReactMarkdown>
+                </div>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsEditingDescription(true)}
+                className="min-h-[220px] w-full cursor-text text-left text-base text-muted-foreground/70"
+              >
+                Provide additional info, links, or acceptance details...
+              </button>
+            )}
           </motion.section>
         </motion.div>
       </div>
@@ -1389,5 +1436,53 @@ function ToolbarPropertyValue({
         {value}
       </span>
     </div>
+  );
+}
+
+const LINEAR_UPLOADS_PREFIX = "https://uploads.linear.app/";
+
+function ProxiedImage({ src, alt }: { src?: string; alt: string }) {
+  const [resolvedSrc, setResolvedSrc] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const needsProxy = src?.startsWith(LINEAR_UPLOADS_PREFIX) ?? false;
+
+  useEffect(() => {
+    if (!src) return;
+    if (!needsProxy) {
+      setResolvedSrc(src);
+      return;
+    }
+
+    let cancelled = false;
+    window.collabute.linear
+      .proxyImage(src)
+      .then((dataUrl) => {
+        if (cancelled) return;
+        if (dataUrl) setResolvedSrc(dataUrl);
+        else setFailed(true);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [src, needsProxy]);
+
+  if (failed || !resolvedSrc) return null;
+
+  return (
+    <img
+      src={resolvedSrc}
+      alt={alt}
+      loading="lazy"
+      className="max-w-full rounded-md"
+      onError={() => setFailed(true)}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (src) window.open(src, "_blank");
+      }}
+    />
   );
 }

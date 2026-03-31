@@ -122,25 +122,78 @@ export interface TaskPreviewArtifactData {
   error?: string;
 }
 
+export interface BulkTaskPreviewBaseRow {
+  title: string;
+  description?: string;
+  priority?: string;
+  assigneeEmail?: string;
+  assigneeName?: string;
+  assigneeAvatarUrl?: string;
+  assigneeExternalId?: string;
+  dueDate?: string;
+  warnings?: string[];
+}
+
+export interface BulkTaskCreatePreviewRow extends BulkTaskPreviewBaseRow {
+  mode?: "create";
+}
+
+export interface BulkTaskUpdatePreviewRow extends BulkTaskPreviewBaseRow {
+  mode: "update";
+  taskIdentifier: string;
+  currentValues?: Record<string, unknown>;
+  proposedChanges?: Record<string, unknown>;
+  status?: string;
+}
+
+export type BulkTaskPreviewRow =
+  | BulkTaskCreatePreviewRow
+  | BulkTaskUpdatePreviewRow;
+
+export interface BulkTaskExecutionResult {
+  success: boolean;
+  index?: number;
+  taskIdentifier?: string;
+  task?: {
+    key?: string;
+    title?: string;
+    url?: string;
+    priority?: string;
+    dueDate?: string;
+    assignee?: string;
+    status?: string;
+  };
+  title?: string;
+  error?: string;
+  code?: string;
+  appliedChanges?: string[];
+}
+
 export interface BulkTaskPreviewArtifactData {
   type: "bulk_task_preview";
-  action: "create";
+  action: "create" | "update";
   pendingId: string;
   notConnected?: boolean;
-  tasks: Array<{
-    title: string;
-    description?: string;
-    priority?: string;
-    assigneeEmail?: string;
-    assigneeName?: string;
-    dueDate?: string;
-  }>;
+  tasks: BulkTaskPreviewRow[];
   count: number;
   requiresConfirmation: boolean;
   confirmationState?: ConfirmationState;
   confirmationResult?: Record<string, unknown>;
   confirmationError?: string;
   error?: string;
+}
+
+export interface BulkRetryRequest {
+  action: BulkTaskPreviewArtifactData["action"];
+  pendingId?: string;
+  tasks: BulkTaskPreviewRow[];
+  failed: Array<{
+    index: number;
+    taskIdentifier?: string;
+    title?: string;
+    error?: string;
+    code?: string;
+  }>;
 }
 
 export interface CalendarEventPreviewArtifactData {

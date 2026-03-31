@@ -4,6 +4,7 @@ import {
   assertConfirmActionSucceeded,
   getNextConfirmationState,
   patchArtifactsByPendingId,
+  runChatConfirmation,
   type ChatConfirmActionResponse,
 } from "./chat-confirmation";
 
@@ -157,5 +158,129 @@ describe("patchArtifactsByPendingId", () => {
         }
       ).confirmationState
     ).toBe("cancelled");
+  });
+});
+
+describe("runChatConfirmation", () => {
+  it("applies executing then done patches on success", async () => {
+    const patches: Array<{ confirmationState: string }> = [];
+
+    const response = await runChatConfirmation({
+      pendingId: "pending-1",
+      confirmed: true,
+      confirmAction: async () => ({
+        success: true,
+        result: { type: "task_executed" },
+      }),
+      inFlightConfirmations: new Map<string, Promise<ChatConfirmActionResponse>>(),
+      applyPatch: (patch) => patches.push(patch),
+    });
+
+    expect(response.success).toBe(true);
+    expect(patches).toEqual([
+      {
+        confirmationState: "executing",
+        confirmationResult: undefined,
+        confirmationError: undefined,
+      },
+      {
+        confirmationState: "done",
+        confirmationResult: { type: "task_executed" },
+        confirmationError: undefined,
+      },
+    ]);
+  });
+
+  it("keeps the artifact pending and preserves the error code on failure", async () => {
+    const patches: Array<{
+      confirmationState: string;
+      confirmationResult?: Record<string, unknown>;
+      confirmationError?: string;
+    }> = [];
+
+    const response = await runChatConfirmation({
+      pendingId: "pending-1",
+      confirmed: true,
+      confirmAction: async () => ({
+        success: true,
+        result: {
+          type: "task_executed",
+          error: "Default team missing",
+          code: "default_team_missing",
+        },
+      }),
+      inFlightConfirmations: new Map<string, Promise<ChatConfirmActionResponse>>(),
+      applyPatch: (patch) => patches.push(patch),
+    });
+
+    expect(response.success).toBe(false);
+    expect(response.error).toBe("Default team missing");
+    expect(patches.at(-1)).toEqual({
+      confirmationState: "pending",
+      confirmationResult: {
+        type: "task_executed",
+        error: "Default team missing",
+        code: "default_team_missing",
+      },
+      confirmationError: "Default team missing",
+    });
+  });
+
+  it("reuses the in-flight confirmation promise for duplicate confirms", async () => {
+    const patches: Array<{ confirmationState: string }> = [];
+    const inFlightConfirmations = new Map<
+      string,
+      Promise<ChatConfirmActionResponse>
+    >();
+    let confirmCalls = 0;
+
+    const confirmAction = async () => {
+      confirmCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return {
+        success: true,
+        result: { type: "bulk_task_executed", created: [{ key: "COL-1" }] },
+      } satisfies ChatConfirmActionResponse;
+    };
+
+    const firstCall = runChatConfirmation({
+      pendingId: "pending-1",
+      confirmed: true,
+      confirmAction,
+      inFlightConfirmations,
+      applyPatch: (patch) => patches.push(patch),
+    });
+
+    const secondCall = runChatConfirmation({
+      pendingId: "pending-1",
+      confirmed: true,
+      confirmAction,
+      inFlightConfirmations,
+      applyPatch: (patch) => patches.push(patch),
+    });
+
+    const [firstResponse, secondResponse] = await Promise.all([
+      firstCall,
+      secondCall,
+    ]);
+
+    expect(confirmCalls).toBe(1);
+    expect(firstResponse).toEqual(secondResponse);
+    expect(patches).toEqual([
+      {
+        confirmationState: "executing",
+        confirmationResult: undefined,
+        confirmationError: undefined,
+      },
+      {
+        confirmationState: "done",
+        confirmationResult: {
+          type: "bulk_task_executed",
+          created: [{ key: "COL-1" }],
+        },
+        confirmationError: undefined,
+      },
+    ]);
+    expect(inFlightConfirmations.size).toBe(0);
   });
 });

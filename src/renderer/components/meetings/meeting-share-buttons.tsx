@@ -7,6 +7,9 @@ import type {
 
 interface MeetingShareButtonsProps {
   recipients: SlackRecipientMatch[];
+  recipientError?: string | null;
+  showRecipientError?: boolean;
+  emptyStateMessage?: string;
   onShareToSlack: (input: {
     recipientType: SlackShareToRecipientInput["recipientType"];
     recipientId: string;
@@ -18,6 +21,9 @@ interface MeetingShareButtonsProps {
 
 export function MeetingShareButtons({
   recipients,
+  recipientError,
+  showRecipientError = false,
+  emptyStateMessage = "No participants found",
   onShareToSlack,
   onShareToEmail,
   defaultSlackMessage,
@@ -167,9 +173,14 @@ export function MeetingShareButtons({
               Share with
             </div>
             <div className="overflow-y-auto flex-1 px-2">
+              {showRecipientError && recipientError && (
+                <p className="px-2 pb-2 text-xs text-destructive">
+                  {recipientError}
+                </p>
+              )}
               {recipients.length === 0 ? (
                 <p className="px-2 py-3 text-sm text-muted-foreground">
-                  No participants found
+                  {emptyStateMessage}
                 </p>
               ) : (
                 <div className="space-y-1">
@@ -218,7 +229,9 @@ export function MeetingShareButtons({
                         />
                       ) : (
                         <span className="text-[10px] text-muted-foreground shrink-0">
-                          Not on Slack
+                          {showRecipientError
+                            ? "Match unavailable"
+                            : "Not on Slack"}
                         </span>
                       )}
                     </button>

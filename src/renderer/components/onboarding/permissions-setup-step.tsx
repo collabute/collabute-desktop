@@ -3,7 +3,7 @@ import {
   ArrowRight01Icon,
   BeltIcon,
   Video02Icon,
-  CheckmarkCircle01Icon,
+  CheckmarkSquare02Icon,
   FullScreenIcon,
   GearsIcon,
 } from "@hugeicons/core-free-icons";
@@ -61,9 +61,8 @@ function PermissionRow({
       {isGranted ? (
         <div className="flex items-center gap-1.5 text-primary">
           <HugeiconsIcon
-            icon={CheckmarkCircle01Icon}
+            icon={CheckmarkSquare02Icon}
             className="h-4 w-4"
-            weight="fill"
           />
           <span className="text-xs font-medium">Granted</span>
         </div>

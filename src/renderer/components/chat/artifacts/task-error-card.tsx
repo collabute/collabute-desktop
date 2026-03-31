@@ -17,9 +17,12 @@ const ERROR_CONFIG: Record<
   TaskErrorKind,
   { title: string; showConnectButton: boolean }
 > = {
-  not_connected: { title: "Cannot create task", showConnectButton: true },
+  not_connected: { title: "Reconnect Linear to continue", showConnectButton: true },
+  default_team_missing: { title: "Set a default Linear team", showConnectButton: false },
   task_not_found: { title: "Task not found", showConnectButton: false },
   user_not_found: { title: "Cannot assign task", showConnectButton: false },
+  validation: { title: "Review the task details", showConnectButton: false },
+  partial_failure: { title: "Some tasks need attention", showConnectButton: false },
   expired: { title: "Action expired", showConnectButton: false },
   generic: { title: "Something went wrong", showConnectButton: false },
 };
@@ -38,6 +41,8 @@ export function TaskErrorCard({
     switch (kind) {
       case "not_connected":
         return "Linear workspace not connected.";
+      case "default_team_missing":
+        return "Choose a default Linear team in Settings > Integrations before retrying.";
       case "task_not_found":
         return taskIdentifier
           ? `Could not find task "${taskIdentifier}" in Linear.`
@@ -46,6 +51,10 @@ export function TaskErrorCard({
         return userEmail
           ? `User "${userEmail}" is not a member of your Linear workspace.`
           : "The specified user is not in your Linear workspace.";
+      case "validation":
+        return "One or more fields need to be corrected before the action can run.";
+      case "partial_failure":
+        return "Some items succeeded and some failed. Review the failed rows and retry only those.";
       case "expired":
         return "This action has expired. Please try again.";
       default:

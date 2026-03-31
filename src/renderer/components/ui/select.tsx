@@ -1,5 +1,4 @@
 import { CaretDownIcon, HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { CheckListIcon } from "@hugeicons/core-free-icons";
 import * as React from "react";
 import * as SelectPrimitive from "@radix-ui/react-select";
 import { cn } from "../../lib/utils";
@@ -61,22 +60,17 @@ const SelectItem = React.forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      "relative flex min-h-[38px] w-full cursor-default select-none items-center overflow-hidden rounded-[12px] border border-transparent py-2 pl-8 pr-3 text-[13px] text-foreground outline-none",
+      "flex min-h-[38px] w-full cursor-default select-none items-center overflow-hidden rounded-[12px] border border-transparent px-3 py-2 text-[13px] text-foreground outline-none",
       "transition-[background-color,border-color,box-shadow] duration-150 ease-out",
       "hover:border-border/60 hover:bg-white/[0.035] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]",
       "focus:border-border/60 focus:bg-white/[0.04] focus:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]",
       "data-[highlighted]:border-border/60 data-[highlighted]:bg-white/[0.04] data-[highlighted]:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]",
-      "data-[state=checked]:border-border/50 data-[state=checked]:bg-muted/50",
+      "data-[state=checked]:border-border/50 data-[state=checked]:bg-muted/50 data-[state=checked]:font-medium",
       "data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
       className
     )}
     {...props}
   >
-    <span className="absolute left-2.5 flex items-center justify-center">
-      <SelectPrimitive.ItemIndicator>
-        <HugeiconsIcon icon={CheckListIcon} className="text-foreground" />
-      </SelectPrimitive.ItemIndicator>
-    </span>
     <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
   </SelectPrimitive.Item>
 ));

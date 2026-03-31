@@ -8,7 +8,7 @@ function buildStep(overrides: Partial<StreamStepInfo>): StreamStepInfo {
   return {
     id: "step-1",
     key: "prepareCreateTask",
-    label: "Create task",
+    label: "Preparing a new task",
     status: "started",
     source: "tool",
     ...overrides,
@@ -108,11 +108,45 @@ describe("normalizeAssistantToolTrace", () => {
     expect(steps).toHaveLength(1);
     expect(steps[0]).toMatchObject({
       key: "prepareCreateTask",
-      label: "Create task",
+      label: "Preparing a new task",
       source: "tool",
       status: "complete",
       toolCallId: "tool-1",
     });
+  });
+
+  it("uses client-side label over raw backend label for known tools", () => {
+    const steps = normalizeAssistantToolTrace({
+      traceSteps: [
+        buildStep({
+          id: "step-1",
+          key: "prepareBulkCreateTasks",
+          label: "Running prepareBulkCreateTasks",
+          toolCallId: "tool-1",
+          status: "started",
+        }),
+      ],
+    });
+
+    expect(steps).toHaveLength(1);
+    expect(steps[0].label).toBe("Preparing your tasks");
+  });
+
+  it("humanizes unknown tool names into natural active phrases", () => {
+    const steps = normalizeAssistantToolTrace({
+      traceSteps: [
+        buildStep({
+          id: "step-1",
+          key: "prepareArchiveProject",
+          label: "Running prepareArchiveProject",
+          toolCallId: "tool-1",
+          status: "started",
+        }),
+      ],
+    });
+
+    expect(steps).toHaveLength(1);
+    expect(steps[0].label).toBe("Preparing archive project");
   });
 
   it("deduplicates by toolCallId and upgrades status from tool results", () => {

@@ -226,7 +226,17 @@ export function MeetingsViewMinimal({
           <div className="w-full space-y-8">
             {visibleUpcoming.length > 0 && (
               <section>
-                <h2 className="text-label mb-3">Upcoming</h2>
+                <div className="mb-3 flex items-baseline justify-between">
+                  <h2 className="text-label">Upcoming</h2>
+                  {visibleRecent.length === 0 && shouldShowCountSummary && (
+                    <span
+                      className="text-[11px] text-muted-foreground"
+                      aria-live="polite"
+                    >
+                      Showing {visibleCount} of {listing.total} meetings
+                    </span>
+                  )}
+                </div>
                 <div className="space-y-0.5">
                   {visibleUpcoming.map((meeting) => (
                     <MeetingCardMinimal
@@ -258,7 +268,17 @@ export function MeetingsViewMinimal({
 
             {visibleRecent.length > 0 && (
               <section>
-                <h2 className="text-label mb-3">Recent</h2>
+                <div className="mb-3 flex items-baseline justify-between">
+                  <h2 className="text-label">Recent</h2>
+                  {shouldShowCountSummary && (
+                    <span
+                      className="text-[11px] text-muted-foreground"
+                      aria-live="polite"
+                    >
+                      Showing {visibleCount} of {listing.total} meetings
+                    </span>
+                  )}
+                </div>
                 <div className="space-y-0.5">
                   {visibleRecent.map((meeting) => (
                     <MeetingCardMinimal
@@ -288,20 +308,22 @@ export function MeetingsViewMinimal({
               </section>
             )}
 
-            {shouldShowCountSummary && (
-              <p
-                className="pt-1 text-center text-[11px] text-muted-foreground"
-                aria-live="polite"
-              >
-                Showing {visibleCount} of {listing.total} meetings
-              </p>
-            )}
           </div>
         ) : (
           <section className="w-full">
-            <h2 className="text-label mb-3">
-              {sort === "newest" ? "Newest first" : "Oldest first"}
-            </h2>
+            <div className="mb-3 flex items-baseline justify-between">
+              <h2 className="text-label">
+                {sort === "newest" ? "Newest first" : "Oldest first"}
+              </h2>
+              {shouldShowCountSummary && (
+                <span
+                  className="text-[11px] text-muted-foreground"
+                  aria-live="polite"
+                >
+                  Showing {visibleCount} of {listing.total} meetings
+                </span>
+              )}
+            </div>
             <div className="space-y-0.5">
               {visibleFlat.map((meeting) => (
                 <MeetingCardMinimal
@@ -326,14 +348,6 @@ export function MeetingsViewMinimal({
               >
                 Show all ({listing.flat.length - visibleFlat.length} remaining)
               </button>
-            )}
-            {shouldShowCountSummary && (
-              <p
-                className="pt-3 text-center text-[11px] text-muted-foreground"
-                aria-live="polite"
-              >
-                Showing {visibleCount} of {listing.total} meetings
-              </p>
             )}
           </section>
         )}

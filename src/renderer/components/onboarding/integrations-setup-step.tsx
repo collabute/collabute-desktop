@@ -1,5 +1,9 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { ArrowRight01Icon, CheckListIcon, LinerIcon } from "@hugeicons/core-free-icons";
+import {
+  ArrowRight01Icon,
+  CheckmarkSquare02Icon,
+  LinerIcon,
+} from "@hugeicons/core-free-icons";
 import { useEffect, useState, useCallback } from "react";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
@@ -163,7 +167,7 @@ export function IntegrationsSetupStep({
                 variant="secondary"
                 className="bg-primary/15 text-primary border-0 gap-1 text-xs"
               >
-                <HugeiconsIcon icon={CheckListIcon} />
+                <HugeiconsIcon icon={CheckmarkSquare02Icon} className="h-3.5 w-3.5" />
                 Connected
               </Badge>
             )}
@@ -215,7 +219,7 @@ export function IntegrationsSetupStep({
                 variant="secondary"
                 className="bg-primary/15 text-primary border-0 gap-1 text-xs"
               >
-                <HugeiconsIcon icon={CheckListIcon} />
+                <HugeiconsIcon icon={CheckmarkSquare02Icon} className="h-3.5 w-3.5" />
                 Connected
               </Badge>
             )}
@@ -320,7 +324,7 @@ export function IntegrationsSetupStep({
                 variant="secondary"
                 className="bg-primary/15 text-primary border-0 gap-1 text-xs"
               >
-                <HugeiconsIcon icon={CheckListIcon} />
+                <HugeiconsIcon icon={CheckmarkSquare02Icon} className="h-3.5 w-3.5" />
                 Connected
               </Badge>
             )}

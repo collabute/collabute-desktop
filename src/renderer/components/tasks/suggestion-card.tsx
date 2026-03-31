@@ -1,3 +1,4 @@
+import { AnimatePresence, motion } from "framer-motion";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   Bug01Icon,
@@ -13,28 +14,33 @@ import {
   User02Icon,
   Wrench01Icon,
 } from "@hugeicons/core-free-icons";
-import { useState, useEffect } from "react";
-import { cn } from "../../lib/utils";
-import { Badge } from "../ui/badge";
-import { Button } from "../ui/button";
+import { useEffect, useRef, useState } from "react";
 import type {
-  TaskSuggestion,
   InferredLabel,
   LinearTeamMember,
   SuggestionModifications,
+  TaskSuggestion,
 } from "../../../shared/types";
-import { ConfidenceBreakdown } from "./confidence-breakdown";
-import { DuplicateWarning } from "./duplicate-warning";
-import { MemoryTraceText } from "../memory";
+import { cn } from "../../lib/utils";
 import { trackTicketAction } from "../../lib/analytics/helpers";
 import { toast } from "../../lib/toast";
+import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
+import { MemoryTraceText } from "../memory";
+import { ConfidenceBreakdown } from "./confidence-breakdown";
+import { DuplicateWarning } from "./duplicate-warning";
 import { SuggestionEditorPanel } from "./suggestion-editor-panel";
+import {
+  getUpdatedSuggestionFields,
+  hasSuggestionExpandedContent,
+  type SuggestionUpdatedField,
+} from "./suggestion-modify-state";
 
 interface SuggestionCardProps {
   suggestion: TaskSuggestion;
   teamMembers?: LinearTeamMember[];
   onApprove: (id: string, modifications?: SuggestionModifications) => void;
-  onModify: (id: string, prompt: string) => Promise<void>;
+  onModify: (id: string, prompt: string) => Promise<TaskSuggestion>;
   onReject: (id: string) => void;
   onTransformToUpdate?: (
     suggestionId: string,
@@ -61,12 +67,6 @@ const LABEL_COLORS: Record<string, string> = {
   default: "text-muted-foreground bg-muted/60",
 };
 
-function getLabelStyle(label: InferredLabel): string {
-  const color =
-    LABEL_COLORS[label.value?.toLowerCase()] || LABEL_COLORS.default;
-  return color;
-}
-
 const PRIORITY_COLORS: Record<string, string> = {
   URGENT: "text-red-400 bg-red-400/10",
   HIGH: "text-orange-400 bg-orange-400/10",
@@ -76,6 +76,18 @@ const PRIORITY_COLORS: Record<string, string> = {
 };
 
 const PLACEHOLDER_TEXT_VALUES = new Set(["<unknown>", "unknown", "n/a"]);
+
+const UPDATE_RESET_MS = 1800;
+const CARD_STATE_TRANSITION = {
+  type: "spring",
+  stiffness: 320,
+  damping: 28,
+  mass: 0.9,
+} as const;
+
+function getLabelStyle(label: InferredLabel): string {
+  return LABEL_COLORS[label.value?.toLowerCase()] || LABEL_COLORS.default;
+}
 
 function normalizeDisplayText(
   value: string | null | undefined
@@ -87,28 +99,11 @@ function normalizeDisplayText(
   return trimmed;
 }
 
-// const TYPE_LABELS: Record<string, string> = {
-//   CREATE_TASK: "New Task",
-//   UPDATE_TASK: "Update Task",
-//   CHANGE_STATUS: "Status Change",
-//   CHANGE_PRIORITY: "Priority Change",
-//   UPDATE_DUE_DATE: "Due Date",
-//   ASSIGN_TASK: "Assignment",
-//   ADD_COMMENT: "Comment",
-//   LINK_TASKS: "Link Tasks",
-// };
-
-/** Provider logo paths - extend as new providers are added */
-const PROVIDER_LOGOS: Record<string, string> = {
-  LINEAR: "/linear-icon.png",
-  // JIRA, ASANA, MONDAY: add paths when assets are available
-};
-
 function getProviderLogo(
   providerType: string | null | undefined
 ): string | null {
   if (!providerType) return null;
-  return PROVIDER_LOGOS[providerType.toUpperCase()] ?? null;
+  return providerType.toUpperCase() === "LINEAR" ? "/linear-icon.png" : null;
 }
 
 function formatRelativeTime(dateStr: string): string {
@@ -126,6 +121,18 @@ function formatRelativeTime(dateStr: string): string {
   return `${diffDays}d ago`;
 }
 
+function fieldHighlightClass(
+  field: SuggestionUpdatedField,
+  updatedFields: Set<SuggestionUpdatedField>,
+  baseClassName = ""
+): string {
+  return cn(
+    baseClassName,
+    updatedFields.has(field) &&
+      "rounded-md bg-primary/10 text-primary ring-1 ring-primary/20 transition-colors"
+  );
+}
+
 export function SuggestionCard({
   suggestion,
   teamMembers,
@@ -140,32 +147,63 @@ export function SuggestionCard({
   isRejected,
   isTransforming,
 }: SuggestionCardProps) {
+  const [displaySuggestion, setDisplaySuggestion] = useState(suggestion);
   const [expanded, setExpanded] = useState(false);
   const [showEditor, setShowEditor] = useState(false);
   const [dismissedDuplicate, setDismissedDuplicate] = useState(false);
-  const isLoading = isApproving || isRejecting || isTransforming || isModifying;
-  const isSuccess = isApproved || isRejected;
+  const [isLocallyUpdating, setIsLocallyUpdating] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [modifyError, setModifyError] = useState<string | null>(null);
+  const [updatedFields, setUpdatedFields] = useState<SuggestionUpdatedField[]>(
+    []
+  );
+  const updateResetTimerRef = useRef<number | null>(null);
 
-  // Track suggestion viewed
+  useEffect(() => {
+    setDisplaySuggestion(suggestion);
+  }, [suggestion]);
+
+  useEffect(
+    () => () => {
+      if (updateResetTimerRef.current !== null) {
+        window.clearTimeout(updateResetTimerRef.current);
+      }
+    },
+    []
+  );
+
+  const currentSuggestion = displaySuggestion;
+  const updatedFieldSet = new Set(updatedFields);
+  const isUpdating = isLocallyUpdating || Boolean(isModifying);
+  const isLoading = Boolean(
+    isApproving || isRejecting || isTransforming || isUpdating
+  );
+  const isSuccess = Boolean(isApproved || isRejected);
+  const hasExpandedContent = hasSuggestionExpandedContent(currentSuggestion);
+
   useEffect(() => {
     trackTicketAction("SUGGESTION_VIEWED", {
-      suggestionId: suggestion.id,
-      meetingId: suggestion.sourceMeetingId ?? undefined,
-      integrationType: suggestion.providerType?.toLowerCase() ?? undefined,
+      suggestionId: currentSuggestion.id,
+      meetingId: currentSuggestion.sourceMeetingId ?? undefined,
+      integrationType:
+        currentSuggestion.providerType?.toLowerCase() ?? undefined,
     });
-  }, [suggestion.id, suggestion.sourceMeetingId, suggestion.providerType]);
-  const priorityClass = suggestion.suggestedPriority
-    ? PRIORITY_COLORS[suggestion.suggestedPriority]
-    : PRIORITY_COLORS.NONE;
+  }, [
+    currentSuggestion.id,
+    currentSuggestion.providerType,
+    currentSuggestion.sourceMeetingId,
+  ]);
 
+  const providerLogo = getProviderLogo(currentSuggestion.providerType);
+  const priorityClass = currentSuggestion.suggestedPriority
+    ? PRIORITY_COLORS[currentSuggestion.suggestedPriority]
+    : PRIORITY_COLORS.NONE;
   const showDuplicateWarning =
-    suggestion.duplicateIndicator?.likelyDuplicate &&
+    currentSuggestion.duplicateIndicator?.likelyDuplicate &&
     !dismissedDuplicate &&
     onTransformToUpdate;
-
-  const providerLogo = getProviderLogo(suggestion.providerType);
   const displayLabels =
-    suggestion.inferredLabels
+    currentSuggestion.inferredLabels
       ?.map((label) => {
         const normalizedValue = normalizeDisplayText(label.value);
         if (!normalizedValue) return null;
@@ -173,31 +211,135 @@ export function SuggestionCard({
       })
       .filter((label): label is InferredLabel => Boolean(label)) ?? [];
   const displayAssigneeName = normalizeDisplayText(
-    suggestion.suggestedAssigneeName
+    currentSuggestion.suggestedAssigneeName
   );
   const revisionPrompt = normalizeDisplayText(
-    suggestion.lastModificationPrompt
+    currentSuggestion.lastModificationPrompt
   );
-  const revisionTimestamp = suggestion.lastModifiedAt || suggestion.createdAt;
+  const revisionTimestamp =
+    currentSuggestion.lastModifiedAt || currentSuggestion.createdAt;
+
+  const clearUpdatedFieldsLater = () => {
+    if (updateResetTimerRef.current !== null) {
+      window.clearTimeout(updateResetTimerRef.current);
+    }
+
+    updateResetTimerRef.current = window.setTimeout(() => {
+      setUpdatedFields([]);
+      updateResetTimerRef.current = null;
+    }, UPDATE_RESET_MS);
+  };
+
+  const handleApprove = (modifications?: SuggestionModifications) => {
+    trackTicketAction("SUGGESTION_ACCEPTED", {
+      suggestionId: currentSuggestion.id,
+      meetingId: currentSuggestion.sourceMeetingId ?? undefined,
+      integrationType:
+        currentSuggestion.providerType?.toLowerCase() ?? undefined,
+      hasModifications: !!modifications,
+    });
+
+    void Promise.resolve(onApprove(currentSuggestion.id, modifications)).catch(
+      (error) => {
+        toast.error(
+          error instanceof Error ? error.message : "Failed to create task"
+        );
+      }
+    );
+  };
+
+  const handleReject = () => {
+    trackTicketAction("SUGGESTION_REJECTED", {
+      suggestionId: currentSuggestion.id,
+      meetingId: currentSuggestion.sourceMeetingId ?? undefined,
+      integrationType:
+        currentSuggestion.providerType?.toLowerCase() ?? undefined,
+    });
+
+    void Promise.resolve(onReject(currentSuggestion.id)).catch((error) => {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to reject suggestion"
+      );
+    });
+  };
+
+  const handleModify = async (prompt: string) => {
+    setAiPrompt(prompt);
+    setModifyError(null);
+    setShowEditor(false);
+    setIsLocallyUpdating(true);
+
+    trackTicketAction("SUGGESTION_MODIFIED", {
+      suggestionId: currentSuggestion.id,
+      meetingId: currentSuggestion.sourceMeetingId ?? undefined,
+      integrationType:
+        currentSuggestion.providerType?.toLowerCase() ?? undefined,
+    });
+
+    try {
+      const updatedSuggestion = await onModify(currentSuggestion.id, prompt);
+      const nextSuggestion: TaskSuggestion = {
+        ...updatedSuggestion,
+        lastModifiedAt:
+          updatedSuggestion.lastModifiedAt || new Date().toISOString(),
+        lastModificationPrompt:
+          updatedSuggestion.lastModificationPrompt || prompt,
+      };
+      const changedFields = getUpdatedSuggestionFields(
+        currentSuggestion,
+        nextSuggestion
+      );
+
+      setDisplaySuggestion(nextSuggestion);
+      setUpdatedFields(changedFields);
+      setAiPrompt("");
+      clearUpdatedFieldsLater();
+    } catch (error) {
+      setShowEditor(true);
+      setModifyError(
+        error instanceof Error ? error.message : "Failed to update suggestion"
+      );
+    } finally {
+      setIsLocallyUpdating(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!hasExpandedContent && expanded) {
+      setExpanded(false);
+    }
+  }, [expanded, hasExpandedContent]);
+
+  const summaryDisabled = isLoading || !hasExpandedContent;
+  const summaryDisabledClassName = isLoading
+    ? "disabled:cursor-not-allowed disabled:opacity-90"
+    : "disabled:cursor-default disabled:opacity-100";
 
   return (
-    <div
+    <motion.div
+      layout
+      aria-busy={isUpdating ? true : undefined}
+      animate={{
+        scale: isUpdating ? 0.995 : 1,
+      }}
+      transition={CARD_STATE_TRANSITION}
       className={cn(
-        "border border-border rounded-lg bg-card overflow-hidden transition-all",
-        "hover:border-ring/30"
+        "relative overflow-hidden rounded-lg border border-border bg-card card-glass-hover",
+        isUpdating &&
+          "pointer-events-none cursor-progress border-primary/30 shadow-[0_0_0_1px_rgba(59,130,246,0.12)]"
       )}
     >
-      {/* Main content */}
       <div className="p-4">
         <div className="min-w-0">
           <button
             type="button"
-            onClick={() => setExpanded(!expanded)}
-            className="w-full text-left"
+            disabled={summaryDisabled}
+            onClick={() => setExpanded((current) => !current)}
+            aria-expanded={hasExpandedContent ? expanded : undefined}
+            className={cn("w-full text-left", summaryDisabledClassName)}
           >
-            <div className="flex items-center gap-2 flex-wrap">
-              {/* AI sparkle replaces "New Task" label */}
-              <div className="w-6 h-6 rounded-md bg-primary/10 flex items-center justify-center shrink-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/10">
                 <HugeiconsIcon
                   icon={SparklesIcon}
                   size={12}
@@ -205,111 +347,157 @@ export function SuggestionCard({
                   className="text-primary"
                 />
               </div>
-              {providerLogo && (
+              {providerLogo ? (
                 <img
                   src={providerLogo}
-                  alt={suggestion.providerType ?? "Provider"}
-                  className="w-5 h-5 object-contain shrink-0"
+                  alt={currentSuggestion.providerType ?? "Provider"}
+                  className="h-5 w-5 shrink-0 object-contain"
                 />
-              )}
-              {displayLabels.map((label, i) => (
+              ) : null}
+              {displayLabels.map((label, index) => (
                 <Badge
-                  key={i}
+                  key={`${label.value}-${index}`}
                   variant="outline"
-                  className={cn("text-[10px] gap-1", getLabelStyle(label))}
+                  className={cn("gap-1 text-[10px]", getLabelStyle(label))}
                 >
                   {LABEL_ICONS[label.value?.toLowerCase()]}
                   {label.value}
                 </Badge>
               ))}
-              {suggestion.suggestedPriority && (
+              {currentSuggestion.suggestedPriority ? (
                 <Badge
                   variant="outline"
-                  className={cn("text-[10px]", priorityClass)}
+                  className={cn(
+                    "text-[10px]",
+                    priorityClass,
+                    fieldHighlightClass("priority", updatedFieldSet)
+                  )}
                 >
-                  {suggestion.suggestedPriority}
+                  {currentSuggestion.suggestedPriority}
                 </Badge>
-              )}
-              {suggestion.suggestedAssigneeLinearId && (
+              ) : null}
+              {currentSuggestion.suggestedAssigneeLinearId ? (
                 <Badge
                   variant="outline"
-                  className="text-[10px] gap-1 text-primary bg-primary/10 border-primary/20"
+                  className={cn(
+                    "gap-1 border-primary/20 bg-primary/10 text-[10px] text-primary",
+                    fieldHighlightClass("assignee", updatedFieldSet)
+                  )}
                 >
                   <HugeiconsIcon icon={SparklesIcon} size={10} weight="fill" />
                   Auto Assign
                 </Badge>
-              )}
+              ) : null}
               <ConfidenceBreakdown
-                confidence={suggestion.confidence}
-                factors={suggestion.confidenceFactors}
+                confidence={currentSuggestion.confidence}
+                factors={currentSuggestion.confidenceFactors}
               />
             </div>
 
-            <h3 className="font-medium text-sm text-foreground mt-2">
-              {suggestion.suggestedTitle || suggestion.title}
+            <h3
+              className={cn(
+                "mt-2 font-medium text-sm text-foreground",
+                fieldHighlightClass("title", updatedFieldSet, "px-1 -mx-1")
+              )}
+            >
+              {currentSuggestion.suggestedTitle || currentSuggestion.title}
             </h3>
 
-            {suggestion.suggestedDescription && (
-              <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
-                {suggestion.suggestedDescription}
+            {currentSuggestion.suggestedDescription ? (
+              <p
+                className={cn(
+                  "mt-1 line-clamp-2 text-xs text-muted-foreground",
+                  fieldHighlightClass(
+                    "description",
+                    updatedFieldSet,
+                    "px-1 -mx-1"
+                  )
+                )}
+              >
+                {currentSuggestion.suggestedDescription}
               </p>
-            )}
+            ) : null}
           </button>
 
-          {/* Metadata and actions - same row */}
-          <div className="flex items-center justify-between gap-3 mt-2 flex-wrap">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
             <button
               type="button"
-              onClick={() => setExpanded(!expanded)}
-              className="flex items-center gap-3 flex-wrap text-left min-w-0"
+              disabled={summaryDisabled}
+              onClick={() => setExpanded((current) => !current)}
+              aria-expanded={hasExpandedContent ? expanded : undefined}
+              className={cn(
+                "flex min-w-0 flex-wrap items-center gap-3 text-left",
+                summaryDisabledClassName
+              )}
             >
-              {displayAssigneeName && (
-                <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+              {displayAssigneeName ? (
+                <span
+                  className={cn(
+                    "flex items-center gap-1 text-[11px] text-muted-foreground",
+                    fieldHighlightClass(
+                      "assignee",
+                      updatedFieldSet,
+                      "px-1 -mx-1"
+                    )
+                  )}
+                >
                   <HugeiconsIcon
                     icon={User02Icon}
                     size={11}
                     className="text-muted-foreground"
                   />
                   {displayAssigneeName}
-                  {suggestion.suggestedAssigneeLinearId && (
-                    <span className="inline-flex items-center gap-0.5 ml-1 px-1.5 py-0 rounded text-[9px] font-medium text-primary bg-primary/10">
-                      <HugeiconsIcon
-                        icon={SparklesIcon}
-                        size={8}
-                        weight="fill"
-                      />
-                      Auto Assign
-                    </span>
-                  )}
                 </span>
-              )}
-              {suggestion.suggestedDueDate && (
-                <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+              ) : null}
+              {currentSuggestion.suggestedDueDate ? (
+                <span
+                  className={cn(
+                    "flex items-center gap-1 text-[11px] text-muted-foreground",
+                    fieldHighlightClass(
+                      "dueDate",
+                      updatedFieldSet,
+                      "px-1 -mx-1"
+                    )
+                  )}
+                >
                   <HugeiconsIcon
                     icon={Calendar01Icon}
                     size={11}
                     className="text-muted-foreground"
                   />
-                  {suggestion.rawDueDateExpression && (
+                  {currentSuggestion.rawDueDateExpression ? (
                     <span className="text-muted-foreground">
-                      {suggestion.rawDueDateExpression} →{" "}
+                      {currentSuggestion.rawDueDateExpression} →
                     </span>
-                  )}
-                  {new Date(suggestion.suggestedDueDate).toLocaleDateString(
-                    "en-US",
-                    { month: "short", day: "numeric" }
-                  )}
+                  ) : null}
+                  {new Date(
+                    currentSuggestion.suggestedDueDate
+                  ).toLocaleDateString("en-US", {
+                    month: "short",
+                    day: "numeric",
+                  })}
                 </span>
-              )}
+              ) : null}
+              {currentSuggestion.lastModifiedAt ? (
+                <span
+                  className={cn(
+                    "rounded-full border border-primary/20 bg-primary/5 px-2 py-0.5 text-[10px] font-medium text-primary",
+                    fieldHighlightClass("revision", updatedFieldSet)
+                  )}
+                >
+                  Updated {formatRelativeTime(revisionTimestamp)}
+                </span>
+              ) : null}
               <span className="text-[11px] text-muted-foreground">
-                {formatRelativeTime(suggestion.createdAt)}
+                {formatRelativeTime(currentSuggestion.createdAt)}
               </span>
             </button>
-            <div className="flex items-center gap-1.5 shrink-0">
+
+            <div className="flex shrink-0 items-center gap-1.5">
               {isSuccess ? (
                 <span
                   className={cn(
-                    "inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-[11px] font-medium",
+                    "inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-[11px] font-medium",
                     "bg-emerald-500 text-white"
                   )}
                 >
@@ -322,21 +510,12 @@ export function SuggestionCard({
                 </span>
               ) : (
                 <>
-                  {isModifying ? (
-                    <span className="inline-flex h-7 items-center gap-1 rounded-md bg-primary/10 px-2.5 text-[11px] font-medium text-primary">
-                      <HugeiconsIcon
-                        icon={LinerIcon}
-                        size={12}
-                        className="animate-spin"
-                      />
-                      Updating suggestion...
-                    </span>
-                  ) : null}
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={(e) => {
-                      e.stopPropagation();
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setModifyError(null);
                       setShowEditor((current) => !current);
                     }}
                     disabled={isLoading}
@@ -352,26 +531,12 @@ export function SuggestionCard({
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      trackTicketAction("SUGGESTION_REJECTED", {
-                        suggestionId: suggestion.id,
-                        meetingId: suggestion.sourceMeetingId ?? undefined,
-                        integrationType:
-                          suggestion.providerType?.toLowerCase() ?? undefined,
-                      });
-                      void Promise.resolve(onReject(suggestion.id)).catch(
-                        (error) => {
-                          toast.error(
-                            error instanceof Error
-                              ? error.message
-                              : "Failed to reject suggestion"
-                          );
-                        }
-                      );
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      handleReject();
                     }}
                     disabled={isLoading}
-                    className="h-7 px-2 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                    className="h-7 px-2 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                   >
                     {isRejecting ? (
                       <HugeiconsIcon
@@ -382,31 +547,17 @@ export function SuggestionCard({
                     ) : (
                       <HugeiconsIcon icon={CircleIcon} size={12} />
                     )}
-                    <span className="text-[11px]">Reject</span>
+                    <span className="text-[11px]">Dismiss</span>
                   </Button>
                   <Button
                     variant="default"
                     size="sm"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      trackTicketAction("SUGGESTION_ACCEPTED", {
-                        suggestionId: suggestion.id,
-                        meetingId: suggestion.sourceMeetingId ?? undefined,
-                        integrationType:
-                          suggestion.providerType?.toLowerCase() ?? undefined,
-                      });
-                      void Promise.resolve(onApprove(suggestion.id)).catch(
-                        (error) => {
-                          toast.error(
-                            error instanceof Error
-                              ? error.message
-                              : "Failed to create task"
-                          );
-                        }
-                      );
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      handleApprove();
                     }}
                     disabled={isLoading}
-                    className="h-7 px-2.5 gap-1"
+                    className="h-7 gap-1 px-2.5"
                   >
                     {isApproving ? (
                       <HugeiconsIcon
@@ -430,40 +581,84 @@ export function SuggestionCard({
         </div>
       </div>
 
-      {showEditor ? (
-        <div className="border-t border-border px-4 pb-4">
-          <SuggestionEditorPanel
-            suggestion={suggestion}
-            teamMembers={teamMembers}
-            onModify={async (prompt) => {
-              trackTicketAction("SUGGESTION_MODIFIED", {
-                suggestionId: suggestion.id,
-                meetingId: suggestion.sourceMeetingId ?? undefined,
-                integrationType:
-                  suggestion.providerType?.toLowerCase() ?? undefined,
-              });
-              await onModify(suggestion.id, prompt);
-            }}
-            onManualApprove={async (modifications) => {
-              trackTicketAction("SUGGESTION_ACCEPTED", {
-                suggestionId: suggestion.id,
-                meetingId: suggestion.sourceMeetingId ?? undefined,
-                integrationType:
-                  suggestion.providerType?.toLowerCase() ?? undefined,
-                hasModifications: !!modifications,
-              });
-              onApprove(suggestion.id, modifications);
-            }}
-            onClose={() => setShowEditor(false)}
-          />
-        </div>
-      ) : null}
+      <AnimatePresence initial={false} mode="wait">
+        {showEditor ? (
+          <motion.div
+            key="editor"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={CARD_STATE_TRANSITION}
+            className="border-t border-border px-4 pb-4"
+          >
+            <SuggestionEditorPanel
+              suggestion={currentSuggestion}
+              teamMembers={teamMembers}
+              aiPrompt={aiPrompt}
+              onAiPromptChange={(value) => {
+                setAiPrompt(value);
+                if (modifyError) {
+                  setModifyError(null);
+                }
+              }}
+              aiError={modifyError}
+              isAiSubmitting={isUpdating}
+              onModify={handleModify}
+              onManualApprove={async (modifications) => {
+                handleApprove(modifications);
+                setShowEditor(false);
+              }}
+              onClose={() => {
+                setModifyError(null);
+                setShowEditor(false);
+              }}
+            />
+          </motion.div>
+        ) : isUpdating ? (
+          <motion.div
+            key="updating"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={CARD_STATE_TRANSITION}
+            className="border-t border-primary/20 bg-primary/5 px-4 py-3"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-sm font-medium text-primary">
+                <HugeiconsIcon
+                  icon={LinerIcon}
+                  size={14}
+                  className="animate-spin"
+                />
+                Updating suggestion…
+              </div>
+              <span className="text-[11px] text-muted-foreground">
+                Applying your prompt
+              </span>
+            </div>
+            <motion.div
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: 1 }}
+              transition={{
+                duration: 0.9,
+                ease: "easeInOut",
+                repeat: Infinity,
+              }}
+              className="mt-3 h-px origin-left bg-gradient-to-r from-primary/20 via-primary to-primary/20"
+            />
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
 
-      {/* Expanded details */}
-      {expanded && (
-        <div className="px-4 pb-3 pt-0 border-t border-border">
-          {suggestion.lastModifiedAt ? (
-            <div className="mt-3 rounded-md border border-primary/20 bg-primary/5 px-3 py-2">
+      {expanded && hasExpandedContent ? (
+        <div className="border-t border-border px-4 pb-3 pt-0">
+          {currentSuggestion.lastModifiedAt ? (
+            <div
+              className={cn(
+                "mt-3 rounded-md border border-primary/20 bg-primary/5 px-3 py-2",
+                fieldHighlightClass("revision", updatedFieldSet)
+              )}
+            >
               <div className="flex items-center gap-2 text-[11px] font-medium text-primary">
                 <HugeiconsIcon icon={SparklesIcon} size={12} weight="fill" />
                 Updated from your prompt
@@ -479,118 +674,109 @@ export function SuggestionCard({
             </div>
           ) : null}
 
-          {suggestion.sourceContext && (
+          {currentSuggestion.sourceContext ? (
             <div className="mt-3">
-              <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">
+              <p className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">
                 Context from meeting
               </p>
-              <div className="text-xs text-foreground bg-muted/60 rounded p-2 italic">
+              <div className="rounded bg-muted/60 p-2 text-xs italic text-foreground">
                 "
                 <MemoryTraceText
-                  text={suggestion.sourceContext}
+                  text={currentSuggestion.sourceContext}
                   traces={[]}
                   className="inline"
                 />
                 "
               </div>
             </div>
-          )}
+          ) : null}
 
-          {suggestion.proposedChanges &&
-            suggestion.proposedChanges.length > 0 && (
-              <div className="mt-3">
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">
-                  Proposed changes
-                </p>
-                <div className="space-y-1">
-                  {suggestion.proposedChanges.map((change, i) => (
-                    <div
-                      key={i}
-                      className="text-xs flex items-center gap-2 text-muted-foreground"
-                    >
-                      <span className="font-medium">{change.field}:</span>
-                      <span className="line-through text-muted-foreground">
-                        {String(change.oldValue || "—")}
-                      </span>
-                      <span className="text-foreground">→</span>
-                      <span className="text-primary">
-                        {String(change.newValue || "—")}
-                      </span>
-                    </div>
-                  ))}
-                </div>
+          {currentSuggestion.proposedChanges &&
+          currentSuggestion.proposedChanges.length > 0 ? (
+            <div className="mt-3">
+              <p className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+                Proposed changes
+              </p>
+              <div className="space-y-1">
+                {currentSuggestion.proposedChanges.map((change, index) => (
+                  <div
+                    key={index}
+                    className="flex items-center gap-2 text-xs text-muted-foreground"
+                  >
+                    <span className="font-medium">{change.field}:</span>
+                    <span className="text-muted-foreground line-through">
+                      {String(change.oldValue || "—")}
+                    </span>
+                    <span className="text-foreground">→</span>
+                    <span className="text-primary">
+                      {String(change.newValue || "—")}
+                    </span>
+                  </div>
+                ))}
               </div>
-            )}
+            </div>
+          ) : null}
 
-          {suggestion.relatedExternalTaskKeys &&
-            suggestion.relatedExternalTaskKeys.length > 0 && (
-              <div className="mt-3">
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">
-                  Related issues
-                </p>
-                <div className="flex items-center gap-2 flex-wrap">
-                  {suggestion.relatedExternalTaskKeys.map((key) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        // Open Linear issue in browser - assumes Linear URL format
-                        window.open(
-                          `https://linear.app/issue/${key}`,
-                          "_blank"
-                        );
-                      }}
-                      className={cn(
-                        "text-[11px] px-2 py-0.5 rounded",
-                        "bg-muted text-foreground",
-                        "hover:bg-muted/80 hover:text-foreground",
-                        "flex items-center gap-1 transition-colors"
-                      )}
-                    >
-                      <HugeiconsIcon icon={Link01Icon} size={10} />
-                      {key}
-                      <HugeiconsIcon
-                        icon={SquareArrowUp01Icon}
-                        size={10}
-                        className="opacity-50"
-                      />
-                    </button>
-                  ))}
-                </div>
+          {currentSuggestion.relatedExternalTaskKeys &&
+          currentSuggestion.relatedExternalTaskKeys.length > 0 ? (
+            <div className="mt-3">
+              <p className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+                Related issues
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                {currentSuggestion.relatedExternalTaskKeys.map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      window.open(`https://linear.app/issue/${key}`, "_blank");
+                    }}
+                    className={cn(
+                      "flex items-center gap-1 rounded bg-muted px-2 py-0.5 text-[11px] text-foreground transition-colors",
+                      "hover:bg-muted/80 hover:text-foreground"
+                    )}
+                  >
+                    <HugeiconsIcon icon={Link01Icon} size={10} />
+                    {key}
+                    <HugeiconsIcon
+                      icon={SquareArrowUp01Icon}
+                      size={10}
+                      className="opacity-50"
+                    />
+                  </button>
+                ))}
               </div>
-            )}
+            </div>
+          ) : null}
 
-          {suggestion.providerType && (
+          {currentSuggestion.providerType ? (
             <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
               <HugeiconsIcon icon={SquareArrowUp01Icon} size={12} />
-              Will create in {suggestion.providerType}
+              Will create in {currentSuggestion.providerType}
             </div>
-          )}
+          ) : null}
         </div>
-      )}
+      ) : null}
 
-      {/* Duplicate Warning */}
-      {showDuplicateWarning && suggestion.duplicateIndicator && (
+      {showDuplicateWarning && currentSuggestion.duplicateIndicator ? (
         <DuplicateWarning
-          indicator={suggestion.duplicateIndicator}
+          indicator={currentSuggestion.duplicateIndicator}
           onUpdateExisting={() => {
             if (
               onTransformToUpdate &&
-              suggestion.duplicateIndicator?.matchingIssueKey
+              currentSuggestion.duplicateIndicator?.matchingIssueKey
             ) {
-              // Extract external task ID from the duplicate indicator
-              // The backend should provide this, but for now we use the key
               onTransformToUpdate(
-                suggestion.id,
-                suggestion.duplicateIndicator.matchingIssueKey
+                currentSuggestion.id,
+                currentSuggestion.duplicateIndicator.matchingIssueKey
               );
             }
           }}
           onCreateAnyway={() => setDismissedDuplicate(true)}
           isTransforming={isTransforming}
         />
-      )}
-    </div>
+      ) : null}
+    </motion.div>
   );
 }

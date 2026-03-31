@@ -5,6 +5,7 @@ import type {
   LinearTeamMember,
   MeetingStatus,
   SuggestionModifications,
+  TaskSuggestion,
 } from "../../../shared/types";
 import {
   useApproveSuggestion,
@@ -15,6 +16,7 @@ import {
 } from "../../hooks";
 import { trackTicketAction } from "../../lib/analytics/helpers";
 import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
 import { SuggestionCard } from "../tasks/suggestion-card";
 import { shouldRenderMeetingTaskSuggestions } from "./meeting-task-suggestions-state";
 
@@ -29,7 +31,12 @@ export function MeetingTaskSuggestions({
   meetingStatus,
   teamMembers,
 }: MeetingTaskSuggestionsProps) {
-  const { data: suggestions = [] } = useSuggestions(
+  const {
+    data: suggestions = [],
+    isError: suggestionsError,
+    error: suggestionsErrorDetail,
+    refetch: refetchSuggestions,
+  } = useSuggestions(
     {
       status: "PENDING",
       meetingId,
@@ -64,10 +71,6 @@ export function MeetingTaskSuggestions({
     }
   }, [suggestions, approvedId, rejectedId]);
 
-  if (!shouldRenderMeetingTaskSuggestions(meetingStatus, suggestions.length)) {
-    return null;
-  }
-
   const handleApprove = async (
     id: string,
     modifications?: SuggestionModifications
@@ -98,7 +101,7 @@ export function MeetingTaskSuggestions({
     }
   };
 
-  const handleModify = async (id: string, prompt: string) => {
+  const handleModify = async (id: string, prompt: string): Promise<TaskSuggestion> => {
     setModifyingId(id);
     try {
       const result = await modifyMutation.mutateAsync({
@@ -108,6 +111,12 @@ export function MeetingTaskSuggestions({
       if (!result.success) {
         throw new Error(result.error || "Failed to update suggestion");
       }
+
+      if (!result.suggestion) {
+        throw new Error("Updated suggestion payload missing");
+      }
+
+      return result.suggestion;
     } finally {
       setModifyingId(null);
     }
@@ -141,6 +150,39 @@ export function MeetingTaskSuggestions({
       setTransformingId(null);
     }
   };
+
+  if (
+    meetingStatus === "COMPLETED" &&
+    suggestionsError &&
+    suggestions.length === 0
+  ) {
+    return (
+      <section className="space-y-3 border-t border-border/60 pt-5">
+        <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-4">
+          <h3 className="text-sm font-medium text-foreground">
+            Failed to load suggested tasks
+          </h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {suggestionsErrorDetail instanceof Error
+              ? suggestionsErrorDetail.message
+              : "Please try again."}
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => refetchSuggestions()}
+            className="mt-3"
+          >
+            Retry
+          </Button>
+        </div>
+      </section>
+    );
+  }
+
+  if (!shouldRenderMeetingTaskSuggestions(meetingStatus, suggestions.length)) {
+    return null;
+  }
 
   return (
     <section className="space-y-3 border-t border-border/60 pt-5">

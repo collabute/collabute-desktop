@@ -14,6 +14,7 @@ import { AiNetworkIcon, Link02Icon, MentoringIcon, SquareLock01Icon, TimeZoneIco
 import { useState, useCallback, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "../../lib/utils";
+import { getSafeAvatarUrl } from "../../lib/avatar-url";
 import type {
   MeetingInternalShareEntry,
   SlackRecipientMatch,
@@ -29,6 +30,9 @@ const ANIMATION = {
 
 interface MeetingShareCompactProps {
   recipients: SlackRecipientMatch[];
+  recipientError?: string | null;
+  showRecipientError?: boolean;
+  emptyStateMessage?: string;
   organizationMembers?: TeamMember[];
   internalShares?: MeetingInternalShareEntry[];
   onShareToSlack: (input: {
@@ -49,6 +53,9 @@ interface MeetingShareCompactProps {
 
 export function MeetingShareCompact({
   recipients,
+  recipientError,
+  showRecipientError = false,
+  emptyStateMessage = "No participants found",
   organizationMembers = [],
   internalShares = [],
   onShareToSlack,
@@ -523,9 +530,14 @@ export function MeetingShareCompact({
                         Share with
                       </div>
                       <div className="overflow-y-auto flex-1 px-2">
+                        {showRecipientError && recipientError && (
+                          <p className="px-2 pb-2 text-xs text-destructive">
+                            {recipientError}
+                          </p>
+                        )}
                         {recipients.length === 0 ? (
                           <p className="px-2 py-3 text-sm text-muted-foreground">
-                            No participants found
+                            {emptyStateMessage}
                           </p>
                         ) : (
                           <div className="space-y-1">
@@ -576,7 +588,9 @@ export function MeetingShareCompact({
                                   />
                                 ) : (
                                   <span className="text-[10px] text-muted-foreground shrink-0">
-                                    Not on Slack
+                                    {showRecipientError
+                                      ? "Match unavailable"
+                                      : "Not on Slack"}
                                   </span>
                                 )}
                               </button>
@@ -676,13 +690,16 @@ export function MeetingShareCompact({
                               </p>
                             </div>
 
-                            {organizationMembers.length > 0 ? (
-                              <div>
-                                <div className="max-h-44 space-y-1 overflow-y-auto pr-1">
-                                  {organizationMembers.map((member) => {
-                                    const isSelected =
-                                      selectedTeamMemberIds.includes(
-                                        member.userId
+                                  {organizationMembers.length > 0 ? (
+                                    <div>
+                                      <div className="max-h-44 space-y-1 overflow-y-auto pr-1">
+                                      {organizationMembers.map((member) => {
+                                        const safeMemberImage = getSafeAvatarUrl(
+                                          member.image
+                                        );
+                                        const isSelected =
+                                          selectedTeamMemberIds.includes(
+                                            member.userId
                                       );
                                     const displayName =
                                       member.name?.trim() || member.email;
@@ -702,9 +719,9 @@ export function MeetingShareCompact({
                                         className="flex cursor-pointer items-center justify-between gap-2.5 rounded-lg border border-border/50 px-2.5 py-1.5 text-left transition-colors hover:bg-muted/60"
                                       >
                                         <div className="flex min-w-0 items-center gap-3">
-                                          {member.image ? (
+                                          {safeMemberImage ? (
                                             <img
-                                              src={member.image}
+                                              src={safeMemberImage}
                                               alt=""
                                               className="h-7 w-7 shrink-0 rounded-full object-cover"
                                               aria-hidden

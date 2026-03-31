@@ -1,5 +1,5 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { Plug01Icon, RecordIcon, StopIcon } from "@hugeicons/core-free-icons";
+import { PlusSignIcon, RecordIcon, StopIcon } from "@hugeicons/core-free-icons";
 import { cn } from "../../lib/utils";
 import { BackButton } from "../ui/back-button";
 import { MemoryPopover } from "../memory";
@@ -117,7 +117,7 @@ export function MainContentHeader({
               aria-label="Start a new chat"
               className="p-1.5 rounded transition-colors text-muted-foreground hover:text-foreground hover:bg-muted"
             >
-              <HugeiconsIcon icon={Plug01Icon} size={16} />
+              <HugeiconsIcon icon={PlusSignIcon} size={16} />
             </button>
             <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 text-[10px] font-medium text-popover-foreground bg-popover border border-border rounded shadow-lg whitespace-nowrap opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity z-50">
               Start a new chat

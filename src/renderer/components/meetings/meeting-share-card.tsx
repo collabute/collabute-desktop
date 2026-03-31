@@ -11,6 +11,9 @@ interface MeetingShareCardProps {
   meetingTitle: string;
   summary: string;
   recipients: SlackRecipientMatch[];
+  recipientError?: string | null;
+  showRecipientError?: boolean;
+  emptyStateMessage?: string;
   actionItems?: { title: string; assigneeEmail?: string }[];
   onShare: (input: {
     recipientType: SlackShareToRecipientInput["recipientType"];
@@ -32,6 +35,9 @@ export const MeetingShareCard = memo(function MeetingShareCard({
   meetingTitle,
   summary: _summary,
   recipients,
+  recipientError,
+  showRecipientError = false,
+  emptyStateMessage = "No participants found. Enter an email to send the summary:",
   actionItems = [],
   onShare,
   onGenerateEmail,
@@ -195,10 +201,14 @@ export const MeetingShareCard = memo(function MeetingShareCard({
             Share with
           </p>
 
+          {showRecipientError && recipientError && (
+            <p className="mb-2 text-xs text-destructive">{recipientError}</p>
+          )}
+
           {recipients.length === 0 ? (
             <div className="space-y-2">
               <p className="text-xs text-muted-foreground">
-                No participants found. Enter an email to send the summary:
+                {emptyStateMessage}
               </p>
               <input
                 type="email"
@@ -290,7 +300,9 @@ export const MeetingShareCard = memo(function MeetingShareCard({
                     />
                   ) : (
                     <span className="text-[10px] text-muted-foreground shrink-0">
-                      Not on Slack
+                      {showRecipientError
+                        ? "Match unavailable"
+                        : "Not on Slack"}
                     </span>
                   )}
                 </button>

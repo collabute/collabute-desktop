@@ -476,6 +476,7 @@ export interface CollabuteAPI {
     getTeams: () => Promise<LinearTeam[]>;
     setDefaultTeam: (teamId: string) => Promise<{ success: boolean }>;
     getTeamMembers: () => Promise<LinearTeamMember[]>;
+    proxyImage: (url: string) => Promise<string | null>;
   };
 
   vercel: {

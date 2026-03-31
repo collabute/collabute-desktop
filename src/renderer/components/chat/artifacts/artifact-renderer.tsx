@@ -6,6 +6,7 @@ import type {
   TaskSuggestionArtifactData,
   TaskPreviewArtifactData,
   BulkTaskPreviewArtifactData,
+  BulkRetryRequest,
   CalendarEventPreviewArtifactData,
   EmailPreviewArtifactData,
   ConnectPromptArtifactData,
@@ -66,7 +67,7 @@ interface ArtifactRendererProps {
     result?: Record<string, unknown>;
     error?: string;
   }>;
-  onRetryFailed?: (failedTitles: string[]) => void;
+  onRetryFailed?: (payload: BulkRetryRequest) => void;
   onDisambiguationSelect?: (
     pendingId: string,
     optionId: string

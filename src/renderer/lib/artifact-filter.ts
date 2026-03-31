@@ -4,6 +4,7 @@ import type { Artifact } from "../components/chat/types";
 const ALWAYS_VISIBLE_TOOLS = new Set<string>([
   "prepareCreateTask",
   "prepareBulkCreateTasks",
+  "prepareBulkUpdateTasks",
   "prepareUpdateTask",
   "prepareAssignTask",
   "prepareCreateCalendarEvent",

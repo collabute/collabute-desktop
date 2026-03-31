@@ -1,5 +1,5 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { Airplane01Icon, BashIcon, Cancel01Icon, CheckListIcon, Clock01Icon, HourglassIcon, User02Icon } from "@hugeicons/core-free-icons";
+import { BashIcon, Cancel01Icon, CheckListIcon, Clock01Icon, HourglassIcon, Navigation03Icon, User02Icon } from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -33,6 +33,7 @@ import { OrgPermission } from "../../../shared/types";
 import type { AuthUser, TeamMember } from "../../../shared/types";
 import { PermissionNotice } from "./permission-notice";
 import { toast } from "../../lib/toast";
+import { getSafeAvatarUrl } from "../../lib/avatar-url";
 
 function MemberAvatar({
   name,
@@ -41,12 +42,20 @@ function MemberAvatar({
   name: string | null;
   image: string | null;
 }) {
-  if (image) {
+  const [hasImageError, setHasImageError] = useState(false);
+  const safeImage = getSafeAvatarUrl(image);
+
+  useEffect(() => {
+    setHasImageError(false);
+  }, [safeImage]);
+
+  if (safeImage && !hasImageError) {
     return (
       <img
-        src={image}
+        src={safeImage}
         alt={name ?? "Member"}
         className="w-8 h-8 rounded-full object-cover"
+        onError={() => setHasImageError(true)}
       />
     );
   }
@@ -190,7 +199,7 @@ export function TeamSettings() {
                 "Sending..."
               ) : (
                 <>
-                  <HugeiconsIcon icon={Airplane01Icon} weight="regular" className="w-3.5 h-3.5 mr-1.5" />
+                  <HugeiconsIcon icon={Navigation03Icon} weight="regular" className="w-3.5 h-3.5 mr-1.5" />
                   Invite
                 </>
               )}

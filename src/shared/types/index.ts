@@ -977,6 +977,7 @@ export const IPC_CHANNELS = {
   LINEAR_TEAMS: "linear:teams",
   LINEAR_SET_DEFAULT_TEAM: "linear:set-default-team",
   LINEAR_TEAM_MEMBERS: "linear:team-members",
+  LINEAR_IMAGE_PROXY: "linear:image-proxy",
 
   // Vercel Integration
   VERCEL_STATUS: "vercel:status",

@@ -1,7 +1,7 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   Cancel01Icon,
-  CheckListIcon,
+  CheckmarkSquare02Icon,
   Refresh01Icon,
   LinerIcon,
 } from "@hugeicons/core-free-icons";
@@ -221,7 +221,7 @@ function IntegrationButton({
   if (disconnectDisabled) {
     return (
       <span className="flex items-center gap-1.5 text-xs text-success">
-        <HugeiconsIcon icon={CheckListIcon} className="h-3.5 w-3.5" />
+        <HugeiconsIcon icon={CheckmarkSquare02Icon} className="h-3.5 w-3.5" />
         Connected
       </span>
     );
@@ -257,7 +257,7 @@ function IntegrationButton({
         </>
       ) : (
         <>
-          <HugeiconsIcon icon={CheckListIcon} />
+          <HugeiconsIcon icon={CheckmarkSquare02Icon} className="h-4 w-4" />
           Connected
         </>
       )}

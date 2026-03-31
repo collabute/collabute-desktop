@@ -859,17 +859,7 @@ export function registerIpcHandlers(
       const map = getCalendarEventMeetingMap();
       const cachedMeetingId = map[eventId];
       if (cachedMeetingId) {
-        const response = await fetch(
-          `${serverUrl}/api/meetings/${cachedMeetingId}`,
-          {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          }
-        );
-        if (response.ok) {
-          return { meetingId: cachedMeetingId };
-        }
+        return { meetingId: cachedMeetingId };
       }
 
       const createResponse = await fetch(`${serverUrl}/api/meetings`, {
@@ -1665,6 +1655,20 @@ export function registerIpcHandlers(
           return undefined;
         };
 
+        const extractErrorCode = (
+          body: Record<string, unknown>
+        ): string | undefined => {
+          const candidate =
+            typeof body.errorCode === "string"
+              ? body.errorCode
+              : typeof body.code === "string"
+                ? body.code
+                : typeof body.reason === "string"
+                  ? body.reason
+                  : undefined;
+          return candidate?.trim() || undefined;
+        };
+
         if (!response.ok) {
           console.error(
             "[Chat] Confirm action HTTP error:",
@@ -1676,17 +1680,23 @@ export function registerIpcHandlers(
             success: false,
             error:
               parsedError ?? `Failed to confirm action (${response.status})`,
+            result: data,
           };
         }
 
-        if (
-          data.type === "task_executed" &&
-          typeof data.error === "string" &&
-          data.error.trim().length > 0
-        ) {
-          let taskError = data.error;
+        const executionError = extractErrorMessage(data);
+        const executionErrorCode = extractErrorCode(data);
 
-          if (taskError.toLowerCase() === "failed to create task") {
+        if (
+          (data.type === "task_executed" || data.type === "bulk_task_executed") &&
+          executionError
+        ) {
+          let taskError = executionError;
+
+          if (
+            !executionErrorCode &&
+            /failed to (create|update|assign)/i.test(taskError)
+          ) {
             try {
               const linearStatusResponse = await fetchWithAuthRetry(
                 `${serverUrl}/api/linear/status`,
@@ -1734,7 +1744,10 @@ export function registerIpcHandlers(
           return {
             success: false,
             error: taskError,
-            result: data,
+            result: {
+              ...data,
+              ...(executionErrorCode ? { errorCode: executionErrorCode } : {}),
+            },
           };
         }
 
@@ -2739,9 +2752,20 @@ export function registerIpcHandlers(
         console.log("[Suggestions] Response status:", response.status);
 
         if (!response.ok) {
-          const errorText = await response.text();
-          console.error("[Suggestions] Error response:", errorText);
-          return [];
+          const apiError = await parseApiErrorDetails(response);
+          console.error("[Suggestions] Error fetching list:", {
+            status: response.status,
+            code: apiError.code,
+            message: apiError.message,
+            requestId: apiError.requestId,
+            details: apiError.details,
+          });
+          throw createTraceableError(apiError.message, {
+            code: apiError.code,
+            details: apiError.details,
+            requestId: apiError.requestId,
+            status: response.status,
+          });
         }
 
         const data = (await response.json()) as SuggestionsListResponse;
@@ -2752,7 +2776,7 @@ export function registerIpcHandlers(
         return normalizeSuggestions(data.suggestions ?? []);
       } catch (error) {
         console.error("[Suggestions] Error fetching list:", error);
-        return [];
+        throw error;
       }
     }
   );
@@ -4234,6 +4258,57 @@ export function registerIpcHandlers(
     }
   );
 
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.LINEAR_IMAGE_PROXY,
+    async (_event: unknown, url: string): Promise<string | null> => {
+      if (!url || !url.startsWith("https://uploads.linear.app/")) {
+        return null;
+      }
+
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken || isOffline()) {
+        return null;
+      }
+
+      try {
+        const proxyUrl = `${serverUrl}/api/linear/image-proxy?url=${encodeURIComponent(url)}`;
+        console.log("[LinearImageProxy] Fetching:", proxyUrl);
+
+        const response = await fetch(proxyUrl, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) {
+          const body = await response.text().catch(() => "");
+          console.error(
+            "[LinearImageProxy] Failed:",
+            response.status,
+            body.slice(0, 200)
+          );
+          return null;
+        }
+
+        const contentType =
+          response.headers.get("content-type") ?? "image/png";
+        const buffer = Buffer.from(await response.arrayBuffer());
+        console.log(
+          "[LinearImageProxy] Success:",
+          contentType,
+          buffer.length,
+          "bytes"
+        );
+        return `data:${contentType};base64,${buffer.toString("base64")}`;
+      } catch (error) {
+        console.error("[LinearImageProxy] Error:", error);
+        return null;
+      }
+    }
+  );
+
   // ============================================
   // Slack Integration handlers
   // ============================================
@@ -5084,6 +5159,11 @@ export function registerIpcHandlers(
       }
 
       try {
+        console.info("[Slack] Matching participants for meeting", {
+          meetingId,
+          participantEmailCount: participantEmails.length,
+        });
+
         const response = await fetch(
           `${serverUrl}/api/slack/match-participants`,
           {
@@ -5098,6 +5178,12 @@ export function registerIpcHandlers(
 
         if (!response.ok) {
           const errorData = (await response.json()) as { message?: string };
+          console.error("[Slack] Match participants request failed", {
+            meetingId,
+            participantEmailCount: participantEmails.length,
+            status: response.status,
+            message: errorData.message ?? null,
+          });
           return {
             success: false,
             error: errorData.message ?? `Error: ${response.status}`,

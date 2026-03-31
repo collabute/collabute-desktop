@@ -9,6 +9,7 @@ import {
   ArrowRight01Icon,
   ArrowUp01Icon,
   Building01Icon,
+  Cancel01Icon,
   CheckListIcon,
   CheckmarkCircle01Icon,
   ChevronDown,
@@ -219,6 +220,16 @@ export function SidebarMinimal({
   const { data: teamMembers = [] } = useTeamMembers({
     enabled: shouldFetchTeamOnboardingData,
   });
+
+  const [onboardingDismissed, setOnboardingDismissed] = useState(
+    () => localStorage.getItem("onboarding-card-dismissed") === "true"
+  );
+  const [onboardingHovered, setOnboardingHovered] = useState(false);
+
+  const dismissOnboarding = () => {
+    localStorage.setItem("onboarding-card-dismissed", "true");
+    setOnboardingDismissed(true);
+  };
 
   const handleSearchOpen = () => {
     trackMouseInteraction("CLICKED", {
@@ -480,6 +491,7 @@ export function SidebarMinimal({
     showOnboardingChecklist &&
     !isSettingsView &&
     !isCompact &&
+    !onboardingDismissed &&
     remainingOnboardingSteps.length > 0;
 
   useEffect(() => {
@@ -566,7 +578,7 @@ export function SidebarMinimal({
       "flex items-center rounded-md font-medium transition-colors",
       isCompact ? "justify-center p-2" : "w-full gap-2.5 px-2.5 py-1.5",
       activeView === id && !selectedFolderId
-        ? "bg-muted text-foreground"
+        ? "sidebar-glass-active text-foreground"
         : "text-muted-foreground hover:text-foreground"
     );
 
@@ -675,7 +687,7 @@ export function SidebarMinimal({
                       ? "justify-center p-2"
                       : "w-full gap-2.5 px-2.5 py-1.5",
                     activeSettingsTab === id
-                      ? "bg-muted text-foreground"
+                      ? "sidebar-glass-active text-foreground"
                       : "text-muted-foreground hover:text-foreground"
                   )}
                   title={isCompact ? label : undefined}
@@ -784,7 +796,7 @@ export function SidebarMinimal({
                           ? "justify-center p-2 mx-auto"
                           : "w-full gap-2 px-2.5 py-1.5",
                         selectedFolderId === folder.id
-                          ? "bg-muted text-foreground"
+                          ? "sidebar-glass-active text-foreground"
                           : "text-muted-foreground hover:text-foreground hover:bg-muted"
                       )}
                       title={isCompact ? folder.name : undefined}
@@ -828,14 +840,29 @@ export function SidebarMinimal({
               transition={{ duration: 0.25, ease: "easeOut" }}
               className="shrink-0 px-2 pb-2 mx-1"
             >
-              <div className="rounded-2xl bg-card p-4">
+              <div
+                className="rounded-2xl bg-card p-4"
+                onMouseEnter={() => setOnboardingHovered(true)}
+                onMouseLeave={() => setOnboardingHovered(false)}
+              >
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-[15px] font-semibold text-foreground">
                     Getting started
                   </h3>
-                  <span className="text-[13px] text-muted-foreground tabular-nums">
-                    {onboardingProgress}%
-                  </span>
+                  {onboardingHovered ? (
+                    <button
+                      type="button"
+                      onClick={dismissOnboarding}
+                      className="flex h-5 w-5 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground"
+                      aria-label="Dismiss getting started"
+                    >
+                      <HugeiconsIcon icon={Cancel01Icon} size={14} />
+                    </button>
+                  ) : (
+                    <span className="text-[13px] text-muted-foreground tabular-nums">
+                      {onboardingProgress}%
+                    </span>
+                  )}
                 </div>
                 <p className="mt-0.5 text-[13px] text-muted-foreground">
                   {completedOnboardingStepCount} of {onboardingSteps.length}{" "}

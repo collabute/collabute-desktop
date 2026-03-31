@@ -27,7 +27,7 @@ export function DateBadge({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center w-10 h-10 rounded-md border shrink-0",
+        "flex flex-col items-center justify-center w-10 h-10 rounded-3xl border shrink-0",
         isUpcoming ? "bg-accent border-accent/70" : "bg-muted/80 border-border",
         className
       )}

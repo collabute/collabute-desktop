@@ -1,11 +1,21 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { ArrowRight01Icon, Cancel01Icon, Chat01Icon, CheckmarkCircle01Icon, Clock01Icon, Folder01Icon, LinerIcon, NineCircleIcon, User02Icon } from "@hugeicons/core-free-icons";
+import {
+  ArrowRight01Icon,
+  Cancel01Icon,
+  Chat01Icon,
+  CheckmarkCircle01Icon,
+  Clock01Icon,
+  Folder01Icon,
+  LinerIcon,
+  NineCircleIcon,
+  User02Icon,
+} from "@hugeicons/core-free-icons";
 import { useRef, useState, type ReactNode } from "react";
 import { cn } from "../../lib/utils";
-import { DateBadge, type DateBadgeVariant } from "../ui/date-badge";
-import { Badge } from "../ui/badge";
+import { DateBadge } from "../ui/date-badge";
 import { FolderPicker } from "../folders";
 import { ParticipantAvatarStack } from "./participant-avatar-stack";
+import { MeetingSharedByBadge } from "./meeting-shared-by-badge";
 import {
   useFolders,
   useItemFolderIds,
@@ -28,6 +38,7 @@ interface MeetingCardMinimalProps {
   footerActions?: ReactNode;
   footerBordered?: boolean;
   inlineActions?: ReactNode;
+  titleAccessory?: ReactNode;
   dateBadgeVariant?: "default" | "upcoming";
 }
 
@@ -46,6 +57,7 @@ export function MeetingCardMinimal({
   footerActions,
   footerBordered = true,
   inlineActions,
+  titleAccessory,
   dateBadgeVariant = "default",
 }: MeetingCardMinimalProps) {
   const [showFolderPicker, setShowFolderPicker] = useState(false);
@@ -90,12 +102,11 @@ export function MeetingCardMinimal({
   const shouldShowDefaultFooter =
     showActions && (onViewDetails || onChatWithAI);
   const shouldShowFooter = Boolean(footerActions) || shouldShowDefaultFooter;
-  const sharedBadgeLabel = getSharedBadgeLabel(meeting);
 
   return (
     <div
       className={cn(
-        "relative group rounded-xl border border-border/80 transition-colors hover:bg-muted/50",
+        "relative group rounded-3xl card-glass-hover",
         className
       )}
     >
@@ -113,7 +124,7 @@ export function MeetingCardMinimal({
         </button>
       )}
 
-      <div className="flex items-start gap-3 py-1">
+      <div className="flex items-start gap-3 px-3 py-1">
         <button
           type="button"
           onClick={onClick}
@@ -122,12 +133,19 @@ export function MeetingCardMinimal({
             onDismiss && "pr-8"
           )}
         >
-          {meetingDate && <DateBadge date={meetingDate} variant={dateBadgeVariant} />}
+          {meetingDate && (
+            <DateBadge date={meetingDate} variant={dateBadgeVariant} />
+          )}
 
           <div className="flex-1 min-w-0 space-y-1">
-            <h3 className="text-[12px] font-medium text-foreground truncate">
-              {meeting.title ?? "Untitled Meeting"}
-            </h3>
+            <div className="flex items-center gap-2 min-w-0">
+              <h3 className="flex-1 min-w-0 truncate text-[12px] font-medium text-foreground">
+                {meeting.title ?? "Untitled Meeting"}
+              </h3>
+              {titleAccessory ? (
+                <div className="shrink-0">{titleAccessory}</div>
+              ) : null}
+            </div>
 
             {showStatus && (
               <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
@@ -140,13 +158,25 @@ export function MeetingCardMinimal({
                   )}
                 >
                   {meeting.status === "COMPLETED" && (
-                    <HugeiconsIcon icon={CheckmarkCircle01Icon} size={12} weight="fill" />
+                    <HugeiconsIcon
+                      icon={CheckmarkCircle01Icon}
+                      size={12}
+                      weight="fill"
+                    />
                   )}
                   {meeting.status === "PROCESSING" && (
-                    <HugeiconsIcon icon={LinerIcon} size={12} className="animate-spin" />
+                    <HugeiconsIcon
+                      icon={LinerIcon}
+                      size={12}
+                      className="animate-spin"
+                    />
                   )}
                   {meeting.status === "FAILED" && (
-                    <HugeiconsIcon icon={NineCircleIcon} size={12} weight="fill" />
+                    <HugeiconsIcon
+                      icon={NineCircleIcon}
+                      size={12}
+                      weight="fill"
+                    />
                   )}
                   {formatStatus(meeting.status)}
                 </span>
@@ -177,14 +207,7 @@ export function MeetingCardMinimal({
                   {pluralize(meeting.participantCount, "participant")}
                 </span>
                 <span>{pluralize(meeting.taskCount, "task")}</span>
-                {sharedBadgeLabel && (
-                  <Badge
-                    variant="outline"
-                    className="h-4 rounded-full border-accent/30 bg-accent/5 px-1.5 text-[9px] font-medium text-accent"
-                  >
-                    {sharedBadgeLabel}
-                  </Badge>
-                )}
+                <MeetingSharedByBadge meeting={meeting} />
                 {meeting.participantCount > 0 &&
                   participantPreview.length > 0 && (
                     <ParticipantAvatarStack
@@ -222,7 +245,10 @@ export function MeetingCardMinimal({
                 : undefined
             }
           >
-            <HugeiconsIcon icon={Folder01Icon} className="w-3.5 h-3.5 shrink-0" />
+            <HugeiconsIcon
+              icon={Folder01Icon}
+              className="w-3.5 h-3.5 shrink-0"
+            />
             {isInFolder && firstFolder ? (
               <span className="truncate max-w-24">{firstFolder.name}</span>
             ) : (
@@ -247,7 +273,11 @@ export function MeetingCardMinimal({
                   className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-[12px] text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
                 >
                   <span>View details</span>
-                  <HugeiconsIcon icon={ArrowRight01Icon} size={12} weight="bold" />
+                  <HugeiconsIcon
+                    icon={ArrowRight01Icon}
+                    size={12}
+                    weight="bold"
+                  />
                 </button>
               )}
               {onViewDetails && onChatWithAI && (
@@ -342,12 +372,4 @@ function formatMeetingTime(dateStr: string | null): string {
 
 function pluralize(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
-}
-
-function getSharedBadgeLabel(meeting: MeetingListItem): string | null {
-  if (meeting.viewerAccess.kind === "participant") return null;
-  const sharer =
-    meeting.viewerAccess.sharedBy?.name?.trim() ||
-    meeting.viewerAccess.sharedBy?.email?.trim();
-  return sharer ? `Shared by ${sharer}` : "Shared with you";
 }

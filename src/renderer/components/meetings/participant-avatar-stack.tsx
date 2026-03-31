@@ -13,6 +13,48 @@ interface ParticipantAvatarStackProps {
   className?: string;
 }
 
+/* ─────────────────────────────────────────────────────────
+ * AVATAR STACK MOTION
+ *
+ *    0ms   stack shell starts expanding or collapsing
+ *   30ms   avatars begin shifting (staggered)
+ *   70ms   overflow badge follows the avatar motion
+ *  Hover   active avatar lifts slightly; tooltip fades after
+ * ───────────────────────────────────────────────────────── */
+const AVATAR_STACK_MOTION = {
+  shell: {
+    type: "spring" as const,
+    stiffness: 280,
+    damping: 30,
+    mass: 0.9,
+  },
+  avatarShift: {
+    type: "spring" as const,
+    stiffness: 320,
+    damping: 30,
+    mass: 0.78,
+  },
+  avatarFocus: {
+    type: "spring" as const,
+    stiffness: 420,
+    damping: 32,
+    mass: 0.6,
+  },
+  badgeShift: {
+    type: "spring" as const,
+    stiffness: 340,
+    damping: 34,
+    mass: 0.78,
+  },
+  shellLead: 0.03,
+  avatarStagger: 0.03,
+  collapseStagger: 0.024,
+  badgeLead: 0.07,
+  tooltipEnter: 0.06,
+  tooltipIn: 0.22,
+  tooltipOut: 0.16,
+};
+
 const SIZE_CONFIG = {
   xs: { px: 16, overlap: 6, spacing: 20, avatarSize: "xs" as const },
   sm: { px: 24, overlap: 10, spacing: 28, avatarSize: "sm" as const },
@@ -31,6 +73,7 @@ export function ParticipantAvatarStack({
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const shouldReduceMotion = useReducedMotion();
   const { px, overlap, spacing, avatarSize } = SIZE_CONFIG[size];
+  const collapsedStep = Math.max(px - overlap, 1);
 
   const visibleParticipants = useMemo(
     () => participants.slice(0, maxVisible),
@@ -43,8 +86,8 @@ export function ParticipantAvatarStack({
   const collapsedWidth =
     visibleParticipants.length > 0
       ? px +
-        (visibleParticipants.length - 1) * overlap +
-        (hiddenCount > 0 ? overlap : 0)
+        (visibleParticipants.length - 1) * collapsedStep +
+        (hiddenCount > 0 ? collapsedStep : 0)
       : px;
   const expandedWidth =
     visibleParticipants.length > 0
@@ -54,7 +97,8 @@ export function ParticipantAvatarStack({
       : px;
 
   return (
-    <div
+    <motion.div
+      initial={false}
       className={cn("relative", className)}
       onMouseEnter={() => setExpanded(true)}
       onMouseLeave={() => {
@@ -68,13 +112,20 @@ export function ParticipantAvatarStack({
           setActiveIndex(null);
         }
       }}
-      style={{ width: expanded ? expandedWidth : collapsedWidth, height: px }}
+      animate={{ width: expanded ? expandedWidth : collapsedWidth }}
+      transition={
+        shouldReduceMotion ? { duration: 0 } : AVATAR_STACK_MOTION.shell
+      }
+      style={{ height: px }}
     >
       {visibleParticipants.map((participant, index) => {
         const displayName = getDisplayName(participant, index + 1);
-        const left = index * overlap;
-        const translateX = expanded ? index * (spacing - overlap) : 0;
+        const left = index * collapsedStep;
+        const translateX = expanded ? index * (spacing - collapsedStep) : 0;
         const isActive = activeIndex === index;
+        const shiftDelay = shouldReduceMotion
+          ? 0
+          : getAvatarShiftDelay(index, visibleParticipants.length, expanded);
 
         return (
           <motion.div
@@ -89,7 +140,14 @@ export function ParticipantAvatarStack({
             transition={
               shouldReduceMotion
                 ? { duration: 0 }
-                : { type: "spring", stiffness: 460, damping: 32, mass: 0.5 }
+                : {
+                    x: {
+                      ...AVATAR_STACK_MOTION.avatarShift,
+                      delay: shiftDelay,
+                    },
+                    y: AVATAR_STACK_MOTION.avatarFocus,
+                    scale: AVATAR_STACK_MOTION.avatarFocus,
+                  }
             }
             style={{
               left,
@@ -141,10 +199,23 @@ export function ParticipantAvatarStack({
                     exit={
                       shouldReduceMotion
                         ? { opacity: 0 }
-                        : { opacity: 0, y: 2, x: -2 }
+                        : {
+                            opacity: 0,
+                            y: 2,
+                            x: -2,
+                            transition: {
+                              duration: AVATAR_STACK_MOTION.tooltipOut,
+                              ease: "easeOut",
+                            },
+                          }
                     }
                     transition={{
-                      duration: shouldReduceMotion ? 0 : 0.18,
+                      duration: shouldReduceMotion
+                        ? 0
+                        : AVATAR_STACK_MOTION.tooltipIn,
+                      delay: shouldReduceMotion
+                        ? 0
+                        : AVATAR_STACK_MOTION.tooltipEnter,
                       ease: "easeOut",
                     }}
                     className={cn(
@@ -167,22 +238,30 @@ export function ParticipantAvatarStack({
         <motion.div
           initial={false}
           animate={{
-            x: expanded ? visibleParticipants.length * (spacing - overlap) : 0,
+            x: expanded
+              ? visibleParticipants.length * (spacing - collapsedStep)
+              : 0,
           }}
           transition={
             shouldReduceMotion
               ? { duration: 0 }
-              : { type: "spring", stiffness: 460, damping: 32, mass: 0.5 }
+              : {
+                  ...AVATAR_STACK_MOTION.badgeShift,
+                  delay: getBadgeShiftDelay(
+                    visibleParticipants.length,
+                    expanded
+                  ),
+                }
           }
-          className="absolute top-0"
+          className="absolute -top-0.5"
           style={{
-            left: visibleParticipants.length * overlap,
-            zIndex: 20,
+            left: visibleParticipants.length * collapsedStep,
+            zIndex: 50,
           }}
         >
           <span
             className={cn(
-              "inline-flex items-center justify-center rounded-full border border-border bg-muted text-[9px] font-medium text-muted-foreground",
+              "inline-flex items-center justify-center rounded-full border border-border bg-muted text-[9px] font-medium leading-none text-muted-foreground ring-1 ring-border/90",
               size === "md" && "size-7",
               size === "sm" && "size-6",
               size === "xs" && "size-4"
@@ -193,8 +272,33 @@ export function ParticipantAvatarStack({
           </span>
         </motion.div>
       )}
-    </div>
+    </motion.div>
   );
+}
+
+function getAvatarShiftDelay(
+  index: number,
+  visibleCount: number,
+  expanded: boolean
+): number {
+  if (expanded) {
+    return (
+      AVATAR_STACK_MOTION.shellLead + index * AVATAR_STACK_MOTION.avatarStagger
+    );
+  }
+
+  return (visibleCount - index - 1) * AVATAR_STACK_MOTION.collapseStagger;
+}
+
+function getBadgeShiftDelay(visibleCount: number, expanded: boolean): number {
+  if (expanded) {
+    return (
+      AVATAR_STACK_MOTION.shellLead +
+      Math.max(visibleCount - 1, 0) * AVATAR_STACK_MOTION.avatarStagger
+    );
+  }
+
+  return AVATAR_STACK_MOTION.collapseStagger;
 }
 
 function getParticipantKey(

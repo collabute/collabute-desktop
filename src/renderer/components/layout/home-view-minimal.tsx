@@ -30,9 +30,10 @@ import {
   type SuggestionApproveResponse,
   type SuggestionModifyResponse,
   type LinearTeamMember,
+  type TeamMember,
   createDefaultMeetingViewerAccess,
 } from "../../../shared/types";
-import type { ChatMessage, MessagePart } from "../chat/types";
+import type { BulkRetryRequest, ChatMessage, MessagePart } from "../chat/types";
 import { ArtifactRenderer } from "../chat/artifacts";
 import {
   ChatActionTray,
@@ -51,16 +52,22 @@ import {
 } from "../../lib/artifact-filter";
 import { normalizeAssistantToolTrace } from "../../lib/assistant-trace";
 import { confirmChatActionOrThrow } from "../../lib/chat-confirmation";
+import { serializeBulkRetryPrompt } from "../../lib/linear-task-review";
 import {
   RecentMeetingCard,
   type RecentMeetingData,
 } from "../chat/recent-meeting-card";
 import { MeetingCardMinimal } from "../meetings/meeting-card-minimal";
+import { ParticipantAvatarStack } from "../meetings/participant-avatar-stack";
 import { EnhancedChatInput } from "../chat/enhanced-input/enhanced-chat-input";
 import {
   createSpeakerColorMap,
   formatSpeaker as formatSpeakerLabel,
 } from "../../lib/speaker-colors";
+import {
+  buildUpcomingParticipantPreviews,
+  type UpcomingMeetingContext,
+} from "../../lib/upcoming-meeting";
 interface HomeViewMinimalProps {
   user: AuthUser | null;
   recording: RecordingState | null;
@@ -85,6 +92,7 @@ interface HomeViewMinimalProps {
   onStopRecording: () => void;
   lastCompletedMeeting?: RecentMeetingData | null;
   onViewMeeting?: (meetingId: string) => void;
+  onViewUpcomingMeeting?: (context: UpcomingMeetingContext) => void;
   onAskAboutMeeting?: (meetingId: string) => void;
   onDismissLastMeeting?: () => void;
   onSuggestionApprove?: (
@@ -118,6 +126,7 @@ export const HomeViewMinimal = memo(
     onSubmitSelection,
     lastCompletedMeeting,
     onViewMeeting,
+    onViewUpcomingMeeting,
     onAskAboutMeeting,
     onDismissLastMeeting,
     onSuggestionApprove,
@@ -293,8 +302,8 @@ export const HomeViewMinimal = memo(
     );
 
     const handleRetryFailed = useCallback(
-      (titles: string[]) =>
-        handleSendMessage(`Retry creating these tasks: ${titles.join(", ")}`),
+      (payload: BulkRetryRequest) =>
+        handleSendMessage(serializeBulkRetryPrompt(payload)),
       [handleSendMessage]
     );
 
@@ -490,6 +499,8 @@ export const HomeViewMinimal = memo(
                 onSelectEvent={setSelectedEvent}
                 onStartRecording={handleStartRecording}
                 onViewMeeting={onViewMeeting}
+                onViewUpcomingMeeting={onViewUpcomingMeeting}
+                members={members}
               />
             ) : !lastCompletedMeeting ? (
               // Empty state (only if no recent meeting card)
@@ -583,12 +594,16 @@ function CollapsibleScheduleSection({
   onSelectEvent,
   onStartRecording,
   onViewMeeting,
+  onViewUpcomingMeeting,
+  members,
 }: {
   events: CalendarEvent[];
   selectedEvent: CalendarEvent | null;
   onSelectEvent: (event: CalendarEvent | null) => void;
   onStartRecording: () => void;
   onViewMeeting?: (meetingId: string) => void;
+  onViewUpcomingMeeting?: (context: UpcomingMeetingContext) => void;
+  members: TeamMember[];
 }) {
   if (events.length === 0) return null;
 
@@ -600,6 +615,8 @@ function CollapsibleScheduleSection({
         onSelectEvent={onSelectEvent}
         onStartRecording={onStartRecording}
         onViewMeeting={onViewMeeting}
+        onViewUpcomingMeeting={onViewUpcomingMeeting}
+        members={members}
       />
     </div>
   );
@@ -612,12 +629,16 @@ function UpcomingEventsSection({
   onSelectEvent,
   onStartRecording,
   onViewMeeting,
+  onViewUpcomingMeeting,
+  members,
 }: {
   selectedEvent: CalendarEvent | null;
   allEvents: CalendarEvent[];
   onSelectEvent: (event: CalendarEvent | null) => void;
   onStartRecording: () => void;
   onViewMeeting?: (meetingId: string) => void;
+  onViewUpcomingMeeting?: (context: UpcomingMeetingContext) => void;
+  members: TeamMember[];
 }) {
   const [showAll, setShowAll] = useState(false);
   const [openingEventId, setOpeningEventId] = useState<string | null>(null);
@@ -644,7 +665,7 @@ function UpcomingEventsSection({
 
   const openMeetingDetail = useCallback(
     async (event: CalendarEvent) => {
-      if (!onViewMeeting) return;
+      if (!onViewMeeting && !onViewUpcomingMeeting) return;
       setOpeningEventId(event.id);
       try {
         const response =
@@ -654,7 +675,27 @@ function UpcomingEventsSection({
             startTime: event.startTime,
             meetingUrl: event.meetingUrl,
           });
-        onViewMeeting(response.meetingId);
+        const participantsPreview = buildUpcomingParticipantPreviews(
+          event.attendees,
+          members
+        );
+
+        if (onViewUpcomingMeeting) {
+          onViewUpcomingMeeting({
+            meetingId: response.meetingId,
+            meetingUrl: event.meetingUrl,
+            startTime: event.startTime,
+            endTime: event.endTime,
+            participantCount: Math.max(
+              event.attendees.length,
+              participantsPreview.length
+            ),
+            participantsPreview,
+          });
+          return;
+        }
+
+        onViewMeeting?.(response.meetingId);
       } catch (error) {
         console.error(
           "[HomeViewMinimal] Failed to ensure meeting record:",
@@ -665,7 +706,7 @@ function UpcomingEventsSection({
         setOpeningEventId((current) => (current === event.id ? null : current));
       }
     },
-    [onViewMeeting]
+    [members, onViewMeeting, onViewUpcomingMeeting]
   );
 
   // List View - shows all upcoming events
@@ -686,57 +727,78 @@ function UpcomingEventsSection({
       </div>
 
       {/* Events List */}
-      <div className="divide-y divide-border/70">
-        {displayEvents.map((e) => (
-          <MeetingCardMinimal
-            key={e.id}
-            meeting={toUpcomingMeetingCard(e)}
-            dateBadgeVariant="upcoming"
-            className="border-none rounded-none"
-            onClick={() => {
-              void openMeetingDetail(e);
-            }}
-            showFolderControl={false}
-            footerBordered={false}
-            metadataOverride={formatTime(e.startTime)}
-            inlineActions={
-              <div className="flex items-center gap-1.5">
-                <Button
-                  type="button"
-                  onClick={() => {
-                    void openMeetingDetail(e);
-                  }}
-                  variant="outline"
-                  size="sm"
-                  className="text-xs"
-                  disabled={openingEventId === e.id}
-                >
-                  <HugeiconsIcon icon={Plug01Icon} size={12} weight="bold" />
-                  <span>Notes</span>
-                </Button>
-                <Button
-                  type="button"
-                  onClick={() => {
-                    onSelectEvent(e);
-                    onStartRecording();
-                  }}
-                  variant="outline"
-                  size="sm"
-                  className="group/capture text-xs"
-                >
-                  <HugeiconsIcon icon={Video02Icon} size={12} weight="fill" />
-                  <span>Capture</span>
-                </Button>
-              </div>
-            }
-          />
-        ))}
+      <div className="space-y-2">
+        {displayEvents.map((e) => {
+          const participantsPreview = buildUpcomingParticipantPreviews(
+            e.attendees,
+            members
+          );
+
+          return (
+            <MeetingCardMinimal
+              key={e.id}
+              meeting={toUpcomingMeetingCard(e, participantsPreview)}
+              dateBadgeVariant="upcoming"
+              onClick={() => {
+                void openMeetingDetail(e);
+              }}
+              showFolderControl={false}
+              footerBordered={false}
+              metadataOverride={formatTime(e.startTime)}
+              inlineActions={
+                <div className="flex items-center gap-3">
+                  {participantsPreview.length > 0 ? (
+                    <ParticipantAvatarStack
+                      participants={participantsPreview}
+                      totalCount={Math.max(
+                        e.attendees.length,
+                        participantsPreview.length
+                      )}
+                      size="sm"
+                      maxVisible={3}
+                      tooltipPlacement="top"
+                    />
+                  ) : null}
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      void openMeetingDetail(e);
+                    }}
+                    variant="outline"
+                    size="sm"
+                    className="text-xs"
+                    disabled={openingEventId === e.id}
+                  >
+                    <HugeiconsIcon icon={Plug01Icon} size={12} weight="bold" />
+                    <span>Notes</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      onSelectEvent(e);
+                      onStartRecording();
+                    }}
+                    variant="outline"
+                    size="sm"
+                    className="group/capture text-xs"
+                  >
+                    <HugeiconsIcon icon={Video02Icon} size={12} weight="fill" />
+                    <span>Capture</span>
+                  </Button>
+                </div>
+              }
+            />
+          );
+        })}
       </div>
     </div>
   );
 }
 
-function toUpcomingMeetingCard(event: CalendarEvent): MeetingListItem {
+function toUpcomingMeetingCard(
+  event: CalendarEvent,
+  participantsPreview: ReturnType<typeof buildUpcomingParticipantPreviews>
+): MeetingListItem {
   return {
     id: event.id,
     title: event.title || "Untitled Meeting",
@@ -749,6 +811,7 @@ function toUpcomingMeetingCard(event: CalendarEvent): MeetingListItem {
     participantCount: event.attendees.length,
     taskCount: 0,
     hasTranscription: false,
+    participantsPreview,
     viewerAccess: createDefaultMeetingViewerAccess(),
   };
 }
@@ -874,10 +937,8 @@ function ChatView({
             teamMembers={teamMembers}
             onConnectIntegration={onConnectIntegration ?? onOpenSettings}
             onConfirmAction={onConfirmAction}
-            onRetryFailed={(titles) =>
-              onSuggestionClick(
-                `Retry creating these tasks: ${titles.join(", ")}`
-              )
+            onRetryFailed={(payload) =>
+              onSuggestionClick(serializeBulkRetryPrompt(payload))
             }
             onDisambiguationSelect={onDisambiguationSelect}
           />
@@ -1114,7 +1175,7 @@ function ChatBubble({
     result?: Record<string, unknown>;
     error?: string;
   }>;
-  onRetryFailed?: (failedTitles: string[]) => void;
+  onRetryFailed?: (payload: BulkRetryRequest) => void;
   onDisambiguationSelect?: (
     pendingId: string,
     optionId: string
@@ -1265,7 +1326,7 @@ function ChatBubble({
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.15, delay: index * 0.02 }}
-                    className="my-3"
+                    className="my-4"
                   >
                     <ArtifactRenderer
                       artifact={artifact}
@@ -1311,7 +1372,7 @@ function ChatBubble({
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.15, delay: index * 0.02 }}
-                  className="my-3"
+                  className="my-4"
                 >
                   <ArtifactRenderer
                     artifact={artifact}

@@ -1,14 +1,15 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   Calendar01Icon,
-  Clock01Icon,
   File01Icon,
   FourSquareIcon,
   Home01Icon,
   Refresh01Icon,
   LinerIcon,
-  MoreHorizontalSquare01Icon,
+  SquareArrowUp01Icon,
   SparklesIcon,
+  PanelRightIcon,
+  User02Icon,
 } from "@hugeicons/core-free-icons";
 import { useEffect, useState, useCallback, useRef, useMemo, memo } from "react";
 import { flushSync } from "react-dom";
@@ -18,6 +19,7 @@ import { cn } from "../../lib/utils";
 import { EmptyState } from "../ui/empty-state";
 import { Tabs } from "../ui/tabs";
 import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
 import { EnhancedChatInput } from "../chat/enhanced-input/enhanced-chat-input";
 import {
   ChatActionTray,
@@ -106,13 +108,28 @@ import {
   shouldRenderInlineArtifactWithTrace,
 } from "../../lib/artifact-filter";
 import {
+  buildFallbackSlackRecipients,
+  buildSlackShareParticipantCandidates,
+} from "./slack-share-participants";
+import {
   confirmChatActionOrThrow,
-  getNextConfirmationState,
   patchArtifactsByPendingId,
+  runChatConfirmation,
+  type ChatConfirmActionResponse,
 } from "../../lib/chat-confirmation";
+import { serializeBulkRetryPrompt } from "../../lib/linear-task-review";
 import { normalizeAssistantToolTrace } from "../../lib/assistant-trace";
 import { getArtifactType } from "../chat/artifacts/types";
-import type { Artifact, AssistantMessagePart } from "../chat/types";
+import type {
+  Artifact,
+  AssistantMessagePart,
+  BulkRetryRequest,
+} from "../chat/types";
+import {
+  buildMeetingHeaderParticipants,
+  shouldShowUpcomingJoinAction,
+  type UpcomingMeetingContext,
+} from "../../lib/upcoming-meeting";
 function formatMeetingUserLabel(
   user?: {
     name?: string | null;
@@ -136,6 +153,7 @@ const MEETING_DETAIL_READING_CLASS =
 
 interface MeetingDetailProps {
   meetingId: string;
+  upcomingContext?: UpcomingMeetingContext | null;
   isLiveRecording?: boolean;
   userName?: string | null;
   recording?: RecordingState | null;
@@ -171,6 +189,7 @@ interface ChatMessage {
 export const MeetingDetail = memo(
   function MeetingDetail({
     meetingId,
+    upcomingContext = null,
     isLiveRecording = false,
     userName,
     recording,
@@ -217,17 +236,35 @@ export const MeetingDetail = memo(
       };
     }, []);
 
-    // Get participant emails for Slack matching (participants may be undefined when seeded from list)
-    const participantEmails = (meeting?.participants ?? [])
-      .map((p) => p.email)
-      .filter((email): email is string => email !== null);
+    const meetingForSlackShare = meeting?.id === meetingId ? meeting : null;
+    const slackShareParticipantCandidates = useMemo(
+      () => buildSlackShareParticipantCandidates(meetingForSlackShare),
+      [meetingForSlackShare]
+    );
+    const participantEmails = useMemo(
+      () =>
+        slackShareParticipantCandidates.map(
+          (candidate) => candidate.participantEmail
+        ),
+      [slackShareParticipantCandidates]
+    );
 
     // Fetch Slack matches for participants
-    const { data: slackMatches = [] } = useSlackParticipantMatch(
+    const {
+      data: slackMatches = [],
+      error: slackParticipantMatchError,
+    } = useSlackParticipantMatch(
       meetingId,
       participantEmails,
-      meeting?.status === "COMPLETED" && participantEmails.length > 0
+      meetingForSlackShare?.status === "COMPLETED" && participantEmails.length > 0
     );
+    const slackShareRecipients = useMemo(() => {
+      if (slackMatches.length > 0) {
+        return slackMatches;
+      }
+
+      return buildFallbackSlackRecipients(slackShareParticipantCandidates);
+    }, [slackMatches, slackShareParticipantCandidates]);
     const participantPreview = useMemo<MeetingParticipantPreview[]>(() => {
       const merged = new Map<string, MeetingParticipantPreview>();
 
@@ -289,7 +326,7 @@ export const MeetingDetail = memo(
         });
       }
 
-      return Array.from(merged.values()).slice(0, 5);
+      return Array.from(merged.values());
     }, [slackMatches, meeting?.participants, meeting?.participantsPreview]);
 
     const connections = useMemo<MeetingConnection[]>(() => {
@@ -338,7 +375,9 @@ export const MeetingDetail = memo(
     const liveTranscriptScrollRef = useRef<HTMLDivElement>(null);
     const scrollScheduledRef = useRef(false);
     const autoScrollEnabledRef = useRef(true);
-    const inFlightConfirmationsRef = useRef<Set<string>>(new Set());
+    const inFlightConfirmationsRef = useRef<
+      Map<string, Promise<ChatConfirmActionResponse>>
+    >(new Map());
     const pendingAssistantTextRef = useRef<Record<string, string>>({});
     const pendingAssistantTextFlushTimerRef = useRef<number | null>(null);
     const splitNotesTranscriptRef = useRef(false);
@@ -563,75 +602,26 @@ export const MeetingDetail = memo(
         result?: Record<string, unknown>;
         error?: string;
       }> => {
-        if (inFlightConfirmationsRef.current.has(pendingId)) {
-          return { success: false, error: "Action already in progress" };
-        }
-
-        inFlightConfirmationsRef.current.add(pendingId);
-        setChatMessages((prev) =>
-          patchArtifactsByPendingId(prev, pendingId, {
-            confirmationState: "executing",
-            confirmationResult: undefined,
-            confirmationError: undefined,
-          })
-        );
-
-        try {
-          const response = await window.collabute.chat.confirmAction({
-            pendingId,
-            confirmed,
-            modifications,
-          });
-
-          if (!response.success) {
+        return runChatConfirmation({
+          pendingId,
+          confirmed,
+          modifications,
+          confirmAction: async (
+            targetPendingId,
+            nextConfirmed,
+            nextModifications
+          ) =>
+            window.collabute.chat.confirmAction({
+              pendingId: targetPendingId,
+              confirmed: nextConfirmed,
+              modifications: nextModifications,
+            }),
+          inFlightConfirmations: inFlightConfirmationsRef.current,
+          applyPatch: (patch) =>
             setChatMessages((prev) =>
-              patchArtifactsByPendingId(prev, pendingId, {
-                confirmationState: "pending",
-                confirmationResult: response.result,
-                confirmationError: response.error ?? "Failed to confirm action",
-              })
-            );
-            return response;
-          }
-
-          const result = response.result;
-          const resultError =
-            typeof result?.error === "string" && result.error.trim().length > 0
-              ? result.error
-              : undefined;
-          if (resultError) {
-            setChatMessages((prev) =>
-              patchArtifactsByPendingId(prev, pendingId, {
-                confirmationState: "pending",
-                confirmationResult: result,
-                confirmationError: resultError,
-              })
-            );
-            return { success: false, error: resultError, result };
-          }
-
-          setChatMessages((prev) =>
-            patchArtifactsByPendingId(prev, pendingId, {
-              confirmationState: getNextConfirmationState(confirmed, result),
-              confirmationResult: result,
-              confirmationError: undefined,
-            })
-          );
-          return response;
-        } catch (error) {
-          const errorMessage =
-            error instanceof Error ? error.message : "Unknown error";
-          setChatMessages((prev) =>
-            patchArtifactsByPendingId(prev, pendingId, {
-              confirmationState: "pending",
-              confirmationResult: undefined,
-              confirmationError: errorMessage,
-            })
-          );
-          return { success: false, error: errorMessage };
-        } finally {
-          inFlightConfirmationsRef.current.delete(pendingId);
-        }
+              patchArtifactsByPendingId(prev, pendingId, patch)
+            ),
+        });
       },
       []
     );
@@ -1572,11 +1562,17 @@ export const MeetingDetail = memo(
 
     const viewerAccess =
       meeting.viewerAccess ?? createDefaultMeetingViewerAccess();
+    const activeUpcomingContext =
+      upcomingContext?.meetingId === meetingId ? upcomingContext : null;
 
     const hasTranscript = transcript && transcript.fullText;
-    const meetingDate = meeting.actualStart
-      ? new Date(meeting.actualStart)
-      : null;
+    const meetingStartAt =
+      meeting.actualStart ??
+      meeting.scheduledStart ??
+      activeUpcomingContext?.startTime ??
+      null;
+    const meetingEndAt = meeting.actualEnd ?? activeUpcomingContext?.endTime ?? null;
+    const meetingDate = meetingStartAt ? new Date(meetingStartAt) : null;
     const formattedDate = meetingDate
       ? new Intl.DateTimeFormat("en-US", {
           weekday: "short",
@@ -1594,9 +1590,9 @@ export const MeetingDetail = memo(
 
     // Calculate duration
     const getDuration = () => {
-      if (!meeting.actualStart || !meeting.actualEnd) return null;
-      const start = new Date(meeting.actualStart);
-      const end = new Date(meeting.actualEnd);
+      if (!meetingStartAt || !meetingEndAt) return null;
+      const start = new Date(meetingStartAt);
+      const end = new Date(meetingEndAt);
       const diffMs = end.getTime() - start.getTime();
       const diffMins = Math.round(diffMs / 60000);
       if (diffMins < 60) return `${diffMins}m`;
@@ -1606,10 +1602,24 @@ export const MeetingDetail = memo(
     };
 
     const duration = getDuration();
-    const participantCount = Math.max(
-      (meeting.participants ?? []).length,
-      meeting.participantCount ?? 0
-    );
+    const {
+      participantCount,
+      participantsPreview: headerParticipantPreview,
+    } = buildMeetingHeaderParticipants({
+      meetingParticipants: participantPreview,
+      meetingParticipantCount: Math.max(
+        (meeting.participants ?? []).length,
+        meeting.participantCount ?? 0
+      ),
+      upcomingParticipants: activeUpcomingContext?.participantsPreview,
+      upcomingParticipantCount: activeUpcomingContext?.participantCount,
+    });
+    const upcomingMeetingUrl = activeUpcomingContext?.meetingUrl?.trim() || null;
+    const showJoinButton = shouldShowUpcomingJoinAction(activeUpcomingContext);
+    const handleJoinMeeting = () => {
+      if (!upcomingMeetingUrl) return;
+      void window.collabute.shell.openExternal(upcomingMeetingUrl);
+    };
     const isUpcomingMeeting = meeting.status === "SCHEDULED";
     const hasTranscriptOrProcessing =
       hasTranscript || isLiveRecording || meeting.status === "PROCESSING";
@@ -1675,7 +1685,7 @@ export const MeetingDetail = memo(
           {/* Scrollable content */}
           <div ref={contentRef} className="flex-1 min-h-0 overflow-y-auto">
             <div className="px-6 py-5">
-              <div className={MEETING_DETAIL_SHELL_CLASS}>
+              <div className={MEETING_DETAIL_CONTENT_CLASS}>
                 {/* Header: title + metadata + actions */}
                 <header className="mb-6">
                   {prefilledShareMessage && viewerAccess.canShare && (
@@ -1709,20 +1719,13 @@ export const MeetingDetail = memo(
                     <div className="flex items-center gap-2 shrink-0">
                       {displayBrief && viewerAccess.canShare && (
                         <MeetingShareCompact
-                          recipients={
-                            slackMatches.length > 0
-                              ? slackMatches
-                              : participantEmails.map((email) => ({
-                                  participantEmail: email,
-                                  participantName:
-                                    (meeting.participants ?? []).find(
-                                      (p) => p.email === email
-                                    )?.displayName ?? email.split("@")[0],
-                                  slackUserId: null,
-                                  slackUserName: null,
-                                  slackAvatarUrl: null,
-                                  matchConfidence: "none" as const,
-                                }))
+                          recipients={slackShareRecipients}
+                          recipientError={slackParticipantMatchError?.message ?? null}
+                          showRecipientError={Boolean(slackParticipantMatchError)}
+                          emptyStateMessage={
+                            participantEmails.length === 0
+                              ? "No participant emails available for Slack matching."
+                              : "No participants found"
                           }
                           onShareToSlack={handleShare}
                           onShareToEmail={handleGenerateEmail}
@@ -1779,65 +1782,84 @@ export const MeetingDetail = memo(
                     </div>
                   </div>
 
-                  {/* Metadata - inline pills */}
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-3 text-xs text-muted-foreground">
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
                     {formattedDate && (
-                      <span className="inline-flex items-center gap-1.5">
+                      <Badge
+                        variant="outline"
+                        className="h-7 gap-1.5 rounded-full border-border/80 bg-muted/40 px-3 text-xs text-foreground"
+                      >
                         <HugeiconsIcon
                           icon={Calendar01Icon}
                           weight="fill"
-                          className="w-3 h-3"
+                          className="size-3.5 text-muted-foreground"
                           aria-hidden="true"
                         />
-                        {formattedDate}
-                        {formattedTime && (
-                          <>
-                            <span className="text-muted-foreground/70">·</span>
-                            {formattedTime}
-                          </>
-                        )}
-                      </span>
-                    )}
-
-                    {duration && (
-                      <span className="inline-flex items-center gap-1.5">
-                        <HugeiconsIcon
-                          icon={Clock01Icon}
-                          weight="fill"
-                          className="w-3 h-3"
-                          aria-hidden="true"
-                        />
-                        {duration}
-                      </span>
+                        <span>
+                          {formattedDate}
+                          {formattedTime ? ` · ${formattedTime}` : ""}
+                          {duration ? ` · ${duration}` : ""}
+                        </span>
+                      </Badge>
                     )}
 
                     {participantCount > 0 && (
-                      <span className="inline-flex items-center gap-2">
-                        {participantPreview.length > 0 && (
+                      <div className="inline-flex h-7 items-center gap-2 rounded-full border border-border/80 bg-muted/40 px-2.5 text-xs text-foreground">
+                        {headerParticipantPreview.length > 0 ? (
                           <ParticipantAvatarStack
-                            participants={participantPreview}
+                            participants={headerParticipantPreview}
                             totalCount={participantCount}
-                            size="md"
+                            size="sm"
                             maxVisible={5}
                             tooltipPlacement="top"
                           />
+                        ) : (
+                          <HugeiconsIcon
+                            icon={User02Icon}
+                            weight="fill"
+                            className="size-3.5 text-muted-foreground"
+                            aria-hidden="true"
+                          />
                         )}
-                        <span>{participantCount}</span>
-                      </span>
+                        <span>
+                          {participantCount} participant
+                          {participantCount === 1 ? "" : "s"}
+                        </span>
+                      </div>
                     )}
 
-                    {meeting.qualityScore && (
-                      <MeetingQualityIndicator score={meeting.qualityScore} />
-                    )}
-                    {sharedByLabel && (
-                      <Badge
+                    {showJoinButton && (
+                      <Button
+                        type="button"
                         variant="outline"
-                        className="rounded-full border-accent/30 bg-accent/5 text-accent"
+                        size="sm"
+                        onClick={handleJoinMeeting}
+                        className="h-7 rounded-full border-accent/30 bg-accent/5 px-3 text-xs text-accent hover:bg-accent/10 hover:text-accent"
                       >
-                        Shared by {sharedByLabel}
-                      </Badge>
+                        <HugeiconsIcon
+                          icon={SquareArrowUp01Icon}
+                          weight="bold"
+                          className="size-3.5"
+                        />
+                        <span>Join meeting</span>
+                      </Button>
                     )}
                   </div>
+
+                  {(meeting.qualityScore || sharedByLabel) && (
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                      {meeting.qualityScore && (
+                        <MeetingQualityIndicator score={meeting.qualityScore} />
+                      )}
+                      {sharedByLabel && (
+                        <Badge
+                          variant="outline"
+                          className="rounded-full border-accent/30 bg-accent/5 text-accent"
+                        >
+                          Shared by {sharedByLabel}
+                        </Badge>
+                      )}
+                    </div>
+                  )}
                 </header>
 
                 {/* Folder picker popover */}
@@ -1851,7 +1873,7 @@ export const MeetingDetail = memo(
                 />
 
                 {/* Tab bar */}
-                <div className="mb-5 -mx-6 px-6">
+                <div className="mb-5">
                   <div className="flex items-center justify-between gap-2">
                     <Tabs
                       tabs={[
@@ -1980,7 +2002,7 @@ export const MeetingDetail = memo(
                       )}
                     >
                       <HugeiconsIcon
-                        icon={MoreHorizontalSquare01Icon}
+                        icon={PanelRightIcon}
                         className="h-3.5 w-3.5"
                         weight="regular"
                         aria-hidden="true"
@@ -2006,16 +2028,20 @@ export const MeetingDetail = memo(
                   )}
                 </div>
 
-                {/* Main content - Tab panels */}
-                <main className="space-y-5" role="tabpanel">
+              </div>
+
+              {/* Main content - Tab panels */}
+              <main className="space-y-5" role="tabpanel">
                   {splitNotesTranscript ? (
-                    <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(22rem,1fr)] 2xl:grid-cols-[minmax(0,1.5fr)_minmax(24rem,1fr)]">
-                      <MeetingNotesPanel
-                        meetingId={meetingId}
-                        className={panelHeightClass}
-                        onFirstEdit={handleFirstNoteEdit}
-                      />
-                      {transcriptPanel}
+                    <div className={MEETING_DETAIL_SHELL_CLASS}>
+                      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(22rem,1fr)] 2xl:grid-cols-[minmax(0,1.5fr)_minmax(24rem,1fr)]">
+                        <MeetingNotesPanel
+                          meetingId={meetingId}
+                          className={panelHeightClass}
+                          onFirstEdit={handleFirstNoteEdit}
+                        />
+                        {transcriptPanel}
+                      </div>
                     </div>
                   ) : (
                     <>
@@ -2121,9 +2147,9 @@ export const MeetingDetail = memo(
                                   onSuggestionReject={onSuggestionReject}
                                   onConfirmAction={handleConfirmAction}
                                   onConnectIntegration={onConnectIntegration}
-                                  onRetryFailed={(titles) =>
+                                  onRetryFailed={(payload) =>
                                     handleSend(
-                                      `Retry creating these tasks: ${titles.join(", ")}`
+                                      serializeBulkRetryPrompt(payload)
                                     )
                                   }
                                 />
@@ -2158,8 +2184,7 @@ export const MeetingDetail = memo(
                       {activeTab === "transcript" && transcriptPanel}
                     </>
                   )}
-                </main>
-              </div>
+              </main>
             </div>
           </div>
 
@@ -2181,10 +2206,8 @@ export const MeetingDetail = memo(
                       ? () => onConnectIntegration()
                       : undefined
                   }
-                  onRetryFailed={(titles) =>
-                    handleSend(
-                      `Retry creating these tasks: ${titles.join(", ")}`
-                    )
+                  onRetryFailed={(payload) =>
+                    handleSend(serializeBulkRetryPrompt(payload))
                   }
                 />
               }
@@ -2209,6 +2232,7 @@ export const MeetingDetail = memo(
   (prevProps, nextProps) => {
     return (
       prevProps.meetingId === nextProps.meetingId &&
+      prevProps.upcomingContext === nextProps.upcomingContext &&
       prevProps.isLiveRecording === nextProps.isLiveRecording &&
       prevProps.userName === nextProps.userName &&
       prevProps.recording === nextProps.recording &&
@@ -2371,39 +2395,41 @@ function MeetingDetailSkeleton({
     <div className={MEETING_DETAIL_VIEWPORT_CLASS}>
       <div className={MEETING_DETAIL_PANEL_CLASS}>
         <div className="flex-1 overflow-y-auto">
-          <div className={cn(MEETING_DETAIL_SHELL_CLASS, "px-6 py-5")}>
-            {/* Header skeleton */}
-            <header className="mb-6">
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex-1 min-w-0 space-y-2">
-                  <div className="h-6 w-3/4 bg-muted/60 rounded animate-pulse" />
+          <div className="px-6 py-5">
+            <div className={MEETING_DETAIL_CONTENT_CLASS}>
+              {/* Header skeleton */}
+              <header className="mb-6">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex-1 min-w-0 space-y-2">
+                    <div className="h-6 w-3/4 bg-muted/60 rounded animate-pulse" />
+                  </div>
                 </div>
-              </div>
-              <div className="flex items-center gap-3 mt-3">
-                <div className="h-3.5 w-24 bg-muted/40 rounded animate-pulse" />
-                <div className="h-3.5 w-16 bg-muted/40 rounded animate-pulse" />
-              </div>
-            </header>
+                <div className="flex items-center gap-3 mt-3">
+                  <div className="h-3.5 w-24 bg-muted/40 rounded animate-pulse" />
+                  <div className="h-3.5 w-16 bg-muted/40 rounded animate-pulse" />
+                </div>
+              </header>
 
-            {/* Tab bar — transcript active */}
-            <div className="flex border-b border-border/60 mb-5 -mx-6 px-6">
-              <div className="flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 -mb-px border-transparent text-muted-foreground">
-                <HugeiconsIcon
-                  icon={FourSquareIcon}
-                  weight="fill"
-                  className="w-4 h-4"
-                  aria-hidden="true"
-                />
-                Overview
-              </div>
-              <div className="flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 -mb-px border-primary text-foreground">
-                <HugeiconsIcon
-                  icon={File01Icon}
-                  weight="fill"
-                  className="w-4 h-4"
-                  aria-hidden="true"
-                />
-                Transcript
+              {/* Tab bar — transcript active */}
+              <div className="flex border-b border-border/60 mb-5">
+                <div className="flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 -mb-px border-transparent text-muted-foreground">
+                  <HugeiconsIcon
+                    icon={FourSquareIcon}
+                    weight="fill"
+                    className="w-4 h-4"
+                    aria-hidden="true"
+                  />
+                  Overview
+                </div>
+                <div className="flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 -mb-px border-primary text-foreground">
+                  <HugeiconsIcon
+                    icon={File01Icon}
+                    weight="fill"
+                    className="w-4 h-4"
+                    aria-hidden="true"
+                  />
+                  Transcript
+                </div>
               </div>
             </div>
 
@@ -2861,7 +2887,7 @@ function ChatMessagesList({
     error?: string;
   }>;
   onConnectIntegration?: () => void;
-  onRetryFailed?: (failedTitles: string[]) => void;
+  onRetryFailed?: (payload: BulkRetryRequest) => void;
 }) {
   const shouldReduceMotion = useReducedMotion();
 

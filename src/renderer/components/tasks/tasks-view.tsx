@@ -12,7 +12,6 @@ import { Button } from "../ui/button";
 import { Tabs, type TabItem } from "../ui/tabs";
 import { EmptyState } from "../ui/empty-state";
 import { SuggestionCard } from "./suggestion-card";
-import { ExternalTaskCard } from "./external-task-card";
 import {
   usePendingSuggestions,
   usePendingSuggestionCount,
@@ -30,8 +29,10 @@ import {
 } from "../../hooks/use-external-task-queries";
 import { TasksSyncingSkeleton } from "./task-card-skeleton";
 import type {
+  ExternalTask,
   LinearTeamMember,
   NormalizedTaskPriority,
+  NormalizedTaskStatus,
   SuggestionModifications,
   TaskSuggestion,
   TriageTier,
@@ -42,8 +43,8 @@ import {
   ActiveFilterPills,
   SuggestionsTabControls,
   TasksTabControls,
-  type TaskStatusFilter,
 } from "./task-list-controls";
+import { GroupedTaskList } from "./grouped-task-list";
 import {
   applySuggestionFiltersAndSort,
   applyTaskFiltersAndSort,
@@ -70,16 +71,6 @@ const EMPTY_SUGGESTION_ADVANCED_FILTERS: SuggestionAdvancedFilters = {
   priorities: [],
   assignees: [],
   triageTiers: [],
-};
-
-const TASK_STATUS_LABELS: Record<TaskStatusFilter, string> = {
-  all: "All",
-  BACKLOG: "Backlog",
-  TODO: "To Do",
-  IN_PROGRESS: "In Progress",
-  IN_REVIEW: "In Review",
-  DONE: "Done",
-  CANCELLED: "Cancelled",
 };
 
 const PRIORITY_LABELS: Record<NormalizedTaskPriority, string> = {
@@ -115,8 +106,10 @@ type TasksViewProps = {
 export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
   const taskSearchInputRef = useRef<HTMLInputElement>(null);
   const [activeTab, setActiveTab] = useState<TabId>("suggestions");
-  const [taskFilter, setTaskFilter] = useState<TaskStatusFilter>("all");
   const [taskSort, setTaskSort] = useState<TaskSortOption>("newest");
+  const [collapsedGroups, setCollapsedGroups] = useState<
+    Set<NormalizedTaskStatus>
+  >(new Set());
   const [suggestionSort, setSuggestionSort] =
     useState<SuggestionSortOption>("triage");
   const [taskTodayOnly, setTaskTodayOnly] = useState(false);
@@ -134,8 +127,13 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
   const [rejectedId, setRejectedId] = useState<string | null>(null);
   const [transformingId, setTransformingId] = useState<string | null>(null);
 
-  const { data: suggestions = [], isLoading: suggestionsLoading } =
-    usePendingSuggestions();
+  const {
+    data: suggestions = [],
+    isLoading: suggestionsLoading,
+    isError: suggestionsError,
+    error: suggestionsErrorDetail,
+    refetch: refetchSuggestions,
+  } = usePendingSuggestions();
   const { data: pendingCount = 0 } = usePendingSuggestionCount();
   const approveMutation = useApproveSuggestion();
   const modifyMutation = useModifySuggestion();
@@ -153,10 +151,7 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
     isError: tasksError,
     error: tasksErrorDetail,
     refetch: refetchTasks,
-  } = useExternalTasks(
-    taskFilter !== "all" ? { status: taskFilter } : undefined,
-    isLinearConnected
-  );
+  } = useExternalTasks(undefined, isLinearConnected);
 
   const syncTasks = useSyncExternalTasks();
   const { data: syncStatus } = useExternalTasksSyncStatus(
@@ -184,6 +179,24 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
       }),
     [tasks, taskSort, taskTodayOnly, deferredTaskSearch, taskAdvancedFilters]
   );
+
+  const groupedTasks = useMemo(() => {
+    const map = new Map<NormalizedTaskStatus, ExternalTask[]>();
+    for (const task of visibleTasks) {
+      const group = map.get(task.status) ?? [];
+      group.push(task);
+      map.set(task.status, group);
+    }
+    return map;
+  }, [visibleTasks]);
+
+  const toggleGroup = (status: NormalizedTaskStatus) =>
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(status)) next.delete(status);
+      else next.add(status);
+      return next;
+    });
 
   const visibleSuggestions = useMemo(
     () =>
@@ -217,15 +230,6 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
 
   const taskActivePills = useMemo(
     () => [
-      ...(taskFilter !== "all"
-        ? [
-            {
-              key: "status",
-              label: `Status: ${TASK_STATUS_LABELS[taskFilter]}`,
-              onRemove: () => setTaskFilter("all"),
-            },
-          ]
-        : []),
       ...(taskTodayOnly
         ? [
             {
@@ -256,7 +260,7 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
           })),
       })),
     ],
-    [taskFilter, taskTodayOnly, taskAdvancedFilters, taskAssigneeLabelMap]
+    [taskTodayOnly, taskAdvancedFilters, taskAssigneeLabelMap]
   );
 
   const suggestionActivePills = useMemo(
@@ -332,7 +336,10 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
     }
   };
 
-  const handleModify = async (id: string, prompt: string) => {
+  const handleModify = async (
+    id: string,
+    prompt: string
+  ): Promise<TaskSuggestion> => {
     setModifyingId(id);
     try {
       const result = await modifyMutation.mutateAsync({
@@ -348,6 +355,12 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
         }
         throw new Error(message);
       }
+
+      if (!result.suggestion) {
+        throw new Error("Updated suggestion payload missing");
+      }
+
+      return result.suggestion;
     } finally {
       setModifyingId(null);
     }
@@ -407,7 +420,6 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
   };
 
   const clearTaskFilters = () => {
-    setTaskFilter("all");
     setTaskTodayOnly(false);
     setTaskAdvancedFilters({
       priorities: [],
@@ -481,8 +493,6 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
         {activeTab === "tasks" && linearStatus?.connected && (
           <>
             <TasksTabControls
-              taskFilter={taskFilter}
-              onTaskFilterChange={setTaskFilter}
               taskSort={taskSort}
               onTaskSortChange={setTaskSort}
               taskTodayOnly={taskTodayOnly}
@@ -543,6 +553,15 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
           {activeTab === "suggestions" ? (
             suggestionsLoading ? (
               <LoadingState message="Loading suggestions..." />
+            ) : suggestionsError && suggestions.length === 0 ? (
+              <SuggestionsErrorState
+                message={
+                  suggestionsErrorDetail instanceof Error
+                    ? suggestionsErrorDetail.message
+                    : "Failed to load suggestions"
+                }
+                onRetry={() => refetchSuggestions()}
+              />
             ) : suggestions.length === 0 ? (
               <TasksEmptyState
                 icon={SparklesIcon}
@@ -607,21 +626,18 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
                 description={
                   taskHasSearch || taskHasExtraFilters
                     ? "Try changing filters or search keywords"
-                    : taskFilter !== "all"
-                      ? `No ${taskFilter.toLowerCase().replace("_", " ")} tasks`
-                      : "Tasks from Linear will appear here after syncing"
+                    : "Tasks from Linear will appear here after syncing"
                 }
               />
             )
           ) : (
-            visibleTasks.map((task) => (
-              <ExternalTaskCard
-                key={task.id}
-                task={task}
-                onClick={() => onSelectTask?.(task.id)}
-                onSettingsClick={onSettingsClick}
-              />
-            ))
+            <GroupedTaskList
+              groupedTasks={groupedTasks}
+              collapsedGroups={collapsedGroups}
+              onToggleGroup={toggleGroup}
+              onSelectTask={onSelectTask}
+              onSettingsClick={onSettingsClick}
+            />
           )}
         </div>
       </div>
@@ -679,7 +695,7 @@ function TriagedSuggestionsList({
   teamMembers: LinearTeamMember[];
   sortMode: SuggestionSortOption;
   onApprove: (id: string, modifications?: SuggestionModifications) => void;
-  onModify: (id: string, prompt: string) => Promise<void>;
+  onModify: (id: string, prompt: string) => Promise<TaskSuggestion>;
   onReject: (id: string) => void;
   onTransformToUpdate: (id: string, key: string) => void;
   approvingId: string | null;
@@ -827,6 +843,41 @@ function TasksErrorState({
       </div>
       <h3 className="text-sm font-medium text-foreground">
         Failed to load tasks
+      </h3>
+      <p className="mt-1 max-w-sm text-center text-xs text-muted-foreground">
+        {message}
+      </p>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={onRetry}
+        className="mt-4 gap-1.5"
+      >
+        <HugeiconsIcon icon={RotateClockwiseIcon} size={14} />
+        Retry
+      </Button>
+    </div>
+  );
+}
+
+function SuggestionsErrorState({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center py-16">
+      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10">
+        <HugeiconsIcon
+          icon={SparklesIcon}
+          size={22}
+          className="text-destructive"
+        />
+      </div>
+      <h3 className="text-sm font-medium text-foreground">
+        Failed to load suggestions
       </h3>
       <p className="mt-1 max-w-sm text-center text-xs text-muted-foreground">
         {message}

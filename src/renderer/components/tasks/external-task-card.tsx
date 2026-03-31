@@ -3,7 +3,6 @@ import { SparklesIcon, User02Icon } from "@hugeicons/core-free-icons";
 import { useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import { cn } from "../../lib/utils";
-import { Badge } from "../ui/badge";
 import { Avatar, AvatarImage, AvatarFallback } from "../ui/avatar";
 import { AutoAssignRow } from "./auto-assign-row";
 import { toast } from "../../lib/toast";
@@ -23,7 +22,7 @@ import type { ExternalTask, AssigneeSuggestion } from "../../../shared/types";
 
 const LAYOUT = {
   rowPadding: "px-3 py-2.5",
-  grid: "grid w-full items-center gap-x-1.5 [grid-template-columns:72px_minmax(0,1fr)_90px_50px_148px_80px_86px]",
+  grid: "grid w-full items-center gap-x-1.5 [grid-template-columns:72px_minmax(0,1fr)_50px_148px_80px]",
 } as const;
 
 interface ExternalTaskCardProps {
@@ -44,18 +43,6 @@ interface ExternalTaskCardProps {
 
 const LINEAR_RECONNECT_ERROR_CODE = "[LINEAR_RECONNECT_REQUIRED]";
 const LINEAR_AGENT_INSTALL_ERROR_CODE = "[LINEAR_AGENT_INSTALL_REQUIRED]";
-
-const STATUS_STYLES: Record<string, { label: string; class: string }> = {
-  BACKLOG: { label: "Backlog", class: "bg-muted/60 text-muted-foreground" },
-  TODO: { label: "To Do", class: "bg-blue-500/10 text-blue-400" },
-  IN_PROGRESS: {
-    label: "In Progress",
-    class: "bg-amber-500/10 text-amber-400",
-  },
-  IN_REVIEW: { label: "In Review", class: "bg-purple-500/10 text-purple-400" },
-  DONE: { label: "Done", class: "bg-green-500/10 text-green-400" },
-  CANCELLED: { label: "Cancelled", class: "bg-red-500/10 text-red-400" },
-};
 
 const PRIORITY_STYLES: Record<string, { label: string; class: string }> = {
   URGENT: { label: "Urgent", class: "text-red-400" },
@@ -86,7 +73,6 @@ export function ExternalTaskCard({
   const [assignedName, setAssignedName] = useState<string | null>(null);
   const [aiAssigned, setAiAssigned] = useState(false);
 
-  const statusStyle = STATUS_STYLES[task.status] || STATUS_STYLES.BACKLOG;
   const priorityStyle = PRIORITY_STYLES[task.priority] || PRIORITY_STYLES.NONE;
 
   const {
@@ -145,8 +131,7 @@ export function ExternalTaskCard({
   return (
     <div
       className={cn(
-        "rounded-lg bg-transparent transition-colors duration-150",
-        "hover:bg-muted",
+        "rounded-lg bg-transparent card-glass-hover",
         onClick && "cursor-pointer"
       )}
       onClick={onClick}
@@ -175,15 +160,6 @@ export function ExternalTaskCard({
             <span className="truncate">{task.title}</span>
           </h3>
 
-          <div className="flex items-center h-6 min-w-0">
-            <Badge
-              variant="outline"
-              className={cn("text-[10px] px-1.5 py-0", statusStyle.class)}
-            >
-              {statusStyle.label}
-            </Badge>
-          </div>
-
           <span
             className={cn(
               "inline-flex items-center h-6 text-[10px] whitespace-nowrap",
@@ -210,6 +186,21 @@ export function ExternalTaskCard({
                 )}
                 <span className="truncate">{displayAssigneeName}</span>
               </>
+            ) : showAutoAssignButton ? (
+              <button
+                type="button"
+                onClick={handleAutoAssign}
+                disabled={isFetching}
+                className={cn(
+                  "flex items-center h-6 gap-1 rounded-md text-[10px] font-medium transition-colors",
+                  "text-muted-foreground hover:text-primary hover:bg-primary/10",
+                  isFetching && "animate-pulse"
+                )}
+                title="Auto-assign with AI"
+              >
+                <HugeiconsIcon icon={SparklesIcon} size={12} weight="fill" />
+                Assign
+              </button>
             ) : (
               <span className="text-muted-foreground/70">Unassigned</span>
             )}
@@ -223,29 +214,6 @@ export function ExternalTaskCard({
                 })}`
               : "—"}
           </span>
-
-          <div className="flex items-center h-6 min-w-0">
-            {showAutoAssignButton ? (
-              <button
-                type="button"
-                onClick={handleAutoAssign}
-                disabled={isFetching}
-                className={cn(
-                  "flex items-center h-6 gap-1 px-2 rounded-md text-[10px] font-medium transition-colors",
-                  "text-muted-foreground hover:text-primary hover:bg-primary/10",
-                  isFetching && "animate-pulse"
-                )}
-                title="Auto-assign with AI"
-              >
-                <HugeiconsIcon icon={SparklesIcon} size={12} weight="fill" />
-                Assign
-              </button>
-            ) : (
-              <span className="text-[10px] text-muted-foreground/70">
-                Assigned
-              </span>
-            )}
-          </div>
         </div>
 
         {/* Auto-assign suggestions row */}

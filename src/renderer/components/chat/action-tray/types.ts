@@ -97,7 +97,16 @@ function toChatAction(artifact: Artifact): ChatAction | null {
     message?: string;
     integrationType?: IntegrationType;
     integrationName?: string;
+    confirmationState?: string;
   };
+
+  // Skip actions that have already been resolved
+  if (
+    data.confirmationState === "done" ||
+    data.confirmationState === "cancelled"
+  ) {
+    return null;
+  }
 
   if (data.type === "disambiguation_prompt" && data.pendingId && data.title) {
     return {
@@ -149,7 +158,11 @@ function toChatAction(artifact: Artifact): ChatAction | null {
       sourceTool: artifact.toolName,
       artifact,
       approveLabel:
-        taskData.action === "create" ? "Approve task" : "Approve changes",
+        taskData.action === "create"
+          ? "Create task"
+          : taskData.action === "assign"
+            ? "Approve assignment"
+            : "Approve changes",
       cancelLabel: "Cancel",
       reviewLabel: "Review details",
     };
@@ -167,7 +180,9 @@ function toChatAction(artifact: Artifact): ChatAction | null {
         pendingId: bulkData.pendingId,
         title: "Connect Linear to continue",
         description:
-          "Collabute needs access to Linear before it can create these tasks.",
+          bulkData.action === "update"
+            ? "Collabute needs access to Linear before it can update these tasks."
+            : "Collabute needs access to Linear before it can create these tasks.",
         sourceTool: artifact.toolName,
         integrationType: "linear",
         integrationName: "Linear",
@@ -185,14 +200,18 @@ function toChatAction(artifact: Artifact): ChatAction | null {
     return {
       kind: "review_artifact",
       pendingId: bulkData.pendingId,
-      title: `Review ${bulkData.count} tasks before creating`,
+      title:
+        bulkData.action === "update"
+          ? `Review ${bulkData.count} task updates`
+          : `Review ${bulkData.count} tasks before creating`,
       description:
         previewTitles.length > 0
           ? `${previewTitles.join(", ")}${previewSuffix}`
           : "Check the task list before continuing.",
       sourceTool: artifact.toolName,
       artifact,
-      approveLabel: "Create all",
+      approveLabel:
+        bulkData.action === "update" ? "Approve updates" : "Create all",
       cancelLabel: "Cancel",
       reviewLabel: "Review details",
     };
