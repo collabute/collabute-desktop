@@ -285,6 +285,8 @@ export interface CollabuteAPI {
       title?: string;
       meetingUrl?: string | null;
       sourceApp?: string;
+      calendarEventId?: string;
+      calendarAttendees?: string[];
     }) => Promise<{ success: boolean; error?: string }>;
     dismiss: () => Promise<{ success: boolean }>;
     showActions: () => Promise<{

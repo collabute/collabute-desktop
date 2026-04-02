@@ -120,6 +120,11 @@ export interface RecordingStartOptions {
   token?: string;
   enableStreaming?: boolean;
   captureConfig?: CaptureConfig;
+  calendarEventId?: string;
+  meetingUrl?: string | null;
+  calendarAttendees?: string[];
+  calendarCounterpartEmail?: string | null;
+  twoAttendeeSpeakerAttribution?: boolean;
 }
 
 export interface RecordingStartResponse {

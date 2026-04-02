@@ -27,6 +27,7 @@ import { TrayManager } from "./tray/tray-manager";
 import { updaterService } from "./services/updater";
 import {
   IPC_CHANNELS,
+  type CalendarEvent,
   type CalendarEventReminder,
   type MeetingDetectedPromptPayload,
   type RecordingState,
@@ -367,6 +368,326 @@ class CollabuteApp {
     }
   }
 
+  private normalizeEmail(value?: string | null): string | null {
+    const normalized = value?.trim().toLowerCase();
+    return normalized ? normalized : null;
+  }
+
+  private isSyntheticDetectedEventId(value?: string | null): boolean {
+    return Boolean(value?.startsWith("detected:"));
+  }
+
+  private normalizeMeetingUrl(value?: string | null): string | null {
+    if (!value) return null;
+    try {
+      const parsed = new URL(value);
+      return `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, "").toLowerCase();
+    } catch {
+      return value.trim().replace(/\/+$/, "").toLowerCase();
+    }
+  }
+
+  private normalizeMeetingMatchText(value?: string | null): string {
+    if (!value) return "";
+
+    return value
+      .trim()
+      .toLowerCase()
+      .replace(/\bgoogle chrome\b/g, "")
+      .replace(/\bmicrosoft edge\b/g, "")
+      .replace(/\bchrome\b/g, "")
+      .replace(/\bedge\b/g, "")
+      .replace(/\bbrave\b/g, "")
+      .replace(/\bslack\b/g, "")
+      .replace(/\bgoogle meet\b/g, "meet")
+      .replace(/\bmeet\s*-\s*/g, "")
+      .replace(/[|()[\]{}]/g, " ")
+      .replace(/[-:]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  private isFuzzyMeetingTitleMatch(
+    candidateTitle: string,
+    currentTitle: string
+  ): boolean {
+    if (!candidateTitle || !currentTitle) return false;
+    if (candidateTitle === currentTitle) return true;
+    if (candidateTitle.length < 4 || currentTitle.length < 4) return false;
+    return (
+      candidateTitle.includes(currentTitle) || currentTitle.includes(candidateTitle)
+    );
+  }
+
+  private normalizeCalendarAttendees(event: CalendarEvent): string[] {
+    const deduped = new Set<string>();
+    for (const attendee of event.attendees ?? []) {
+      const normalized = this.normalizeEmail(attendee);
+      if (normalized) {
+        deduped.add(normalized);
+      }
+    }
+    return [...deduped];
+  }
+
+  private async delay(ms: number): Promise<void> {
+    await new Promise<void>((resolve) => {
+      timerRegistry.setTimeout(() => resolve(), ms);
+    });
+  }
+
+  private async fetchCalendarEventsForMatching(
+    accessToken: string
+  ): Promise<CalendarEvent[]> {
+    const gatewayUrl = this.storageService.getResolvedApiUrl();
+    const headers = { Authorization: `Bearer ${accessToken}` };
+
+    const doFetchWithRetry = async (
+      endpoint: string,
+      method: "GET" | "POST"
+    ): Promise<Response> => {
+      let lastError: unknown;
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        try {
+          return await fetch(`${gatewayUrl}${endpoint}`, { method, headers });
+        } catch (error) {
+          lastError = error;
+          console.warn("[Main] Calendar request failed, retrying:", {
+            endpoint,
+            attempt,
+            error:
+              error instanceof Error
+                ? { message: error.message, cause: error.cause }
+                : String(error),
+          });
+          if (attempt < 3) {
+            await this.delay(attempt * 300);
+          }
+        }
+      }
+      throw lastError instanceof Error
+        ? lastError
+        : new Error(String(lastError ?? "Calendar request failed"));
+    };
+
+    let response = await doFetchWithRetry("/api/calendar/events?hoursAhead=168", "GET");
+    if (!response.ok) {
+      throw new Error(`Calendar events fetch failed: ${response.status}`);
+    }
+
+    let payload = (await response.json()) as { events?: CalendarEvent[] };
+    let events = payload.events ?? [];
+
+    console.log("[Main] Calendar events fetched for matching:", {
+      count: events.length,
+      candidates: events.map((event) => ({
+        id: event.id,
+        title: event.title,
+        normalizedTitle: this.normalizeMeetingMatchText(event.title),
+        meetingUrl: event.meetingUrl,
+        attendees: event.attendees?.length ?? 0,
+      })),
+    });
+
+    if (events.length === 0) {
+      await doFetchWithRetry("/api/calendar/sync", "POST");
+      console.log("[Main] Triggered calendar sync before matching current call");
+
+      response = await doFetchWithRetry("/api/calendar/events?hoursAhead=168", "GET");
+      if (!response.ok) {
+        throw new Error(`Calendar events fetch failed after sync: ${response.status}`);
+      }
+
+      payload = (await response.json()) as { events?: CalendarEvent[] };
+      events = payload.events ?? [];
+
+      console.log("[Main] Calendar events fetched after forced sync:", {
+        count: events.length,
+        candidates: events.map((event) => ({
+          id: event.id,
+          title: event.title,
+          normalizedTitle: this.normalizeMeetingMatchText(event.title),
+          meetingUrl: event.meetingUrl,
+          attendees: event.attendees?.length ?? 0,
+        })),
+      });
+    }
+
+    return events;
+  }
+
+  private findMatchingCalendarEvent(input: {
+    calendarEventId?: string;
+    title?: string;
+    meetingUrl?: string | null;
+    events: CalendarEvent[];
+  }): CalendarEvent | null {
+    const normalizedTitle = this.normalizeMeetingMatchText(input.title);
+    const normalizedUrl = this.normalizeMeetingUrl(input.meetingUrl);
+
+    console.log("[Main] Matching calendar event for current call:", {
+      calendarEventId: input.calendarEventId ?? null,
+      title: input.title ?? null,
+      normalizedTitle,
+      meetingUrl: input.meetingUrl ?? null,
+      normalizedUrl,
+      candidateCount: input.events.length,
+    });
+
+    if (input.calendarEventId) {
+      const directMatch = input.events.find(
+        (event) => event.id === input.calendarEventId
+      );
+      if (directMatch) {
+        console.log("[Main] Matched calendar event by event id:", {
+          id: directMatch.id,
+          title: directMatch.title,
+        });
+        return directMatch;
+      }
+    }
+
+    if (normalizedUrl) {
+      const urlMatch = input.events.find(
+        (event) => this.normalizeMeetingUrl(event.meetingUrl) === normalizedUrl
+      );
+      if (urlMatch) {
+        console.log("[Main] Matched calendar event by meeting URL:", {
+          id: urlMatch.id,
+          title: urlMatch.title,
+          meetingUrl: urlMatch.meetingUrl,
+        });
+        return urlMatch;
+      }
+    }
+
+    if (normalizedTitle) {
+      const exactTitleMatch = input.events.find(
+        (event) =>
+          this.normalizeMeetingMatchText(event.title) === normalizedTitle
+      );
+      if (exactTitleMatch) {
+        console.log("[Main] Matched calendar event by normalized title:", {
+          id: exactTitleMatch.id,
+          title: exactTitleMatch.title,
+        });
+        return exactTitleMatch;
+      }
+
+      const fuzzyTitleMatch = input.events.find((event) =>
+        this.isFuzzyMeetingTitleMatch(
+          this.normalizeMeetingMatchText(event.title),
+          normalizedTitle
+        )
+      );
+      if (fuzzyTitleMatch) {
+        console.log("[Main] Matched calendar event by fuzzy title:", {
+          id: fuzzyTitleMatch.id,
+          title: fuzzyTitleMatch.title,
+        });
+        return fuzzyTitleMatch;
+      }
+    }
+
+    console.log("[Main] No calendar event matched current call");
+    return null;
+  }
+
+  private async resolveCalendarRecordingContext(input: {
+    accessToken: string;
+    eventId?: string;
+    title?: string;
+    meetingUrl?: string | null;
+    calendarAttendees?: string[];
+  }): Promise<{
+    calendarEventId?: string;
+    meetingUrl?: string | null;
+    calendarAttendees?: string[];
+    calendarCounterpartEmail?: string | null;
+    twoAttendeeSpeakerAttribution: boolean;
+  }> {
+    const fallbackAttendees = (input.calendarAttendees ?? [])
+      .map((attendee) => this.normalizeEmail(attendee))
+      .filter((attendee): attendee is string => Boolean(attendee));
+    const fallbackCounterpart =
+      fallbackAttendees.length === 2
+        ? fallbackAttendees.find(
+            (attendee) =>
+              attendee !== this.normalizeEmail(this.authService.getCurrentUser()?.email)
+          ) ?? null
+        : null;
+
+    const fallbackCalendarEventId = input.eventId;
+    if (fallbackAttendees.length > 0) {
+      return {
+        calendarEventId: fallbackCalendarEventId,
+        meetingUrl: input.meetingUrl ?? null,
+        calendarAttendees: fallbackAttendees,
+        calendarCounterpartEmail: fallbackCounterpart,
+        twoAttendeeSpeakerAttribution: Boolean(fallbackCounterpart),
+      };
+    }
+
+    const events = await this.fetchCalendarEventsForMatching(input.accessToken);
+    const matchedEvent = this.findMatchingCalendarEvent({
+      calendarEventId: fallbackCalendarEventId,
+      title: input.title,
+      meetingUrl: input.meetingUrl,
+      events,
+    });
+
+    if (!matchedEvent) {
+      return {
+        calendarEventId: fallbackCalendarEventId,
+        meetingUrl: input.meetingUrl ?? null,
+        calendarAttendees: [],
+        calendarCounterpartEmail: null,
+        twoAttendeeSpeakerAttribution: false,
+      };
+    }
+
+    const attendees = this.normalizeCalendarAttendees(matchedEvent);
+    const selfEmail = this.normalizeEmail(this.authService.getCurrentUser()?.email);
+    const nonSelfAttendees = attendees.filter((attendee) => attendee !== selfEmail);
+    const counterpartEmail =
+      attendees.length === 2 && nonSelfAttendees.length === 1
+        ? nonSelfAttendees[0]
+        : null;
+
+    console.log("[Main] Matched calendar event details:", {
+      id: matchedEvent.id,
+      title: matchedEvent.title,
+      meetingUrl: matchedEvent.meetingUrl,
+      attendees,
+    });
+    console.log("[Main] Two-attendee attribution result:", {
+      selfEmail,
+      counterpartEmail,
+      attendees,
+      enabled: Boolean(counterpartEmail),
+    });
+
+    return {
+      calendarEventId: matchedEvent.id,
+      meetingUrl: matchedEvent.meetingUrl ?? input.meetingUrl ?? null,
+      calendarAttendees: attendees,
+      calendarCounterpartEmail: counterpartEmail,
+      twoAttendeeSpeakerAttribution: Boolean(counterpartEmail),
+    };
+  }
+
+  private normalizeProtocolArg(value?: string | null): string | null {
+    if (!value) return null;
+    const normalized = value.trim().replace(/^"+|"+$/g, "");
+    return normalized.startsWith("collabute://") ? normalized : null;
+  }
+
+  private getDeepLinkRoute(parsed: URL): string {
+    const host = parsed.host.replace(/^\/+|\/+$/g, "");
+    const pathname = parsed.pathname.replace(/^\/+|\/+$/g, "");
+    return [host, pathname].filter(Boolean).join("/");
+  }
+
   private syncTrayState(state: RecordingState): void {
     if (!this.trayManager) {
       return;
@@ -610,6 +931,8 @@ class CollabuteApp {
     eventId?: string;
     title?: string;
     meetingUrl?: string | null;
+    calendarEventId?: string;
+    calendarAttendees?: string[];
     sourceApp?: string;
   }): Promise<{ success: boolean; error?: string }> {
     if (this.recordingService.getState().status !== "idle") {
@@ -628,6 +951,53 @@ class CollabuteApp {
       return { success: false, error: "Not authenticated." };
     }
 
+    const fallbackCalendarEventId =
+      input?.calendarEventId ??
+      (input?.eventId && !this.isSyntheticDetectedEventId(input.eventId)
+        ? input.eventId
+        : undefined);
+
+    let calendarContext: {
+      calendarEventId?: string;
+      meetingUrl?: string | null;
+      calendarAttendees?: string[];
+      calendarCounterpartEmail?: string | null;
+      twoAttendeeSpeakerAttribution: boolean;
+    } = {
+      calendarEventId: fallbackCalendarEventId,
+      meetingUrl: input?.meetingUrl ?? null,
+      calendarAttendees: input?.calendarAttendees ?? [],
+      calendarCounterpartEmail: null,
+      twoAttendeeSpeakerAttribution: false,
+    };
+
+    try {
+      calendarContext = await this.resolveCalendarRecordingContext({
+        accessToken: tokens.accessToken,
+        eventId: fallbackCalendarEventId,
+        title: input?.title,
+        meetingUrl: input?.meetingUrl ?? null,
+        calendarAttendees: input?.calendarAttendees ?? [],
+      });
+    } catch (error) {
+      console.warn("[Main] Failed to resolve calendar recording context:", {
+        error:
+          error instanceof Error
+            ? { message: error.message, cause: error.cause }
+            : String(error),
+      });
+    }
+
+    console.log("[Main] Starting recording from prompt with context:", {
+      title: input?.title ?? null,
+      meetingUrl: calendarContext.meetingUrl ?? input?.meetingUrl ?? null,
+      calendarEventId: calendarContext.calendarEventId ?? null,
+      calendarAttendees: calendarContext.calendarAttendees ?? [],
+      calendarCounterpartEmail: calendarContext.calendarCounterpartEmail ?? null,
+      twoAttendeeSpeakerAttribution:
+        calendarContext.twoAttendeeSpeakerAttribution,
+    });
+
     this.hideMeetingPromptOverlay();
     const result = await this.recordingService.start({
       title: input?.title?.trim() || `Meeting ${new Date().toLocaleString()}`,
@@ -635,6 +1005,12 @@ class CollabuteApp {
       wsUrl: this.storageService.getResolvedWsUrl(),
       token: tokens.accessToken,
       enableStreaming: true,
+      calendarEventId: calendarContext.calendarEventId,
+      meetingUrl: calendarContext.meetingUrl ?? input?.meetingUrl ?? null,
+      calendarAttendees: calendarContext.calendarAttendees ?? [],
+      calendarCounterpartEmail: calendarContext.calendarCounterpartEmail ?? null,
+      twoAttendeeSpeakerAttribution:
+        calendarContext.twoAttendeeSpeakerAttribution,
     });
 
     if (!result.success) {
@@ -940,7 +1316,10 @@ class CollabuteApp {
 
     app.on("open-url", (event, url) => {
       event.preventDefault();
-      this.handleDeepLink(url);
+      const normalized = this.normalizeProtocolArg(url);
+      if (normalized) {
+        this.handleDeepLink(normalized);
+      }
     });
 
     const gotTheLock = app.requestSingleInstanceLock();
@@ -950,7 +1329,9 @@ class CollabuteApp {
     }
 
     app.on("second-instance", (_, argv) => {
-      const url = argv.find((arg) => arg.startsWith("collabute://"));
+      const url = argv
+        .map((arg) => this.normalizeProtocolArg(arg))
+        .find((arg): arg is string => Boolean(arg));
       if (url) {
         this.handleDeepLink(url);
       }
@@ -965,9 +1346,9 @@ class CollabuteApp {
     app.on("activate", () => this.onActivate());
     app.on("before-quit", () => this.onBeforeQuit());
 
-    const launchUrl = process.argv.find((arg) =>
-      arg.startsWith("collabute://")
-    );
+    const launchUrl = process.argv
+      .map((arg) => this.normalizeProtocolArg(arg))
+      .find((arg): arg is string => Boolean(arg));
     if (launchUrl) {
       app.whenReady().then(() => this.handleDeepLink(launchUrl));
     }
@@ -976,8 +1357,10 @@ class CollabuteApp {
   private handleDeepLink(url: string): void {
     try {
       const parsed = new URL(url);
+      const route = this.getDeepLinkRoute(parsed);
+      console.log("[App] Handling deep link:", url);
 
-      if (parsed.host === "auth" && parsed.pathname === "/callback") {
+      if (route === "auth/callback") {
         this.authService.handleAuthCallback(url);
         if (this.mainWindow) {
           this.mainWindow.show();
@@ -985,13 +1368,12 @@ class CollabuteApp {
         }
       }
 
-      // Handle Google OAuth callback: collabute://auth/google/callback?code=XXX
-      if (parsed.host === "auth" && parsed.pathname === "/google/callback") {
+      if (route === "auth/google/callback") {
         void this.handleGoogleOAuthCallback(parsed);
       }
 
       // Generic open/focus: collabute://open — used by integration success pages
-      if (parsed.host === "open") {
+      if (route === "open") {
         if (this.mainWindow) {
           this.mainWindow.show();
           this.mainWindow.focus();
@@ -999,30 +1381,24 @@ class CollabuteApp {
       }
 
       // Marketplace link claim: collabute://integrations/vercel/claim?pendingId=...
-      if (
-        parsed.host === "integrations" &&
-        parsed.pathname === "/vercel/claim"
-      ) {
+      if (route === "integrations/vercel/claim") {
         void this.handleVercelPendingClaim(parsed);
       }
 
       // Billing: collabute://billing/success or collabute://billing/cancel
-      if (parsed.host === "billing") {
-        const path = parsed.pathname === "/" ? "" : parsed.pathname;
-        if (path === "/success") {
-          if (this.mainWindow) {
-            this.mainWindow.webContents.send(IPC_CHANNELS.BILLING_SUCCESS, {
-              sessionId: parsed.searchParams.get("session_id"),
-            });
-            this.mainWindow.show();
-            this.mainWindow.focus();
-          }
-        } else if (path === "/cancel") {
-          if (this.mainWindow) {
-            this.mainWindow.webContents.send(IPC_CHANNELS.BILLING_CANCEL);
-            this.mainWindow.show();
-            this.mainWindow.focus();
-          }
+      if (route === "billing/success") {
+        if (this.mainWindow) {
+          this.mainWindow.webContents.send(IPC_CHANNELS.BILLING_SUCCESS, {
+            sessionId: parsed.searchParams.get("session_id"),
+          });
+          this.mainWindow.show();
+          this.mainWindow.focus();
+        }
+      } else if (route === "billing/cancel") {
+        if (this.mainWindow) {
+          this.mainWindow.webContents.send(IPC_CHANNELS.BILLING_CANCEL);
+          this.mainWindow.show();
+          this.mainWindow.focus();
         }
       }
     } catch (error) {

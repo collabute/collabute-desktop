@@ -537,6 +537,8 @@ const collabuteAPI = {
       eventId?: string;
       title?: string;
       meetingUrl?: string | null;
+      calendarEventId?: string;
+      calendarAttendees?: string[];
       sourceApp?: string;
     }): Promise<{ success: boolean; error?: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_PROMPT_START_RECORDING, input),

@@ -1610,6 +1610,17 @@ export const MeetingDetail = memo(
       (meeting.participants ?? []).length,
       meeting.participantCount ?? 0
     );
+    const participantLabelsById = new Map(
+      (meeting.participants ?? [])
+        .filter((participant) => participant.matchedUserId)
+        .map((participant) => [
+          participant.matchedUserId as string,
+          participant.displayName ||
+            participant.email ||
+            participant.matchedUserId ||
+            "Participant",
+        ])
+    );
     const isUpcomingMeeting = meeting.status === "SCHEDULED";
     const hasTranscriptOrProcessing =
       hasTranscript || isLiveRecording || meeting.status === "PROCESSING";
@@ -1629,7 +1640,11 @@ export const MeetingDetail = memo(
                 selfName={userName?.split(" ")[0] ?? undefined}
               />
             ) : transcript ? (
-              <TranscriptContent transcript={transcript} />
+              <TranscriptContent
+                transcript={transcript}
+                participantLabelsById={participantLabelsById}
+                selfName={userName?.split(" ")[0] ?? undefined}
+              />
             ) : meeting.status === "PROCESSING" || isTranscriptLoading ? (
               <ProcessingSkeleton message="Transcript is loading" />
             ) : (
@@ -2505,13 +2520,19 @@ interface SavedSpeakerBlock {
 
 /** Groups consecutive saved-transcript segments by speaker */
 function groupSavedSegments(
-  segments: MeetingTranscriptResponse["segments"]
+  segments: MeetingTranscriptResponse["segments"],
+  participantLabelsById?: Map<string, string>,
+  selfName?: string
 ): SavedSpeakerBlock[] {
-  const colorMapper = createSpeakerColorMap();
+  const colorMapper = createSpeakerColorMap(selfName);
   const blocks: SavedSpeakerBlock[] = [];
 
   for (const seg of segments) {
-    const speaker = seg.speakerLabel ?? "Speaker";
+    const speaker =
+      (seg.speakerId ? participantLabelsById?.get(seg.speakerId) : null) ??
+      (seg.speakerLabel === "me" ? selfName : null) ??
+      seg.speakerLabel ??
+      "Speaker";
     const last = blocks.at(-1);
 
     if (last && last.speaker === speaker) {
@@ -2568,16 +2589,26 @@ function groupParsedLines(lines: string[]): SavedSpeakerBlock[] {
 
 function TranscriptContent({
   transcript,
+  participantLabelsById,
+  selfName,
 }: {
   transcript: MeetingTranscriptResponse;
+  participantLabelsById?: Map<string, string>;
+  selfName?: string;
 }) {
   const hasSegments = transcript.segments && transcript.segments.length > 0;
 
   const blocks = useMemo(() => {
-    if (hasSegments) return groupSavedSegments(transcript.segments);
+    if (hasSegments) {
+      return groupSavedSegments(
+        transcript.segments,
+        participantLabelsById,
+        selfName
+      );
+    }
     const lines = transcript.fullText.split("\n").filter((l) => l.trim());
     return groupParsedLines(lines);
-  }, [transcript, hasSegments]);
+  }, [transcript, hasSegments, participantLabelsById, selfName]);
 
   return (
     <div className="mx-auto w-full max-w-[68rem] space-y-5">

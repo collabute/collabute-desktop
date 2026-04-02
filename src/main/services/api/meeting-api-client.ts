@@ -11,6 +11,11 @@ import type {
 interface QuickStartRequest {
   title?: string;
   source?: MeetingSource;
+  calendarEventId?: string;
+  meetingUrl?: string | null;
+  calendarAttendees?: string[];
+  calendarCounterpartEmail?: string | null;
+  twoAttendeeSpeakerAttribution?: boolean;
 }
 
 interface ApiClientConfig {
