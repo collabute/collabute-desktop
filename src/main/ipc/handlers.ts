@@ -51,9 +51,11 @@ import type {
   ExternalTasksApiError,
   TaskProviderType,
   LinearTeamMember,
+  JiraTeamMember,
   AutoAssignResponse,
   AssigneeSuggestion,
   VercelIntegrationStatus,
+  JiraIntegrationStatus,
   MemorySearchRequest,
   MemorySearchResponse,
   MeetingConnectionsResponse,
@@ -3400,7 +3402,7 @@ export function registerIpcHandlers(
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ providerType: "LINEAR", fullSync: true }),
+          body: JSON.stringify({ fullSync: true }),
         }
       );
 
@@ -3558,6 +3560,15 @@ export function registerIpcHandlers(
           teamName: null as string | null,
           lastSyncedAt: null as string | null,
         },
+        jira: {
+          connected: false,
+          cloudId: null as string | null,
+          siteUrl: null as string | null,
+          siteName: null as string | null,
+          projectId: null as string | null,
+          projectName: null as string | null,
+          lastSyncedAt: null as string | null,
+        } as JiraIntegrationStatus,
         slack: {
           connected: false,
           workspaceName: null as string | null,
@@ -3593,16 +3604,18 @@ export function registerIpcHandlers(
       };
 
       try {
-        const [googleResult, linearResult, slackResult, vercelResult] =
+        const [googleResult, linearResult, jiraResult, slackResult, vercelResult] =
           await Promise.allSettled([
             fetch(`${serverUrl}/api/google-oauth/status`, { headers }),
             fetch(`${serverUrl}/api/linear/status`, { headers }),
+            fetch(`${serverUrl}/api/jira/status`, { headers }),
             fetch(`${serverUrl}/api/slack/status`, { headers }),
             fetch(`${serverUrl}/api/vercel/status`, { headers }),
           ]);
 
         const google = { ...disconnectedStatus.google };
         const linear = { ...disconnectedStatus.linear };
+        const jira = { ...disconnectedStatus.jira };
         const slack = { ...disconnectedStatus.slack };
         const vercel = { ...disconnectedStatus.vercel };
 
@@ -3624,6 +3637,25 @@ export function registerIpcHandlers(
           linear.teamId = linearData.defaultTeamId ?? null;
           linear.teamName = linearData.defaultTeamName ?? null;
           linear.lastSyncedAt = linearData.installedAt ?? null;
+        }
+
+        if (jiraResult.status === "fulfilled" && jiraResult.value.ok) {
+          const jiraData = (await jiraResult.value.json()) as {
+            isConnected: boolean;
+            cloudId?: string;
+            siteUrl?: string;
+            siteName?: string;
+            defaultProjectId?: string;
+            defaultProjectName?: string;
+            installedAt?: string;
+          };
+          jira.connected = jiraData.isConnected;
+          jira.cloudId = jiraData.cloudId ?? null;
+          jira.siteUrl = jiraData.siteUrl ?? null;
+          jira.siteName = jiraData.siteName ?? null;
+          jira.projectId = jiraData.defaultProjectId ?? null;
+          jira.projectName = jiraData.defaultProjectName ?? null;
+          jira.lastSyncedAt = jiraData.installedAt ?? null;
         }
 
         if (slackResult.status === "fulfilled" && slackResult.value.ok) {
@@ -3672,7 +3704,7 @@ export function registerIpcHandlers(
           vercel.installedAt = vercelData.installedAt ?? null;
         }
 
-        return { google, linear, slack, vercel };
+        return { google, linear, jira, slack, vercel };
       } catch (error) {
         console.error("[Integrations] Error fetching all statuses:", error);
         return disconnectedStatus;
@@ -4305,6 +4337,305 @@ export function registerIpcHandlers(
       } catch (error) {
         console.error("[LinearImageProxy] Error:", error);
         return null;
+      }
+    }
+  );
+
+  // ============================================
+  // Jira Integration handlers
+  // ============================================
+
+  const JIRA_DISCONNECTED_STATUS = {
+    connected: false,
+    cloudId: null,
+    siteUrl: null,
+    siteName: null,
+    projectId: null,
+    projectName: null,
+    lastSyncedAt: null,
+  } as const;
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.JIRA_STATUS, async () => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return JIRA_DISCONNECTED_STATUS;
+    }
+
+    if (isOffline()) {
+      warnOffline("JIRA_STATUS");
+      return JIRA_DISCONNECTED_STATUS;
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}/api/jira/status`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (!response.ok) {
+        return JIRA_DISCONNECTED_STATUS;
+      }
+
+      const data = (await response.json()) as {
+        isConnected: boolean;
+        cloudId?: string;
+        siteUrl?: string;
+        siteName?: string;
+        defaultProjectId?: string;
+        defaultProjectName?: string;
+        installedAt?: string;
+      };
+
+      return {
+        connected: data.isConnected,
+        cloudId: data.cloudId ?? null,
+        siteUrl: data.siteUrl ?? null,
+        siteName: data.siteName ?? null,
+        projectId: data.defaultProjectId ?? null,
+        projectName: data.defaultProjectName ?? null,
+        lastSyncedAt: data.installedAt ?? null,
+      };
+    } catch (error) {
+      console.error("[Jira] Error fetching status:", error);
+      return JIRA_DISCONNECTED_STATUS;
+    }
+  });
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.JIRA_CONNECT, async () => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      throw new Error("Not authenticated");
+    }
+
+    if (isOffline()) {
+      warnOffline("JIRA_CONNECT");
+      throw new Error("Offline");
+    }
+
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30_000);
+      const response = await fetch(`${serverUrl}/api/jira/oauth/url`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+
+      if (!response.ok) {
+        const text = await response.text();
+        console.error("[Jira] OAuth error:", text);
+        throw new Error(`Error: ${response.status}`);
+      }
+
+      const data = (await response.json()) as { url: string };
+
+      if (!data.url) {
+        throw new Error("No OAuth URL received");
+      }
+
+      await shell.openExternal(data.url);
+
+      // Poll for connection status
+      const maxAttempts = 60;
+      const pollInterval = 1000;
+
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, pollInterval));
+
+        try {
+          const pollController = new AbortController();
+          const pollTimeoutId = setTimeout(() => pollController.abort(), 5_000);
+          const statusResponse = await fetch(`${serverUrl}/api/jira/status`, {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            signal: pollController.signal,
+          });
+          clearTimeout(pollTimeoutId);
+
+          if (statusResponse.ok) {
+            const status = (await statusResponse.json()) as {
+              isConnected?: boolean;
+            };
+            if (status.isConnected) {
+              console.log("[Jira] OAuth completed successfully");
+              await authService.refreshSession();
+              return { success: true };
+            }
+          }
+        } catch {
+          // Continue polling on error
+        }
+      }
+
+      throw new Error("OAuth timeout - please try again");
+    } catch (error) {
+      console.error("[Jira] Error connecting:", error);
+      if (error instanceof Error && error.name === "AbortError") {
+        throw new Error("Request timed out");
+      }
+      throw error instanceof Error ? error : new Error("Unknown error");
+    }
+  });
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.JIRA_DISCONNECT,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false };
+      }
+
+      if (isOffline()) {
+        warnOffline("JIRA_DISCONNECT");
+        return { success: false };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/jira/disconnect`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        return { success: response.ok };
+      } catch (error) {
+        console.error("[Jira] Error disconnecting:", error);
+        return { success: false };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.JIRA_PROJECTS, async () => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return [];
+    }
+
+    if (isOffline()) {
+      warnOffline("JIRA_PROJECTS");
+      return [];
+    }
+
+    try {
+      const syncResponse = await fetch(`${serverUrl}/api/jira/projects/sync`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (!syncResponse.ok) {
+        const syncError = await parseApiError(syncResponse);
+        throw new Error(`[JIRA_PROJECTS_${syncResponse.status}] ${syncError}`);
+      }
+
+      const response = await fetch(`${serverUrl}/api/jira/projects`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (response.ok) {
+        const projects = await response.json();
+        return projects;
+      }
+
+      const errorMessage = await parseApiError(response);
+      throw new Error(`[JIRA_PROJECTS_${response.status}] ${errorMessage}`);
+    } catch (error) {
+      console.error("[Jira] Error fetching projects:", error);
+      throw error instanceof Error
+        ? error
+        : new Error("Failed to fetch projects");
+    }
+  });
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.JIRA_SET_DEFAULT_PROJECT,
+    async (_, projectId: string): Promise<{ success: boolean }> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false };
+      }
+
+      if (isOffline()) {
+        warnOffline("JIRA_SET_DEFAULT_PROJECT");
+        return { success: false };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/jira/default-project`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+          body: JSON.stringify({ projectId }),
+        });
+
+        if (!response.ok) {
+          const errorText = await response.text();
+          console.error("[Jira] Error setting default project:", errorText);
+          return { success: false };
+        }
+
+        return { success: true };
+      } catch (error) {
+        console.error("[Jira] Error setting default project:", error);
+        return { success: false };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.JIRA_TEAM_MEMBERS,
+    async (): Promise<JiraTeamMember[]> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return [];
+      }
+
+      if (isOffline()) {
+        warnOffline("JIRA_TEAM_MEMBERS");
+        return [];
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/jira/members`, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) {
+          console.error(
+            "[Jira] Error fetching members:",
+            response.status
+          );
+          return [];
+        }
+
+        return (await response.json()) as JiraTeamMember[];
+      } catch (error) {
+        console.error("[Jira] Error fetching members:", error);
+        return [];
       }
     }
   );
