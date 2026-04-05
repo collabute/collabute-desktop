@@ -27,6 +27,7 @@ import {
   useLinearTeamMembers,
   useExternalTasksSyncStatus,
 } from "../../hooks/use-external-task-queries";
+import { useJiraStatus } from "../../hooks/use-jira-queries";
 import { TasksSyncingSkeleton } from "./task-card-skeleton";
 import type {
   ExternalTask,
@@ -34,6 +35,7 @@ import type {
   NormalizedTaskPriority,
   NormalizedTaskStatus,
   SuggestionModifications,
+  TaskProviderType,
   TaskSuggestion,
   TriageTier,
 } from "../../../shared/types";
@@ -61,6 +63,9 @@ type TabId = "suggestions" | "tasks";
 const LINEAR_RECONNECT_ERROR_CODE = "[LINEAR_RECONNECT_REQUIRED]";
 const LINEAR_RECONNECT_MESSAGE =
   "Linear access expired. Reconnect Linear in Integrations.";
+const JIRA_RECONNECT_ERROR_CODE = "[JIRA_RECONNECT_REQUIRED]";
+const JIRA_RECONNECT_MESSAGE =
+  "Jira access expired. Reconnect Jira in Integrations.";
 
 const EMPTY_TASK_ADVANCED_FILTERS: TaskAdvancedFilters = {
   priorities: [],
@@ -139,11 +144,21 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
   const modifyMutation = useModifySuggestion();
   const rejectMutation = useRejectSuggestion();
   const transformMutation = useTransformSuggestion();
-  const { data: teamMembers = [] } = useLinearTeamMembers();
-
   const { data: linearStatus, isLoading: linearStatusLoading } =
     useLinearStatus();
+  const { data: jiraStatus, isLoading: jiraStatusLoading } = useJiraStatus();
   const isLinearConnected = linearStatus?.connected ?? false;
+  const isJiraConnected = jiraStatus?.connected ?? false;
+
+  const { data: teamMembers = [] } = useLinearTeamMembers(isLinearConnected);
+  const isTaskProviderConnected = isLinearConnected || isJiraConnected;
+  const isProviderStatusLoading = linearStatusLoading || jiraStatusLoading;
+
+  const activeProviderType: TaskProviderType | undefined = isLinearConnected
+    ? "LINEAR"
+    : isJiraConnected
+      ? "JIRA"
+      : undefined;
 
   const {
     data: tasks = [],
@@ -151,11 +166,14 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
     isError: tasksError,
     error: tasksErrorDetail,
     refetch: refetchTasks,
-  } = useExternalTasks(undefined, isLinearConnected);
+  } = useExternalTasks(
+    activeProviderType ? { providerType: activeProviderType } : undefined,
+    isTaskProviderConnected
+  );
 
   const syncTasks = useSyncExternalTasks();
   const { data: syncStatus } = useExternalTasksSyncStatus(
-    linearStatus?.connected ?? false
+    isTaskProviderConnected
   );
   const isSyncing = syncTasks.isPending || (syncStatus?.inProgress ?? false);
   const deferredTaskSearch = useDeferredValue(taskSearch);
@@ -353,6 +371,11 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
           onSettingsClick?.("integrations");
           throw new Error(LINEAR_RECONNECT_MESSAGE);
         }
+        if (message.includes(JIRA_RECONNECT_ERROR_CODE)) {
+          toast.error(JIRA_RECONNECT_MESSAGE);
+          onSettingsClick?.("integrations");
+          throw new Error(JIRA_RECONNECT_MESSAGE);
+        }
         throw new Error(message);
       }
 
@@ -414,6 +437,11 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
           onSettingsClick?.("integrations");
           return;
         }
+        if (message.includes(JIRA_RECONNECT_ERROR_CODE)) {
+          toast.error(JIRA_RECONNECT_MESSAGE);
+          onSettingsClick?.("integrations");
+          return;
+        }
         toast.error(message);
       },
     });
@@ -472,7 +500,7 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
             ariaLabel="Tasks sections"
           />
 
-          {activeTab === "tasks" && linearStatus?.connected && (
+          {activeTab === "tasks" && isTaskProviderConnected && (
             <Button
               variant="outline"
               size="sm"
@@ -490,7 +518,7 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
           )}
         </div>
 
-        {activeTab === "tasks" && linearStatus?.connected && (
+        {activeTab === "tasks" && isTaskProviderConnected && (
           <>
             <TasksTabControls
               taskSort={taskSort}
@@ -591,9 +619,9 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
                 transformingId={transformingId}
               />
             )
-          ) : !isLinearConnected ? (
-            linearStatusLoading ? (
-              <LoadingState message="Checking Linear connection..." />
+          ) : !isTaskProviderConnected ? (
+            isProviderStatusLoading ? (
+              <LoadingState message="Checking task provider connection..." />
             ) : (
               <NotConnectedState onSettingsClick={onSettingsClick} />
             )
@@ -626,7 +654,7 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
                 description={
                   taskHasSearch || taskHasExtraFilters
                     ? "Try changing filters or search keywords"
-                    : "Tasks from Linear will appear here after syncing"
+                    : `Tasks from ${isJiraConnected ? "Jira" : "Linear"} will appear here after syncing`
                 }
               />
             )
@@ -919,9 +947,9 @@ function NotConnectedState({
           className="text-muted-foreground"
         />
       </div>
-      <h3 className="text-sm font-medium text-foreground">Connect Linear</h3>
+      <h3 className="text-sm font-medium text-foreground">Connect a Task Provider</h3>
       <p className="mt-1 max-w-sm text-center text-xs text-muted-foreground">
-        Connect your Linear workspace in Settings to sync and view your tasks
+        Connect Linear or Jira in Settings to sync and view your tasks
       </p>
       <Button
         variant="default"

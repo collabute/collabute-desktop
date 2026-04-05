@@ -43,6 +43,7 @@ interface ExternalTaskCardProps {
 
 const LINEAR_RECONNECT_ERROR_CODE = "[LINEAR_RECONNECT_REQUIRED]";
 const LINEAR_AGENT_INSTALL_ERROR_CODE = "[LINEAR_AGENT_INSTALL_REQUIRED]";
+const JIRA_RECONNECT_ERROR_CODE = "[JIRA_RECONNECT_REQUIRED]";
 
 const PRIORITY_STYLES: Record<string, { label: string; class: string }> = {
   URGENT: { label: "Urgent", class: "text-red-400" },
@@ -104,6 +105,12 @@ export function ExternalTaskCard({
     if (message.includes(LINEAR_RECONNECT_ERROR_CODE)) {
       trackEvent(LINEAR_EVENTS.AUTO_ASSIGN_RECONNECT_REQUIRED, {});
       toast.error("Linear access expired. Reconnect Linear in Integrations.");
+      onSettingsClick?.("integrations");
+      return;
+    }
+
+    if (message.includes(JIRA_RECONNECT_ERROR_CODE)) {
+      toast.error("Jira access expired. Reconnect Jira in Integrations.");
       onSettingsClick?.("integrations");
       return;
     }

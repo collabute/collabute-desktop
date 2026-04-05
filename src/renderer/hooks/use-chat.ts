@@ -269,7 +269,8 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
       }
       const recentFailure = linearMemberDirectoryFailureRef.current;
       if (
-        recentFailure?.code === "LINEAR_RECONNECT_REQUIRED" &&
+        (recentFailure?.code === "LINEAR_RECONNECT_REQUIRED" ||
+         recentFailure?.code === "JIRA_RECONNECT_REQUIRED") &&
         now - recentFailure.failedAt < 5 * 60 * 1000
       ) {
         return "";
@@ -299,7 +300,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
           typeof (fetchError as { code?: unknown }).code === "string"
             ? ((fetchError as { code?: string }).code ?? undefined)
             : undefined;
-        if (errorCode === "LINEAR_RECONNECT_REQUIRED") {
+        if (errorCode === "LINEAR_RECONNECT_REQUIRED" || errorCode === "JIRA_RECONNECT_REQUIRED") {
           linearMemberDirectoryFailureRef.current = {
             code: errorCode,
             failedAt: now,
