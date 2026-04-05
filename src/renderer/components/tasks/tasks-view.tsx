@@ -27,7 +27,7 @@ import {
   useLinearTeamMembers,
   useExternalTasksSyncStatus,
 } from "../../hooks/use-external-task-queries";
-import { useJiraStatus } from "../../hooks/use-jira-queries";
+import { useJiraStatus, useJiraTeamMembers } from "../../hooks/use-jira-queries";
 import { TasksSyncingSkeleton } from "./task-card-skeleton";
 import type {
   ExternalTask,
@@ -150,7 +150,20 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
   const isLinearConnected = linearStatus?.connected ?? false;
   const isJiraConnected = jiraStatus?.connected ?? false;
 
-  const { data: teamMembers = [] } = useLinearTeamMembers(isLinearConnected);
+  const { data: linearTeamMembers = [] } = useLinearTeamMembers(isLinearConnected);
+  const { data: jiraTeamMembers = [] } = useJiraTeamMembers();
+  const teamMembers: LinearTeamMember[] = [
+    ...linearTeamMembers,
+    ...jiraTeamMembers.map((m): LinearTeamMember => ({
+      id: m.accountId,
+      name: m.displayName,
+      email: m.emailAddress ?? "",
+      displayName: m.displayName,
+      avatarUrl: m.avatarUrls?.["48x48"],
+      active: m.active,
+      externalId: m.accountId,
+    })),
+  ];
   const isTaskProviderConnected = isLinearConnected || isJiraConnected;
   const isProviderStatusLoading = linearStatusLoading || jiraStatusLoading;
 
@@ -171,7 +184,7 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
     isTaskProviderConnected
   );
 
-  const syncTasks = useSyncExternalTasks();
+  const syncTasks = useSyncExternalTasks(activeProviderType);
   const { data: syncStatus } = useExternalTasksSyncStatus(
     isTaskProviderConnected
   );

@@ -1,7 +1,11 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ExternalTask, TaskProviderType } from "../../shared/types";
 import { trackEvent } from "../lib/analytics/tracker";
-import { INTEGRATION_EVENTS, LINEAR_EVENTS } from "../lib/analytics/events";
+import {
+  INTEGRATION_EVENTS,
+  JIRA_EVENTS,
+  LINEAR_EVENTS,
+} from "../lib/analytics/events";
 import { integrationsStatusKeys } from "./use-integrations-status";
 
 // Query keys
@@ -78,18 +82,19 @@ export function useExternalTask(taskId: string) {
 }
 
 /** Sync external tasks */
-export function useSyncExternalTasks() {
+export function useSyncExternalTasks(providerType?: "LINEAR" | "JIRA") {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: () => window.collabute.externalTasks.sync(),
     onSuccess: () => {
-      trackEvent(LINEAR_EVENTS.SYNC_COMPLETED, {});
-      // Invalidate all external task queries to refetch
+      const events = providerType === "JIRA" ? JIRA_EVENTS : LINEAR_EVENTS;
+      trackEvent(events.SYNC_COMPLETED, {});
       queryClient.invalidateQueries({ queryKey: externalTaskKeys.all });
     },
     onError: (error) => {
-      trackEvent(LINEAR_EVENTS.SYNC_FAILED, {
+      const events = providerType === "JIRA" ? JIRA_EVENTS : LINEAR_EVENTS;
+      trackEvent(events.SYNC_FAILED, {
         errorMessage: error instanceof Error ? error.message : String(error),
         errorCode: extractErrorCode(error) ?? undefined,
       });
@@ -145,7 +150,7 @@ export function useDisconnectLinear() {
       // Reset status, clear tasks, and refresh integrations snapshot
       queryClient.invalidateQueries({ queryKey: linearKeys.status() });
       queryClient.invalidateQueries({ queryKey: linearKeys.teams() });
-      queryClient.invalidateQueries({ queryKey: externalTaskKeys.all });
+      queryClient.removeQueries({ queryKey: externalTaskKeys.all });
       queryClient.invalidateQueries({
         queryKey: integrationsStatusKeys.snapshot(),
       });
@@ -191,10 +196,11 @@ export function useSetLinearDefaultTeam() {
 }
 
 /** Get Linear team members (for assignee picker) */
-export function useLinearTeamMembers() {
+export function useLinearTeamMembers(enabled = true) {
   return useQuery({
     queryKey: linearKeys.teamMembers(),
     queryFn: () => window.collabute.linear.getTeamMembers(),
+    enabled,
     staleTime: 5 * 60 * 1000, // 5 minutes
   });
 }
