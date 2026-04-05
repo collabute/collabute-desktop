@@ -21,6 +21,7 @@ import {
   useLinearTeamMembers,
   useUpdateExternalTask,
 } from "../../hooks/use-external-task-queries";
+import { useJiraTeamMembers } from "../../hooks/use-jira-queries";
 import { trackShortcutUsage } from "../../lib/analytics/helpers";
 import { cn } from "../../lib/utils";
 import { Badge } from "../ui/badge";
@@ -214,8 +215,23 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
     error,
     refetch,
   } = useExternalTask(taskId);
-  const { data: teamMembers = [], error: teamMembersError } =
-    useLinearTeamMembers();
+  const isLinear = task?.providerType?.toUpperCase() === "LINEAR";
+  const isJira = task?.providerType?.toUpperCase() === "JIRA";
+  const { data: linearMembers = [], error: linearMembersError } =
+    useLinearTeamMembers(isLinear);
+  const { data: jiraMembers = [] } = useJiraTeamMembers(isJira);
+  const teamMembers = isJira
+    ? jiraMembers.map((m) => ({
+        id: m.accountId,
+        name: m.displayName,
+        email: m.emailAddress ?? "",
+        displayName: m.displayName,
+        avatarUrl: m.avatarUrls?.["48x48"],
+        active: m.active,
+        externalId: m.accountId,
+      }))
+    : linearMembers;
+  const teamMembersError = linearMembersError;
   const updateTask = useUpdateExternalTask();
   const [draft, setDraft] = useState<TaskDraft | null>(null);
   const [draftTaskId, setDraftTaskId] = useState<string | null>(null);
@@ -309,7 +325,7 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
       ? teamMembersError.message
       : "Failed to load Linear team members.";
 
-  const isLinearTask = task?.providerType?.toUpperCase() === "LINEAR";
+  const isLinearTask = isLinear;
   const saveShortcutLabel =
     typeof navigator !== "undefined" &&
     /Mac|iPhone|iPad/.test(navigator.platform)
@@ -1164,15 +1180,9 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
             }}
             className="space-y-1.5"
           >
-            <div className="space-y-0.5">
-              <h2 className="text-base font-medium text-foreground">
-                Additional info
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                Provide extra context, links, or acceptance details for this
-                task.
-              </p>
-            </div>
+            <h2 className="text-base font-medium text-foreground">
+              Additional info
+            </h2>
             {isEditingDescription ? (
               <textarea
                 ref={focusDescriptionTextarea}

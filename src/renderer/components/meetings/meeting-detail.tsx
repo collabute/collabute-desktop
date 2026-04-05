@@ -55,8 +55,10 @@ import {
   useMeetingConnections,
   useSlackParticipantMatch,
   useLinearTeamMembers,
+  useLinearStatus,
   useTeamMembers,
 } from "../../hooks";
+import { useJiraStatus, useJiraTeamMembers } from "../../hooks/use-jira-queries";
 import { useCreateShareLink } from "../../hooks/use-share-link";
 import type {
   AuthUser,
@@ -212,7 +214,24 @@ export const MeetingDetail = memo(
     const { data: apiMessages = [] } = useMeetingMessages(meetingId);
     const { data: internalShares = [] } = useMeetingInternalShares(meetingId);
     const { data: meetingConnections } = useMeetingConnections(meetingId);
-    const { data: linearTeamMembers = [] } = useLinearTeamMembers();
+    const { data: linearStatus } = useLinearStatus();
+    const { data: jiraStatus } = useJiraStatus();
+    const isLinearConnected = linearStatus?.connected ?? false;
+    const isJiraConnected = jiraStatus?.connected ?? false;
+    const { data: linearMembersRaw = [] } = useLinearTeamMembers(isLinearConnected);
+    const { data: jiraMembersRaw = [] } = useJiraTeamMembers(isJiraConnected);
+    const linearTeamMembers = [
+      ...linearMembersRaw,
+      ...jiraMembersRaw.map((m) => ({
+        id: m.accountId,
+        name: m.displayName,
+        email: m.emailAddress ?? "",
+        displayName: m.displayName,
+        avatarUrl: m.avatarUrls?.["48x48"],
+        active: m.active,
+        externalId: m.accountId,
+      })),
+    ];
     const { data: orgMembers = [] } = useTeamMembers();
     const createInternalShares = useCreateMeetingInternalShares(meetingId);
     const revokeInternalShare = useRevokeMeetingInternalShare(meetingId);

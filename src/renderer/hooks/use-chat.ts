@@ -53,6 +53,8 @@ import {
   buildLinearMemberDirectoryContext,
   shouldAttachLinearMemberContext,
 } from "../lib/linear-member-chat-context";
+import { useLinearStatus } from "./use-external-task-queries";
+import { useJiraStatus } from "./use-jira-queries";
 
 interface UseChatOptions {
   meetingId: string | null;
@@ -84,6 +86,10 @@ interface UseChatReturn {
 
 export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
   const STREAM_CHUNK_BATCH_MS = 32;
+  const { data: linearStatus } = useLinearStatus();
+  const { data: jiraStatus } = useJiraStatus();
+  const isLinearConnected = linearStatus?.connected ?? false;
+  const isJiraConnected = jiraStatus?.connected ?? false;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -277,10 +283,25 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
       }
 
       try {
+        const fetchMembers = isLinearConnected
+          ? window.collabute.linear.getTeamMembers()
+          : isJiraConnected
+            ? window.collabute.jira.getTeamMembers().then((members) =>
+                members.map((m) => ({
+                  id: m.accountId,
+                  name: m.displayName,
+                  email: m.emailAddress ?? "",
+                  displayName: m.displayName,
+                  avatarUrl: m.avatarUrls?.["48x48"],
+                  active: m.active,
+                  externalId: m.accountId,
+                }))
+              )
+            : Promise.resolve([]);
         const members = await withTimeout(
-          window.collabute.linear.getTeamMembers(),
+          fetchMembers,
           2500,
-          "Timed out fetching Linear team members"
+          "Timed out fetching team members"
         );
 
         if (members.length > 0) {
