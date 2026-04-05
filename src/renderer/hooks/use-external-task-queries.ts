@@ -64,11 +64,6 @@ export function useExternalTasks(
   });
 }
 
-/** Fetch Linear tasks */
-export function useLinearTasks() {
-  return useExternalTasks({ providerType: "LINEAR" });
-}
-
 /** Get external task by ID */
 export function useExternalTask(taskId: string) {
   return useQuery({

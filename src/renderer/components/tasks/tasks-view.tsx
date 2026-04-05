@@ -151,7 +151,7 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
   const isJiraConnected = jiraStatus?.connected ?? false;
 
   const { data: linearTeamMembers = [] } = useLinearTeamMembers(isLinearConnected);
-  const { data: jiraTeamMembers = [] } = useJiraTeamMembers();
+  const { data: jiraTeamMembers = [] } = useJiraTeamMembers(isJiraConnected);
   const teamMembers: LinearTeamMember[] = [
     ...linearTeamMembers,
     ...jiraTeamMembers.map((m): LinearTeamMember => ({

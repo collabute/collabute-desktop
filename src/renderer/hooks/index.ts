@@ -72,7 +72,6 @@ export {
   externalTaskKeys,
   linearKeys,
   useExternalTasks,
-  useLinearTasks,
   useExternalTask,
   useSyncExternalTasks,
   useLinearStatus,
