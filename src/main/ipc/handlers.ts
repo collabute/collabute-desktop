@@ -3382,7 +3382,7 @@ export function registerIpcHandlers(
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.EXTERNAL_TASKS_SYNC,
-    async (): Promise<{ success: boolean }> => {
+    async (_, providerType?: string): Promise<{ success: boolean }> => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
@@ -3402,7 +3402,7 @@ export function registerIpcHandlers(
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ fullSync: true }),
+          body: JSON.stringify({ fullSync: true, ...(providerType && { providerType }) }),
         }
       );
 

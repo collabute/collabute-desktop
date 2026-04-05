@@ -81,7 +81,7 @@ export function useSyncExternalTasks(providerType?: "LINEAR" | "JIRA") {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: () => window.collabute.externalTasks.sync(),
+    mutationFn: () => window.collabute.externalTasks.sync(providerType),
     onSuccess: () => {
       const events = providerType === "JIRA" ? JIRA_EVENTS : LINEAR_EVENTS;
       trackEvent(events.SYNC_COMPLETED, {});

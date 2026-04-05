@@ -63,6 +63,9 @@ import type {
   LinearIntegrationStatus,
   LinearTeam,
   LinearTeamMember,
+  JiraIntegrationStatus,
+  JiraProject,
+  JiraTeamMember,
   VercelIntegrationStatus,
   SlackIntegrationStatus,
   SlackConnectResult,
@@ -903,8 +906,8 @@ const collabuteAPI = {
     get: (taskId: string): Promise<ExternalTask | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_GET, taskId),
 
-    sync: (): Promise<{ success: boolean }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_SYNC),
+    sync: (providerType?: string): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_SYNC, providerType),
 
     autoAssign: (taskId: string): Promise<AssigneeSuggestion[]> =>
       ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_AUTO_ASSIGN, taskId),
@@ -940,6 +943,26 @@ const collabuteAPI = {
 
     proxyImage: (url: string): Promise<string | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.LINEAR_IMAGE_PROXY, url),
+  },
+
+  jira: {
+    getStatus: (): Promise<JiraIntegrationStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.JIRA_STATUS),
+
+    connect: (): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.JIRA_CONNECT),
+
+    disconnect: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.JIRA_DISCONNECT),
+
+    getProjects: (): Promise<JiraProject[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.JIRA_PROJECTS),
+
+    setDefaultProject: (projectId: string): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.JIRA_SET_DEFAULT_PROJECT, projectId),
+
+    getTeamMembers: (): Promise<JiraTeamMember[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.JIRA_TEAM_MEMBERS),
   },
 
   vercel: {

@@ -58,6 +58,9 @@ import type {
   LinearTeamMember,
   LinearIntegrationStatus,
   LinearTeam,
+  JiraIntegrationStatus,
+  JiraProject,
+  JiraTeamMember,
   VercelIntegrationStatus,
   SlackIntegrationStatus,
   SlackConnectResult,
@@ -460,7 +463,7 @@ export interface CollabuteAPI {
       providerType?: TaskProviderType;
     }) => Promise<ExternalTask[]>;
     get: (taskId: string) => Promise<ExternalTask | null>;
-    sync: () => Promise<{ success: boolean }>;
+    sync: (providerType?: TaskProviderType) => Promise<{ success: boolean }>;
     autoAssign: (taskId: string) => Promise<AssigneeSuggestion[]>;
     update: (
       taskId: string,
@@ -477,6 +480,15 @@ export interface CollabuteAPI {
     setDefaultTeam: (teamId: string) => Promise<{ success: boolean }>;
     getTeamMembers: () => Promise<LinearTeamMember[]>;
     proxyImage: (url: string) => Promise<string | null>;
+  };
+
+  jira: {
+    getStatus: () => Promise<JiraIntegrationStatus>;
+    connect: () => Promise<{ success: boolean; error?: string }>;
+    disconnect: () => Promise<{ success: boolean }>;
+    getProjects: () => Promise<JiraProject[]>;
+    setDefaultProject: (projectId: string) => Promise<{ success: boolean }>;
+    getTeamMembers: () => Promise<JiraTeamMember[]>;
   };
 
   vercel: {
