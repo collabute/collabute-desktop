@@ -11,7 +11,11 @@ export function useCalendarEvents(hoursAhead = 24) {
     queryFn: () => window.collabute.calendar.getEvents(hoursAhead),
     staleTime: 1 * 60 * 1000, // 1 minute
     gcTime: 5 * 60 * 1000, // 5 minutes
-    // Refresh every 5 minutes in background
-    refetchInterval: 5 * 60 * 1000,
+    // Keep near-term agenda fresher while the app is active.
+    refetchInterval: () =>
+      typeof document !== "undefined" && document.visibilityState === "visible"
+        ? 60 * 1000
+        : 5 * 60 * 1000,
+    refetchIntervalInBackground: false,
   });
 }

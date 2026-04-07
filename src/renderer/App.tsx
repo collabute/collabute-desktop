@@ -24,6 +24,8 @@ import type {
   RecordingStartResponse,
   AuthUser,
   Folder,
+  CalendarWatchSyncStartedEvent,
+  CalendarWatchSyncCompletedEvent,
   MeetingShareReadyPayload,
   BillingEntitlement,
   SuggestionModifications,
@@ -847,6 +849,20 @@ export function App() {
       }
     );
 
+    const unsubCalendarWatchSyncStarted =
+      window.collabute.calendar.onWatchSyncStarted(
+        (event: CalendarWatchSyncStartedEvent) => {
+          toast.info(event.message);
+        }
+      );
+
+    const unsubCalendarWatchSyncCompleted =
+      window.collabute.calendar.onWatchSyncCompleted(
+        (event: CalendarWatchSyncCompletedEvent) => {
+          void queryClient.invalidateQueries({ queryKey: calendarKeys.all });
+        }
+      );
+
     const trackNotificationLifecycleEvent = (
       name: string,
       event: NativeNotificationEvent
@@ -1004,6 +1020,8 @@ export function App() {
       unsubSlackSuggestionReady();
       unsubSuggestionCreated();
       unsubNotificationClick();
+      unsubCalendarWatchSyncStarted();
+      unsubCalendarWatchSyncCompleted();
       unsubNotificationEvent();
       unsubTrayEvent();
       unsubLogin();

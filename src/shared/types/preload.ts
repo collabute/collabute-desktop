@@ -26,6 +26,8 @@ import type {
   IntegrationStatus,
   CalendarEvent,
   CalendarEventReminder,
+  CalendarWatchSyncStartedEvent,
+  CalendarWatchSyncCompletedEvent,
   UpdateStatus,
   NotificationSettings,
   UiPreferences,
@@ -337,6 +339,12 @@ export interface CollabuteAPI {
     ) => Promise<{ success: boolean; error?: string }>;
     onReminder: (
       callback: (reminder: CalendarEventReminder) => void
+    ) => UnsubscribeFn;
+    onWatchSyncStarted: (
+      callback: (event: CalendarWatchSyncStartedEvent) => void
+    ) => UnsubscribeFn;
+    onWatchSyncCompleted: (
+      callback: (event: CalendarWatchSyncCompletedEvent) => void
     ) => UnsubscribeFn;
   };
 

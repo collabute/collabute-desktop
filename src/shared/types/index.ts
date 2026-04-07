@@ -916,6 +916,8 @@ export const IPC_CHANNELS = {
   // Calendar Events
   CALENDAR_EVENTS: "calendar:events",
   CALENDAR_EVENT_REMINDER: "calendar:event-reminder",
+  CALENDAR_WATCH_SYNC_STARTED: "calendar:watch-sync-started",
+  CALENDAR_WATCH_SYNC_COMPLETED: "calendar:watch-sync-completed",
   CALENDAR_DISMISS_EVENT: "calendar:dismiss-event",
 
   // Notifications
@@ -1115,6 +1117,8 @@ export const WS_EVENTS = {
     SPEECH_INPUT_ERROR: "speech-input:error",
     SPEECH_INPUT_STOPPED: "speech-input:stopped",
     CALENDAR_EVENT_REMINDER: "calendar:event-reminder",
+    CALENDAR_WATCH_SYNC_STARTED: "calendar:watch-sync-started",
+    CALENDAR_WATCH_SYNC_COMPLETED: "calendar:watch-sync-completed",
     MEETING_STATUS_CHANGED: "meeting:status-changed",
     ERROR: "error",
     // Inbox notifications
@@ -1156,6 +1160,25 @@ export interface MeetingStatusChangedEvent {
   title: string;
   previousStatus: MeetingStatus;
   newStatus: MeetingStatus;
+}
+
+export interface CalendarWatchSyncStartedEvent {
+  provider: "google";
+  resourceState: string | null;
+  detectedAt: string;
+  message: string;
+}
+
+export interface CalendarWatchSyncCompletedEvent {
+  provider: "google";
+  resourceState: string | null;
+  startedAt: string;
+  completedAt: string;
+  created: number;
+  updated: number;
+  deleted: number;
+  synced: number;
+  message: string;
 }
 
 export interface NotificationClickData {

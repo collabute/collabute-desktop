@@ -28,6 +28,8 @@ import type {
   IntegrationStatus,
   CalendarEvent,
   CalendarEventReminder,
+  CalendarWatchSyncStartedEvent,
+  CalendarWatchSyncCompletedEvent,
   UpdateStatus,
   NotificationSettings,
   UiPreferences,
@@ -665,6 +667,36 @@ const collabuteAPI = {
       return () =>
         ipcRenderer.removeListener(
           IPC_CHANNELS.CALENDAR_EVENT_REMINDER,
+          handler
+        );
+    },
+
+    onWatchSyncStarted: (
+      callback: (event: CalendarWatchSyncStartedEvent) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        event: CalendarWatchSyncStartedEvent
+      ) => callback(event);
+      ipcRenderer.on(IPC_CHANNELS.CALENDAR_WATCH_SYNC_STARTED, handler);
+      return () =>
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.CALENDAR_WATCH_SYNC_STARTED,
+          handler
+        );
+    },
+
+    onWatchSyncCompleted: (
+      callback: (event: CalendarWatchSyncCompletedEvent) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        event: CalendarWatchSyncCompletedEvent
+      ) => callback(event);
+      ipcRenderer.on(IPC_CHANNELS.CALENDAR_WATCH_SYNC_COMPLETED, handler);
+      return () =>
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.CALENDAR_WATCH_SYNC_COMPLETED,
           handler
         );
     },

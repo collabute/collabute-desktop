@@ -28,6 +28,8 @@ import { updaterService } from "./services/updater";
 import {
   IPC_CHANNELS,
   type CalendarEventReminder,
+  type CalendarWatchSyncStartedEvent,
+  type CalendarWatchSyncCompletedEvent,
   type MeetingDetectedPromptPayload,
   type RecordingState,
   type ThemeMode,
@@ -204,6 +206,30 @@ class CollabuteApp {
         this.mainWindow.webContents.send(
           IPC_CHANNELS.CALENDAR_EVENT_REMINDER,
           reminder
+        );
+      }
+    });
+
+    this.userNotificationClient.on("calendarWatchSyncStarted", (event) => {
+      if (this.mainWindow) {
+        this.mainWindow.webContents.send(
+          IPC_CHANNELS.CALENDAR_WATCH_SYNC_STARTED,
+          event satisfies CalendarWatchSyncStartedEvent
+        );
+      }
+    });
+
+    this.userNotificationClient.on("calendarWatchSyncCompleted", (event) => {
+      if (event.created > 0 || event.updated > 0 || event.deleted > 0) {
+        this.notificationService.showNotification("Calendar synced", event.message, {
+          silent: true,
+        });
+      }
+
+      if (this.mainWindow) {
+        this.mainWindow.webContents.send(
+          IPC_CHANNELS.CALENDAR_WATCH_SYNC_COMPLETED,
+          event satisfies CalendarWatchSyncCompletedEvent
         );
       }
     });
@@ -1282,7 +1308,7 @@ class CollabuteApp {
               // In dev, Vite's React plugin injects an inline HMR preamble script
               `script-src 'self' 'unsafe-eval' https://*.posthog.com https://us.i.posthog.com https://eu.i.posthog.com https://us-assets.i.posthog.com https://eu-assets.i.posthog.com${MAIN_WINDOW_VITE_DEV_SERVER_URL ? " 'unsafe-inline'" : ""}`,
               "style-src 'self' 'unsafe-inline'",
-              "connect-src 'self' https://api.workos.com https://*.workos.com https://*.posthog.com https://us.i.posthog.com wss://*.posthog.com ws://localhost:* wss://localhost:* http://localhost:* https://*.up.railway.app https://api.collabute.com https://*.collabute.com wss://api.collabute.com wss://*.collabute.com https://*.collabute.ai wss://*.collabute.ai",
+              "connect-src 'self' https://api.workos.com https://*.workos.com https://*.posthog.com https://us.i.posthog.com wss://*.posthog.com ws://localhost:* wss://localhost:* http://localhost:* ws://127.0.0.1:* wss://127.0.0.1:* http://127.0.0.1:* https://*.up.railway.app https://api.collabute.com https://*.collabute.com wss://api.collabute.com wss://*.collabute.com https://*.collabute.ai wss://*.collabute.ai",
               "img-src 'self' data: blob: https://*.workos.com https://*.workoscdn.com https://workoscdn.com https://*.googleusercontent.com https://cdn.workos.com https://lh3.googleusercontent.com https://*.posthog.com https://*.linear.app https://public.linear.app https://logo.clearbit.com",
               "font-src 'self' data: https://*.posthog.com",
               "worker-src 'self' blob:",
