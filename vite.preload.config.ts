@@ -11,11 +11,13 @@ export default defineConfig({
     },
   },
   build: {
+    ssr: path.resolve(__dirname, "src/preload/index.ts"),
     outDir: path.resolve(__dirname, bundleDir, "build"),
     emptyOutDir: false,
     rollupOptions: {
       output: {
         entryFileNames: "preload.js",
+        format: "cjs",
       },
     },
   },
