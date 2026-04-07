@@ -13,9 +13,7 @@ on:
           - patch
           - minor
           - major
-  pull_request:
-    types:
-      - closed
+  push:
     branches:
       - master
 
@@ -25,10 +23,10 @@ concurrency:
 
 jobs:
   prepare-release:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      pull-requests: read
     outputs:
       release_version: ${{ steps.version.outputs.release_version }}
       release_environment: ${{ steps.release_context.outputs.release_environment }}
@@ -36,11 +34,32 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          ref: ${{ github.sha }}
 
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+
+      - id: find_pr
+        if: ${{ github.event_name == 'push' }}
+        name: Find merged PR for commit
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const commit_sha = context.sha;
+            const response = await github.rest.repos.listPullRequestsAssociatedWithCommit({
+              owner,
+              repo,
+              commit_sha,
+            });
+            const mergedPr = response.data.find((pr) => pr.merged_at);
+            if (!mergedPr) {
+              core.setFailed(`No merged PR found for commit ${commit_sha}. Production auto-release requires a merged PR into master.`);
+              return;
+            }
+            core.setOutput('number', String(mergedPr.number));
+            core.setOutput('labels', JSON.stringify(mergedPr.labels.map((label) => label.name)));
 
       - id: release_context
         name: Resolve release context
@@ -51,8 +70,8 @@ jobs:
             version_bump="${{ inputs.version_bump }}"
             trigger="manual"
           else
-            trigger="merged-pr"
-            labels='${{ toJson(github.event.pull_request.labels.*.name) }}'
+            trigger="push-master"
+            labels='${{ steps.find_pr.outputs.labels }}'
             version_bump="$({
               printf '%s' "$labels" | node -e '
                 const raw = require("node:fs").readFileSync(0, "utf8");
@@ -88,9 +107,9 @@ jobs:
               {
                 echo "## Desktop Release blocked"
                 echo ""
-                echo "Merged PRs to \`master\` trigger a **production** release."
+                echo "Pushes to \`master\` auto-release **production** based on the merged PR labels."
                 echo ""
-                echo "Add exactly one label to the PR before merging:"
+                echo "Add exactly one label to the merged PR:"
                 echo "- \`release:major\`"
                 echo "- \`release:minor\`"
                 echo "- \`release:patch\`"
@@ -109,6 +128,9 @@ jobs:
             echo "- Trigger: $trigger"
             echo "- Environment: $environment"
             echo "- Version bump: $version_bump"
+            if [ -n "${{ steps.find_pr.outputs.number }}" ]; then
+              echo "- PR: #${{ steps.find_pr.outputs.number }}"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
           echo "Release environment: $environment"
           echo "Version bump: $version_bump"
@@ -163,7 +185,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          ref: ${{ github.sha }}
 
       - uses: actions/setup-node@v4
         with:
@@ -235,7 +257,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          ref: ${{ github.sha }}
 
       - uses: actions/setup-node@v4
         with:
@@ -294,7 +316,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          ref: ${{ github.sha }}
 
       - uses: actions/setup-node@v4
         with:
