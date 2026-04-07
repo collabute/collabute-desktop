@@ -851,9 +851,7 @@ export function App() {
 
     const unsubCalendarWatchSyncStarted =
       window.collabute.calendar.onWatchSyncStarted(
-        (event: CalendarWatchSyncStartedEvent) => {
-          toast.info(event.message);
-        }
+        (_event: CalendarWatchSyncStartedEvent) => {}
       );
 
     const unsubCalendarWatchSyncCompleted =
