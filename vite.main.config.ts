@@ -63,13 +63,15 @@ export default defineConfig(({ mode }) => {
     },
     define: defineValues,
     build: {
+      ssr: path.resolve(__dirname, "src/main/index.ts"),
       outDir: path.resolve(__dirname, bundleDir, "build"),
       emptyOutDir: false,
       rollupOptions: {
+        external: ["bufferutil", "utf-8-validate"],
         output: {
           entryFileNames: "index.js",
+          format: "cjs",
         },
-        external: ["bufferutil", "utf-8-validate"],
       },
     },
     optimizeDeps: {
