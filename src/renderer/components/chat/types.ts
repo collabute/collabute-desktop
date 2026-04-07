@@ -47,6 +47,7 @@ export type ConfirmationState =
 
 export type IntegrationType =
   | "linear"
+  | "jira"
   | "google"
   | "slack"
   | "gmail"
@@ -102,6 +103,7 @@ export interface TaskPreviewArtifactData {
   action: "create" | "update" | "assign";
   pendingId: string;
   notConnected?: boolean;
+  providerType?: string;
   task?: {
     title: string;
     description?: string;
@@ -174,6 +176,7 @@ export interface BulkTaskPreviewArtifactData {
   action: "create" | "update";
   pendingId: string;
   notConnected?: boolean;
+  providerType?: string;
   tasks: BulkTaskPreviewRow[];
   count: number;
   requiresConfirmation: boolean;

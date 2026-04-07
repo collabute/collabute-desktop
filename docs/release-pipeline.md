@@ -3,16 +3,42 @@
 This is the step-by-step guide for building, uploading, and verifying Collabute
 Desktop releases for both macOS and Windows.
 
+## Current release policy
+
+- **GitHub CI is production-only**.
+- **Local builds** are used for `dev`, `uat`, and `local`.
+- A merged PR into `master` triggers the `Desktop Release` workflow
+  automatically.
+- Auto-releases always use the **production** environment.
+- The PR must contain **exactly one** release label before merge:
+  - `release:major`
+  - `release:minor`
+  - `release:patch`
+  - `release:skip`
+- Manual GitHub runs are still supported for **production** only and ask only
+  for the version bump.
+
 If you only need the short version:
 
-1. Make sure the release secrets exist.
+### Automatic production release
+
+1. Open your PR.
+2. Add exactly one label: `release:major`, `release:minor`, `release:patch`, or
+   `release:skip`.
+3. Merge the PR into `master`.
+4. GitHub Actions automatically builds macOS and Windows production releases.
+5. Windows artifacts are signed by Azure Artifact Signing.
+6. The workflow uploads and verifies the production manifests.
+
+### Manual production release
+
+1. Make sure the production release secrets exist.
 2. Run the `Desktop Release` GitHub Actions workflow.
-3. Choose `dev`, `uat`, or `production`.
-4. Choose `skip`, `patch`, `minor`, or `major`.
-5. Wait for `prepare-release`, `build-macos`, `build-windows`, and
+3. Choose `skip`, `patch`, `minor`, or `major`.
+4. Wait for `prepare-release`, `build-macos`, `build-windows`, and
    `verify-release` to finish.
-6. Confirm the new files exist under
-   `{COLLABUTE_UPDATE_BASE_URL}/{environment}/`.
+5. Confirm the new files exist under
+   `{COLLABUTE_UPDATE_BASE_URL}/production/`.
 
 ## Exact Commands
 

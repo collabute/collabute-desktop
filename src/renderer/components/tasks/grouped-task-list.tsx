@@ -99,13 +99,13 @@ export function GroupedTaskList({
               />
               <span
                 className={cn(
-                  "text-xs font-semibold uppercase tracking-wider",
+                  "text-sm font-semibold uppercase tracking-wider",
                   config.textColor
                 )}
               >
                 {config.label}
               </span>
-              <span className="text-[10px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 ({tasks.length})
               </span>
               <HugeiconsIcon

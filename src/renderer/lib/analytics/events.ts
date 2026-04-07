@@ -208,6 +208,9 @@ export const TICKET_EVENTS = {
   DRAFT_APPROVED_ALL: "Ticket_Draft_ApprovedAll",
   CREATED_LINEAR: "Ticket_Created_Linear",
   CREATED_JIRA: "Ticket_Created_Jira",
+  CREATED_ASANA: "Ticket_Created_Asana",
+  CREATED_MONDAY: "Ticket_Created_Monday",
+  CREATED_TASK: "Ticket_Created_Task",
   CREATED_FROM_MEETING: "Ticket_Created_FromMeeting",
   CREATED_FROM_DECISION: "Ticket_Created_FromDecision",
   CREATED_MANUAL: "Ticket_Created_Manual",
@@ -359,6 +362,13 @@ export const LINEAR_EVENTS = {
   AUTO_ASSIGN_RECONNECT_REQUIRED: "Linear_AutoAssign_Reconnect_Required",
   AUTO_ASSIGN_AGENT_INSTALL_REQUIRED: "Linear_AutoAssign_AgentInstall_Required",
   DISCONNECTED: "Linear_Disconnected",
+} as const;
+
+export const JIRA_EVENTS = {
+  SYNC_COMPLETED: "Jira_Sync_Completed",
+  SYNC_FAILED: "Jira_Sync_Failed",
+  PROJECT_SELECTED: "Jira_Project_Selected",
+  DISCONNECTED: "Jira_Disconnected",
 } as const;
 
 export const SLACK_EVENTS = {

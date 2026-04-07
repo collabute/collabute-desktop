@@ -612,7 +612,7 @@ export interface AuthResponse {
 
 // Q&A Types
 export type RetrievalMode = "memory_first";
-export type RetrievalContextScope = "home" | "meeting";
+export type RetrievalContextScope = "home" | "meeting" | "task" | "task-list";
 export type RetrievalFallbackReason =
   | "no_memory_items"
   | "low_confidence"
@@ -646,6 +646,7 @@ export interface RetrievalConfig {
   contextScope: RetrievalContextScope;
   query: string;
   meetingId?: string;
+  taskId?: string;
   thresholds: RetrievalThresholds;
   limits: RetrievalLimits;
 }
@@ -786,6 +787,74 @@ export interface ChatRequest {
 export type ChatMessagePart =
   | { type: "text"; text: string }
   | { type: "file"; mediaType: string; url: string; filename?: string };
+
+// Task AI Types
+export interface TaskAIInsightRequest {
+  taskId: string;
+  providerType: TaskProviderType;
+}
+
+export interface TaskAIInsightSuggestion {
+  label: string;
+  prompt: string;
+}
+
+export interface TaskAIInsightResponse {
+  insight: string;
+  suggestions: TaskAIInsightSuggestion[];
+  stale: boolean;
+}
+
+export interface TaskChatRequest {
+  taskId: string;
+  message?: string;
+  conversationId?: string;
+  parts?: ChatMessagePart[];
+  providerType: TaskProviderType;
+  retrieval: RetrievalConfig;
+}
+
+export type TaskChatStreamEvent = ChatStreamEvent;
+
+export interface TaskChatMessage {
+  role: "user" | "assistant";
+  content: string;
+  createdAt: string;
+}
+
+export interface SuggestionContext {
+  suggestionId: string;
+  title: string;
+  description: string | null;
+  priority: NormalizedTaskPriority | null;
+  assigneeName: string | null;
+  triageTier: TriageTier | null;
+  dueDate: string | null;
+}
+
+export interface SuggestionSummary {
+  id: string;
+  title: string;
+  priority: NormalizedTaskPriority | null;
+  assigneeName: string | null;
+  triageTier: TriageTier | null;
+}
+
+export interface TaskListChatRequest {
+  message: string;
+  conversationId?: string;
+  parts?: ChatMessagePart[];
+  providerType: TaskProviderType;
+  retrieval: RetrievalConfig;
+  /** The specific suggestion being edited, if any */
+  suggestionContext?: SuggestionContext;
+  /** Summary of all pending suggestions for AI queue awareness */
+  suggestions?: SuggestionSummary[];
+}
+
+export type TaskListChatStreamEvent = ChatStreamEvent;
+
+export type TaskListChatMessage = TaskChatMessage;
 
 export const IPC_CHANNELS = {
   // Meeting lifecycle
@@ -962,6 +1031,19 @@ export const IPC_CHANNELS = {
   SUGGESTIONS_TRANSFORM: "suggestions:transform",
   SUGGESTION_CREATED: "suggestion:created",
 
+  // Task AI Chat (per-task)
+  TASK_CHAT_INSIGHT: "task-chat:insight",
+  TASK_CHAT_SEND: "task-chat:send",
+  TASK_CHAT_STREAM: "task-chat:stream",
+  TASK_CHAT_MESSAGES: "task-chat:messages",
+  TASK_CHAT_CONFIRM_ACTION: "task-chat:confirm-action",
+
+  // Task List AI Chat (task-list-level co-pilot)
+  TASK_LIST_CHAT_SEND: "task-list-chat:send",
+  TASK_LIST_CHAT_STREAM: "task-list-chat:stream",
+  TASK_LIST_CHAT_MESSAGES: "task-list-chat:messages",
+  TASK_LIST_CHAT_CONFIRM_ACTION: "task-list-chat:confirm-action",
+
   // External Tasks (Linear, Jira, etc.)
   EXTERNAL_TASKS_LIST: "external-tasks:list",
   EXTERNAL_TASKS_GET: "external-tasks:get",
@@ -978,6 +1060,14 @@ export const IPC_CHANNELS = {
   LINEAR_SET_DEFAULT_TEAM: "linear:set-default-team",
   LINEAR_TEAM_MEMBERS: "linear:team-members",
   LINEAR_IMAGE_PROXY: "linear:image-proxy",
+
+  // Jira Integration
+  JIRA_STATUS: "jira:status",
+  JIRA_CONNECT: "jira:connect",
+  JIRA_DISCONNECT: "jira:disconnect",
+  JIRA_PROJECTS: "jira:projects",
+  JIRA_SET_DEFAULT_PROJECT: "jira:set-default-project",
+  JIRA_TEAM_MEMBERS: "jira:team-members",
 
   // Vercel Integration
   VERCEL_STATUS: "vercel:status",
@@ -1520,6 +1610,15 @@ export interface SuggestionModifications {
   assigneeId?: string | null;
 }
 
+/** Options for approving a suggestion, beyond field modifications */
+export interface SuggestionApproveOptions {
+  modifications?: SuggestionModifications;
+  /** Override the provider type when the suggestion's stored providerType
+   *  doesn't match the user's active integration (e.g. Jira user with
+   *  suggestions created as LINEAR). */
+  providerType?: TaskProviderType;
+}
+
 export interface LinearTeamMember {
   id: string;
   name: string;
@@ -1564,7 +1663,9 @@ export interface ExternalTasksListResponse {
   total: number;
 }
 
-export type ExternalTasksErrorCode = "LINEAR_RECONNECT_REQUIRED";
+export type ExternalTasksErrorCode =
+  | "LINEAR_RECONNECT_REQUIRED"
+  | "JIRA_RECONNECT_REQUIRED";
 
 export interface ExternalTasksApiError {
   code?: ExternalTasksErrorCode;
@@ -1599,6 +1700,31 @@ export interface LinearTeam {
   key: string;
 }
 
+// Jira Integration Status
+export interface JiraIntegrationStatus {
+  connected: boolean;
+  cloudId: string | null;
+  siteUrl: string | null;
+  siteName: string | null;
+  projectId: string | null;
+  projectName: string | null;
+  lastSyncedAt: string | null;
+}
+
+export interface JiraProject {
+  id: string;
+  name: string;
+  key: string;
+}
+
+export interface JiraTeamMember {
+  accountId: string;
+  displayName: string;
+  emailAddress?: string;
+  avatarUrls?: Record<string, string>;
+  active: boolean;
+}
+
 // Slack Integration Status
 export interface SlackIntegrationStatus {
   connected: boolean;
@@ -1624,6 +1750,7 @@ export interface VercelIntegrationStatus {
 export interface IntegrationsStatusSnapshot {
   google: GoogleCalendarStatus;
   linear: LinearIntegrationStatus;
+  jira: JiraIntegrationStatus;
   slack: SlackIntegrationStatus;
   vercel: VercelIntegrationStatus;
 }

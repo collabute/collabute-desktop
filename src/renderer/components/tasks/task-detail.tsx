@@ -32,6 +32,7 @@ import { LinearAssigneePicker } from "./linear-assignee-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "../ui/select";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { TaskDetailAiBar } from "./task-detail-ai-bar";
 
 interface TaskDetailProps {
   taskId: string;
@@ -606,7 +607,17 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
       }
 
       clearTitleError();
-      setDraft(createDraft(updatedTask));
+      // Provider PATCH may not echo back all fields (e.g. Jira drops description).
+      // Merge what we sent so the draft doesn't revert to empty.
+      const mergedTask = { ...updatedTask };
+      if (
+        "description" in updates &&
+        updates.description != null &&
+        mergedTask.description == null
+      ) {
+        mergedTask.description = updates.description as string;
+      }
+      setDraft(createDraft(mergedTask));
       setTimedActionFeedback(
         "save",
         {
@@ -615,7 +626,6 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
         },
         TIMING.actionHoldSuccess
       );
-      void refetch();
     } catch (saveError) {
       setTimedActionFeedback(
         "save",
@@ -707,7 +717,7 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-background">
+    <div className="relative flex h-full min-h-0 flex-col bg-background">
       <motion.header
         initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
@@ -715,47 +725,305 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
           ...MOTION.transition,
           delay: shouldReduceMotion ? 0 : TIMING.headerEnter / 1000,
         }}
-        className="px-2 py-3"
+        className="shrink-0 px-4 pt-3 pb-2"
       >
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0 flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-col gap-2">
+          {/* ── Row 1: Key + actions ────────────────────────── */}
+          <div className="flex items-center justify-between gap-2">
+            <ActionStatusButton
+              feedback={actionFeedback.copyKey}
+              states={{
+                idle: { label: task.externalKey || "—" },
+                success: {
+                  label: "Copied",
+                  icon: (
+                    <HugeiconsIcon
+                      icon={CheckmarkCircle01Icon}
+                      size={12}
+                      weight="fill"
+                    />
+                  ),
+                },
+                error: {
+                  label: actionFeedback.copyKey.label ?? "Copy failed",
+                  icon: (
+                    <HugeiconsIcon
+                      icon={NineCircleIcon}
+                      size={12}
+                      weight="fill"
+                    />
+                  ),
+                },
+              }}
+              shouldReduceMotion={shouldReduceMotion}
+              variant="outline"
+              size="xs"
+              minWidthClassName="min-w-[72px]"
+              className="font-mono tabular-nums text-primary"
+              onClick={handleCopyKey}
+              disabled={!task.externalKey}
+              title={task.externalKey ?? undefined}
+            />
+
+            <div className="flex items-center gap-1.5">
               <ActionStatusButton
-                feedback={actionFeedback.copyKey}
+                feedback={actionFeedback.refresh}
                 states={{
-                  idle: { label: task.externalKey || "—" },
+                  idle: {
+                    label: "Refresh",
+                    icon: (
+                      <HugeiconsIcon icon={RotateClockwiseIcon} size={14} />
+                    ),
+                  },
+                  pending: {
+                    label: actionFeedback.refresh.label ?? "Refreshing",
+                    icon: (
+                      <SpinnerGapIcon
+                        size={14}
+                        weight="bold"
+                        className="animate-spin"
+                      />
+                    ),
+                  },
                   success: {
-                    label: "Copied",
+                    label: actionFeedback.refresh.label ?? "Updated",
                     icon: (
                       <HugeiconsIcon
                         icon={CheckmarkCircle01Icon}
-                        size={12}
+                        size={14}
                         weight="fill"
                       />
                     ),
                   },
                   error: {
-                    label: actionFeedback.copyKey.label ?? "Copy failed",
+                    label: actionFeedback.refresh.label ?? "Refresh failed",
                     icon: (
                       <HugeiconsIcon
                         icon={NineCircleIcon}
-                        size={12}
+                        size={14}
                         weight="fill"
                       />
                     ),
                   },
                 }}
                 shouldReduceMotion={shouldReduceMotion}
-                variant="outline"
+                variant="ghost"
                 size="xs"
-                minWidthClassName="min-w-[72px]"
-                className="font-mono tabular-nums text-primary"
-                onClick={handleCopyKey}
-                disabled={!task.externalKey}
-                title={task.externalKey ?? undefined}
+                onClick={() => void handleRefresh()}
+                disabled={
+                  updateTask.isPending ||
+                  actionFeedback.refresh.phase === "pending"
+                }
+              />
+              <ActionStatusButton
+                feedback={actionFeedback.open}
+                states={{
+                  idle: {
+                    label: "Open",
+                    icon: isLinearTask ? <LinearLogoMark /> : undefined,
+                  },
+                  pending: {
+                    label: actionFeedback.open.label ?? "Opening…",
+                    icon: (
+                      <SpinnerGapIcon
+                        size={14}
+                        weight="bold"
+                        className="animate-spin"
+                      />
+                    ),
+                  },
+                  success: {
+                    label: actionFeedback.open.label ?? "Opened",
+                    icon: (
+                      <HugeiconsIcon
+                        icon={CheckmarkCircle01Icon}
+                        size={14}
+                        weight="fill"
+                      />
+                    ),
+                  },
+                  error: {
+                    label: actionFeedback.open.label ?? "Open failed",
+                    icon: (
+                      <HugeiconsIcon
+                        icon={NineCircleIcon}
+                        size={14}
+                        weight="fill"
+                      />
+                    ),
+                  },
+                }}
+                shouldReduceMotion={shouldReduceMotion}
+                variant="ghost"
+                size="xs"
+                onClick={() => void handleOpenExternal()}
+                disabled={
+                  !task.externalUrl || actionFeedback.open.phase === "pending"
+                }
+                aria-label={isLinearTask ? "Open in Linear" : "Open task"}
               />
 
-              <Select
+              <AnimatePresence initial={false}>
+                {showDiscardButton || showSaveButton ? (
+                  <motion.div
+                    initial={
+                      shouldReduceMotion
+                        ? { opacity: 1 }
+                        : { opacity: 0, x: 10, scale: 0.98 }
+                    }
+                    animate={{ opacity: 1, x: 0, scale: 1 }}
+                    exit={
+                      shouldReduceMotion
+                        ? { opacity: 0 }
+                        : { opacity: 0, x: 10, scale: 0.98 }
+                    }
+                    transition={MOTION.spring}
+                    className="flex items-center gap-1.5 ml-1 pl-1.5 border-l border-border/40"
+                  >
+                    <AnimatePresence initial={false}>
+                      {showDiscardButton ? (
+                        <ActionStatusButton
+                          feedback={actionFeedback.discard}
+                          states={{
+                            idle: {
+                              label: "Discard",
+                              icon: (
+                                <HugeiconsIcon icon={Cancel01Icon} size={14} />
+                              ),
+                            },
+                            success: {
+                              label: "Discarded",
+                              icon: (
+                                <HugeiconsIcon
+                                  icon={CheckmarkCircle01Icon}
+                                  size={14}
+                                  weight="fill"
+                                />
+                              ),
+                            },
+                          }}
+                          shouldReduceMotion={shouldReduceMotion}
+                          variant="ghost"
+                          size="sm"
+                          minWidthClassName="min-w-[92px]"
+                          onClick={handleDiscard}
+                          disabled={updateTask.isPending}
+                          title="Discard changes (Esc)"
+                        />
+                      ) : null}
+                    </AnimatePresence>
+
+                    <AnimatePresence initial={false}>
+                      {showSaveButton ? (
+                        <ActionStatusButton
+                          feedback={actionFeedback.save}
+                          states={{
+                            idle: {
+                              label: "Save",
+                              icon: (
+                                <HugeiconsIcon
+                                  icon={FloppyDiskIcon}
+                                  size={14}
+                                />
+                              ),
+                            },
+                            pending: {
+                              label: actionFeedback.save.label ?? "Saving…",
+                              icon: (
+                                <SpinnerGapIcon
+                                  size={14}
+                                  weight="bold"
+                                  className="animate-spin"
+                                />
+                              ),
+                            },
+                            success: {
+                              label: actionFeedback.save.label ?? "Saved",
+                              icon: (
+                                <HugeiconsIcon
+                                  icon={CheckmarkCircle01Icon}
+                                  size={14}
+                                  weight="fill"
+                                />
+                              ),
+                            },
+                            error: {
+                              label: actionFeedback.save.label ?? "Save failed",
+                              icon: (
+                                <HugeiconsIcon
+                                  icon={NineCircleIcon}
+                                  size={14}
+                                  weight="fill"
+                                />
+                              ),
+                            },
+                            info: {
+                              label: actionFeedback.save.label ?? "No changes",
+                              icon: (
+                                <HugeiconsIcon
+                                  icon={FloppyDiskIcon}
+                                  size={14}
+                                />
+                              ),
+                            },
+                          }}
+                          shouldReduceMotion={shouldReduceMotion}
+                          size="sm"
+                          minWidthClassName="min-w-[102px]"
+                          onClick={() => void handleSave()}
+                          disabled={updateTask.isPending}
+                          title={`Save changes (${saveShortcutLabel})`}
+                        />
+                      ) : null}
+                    </AnimatePresence>
+                  </motion.div>
+                ) : null}
+              </AnimatePresence>
+            </div>
+          </div>
+
+          {/* ── Row 2: Title (prominent) ────────────────────── */}
+          <motion.div
+            key={titleErrorVersion}
+            className={cn(
+              "rounded-[calc(var(--radius)+2px)] transition-[background-color,box-shadow] duration-200",
+              titleHasError && "bg-destructive/5 ring-1 ring-destructive/35"
+            )}
+            animate={
+              titleHasError && !shouldReduceMotion
+                ? { x: MOTION.shake }
+                : { x: 0 }
+            }
+            transition={
+              titleHasError && !shouldReduceMotion
+                ? MOTION.shakeTransition
+                : MOTION.feedbackTransition
+            }
+          >
+            <Input
+              value={draft.title}
+              onChange={(event) => {
+                if (titleHasError) {
+                  clearTitleError();
+                }
+                setDraft((current) =>
+                  current
+                    ? { ...current, title: event.target.value }
+                    : current
+                );
+              }}
+              placeholder="Untitled task"
+              className={cn(
+                "h-auto border-transparent bg-transparent px-0 py-0 text-xl font-semibold tracking-[-0.02em] shadow-none focus-visible:border-transparent focus-visible:ring-0",
+                titleHasError &&
+                  "text-destructive placeholder:text-destructive/70"
+              )}
+            />
+          </motion.div>
+
+          {/* ── Row 3: Metadata controls ────────────────────── */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Select
                 value={draft.status}
                 onValueChange={(value) =>
                   setDraft((current) =>
@@ -895,354 +1163,104 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
                 ) : null}
               </AnimatePresence>
             </div>
-
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <AnimatePresence initial={false}>
-                {showDiscardButton || showSaveButton ? (
-                  <motion.div
-                    initial={
-                      shouldReduceMotion
-                        ? { opacity: 1 }
-                        : { opacity: 0, x: 10, scale: 0.98 }
-                    }
-                    animate={{ opacity: 1, x: 0, scale: 1 }}
-                    exit={
-                      shouldReduceMotion
-                        ? { opacity: 0 }
-                        : { opacity: 0, x: 10, scale: 0.98 }
-                    }
-                    transition={MOTION.spring}
-                    className="flex flex-wrap items-center gap-2"
-                  >
-                    <AnimatePresence initial={false}>
-                      {showDiscardButton ? (
-                        <ActionStatusButton
-                          feedback={actionFeedback.discard}
-                          states={{
-                            idle: {
-                              label: "Discard",
-                              icon: (
-                                <HugeiconsIcon icon={Cancel01Icon} size={14} />
-                              ),
-                            },
-                            success: {
-                              label: "Discarded",
-                              icon: (
-                                <HugeiconsIcon
-                                  icon={CheckmarkCircle01Icon}
-                                  size={14}
-                                  weight="fill"
-                                />
-                              ),
-                            },
-                          }}
-                          shouldReduceMotion={shouldReduceMotion}
-                          variant="ghost"
-                          size="sm"
-                          minWidthClassName="min-w-[92px]"
-                          onClick={handleDiscard}
-                          disabled={updateTask.isPending}
-                          title="Discard changes (Esc)"
-                        />
-                      ) : null}
-                    </AnimatePresence>
-
-                    <AnimatePresence initial={false}>
-                      {showSaveButton ? (
-                        <ActionStatusButton
-                          feedback={actionFeedback.save}
-                          states={{
-                            idle: {
-                              label: "Save",
-                              icon: (
-                                <HugeiconsIcon
-                                  icon={FloppyDiskIcon}
-                                  size={14}
-                                />
-                              ),
-                            },
-                            pending: {
-                              label: actionFeedback.save.label ?? "Saving…",
-                              icon: (
-                                <SpinnerGapIcon
-                                  size={14}
-                                  weight="bold"
-                                  className="animate-spin"
-                                />
-                              ),
-                            },
-                            success: {
-                              label: actionFeedback.save.label ?? "Saved",
-                              icon: (
-                                <HugeiconsIcon
-                                  icon={CheckmarkCircle01Icon}
-                                  size={14}
-                                  weight="fill"
-                                />
-                              ),
-                            },
-                            error: {
-                              label: actionFeedback.save.label ?? "Save failed",
-                              icon: (
-                                <HugeiconsIcon
-                                  icon={NineCircleIcon}
-                                  size={14}
-                                  weight="fill"
-                                />
-                              ),
-                            },
-                            info: {
-                              label: actionFeedback.save.label ?? "No changes",
-                              icon: (
-                                <HugeiconsIcon
-                                  icon={FloppyDiskIcon}
-                                  size={14}
-                                />
-                              ),
-                            },
-                          }}
-                          shouldReduceMotion={shouldReduceMotion}
-                          size="sm"
-                          minWidthClassName="min-w-[102px]"
-                          onClick={() => void handleSave()}
-                          disabled={updateTask.isPending}
-                          title={`Save changes (${saveShortcutLabel})`}
-                        />
-                      ) : null}
-                    </AnimatePresence>
-                  </motion.div>
-                ) : null}
-              </AnimatePresence>
-            </div>
           </div>
-
-          <div className="border-t border-border/70 pt-3 flex flex-wrap items-start justify-between gap-3">
-            <motion.div
-              key={titleErrorVersion}
-              className={cn(
-                "min-w-0 flex-1 rounded-[calc(var(--radius)+2px)] transition-[background-color,box-shadow] duration-200",
-                titleHasError && "bg-destructive/5 ring-1 ring-destructive/35"
-              )}
-              animate={
-                titleHasError && !shouldReduceMotion
-                  ? { x: MOTION.shake }
-                  : { x: 0 }
-              }
-              transition={
-                titleHasError && !shouldReduceMotion
-                  ? MOTION.shakeTransition
-                  : MOTION.feedbackTransition
-              }
-            >
-              <Input
-                value={draft.title}
-                onChange={(event) => {
-                  if (titleHasError) {
-                    clearTitleError();
-                  }
-                  setDraft((current) =>
-                    current
-                      ? { ...current, title: event.target.value }
-                      : current
-                  );
-                }}
-                placeholder="Untitled task"
-                className={cn(
-                  "h-auto border-transparent bg-transparent px-0 py-0 text-lg font-semibold tracking-[-0.02em] shadow-none focus-visible:border-transparent focus-visible:ring-0",
-                  titleHasError &&
-                    "text-destructive placeholder:text-destructive/70"
-                )}
-              />
-            </motion.div>
-
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <ActionStatusButton
-                feedback={actionFeedback.refresh}
-                states={{
-                  idle: {
-                    label: "Refresh",
-                    icon: (
-                      <HugeiconsIcon icon={RotateClockwiseIcon} size={14} />
-                    ),
-                  },
-                  pending: {
-                    label: actionFeedback.refresh.label ?? "Refreshing",
-                    icon: (
-                      <SpinnerGapIcon
-                        size={14}
-                        weight="bold"
-                        className="animate-spin"
-                      />
-                    ),
-                  },
-                  success: {
-                    label: actionFeedback.refresh.label ?? "Updated",
-                    icon: (
-                      <HugeiconsIcon
-                        icon={CheckmarkCircle01Icon}
-                        size={14}
-                        weight="fill"
-                      />
-                    ),
-                  },
-                  error: {
-                    label: actionFeedback.refresh.label ?? "Refresh failed",
-                    icon: (
-                      <HugeiconsIcon
-                        icon={NineCircleIcon}
-                        size={14}
-                        weight="fill"
-                      />
-                    ),
-                  },
-                }}
-                shouldReduceMotion={shouldReduceMotion}
-                variant="ghost"
-                size="xs"
-                onClick={() => void handleRefresh()}
-                disabled={
-                  updateTask.isPending ||
-                  actionFeedback.refresh.phase === "pending"
-                }
-              />
-              <ActionStatusButton
-                feedback={actionFeedback.open}
-                states={{
-                  idle: {
-                    label: "Open",
-                    icon: isLinearTask ? <LinearLogoMark /> : undefined,
-                  },
-                  pending: {
-                    label: actionFeedback.open.label ?? "Opening…",
-                    icon: (
-                      <SpinnerGapIcon
-                        size={14}
-                        weight="bold"
-                        className="animate-spin"
-                      />
-                    ),
-                  },
-                  success: {
-                    label: actionFeedback.open.label ?? "Opened",
-                    icon: (
-                      <HugeiconsIcon
-                        icon={CheckmarkCircle01Icon}
-                        size={14}
-                        weight="fill"
-                      />
-                    ),
-                  },
-                  error: {
-                    label: actionFeedback.open.label ?? "Open failed",
-                    icon: (
-                      <HugeiconsIcon
-                        icon={NineCircleIcon}
-                        size={14}
-                        weight="fill"
-                      />
-                    ),
-                  },
-                }}
-                shouldReduceMotion={shouldReduceMotion}
-                variant="ghost"
-                size="xs"
-                onClick={() => void handleOpenExternal()}
-                disabled={
-                  !task.externalUrl || actionFeedback.open.phase === "pending"
-                }
-                aria-label={isLinearTask ? "Open in Linear" : "Open task"}
-              />
-            </div>
-          </div>
-        </div>
       </motion.header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
-        <motion.div
-          initial={
-            shouldReduceMotion
-              ? { opacity: 1 }
-              : { opacity: 0, y: MOTION.offsetY }
-          }
-          animate={{ opacity: 1, y: 0 }}
-          transition={{
-            ...MOTION.transition,
-            delay: shouldReduceMotion ? 0 : TIMING.contentEnter / 1000,
-          }}
-          className="flex w-full min-w-0 flex-col gap-2.5"
-        >
-          <motion.section
-            initial={shouldReduceMotion ? false : { opacity: 0, y: 6 }}
+      <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-20">
+        {/* ── Task content ──────────────────────────── */}
+
+          <motion.div
+            initial={
+              shouldReduceMotion
+                ? { opacity: 1 }
+                : { opacity: 0, y: MOTION.offsetY }
+            }
             animate={{ opacity: 1, y: 0 }}
             transition={{
               ...MOTION.transition,
               delay: shouldReduceMotion ? 0 : TIMING.contentEnter / 1000,
             }}
-            className="space-y-1.5"
+            className="flex w-full min-w-0 flex-col"
           >
-            <h2 className="text-base font-medium text-foreground">
-              Additional info
-            </h2>
-            {isEditingDescription ? (
-              <textarea
-                ref={focusDescriptionTextarea}
-                value={draft.description}
-                onChange={(event) =>
-                  setDraft((current) =>
-                    current
-                      ? { ...current, description: event.target.value }
-                      : current
-                  )
-                }
-                onBlur={() => setIsEditingDescription(false)}
-                placeholder="Provide additional info, links, or acceptance details..."
-                rows={12}
-                className="min-h-[220px] w-full resize-y border-transparent bg-transparent px-0 py-0 text-base leading-7 text-foreground shadow-none outline-none"
-              />
-            ) : draft.description ? (
-              <button
-                type="button"
-                onClick={() => setIsEditingDescription(true)}
-                className="w-full cursor-text text-left"
-              >
-                <div className="prose prose-base prose-invert max-w-none text-base leading-7 text-foreground [&_img]:my-2 [&_img]:max-w-[50%]">
-                  <ReactMarkdown
-                    remarkPlugins={[remarkGfm]}
-                    components={{
-                      img: ({ src, alt }) => (
-                        <ProxiedImage src={src} alt={alt ?? ""} />
-                      ),
-                      a: ({ href, children }) => (
-                        <a
-                          href={href}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            e.preventDefault();
-                            if (href) window.open(href, "_blank");
-                          }}
-                          className="text-primary hover:underline"
-                        >
-                          {children}
-                        </a>
-                      ),
-                    }}
-                  >
-                    {draft.description}
-                  </ReactMarkdown>
-                </div>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setIsEditingDescription(true)}
-                className="min-h-[220px] w-full cursor-text text-left text-base text-muted-foreground/70"
-              >
-                Provide additional info, links, or acceptance details...
-              </button>
-            )}
-          </motion.section>
-        </motion.div>
+            <motion.section
+              initial={shouldReduceMotion ? false : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                ...MOTION.transition,
+                delay: shouldReduceMotion ? 0 : TIMING.contentEnter / 1000,
+              }}
+            >
+              <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground/60 mb-2">
+                Description
+              </h2>
+              {isEditingDescription ? (
+                <textarea
+                  ref={focusDescriptionTextarea}
+                  value={draft.description}
+                  onChange={(event) =>
+                    setDraft((current) =>
+                      current
+                        ? { ...current, description: event.target.value }
+                        : current
+                    )
+                  }
+                  onBlur={() => setIsEditingDescription(false)}
+                  placeholder="Provide additional info, links, or acceptance details..."
+                  rows={8}
+                  className="w-full resize-y border-transparent bg-transparent px-0 py-0 text-sm leading-relaxed text-foreground shadow-none outline-none"
+                />
+              ) : draft.description ? (
+                <button
+                  type="button"
+                  onClick={() => setIsEditingDescription(true)}
+                  className="w-full cursor-text text-left"
+                >
+                  <div className="prose prose-sm prose-invert max-w-none text-sm leading-relaxed text-foreground [&_img]:my-2 [&_img]:max-w-[50%]">
+                    <ReactMarkdown
+                      remarkPlugins={[remarkGfm]}
+                      components={{
+                        img: ({ src, alt }) => (
+                          <ProxiedImage src={src} alt={alt ?? ""} />
+                        ),
+                        a: ({ href, children }) => (
+                          <a
+                            href={href}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              e.preventDefault();
+                              if (href) window.open(href, "_blank");
+                            }}
+                            className="text-primary hover:underline"
+                          >
+                            {children}
+                          </a>
+                        ),
+                      }}
+                    >
+                      {draft.description}
+                    </ReactMarkdown>
+                  </div>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setIsEditingDescription(true)}
+                  className="w-full cursor-text rounded-lg border border-dashed border-border/40 px-3 py-3 text-left text-sm text-muted-foreground/50 transition-colors hover:border-border/60 hover:bg-muted/10 hover:text-muted-foreground/70"
+                >
+                  Click to add a description…
+                </button>
+              )}
+            </motion.section>
+          </motion.div>
       </div>
+
+      {/* ── Bottom: AI Chat Bar ─────────────────────────────── */}
+      {(isLinear || isJira) && (
+        <TaskDetailAiBar
+          taskId={taskId}
+          providerType={task.providerType}
+        />
+      )}
     </div>
   );
 }

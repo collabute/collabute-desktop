@@ -27,6 +27,11 @@ const INTEGRATION_CONFIG: Record<
     color: "text-accent",
     bgColor: "bg-accent/10",
   },
+  jira: {
+    icon: LinkIcon,
+    color: "text-blue-500",
+    bgColor: "bg-blue-500/10",
+  },
   google: {
     icon: CalendarIcon,
     color: "text-accent",

@@ -53,6 +53,13 @@ import type {
   SuggestionModifyResponse,
   ExternalTask,
   TaskProviderType,
+  TaskAIInsightResponse,
+  TaskChatMessage,
+  TaskChatRequest,
+  TaskChatStreamEvent,
+  TaskListChatMessage,
+  TaskListChatRequest,
+  TaskListChatStreamEvent,
   AssigneeSuggestion,
   IntegrationsStatusSnapshot,
   LinearTeamMember,
@@ -202,6 +209,50 @@ export interface CollabuteAPI {
       sessionId?: string
     ) => Promise<{ success: boolean; error?: string }>;
     onStream: (callback: (event: ChatStreamEvent) => void) => UnsubscribeFn;
+    confirmAction: (payload: {
+      pendingId: string;
+      confirmed: boolean;
+      modifications?: Record<string, unknown>;
+    }) => Promise<{
+      success: boolean;
+      result?: Record<string, unknown>;
+      error?: string;
+    }>;
+  };
+
+  taskChat: {
+    getInsight: (
+      taskId: string,
+      providerType: string
+    ) => Promise<TaskAIInsightResponse>;
+    getMessages: (taskId: string) => Promise<TaskChatMessage[]>;
+    sendMessage: (
+      request: TaskChatRequest,
+      sessionId?: string
+    ) => Promise<{ success: boolean; error?: string }>;
+    onStream: (
+      callback: (event: TaskChatStreamEvent) => void
+    ) => UnsubscribeFn;
+    confirmAction: (payload: {
+      pendingId: string;
+      confirmed: boolean;
+      modifications?: Record<string, unknown>;
+    }) => Promise<{
+      success: boolean;
+      result?: Record<string, unknown>;
+      error?: string;
+    }>;
+  };
+
+  taskListChat: {
+    getMessages: () => Promise<TaskListChatMessage[]>;
+    sendMessage: (
+      request: TaskListChatRequest,
+      sessionId?: string
+    ) => Promise<{ success: boolean; error?: string }>;
+    onStream: (
+      callback: (event: TaskListChatStreamEvent) => void
+    ) => UnsubscribeFn;
     confirmAction: (payload: {
       pendingId: string;
       confirmed: boolean;
@@ -438,7 +489,8 @@ export interface CollabuteAPI {
     getPendingCount: () => Promise<number>;
     approve: (
       suggestionId: string,
-      modifications?: SuggestionModifications
+      modifications?: SuggestionModifications,
+      providerType?: TaskProviderType
     ) => Promise<SuggestionApproveResponse>;
     modify: (
       suggestionId: string,

@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
   TaskSuggestion,
+  TaskProviderType,
   SuggestionStatus,
   SuggestionModifyResponse,
   SuggestionModifications,
@@ -102,10 +103,12 @@ export function useApproveSuggestion() {
     mutationFn: ({
       suggestionId,
       modifications,
+      providerType,
     }: {
       suggestionId: string;
       modifications?: SuggestionModifications;
-    }) => window.collabute.suggestions.approve(suggestionId, modifications),
+      providerType?: TaskProviderType;
+    }) => window.collabute.suggestions.approve(suggestionId, modifications, providerType),
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: suggestionKeys.all });
       queryClient.invalidateQueries({ queryKey: inboxKeys.all });

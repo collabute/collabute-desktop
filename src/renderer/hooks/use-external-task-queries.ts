@@ -244,17 +244,29 @@ export function useUpdateExternalTask() {
       taskId: string;
       updates: Record<string, unknown>;
     }) => window.collabute.externalTasks.update(taskId, updates),
-    onSuccess: (task, { taskId }) => {
+    onSuccess: (task, { taskId, updates }) => {
       if (!task) {
         queryClient.invalidateQueries({ queryKey: externalTaskKeys.all });
         return;
       }
 
-      queryClient.setQueryData(externalTaskKeys.detail(taskId), task);
+      // Provider PATCH may not echo back all fields — merge sent updates
+      // so values like description aren't lost from the cache.
+      // If we sent a non-null value but the API echoed null, keep what we sent.
+      const merged: ExternalTask = { ...task };
+      if (
+        "description" in updates &&
+        updates.description != null &&
+        merged.description == null
+      ) {
+        merged.description = updates.description as string;
+      }
+
+      queryClient.setQueryData(externalTaskKeys.detail(taskId), merged);
       queryClient.setQueriesData(
         { queryKey: ["external-tasks", "list"] },
         (existing: ExternalTask[] | undefined) =>
-          existing?.map((item) => (item.id === taskId ? task : item))
+          existing?.map((item) => (item.id === taskId ? merged : item))
       );
     },
   });

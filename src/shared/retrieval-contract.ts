@@ -23,7 +23,7 @@ type RetrievalOverrides = {
 export function buildRetrievalConfig(
   query: string,
   contextScope: RetrievalContextScope,
-  options?: { meetingId?: string; overrides?: RetrievalOverrides }
+  options?: { meetingId?: string; taskId?: string; overrides?: RetrievalOverrides }
 ): RetrievalConfig {
   const normalizedQuery = query.trim();
   const overrides = options?.overrides;
@@ -33,6 +33,7 @@ export function buildRetrievalConfig(
     contextScope,
     query: normalizedQuery,
     meetingId: options?.meetingId,
+    taskId: options?.taskId,
     thresholds: {
       minScoreToAnswer:
         overrides?.minScoreToAnswer ?? RETRIEVAL_DEFAULTS.minScoreToAnswer,
@@ -56,9 +57,11 @@ export function validateRetrievalConfig(
 
   if (
     retrieval.contextScope !== "home" &&
-    retrieval.contextScope !== "meeting"
+    retrieval.contextScope !== "meeting" &&
+    retrieval.contextScope !== "task" &&
+    retrieval.contextScope !== "task-list"
   ) {
-    return `${RETRIEVAL_VALIDATION_ERROR_CODES.INVALID_RETRIEVAL_CONTRACT}: retrieval.contextScope must be "home" or "meeting"`;
+    return `${RETRIEVAL_VALIDATION_ERROR_CODES.INVALID_RETRIEVAL_CONTRACT}: retrieval.contextScope must be "home", "meeting", "task", or "task-list"`;
   }
 
   if (!retrieval.query?.trim()) {
@@ -67,6 +70,10 @@ export function validateRetrievalConfig(
 
   if (retrieval.contextScope === "meeting" && !retrieval.meetingId?.trim()) {
     return `${RETRIEVAL_VALIDATION_ERROR_CODES.INVALID_RETRIEVAL_CONTRACT}: retrieval.meetingId is required when contextScope is "meeting"`;
+  }
+
+  if (retrieval.contextScope === "task" && !retrieval.taskId?.trim()) {
+    return `${RETRIEVAL_VALIDATION_ERROR_CODES.INVALID_RETRIEVAL_CONTRACT}: retrieval.taskId is required when contextScope is "task"`;
   }
 
   const { minScoreToAnswer, minItemsToSkipFallback } = retrieval.thresholds;

@@ -1,4 +1,5 @@
 import { HugeiconsIcon, SpinnerIcon } from "@renderer/lib/hugeicons";
+import { LoadingCubes } from "./components/loading";
 import {
   CheckListIcon,
   Folder01Icon,
@@ -27,6 +28,7 @@ import type {
   MeetingShareReadyPayload,
   BillingEntitlement,
   SuggestionModifications,
+  TaskProviderType,
   NativeNotificationEvent,
   TrayAnalyticsEvent,
 } from "../shared/types";
@@ -85,6 +87,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { performanceMetrics } from "./lib/performance/metrics";
 import { ORG_QUERY_KEYS } from "./hooks/use-org-settings";
+import { useActiveTaskProvider } from "./hooks/use-active-task-provider";
 import { cn } from "./lib/utils";
 import { toast } from "./lib/toast";
 import { clearPersistedQueryCache } from "./lib/cache-keys";
@@ -153,6 +156,7 @@ type ActiveView =
 
 export function App() {
   const queryClient = useQueryClient();
+  const { providerType: activeProviderType } = useActiveTaskProvider();
 
   // Track app-level performance
   useEffect(() => {
@@ -1398,13 +1402,14 @@ export function App() {
     async (id: string, modifications?: SuggestionModifications) => {
       const result = await window.collabute.suggestions.approve(
         id,
-        modifications
+        modifications,
+        activeProviderType
       );
       queryClient.invalidateQueries({ queryKey: suggestionKeys.all });
       queryClient.invalidateQueries({ queryKey: inboxKeys.all });
       return result;
     },
-    [queryClient]
+    [queryClient, activeProviderType]
   );
 
   const handleSuggestionModify = useCallback(
@@ -1734,17 +1739,7 @@ export function App() {
     message = "Loading...",
   }: {
     message?: string;
-  }) => (
-    <div className="flex h-full items-center justify-center bg-background">
-      <div className="flex flex-col items-center gap-4">
-        <SpinnerIcon
-          className="h-8 w-8 animate-spin text-muted-foreground"
-          aria-hidden="true"
-        />
-        <p className="text-sm text-muted-foreground">{message}</p>
-      </div>
-    </div>
-  );
+  }) => <LoadingCubes message={message} />;
 
   const withOfflineOverlay = (content: React.ReactNode) => (
     <div

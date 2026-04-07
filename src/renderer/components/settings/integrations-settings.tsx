@@ -26,6 +26,12 @@ import {
   useSyncExternalTasks,
 } from "../../hooks/use-external-task-queries";
 import {
+  useConnectJira,
+  useDisconnectJira,
+  useJiraProjects,
+  useSetJiraDefaultProject,
+} from "../../hooks/use-jira-queries";
+import {
   useConnectVercel,
   useDisconnectVercel,
 } from "../../hooks/use-vercel-queries";
@@ -50,6 +56,7 @@ import { trackEvent } from "../../lib/analytics/tracker";
 import {
   INTEGRATION_EVENTS,
   LINEAR_EVENTS,
+  JIRA_EVENTS,
   SLACK_EVENTS,
 } from "../../lib/analytics/events";
 
@@ -79,7 +86,7 @@ function IntegrationAccessControl({
   isConnected,
   canConfigure,
 }: {
-  integrationType: "linear" | "slack" | "vercel";
+  integrationType: "linear" | "jira" | "slack" | "vercel";
   isConnected: boolean;
   canConfigure: boolean;
 }) {
@@ -303,7 +310,17 @@ export function IntegrationsSettings() {
     workspaceId: null,
     installedAt: null,
   };
+  const jiraStatus = integrationsStatus?.jira ?? {
+    connected: false,
+    cloudId: null,
+    siteUrl: null,
+    siteName: null,
+    projectId: null,
+    projectName: null,
+    lastSyncedAt: null,
+  };
   const linearConnected = linearStatus.connected;
+  const jiraConnected = jiraStatus.connected;
 
   // Linear integration
   const connectLinear = useConnectLinear();
@@ -318,6 +335,21 @@ export function IntegrationsSettings() {
     refetch: refetchTeams,
   } = useLinearTeams(linearConnected && shouldLoadLinearTeams);
   const setDefaultTeam = useSetLinearDefaultTeam();
+
+  // Jira integration
+  const connectJira = useConnectJira();
+  const disconnectJira = useDisconnectJira();
+  const [isConnectingJira, setIsConnectingJira] = useState(false);
+  const [shouldLoadJiraProjects, setShouldLoadJiraProjects] = useState(false);
+  const {
+    data: jiraProjects,
+    isLoading: jiraProjectsLoading,
+    isError: jiraProjectsError,
+    refetch: refetchJiraProjects,
+  } = useJiraProjects(jiraConnected && shouldLoadJiraProjects);
+  const setDefaultJiraProject = useSetJiraDefaultProject();
+  const needsJiraProjectSelection = jiraConnected && !jiraStatus.projectId;
+
   const connectVercel = useConnectVercel();
   const disconnectVercel = useDisconnectVercel();
   const [isConnectingVercel, setIsConnectingVercel] = useState(false);
@@ -357,6 +389,15 @@ export function IntegrationsSettings() {
       setShouldLoadLinearTeams(false);
     }
   }, [linearConnected, linearStatus.teamId]);
+
+  useEffect(() => {
+    if (jiraConnected && !jiraStatus.projectId) {
+      setShouldLoadJiraProjects(true);
+    }
+    if (!jiraConnected) {
+      setShouldLoadJiraProjects(false);
+    }
+  }, [jiraConnected, jiraStatus.projectId]);
 
   useEffect(() => {
     const unsubscribe = window.collabute.googleCalendar.onCallback((result) => {
@@ -614,9 +655,13 @@ export function IntegrationsSettings() {
                     },
                   });
                 }}
-                connectDisabledReason={"Ask your admin to connect"}
+                connectDisabledReason={
+                  jiraConnected
+                    ? "Disconnect Jira first to use Linear"
+                    : "Ask your admin to connect"
+                }
                 disconnectDisabled={!canConnectOrgIntegrations}
-                connectDisabled={!canConnectOrgIntegrations}
+                connectDisabled={!canConnectOrgIntegrations || jiraConnected}
               />
             )}
           </div>
@@ -712,6 +757,194 @@ export function IntegrationsSettings() {
           <IntegrationAccessControl
             integrationType="linear"
             isConnected={linearConnected}
+            canConfigure={canConfigureOrgIntegrations}
+          />
+        </CardContent>
+      </Card>
+
+      {/* Jira Integration Card */}
+      <Card className="border-border py-0">
+        <CardContent className="p-0">
+          <div className="flex items-center justify-between p-4">
+            <div className="flex items-center gap-4">
+              {/* Jira Logo */}
+              <div className="h-10 w-10 rounded-full bg-white flex items-center justify-center shadow-sm border border-border">
+                <img
+                  src="/jira-logo.png"
+                  alt="Jira"
+                  className="h-6 w-6 object-contain"
+                />
+              </div>
+
+              {/* Info */}
+              <div className="flex flex-col gap-0.5">
+                <span className="text-sm font-medium text-foreground">
+                  Jira
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {jiraStatus?.connected && jiraStatus.projectName
+                    ? `Project: ${jiraStatus.projectName}`
+                    : jiraStatus?.connected && jiraStatus.siteName
+                      ? `Site: ${jiraStatus.siteName} — select a project`
+                      : "Sync Jira issues and track tasks from meetings"}
+                </span>
+              </div>
+            </div>
+
+            {needsJiraProjectSelection ? (
+              <span className="text-xs font-medium text-warning bg-warning/10 border border-warning/30 px-3 py-1.5 rounded-md">
+                Select project below
+              </span>
+            ) : (
+              <IntegrationButton
+                isConnected={jiraConnected}
+                isLoading={false}
+                isActionPending={
+                  isConnectingJira || disconnectJira.isPending
+                }
+                onConnect={() => {
+                  trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
+                    integrationType: "jira",
+                  });
+                  trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
+                    integrationType: "jira",
+                  });
+                  setIsConnectingJira(true);
+                  connectJira.mutate(undefined, {
+                    onSuccess: () => {
+                      toast.success("Jira connected — syncing your issues...");
+                      syncTasks.mutate();
+                      void invalidateIntegrationsStatus();
+                    },
+                    onError: (err) =>
+                      toast.error(
+                        err instanceof Error
+                          ? err.message
+                          : "Failed to connect Jira"
+                      ),
+                  });
+                  setTimeout(() => setIsConnectingJira(false), 2500);
+                }}
+                onDisconnect={() => {
+                  disconnectJira.mutate(undefined, {
+                    onSuccess: () => {
+                      void invalidateIntegrationsStatus();
+                    },
+                  });
+                }}
+                connectDisabledReason={
+                  linearConnected
+                    ? "Disconnect Linear first to use Jira"
+                    : !canUsePremiumIntegrations
+                      ? premiumDisabledReason
+                      : "Ask your admin to connect"
+                }
+                showDisabledConnectButton={!canUsePremiumIntegrations}
+                disabledBadgeLabel={
+                  !canUsePremiumIntegrations ? "Pro" : undefined
+                }
+                disabledTooltip={
+                  !canUsePremiumIntegrations ? "Upgrade to Pro" : undefined
+                }
+                disconnectDisabled={!canConnectOrgIntegrations}
+                connectDisabled={
+                  !canUsePremiumIntegrations || !canConnectOrgIntegrations || linearConnected
+                }
+              />
+            )}
+          </div>
+
+          {/* Project selector - visible when connected; editable only for admins */}
+          {jiraConnected && (
+            <div className="border-t border-border px-4 py-3">
+              <label className="text-xs font-medium text-muted-foreground mb-2 block">
+                Default project
+              </label>
+              {!canConfigureOrgIntegrations && jiraStatus.projectId ? (
+                <span className="text-xs text-muted-foreground">
+                  {jiraStatus.projectName ?? "Selected project"}
+                </span>
+              ) : !shouldLoadJiraProjects && jiraStatus.projectId ? (
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="text-muted-foreground">
+                    Current: {jiraStatus.projectName ?? "Selected project"}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    type="button"
+                    onClick={() => setShouldLoadJiraProjects(true)}
+                    className="h-6 px-2"
+                  >
+                    Change
+                  </Button>
+                </div>
+              ) : jiraProjectsLoading ? (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <HugeiconsIcon icon={LinerIcon} className="animate-spin" />
+                  Loading projects...
+                </div>
+              ) : jiraProjectsError ? (
+                <div className="flex items-center gap-2 text-xs text-destructive">
+                  <HugeiconsIcon icon={Cancel01Icon} className="h-3.5 w-3.5" />
+                  <span>Failed to load projects</span>
+                  <button
+                    type="button"
+                    onClick={() => refetchJiraProjects()}
+                    className="underline hover:no-underline"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : canConfigureOrgIntegrations &&
+                jiraProjects &&
+                jiraProjects.length > 0 ? (
+                <Select
+                  value={jiraStatus?.projectId ?? undefined}
+                  onOpenChange={(open) => {
+                    if (open) {
+                      setShouldLoadJiraProjects(true);
+                    }
+                  }}
+                  onValueChange={(projectId) => {
+                    const project = jiraProjects.find((p) => p.id === projectId);
+                    trackEvent(JIRA_EVENTS.PROJECT_SELECTED, {
+                      projectId,
+                      projectName: project?.name,
+                    });
+                    setDefaultJiraProject.mutate(projectId, {
+                      onSuccess: () => {
+                        void invalidateIntegrationsStatus();
+                      },
+                    });
+                  }}
+                  disabled={setDefaultJiraProject.isPending}
+                >
+                  <SelectTrigger className="w-full max-w-xs">
+                    <SelectValue placeholder="Select a project..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {jiraProjects.map((project) => (
+                      <SelectItem key={project.id} value={project.id}>
+                        {project.name} ({project.key})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : !canConfigureOrgIntegrations && !jiraStatus.projectId ? (
+                <span className="text-xs text-muted-foreground">
+                  Ask your admin to select a default project
+                </span>
+              ) : (
+                <span className="text-xs text-muted-foreground">
+                  No projects found in your Jira site
+                </span>
+              )}
+            </div>
+          )}
+          <IntegrationAccessControl
+            integrationType="jira"
+            isConnected={jiraConnected}
             canConfigure={canConfigureOrgIntegrations}
           />
         </CardContent>

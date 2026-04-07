@@ -23,6 +23,7 @@ import type {
 } from "../../../shared/types";
 import { cn } from "../../lib/utils";
 import { trackTicketAction } from "../../lib/analytics/helpers";
+import { getProviderLogo as getProviderLogoFromType } from "../../lib/task-provider-display";
 import { toast } from "../../lib/toast";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -102,8 +103,7 @@ function normalizeDisplayText(
 function getProviderLogo(
   providerType: string | null | undefined
 ): string | null {
-  if (!providerType) return null;
-  return providerType.toUpperCase() === "LINEAR" ? "/linear-icon.png" : null;
+  return getProviderLogoFromType(providerType);
 }
 
 function formatRelativeTime(dateStr: string): string {
@@ -730,7 +730,11 @@ export function SuggestionCard({
                     type="button"
                     onClick={(event) => {
                       event.stopPropagation();
-                      window.open(`https://linear.app/issue/${key}`, "_blank");
+                      const baseUrl =
+                        currentSuggestion.providerType?.toUpperCase() === "LINEAR"
+                          ? `https://linear.app/issue/${key}`
+                          : undefined;
+                      if (baseUrl) window.open(baseUrl, "_blank");
                     }}
                     className={cn(
                       "flex items-center gap-1 rounded bg-muted px-2 py-0.5 text-[11px] text-foreground transition-colors",

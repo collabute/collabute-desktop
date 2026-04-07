@@ -17,7 +17,7 @@
     --secondary-foreground: #e7e7e7;
     --muted: #262626;
     --muted-foreground: #a8a8a8;
-    --accent: #3a9ddd;
+    --accent: #217ce5;
     --accent-foreground: #ffffff;
     /* Semantic colors: accent=primary CTAs only; destructive=stop/remove; success=completion; recording=record indicator */
     --destructive: #ef4444;
@@ -30,7 +30,7 @@
     --warning-foreground: #121212;
     --border: #333333;
     --input: #333333;
-    --ring: #3a9ddd;
+    --ring: #217ce5;
     --radius: 0.9rem;
     --streaming-indicator-dot: rgba(231, 231, 231, 0.92);
     --streaming-indicator-glow: rgba(231, 231, 231, 0.2);
@@ -43,12 +43,12 @@
     /* Sidebar specific */
     --sidebar: #151515;
     --sidebar-foreground: #e7e7e7;
-    --sidebar-primary: #3a9ddd;
+    --sidebar-primary: #217ce5;
     --sidebar-primary-foreground: #ffffff;
     --sidebar-accent: #202020;
     --sidebar-accent-foreground: #e7e7e7;
     --sidebar-border: #2b2b2b;
-    --sidebar-ring: #3a9ddd;
+    --sidebar-ring: #217ce5;
     --sidebar-glass-background: rgba(21, 21, 21, 0.01);
     --sidebar-glass-edge: rgba(255, 255, 255, 0.14);
     --sidebar-glass-highlight: rgba(255, 255, 255, 0.05);
@@ -68,7 +68,7 @@
     --secondary-foreground: #0f172a;
     --muted: #eef2f6;
     --muted-foreground: #6b7280;
-    --accent: #3a9ddd;
+    --accent: #217ce5;
     --accent-foreground: #ffffff;
     --destructive: #dc2626;
     --destructive-foreground: #ffffff;
@@ -80,7 +80,7 @@
     --warning-foreground: #ffffff;
     --border: #e2e8f0;
     --input: #e2e8f0;
-    --ring: #3a9ddd;
+    --ring: #217ce5;
     --streaming-indicator-dot: rgba(15, 23, 42, 0.88);
     --streaming-indicator-glow: rgba(15, 23, 42, 0.16);
 
@@ -90,12 +90,12 @@
 
     --sidebar: #f9fafb;
     --sidebar-foreground: #0f172a;
-    --sidebar-primary: #3a9ddd;
+    --sidebar-primary: #217ce5;
     --sidebar-primary-foreground: #ffffff;
     --sidebar-accent: #e9eef5;
     --sidebar-accent-foreground: #0f172a;
     --sidebar-border: #e2e8f0;
-    --sidebar-ring: #3a9ddd;
+    --sidebar-ring: #217ce5;
     --sidebar-glass-background: rgba(255, 255, 255, 0.01);
     --sidebar-glass-edge: rgba(255, 255, 255, 0.56);
     --sidebar-glass-highlight: rgba(255, 255, 255, 0.18);
@@ -542,4 +542,43 @@
       transform: translateY(-4px);
     }
   }
+}
+
+/* ─── AI Input Glow Border ────────────────────────────────── */
+
+.ai-glow-border {
+  --ai-blue: var(--accent, #217ce5);
+}
+
+.ai-glow-border::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 40%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--ai-blue) 50%,
+    transparent 100%
+  );
+}
+
+.ai-glow-border::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 50%;
+  height: 10px;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--ai-blue) 30%, transparent) 0%,
+    transparent 70%
+  );
+  filter: blur(4px);
 }

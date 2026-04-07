@@ -17,6 +17,7 @@ import type {
   SuggestionModifyResponse,
   TaskSuggestion,
 } from "../../../../shared/types";
+import { getTaskProviderDisplay } from "../../../lib/task-provider-display";
 import { cn } from "../../../lib/utils";
 import { trackTicketAction } from "../../../lib/analytics/helpers";
 import {
@@ -139,11 +140,12 @@ export function TaskSuggestionItem({
       setDraftModifications(undefined);
 
       if (response.result.externalTaskId) {
-        trackTicketAction("CREATED_LINEAR", {
+        const providerInfo = getTaskProviderDisplay(currentSuggestion.providerType);
+        trackTicketAction(providerInfo.createdAction, {
           ticketId: response.result.externalTaskId,
           suggestionId: currentSuggestion.id,
           meetingId: currentSuggestion.sourceMeetingId ?? undefined,
-          integrationType: "linear",
+          integrationType: providerInfo.analyticsKey,
         });
       }
     } catch (nextError) {
@@ -232,7 +234,7 @@ export function TaskSuggestionItem({
               {displayedTitle}
             </p>
             <p className="mt-1 text-xs text-emerald-200/90">
-              Task created in Linear
+              Task created in {getTaskProviderDisplay(currentSuggestion.providerType).name}
             </p>
           </div>
           {approvalResult?.externalTaskKey && approvalResult.externalTaskUrl ? (
@@ -306,7 +308,7 @@ export function TaskSuggestionItem({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground/80">
-              Linear suggestion
+              {getTaskProviderDisplay(currentSuggestion.providerType).name} suggestion
             </p>
             <p className="truncate text-sm font-semibold text-foreground">
               {displayedTitle}

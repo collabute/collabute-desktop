@@ -9,6 +9,10 @@ import type {
   QAStreamEvent,
   ChatRequest,
   ChatStreamEvent,
+  TaskChatRequest,
+  TaskChatStreamEvent,
+  TaskListChatRequest,
+  TaskListChatStreamEvent,
   IntegrationProvider,
   NotificationSettings,
   ThemeMode,
@@ -69,6 +73,8 @@ import type { NotificationService } from "../services/notification.service";
 import type { NetworkMonitor } from "../services/network-monitor";
 import { QAClient } from "../services/api/qa-client";
 import { ChatClient } from "../services/api/chat-client";
+import { TaskChatClient } from "../services/api/task-chat-client";
+import { TaskListChatClient } from "../services/api/task-list-chat-client";
 import { OAuthCallbackServer } from "../services/oauth-callback-server";
 import { ipcHandlerRegistry } from "../utils/ipc-handler-registry";
 import { updaterService } from "../services/updater";
@@ -1764,6 +1770,297 @@ export function registerIpcHandlers(
     }
   );
 
+  // Task AI Insight handler
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TASK_CHAT_INSIGHT,
+    async (_, taskId: string, providerType: string) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("TASK_CHAT_INSIGHT");
+        throw new Error("Offline");
+      }
+
+      const taskChatClient = new TaskChatClient({
+        baseUrl: serverUrl,
+        token: tokens.accessToken,
+      });
+
+      return await taskChatClient.getInsight(taskId, providerType);
+    }
+  );
+
+  // Task AI Chat messages handler
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TASK_CHAT_MESSAGES,
+    async (_, taskId: string) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("TASK_CHAT_MESSAGES");
+        return [];
+      }
+
+      const taskChatClient = new TaskChatClient({
+        baseUrl: serverUrl,
+        token: tokens.accessToken,
+      });
+
+      return await taskChatClient.getMessages(taskId);
+    }
+  );
+
+  // Task AI Chat stream handler
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TASK_CHAT_SEND,
+    async (event, request: TaskChatRequest, sessionId?: string) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("TASK_CHAT_SEND");
+        return { success: false, error: "Offline" };
+      }
+
+      const taskChatClient = new TaskChatClient({
+        baseUrl: serverUrl,
+        token: tokens.accessToken,
+      });
+      const sender = event.sender;
+
+      try {
+        await taskChatClient.sendMessage(
+          request,
+          (streamEvent: TaskChatStreamEvent) => {
+            sender.send(IPC_CHANNELS.TASK_CHAT_STREAM, {
+              ...streamEvent,
+              sessionId,
+            });
+          }
+        );
+        return { success: true };
+      } catch (error) {
+        console.error("[TaskChat] Error:", error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
+      }
+    }
+  );
+
+  // Task AI Chat confirm action
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TASK_CHAT_CONFIRM_ACTION,
+    async (
+      _,
+      payload: {
+        pendingId: string;
+        confirmed: boolean;
+        modifications?: Record<string, unknown>;
+      }
+    ) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      let tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("TASK_CHAT_CONFIRM_ACTION");
+        return { success: false, error: "Offline" };
+      }
+
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const client = new TaskChatClient({
+          baseUrl: serverUrl,
+          token: tokens!.accessToken,
+        });
+
+        try {
+          const result = await client.confirmAction(payload);
+          if (
+            !result.success &&
+            result.error?.includes("401") &&
+            attempt === 0
+          ) {
+            const refreshed = await authService.refreshSession();
+            if (refreshed) {
+              tokens = authService.getTokens();
+              if (tokens?.accessToken) continue;
+            }
+          }
+          return result;
+        } catch (error) {
+          if (attempt === 0) {
+            const refreshed = await authService.refreshSession();
+            if (refreshed) {
+              tokens = authService.getTokens();
+              if (tokens?.accessToken) continue;
+            }
+          }
+          console.error("[TaskChat] Confirm action error:", error);
+          return {
+            success: false,
+            error:
+              error instanceof Error ? error.message : "Unknown error",
+          };
+        }
+      }
+
+      return { success: false, error: "Authentication failed" };
+    }
+  );
+
+  // Task List AI Chat handlers (task-list-level co-pilot)
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TASK_LIST_CHAT_MESSAGES,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("TASK_LIST_CHAT_MESSAGES");
+        return [];
+      }
+
+      const client = new TaskListChatClient({
+        baseUrl: serverUrl,
+        token: tokens.accessToken,
+      });
+
+      return await client.getMessages();
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TASK_LIST_CHAT_SEND,
+    async (event, request: TaskListChatRequest, sessionId?: string) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("TASK_LIST_CHAT_SEND");
+        return { success: false, error: "Offline" };
+      }
+
+      const client = new TaskListChatClient({
+        baseUrl: serverUrl,
+        token: tokens.accessToken,
+      });
+      const sender = event.sender;
+
+      try {
+        await client.sendMessage(
+          request,
+          (streamEvent: TaskListChatStreamEvent) => {
+            sender.send(IPC_CHANNELS.TASK_LIST_CHAT_STREAM, {
+              ...streamEvent,
+              sessionId,
+            });
+          }
+        );
+        return { success: true };
+      } catch (error) {
+        const errorMsg =
+          error instanceof Error
+            ? error.message
+            : typeof error === "string"
+              ? error
+              : "Unknown error";
+        console.error("[TaskListChat] Error:", errorMsg);
+        return { success: false, error: errorMsg };
+      }
+    }
+  );
+
+  // Task List AI Chat confirm action
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TASK_LIST_CHAT_CONFIRM_ACTION,
+    async (
+      _,
+      payload: {
+        pendingId: string;
+        confirmed: boolean;
+        modifications?: Record<string, unknown>;
+      }
+    ) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      let tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("TASK_LIST_CHAT_CONFIRM_ACTION");
+        return { success: false, error: "Offline" };
+      }
+
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const client = new TaskListChatClient({
+          baseUrl: serverUrl,
+          token: tokens!.accessToken,
+        });
+
+        try {
+          const result = await client.confirmAction(payload);
+          if (
+            !result.success &&
+            result.error?.includes("401") &&
+            attempt === 0
+          ) {
+            const refreshed = await authService.refreshSession();
+            if (refreshed) {
+              tokens = authService.getTokens();
+              if (tokens?.accessToken) continue;
+            }
+          }
+          return result;
+        } catch (error) {
+          if (attempt === 0) {
+            const refreshed = await authService.refreshSession();
+            if (refreshed) {
+              tokens = authService.getTokens();
+              if (tokens?.accessToken) continue;
+            }
+          }
+          console.error("[TaskListChat] Confirm action error:", error);
+          return {
+            success: false,
+            error:
+              error instanceof Error ? error.message : "Unknown error",
+          };
+        }
+      }
+
+      return { success: false, error: "Authentication failed" };
+    }
+  );
+
   // Integration handlers (deprecated - use Pipes widget)
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.INTEGRATION_CONNECT,
@@ -2826,7 +3123,8 @@ export function registerIpcHandlers(
     async (
       _,
       suggestionId: string,
-      modifications?: SuggestionModifications
+      modifications?: SuggestionModifications,
+      providerType?: string
     ): Promise<SuggestionApproveResponse> => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
@@ -2849,7 +3147,10 @@ export function registerIpcHandlers(
               "Content-Type": "application/json",
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-            body: JSON.stringify({ modifications }),
+            body: JSON.stringify({
+              modifications,
+              ...(providerType && { providerType }),
+            }),
           }
         );
 

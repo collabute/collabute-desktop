@@ -22,7 +22,7 @@ import type { ExternalTask, AssigneeSuggestion } from "../../../shared/types";
 
 const LAYOUT = {
   rowPadding: "px-3 py-2.5",
-  grid: "grid w-full items-center gap-x-1.5 [grid-template-columns:72px_minmax(0,1fr)_50px_148px_80px]",
+  grid: "grid w-full items-center gap-x-4 [grid-template-columns:72px_minmax(0,2fr)_minmax(60px,1fr)_minmax(120px,1.5fr)_minmax(80px,1fr)]",
 } as const;
 
 interface ExternalTaskCardProps {
@@ -149,27 +149,27 @@ export function ExternalTaskCard({
           <div className="flex items-center h-6 min-w-0">
             {aiAssigned ? (
               <span className="relative inline-flex shrink-0 group/ai-tooltip">
-                <span className="ai-assigned-key-gradient inline-flex items-center h-5 rounded-md px-1 text-[11px] font-mono text-blue-50 tabular-nums whitespace-nowrap">
+                <span className="ai-assigned-key-gradient inline-flex items-center h-5 rounded-md px-1 text-xs font-mono text-blue-50 tabular-nums whitespace-nowrap">
                   {task.externalKey}
                 </span>
-                <span className="absolute top-full left-1/2 -translate-x-1/2 mt-1.5 px-2 py-1 text-[10px] font-medium text-popover-foreground bg-popover border border-border rounded shadow-lg whitespace-nowrap opacity-0 group-hover/ai-tooltip:opacity-100 pointer-events-none transition-opacity z-50">
+                <span className="absolute top-full left-1/2 -translate-x-1/2 mt-1.5 px-2 py-1 text-[11px] font-medium text-popover-foreground bg-popover border border-border rounded shadow-lg whitespace-nowrap opacity-0 group-hover/ai-tooltip:opacity-100 pointer-events-none transition-opacity z-50">
                   Suggested by AI
                 </span>
               </span>
             ) : (
-              <span className="text-[11px] font-mono text-primary tabular-nums whitespace-nowrap truncate">
+              <span className="text-xs font-mono text-primary tabular-nums whitespace-nowrap truncate">
                 {task.externalKey}
               </span>
             )}
           </div>
 
-          <h3 className="flex items-center h-6 min-w-0 font-medium text-[12px] text-foreground">
+          <h3 className="flex items-center h-6 min-w-0 font-medium text-sm text-foreground">
             <span className="truncate">{task.title}</span>
           </h3>
 
           <span
             className={cn(
-              "inline-flex items-center h-6 text-[10px] whitespace-nowrap",
+              "inline-flex items-center h-6 text-xs whitespace-nowrap",
               task.priority === "NONE"
                 ? "text-muted-foreground/70"
                 : priorityStyle.class
@@ -178,7 +178,7 @@ export function ExternalTaskCard({
             {task.priority === "NONE" ? "—" : priorityStyle.label}
           </span>
 
-          <div className="flex items-center h-6 gap-1.5 min-w-0 text-[11px] text-muted-foreground">
+          <div className="flex items-center h-6 gap-1.5 min-w-0 text-xs text-muted-foreground">
             {hasAssignee && displayAssigneeName ? (
               <>
                 {displayAssigneeAvatar ? (
@@ -199,7 +199,7 @@ export function ExternalTaskCard({
                 onClick={handleAutoAssign}
                 disabled={isFetching}
                 className={cn(
-                  "flex items-center h-6 gap-1 rounded-md text-[10px] font-medium transition-colors",
+                  "flex items-center h-6 gap-1 rounded-md text-xs font-medium transition-colors",
                   "text-muted-foreground hover:text-primary hover:bg-primary/10",
                   isFetching && "animate-pulse"
                 )}
@@ -213,7 +213,7 @@ export function ExternalTaskCard({
             )}
           </div>
 
-          <span className="inline-flex items-center h-6 text-[11px] text-muted-foreground whitespace-nowrap">
+          <span className="inline-flex items-center h-6 text-xs text-muted-foreground whitespace-nowrap">
             {task.dueDate
               ? `Due ${new Date(task.dueDate).toLocaleDateString("en-US", {
                   month: "short",

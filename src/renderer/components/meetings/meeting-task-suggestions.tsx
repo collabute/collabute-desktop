@@ -14,7 +14,9 @@ import {
   useSuggestions,
   useTransformSuggestion,
 } from "../../hooks";
+import { useActiveTaskProvider } from "../../hooks/use-active-task-provider";
 import { trackTicketAction } from "../../lib/analytics/helpers";
+import { getTaskProviderDisplay } from "../../lib/task-provider-display";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { SuggestionCard } from "../tasks/suggestion-card";
@@ -49,6 +51,7 @@ export function MeetingTaskSuggestions({
   const modifyMutation = useModifySuggestion();
   const rejectMutation = useRejectSuggestion();
   const transformMutation = useTransformSuggestion();
+  const { providerType: activeProviderType } = useActiveTaskProvider();
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [modifyingId, setModifyingId] = useState<string | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
@@ -78,22 +81,25 @@ export function MeetingTaskSuggestions({
     setApprovingId(id);
     setApprovedId(null);
     const suggestion = suggestions.find((candidate) => candidate.id === id);
+    const resolvedProvider = suggestion?.providerType || activeProviderType;
 
     try {
       const result = await approveMutation.mutateAsync({
         suggestionId: id,
         modifications,
+        providerType: resolvedProvider,
       });
       if (!result.result.success) {
         throw new Error(result.result.error || "Failed to create task");
       }
       setApprovedId(id);
       if (result?.result?.externalTaskId) {
-        trackTicketAction("CREATED_LINEAR", {
+        const providerInfo = getTaskProviderDisplay(resolvedProvider);
+        trackTicketAction(providerInfo.createdAction, {
           ticketId: result.result.externalTaskId,
           suggestionId: id,
           meetingId: suggestion?.sourceMeetingId ?? undefined,
-          integrationType: "linear",
+          integrationType: providerInfo.analyticsKey,
         });
       }
     } finally {

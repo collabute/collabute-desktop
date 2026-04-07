@@ -23,6 +23,13 @@ import type {
   QAStreamEvent,
   ChatRequest,
   ChatStreamEvent,
+  TaskChatMessage,
+  TaskChatRequest,
+  TaskChatStreamEvent,
+  TaskAIInsightResponse,
+  TaskListChatMessage,
+  TaskListChatRequest,
+  TaskListChatStreamEvent,
   AudioDevice,
   IntegrationProvider,
   IntegrationStatus,
@@ -370,6 +377,91 @@ const collabuteAPI = {
       confirmed: boolean;
       modifications?: Record<string, unknown>;
     }) => ipcRenderer.invoke(IPC_CHANNELS.CHAT_CONFIRM_ACTION, payload),
+  },
+
+  taskChat: {
+    getInsight: (
+      taskId: string,
+      providerType: string
+    ): Promise<TaskAIInsightResponse> =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.TASK_CHAT_INSIGHT,
+        taskId,
+        providerType
+      ),
+
+    getMessages: (taskId: string): Promise<TaskChatMessage[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TASK_CHAT_MESSAGES, taskId),
+
+    sendMessage: (
+      request: TaskChatRequest,
+      sessionId?: string
+    ): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TASK_CHAT_SEND, request, sessionId),
+
+    onStream: (
+      callback: (event: TaskChatStreamEvent) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        event: TaskChatStreamEvent
+      ) => callback(event);
+      ipcRenderer.on(IPC_CHANNELS.TASK_CHAT_STREAM, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.TASK_CHAT_STREAM, handler);
+    },
+
+    confirmAction: (
+      payload: {
+        pendingId: string;
+        confirmed: boolean;
+        modifications?: Record<string, unknown>;
+      }
+    ): Promise<{
+      success: boolean;
+      result?: Record<string, unknown>;
+      error?: string;
+    }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TASK_CHAT_CONFIRM_ACTION, payload),
+  },
+
+  taskListChat: {
+    getMessages: (): Promise<TaskListChatMessage[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TASK_LIST_CHAT_MESSAGES),
+
+    sendMessage: (
+      request: TaskListChatRequest,
+      sessionId?: string
+    ): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TASK_LIST_CHAT_SEND, request, sessionId),
+
+    onStream: (
+      callback: (event: TaskListChatStreamEvent) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        event: TaskListChatStreamEvent
+      ) => callback(event);
+      ipcRenderer.on(IPC_CHANNELS.TASK_LIST_CHAT_STREAM, handler);
+      return () =>
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.TASK_LIST_CHAT_STREAM,
+          handler
+        );
+    },
+
+    confirmAction: (
+      payload: {
+        pendingId: string;
+        confirmed: boolean;
+        modifications?: Record<string, unknown>;
+      }
+    ): Promise<{
+      success: boolean;
+      result?: Record<string, unknown>;
+      error?: string;
+    }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TASK_LIST_CHAT_CONFIRM_ACTION, payload),
   },
 
   tray: {
@@ -851,12 +943,14 @@ const collabuteAPI = {
 
     approve: (
       suggestionId: string,
-      modifications?: SuggestionModifications
+      modifications?: SuggestionModifications,
+      providerType?: string
     ): Promise<SuggestionApproveResponse> =>
       ipcRenderer.invoke(
         IPC_CHANNELS.SUGGESTIONS_APPROVE,
         suggestionId,
-        modifications
+        modifications,
+        providerType
       ),
 
     modify: (

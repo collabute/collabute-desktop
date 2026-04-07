@@ -7,6 +7,7 @@ import type {
   IntegrationType,
   TaskPreviewArtifactData,
 } from "../types";
+import { getTaskProviderDisplay } from "../../../lib/task-provider-display";
 
 export interface ChatActionOption {
   id: string;
@@ -129,16 +130,17 @@ function toChatAction(artifact: Artifact): ChatAction | null {
     }
 
     if (taskData.notConnected) {
+      const provider = getTaskProviderDisplay(taskData.providerType);
       return {
         kind: "connect",
         pendingId: taskData.pendingId,
-        title: "Connect Linear to continue",
+        title: `Connect ${provider.name} to continue`,
         description:
-          "Collabute needs access to Linear before it can complete this task action.",
+          `Collabute needs access to ${provider.name} before it can complete this task action.`,
         sourceTool: artifact.toolName,
-        integrationType: "linear",
-        integrationName: "Linear",
-        actionLabel: "Connect Linear",
+        integrationType: provider.analyticsKey as IntegrationType,
+        integrationName: provider.name,
+        actionLabel: `Connect ${provider.name}`,
       };
     }
 
@@ -175,18 +177,19 @@ function toChatAction(artifact: Artifact): ChatAction | null {
     }
 
     if (bulkData.notConnected) {
+      const provider = getTaskProviderDisplay(bulkData.providerType);
       return {
         kind: "connect",
         pendingId: bulkData.pendingId,
-        title: "Connect Linear to continue",
+        title: `Connect ${provider.name} to continue`,
         description:
           bulkData.action === "update"
-            ? "Collabute needs access to Linear before it can update these tasks."
-            : "Collabute needs access to Linear before it can create these tasks.",
+            ? `Collabute needs access to ${provider.name} before it can update these tasks.`
+            : `Collabute needs access to ${provider.name} before it can create these tasks.`,
         sourceTool: artifact.toolName,
-        integrationType: "linear",
-        integrationName: "Linear",
-        actionLabel: "Connect Linear",
+        integrationType: provider.analyticsKey as IntegrationType,
+        integrationName: provider.name,
+        actionLabel: `Connect ${provider.name}`,
       };
     }
 
