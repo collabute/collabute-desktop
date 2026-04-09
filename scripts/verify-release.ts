@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -64,12 +65,59 @@ function extractPath(manifest: string): string | null {
   return match[1].trim().replace(/^['"]|['"]$/g, "");
 }
 
+function extractSha512(manifest: string): string | null {
+  const filesSectionMatch = manifest.match(
+    /^files:\s*\n(?:.*\n)*?\s+sha512:\s*(.+)$/m
+  );
+  const topLevelMatch = manifest.match(/^sha512:\s*(.+)$/m);
+  const rawValue = filesSectionMatch?.[1] ?? topLevelMatch?.[1];
+  return rawValue?.trim().replace(/^['"]|['"]$/g, "") ?? null;
+}
+
+function extractSize(manifest: string): number | null {
+  const match = manifest.match(/^\s+size:\s*(\d+)$/m);
+  return match?.[1] ? Number(match[1]) : null;
+}
+
 async function assertUrl(url: string, label: string): Promise<string> {
   const response = await fetch(url);
   if (!response.ok) {
     throw new Error(`${label} not found (${response.status}): ${url}`);
   }
   return response.text();
+}
+
+async function verifyArtifactMatchesManifest(
+  artifactUrl: string,
+  manifest: string,
+  label: string
+): Promise<void> {
+  const expectedSha512 = extractSha512(manifest);
+  const expectedSize = extractSize(manifest);
+
+  if (!expectedSha512 || !expectedSize) {
+    throw new Error(`${label} manifest is missing sha512 or size metadata`);
+  }
+
+  const response = await fetch(artifactUrl);
+  if (!response.ok) {
+    throw new Error(`${label} artifact not found (${response.status}): ${artifactUrl}`);
+  }
+
+  const artifactBuffer = Buffer.from(await response.arrayBuffer());
+  const actualSha512 = createHash("sha512")
+    .update(artifactBuffer)
+    .digest("base64");
+
+  if (artifactBuffer.length !== expectedSize) {
+    throw new Error(
+      `${label} artifact size mismatch: expected ${expectedSize}, received ${artifactBuffer.length}`
+    );
+  }
+
+  if (actualSha512 !== expectedSha512) {
+    throw new Error(`${label} artifact hash mismatch for ${artifactUrl}`);
+  }
 }
 
 loadEnvRelease();
@@ -87,7 +135,11 @@ if (verifyMac) {
   if (!pathValue) {
     throw new Error(`Could not read path from ${manifestUrl}`);
   }
-  await assertUrl(`${releaseBaseUrl}/${pathValue}`, "macOS artifact");
+  await verifyArtifactMatchesManifest(
+    `${releaseBaseUrl}/${pathValue}`,
+    manifest,
+    "macOS"
+  );
   console.log(`Verified macOS manifest and artifact: ${pathValue}`);
 }
 
@@ -98,6 +150,10 @@ if (verifyWin) {
   if (!pathValue) {
     throw new Error(`Could not read path from ${manifestUrl}`);
   }
-  await assertUrl(`${releaseBaseUrl}/${pathValue}`, "Windows artifact");
+  await verifyArtifactMatchesManifest(
+    `${releaseBaseUrl}/${pathValue}`,
+    manifest,
+    "Windows"
+  );
   console.log(`Verified Windows manifest and artifact: ${pathValue}`);
 }

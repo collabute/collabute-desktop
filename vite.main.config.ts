@@ -62,6 +62,11 @@ export default defineConfig(({ mode }) => {
       },
     },
     define: defineValues,
+    ssr: {
+      // Forge's Vite packaging path is producing an app without node_modules,
+      // so the main bundle must carry its runtime deps itself.
+      noExternal: true,
+    },
     build: {
       ssr: path.resolve(__dirname, "src/main/index.ts"),
       outDir: path.resolve(__dirname, bundleDir, "build"),

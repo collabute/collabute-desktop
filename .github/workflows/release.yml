@@ -293,6 +293,9 @@ jobs:
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
 
+      - name: Refresh Windows updater manifest
+        run: bun run scripts/refresh-windows-manifest.ts "${{ needs.prepare-release.outputs.release_environment }}"
+
       - name: Upload Windows workflow artifact
         uses: actions/upload-artifact@v4
         with:

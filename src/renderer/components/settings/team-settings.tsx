@@ -1,5 +1,14 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { BashIcon, Cancel01Icon, CheckListIcon, Clock01Icon, HourglassIcon, Navigation03Icon, User02Icon } from "@hugeicons/core-free-icons";
+import {
+  Airplane01Icon,
+  Cancel01Icon,
+  CheckListIcon,
+  Clock01Icon,
+  Delete02Icon,
+  HourglassIcon,
+  Navigation03Icon,
+  User02Icon,
+} from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -291,6 +300,7 @@ export function TeamSettings() {
                     size="icon-sm"
                     onClick={() => setMemberToRemove(m)}
                     disabled={currentUserId === m.userId}
+                    aria-label={`Remove ${m.name ?? m.email}`}
                     title={
                       currentUserId === m.userId
                         ? "You can't remove yourself"
@@ -298,7 +308,7 @@ export function TeamSettings() {
                     }
                     className="text-muted-foreground hover:text-destructive"
                   >
-                    <HugeiconsIcon icon={BashIcon} weight="regular" className="h-3.5 w-3.5" />
+                    <HugeiconsIcon icon={Delete02Icon} className="h-3.5 w-3.5" />
                   </Button>
                 )}
               </div>
@@ -409,9 +419,11 @@ export function TeamSettings() {
                       size="sm"
                       onClick={() => revokeInvitation.mutate(inv.id)}
                       disabled={revokeInvitation.isPending}
+                      aria-label={`Remove invitation for ${inv.email}`}
+                      title="Remove invitation"
                       className="text-muted-foreground hover:text-destructive"
                     >
-                      <HugeiconsIcon icon={Cancel01Icon} weight="regular" className="w-3.5 h-3.5" />
+                      <HugeiconsIcon icon={Delete02Icon} className="w-3.5 h-3.5" />
                     </Button>
                   )}
                 </div>

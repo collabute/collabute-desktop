@@ -63,6 +63,8 @@ import type {
   MemorySearchRequest,
   MemorySearchResponse,
   MeetingConnectionsResponse,
+  SettingsTabId,
+  UpcomingMeetingContext,
 } from "../../shared/types";
 import type { PermissionsService } from "../services/permissions";
 import type { StorageService } from "../services/storage";
@@ -105,6 +107,15 @@ export function registerIpcHandlers(
       | Promise<{ success: boolean; error?: string }>
       | { success: boolean; error?: string };
     onMeetingPromptDismiss?: () => void;
+    onWindowShow?: () => void;
+    onWindowHide?: () => void;
+    onWindowToggle?: () => void;
+    onTrayOpenSettings?: (tab?: SettingsTabId) => void;
+    onTrayOpenMeeting?: (payload: {
+      meetingId: string;
+      upcomingContext?: UpcomingMeetingContext | null;
+    }) => void;
+    onTrayResizePopover?: (height: number) => void;
   }
 ): void {
   const UI_PREFERENCES_KEY = "ui_preferences";
@@ -112,6 +123,7 @@ export function registerIpcHandlers(
     recordingPillEnabled: true,
     recordingPillPosition: null,
     meetingDetailSplitNotesTranscript: false,
+    hideToTrayOnClose: true,
   };
 
   const parseUiPreferences = (raw: string | null): UiPreferences => {
@@ -128,6 +140,9 @@ export function registerIpcHandlers(
         meetingDetailSplitNotesTranscript:
           parsed.meetingDetailSplitNotesTranscript ??
           DEFAULT_UI_PREFERENCES.meetingDetailSplitNotesTranscript,
+        hideToTrayOnClose:
+          parsed.hideToTrayOnClose ??
+          DEFAULT_UI_PREFERENCES.hideToTrayOnClose,
       };
     } catch {
       return DEFAULT_UI_PREFERENCES;
@@ -546,7 +561,53 @@ export function registerIpcHandlers(
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.APP_QUIT, () => {
     app.quit();
+    return { success: true };
   });
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.WINDOW_SHOW, () => {
+    options?.onWindowShow?.();
+    return { success: true };
+  });
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.WINDOW_HIDE, () => {
+    options?.onWindowHide?.();
+    return { success: true };
+  });
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.WINDOW_TOGGLE, () => {
+    options?.onWindowToggle?.();
+    return { success: true };
+  });
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TRAY_OPEN_SETTINGS,
+    (_, tab?: SettingsTabId) => {
+      options?.onTrayOpenSettings?.(tab);
+      return { success: true };
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TRAY_OPEN_MEETING,
+    (
+      _,
+      payload: {
+        meetingId: string;
+        upcomingContext?: UpcomingMeetingContext | null;
+      }
+    ) => {
+      options?.onTrayOpenMeeting?.(payload);
+      return { success: true };
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TRAY_RESIZE_POPOVER,
+    (_, height: number) => {
+      options?.onTrayResizePopover?.(height);
+      return { success: true };
+    }
+  );
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UI_PREFERENCES_GET, () => {
     return parseUiPreferences(storageService.getSecure(UI_PREFERENCES_KEY));

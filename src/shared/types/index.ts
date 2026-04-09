@@ -423,6 +423,15 @@ export interface EnsureMeetingFromCalendarEventResponse {
   meetingId: string;
 }
 
+export interface UpcomingMeetingContext {
+  meetingId: string;
+  meetingUrl: string | null;
+  startTime: string;
+  endTime: string;
+  participantCount: number;
+  participantsPreview: MeetingParticipantPreview[];
+}
+
 export interface UpcomingMeeting extends Meeting {
   minutesUntilStart: number;
   isStartingSoon: boolean;
@@ -911,6 +920,10 @@ export const IPC_CHANNELS = {
   TRAY_EVENT: "tray:event",
   TRAY_START_RECORDING: "tray:start-recording",
   TRAY_STOP_RECORDING: "tray:stop-recording",
+  TRAY_NAVIGATE: "tray:navigate",
+  TRAY_OPEN_SETTINGS: "tray:open-settings",
+  TRAY_OPEN_MEETING: "tray:open-meeting",
+  TRAY_RESIZE_POPOVER: "tray:resize-popover",
 
   // Calendar
   CALENDAR_SYNC: "calendar:sync",
@@ -1316,6 +1329,33 @@ export interface CalendarEvent {
   attendees: string[];
 }
 
+export type SettingsTabId =
+  | "profile"
+  | "integrations"
+  | "mcp"
+  | "team"
+  | "refer"
+  | "billing"
+  | "organization"
+  | "about";
+
+export type TrayNavigationEvent =
+  | {
+      type: "open-settings";
+      tab?: SettingsTabId;
+    }
+  | {
+      type: "open-meeting";
+      meetingId: string;
+      upcomingContext?: UpcomingMeetingContext | null;
+    }
+  | {
+      type: "open-calendar-event";
+      meetingUrl: string | null;
+      startTime: string;
+      endTime: string;
+    };
+
 // Notification settings
 export interface NotificationSettings {
   enabled: boolean;
@@ -1330,6 +1370,7 @@ export interface UiPreferences {
   recordingPillEnabled: boolean;
   recordingPillPosition: { x: number; y: number } | null;
   meetingDetailSplitNotesTranscript: boolean;
+  hideToTrayOnClose: boolean;
 }
 
 // Folder/Collection Types

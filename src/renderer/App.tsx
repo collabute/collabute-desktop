@@ -31,6 +31,8 @@ import type {
   TaskProviderType,
   NativeNotificationEvent,
   TrayAnalyticsEvent,
+  SettingsTabId,
+  TrayNavigationEvent,
 } from "../shared/types";
 import type { RecentMeetingData } from "./components/chat/recent-meeting-card";
 import {
@@ -200,16 +202,7 @@ export function App() {
   // Latest meeting share-ready payload for prefilled Slack share UX.
   const [sharePayload, setSharePayload] =
     useState<MeetingShareReadyPayload | null>(null);
-  const [settingsTab, setSettingsTab] = useState<
-    | "profile"
-    | "integrations"
-    | "mcp"
-    | "team"
-    | "refer"
-    | "billing"
-    | "organization"
-    | "about"
-  >("profile");
+  const [settingsTab, setSettingsTab] = useState<SettingsTabId>("profile");
   const [recordingConflict, setRecordingConflict] = useState<{
     meetingId: string | null;
     meetingName: string | null;
@@ -1243,6 +1236,29 @@ export function App() {
       unsubStop();
     };
   }, [startRecordingIntent, stopRecordingIntent]);
+
+  useEffect(() => {
+    const unsubNavigate = window.collabute.tray.onNavigate(
+      (event: TrayNavigationEvent) => {
+        if (event.type === "open-settings") {
+          setSettingsTab(event.tab ?? "profile");
+          setActiveView("settings");
+          return;
+        }
+
+        if (event.type === "open-meeting") {
+          selectMeeting(event.meetingId, {
+            activateMeetings: true,
+            upcomingContext: event.upcomingContext ?? null,
+          });
+        }
+      }
+    );
+
+    return () => {
+      unsubNavigate();
+    };
+  }, [selectMeeting]);
 
   useEffect(() => {
     if (!selectedMeetingId) {
