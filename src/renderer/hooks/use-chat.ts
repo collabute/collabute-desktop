@@ -10,6 +10,7 @@ import type {
   ChatStreamEvent,
   ChatMessagePart,
   LinearTeamMember,
+  TaskProviderType,
 } from "../../shared/types";
 import { getArtifactType } from "../components/chat/artifacts";
 import {
@@ -53,11 +54,16 @@ import {
   buildLinearMemberDirectoryContext,
   shouldAttachLinearMemberContext,
 } from "../lib/linear-member-chat-context";
+import {
+  buildTaskOperationContext,
+  shouldAttachTaskOperationContext,
+} from "../lib/task-chat-context";
 import { useLinearStatus } from "./use-external-task-queries";
 import { useJiraStatus } from "./use-jira-queries";
 
 interface UseChatOptions {
   meetingId: string | null;
+  providerType?: TaskProviderType | null;
 }
 
 interface UseChatReturn {
@@ -84,7 +90,10 @@ interface UseChatReturn {
   clearError: () => void;
 }
 
-export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
+export function useChat({
+  meetingId,
+  providerType,
+}: UseChatOptions): UseChatReturn {
   const STREAM_CHUNK_BATCH_MS = 32;
   const { data: linearStatus } = useLinearStatus();
   const { data: jiraStatus } = useJiraStatus();
@@ -276,28 +285,32 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
       const recentFailure = linearMemberDirectoryFailureRef.current;
       if (
         (recentFailure?.code === "LINEAR_RECONNECT_REQUIRED" ||
-         recentFailure?.code === "JIRA_RECONNECT_REQUIRED") &&
+          recentFailure?.code === "JIRA_RECONNECT_REQUIRED") &&
         now - recentFailure.failedAt < 5 * 60 * 1000
       ) {
         return "";
       }
 
       try {
-        const fetchMembers = isLinearConnected
-          ? window.collabute.linear.getTeamMembers()
-          : isJiraConnected
-            ? window.collabute.jira.getTeamMembers().then((members) =>
-                members.map((m) => ({
-                  id: m.accountId,
-                  name: m.displayName,
-                  email: m.emailAddress ?? "",
-                  displayName: m.displayName,
-                  avatarUrl: m.avatarUrls?.["48x48"],
-                  active: m.active,
-                  externalId: m.accountId,
-                }))
-              )
-            : Promise.resolve([]);
+        const preferredProviderType =
+          providerType ??
+          (isLinearConnected ? "LINEAR" : isJiraConnected ? "JIRA" : undefined);
+        const fetchMembers =
+          preferredProviderType === "LINEAR"
+            ? window.collabute.linear.getTeamMembers()
+            : preferredProviderType === "JIRA"
+              ? window.collabute.jira.getTeamMembers().then((members) =>
+                  members.map((m) => ({
+                    id: m.accountId,
+                    name: m.displayName,
+                    email: m.emailAddress ?? "",
+                    displayName: m.displayName,
+                    avatarUrl: m.avatarUrls?.["48x48"],
+                    active: m.active,
+                    externalId: m.accountId,
+                  }))
+                )
+              : Promise.resolve([]);
         const members = await withTimeout(
           fetchMembers,
           2500,
@@ -321,7 +334,10 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
           typeof (fetchError as { code?: unknown }).code === "string"
             ? ((fetchError as { code?: string }).code ?? undefined)
             : undefined;
-        if (errorCode === "LINEAR_RECONNECT_REQUIRED" || errorCode === "JIRA_RECONNECT_REQUIRED") {
+        if (
+          errorCode === "LINEAR_RECONNECT_REQUIRED" ||
+          errorCode === "JIRA_RECONNECT_REQUIRED"
+        ) {
           linearMemberDirectoryFailureRef.current = {
             code: errorCode,
             failedAt: now,
@@ -334,7 +350,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
         return "";
       }
     },
-    [withTimeout]
+    [isJiraConnected, isLinearConnected, providerType, withTimeout]
   );
 
   // Sync conversation context when meetingId changes
@@ -804,6 +820,20 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
           });
         }
 
+        if (
+          providerType &&
+          shouldAttachTaskOperationContext({
+            query: trimmedQuestion,
+            providerType,
+            messages,
+          })
+        ) {
+          requestParts.push({
+            type: "text",
+            text: buildTaskOperationContext({ providerType, messages }),
+          });
+        }
+
         const retrievalQuery =
           meetingQueryEnhancements.retrievalQuery ||
           trimmedQuestion ||
@@ -830,6 +860,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
           parts: requestParts.length > 0 ? requestParts : undefined,
           conversationId: conversationIdRef.current ?? undefined,
           meetingId: meetingId ?? undefined,
+          providerType: providerType ?? undefined,
           retrieval,
         };
 
@@ -841,7 +872,15 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
             meetingId: meetingId ?? undefined,
             binaryFileCount: fileParts.length,
             textFileCount: textFiles.length,
-            injectedLinearMemberDirectory: Boolean(linearMemberDirectoryContext),
+            injectedLinearMemberDirectory: Boolean(
+              linearMemberDirectoryContext
+            ),
+            injectedTaskOperationContext: requestParts.some((part) =>
+              part.type === "text"
+                ? part.text.includes("[task_operation_context]")
+                : false
+            ),
+            providerType: providerType ?? undefined,
             usedMeetingHistoryHint: !!meetingHistoryHint,
             dateMeetingQueryMode: meetingQueryEnhancements.isDateMeetingQuery,
           });
@@ -855,6 +894,7 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
             message: messageForApi.substring(0, 50),
             conversationId: conversationIdRef.current,
             meetingId: meetingId ?? undefined,
+            providerType: providerType ?? undefined,
             usedMeetingHistoryHint: !!meetingHistoryHint,
             dateMeetingQueryMode: meetingQueryEnhancements.isDateMeetingQuery,
           });
@@ -912,7 +952,14 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
         currentSessionIdRef.current = null;
       }
     },
-    [meetingId, isLoading]
+    [
+      flushPendingAssistantText,
+      getLinearMemberDirectoryContext,
+      isLoading,
+      meetingId,
+      messages,
+      providerType,
+    ]
   );
 
   const clearMessages = useCallback(() => {
@@ -957,7 +1004,11 @@ export function useChat({ meetingId }: UseChatOptions): UseChatReturn {
         pendingId,
         confirmed,
         modifications,
-        confirmAction: async (targetPendingId, nextConfirmed, nextModifications) =>
+        confirmAction: async (
+          targetPendingId,
+          nextConfirmed,
+          nextModifications
+        ) =>
           window.collabute.chat.confirmAction({
             pendingId: targetPendingId,
             confirmed: nextConfirmed,

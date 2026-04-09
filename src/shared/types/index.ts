@@ -785,6 +785,7 @@ export interface ChatRequest {
   message?: string;
   conversationId?: string;
   meetingId?: string;
+  providerType?: TaskProviderType;
   parts?: ChatMessagePart[];
   selection?: {
     pendingId: string;
