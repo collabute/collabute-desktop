@@ -1,17 +1,11 @@
 import type {
   MeetingParticipantPreview,
   TeamMember,
+  UpcomingMeetingContext,
 } from "../../shared/types";
 import { getSafeAvatarUrl } from "./avatar-url";
 
-export interface UpcomingMeetingContext {
-  meetingId: string;
-  meetingUrl: string | null;
-  startTime: string;
-  endTime: string;
-  participantCount: number;
-  participantsPreview: MeetingParticipantPreview[];
-}
+export type { UpcomingMeetingContext };
 
 interface BuildMeetingHeaderParticipantsOptions {
   meetingParticipants?: MeetingParticipantPreview[] | null;

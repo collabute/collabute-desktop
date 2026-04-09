@@ -27,10 +27,14 @@ import { TrayManager } from "./tray/tray-manager";
 import { updaterService } from "./services/updater";
 import {
   IPC_CHANNELS,
+  type CalendarEvent,
   type CalendarEventReminder,
   type MeetingDetectedPromptPayload,
   type RecordingState,
+  type SettingsTabId,
   type ThemeMode,
+  type TrayNavigationEvent,
+  type UpcomingMeetingContext,
   type UiPreferences,
 } from "../shared/types";
 import { ipcHandlerRegistry } from "./utils/ipc-handler-registry";
@@ -42,6 +46,12 @@ import { posthogLogger } from "./services/posthog-logger";
 const debugElectron =
   process.env.DEBUG_ELECTRON === "1" ||
   process.argv.includes("--debug-electron");
+
+const TRAY_CALENDAR_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+const TRAY_CALENDAR_HOURS_AHEAD = 48;
+const TRAY_POPOVER_WIDTH = 392;
+const TRAY_POPOVER_MIN_HEIGHT = 196;
+const TRAY_POPOVER_MAX_HEIGHT = 520;
 
 app.commandLine.appendSwitch("disable-gpu-sandbox");
 app.commandLine.appendSwitch("ignore-gpu-blocklist");
@@ -81,11 +91,13 @@ class CollabuteApp {
     recordingPillEnabled: true,
     recordingPillPosition: null,
     meetingDetailSplitNotesTranscript: false,
+    hideToTrayOnClose: true,
   };
 
   private mainWindow: BrowserWindow | null = null;
   private recordingPillWindow: BrowserWindow | null = null;
   private meetingPromptWindow: BrowserWindow | null = null;
+  private trayPopoverWindow: BrowserWindow | null = null;
   private trayManager: TrayManager | null = null;
   private permissionsService: PermissionsService;
   private storageService: StorageService;
@@ -103,6 +115,10 @@ class CollabuteApp {
   private meetingSoonResetTimer: NodeJS.Timeout | null = null;
   private meetingPromptAutoHideTimer: NodeJS.Timeout | null = null;
   private pendingMeetingPrompt: MeetingDetectedPromptPayload | null = null;
+  private trayCalendarEvents: CalendarEvent[] = [];
+  private trayCalendarRefreshTimer: NodeJS.Timeout | null = null;
+  private trayCalendarRefreshing = false;
+  private trayPopoverHeight = 360;
   private isQuitting = false;
   private logStream: fs.WriteStream | null = null;
 
@@ -194,6 +210,7 @@ class CollabuteApp {
 
     this.userNotificationClient.on("calendarReminder", (reminder) => {
       void this.notificationService.showMeetingReminder(reminder);
+      void this.refreshTrayCalendarEvents();
       if (reminder.reminderType === "10min") {
         this.setMeetingSoonTrayState(reminder.title, reminder.minutesUntil);
       }
@@ -273,6 +290,7 @@ class CollabuteApp {
     this.authService.on("authenticated", (data) => {
       void this.connectUserNotifications(data.user.id, data.tokens.accessToken);
       this.recordingService.prewarmAudioBridge();
+      this.scheduleTrayCalendarRefresh();
       if (data.googleConnected) {
         void this.triggerInitialCalendarSync();
       }
@@ -280,6 +298,13 @@ class CollabuteApp {
 
     this.authService.on("logout", () => {
       void this.userNotificationClient.disconnect();
+      this.trayCalendarEvents = [];
+if (this.trayCalendarRefreshTimer) {
+      timerRegistry.clearInterval(this.trayCalendarRefreshTimer);
+      this.trayCalendarRefreshTimer = null;
+    }
+      this.syncTrayTitle();
+      this.rebuildTrayMenu();
     });
 
     this.networkMonitor.on("online", () => {
@@ -287,6 +312,7 @@ class CollabuteApp {
       const tokens = this.authService.getTokens();
       if (user?.id && tokens?.accessToken) {
         void this.connectUserNotifications(user.id, tokens.accessToken);
+        void this.refreshTrayCalendarEvents();
       }
     });
 
@@ -367,6 +393,128 @@ class CollabuteApp {
     }
   }
 
+  
+
+  private syncTrayTitle(): void {
+    if (!this.trayManager || process.platform !== "darwin") {
+      return;
+    }
+
+    // Keep the menu bar icon-only on macOS. The native dropdown now carries the detail.
+    this.trayManager.setTitle("");
+  }
+
+  private rebuildTrayMenu(): void {
+    if (!this.trayManager) return;
+
+    const recordingState = this.recordingService.getState();
+    const updateStatus = updaterService.getStatus();
+    const appVersion = app.getVersion();
+    const preferences = this.loadUiPreferences();
+
+    const context: import("./tray/tray-manager").TrayMenuContext = {
+      recordingState: {
+        status: recordingState.status,
+        meetingName: recordingState.meetingName,
+      },
+      calendarEvents: this.trayCalendarEvents.filter(
+        (event) => new Date(event.endTime).getTime() > Date.now()
+      ).slice(0, 5),
+      updateStatus: {
+        status: updateStatus.status,
+        version: updateStatus.version,
+      },
+      appVersion,
+      preferences,
+      onOpenApp: () => this.showMainWindow(),
+      onOpenSettings: () => this.openSettingsFromTray(),
+      onStopRecording: () => void this.recordingService.stop(),
+      onOpenMeeting: (_eventId, _title, meetingUrl, startTime, endTime) => {
+        this.showMainWindow();
+        this.emitTrayNavigation({
+          type: "open-calendar-event",
+          meetingUrl,
+          startTime,
+          endTime,
+        });
+      },
+      onCheckForUpdates: () => this.checkForUpdatesManual(),
+      onToggleHideToTray: () => {
+        this.uiPreferences = {
+          ...this.uiPreferences,
+          hideToTrayOnClose: !(this.uiPreferences.hideToTrayOnClose),
+        };
+        this.persistUiPreferences();
+        this.rebuildTrayMenu();
+      },
+      onQuit: () => app.quit(),
+    };
+
+    this.trayManager.updateMenu(context);
+  }
+
+
+  private async refreshTrayCalendarEvents(): Promise<void> {
+    if (!this.trayManager || this.trayCalendarRefreshing) {
+      return;
+    }
+
+    const tokens = this.authService.getTokens();
+    if (!tokens?.accessToken || !this.networkMonitor.isOnline()) {
+      this.trayCalendarEvents = [];
+      this.syncTrayTitle();
+      this.rebuildTrayMenu();
+      return;
+    }
+
+    this.trayCalendarRefreshing = true;
+
+    const serverUrl = this.storageService.getResolvedApiUrl();
+
+    try {
+      const response = await fetch(`${serverUrl}/api/calendar/events?hoursAhead=${TRAY_CALENDAR_HOURS_AHEAD}`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (!response.ok) {
+        this.trayCalendarEvents = [];
+        this.syncTrayTitle();
+      this.rebuildTrayMenu();
+        return;
+      }
+
+      const data = (await response.json()) as { events?: CalendarEvent[] };
+      this.trayCalendarEvents = [...(data.events ?? [])].sort(
+        (left, right) =>
+          new Date(left.startTime).getTime() - new Date(right.startTime).getTime()
+      );
+      this.syncTrayTitle();
+      this.rebuildTrayMenu();
+    } catch (error) {
+      console.error("[Tray] Failed to refresh calendar events:", error);
+      this.trayCalendarEvents = [];
+      this.syncTrayTitle();
+      this.rebuildTrayMenu();
+    } finally {
+      this.trayCalendarRefreshing = false;
+    }
+  }
+
+  private scheduleTrayCalendarRefresh(): void {
+    if (this.trayCalendarRefreshTimer) {
+      timerRegistry.clearInterval(this.trayCalendarRefreshTimer);
+      this.trayCalendarRefreshTimer = null;
+    }
+
+    void this.refreshTrayCalendarEvents();
+
+    this.trayCalendarRefreshTimer = timerRegistry.setInterval(() => {
+      void this.refreshTrayCalendarEvents();
+    }, TRAY_CALENDAR_REFRESH_INTERVAL_MS);
+  }
+
   private syncTrayState(state: RecordingState): void {
     if (!this.trayManager) {
       return;
@@ -386,12 +534,17 @@ class CollabuteApp {
         meetingName,
         elapsedTime: state.elapsedSeconds,
       });
+      this.syncTrayTitle();
+      this.rebuildTrayMenu();
       return;
     }
 
     if (this.trayManager.getState().state === "recording") {
       this.trayManager.setState({ state: "idle", tooltip: "Collabute" });
     }
+
+    this.syncTrayTitle();
+      this.rebuildTrayMenu();
   }
 
   private setMeetingSoonTrayState(
@@ -411,6 +564,8 @@ class CollabuteApp {
       tooltip: `Meeting soon • ${meetingTitle}`,
       meetingName: meetingTitle,
     });
+    this.syncTrayTitle();
+      this.rebuildTrayMenu();
 
     if (this.meetingSoonResetTimer) {
       timerRegistry.clearTimeout(this.meetingSoonResetTimer);
@@ -424,6 +579,8 @@ class CollabuteApp {
         this.trayManager?.getState().state === "meeting-soon"
       ) {
         this.trayManager.setState({ state: "idle", tooltip: "Collabute" });
+        this.syncTrayTitle();
+      this.rebuildTrayMenu();
       }
       this.meetingSoonResetTimer = null;
     }, resetDelayMs);
@@ -667,6 +824,9 @@ class CollabuteApp {
         meetingDetailSplitNotesTranscript:
           parsed.meetingDetailSplitNotesTranscript ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.meetingDetailSplitNotesTranscript,
+        hideToTrayOnClose:
+          parsed.hideToTrayOnClose ??
+          CollabuteApp.DEFAULT_UI_PREFERENCES.hideToTrayOnClose,
       };
     } catch {
       return CollabuteApp.DEFAULT_UI_PREFERENCES;
@@ -1209,6 +1369,24 @@ class CollabuteApp {
         onMeetingPromptDismiss: () => {
           this.hideMeetingPromptOverlay();
         },
+        onWindowShow: () => {
+          this.showMainWindow();
+        },
+        onWindowHide: () => {
+          this.hideMainWindow();
+        },
+        onWindowToggle: () => {
+          this.toggleMainWindow();
+        },
+        onTrayOpenSettings: (tab) => {
+          this.openSettingsFromTray(tab);
+        },
+        onTrayOpenMeeting: (payload) => {
+          this.openMeetingFromTray(payload);
+        },
+        onTrayResizePopover: (height) => {
+          this.resizeTrayPopover(height);
+        },
       }
     );
 
@@ -1310,6 +1488,7 @@ class CollabuteApp {
       const tokens = this.authService.getTokens();
       if (user && tokens) {
         void this.connectUserNotifications(user.id, tokens.accessToken);
+        this.scheduleTrayCalendarRefresh();
       }
     }
 
@@ -1322,7 +1501,21 @@ class CollabuteApp {
     // Initialize auto-updater (check silently on startup)
     this.initializeUpdater();
 
-    this.trayManager = new TrayManager(() => this.toggleMainWindow());
+    this.trayManager = new TrayManager({
+      onTrayPressed: () => {
+        if (process.platform === "darwin") {
+          this.toggleTrayPopover();
+          return;
+        }
+
+        this.toggleMainWindow();
+      },
+      onOpenApp: () => {
+        this.showMainWindow();
+      },
+    });
+    this.syncTrayTitle();
+      this.rebuildTrayMenu();
     this.createMainWindow();
 
     if (this.mainWindow) {
@@ -1448,11 +1641,12 @@ class CollabuteApp {
       // BUT: allow closing if app is quitting (e.g., Cmd+Q)
       if (
         process.platform === "darwin" &&
+        this.uiPreferences.hideToTrayOnClose &&
         !this.isQuitting &&
         !updaterService.isInstallingUpdate()
       ) {
         event.preventDefault();
-        this.mainWindow?.hide();
+        this.hideMainWindow();
         return;
       }
       // On other platforms, or when quitting, cleanup before closing
@@ -1548,18 +1742,236 @@ class CollabuteApp {
     }
   }
 
+  private showMainWindow(): void {
+    this.hideTrayPopover();
+
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) {
+      this.createMainWindow();
+      return;
+    }
+
+    this.mainWindow.show();
+    this.mainWindow.focus();
+  }
+
+  private hideMainWindow(): void {
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) {
+      return;
+    }
+
+    this.mainWindow.hide();
+  }
+
+  private getTrayPopoverBounds(requestedHeight?: number) {
+    const trayBounds = this.trayManager?.getBounds();
+    const anchor = trayBounds
+      ? {
+          x: Math.round(trayBounds.x + trayBounds.width / 2),
+          y: Math.round(trayBounds.y + trayBounds.height),
+        }
+      : screen.getCursorScreenPoint();
+    const workArea = screen.getDisplayNearestPoint(anchor).workArea;
+    const width = Math.min(TRAY_POPOVER_WIDTH, workArea.width - 24);
+    const height = Math.min(
+      TRAY_POPOVER_MAX_HEIGHT,
+      Math.max(TRAY_POPOVER_MIN_HEIGHT, requestedHeight ?? this.trayPopoverHeight, 0)
+    );
+    const clampedHeight = Math.min(height, workArea.height - 24);
+    const minX = workArea.x + 12;
+    const maxX = workArea.x + workArea.width - width - 12;
+    const x = Math.max(minX, Math.min(maxX, Math.round(anchor.x - width / 2)));
+    const y = Math.max(workArea.y + 8, Math.round(anchor.y + 6));
+
+    return { x, y, width, height: clampedHeight };
+  }
+
+  private createTrayPopoverWindow(): void {
+    if (this.trayPopoverWindow && !this.trayPopoverWindow.isDestroyed()) {
+      return;
+    }
+
+    const { x, y, width, height } = this.getTrayPopoverBounds();
+    const isProd = !MAIN_WINDOW_VITE_DEV_SERVER_URL;
+    const preloadPath = isProd
+      ? path.join(
+          app.getAppPath(),
+          MAIN_WINDOW_VITE_BUNDLE_DIR,
+          "build",
+          "preload.js"
+        )
+      : path.join(__dirname, "preload.js");
+
+    this.trayPopoverWindow = new BrowserWindow({
+      width,
+      height,
+      x,
+      y,
+      minWidth: width,
+      minHeight: height,
+      maxWidth: width,
+      maxHeight: height,
+      frame: false,
+      transparent: true,
+      hasShadow: true,
+      resizable: false,
+      movable: false,
+      fullscreenable: false,
+      minimizable: false,
+      maximizable: false,
+      closable: false,
+      focusable: true,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      show: false,
+      webPreferences: {
+        preload: preloadPath,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
+    });
+
+    this.trayPopoverWindow.setAlwaysOnTop(true, "floating");
+    this.trayPopoverWindow.setVisibleOnAllWorkspaces(true, {
+      visibleOnFullScreen: true,
+    });
+
+    this.trayPopoverWindow.on("blur", () => {
+      timerRegistry.setTimeout(() => {
+        if (
+          this.trayPopoverWindow &&
+          !this.trayPopoverWindow.isDestroyed() &&
+          !this.trayPopoverWindow.isFocused()
+        ) {
+          this.hideTrayPopover();
+        }
+      }, 120);
+    });
+
+    this.trayPopoverWindow.on("closed", () => {
+      this.trayPopoverWindow = null;
+    });
+
+    if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
+      this.trayPopoverWindow.loadURL(
+        `${MAIN_WINDOW_VITE_DEV_SERVER_URL}?overlay=tray-popover`
+      );
+    } else {
+      this.trayPopoverWindow.loadURL(
+        "collabute-app://./index.html?overlay=tray-popover"
+      );
+    }
+  }
+
+  private showTrayPopover(): void {
+    if (process.platform !== "darwin") {
+      this.toggleMainWindow();
+      return;
+    }
+
+    this.createTrayPopoverWindow();
+    if (!this.trayPopoverWindow || this.trayPopoverWindow.isDestroyed()) {
+      return;
+    }
+
+    const { x, y } = this.getTrayPopoverBounds();
+    this.trayPopoverWindow.setPosition(x, y, false);
+    this.trayPopoverWindow.show();
+    this.trayPopoverWindow.focus();
+  }
+
+  private resizeTrayPopover(height: number): void {
+    this.trayPopoverHeight = Math.min(
+      TRAY_POPOVER_MAX_HEIGHT,
+      Math.max(TRAY_POPOVER_MIN_HEIGHT, Math.round(height))
+    );
+
+    if (!this.trayPopoverWindow || this.trayPopoverWindow.isDestroyed()) {
+      return;
+    }
+
+    const { x, y, width, height: nextHeight } = this.getTrayPopoverBounds(
+      this.trayPopoverHeight
+    );
+    this.trayPopoverWindow.setBounds({ x, y, width, height: nextHeight }, false);
+  }
+
+  private hideTrayPopover(): void {
+    if (!this.trayPopoverWindow || this.trayPopoverWindow.isDestroyed()) {
+      return;
+    }
+
+    this.trayPopoverWindow.hide();
+  }
+
+  private toggleTrayPopover(): void {
+    if (
+      this.trayPopoverWindow &&
+      !this.trayPopoverWindow.isDestroyed() &&
+      this.trayPopoverWindow.isVisible()
+    ) {
+      this.hideTrayPopover();
+      return;
+    }
+
+    this.showTrayPopover();
+  }
+
+  private emitTrayNavigation(event: TrayNavigationEvent): void {
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) {
+      this.createMainWindow();
+    }
+
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) {
+      return;
+    }
+
+    const sendEvent = () => {
+      if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+        this.mainWindow.webContents.send(IPC_CHANNELS.TRAY_NAVIGATE, event);
+      }
+    };
+
+    if (this.mainWindow.webContents.isLoadingMainFrame()) {
+      this.mainWindow.webContents.once("did-finish-load", sendEvent);
+      return;
+    }
+
+    sendEvent();
+  }
+
+  private openSettingsFromTray(tab?: SettingsTabId): void {
+    this.showMainWindow();
+    this.emitTrayNavigation({ type: "open-settings", tab });
+  }
+
+  private openMeetingFromTray(payload: {
+    meetingId: string;
+    upcomingContext?: UpcomingMeetingContext | null;
+  }): void {
+    this.showMainWindow();
+    this.emitTrayNavigation({
+      type: "open-meeting",
+      meetingId: payload.meetingId,
+      upcomingContext: payload.upcomingContext,
+    });
+  }
+
+
   private toggleMainWindow(): void {
-    if (!this.mainWindow) {
+    this.hideTrayPopover();
+
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) {
       this.createMainWindow();
       return;
     }
 
     if (this.mainWindow.isVisible()) {
-      this.mainWindow.hide();
-    } else {
-      this.mainWindow.show();
-      this.mainWindow.focus();
+      this.hideMainWindow();
+      return;
     }
+
+    this.showMainWindow();
   }
 
   private onWindowAllClosed(): void {
@@ -1577,8 +1989,7 @@ class CollabuteApp {
 
     // If main window exists but is hidden, show it
     if (this.mainWindow && !this.mainWindow.isVisible()) {
-      this.mainWindow.show();
-      this.mainWindow.focus();
+      this.showMainWindow();
     } else if (this.mainWindow) {
       // Window exists and is visible, just focus it
       this.mainWindow.focus();
@@ -1592,6 +2003,11 @@ class CollabuteApp {
     if (this.mainWindow) {
       ipcHandlerRegistry.cleanupWindow(this.mainWindow.id);
       ipcBroadcaster.cleanup();
+    }
+
+    if (this.trayPopoverWindow && !this.trayPopoverWindow.isDestroyed()) {
+      this.trayPopoverWindow.destroy();
+      this.trayPopoverWindow = null;
     }
   }
 
@@ -1771,6 +2187,14 @@ class CollabuteApp {
     if (this.meetingPromptWindow && !this.meetingPromptWindow.isDestroyed()) {
       this.meetingPromptWindow.destroy();
       this.meetingPromptWindow = null;
+    }
+    if (this.trayPopoverWindow && !this.trayPopoverWindow.isDestroyed()) {
+      this.trayPopoverWindow.destroy();
+      this.trayPopoverWindow = null;
+    }
+    if (this.trayCalendarRefreshTimer) {
+      timerRegistry.clearInterval(this.trayCalendarRefreshTimer);
+      this.trayCalendarRefreshTimer = null;
     }
 
     // Cleanup all services and resources

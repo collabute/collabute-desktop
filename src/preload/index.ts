@@ -103,6 +103,9 @@ import type {
   BillingEntitlement,
   MeetingDetectedPromptPayload,
   NativeNotificationEvent,
+  TrayNavigationEvent,
+  SettingsTabId,
+  UpcomingMeetingContext,
 } from "../shared/types";
 
 type UnsubscribeFn = () => void;
@@ -497,6 +500,33 @@ const collabuteAPI = {
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.TRAY_STOP_RECORDING, handler);
     },
+
+    onNavigate: (
+      callback: (event: TrayNavigationEvent) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        event: TrayNavigationEvent
+      ) => callback(event);
+      ipcRenderer.on(IPC_CHANNELS.TRAY_NAVIGATE, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.TRAY_NAVIGATE, handler);
+    },
+
+    openSettings: (
+      tab?: SettingsTabId
+    ): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TRAY_OPEN_SETTINGS, tab),
+
+    openMeeting: (payload: {
+      meetingId: string;
+      upcomingContext?: UpcomingMeetingContext | null;
+    }): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TRAY_OPEN_MEETING, payload),
+
+    resizePopover: (
+      height: number
+    ): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TRAY_RESIZE_POPOVER, height),
   },
 
   meetings: {
@@ -601,16 +631,24 @@ const collabuteAPI = {
   },
 
   window: {
-    show: (): void => ipcRenderer.send(IPC_CHANNELS.WINDOW_SHOW),
-    hide: (): void => ipcRenderer.send(IPC_CHANNELS.WINDOW_HIDE),
-    toggle: (): void => ipcRenderer.send(IPC_CHANNELS.WINDOW_TOGGLE),
+    show: (): void => {
+      void ipcRenderer.invoke(IPC_CHANNELS.WINDOW_SHOW);
+    },
+    hide: (): void => {
+      void ipcRenderer.invoke(IPC_CHANNELS.WINDOW_HIDE);
+    },
+    toggle: (): void => {
+      void ipcRenderer.invoke(IPC_CHANNELS.WINDOW_TOGGLE);
+    },
   },
 
   app: {
     getVersion: (): Promise<string> =>
       ipcRenderer.invoke(IPC_CHANNELS.APP_VERSION),
 
-    quit: (): void => ipcRenderer.send(IPC_CHANNELS.APP_QUIT),
+    quit: (): void => {
+      void ipcRenderer.invoke(IPC_CHANNELS.APP_QUIT);
+    },
   },
 
   ui: {

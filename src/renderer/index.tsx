@@ -7,6 +7,7 @@ import { Toaster } from "sonner";
 import { App } from "./App";
 import { RecordingPillOverlay } from "./components/recording/recording-pill-overlay";
 import { MeetingDetectedOverlay } from "./components/recording/meeting-detected-overlay";
+import { TrayPopoverOverlay } from "./components/tray/tray-popover-overlay";
 import { initPostHog, shutdownPostHog } from "./lib/posthog";
 import { trackEvent, trackFatalError } from "./lib/analytics/tracker";
 import { APP_EVENTS } from "./lib/analytics/events";
@@ -22,9 +23,12 @@ import "./index.css";
 
 const overlayMode = new URLSearchParams(window.location.search).get("overlay");
 const isOverlayMode =
-  overlayMode === "recording-pill" || overlayMode === "meeting-detected";
+  overlayMode === "recording-pill" ||
+  overlayMode === "meeting-detected" ||
+  overlayMode === "tray-popover";
 const isRecordingPillOverlay = overlayMode === "recording-pill";
 const isMeetingDetectedOverlay = overlayMode === "meeting-detected";
+const isTrayPopoverOverlay = overlayMode === "tray-popover";
 
 document.documentElement.style.background = "transparent";
 document.body.style.background = "transparent";
@@ -215,6 +219,14 @@ if (isRecordingPillOverlay) {
         <ThemeProvider>
           <MeetingDetectedOverlay />
         </ThemeProvider>
+      </RootErrorBoundary>
+    </StrictMode>
+  );
+} else if (isTrayPopoverOverlay) {
+  root.render(
+    <StrictMode>
+      <RootErrorBoundary>
+          <TrayPopoverOverlay />
       </RootErrorBoundary>
     </StrictMode>
   );
