@@ -307,14 +307,17 @@ export function App() {
     []
   );
 
-  const openCurrentMeeting = useCallback((meetingId?: string | null) => {
-    const targetMeetingId = meetingId ?? recordingStateRef.current?.meetingId;
-    if (!targetMeetingId) {
-      return false;
-    }
-    selectMeeting(targetMeetingId, { activateMeetings: true });
-    return true;
-  }, [selectMeeting]);
+  const openCurrentMeeting = useCallback(
+    (meetingId?: string | null) => {
+      const targetMeetingId = meetingId ?? recordingStateRef.current?.meetingId;
+      if (!targetMeetingId) {
+        return false;
+      }
+      selectMeeting(targetMeetingId, { activateMeetings: true });
+      return true;
+    },
+    [selectMeeting]
+  );
 
   const hydrateRecordingState = useCallback(async () => {
     try {
@@ -352,7 +355,7 @@ export function App() {
     submitSelection,
     clearMessages,
     resetSessionState,
-  } = useChat({ meetingId });
+  } = useChat({ meetingId, providerType: activeProviderType ?? null });
 
   const { isConnected } = useConnectivity();
 
@@ -1380,12 +1383,15 @@ export function App() {
     clearMessages();
   }, [clearMessages]);
 
-  const handleSelectMeeting = useCallback((id: string) => {
-    trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {
-      meetingId: id,
-    });
-    selectMeeting(id);
-  }, [selectMeeting]);
+  const handleSelectMeeting = useCallback(
+    (id: string) => {
+      trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {
+        meetingId: id,
+      });
+      selectMeeting(id);
+    },
+    [selectMeeting]
+  );
 
   const handleViewChange = useCallback((view: ActiveView) => {
     setActiveView(view);
@@ -1528,14 +1534,20 @@ export function App() {
     setUpcomingMeetingContext(null);
   }, []);
 
-  const handleSelectMeetingFromFolder = useCallback((meetingId: string) => {
-    selectMeeting(meetingId);
-  }, [selectMeeting]);
+  const handleSelectMeetingFromFolder = useCallback(
+    (meetingId: string) => {
+      selectMeeting(meetingId);
+    },
+    [selectMeeting]
+  );
 
   // Handler for viewing a meeting from chat artifacts or recent meeting card
-  const handleViewMeeting = useCallback((id: string) => {
-    selectMeeting(id, { activateMeetings: true });
-  }, [selectMeeting]);
+  const handleViewMeeting = useCallback(
+    (id: string) => {
+      selectMeeting(id, { activateMeetings: true });
+    },
+    [selectMeeting]
+  );
 
   const handleViewUpcomingMeeting = useCallback(
     (context: UpcomingMeetingContext) => {

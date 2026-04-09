@@ -69,6 +69,7 @@ export class ChatClient {
       url,
       message: request.message?.substring(0, 50),
       conversationId: request.conversationId,
+      providerType: request.providerType,
     });
 
     const response = await fetch(url, {
@@ -141,6 +142,7 @@ export class ChatClient {
       parts,
       conversationId: request.conversationId,
       meetingId: request.meetingId,
+      providerType: request.providerType,
       retrieval: request.retrieval,
     };
 
@@ -148,6 +150,7 @@ export class ChatClient {
     console.log("[ChatClient] JSON request with parts:", {
       hasMessage: !!request.message,
       hasConversationId: !!request.conversationId,
+      providerType: request.providerType,
       partsCount: parts.length,
       filePartsCount: fileParts.length,
     });
