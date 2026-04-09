@@ -66,13 +66,14 @@ export default defineConfig(({ mode }) => {
       // Forge's Vite packaging path is producing an app without node_modules,
       // so the main bundle must carry its runtime deps itself.
       noExternal: true,
+      external: ["electron"],
     },
     build: {
       ssr: path.resolve(__dirname, "src/main/index.ts"),
       outDir: path.resolve(__dirname, bundleDir, "build"),
       emptyOutDir: false,
       rollupOptions: {
-        external: ["bufferutil", "utf-8-validate"],
+        external: ["electron", "bufferutil", "utf-8-validate"],
         output: {
           entryFileNames: "index.js",
           format: "cjs",
@@ -80,7 +81,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     optimizeDeps: {
-      exclude: ["bufferutil", "utf-8-validate"],
+      exclude: ["electron", "bufferutil", "utf-8-validate"],
     },
   };
 });
