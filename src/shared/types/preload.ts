@@ -99,8 +99,11 @@ import type {
   ReferralHistoryItem,
   CreditBalance,
   CreditTransactionsResponse,
+  BillingInterval,
+  BillingTier,
   BillingStatus,
   BillingEntitlement,
+  TeamInvitationMutationResult,
   MeetingDetectedPromptPayload,
   NativeNotificationEvent,
   TrayNavigationEvent,
@@ -233,9 +236,7 @@ export interface CollabuteAPI {
       request: TaskChatRequest,
       sessionId?: string
     ) => Promise<{ success: boolean; error?: string }>;
-    onStream: (
-      callback: (event: TaskChatStreamEvent) => void
-    ) => UnsubscribeFn;
+    onStream: (callback: (event: TaskChatStreamEvent) => void) => UnsubscribeFn;
     confirmAction: (payload: {
       pendingId: string;
       confirmed: boolean;
@@ -282,7 +283,9 @@ export interface CollabuteAPI {
       meetingId: string;
       upcomingContext?: UpcomingMeetingContext | null;
     }) => Promise<{ success: boolean; error?: string }>;
-    resizePopover: (height: number) => Promise<{ success: boolean; error?: string }>;
+    resizePopover: (
+      height: number
+    ) => Promise<{ success: boolean; error?: string }>;
   };
 
   meetings: {
@@ -597,9 +600,14 @@ export interface CollabuteAPI {
   billing: {
     getStatus: () => Promise<BillingStatus>;
     getEntitlement: () => Promise<BillingEntitlement>;
-    createCheckout: () => Promise<{ url: string }>;
+    createCheckout: (options?: {
+      targetTier?: BillingTier;
+      billingInterval?: BillingInterval;
+    }) => Promise<{ url: string }>;
     createPortal: (options?: {
       returnUrl?: string;
+      targetTier?: BillingTier;
+      billingInterval?: BillingInterval;
     }) => Promise<{ url: string }>;
     onSuccess: (
       callback: (data: { sessionId?: string }) => void
@@ -610,17 +618,11 @@ export interface CollabuteAPI {
   team: {
     listMembers: () => Promise<TeamMember[]>;
     listInvitations: () => Promise<TeamInvitation[]>;
-    sendInvitation: (email: string) => Promise<{
-      success: boolean;
-      invitation?: TeamInvitation;
-      error?: string;
-    }>;
+    sendInvitation: (email: string) => Promise<TeamInvitationMutationResult>;
     revokeInvitation: (invitationId: string) => Promise<{ success: boolean }>;
-    approveInvitation: (invitationId: string) => Promise<{
-      success: boolean;
-      invitation?: TeamInvitation;
-      error?: string;
-    }>;
+    approveInvitation: (
+      invitationId: string
+    ) => Promise<TeamInvitationMutationResult>;
     rejectInvitation: (invitationId: string) => Promise<{ success: boolean }>;
     updateMemberRole: (
       memberId: string,

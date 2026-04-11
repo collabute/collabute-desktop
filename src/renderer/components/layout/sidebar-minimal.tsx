@@ -69,6 +69,10 @@ import {
   type RecordingState,
   type PermissionState,
 } from "../../../shared/types";
+import {
+  getBillingTierLabel,
+  getDefaultPaidTier,
+} from "../../../shared/lib/billing";
 
 type ActiveView =
   | "home"
@@ -144,6 +148,7 @@ const INTEGRATIONS_DROPDOWN_MOTION = {
   panel: { type: "spring" as const, stiffness: 360, damping: 34, mass: 0.9 },
   content: { type: "spring" as const, stiffness: 420, damping: 32, mass: 0.82 },
 };
+const SIDEBAR_SURFACE_CARD_CLASS = "rounded-2xl bg-card";
 
 export function SidebarMinimal({
   user,
@@ -200,8 +205,17 @@ export function SidebarMinimal({
   // Linear available on free tier.
   const canUsePremiumIntegrations = true;
   const showBillingCard = isOrgUser && canManageOrgIntegrations;
+  const targetBillingTier = entitlement
+    ? entitlement.currentTier === "free"
+      ? getDefaultPaidTier(entitlement.requiredTier)
+      : entitlement.requiredTier
+    : "small_teams";
   const showUpgradeCard =
-    showBillingCard && Boolean(entitlement && !entitlement.subscribed);
+    showBillingCard &&
+    Boolean(
+      entitlement &&
+      (entitlement.currentTier === "free" || entitlement.requiresPlanUpgrade)
+    );
   // Org-managed integrations should not show connect prompts for members.
   const showOrgIntegrationCards =
     canUsePremiumIntegrations && (!isOrgUser || canManageOrgIntegrations);
@@ -566,10 +580,12 @@ export function SidebarMinimal({
     billingCardTrackedRef.current = true;
     trackEvent(SETTINGS_EVENTS.SIDEBAR_BILLING_CARD_VIEWED, {
       subscribed: entitlement.subscribed,
+      currentTier: entitlement.currentTier,
+      requiredTier: entitlement.requiredTier,
       memberCount: entitlement.memberCount,
       meetingsUsed: entitlement.usage.meetingsUsed,
       aiActionsUsed: entitlement.usage.aiActionsUsed,
-      requiresSubscription: entitlement.requiresSubscription,
+      requiresPlanUpgrade: entitlement.requiresPlanUpgrade,
     });
   }, [showUpgradeCard, entitlement]);
 
@@ -841,7 +857,7 @@ export function SidebarMinimal({
               className="shrink-0 px-2 pb-2 mx-1"
             >
               <div
-                className="rounded-2xl bg-card p-4"
+                className={cn(SIDEBAR_SURFACE_CARD_CLASS, "p-4")}
                 onMouseEnter={() => setOnboardingHovered(true)}
                 onMouseLeave={() => setOnboardingHovered(false)}
               >
@@ -1090,36 +1106,45 @@ export function SidebarMinimal({
               onClick={() => {
                 trackEvent(SETTINGS_EVENTS.SIDEBAR_BILLING_CTA_CLICKED, {
                   subscribed: entitlement.subscribed,
+                  currentTier: entitlement.currentTier,
+                  requiredTier: entitlement.requiredTier,
                   memberCount: entitlement.memberCount,
                   meetingsUsed: entitlement.usage.meetingsUsed,
                   aiActionsUsed: entitlement.usage.aiActionsUsed,
-                  requiresSubscription: entitlement.requiresSubscription,
+                  requiresPlanUpgrade: entitlement.requiresPlanUpgrade,
                 });
                 onSettingsClick("billing");
               }}
               className={cn(
-                "w-full rounded-lg border border-border bg-card/70 hover:bg-muted transition-colors",
+                "w-full transition-colors",
+                SIDEBAR_SURFACE_CARD_CLASS,
                 isCompact
                   ? "px-1.5 py-1.5 flex items-center justify-center text-[11px] font-medium text-foreground"
-                  : "px-2.5 py-2 flex items-center justify-between"
+                  : "px-4 py-3 flex items-center justify-between"
               )}
-              title={entitlement.subscribed ? "Manage plan" : "Upgrade"}
+              title={
+                entitlement.currentTier === "free"
+                  ? `Start ${getBillingTierLabel(targetBillingTier)} trial`
+                  : `Upgrade to ${getBillingTierLabel(targetBillingTier)}`
+              }
             >
               {isCompact ? (
-                <span>{entitlement.subscribed ? "Plan" : "Upgrade"}</span>
+                <span>Upgrade</span>
               ) : (
                 <>
                   <div className="flex flex-col text-left leading-tight">
                     <span className="text-[13px] font-medium text-foreground">
-                      {entitlement.subscribed ? "Manage plan" : "Upgrade"}
+                      {entitlement.currentTier === "free"
+                        ? `Start ${getBillingTierLabel(targetBillingTier)} trial`
+                        : `Upgrade to ${getBillingTierLabel(targetBillingTier)}`}
                     </span>
                     <span className="text-[11px] text-muted-foreground">
-                      {entitlement.subscribed
-                        ? "currently pro tier"
-                        : "currently free tier"}
+                      {entitlement.currentTier === "free"
+                        ? "solo workspace on free tier"
+                        : `${getBillingTierLabel(targetBillingTier)} required for current team size`}
                     </span>
                   </div>
-                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary/20 text-primary">
+                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-background text-foreground">
                     <HugeiconsIcon
                       icon={ArrowUp01Icon}
                       size={10}
@@ -1134,7 +1159,7 @@ export function SidebarMinimal({
 
         {!isSettingsView && !isCompact && isRecordingActive && (
           <div className="shrink-0 border-t border-border/80 px-3 py-3">
-            <div className="rounded-xl bg-muted/35 px-3 py-2.5">
+            <div className={cn(SIDEBAR_SURFACE_CARD_CLASS, "px-4 py-3")}>
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <span

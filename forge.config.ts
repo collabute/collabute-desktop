@@ -20,6 +20,7 @@ const extraResources = ["./assets"];
 
 if (process.platform === "darwin") {
   extraResources.push("./resources/bin/collabute-audio");
+  extraResources.push("./resources/helpers/CollabuteSpeechHelper.app");
 }
 
 const config: ForgeConfig = {
@@ -58,6 +59,8 @@ const config: ForgeConfig = {
       CFBundleDisplayName: "Collabute",
       NSMicrophoneUsageDescription:
         "Collabute needs microphone access to record your voice during meetings.",
+      NSSpeechRecognitionUsageDescription:
+        "Collabute needs speech recognition access to convert your voice into text locally on your Mac.",
       NSScreenCaptureUsageDescription:
         "Collabute needs screen recording permission to capture meeting audio from your system.",
       NSCalendarsUsageDescription:

@@ -1,9 +1,14 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { CreditCardIcon, SparklesIcon, SquareArrowUp01Icon } from "@hugeicons/core-free-icons";
+import {
+  CreditCardIcon,
+  SparklesIcon,
+  SquareArrowUp01Icon,
+} from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import {
+  useBillingEntitlement,
   useBillingStatus,
   useCreateCheckout,
   useCreatePortal,
@@ -11,6 +16,14 @@ import {
 import { useMyPermissions } from "../../hooks/use-org-settings";
 import { type AuthUser, OrgPermission } from "../../../shared/types";
 import { toast } from "../../lib/toast";
+import {
+  getBillingIntervalLabel,
+  isBillingEntitlementUnavailable,
+  getBillingTierLabel,
+  getDefaultPaidTier,
+} from "../../../shared/lib/billing";
+import { useBillingIntervalPreference } from "../../hooks/use-billing-interval-preference";
+import { waitForBillingUpgradeClear } from "../../lib/billing-upgrade";
 
 interface SubscriptionSetupStepProps {
   onComplete: () => void;
@@ -46,6 +59,8 @@ export function SubscriptionSetupStep({
   onComplete,
 }: SubscriptionSetupStepProps) {
   const { data: status, isLoading, refetch, isRefetching } = useBillingStatus();
+  const { data: entitlement, refetch: refetchEntitlement } =
+    useBillingEntitlement();
   const createCheckout = useCreateCheckout();
   const createPortal = useCreatePortal();
   const {
@@ -94,42 +109,58 @@ export function SubscriptionSetupStep({
 
   const isAccessRestricted = status?.status === "access_restricted";
   const isPastDue = status?.status === "past_due";
-  const isSubscribed = status?.subscribed ?? false;
+  const currentTier = entitlement?.currentTier ?? status?.currentTier ?? "free";
+  const [billingInterval, setBillingInterval] = useBillingIntervalPreference(
+    status?.billingInterval
+  );
+  const requiredTier = entitlement?.requiredTier ?? currentTier;
+  const requiresPlanUpgrade = entitlement?.requiresPlanUpgrade;
+  const targetTier =
+    currentTier === "free" ? getDefaultPaidTier(requiredTier) : requiredTier;
+  const targetTierLabel = getBillingTierLabel(targetTier);
+  const isEntitlementUnavailable = isBillingEntitlementUnavailable(entitlement);
 
   useEffect(() => {
-    if (isSubscribed || isAccessRestricted) {
+    if (isAccessRestricted) {
+      onComplete();
+      return;
+    }
+
+    if (
+      !entitlement ||
+      isEntitlementUnavailable ||
+      requiresPlanUpgrade !== false
+    ) {
+      return;
+    }
+
+    if (!requiresPlanUpgrade) {
       onComplete();
     }
-  }, [isAccessRestricted, isSubscribed, onComplete]);
+  }, [
+    entitlement,
+    isAccessRestricted,
+    isEntitlementUnavailable,
+    onComplete,
+    requiresPlanUpgrade,
+  ]);
 
   useEffect(() => {
     const unsubSuccess = window.collabute.billing.onSuccess(async () => {
-      const latest = await refetch();
-      if (latest.data?.subscribed) {
+      const [latestStatus, clearedEntitlement] = await Promise.all([
+        refetch(),
+        waitForBillingUpgradeClear(refetchEntitlement),
+      ]);
+      if (
+        latestStatus.data?.status === "access_restricted" ||
+        clearedEntitlement?.requiresPlanUpgrade === false
+      ) {
         onComplete();
       }
-      toast.success("Subscription updated");
+      toast.success("Billing updated");
     });
     return unsubSuccess;
-  }, [onComplete, refetch]);
-
-  useEffect(() => {
-    console.info("[SubscriptionSetup] Billing access state", {
-      accessState: billingAccessState,
-      permissionsRole: permissions?.role ?? null,
-      hasOrgUpdateFromPermissions: canManageBillingFromPermissions,
-      hasManageFromUser: canManageBillingFromUser,
-      permissionsAuthoritative: isPermissionsAuthoritative,
-      permissionsError: isPermissionsError,
-    });
-  }, [
-    billingAccessState,
-    permissions?.role,
-    canManageBillingFromPermissions,
-    canManageBillingFromUser,
-    isPermissionsAuthoritative,
-    isPermissionsError,
-  ]);
+  }, [onComplete, refetch, refetchEntitlement]);
 
   const handleStartTrial = useCallback(async () => {
     if (isBillingAccessDenied) {
@@ -137,14 +168,17 @@ export function SubscriptionSetupStep({
       return;
     }
     try {
-      const { url } = await createCheckout.mutateAsync();
+      const { url } = await createCheckout.mutateAsync({
+        targetTier,
+        billingInterval,
+      });
       if (url) {
         await window.collabute.shell.openExternal(url);
       }
     } catch (err) {
       toast.error(getBillingActionErrorMessage(err));
     }
-  }, [createCheckout, isBillingAccessDenied]);
+  }, [billingInterval, createCheckout, isBillingAccessDenied, targetTier]);
 
   const handleUpdatePayment = useCallback(async () => {
     if (isBillingAccessDenied) {
@@ -154,6 +188,8 @@ export function SubscriptionSetupStep({
     try {
       const { url } = await createPortal.mutateAsync({
         returnUrl: "collabute://billing/success",
+        targetTier: requiresPlanUpgrade ? targetTier : undefined,
+        billingInterval,
       });
       if (url) {
         await window.collabute.shell.openExternal(url);
@@ -161,33 +197,47 @@ export function SubscriptionSetupStep({
     } catch (err) {
       toast.error(getBillingActionErrorMessage(err));
     }
-  }, [createPortal, isBillingAccessDenied]);
+  }, [
+    billingInterval,
+    createPortal,
+    isBillingAccessDenied,
+    requiresPlanUpgrade,
+    targetTier,
+  ]);
 
-  const cardTitle = useMemo(
-    () =>
-      isPastDue ? "Update payment to continue" : "Start your 30-day free trial",
-    [isPastDue]
-  );
+  const cardTitle = useMemo(() => {
+    if (isPastDue) {
+      return "Update payment to continue";
+    }
+    if (currentTier === "free") {
+      return `Start your ${targetTierLabel} trial`;
+    }
+    return `Upgrade to ${targetTierLabel}`;
+  }, [currentTier, isPastDue, targetTierLabel]);
 
-  const cardDescription = useMemo(
-    () =>
-      isPastDue
-        ? "Your subscription is past due. Update your payment method to restore access."
-        : "Full access to Collabute. No credit card charged until your trial ends.",
-    [isPastDue]
-  );
+  const cardDescription = useMemo(() => {
+    if (isPastDue) {
+      return "Your team billing is past due. Update your payment method to restore access.";
+    }
+    if (currentTier === "free") {
+      return `Collabute is free for solo workspaces. Start a 30-day ${targetTierLabel} trial to invite teammates.`;
+    }
+    return `Your current workspace size requires ${targetTierLabel}. Billing is based on reserved team size, not per-seat charges.`;
+  }, [currentTier, isPastDue, targetTierLabel]);
 
   const trialMeta =
     status?.currentPeriodEnd && !isPastDue
       ? `Trial ends ${formatDate(status.currentPeriodEnd)}`
-      : "30 days free. Cancel anytime before or after your trial ends.";
+      : currentTier === "free"
+        ? "30 days free. Billing is based on active members plus pending invites."
+        : "Billing changes will apply through your Stripe customer portal.";
 
   return (
     <div className="flex h-screen w-full bg-background">
       <div className="w-[40%] flex flex-col justify-center px-12 py-8">
         <div className="absolute top-8 left-12">
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span className="text-foreground font-medium">Subscription</span>
+            <span className="text-foreground font-medium">Billing</span>
             <span className="text-muted-foreground">•</span>
             <span>Required to continue</span>
           </div>
@@ -205,8 +255,25 @@ export function SubscriptionSetupStep({
             <p className="text-sm text-muted-foreground">{cardDescription}</p>
             <p className="text-xs text-muted-foreground">{trialMeta}</p>
             <p className="text-xs text-muted-foreground">
-              You can cancel your subscription at any time from billing settings
-              or Stripe customer portal.
+              Reserved team size includes active members and pending invites.
+            </p>
+            <div className="flex gap-2 pt-2">
+              {(["monthly", "annual"] as const).map((interval) => (
+                <Button
+                  key={interval}
+                  type="button"
+                  size="sm"
+                  variant={billingInterval === interval ? "default" : "outline"}
+                  className="flex-1"
+                  onClick={() => setBillingInterval(interval)}
+                >
+                  {getBillingIntervalLabel(interval)}
+                </Button>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {getBillingIntervalLabel(billingInterval)} billing will be used
+              for this plan change.
             </p>
           </div>
 
@@ -219,7 +286,11 @@ export function SubscriptionSetupStep({
             <div className="space-y-3">
               <Button
                 className="w-full gap-2"
-                onClick={isPastDue ? handleUpdatePayment : handleStartTrial}
+                onClick={
+                  isPastDue || currentTier !== "free"
+                    ? handleUpdatePayment
+                    : handleStartTrial
+                }
                 disabled={
                   createCheckout.isPending ||
                   createPortal.isPending ||
@@ -231,40 +302,48 @@ export function SubscriptionSetupStep({
                     : undefined
                 }
               >
-                {isPastDue ? (
+                {isPastDue || currentTier !== "free" ? (
                   <>
-                    <HugeiconsIcon icon={SquareArrowUp01Icon} className="h-4 w-4" />
-                    Update payment
+                    <HugeiconsIcon
+                      icon={SquareArrowUp01Icon}
+                      className="h-4 w-4"
+                    />
+                    {isPastDue
+                      ? "Update payment"
+                      : `Upgrade to ${targetTierLabel}`}
                   </>
                 ) : (
                   <>
                     <HugeiconsIcon icon={CreditCardIcon} className="h-4 w-4" />
-                    Start free trial
+                    {`Start ${targetTierLabel} trial`}
                   </>
                 )}
               </Button>
 
               {isBillingAccessDenied && (
                 <div className="rounded-lg border border-border bg-card/60 p-3 text-xs text-muted-foreground">
-                  Ask your organization admin/owner to start the trial, then
-                  click refresh after they add or approve you in Team settings.
+                  Ask your organization admin/owner to update billing, then
+                  refresh after the workspace plan changes.
                 </div>
               )}
 
               {isPermissionsError && billingAccessState === "unknown" && (
                 <div className="rounded-lg border border-border bg-card/60 p-3 text-xs text-muted-foreground">
-                  Could not verify your org role yet. You can still try starting
-                  the trial — if you're not allowed, we'll show an error.
+                  Could not verify your org role yet. You can still try the
+                  billing action and we&apos;ll show a permission error if you
+                  are not allowed.
                 </div>
               )}
 
               <button
                 type="button"
-                onClick={() => void refetch()}
+                onClick={() =>
+                  void Promise.all([refetch(), refetchEntitlement()])
+                }
                 disabled={isRefetching}
                 className="text-xs text-muted-foreground hover:text-foreground underline-offset-2 hover:underline disabled:opacity-50"
               >
-                {isRefetching ? "Checking status..." : "I've been added"}
+                {isRefetching ? "Checking status..." : "I've updated billing"}
               </button>
             </div>
           )}

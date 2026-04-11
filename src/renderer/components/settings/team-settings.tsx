@@ -9,7 +9,7 @@ import {
   Navigation03Icon,
   User02Icon,
 } from "@hugeicons/core-free-icons";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import {
@@ -37,12 +37,29 @@ import {
   useRemoveMember,
   useUpdateMemberRole,
 } from "../../hooks/use-team-queries";
+import {
+  useBillingEntitlement,
+  useCreateCheckout,
+  useCreatePortal,
+} from "../../hooks/use-billing-queries";
 import { useMyPermissions } from "../../hooks/use-org-settings";
 import { OrgPermission } from "../../../shared/types";
-import type { AuthUser, TeamMember } from "../../../shared/types";
+import type {
+  AuthUser,
+  BillingTier,
+  TeamInvitationMutationResult,
+  TeamMember,
+} from "../../../shared/types";
 import { PermissionNotice } from "./permission-notice";
 import { toast } from "../../lib/toast";
 import { getSafeAvatarUrl } from "../../lib/avatar-url";
+import {
+  getBillingTierForTeamSize,
+  getBillingTierLabel,
+  isBillingTierSufficient,
+} from "../../../shared/lib/billing";
+import { useBillingIntervalPreference } from "../../hooks/use-billing-interval-preference";
+import { waitForBillingTier } from "../../lib/billing-upgrade";
 
 function MemberAvatar({
   name,
@@ -91,6 +108,32 @@ function formatDate(dateStr: string) {
   });
 }
 
+function getPendingInvitationCount(statuses: string[]) {
+  return statuses.filter(
+    (status) => status === "pending" || status === "pending_approval"
+  ).length;
+}
+
+function getTierRequirementMessage(
+  requiredTier: BillingTier,
+  teamSize: number
+) {
+  return `This workspace needs ${getBillingTierLabel(requiredTier)} for ${teamSize} reserved members.`;
+}
+
+type PendingBillingAction =
+  | {
+      type: "send_invite";
+      email: string;
+      requiredTier: BillingTier;
+    }
+  | {
+      type: "approve_invitation";
+      invitationId: string;
+      email: string;
+      requiredTier: BillingTier;
+    };
+
 export function TeamSettings() {
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteError, setInviteError] = useState<string | null>(null);
@@ -104,6 +147,9 @@ export function TeamSettings() {
   const { data: members = [], isLoading: membersLoading } = useTeamMembers();
   const { data: invitations = [], isLoading: invitationsLoading } =
     useTeamInvitations();
+  const { data: entitlement, refetch: refetchEntitlement } =
+    useBillingEntitlement();
+  const [billingInterval] = useBillingIntervalPreference();
   const { data: permissions } = useMyPermissions();
   const sendInvitation = useSendInvitation();
   const revokeInvitation = useRevokeInvitation();
@@ -111,6 +157,8 @@ export function TeamSettings() {
   const rejectInvitation = useRejectInvitation();
   const updateMemberRole = useUpdateMemberRole();
   const removeMember = useRemoveMember();
+  const createCheckout = useCreateCheckout();
+  const createPortal = useCreatePortal();
 
   // Permission checks
   const canInvite =
@@ -120,6 +168,8 @@ export function TeamSettings() {
     false;
   const canRemove =
     permissions?.permissions?.includes(OrgPermission.MEMBER_REMOVE) ?? false;
+  const canManageBilling =
+    permissions?.permissions?.includes(OrgPermission.ORG_UPDATE) ?? false;
 
   useEffect(() => {
     window.collabute.auth.getUser().then(setCurrentUser);
@@ -144,8 +194,254 @@ export function TeamSettings() {
     () => invitations.filter((inv) => inv.status === "pending"),
     [invitations]
   );
+  const pendingInvitationCount = useMemo(
+    () => getPendingInvitationCount(invitations.map((inv) => inv.status)),
+    [invitations]
+  );
+  const reservedTeamSize = members.length + pendingInvitationCount;
+  const currentTier = entitlement?.currentTier ?? "free";
+  const [pendingBillingAction, setPendingBillingAction] =
+    useState<PendingBillingAction | null>(null);
 
-  const handleInvite = (e: React.FormEvent) => {
+  const getBillingErrorMessage = useCallback(
+    (
+      billingError: TeamInvitationMutationResult["billingError"],
+      fallbackTeamSize: number,
+      requireAdminAction = true
+    ) => {
+      if (!billingError) {
+        return "Billing update required.";
+      }
+
+      if (billingError.requiredTier) {
+        const teamSize = billingError.billingTeamSize ?? fallbackTeamSize;
+        const suffix = requireAdminAction
+          ? " Ask your org admin to update billing."
+          : "";
+        return `${getTierRequirementMessage(billingError.requiredTier, teamSize)}${suffix}`;
+      }
+
+      return billingError.message;
+    },
+    []
+  );
+
+  const handleInviteResult = useCallback(
+    (result: TeamInvitationMutationResult) => {
+      if (result.success) {
+        const isPendingApproval =
+          result.invitation?.status === "pending_approval";
+        const msg = isPendingApproval
+          ? "Invite request submitted — awaiting admin approval."
+          : "Invitation sent!";
+        setInviteSuccessMessage(msg);
+        setInviteSuccess(true);
+        setInviteEmail("");
+        toast.success(msg);
+        setTimeout(() => setInviteSuccess(false), 4000);
+        return;
+      }
+
+      if (result.billingError) {
+        const billingMessage = getBillingErrorMessage(
+          result.billingError,
+          reservedTeamSize + 1
+        );
+        setInviteError(billingMessage);
+        return;
+      }
+
+      setInviteError(result.error ?? "Failed to send invitation");
+    },
+    [getBillingErrorMessage, reservedTeamSize]
+  );
+
+  const sendInviteRequest = useCallback(
+    async (email: string) => {
+      try {
+        const result = await sendInvitation.mutateAsync(email);
+        handleInviteResult(result);
+        return result;
+      } catch (err) {
+        setInviteError(
+          err instanceof Error ? err.message : "Failed to send invitation"
+        );
+        return null;
+      }
+    },
+    [handleInviteResult, sendInvitation]
+  );
+
+  const launchBillingForRequiredTier = useCallback(
+    async (requiredTier: BillingTier) => {
+      return currentTier === "free"
+        ? createCheckout.mutateAsync({
+            targetTier: requiredTier,
+            billingInterval,
+          })
+        : createPortal.mutateAsync({
+            returnUrl: "collabute://billing/success",
+            targetTier: requiredTier,
+            billingInterval,
+          });
+    },
+    [billingInterval, createCheckout, createPortal, currentTier]
+  );
+
+  const handleBillingUpgradeRequired = useCallback(
+    async (email: string, requiredTier: BillingTier, nextTeamSize: number) => {
+      if (!canManageBilling) {
+        setInviteError(
+          `${getTierRequirementMessage(requiredTier, nextTeamSize)} Ask your org admin to update billing.`
+        );
+        return;
+      }
+
+      setPendingBillingAction({
+        type: "send_invite",
+        email,
+        requiredTier,
+      });
+      const actionLabel =
+        currentTier === "free"
+          ? `Start ${getBillingTierLabel(requiredTier)} trial`
+          : `Upgrade to ${getBillingTierLabel(requiredTier)}`;
+
+      try {
+        const { url } = await launchBillingForRequiredTier(requiredTier);
+
+        if (url) {
+          await window.collabute.shell.openExternal(url);
+          toast.success(`${actionLabel} to continue inviting teammates.`);
+        } else {
+          setPendingBillingAction(null);
+        }
+      } catch (err) {
+        setPendingBillingAction(null);
+        const message =
+          err instanceof Error ? err.message : "Failed to open billing";
+        setInviteError(message);
+        toast.error(message);
+      }
+    },
+    [canManageBilling, currentTier, launchBillingForRequiredTier]
+  );
+
+  const handleApproveInvitation = useCallback(
+    async (invitationId: string, email: string) => {
+      setInviteError(null);
+
+      try {
+        const result = await approveInvitation.mutateAsync(invitationId);
+        if (result.success) {
+          toast.success(`Approved invitation for ${email}`);
+          return;
+        }
+
+        if (!result.billingError) {
+          const message = result.error ?? "Failed to approve invitation";
+          setInviteError(message);
+          toast.error(message);
+          return;
+        }
+
+        const requiredTier = result.billingError.requiredTier;
+        const billingMessage = getBillingErrorMessage(
+          result.billingError,
+          result.billingError.billingTeamSize ?? reservedTeamSize
+        );
+
+        if (!requiredTier || !canManageBilling) {
+          setInviteError(billingMessage);
+          toast.error(billingMessage);
+          return;
+        }
+
+        setPendingBillingAction({
+          type: "approve_invitation",
+          invitationId,
+          email,
+          requiredTier,
+        });
+
+        try {
+          const { url } = await launchBillingForRequiredTier(requiredTier);
+          if (url) {
+            await window.collabute.shell.openExternal(url);
+            toast.success(
+              `Upgrade to ${getBillingTierLabel(requiredTier)} to approve this invitation.`
+            );
+          } else {
+            setPendingBillingAction(null);
+          }
+        } catch (err) {
+          setPendingBillingAction(null);
+          const message =
+            err instanceof Error ? err.message : "Failed to open billing";
+          setInviteError(message);
+          toast.error(message);
+        }
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : "Failed to approve invitation";
+        setInviteError(message);
+        toast.error(message);
+      }
+    },
+    [
+      approveInvitation,
+      canManageBilling,
+      getBillingErrorMessage,
+      launchBillingForRequiredTier,
+      reservedTeamSize,
+    ]
+  );
+
+  useEffect(() => {
+    const unsub = window.collabute.billing.onSuccess(async () => {
+      if (!pendingBillingAction) {
+        toast.success("Billing updated");
+        return;
+      }
+
+      const syncedEntitlement = await waitForBillingTier(
+        refetchEntitlement,
+        pendingBillingAction.requiredTier
+      );
+      if (!syncedEntitlement) {
+        setPendingBillingAction(null);
+        const message =
+          "Billing updated, but workspace limits are still syncing. Try again in a moment.";
+        setInviteError(message);
+        toast.error(message);
+        return;
+      }
+
+      const actionToResume = pendingBillingAction;
+      setPendingBillingAction(null);
+
+      if (actionToResume.type === "send_invite") {
+        toast.success("Billing updated. Sending invitation...");
+        await sendInviteRequest(actionToResume.email);
+        return;
+      }
+
+      toast.success("Billing updated. Approving invitation...");
+      await handleApproveInvitation(
+        actionToResume.invitationId,
+        actionToResume.email
+      );
+    });
+
+    return unsub;
+  }, [
+    handleApproveInvitation,
+    pendingBillingAction,
+    refetchEntitlement,
+    sendInviteRequest,
+  ]);
+
+  const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
 
     const trimmedEmail = inviteEmail.trim().toLowerCase();
@@ -154,32 +450,29 @@ export function TeamSettings() {
     setInviteError(null);
     setInviteSuccess(false);
 
-    sendInvitation.mutate(trimmedEmail, {
-      onSuccess: (result) => {
-        if (result.success) {
-          const isPendingApproval =
-            result.invitation?.status === "pending_approval";
-          const msg = isPendingApproval
-            ? "Invite request submitted — awaiting admin approval."
-            : "Invitation sent!";
-          setInviteSuccessMessage(msg);
-          setInviteSuccess(true);
-          setInviteEmail("");
-          toast.success(msg);
-          setTimeout(() => setInviteSuccess(false), 4000);
-        } else {
-          setInviteError(result.error ?? "Failed to send invitation");
-        }
-      },
-      onError: (err) => {
-        setInviteError(
-          err instanceof Error ? err.message : "Failed to send invitation"
-        );
-      },
-    });
+    const nextReservedTeamSize = reservedTeamSize + 1;
+    const requiredTier = getBillingTierForTeamSize(nextReservedTeamSize);
+
+    if (
+      entitlement &&
+      !isBillingTierSufficient(entitlement.currentTier, requiredTier)
+    ) {
+      await handleBillingUpgradeRequired(
+        trimmedEmail,
+        requiredTier,
+        nextReservedTeamSize
+      );
+      return;
+    }
+
+    await sendInviteRequest(trimmedEmail);
   };
 
   const sectionHeading = "text-label";
+  const inviteActionPending =
+    sendInvitation.isPending ||
+    createCheckout.isPending ||
+    createPortal.isPending;
 
   return (
     <div className="flex flex-col gap-6">
@@ -188,32 +481,55 @@ export function TeamSettings() {
         <section className="flex flex-col gap-3">
           <h2 className={sectionHeading}>Invite teammates</h2>
           <p className="text-xs text-muted-foreground">
-            Send an email invitation to add new members to your organization.
+            Reserved team size is based on active members and pending invites.
           </p>
+          <div className="rounded-lg border border-border bg-card/40 px-3 py-2 text-xs text-muted-foreground">
+            <span className="text-foreground font-medium">
+              Current plan: {getBillingTierLabel(currentTier)}
+            </span>
+            {` · Reserved members: ${reservedTeamSize}`}
+          </div>
           <form onSubmit={handleInvite} className="flex gap-2">
             <Input
               type="email"
               value={inviteEmail}
               onChange={(e) => setInviteEmail(e.target.value)}
               placeholder="colleague@company.com"
-              disabled={sendInvitation.isPending}
+              disabled={inviteActionPending}
               className="flex-1"
             />
             <Button
               type="submit"
-              disabled={sendInvitation.isPending || !inviteEmail.trim()}
+              disabled={inviteActionPending || !inviteEmail.trim()}
               size="sm"
             >
-              {sendInvitation.isPending ? (
-                "Sending..."
+              {inviteActionPending ? (
+                createCheckout.isPending || createPortal.isPending ? (
+                  "Opening billing..."
+                ) : (
+                  "Sending..."
+                )
               ) : (
                 <>
-                  <HugeiconsIcon icon={Navigation03Icon} weight="regular" className="w-3.5 h-3.5 mr-1.5" />
+                  <HugeiconsIcon
+                    icon={Navigation03Icon}
+                    weight="regular"
+                    className="w-3.5 h-3.5 mr-1.5"
+                  />
                   Invite
                 </>
               )}
             </Button>
           </form>
+          {pendingBillingAction?.type === "send_invite" && (
+            <p className="text-xs text-muted-foreground">
+              Billing is updating. Your invite to{" "}
+              <span className="text-foreground">
+                {pendingBillingAction.email}
+              </span>{" "}
+              will be sent after the plan change completes.
+            </p>
+          )}
           {inviteError && (
             <p className="text-xs text-destructive">{inviteError}</p>
           )}
@@ -233,7 +549,11 @@ export function TeamSettings() {
       {/* Members list */}
       <section className="flex flex-col gap-3">
         <div className="flex items-center gap-2">
-          <HugeiconsIcon icon={User02Icon} weight="regular" className="w-4 h-4 text-muted-foreground" />
+          <HugeiconsIcon
+            icon={User02Icon}
+            weight="regular"
+            className="w-4 h-4 text-muted-foreground"
+          />
           <h2 className={sectionHeading}>Members ({members.length})</h2>
         </div>
 
@@ -308,7 +628,10 @@ export function TeamSettings() {
                     }
                     className="text-muted-foreground hover:text-destructive"
                   >
-                    <HugeiconsIcon icon={Delete02Icon} className="h-3.5 w-3.5" />
+                    <HugeiconsIcon
+                      icon={Delete02Icon}
+                      className="h-3.5 w-3.5"
+                    />
                   </Button>
                 )}
               </div>
@@ -322,7 +645,11 @@ export function TeamSettings() {
       {!invitationsLoading && pendingApprovals.length > 0 && (
         <section className="flex flex-col gap-3">
           <div className="flex items-center gap-2">
-            <HugeiconsIcon icon={HourglassIcon} weight="regular" className="w-4 h-4 text-warning" />
+            <HugeiconsIcon
+              icon={HourglassIcon}
+              weight="regular"
+              className="w-4 h-4 text-warning"
+            />
             <h2 className={sectionHeading}>
               Awaiting approval ({pendingApprovals.length})
             </h2>
@@ -334,7 +661,11 @@ export function TeamSettings() {
                 className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/60"
               >
                 <div className="w-8 h-8 rounded-full bg-warning/10 border border-dashed border-warning/30 flex items-center justify-center">
-                  <HugeiconsIcon icon={HourglassIcon} weight="regular" className="w-3.5 h-3.5 text-warning" />
+                  <HugeiconsIcon
+                    icon={HourglassIcon}
+                    weight="regular"
+                    className="w-3.5 h-3.5 text-warning"
+                  />
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm text-foreground truncate">
@@ -350,14 +681,22 @@ export function TeamSettings() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => approveInvitation.mutate(inv.id)}
+                      onClick={() =>
+                        void handleApproveInvitation(inv.id, inv.email)
+                      }
                       disabled={
+                        createCheckout.isPending ||
+                        createPortal.isPending ||
                         approveInvitation.isPending ||
                         rejectInvitation.isPending
                       }
                       className="text-success hover:text-success/90 hover:bg-success/10"
                     >
-                      <HugeiconsIcon icon={CheckListIcon} weight="bold" className="w-3.5 h-3.5 mr-1" />
+                      <HugeiconsIcon
+                        icon={CheckListIcon}
+                        weight="bold"
+                        className="w-3.5 h-3.5 mr-1"
+                      />
                       Approve
                     </Button>
                     <Button
@@ -370,7 +709,11 @@ export function TeamSettings() {
                       }
                       className="text-muted-foreground hover:text-destructive"
                     >
-                      <HugeiconsIcon icon={Cancel01Icon} weight="regular" className="w-3.5 h-3.5" />
+                      <HugeiconsIcon
+                        icon={Cancel01Icon}
+                        weight="regular"
+                        className="w-3.5 h-3.5"
+                      />
                     </Button>
                   </div>
                 )}
@@ -384,7 +727,11 @@ export function TeamSettings() {
       {(sentInvitations.length > 0 || invitationsLoading) && (
         <section className="flex flex-col gap-3">
           <div className="flex items-center gap-2">
-            <HugeiconsIcon icon={Clock01Icon} weight="regular" className="w-4 h-4 text-muted-foreground" />
+            <HugeiconsIcon
+              icon={Clock01Icon}
+              weight="regular"
+              className="w-4 h-4 text-muted-foreground"
+            />
             <h2 className={sectionHeading}>
               Pending invitations ({sentInvitations.length})
             </h2>
@@ -402,7 +749,11 @@ export function TeamSettings() {
                   className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/60"
                 >
                   <div className="w-8 h-8 rounded-full bg-muted/60 border border-dashed border-border flex items-center justify-center">
-                    <HugeiconsIcon icon={Airplane01Icon} weight="regular" className="w-3.5 h-3.5 text-muted-foreground" />
+                    <HugeiconsIcon
+                      icon={Airplane01Icon}
+                      weight="regular"
+                      className="w-3.5 h-3.5 text-muted-foreground"
+                    />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm text-foreground truncate">
@@ -423,7 +774,10 @@ export function TeamSettings() {
                       title="Remove invitation"
                       className="text-muted-foreground hover:text-destructive"
                     >
-                      <HugeiconsIcon icon={Delete02Icon} className="w-3.5 h-3.5" />
+                      <HugeiconsIcon
+                        icon={Delete02Icon}
+                        className="w-3.5 h-3.5"
+                      />
                     </Button>
                   )}
                 </div>

@@ -128,38 +128,72 @@ final class AudioCaptureManager {
 }
 
 @available(macOS 13.0, *)
-func handleCommand(_ line: String, manager: AudioCaptureManager) async {
-    guard let data = line.data(using: .utf8),
-          let command = try? JSONDecoder().decode(Command.self, from: data) else {
-        Logger.error("Invalid command format")
-        return
-    }
-    
-    do {
-        switch command.action {
-        case "start":
-            let config = command.config ?? .default
-            try await manager.start(config: config)
-            
-        case "stop":
-            await manager.stop()
-            
-        case "list-devices":
-            manager.listDevices()
-            
-        case "ping":
-            FileHandle.standardOutput.write("JSON:{\"type\":\"pong\"}\n".data(using: .utf8)!)
-            
-        default:
-            Logger.error("Unknown command: \(command.action)")
+final class NativeManager {
+    private let audioCaptureManager = AudioCaptureManager()
+    private lazy var whisperTranscriptionManager = WhisperTranscriptionManager()
+
+    func handleCommand(_ line: String) async {
+        guard let data = line.data(using: .utf8),
+              let command = try? JSONDecoder().decode(Command.self, from: data) else {
+            Logger.error("Invalid command format")
+            return
         }
-    } catch {
-        Logger.error("Command failed: \(error.localizedDescription)")
+
+        do {
+            switch command.action {
+            case "start":
+                let config = command.config ?? .default
+                try await audioCaptureManager.start(config: config)
+
+            case "stop":
+                await audioCaptureManager.stop()
+
+            case "list-devices":
+                audioCaptureManager.listDevices()
+
+            case "speech-warmup":
+                whisperTranscriptionManager.warmup()
+
+            case "speech-start":
+                try await whisperTranscriptionManager.start(config: command.speech)
+
+            case "speech-stop":
+                whisperTranscriptionManager.stop()
+
+            case "ping":
+                FileHandle.standardOutput.write("JSON:{\"type\":\"pong\"}\n".data(using: .utf8)!)
+
+            default:
+                Logger.error("Unknown command: \(command.action)")
+            }
+        } catch let error as WhisperTranscriptionError {
+            Logger.error("Whisper speech command failed: \(error.localizedDescription)")
+            let response = SpeechStatusResponse(
+                type: "speech-status",
+                status: "error",
+                error: error.localizedDescription,
+                code: error.code
+            )
+            sendJson(response)
+        } catch {
+            Logger.error("Command failed: \(error.localizedDescription)")
+        }
+    }
+
+    private func sendJson<T: Encodable>(_ value: T) {
+        guard let data = try? JSONEncoder().encode(value),
+              let json = String(data: data, encoding: .utf8) else { return }
+        FileHandle.standardOutput.write("JSON:\(json)\n".data(using: .utf8)!)
     }
 }
 
+@available(macOS 13.0, *)
+func handleCommand(_ line: String, manager: NativeManager) async {
+    await manager.handleCommand(line)
+}
+
 if #available(macOS 13.0, *) {
-    let manager = AudioCaptureManager()
+    let manager = NativeManager()
     
     Logger.info("CollabuteAudio started")
     

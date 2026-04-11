@@ -165,6 +165,7 @@ export function EnhancedChatInput({
   const status: ChatStatus = isLoading ? "streaming" : "idle";
 
   const {
+    isSpeechSupported,
     speechState,
     displayValue,
     draftState,
@@ -614,7 +615,7 @@ export function EnhancedChatInput({
 
             {/* Action buttons container */}
             <div className="flex items-center gap-1 shrink-0">
-              {showSpeechInput && (
+              {showSpeechInput && isSpeechSupported && (
                 <SpeechInputButton
                   state={speechState}
                   disabled={isSpeechDisabled}

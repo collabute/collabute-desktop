@@ -5,6 +5,7 @@ import {
   Image01Icon,
   Plug01Icon,
   SparklesIcon,
+  SquareArrowUp01Icon,
 } from "@hugeicons/core-free-icons";
 import { useState, useEffect, useRef, useCallback, useMemo, memo } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
@@ -785,6 +786,20 @@ function UpcomingEventsSection({
                     <HugeiconsIcon icon={Video02Icon} size={12} weight="fill" />
                     <span>Capture</span>
                   </Button>
+                  {e.meetingUrl?.trim() && (
+                    <Button
+                      type="button"
+                      onClick={() => {
+                        void window.collabute.shell.openExternal(e.meetingUrl!.trim());
+                      }}
+                      variant="outline"
+                      size="sm"
+                      className="text-xs"
+                    >
+                      <HugeiconsIcon icon={SquareArrowUp01Icon} size={12} weight="bold" />
+                      <span>Join</span>
+                    </Button>
+                  )}
                 </div>
               }
             />

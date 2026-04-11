@@ -165,7 +165,6 @@ export function TrayPopoverOverlay() {
       window.clearInterval(interval);
     };
   }, [refreshSnapshot]);
-  
 
   const isRecording =
     recording?.status === "starting" ||

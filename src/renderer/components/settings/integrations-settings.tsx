@@ -2,7 +2,6 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   Cancel01Icon,
   CheckmarkSquare02Icon,
-  Refresh01Icon,
   LinerIcon,
 } from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useState } from "react";
@@ -59,6 +58,10 @@ import {
   JIRA_EVENTS,
   SLACK_EVENTS,
 } from "../../lib/analytics/events";
+import {
+  getBillingTierLabel,
+  getDefaultPaidTier,
+} from "../../../shared/lib/billing";
 
 const ORG_ROLES = ["member", "admin", "owner"] as const;
 
@@ -141,6 +144,7 @@ type IntegrationButtonProps = {
   isConnected: boolean;
   isLoading: boolean;
   isActionPending: boolean;
+  pendingAction?: "connect" | "disconnect";
   onConnect: () => void;
   onDisconnect: () => void;
   /** When true, Connect is disabled and reason is shown (e.g. members for org integrations) */
@@ -154,6 +158,8 @@ type IntegrationButtonProps = {
   disabledBadgeLabel?: string;
   /** Tooltip/title shown for disabled connect affordance */
   disabledTooltip?: string;
+  upgradeLabel?: string;
+  onUpgrade?: () => void;
 };
 
 /** Single button that shows Connect / Connected (green) / Disconnect? (red on hover) */
@@ -161,6 +167,7 @@ function IntegrationButton({
   isConnected,
   isLoading,
   isActionPending,
+  pendingAction,
   onConnect,
   onDisconnect,
   connectDisabled,
@@ -169,8 +176,11 @@ function IntegrationButton({
   showDisabledConnectButton,
   disabledBadgeLabel,
   disabledTooltip,
+  upgradeLabel,
+  onUpgrade,
 }: IntegrationButtonProps) {
   const [isHovered, setIsHovered] = useState(false);
+  const isDisconnecting = isActionPending && pendingAction === "disconnect";
 
   if (isLoading) {
     return (
@@ -182,7 +192,42 @@ function IntegrationButton({
   }
 
   if (!isConnected) {
+    if (isDisconnecting) {
+      return (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled
+          className="min-w-[120px] justify-center"
+        >
+          <HugeiconsIcon icon={LinerIcon} className="animate-spin mr-1.5" />
+          Disconnecting
+        </Button>
+      );
+    }
+
     if (connectDisabled && connectDisabledReason) {
+      if (onUpgrade && upgradeLabel) {
+        return (
+          <div
+            className="flex items-center gap-2"
+            title={disabledTooltip ?? connectDisabledReason}
+          >
+            <Button variant="default" size="sm" disabled className="min-w-[120px]">
+              Connect
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onUpgrade}
+              className="min-w-[96px] border-border/70 bg-background/50 hover:bg-accent"
+            >
+              {upgradeLabel}
+            </Button>
+          </div>
+        );
+      }
+
       if (showDisabledConnectButton) {
         return (
           <div
@@ -272,11 +317,23 @@ function IntegrationButton({
   );
 }
 
-export function IntegrationsSettings() {
+interface IntegrationsSettingsProps {
+  onOpenBilling?: () => void;
+}
+
+export function IntegrationsSettings({ onOpenBilling }: IntegrationsSettingsProps) {
+  type IntegrationType = "google" | "linear" | "jira" | "vercel" | "slack";
+
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isDisconnecting, setIsDisconnecting] = useState(false);
   const [shouldLoadLinearTeams, setShouldLoadLinearTeams] = useState(false);
+  const [optimisticallyConnectedGoogle, setOptimisticallyConnectedGoogle] = useState<
+    { email?: string } | null
+  >(null);
+  const [optimisticallyDisconnected, setOptimisticallyDisconnected] = useState<
+    Partial<Record<IntegrationType, boolean>>
+  >({});
   const queryClient = useQueryClient();
 
   const { data: integrationsStatus, isLoading: integrationsLoading } =
@@ -289,14 +346,14 @@ export function IntegrationsSettings() {
     });
   }, [queryClient]);
 
-  const googleStatus = integrationsStatus?.google ?? { connected: false };
-  const linearStatus = integrationsStatus?.linear ?? {
+  const googleStatusFromApi = integrationsStatus?.google ?? { connected: false };
+  const linearStatusFromApi = integrationsStatus?.linear ?? {
     connected: false,
     teamId: null,
     teamName: null,
     lastSyncedAt: null,
   };
-  const vercelStatus = integrationsStatus?.vercel ?? {
+  const vercelStatusFromApi = integrationsStatus?.vercel ?? {
     connected: false,
     accountName: null,
     accountEmail: null,
@@ -304,13 +361,13 @@ export function IntegrationsSettings() {
     expiresAt: null,
     installedAt: null,
   };
-  const slackStatus = integrationsStatus?.slack ?? {
+  const slackStatusFromApi = integrationsStatus?.slack ?? {
     connected: false,
     workspaceName: null,
     workspaceId: null,
     installedAt: null,
   };
-  const jiraStatus = integrationsStatus?.jira ?? {
+  const jiraStatusFromApi = integrationsStatus?.jira ?? {
     connected: false,
     cloudId: null,
     siteUrl: null,
@@ -319,8 +376,59 @@ export function IntegrationsSettings() {
     projectName: null,
     lastSyncedAt: null,
   };
+  const googleStatus = optimisticallyDisconnected.google
+    ? { ...googleStatusFromApi, connected: false, email: undefined }
+    : googleStatusFromApi.connected
+      ? googleStatusFromApi
+      : optimisticallyConnectedGoogle
+        ? { connected: true, email: optimisticallyConnectedGoogle.email }
+    : googleStatusFromApi;
+  const linearStatus = optimisticallyDisconnected.linear
+    ? { ...linearStatusFromApi, connected: false, teamId: null, teamName: null }
+    : linearStatusFromApi;
+  const vercelStatus = optimisticallyDisconnected.vercel
+    ? {
+        ...vercelStatusFromApi,
+        connected: false,
+        accountEmail: null,
+        accountName: null,
+      }
+    : vercelStatusFromApi;
+  const slackStatus = optimisticallyDisconnected.slack
+    ? {
+        ...slackStatusFromApi,
+        connected: false,
+        workspaceName: null,
+        workspaceId: null,
+      }
+    : slackStatusFromApi;
+  const jiraStatus = optimisticallyDisconnected.jira
+    ? {
+        ...jiraStatusFromApi,
+        connected: false,
+        projectId: null,
+        projectName: null,
+        siteName: null,
+      }
+    : jiraStatusFromApi;
   const linearConnected = linearStatus.connected;
   const jiraConnected = jiraStatus.connected;
+
+  const clearOptimisticDisconnect = useCallback((integration: IntegrationType) => {
+    setOptimisticallyDisconnected((current) => {
+      if (!current[integration]) return current;
+      const next = { ...current };
+      delete next[integration];
+      return next;
+    });
+  }, []);
+
+  const startOptimisticDisconnect = useCallback((integration: IntegrationType) => {
+    setOptimisticallyDisconnected((current) => ({
+      ...current,
+      [integration]: true,
+    }));
+  }, []);
 
   // Linear integration
   const connectLinear = useConnectLinear();
@@ -358,7 +466,6 @@ export function IntegrationsSettings() {
   const connectSlack = useConnectSlack();
   const disconnectSlack = useDisconnectSlack();
   const [isConnectingSlack, setIsConnectingSlack] = useState(false);
-  const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Org integrations (Slack, Linear) — only admins/owners can connect/configure
   const { data: permissions } = useMyPermissions();
@@ -370,9 +477,15 @@ export function IntegrationsSettings() {
   const { data: entitlement } = useBillingEntitlement();
   const canUsePremiumIntegrations =
     entitlement?.gates.canUsePremiumIntegrations !== false;
-  const premiumDisabledReason = entitlement?.subscribed
-    ? "Premium plan required"
-    : "Subscribe to unlock Linear, Slack, and Vercel";
+  const requiredIntegrationTier = entitlement
+    ? entitlement.currentTier === "free"
+      ? getDefaultPaidTier(entitlement.requiredTier)
+      : entitlement.requiredTier
+    : "small_teams";
+  const requiredIntegrationTierLabel = getBillingTierLabel(
+    requiredIntegrationTier
+  );
+  const premiumDisabledReason = `Upgrade to ${requiredIntegrationTierLabel} to unlock Linear, Slack, and Vercel`;
   const needsLinearTeamSelection = linearConnected && !linearStatus.teamId;
   const teamsErrorMessage =
     teamsQueryError instanceof Error ? teamsQueryError.message : null;
@@ -400,9 +513,34 @@ export function IntegrationsSettings() {
   }, [jiraConnected, jiraStatus.projectId]);
 
   useEffect(() => {
+    if (!googleStatusFromApi.connected) clearOptimisticDisconnect("google");
+    if (!linearStatusFromApi.connected) clearOptimisticDisconnect("linear");
+    if (!jiraStatusFromApi.connected) clearOptimisticDisconnect("jira");
+    if (!vercelStatusFromApi.connected) clearOptimisticDisconnect("vercel");
+    if (!slackStatusFromApi.connected) clearOptimisticDisconnect("slack");
+  }, [
+    clearOptimisticDisconnect,
+    googleStatusFromApi.connected,
+    jiraStatusFromApi.connected,
+    linearStatusFromApi.connected,
+    slackStatusFromApi.connected,
+    vercelStatusFromApi.connected,
+  ]);
+
+  useEffect(() => {
+    if (googleStatusFromApi.connected) {
+      setOptimisticallyConnectedGoogle(null);
+    }
+  }, [googleStatusFromApi.connected]);
+
+  useEffect(() => {
     const unsubscribe = window.collabute.googleCalendar.onCallback((result) => {
       if (!result.success) {
+        setOptimisticallyConnectedGoogle(null);
         setErrorMessage(result.error ?? "Connection failed");
+      } else {
+        setOptimisticallyConnectedGoogle({ email: result.email });
+        setErrorMessage(null);
       }
       setIsConnecting(false);
       void invalidateIntegrationsStatus();
@@ -430,9 +568,9 @@ export function IntegrationsSettings() {
     };
   }, [invalidateIntegrationsStatus]);
 
-  // React Query refetchOnWindowFocus handles focus-based refresh automatically
-
   const handleConnect = async () => {
+    clearOptimisticDisconnect("google");
+    setOptimisticallyConnectedGoogle(null);
     setIsConnecting(true);
     setErrorMessage(null);
     trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
@@ -442,6 +580,7 @@ export function IntegrationsSettings() {
     try {
       const result = await window.collabute.googleCalendar.connect();
       if (result.success) {
+        setOptimisticallyConnectedGoogle({ email: result.email });
         trackEvent(INTEGRATION_EVENTS.CONNECTED_GOOGLE_CALENDAR, {
           email: result.email,
         });
@@ -449,6 +588,7 @@ export function IntegrationsSettings() {
           integrationType: "google_calendar",
         });
       } else {
+        setOptimisticallyConnectedGoogle(null);
         setErrorMessage(result.error ?? "Failed to connect");
         trackEvent(INTEGRATION_EVENTS.FAILED_AUTH, {
           integrationType: "google_calendar",
@@ -456,6 +596,7 @@ export function IntegrationsSettings() {
         });
       }
     } catch (error) {
+      setOptimisticallyConnectedGoogle(null);
       console.error("[Integrations] Error connecting:", error);
       setErrorMessage("Failed to connect to Google");
       trackEvent(INTEGRATION_EVENTS.FAILED_AUTH, {
@@ -469,6 +610,8 @@ export function IntegrationsSettings() {
   };
 
   const handleDisconnect = async () => {
+    setOptimisticallyConnectedGoogle(null);
+    startOptimisticDisconnect("google");
     setIsDisconnecting(true);
     setErrorMessage(null);
 
@@ -477,9 +620,11 @@ export function IntegrationsSettings() {
       if (result.success) {
         void invalidateIntegrationsStatus();
       } else {
+        clearOptimisticDisconnect("google");
         setErrorMessage("Failed to disconnect");
       }
     } catch (error) {
+      clearOptimisticDisconnect("google");
       console.error("[Integrations] Error disconnecting:", error);
       setErrorMessage("Failed to disconnect");
     } finally {
@@ -503,29 +648,6 @@ export function IntegrationsSettings() {
       {/* Section Header */}
       <div className="flex items-center justify-between">
         <h3 className="text-label">Integrations</h3>
-        <Button
-          variant="ghost"
-          size="xs"
-          type="button"
-          disabled={isRefreshing}
-          onClick={async () => {
-            setIsRefreshing(true);
-            await Promise.all([
-              invalidateIntegrationsStatus(),
-              shouldLoadLinearTeams ? refetchTeams() : Promise.resolve(),
-            ]);
-            setIsRefreshing(false);
-          }}
-          className="gap-1.5 text-muted-foreground"
-          aria-label="Refresh integration status"
-        >
-          <HugeiconsIcon
-            icon={Refresh01Icon}
-            weight="regular"
-            className={cn("h-3 w-3", isRefreshing && "animate-spin")}
-          />
-          Refresh
-        </Button>
       </div>
 
       {/* Error Message */}
@@ -562,7 +684,7 @@ export function IntegrationsSettings() {
                   </span>
                   <span className="text-xs text-muted-foreground">
                     {googleStatus.connected
-                      ? `Calendar connected (${googleStatus.email ?? "connected"})`
+                      ? googleStatus.email ?? ""
                       : "Read upcoming calendar events for reminders"}
                   </span>
                 </div>
@@ -572,6 +694,9 @@ export function IntegrationsSettings() {
                 isConnected={googleStatus.connected}
                 isLoading={false}
                 isActionPending={isConnecting || isDisconnecting}
+                pendingAction={
+                  isDisconnecting ? "disconnect" : isConnecting ? "connect" : undefined
+                }
                 onConnect={handleConnect}
                 onDisconnect={handleDisconnect}
               />
@@ -625,7 +750,15 @@ export function IntegrationsSettings() {
                 isActionPending={
                   isConnectingLinear || disconnectLinear.isPending
                 }
+                pendingAction={
+                  disconnectLinear.isPending && optimisticallyDisconnected.linear
+                    ? "disconnect"
+                    : isConnectingLinear
+                      ? "connect"
+                      : undefined
+                }
                 onConnect={() => {
+                  clearOptimisticDisconnect("linear");
                   trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
                     integrationType: "linear",
                   });
@@ -649,9 +782,13 @@ export function IntegrationsSettings() {
                   setTimeout(() => setIsConnectingLinear(false), 2500);
                 }}
                 onDisconnect={() => {
+                  startOptimisticDisconnect("linear");
                   disconnectLinear.mutate(undefined, {
                     onSuccess: () => {
                       void invalidateIntegrationsStatus();
+                    },
+                    onError: () => {
+                      clearOptimisticDisconnect("linear");
                     },
                   });
                 }}
@@ -799,10 +936,16 @@ export function IntegrationsSettings() {
               <IntegrationButton
                 isConnected={jiraConnected}
                 isLoading={false}
-                isActionPending={
-                  isConnectingJira || disconnectJira.isPending
+                isActionPending={isConnectingJira || disconnectJira.isPending}
+                pendingAction={
+                  disconnectJira.isPending && optimisticallyDisconnected.jira
+                    ? "disconnect"
+                    : isConnectingJira
+                      ? "connect"
+                      : undefined
                 }
                 onConnect={() => {
+                  clearOptimisticDisconnect("jira");
                   trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
                     integrationType: "jira",
                   });
@@ -826,9 +969,13 @@ export function IntegrationsSettings() {
                   setTimeout(() => setIsConnectingJira(false), 2500);
                 }}
                 onDisconnect={() => {
+                  startOptimisticDisconnect("jira");
                   disconnectJira.mutate(undefined, {
                     onSuccess: () => {
                       void invalidateIntegrationsStatus();
+                    },
+                    onError: () => {
+                      clearOptimisticDisconnect("jira");
                     },
                   });
                 }}
@@ -841,14 +988,22 @@ export function IntegrationsSettings() {
                 }
                 showDisabledConnectButton={!canUsePremiumIntegrations}
                 disabledBadgeLabel={
-                  !canUsePremiumIntegrations ? "Pro" : undefined
+                  !canUsePremiumIntegrations
+                    ? requiredIntegrationTierLabel
+                    : undefined
                 }
                 disabledTooltip={
-                  !canUsePremiumIntegrations ? "Upgrade to Pro" : undefined
+                  !canUsePremiumIntegrations
+                    ? `Upgrade to ${requiredIntegrationTierLabel}`
+                    : undefined
                 }
+                upgradeLabel={!canUsePremiumIntegrations ? "Upgrade" : undefined}
+                onUpgrade={!canUsePremiumIntegrations ? onOpenBilling : undefined}
                 disconnectDisabled={!canConnectOrgIntegrations}
                 connectDisabled={
-                  !canUsePremiumIntegrations || !canConnectOrgIntegrations || linearConnected
+                  !canUsePremiumIntegrations ||
+                  !canConnectOrgIntegrations ||
+                  linearConnected
                 }
               />
             )}
@@ -907,7 +1062,9 @@ export function IntegrationsSettings() {
                     }
                   }}
                   onValueChange={(projectId) => {
-                    const project = jiraProjects.find((p) => p.id === projectId);
+                    const project = jiraProjects.find(
+                      (p) => p.id === projectId
+                    );
                     trackEvent(JIRA_EVENTS.PROJECT_SELECTED, {
                       projectId,
                       projectName: project?.name,
@@ -1004,7 +1161,15 @@ export function IntegrationsSettings() {
               isConnected={vercelStatus.connected}
               isLoading={false}
               isActionPending={isConnectingVercel || disconnectVercel.isPending}
+              pendingAction={
+                disconnectVercel.isPending && optimisticallyDisconnected.vercel
+                  ? "disconnect"
+                  : isConnectingVercel
+                    ? "connect"
+                    : undefined
+              }
               onConnect={() => {
+                clearOptimisticDisconnect("vercel");
                 trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
                   integrationType: "vercel",
                 });
@@ -1031,9 +1196,13 @@ export function IntegrationsSettings() {
                 });
               }}
               onDisconnect={() => {
+                startOptimisticDisconnect("vercel");
                 disconnectVercel.mutate(undefined, {
                   onSuccess: () => {
                     void invalidateIntegrationsStatus();
+                  },
+                  onError: () => {
+                    clearOptimisticDisconnect("vercel");
                   },
                 });
               }}
@@ -1042,6 +1211,8 @@ export function IntegrationsSettings() {
                   ? premiumDisabledReason
                   : "Ask your admin to connect"
               }
+              upgradeLabel={!canUsePremiumIntegrations ? "Upgrade" : undefined}
+              onUpgrade={!canUsePremiumIntegrations ? onOpenBilling : undefined}
               disconnectDisabled={!canConnectOrgIntegrations}
               connectDisabled={
                 !canUsePremiumIntegrations || !canConnectOrgIntegrations
@@ -1083,7 +1254,15 @@ export function IntegrationsSettings() {
               isConnected={slackStatus?.connected ?? false}
               isLoading={false}
               isActionPending={isConnectingSlack || disconnectSlack.isPending}
+              pendingAction={
+                disconnectSlack.isPending && optimisticallyDisconnected.slack
+                  ? "disconnect"
+                  : isConnectingSlack
+                    ? "connect"
+                    : undefined
+              }
               onConnect={() => {
+                clearOptimisticDisconnect("slack");
                 trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
                   integrationType: "slack",
                 });
@@ -1105,10 +1284,14 @@ export function IntegrationsSettings() {
                 setTimeout(() => setIsConnectingSlack(false), 2500);
               }}
               onDisconnect={() => {
+                startOptimisticDisconnect("slack");
                 trackEvent(SLACK_EVENTS.DISCONNECTED, {});
                 disconnectSlack.mutate(undefined, {
                   onSuccess: () => {
                     void invalidateIntegrationsStatus();
+                  },
+                  onError: () => {
+                    clearOptimisticDisconnect("slack");
                   },
                 });
               }}
@@ -1119,11 +1302,17 @@ export function IntegrationsSettings() {
               }
               showDisabledConnectButton={!canUsePremiumIntegrations}
               disabledBadgeLabel={
-                !canUsePremiumIntegrations ? "Pro" : undefined
+                !canUsePremiumIntegrations
+                  ? requiredIntegrationTierLabel
+                  : undefined
               }
               disabledTooltip={
-                !canUsePremiumIntegrations ? "Upgrade to Pro" : undefined
+                !canUsePremiumIntegrations
+                  ? `Upgrade to ${requiredIntegrationTierLabel}`
+                  : undefined
               }
+              upgradeLabel={!canUsePremiumIntegrations ? "Upgrade" : undefined}
+              onUpgrade={!canUsePremiumIntegrations ? onOpenBilling : undefined}
               disconnectDisabled={!canConnectOrgIntegrations}
               connectDisabled={
                 !canUsePremiumIntegrations || !canConnectOrgIntegrations

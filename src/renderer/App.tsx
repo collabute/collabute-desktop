@@ -1,4 +1,4 @@
-import { HugeiconsIcon, SpinnerIcon } from "@renderer/lib/hugeicons";
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { LoadingCubes } from "./components/loading";
 import {
   CheckListIcon,
@@ -27,8 +27,8 @@ import type {
   Folder,
   MeetingShareReadyPayload,
   BillingEntitlement,
+  BillingTier,
   SuggestionModifications,
-  TaskProviderType,
   NativeNotificationEvent,
   TrayAnalyticsEvent,
   SettingsTabId,
@@ -97,6 +97,7 @@ import { RecordingConflictDialog } from "./components/recording/recording-confli
 import { isMacPlatform } from "./lib/platform";
 import { getSuggestionCreatedEventKey } from "./lib/suggestion-events";
 import type { UpcomingMeetingContext } from "./lib/upcoming-meeting";
+import { getBillingTierLabel, getDefaultPaidTier } from "../shared/lib/billing";
 
 // Lazy load heavy views for code splitting
 const SettingsView = lazy(() =>
@@ -229,28 +230,40 @@ export function App() {
     try {
       const nextEntitlement = await window.collabute.billing.getEntitlement();
       setEntitlement(nextEntitlement);
-      return nextEntitlement.requiresSubscription;
+      return nextEntitlement.requiresPlanUpgrade;
     } catch (error) {
       console.error("[App] Failed to check billing entitlement:", error);
-      return entitlementRef.current?.requiresSubscription ?? false;
+      return entitlementRef.current?.requiresPlanUpgrade ?? false;
     }
   }, []);
 
-  const showSubscriptionGate = useCallback((reason?: string) => {
-    const reasonCopy =
-      reason === "TEAM_SIZE_REQUIRES_SUBSCRIPTION"
-        ? "Add billing to continue after adding teammates."
-        : reason === "FREE_QUOTA_EXCEEDED"
-          ? "You reached the free plan limit. Start a trial to continue."
-          : "Start a free trial to continue.";
-    setActiveView("settings");
-    console.warn("[App] Subscription gate triggered:", reason ?? "unknown");
-    window.collabute.notifications
-      .show("Subscription required", reasonCopy)
-      .catch(() => {
-        // Non-fatal notification failures should not block flow.
-      });
-  }, []);
+  const showSubscriptionGate = useCallback(
+    (reason?: string, requiredTier?: BillingTier) => {
+      const targetTier =
+        requiredTier && requiredTier !== "free"
+          ? requiredTier
+          : getDefaultPaidTier(requiredTier);
+      const targetTierLabel = getBillingTierLabel(targetTier);
+      const reasonCopy =
+        reason === "BIG_TEAMS_PLAN_REQUIRED" || reason === "BIG_TEAM_PLAN_REQUIRED"
+          ? "Upgrade to Big Teams to support 5 or more reserved members."
+          : reason === "SMALL_TEAMS_PLAN_REQUIRED" ||
+              reason === "SMALL_TEAM_PLAN_REQUIRED" ||
+              reason === "TEAM_SIZE_REQUIRES_SUBSCRIPTION"
+            ? `Start a ${targetTierLabel} trial to add teammates and continue.`
+            : reason === "FREE_QUOTA_EXCEEDED"
+              ? "You reached the solo free limit. Start a Small Teams trial to continue."
+              : `Start a ${targetTierLabel} trial to continue.`;
+      setActiveView("settings");
+      console.warn("[App] Subscription gate triggered:", reason ?? "unknown");
+      window.collabute.notifications
+        .show("Plan update required", reasonCopy)
+        .catch(() => {
+          // Non-fatal notification failures should not block flow.
+        });
+    },
+    []
+  );
 
   const getOnboardingChecklistStorageKey = useCallback(
     (userId: string) => `collabute:onboarding-checklist:${userId}`,
@@ -1083,7 +1096,7 @@ export function App() {
 
   const startRecordingIntent = useCallback(async () => {
     if (entitlement && !entitlement.gates.canRecord) {
-      showSubscriptionGate(entitlement.gates.reason);
+      showSubscriptionGate(entitlement.gates.reason, entitlement.requiredTier);
       return false;
     }
 
@@ -1412,7 +1425,10 @@ export function App() {
   const handleSendMessage = useCallback(
     (message: string, attachments?: File[]) => {
       if (entitlement && !entitlement.gates.canUseAI) {
-        showSubscriptionGate(entitlement.gates.reason);
+        showSubscriptionGate(
+          entitlement.gates.reason,
+          entitlement.requiredTier
+        );
         return;
       }
       sendMessage(message, attachments);
@@ -1563,7 +1579,10 @@ export function App() {
   const handleAskAboutMeeting = useCallback(
     (id: string) => {
       if (entitlement && !entitlement.gates.canUseAI) {
-        showSubscriptionGate(entitlement.gates.reason);
+        showSubscriptionGate(
+          entitlement.gates.reason,
+          entitlement.requiredTier
+        );
         return;
       }
       setChatMeetingId(id);
@@ -1937,7 +1956,11 @@ export function App() {
                   <Suspense
                     fallback={<LoadingFallback message="Loading settings..." />}
                   >
-                    <SettingsView user={user} initialTab={settingsTab} />
+                    <SettingsView
+                      user={user}
+                      initialTab={settingsTab}
+                      onTabChange={(tab) => setSettingsTab(tab)}
+                    />
                   </Suspense>
                 ) : selectedFolder ? (
                   selectedMeetingId ? (
