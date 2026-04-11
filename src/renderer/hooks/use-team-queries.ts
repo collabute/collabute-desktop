@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { billingKeys } from "./use-billing-queries";
 
 const THIRTY_MINUTES = 30 * 60 * 1000;
 
@@ -35,6 +36,8 @@ export function useSendInvitation() {
     mutationFn: (email: string) => window.collabute.team.sendInvitation(email),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: teamKeys.invitations() });
+      queryClient.invalidateQueries({ queryKey: billingKeys.status() });
+      queryClient.invalidateQueries({ queryKey: billingKeys.entitlement() });
     },
   });
 }
@@ -47,6 +50,8 @@ export function useRevokeInvitation() {
       window.collabute.team.revokeInvitation(invitationId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: teamKeys.invitations() });
+      queryClient.invalidateQueries({ queryKey: billingKeys.status() });
+      queryClient.invalidateQueries({ queryKey: billingKeys.entitlement() });
     },
   });
 }
@@ -59,6 +64,9 @@ export function useApproveInvitation() {
       window.collabute.team.approveInvitation(invitationId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: teamKeys.invitations() });
+      queryClient.invalidateQueries({ queryKey: teamKeys.members() });
+      queryClient.invalidateQueries({ queryKey: billingKeys.status() });
+      queryClient.invalidateQueries({ queryKey: billingKeys.entitlement() });
     },
   });
 }
@@ -71,6 +79,8 @@ export function useRejectInvitation() {
       window.collabute.team.rejectInvitation(invitationId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: teamKeys.invitations() });
+      queryClient.invalidateQueries({ queryKey: billingKeys.status() });
+      queryClient.invalidateQueries({ queryKey: billingKeys.entitlement() });
     },
   });
 }
@@ -83,6 +93,8 @@ export function useUpdateMemberRole() {
       window.collabute.team.updateMemberRole(memberId, role),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: teamKeys.members() });
+      queryClient.invalidateQueries({ queryKey: billingKeys.status() });
+      queryClient.invalidateQueries({ queryKey: billingKeys.entitlement() });
     },
   });
 }
@@ -95,6 +107,9 @@ export function useRemoveMember() {
       window.collabute.team.removeMember(memberId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: teamKeys.members() });
+      queryClient.invalidateQueries({ queryKey: teamKeys.invitations() });
+      queryClient.invalidateQueries({ queryKey: billingKeys.status() });
+      queryClient.invalidateQueries({ queryKey: billingKeys.entitlement() });
     },
   });
 }

@@ -1,5 +1,10 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import type { BillingStatus, BillingEntitlement } from "../../shared/types";
+import type {
+  BillingStatus,
+  BillingEntitlement,
+  BillingInterval,
+  BillingTier,
+} from "../../shared/types";
 
 const FIVE_MINUTES = 5 * 60 * 1000;
 
@@ -33,9 +38,14 @@ export function useCreateCheckout() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: () => window.collabute.billing.createCheckout(),
+    mutationFn: (options?: {
+      targetTier?: BillingTier;
+      billingInterval?: BillingInterval;
+    }) =>
+      window.collabute.billing.createCheckout(options),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: billingKeys.status() });
+      queryClient.invalidateQueries({ queryKey: billingKeys.entitlement() });
     },
   });
 }
@@ -44,10 +54,15 @@ export function useCreatePortal() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (options?: { returnUrl?: string }) =>
+    mutationFn: (options?: {
+      returnUrl?: string;
+      targetTier?: BillingTier;
+      billingInterval?: BillingInterval;
+    }) =>
       window.collabute.billing.createPortal(options),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: billingKeys.status() });
+      queryClient.invalidateQueries({ queryKey: billingKeys.entitlement() });
     },
   });
 }

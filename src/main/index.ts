@@ -133,10 +133,7 @@ class CollabuteApp {
     this.networkMonitor = new NetworkMonitor();
     this.speechInputService = new SpeechInputService(
       this.permissionsService,
-      this.storageService,
-      this.authService,
-      this.recordingService,
-      this.networkMonitor
+      this.recordingService
     );
     this.uiPreferences = this.loadUiPreferences();
 
@@ -290,6 +287,7 @@ class CollabuteApp {
     this.authService.on("authenticated", (data) => {
       void this.connectUserNotifications(data.user.id, data.tokens.accessToken);
       this.recordingService.prewarmAudioBridge();
+      this.speechInputService.prewarm();
       this.scheduleTrayCalendarRefresh();
       if (data.googleConnected) {
         void this.triggerInitialCalendarSync();

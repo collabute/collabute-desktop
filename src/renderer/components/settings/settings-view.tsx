@@ -26,11 +26,13 @@ type TabId =
 interface SettingsViewProps {
   user: AuthUser | null;
   initialTab?: TabId;
+  onTabChange?: (tab: TabId) => void;
 }
 
 export function SettingsView({
   user,
   initialTab = "profile",
+  onTabChange,
 }: SettingsViewProps) {
   const { data: permissions } = useMyPermissions();
   const canViewOrg =
@@ -76,7 +78,9 @@ export function SettingsView({
           {activeTab === "team" && <TeamSettings />}
           {activeTab === "refer" && <ReferSettings />}
           {activeTab === "billing" && <BillingSettings />}
-          {activeTab === "integrations" && <IntegrationsSettings />}
+          {activeTab === "integrations" && (
+            <IntegrationsSettings onOpenBilling={() => onTabChange?.("billing")} />
+          )}
           {activeTab === "mcp" && <McpSettings />}
           {activeTab === "organization" && <OrganizationSettings />}
           {activeTab === "about" && <AboutSettings />}

@@ -17,6 +17,7 @@ struct AudioChunk: Codable {
 struct Command: Codable {
     let action: String
     let config: CaptureConfig?
+    let speech: SpeechRecognitionConfig?
 }
 
 struct CaptureConfig: Codable {
@@ -55,4 +56,26 @@ struct ChunkHeader: Codable {
     let type: String
     let chunk: AudioChunk
     let dataLength: Int
+}
+
+struct SpeechRecognitionConfig: Codable {
+    let localeIdentifier: String?
+}
+
+struct SpeechStatusResponse: Codable {
+    let type: String
+    let status: String
+    let error: String?
+    let code: String?
+}
+
+struct SpeechTranscriptResponse: Codable {
+    let type: String
+    let text: String
+    let isFinal: Bool
+}
+
+struct SpeechLevelResponse: Codable {
+    let type: String
+    let value: Double
 }
