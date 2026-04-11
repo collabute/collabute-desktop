@@ -14,6 +14,7 @@ import {
   createSpeechDraftState,
   type SpeechDraftState,
 } from "../components/chat/enhanced-input/speech-dictation-state";
+import { isMacPlatform } from "../lib/platform";
 
 const ACTIVE_SPEECH_STATUSES = new Set<SpeechInputState["status"]>([
   "requesting-permission",
@@ -43,6 +44,7 @@ export function useSpeechDictation({
   textareaRef,
   meetingRecordingActive,
 }: UseSpeechDictationArgs) {
+  const speechSupported = isMacPlatform();
   const [speechState, setSpeechState] =
     useState<SpeechInputState>(IDLE_SPEECH_STATE);
   const [draftState, setDraftState] = useState<SpeechDraftState | null>(null);
@@ -50,6 +52,7 @@ export function useSpeechDictation({
   const activeSessionIdRef = useRef<string | null>(null);
   const previousStatusRef = useRef<SpeechInputState["status"]>("idle");
   const finalEventIdsRef = useRef<Set<string>>(new Set());
+  const draftStateRef = useRef<SpeechDraftState | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -76,7 +79,12 @@ export function useSpeechDictation({
 
     const unsubTranscript = window.collabute.speechInput.onTranscript(
       (event) => {
-        if (event.sessionId !== activeSessionIdRef.current) {
+        const activeSessionId = activeSessionIdRef.current;
+        if (activeSessionId && event.sessionId !== activeSessionId) {
+          return;
+        }
+
+        if (!draftStateRef.current) {
           return;
         }
 
@@ -100,6 +108,10 @@ export function useSpeechDictation({
       unsubTranscript();
     };
   }, []);
+
+  useEffect(() => {
+    draftStateRef.current = draftState;
+  }, [draftState]);
 
   useEffect(() => {
     const previousStatus = previousStatusRef.current;
@@ -144,6 +156,9 @@ export function useSpeechDictation({
     if (meetingRecordingActive || speechState.status === "connecting") {
       return;
     }
+    if (!speechSupported) {
+      return;
+    }
 
     const textarea = textareaRef.current;
     const selectionStart = textarea?.selectionStart ?? input.length;
@@ -155,16 +170,18 @@ export function useSpeechDictation({
     );
 
     setDraftState(nextDraft);
+    draftStateRef.current = nextDraft;
     finalEventIdsRef.current.clear();
 
     const result = await window.collabute.speechInput.start();
     if (!result.success) {
       setDraftState(null);
+      draftStateRef.current = null;
       return;
     }
 
     activeSessionIdRef.current = result.sessionId ?? null;
-  }, [input, meetingRecordingActive, speechState.status, textareaRef]);
+  }, [input, meetingRecordingActive, speechState.status, speechSupported, textareaRef]);
 
   const stopSpeechInput = useCallback(async () => {
     await window.collabute.speechInput.stop();
@@ -191,13 +208,13 @@ export function useSpeechDictation({
       return speechState.error;
     }
     if (speechState.status === "connecting") {
-      return "Connecting speech input...";
+      return "Starting dictation...";
     }
     if (speechState.status === "listening") {
       return "Listening. Press Esc to stop.";
     }
     if (speechState.status === "finalizing") {
-      return "Finishing dictation...";
+      return "Stopping dictation...";
     }
     if (speechState.status === "requesting-permission") {
       return "Waiting for microphone permission...";
@@ -215,16 +232,19 @@ export function useSpeechDictation({
   }, [textareaRef]);
 
   return {
+    isSpeechSupported: speechSupported,
     speechState,
     displayValue,
     draftState,
     overlayRef,
     readOnly,
     showOverlay,
-    isSpeechDisabled: meetingRecordingActive,
-    speechDisabledReason: meetingRecordingActive
-      ? "Speech input is unavailable while meeting recording is active."
-      : undefined,
+    isSpeechDisabled: !speechSupported || meetingRecordingActive,
+    speechDisabledReason: !speechSupported
+      ? "Dictation is currently available on macOS only."
+      : meetingRecordingActive
+        ? "Speech input is unavailable while meeting recording is active."
+        : undefined,
     speechFeedback,
     onToggleSpeechInput: toggleSpeechInput,
     onSyncOverlayScroll: syncOverlayScroll,

@@ -63,6 +63,8 @@ import type {
   MemorySearchRequest,
   MemorySearchResponse,
   MeetingConnectionsResponse,
+  BillingInterval,
+  BillingTier,
   SettingsTabId,
   UpcomingMeetingContext,
 } from "../../shared/types";
@@ -73,6 +75,13 @@ import type { SpeechInputService } from "../services/speech-input";
 import type { AuthService } from "../services/auth";
 import type { NotificationService } from "../services/notification.service";
 import type { NetworkMonitor } from "../services/network-monitor";
+import {
+  createDefaultBillingEntitlement,
+  createDefaultBillingStatus,
+  normalizeBillingEntitlement,
+  normalizeBillingStatus,
+  normalizeTeamBillingError,
+} from "../../shared/lib/billing";
 import { QAClient } from "../services/api/qa-client";
 import { ChatClient } from "../services/api/chat-client";
 import { TaskChatClient } from "../services/api/task-chat-client";
@@ -141,8 +150,7 @@ export function registerIpcHandlers(
           parsed.meetingDetailSplitNotesTranscript ??
           DEFAULT_UI_PREFERENCES.meetingDetailSplitNotesTranscript,
         hideToTrayOnClose:
-          parsed.hideToTrayOnClose ??
-          DEFAULT_UI_PREFERENCES.hideToTrayOnClose,
+          parsed.hideToTrayOnClose ?? DEFAULT_UI_PREFERENCES.hideToTrayOnClose,
       };
     } catch {
       return DEFAULT_UI_PREFERENCES;
@@ -175,10 +183,7 @@ export function registerIpcHandlers(
       ? `${message} Request ID: ${requestId}`
       : message;
 
-  const prefixErrorCodeInMessage = (
-    message: string,
-    code?: string
-  ): string =>
+  const prefixErrorCodeInMessage = (message: string, code?: string): string =>
     code && !message.includes(`[${code}]`) ? `[${code}] ${message}` : message;
 
   const createTraceableError = (
@@ -242,11 +247,11 @@ export function registerIpcHandlers(
         code:
           typeof parsed.code === "string"
             ? parsed.code
-            : (typeof parsed.message === "object" &&
+            : typeof parsed.message === "object" &&
                 parsed.message &&
                 typeof parsed.message.code === "string"
               ? parsed.message.code
-              : parsed.error?.code),
+              : parsed.error?.code,
         message:
           typeof messageCandidate === "string" &&
           messageCandidate.trim().length > 0
@@ -1757,7 +1762,8 @@ export function registerIpcHandlers(
         const executionErrorCode = extractErrorCode(data);
 
         if (
-          (data.type === "task_executed" || data.type === "bulk_task_executed") &&
+          (data.type === "task_executed" ||
+            data.type === "bulk_task_executed") &&
           executionError
         ) {
           let taskError = executionError;
@@ -1978,8 +1984,7 @@ export function registerIpcHandlers(
           console.error("[TaskChat] Confirm action error:", error);
           return {
             success: false,
-            error:
-              error instanceof Error ? error.message : "Unknown error",
+            error: error instanceof Error ? error.message : "Unknown error",
           };
         }
       }
@@ -2112,8 +2117,7 @@ export function registerIpcHandlers(
           console.error("[TaskListChat] Confirm action error:", error);
           return {
             success: false,
-            error:
-              error instanceof Error ? error.message : "Unknown error",
+            error: error instanceof Error ? error.message : "Unknown error",
           };
         }
       }
@@ -2727,22 +2731,6 @@ export function registerIpcHandlers(
         };
 
         if (result.success) {
-          // Trigger an immediate sync so reminders/upcoming events are available right away.
-          try {
-            await fetch(`${serverUrl}/api/calendar/sync`, {
-              method: "POST",
-              headers: {
-                Authorization: `Bearer ${tokens.accessToken}`,
-              },
-            });
-          } catch (syncError) {
-            // Non-blocking: OAuth success should still return to renderer.
-            console.warn(
-              "[GoogleCalendar] Initial sync after connect failed:",
-              syncError
-            );
-          }
-
           // Notify renderer of successful connection
           const mainWindow = BrowserWindow.getAllWindows()[0];
           if (mainWindow) {
@@ -2751,6 +2739,19 @@ export function registerIpcHandlers(
               email: result.email,
             });
           }
+
+          // Kick off an initial sync in the background so UI confirmation is not blocked.
+          void fetch(`${serverUrl}/api/calendar/sync`, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          }).catch((syncError) => {
+            console.warn(
+              "[GoogleCalendar] Initial sync after connect failed:",
+              syncError
+            );
+          });
 
           return { success: true, email: result.email };
         }
@@ -3268,27 +3269,30 @@ export function registerIpcHandlers(
             | TaskSuggestion
             | { suggestion?: TaskSuggestion | null };
           return "suggestion" in data
-            ? data.suggestion ?? null
+            ? (data.suggestion ?? null)
             : (data as TaskSuggestion | null);
         };
 
-        const fetchUpdatedSuggestion = async (): Promise<TaskSuggestion | null> => {
-          const response = await fetch(
-            `${serverUrl}/api/suggestions/${suggestionId}`,
-            {
-              headers: {
-                Authorization: `Bearer ${tokens.accessToken}`,
-                "X-Request-ID": requestId,
-              },
+        const fetchUpdatedSuggestion =
+          async (): Promise<TaskSuggestion | null> => {
+            const response = await fetch(
+              `${serverUrl}/api/suggestions/${suggestionId}`,
+              {
+                headers: {
+                  Authorization: `Bearer ${tokens.accessToken}`,
+                  "X-Request-ID": requestId,
+                },
+              }
+            );
+
+            if (!response.ok) {
+              return null;
             }
-          );
 
-          if (!response.ok) {
-            return null;
-          }
-
-          return normalizeSuggestion((await response.json()) as TaskSuggestion);
-        };
+            return normalizeSuggestion(
+              (await response.json()) as TaskSuggestion
+            );
+          };
 
         const attemptModify = async (
           path: string,
@@ -3764,7 +3768,10 @@ export function registerIpcHandlers(
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ fullSync: true, ...(providerType && { providerType }) }),
+          body: JSON.stringify({
+            fullSync: true,
+            ...(providerType && { providerType }),
+          }),
         }
       );
 
@@ -3966,14 +3973,19 @@ export function registerIpcHandlers(
       };
 
       try {
-        const [googleResult, linearResult, jiraResult, slackResult, vercelResult] =
-          await Promise.allSettled([
-            fetch(`${serverUrl}/api/google-oauth/status`, { headers }),
-            fetch(`${serverUrl}/api/linear/status`, { headers }),
-            fetch(`${serverUrl}/api/jira/status`, { headers }),
-            fetch(`${serverUrl}/api/slack/status`, { headers }),
-            fetch(`${serverUrl}/api/vercel/status`, { headers }),
-          ]);
+        const [
+          googleResult,
+          linearResult,
+          jiraResult,
+          slackResult,
+          vercelResult,
+        ] = await Promise.allSettled([
+          fetch(`${serverUrl}/api/google-oauth/status`, { headers }),
+          fetch(`${serverUrl}/api/linear/status`, { headers }),
+          fetch(`${serverUrl}/api/jira/status`, { headers }),
+          fetch(`${serverUrl}/api/slack/status`, { headers }),
+          fetch(`${serverUrl}/api/vercel/status`, { headers }),
+        ]);
 
         const google = { ...disconnectedStatus.google };
         const linear = { ...disconnectedStatus.linear };
@@ -4686,8 +4698,7 @@ export function registerIpcHandlers(
           return null;
         }
 
-        const contentType =
-          response.headers.get("content-type") ?? "image/png";
+        const contentType = response.headers.get("content-type") ?? "image/png";
         const buffer = Buffer.from(await response.arrayBuffer());
         console.log(
           "[LinearImageProxy] Success:",
@@ -4847,36 +4858,33 @@ export function registerIpcHandlers(
     }
   });
 
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.JIRA_DISCONNECT,
-    async () => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.JIRA_DISCONNECT, async () => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
 
-      if (!tokens?.accessToken) {
-        return { success: false };
-      }
-
-      if (isOffline()) {
-        warnOffline("JIRA_DISCONNECT");
-        return { success: false };
-      }
-
-      try {
-        const response = await fetch(`${serverUrl}/api/jira/disconnect`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-        });
-
-        return { success: response.ok };
-      } catch (error) {
-        console.error("[Jira] Error disconnecting:", error);
-        return { success: false };
-      }
+    if (!tokens?.accessToken) {
+      return { success: false };
     }
-  );
+
+    if (isOffline()) {
+      warnOffline("JIRA_DISCONNECT");
+      return { success: false };
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}/api/jira/disconnect`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      return { success: response.ok };
+    } catch (error) {
+      console.error("[Jira] Error disconnecting:", error);
+      return { success: false };
+    }
+  });
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.JIRA_PROJECTS, async () => {
     const serverUrl = storageService.getResolvedApiUrl();
@@ -4987,10 +4995,7 @@ export function registerIpcHandlers(
         });
 
         if (!response.ok) {
-          console.error(
-            "[Jira] Error fetching members:",
-            response.status
-          );
+          console.error("[Jira] Error fetching members:", response.status);
           return [];
         }
 
@@ -6312,10 +6317,26 @@ export function registerIpcHandlers(
         });
 
         if (!response.ok) {
-          const errorData = (await response.json()) as { message?: string };
+          const errorData = (await response.json().catch(() => ({}))) as Record<
+            string,
+            unknown
+          >;
+          const billingError = normalizeTeamBillingError(
+            errorData.billingError ?? errorData
+          );
+          const errorMessage =
+            typeof errorData.message === "string"
+              ? errorData.message
+              : errorData.error &&
+                    typeof errorData.error === "object" &&
+                    typeof (errorData.error as Record<string, unknown>).message ===
+                      "string"
+                ? ((errorData.error as Record<string, unknown>).message as string)
+              : (billingError?.message ?? `Error: ${response.status}`);
           return {
             success: false,
-            error: errorData.message ?? `Error: ${response.status}`,
+            error: errorMessage,
+            billingError: billingError ?? undefined,
           };
         }
 
@@ -6392,10 +6413,25 @@ export function registerIpcHandlers(
         );
 
         if (!response.ok) {
-          const error = await response.json().catch(() => ({}));
+          const error = (await response.json().catch(() => ({}))) as Record<
+            string,
+            unknown
+          >;
+          const billingError = normalizeTeamBillingError(
+            error.billingError ?? error
+          );
           return {
             success: false,
-            error: error.message || "Failed to approve",
+            error:
+              typeof error.message === "string"
+                ? error.message
+                : error.error &&
+                      typeof error.error === "object" &&
+                      typeof (error.error as Record<string, unknown>).message ===
+                        "string"
+                  ? ((error.error as Record<string, unknown>).message as string)
+                : (billingError?.message ?? "Failed to approve"),
+            billingError: billingError ?? undefined,
           };
         }
 
@@ -6757,6 +6793,16 @@ export function registerIpcHandlers(
   // Billing handlers
   // ============================================
 
+  const createUnavailableBillingEntitlement = (reason: string) =>
+    createDefaultBillingEntitlement({
+      gates: {
+        canRecord: false,
+        canUseAI: false,
+        canUsePremiumIntegrations: false,
+        reason,
+      },
+    });
+
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.BILLING_GET_STATUS,
     async () => {
@@ -6764,12 +6810,12 @@ export function registerIpcHandlers(
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
-        return { subscribed: false };
+        return createDefaultBillingStatus();
       }
 
       if (isOffline()) {
         warnOffline("BILLING_GET_STATUS");
-        return { subscribed: false };
+        return createDefaultBillingStatus();
       }
 
       try {
@@ -6784,17 +6830,21 @@ export function registerIpcHandlers(
             // Non-billing roles may be forbidden from billing status even when
             // the organization is subscribed. Mark as access-restricted so UI
             // does not hard-block users incorrectly.
-            return { subscribed: false, status: "access_restricted" };
+            return createDefaultBillingStatus({
+              status: "access_restricted",
+            });
           }
           console.warn(
             `[Billing] Status request failed: ${response.status} ${response.statusText}`
           );
-          return { subscribed: false };
+          return createDefaultBillingStatus();
         }
-        return await response.json();
+        return normalizeBillingStatus(
+          (await response.json()) as Partial<Record<string, unknown>>
+        );
       } catch (error) {
         console.error("[Billing] Error getting status:", error);
-        return { subscribed: false };
+        return createDefaultBillingStatus();
       }
     }
   );
@@ -6806,58 +6856,12 @@ export function registerIpcHandlers(
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
-        const now = new Date();
-        const periodStart = new Date(
-          Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0)
-        );
-        const periodEnd = new Date(
-          Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1, 0, 0, 0, 0)
-        );
-        return {
-          subscribed: false,
-          memberCount: 0,
-          usagePeriod: {
-            periodStart: periodStart.toISOString(),
-            periodEnd: periodEnd.toISOString(),
-          },
-          freeQuota: { meetingsLimit: 10, aiActionsLimit: 100 },
-          usage: { meetingsUsed: 0, aiActionsUsed: 0 },
-          gates: {
-            canRecord: false,
-            canUseAI: false,
-            canUsePremiumIntegrations: false,
-            reason: "NOT_AUTHENTICATED",
-          },
-          requiresSubscription: false,
-        };
+        return createUnavailableBillingEntitlement("NOT_AUTHENTICATED");
       }
 
       if (isOffline()) {
         warnOffline("BILLING_GET_ENTITLEMENT");
-        const now = new Date();
-        const periodStart = new Date(
-          Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0)
-        );
-        const periodEnd = new Date(
-          Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1, 0, 0, 0, 0)
-        );
-        return {
-          subscribed: false,
-          memberCount: 0,
-          usagePeriod: {
-            periodStart: periodStart.toISOString(),
-            periodEnd: periodEnd.toISOString(),
-          },
-          freeQuota: { meetingsLimit: 10, aiActionsLimit: 100 },
-          usage: { meetingsUsed: 0, aiActionsUsed: 0 },
-          gates: {
-            canRecord: false,
-            canUseAI: false,
-            canUsePremiumIntegrations: false,
-            reason: "OFFLINE",
-          },
-          requiresSubscription: false,
-        };
+        return createUnavailableBillingEntitlement("OFFLINE");
       }
 
       try {
@@ -6872,91 +6876,24 @@ export function registerIpcHandlers(
           console.warn(
             `[Billing] Entitlement request failed: ${response.status} ${response.statusText} ${text}`
           );
-          return {
-            subscribed: false,
-            memberCount: 0,
-            usagePeriod: {
-              periodStart: new Date(
-                Date.UTC(
-                  new Date().getUTCFullYear(),
-                  new Date().getUTCMonth(),
-                  1,
-                  0,
-                  0,
-                  0,
-                  0
-                )
-              ).toISOString(),
-              periodEnd: new Date(
-                Date.UTC(
-                  new Date().getUTCFullYear(),
-                  new Date().getUTCMonth() + 1,
-                  1,
-                  0,
-                  0,
-                  0,
-                  0
-                )
-              ).toISOString(),
-            },
-            freeQuota: { meetingsLimit: 10, aiActionsLimit: 100 },
-            usage: { meetingsUsed: 0, aiActionsUsed: 0 },
-            gates: {
-              canRecord: false,
-              canUseAI: false,
-              canUsePremiumIntegrations: false,
-              reason: "ENTITLEMENT_UNAVAILABLE",
-            },
-            requiresSubscription: false,
-          };
+          return createUnavailableBillingEntitlement("ENTITLEMENT_UNAVAILABLE");
         }
-        return await response.json();
+        return normalizeBillingEntitlement(
+          (await response.json()) as Partial<Record<string, unknown>>
+        );
       } catch (error) {
         console.error("[Billing] Error getting entitlement:", error);
-        return {
-          subscribed: false,
-          memberCount: 0,
-          usagePeriod: {
-            periodStart: new Date(
-              Date.UTC(
-                new Date().getUTCFullYear(),
-                new Date().getUTCMonth(),
-                1,
-                0,
-                0,
-                0,
-                0
-              )
-            ).toISOString(),
-            periodEnd: new Date(
-              Date.UTC(
-                new Date().getUTCFullYear(),
-                new Date().getUTCMonth() + 1,
-                1,
-                0,
-                0,
-                0,
-                0
-              )
-            ).toISOString(),
-          },
-          freeQuota: { meetingsLimit: 10, aiActionsLimit: 100 },
-          usage: { meetingsUsed: 0, aiActionsUsed: 0 },
-          gates: {
-            canRecord: false,
-            canUseAI: false,
-            canUsePremiumIntegrations: false,
-            reason: "ENTITLEMENT_ERROR",
-          },
-          requiresSubscription: false,
-        };
+        return createUnavailableBillingEntitlement("ENTITLEMENT_ERROR");
       }
     }
   );
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.BILLING_CREATE_CHECKOUT,
-    async () => {
+    async (
+      _,
+      options?: { targetTier?: BillingTier; billingInterval?: BillingInterval }
+    ) => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
@@ -6975,6 +6912,10 @@ export function registerIpcHandlers(
           "Content-Type": "application/json",
           Authorization: `Bearer ${tokens.accessToken}`,
         },
+        body: JSON.stringify({
+          targetTier: options?.targetTier,
+          billingInterval: options?.billingInterval,
+        }),
       });
 
       if (!response.ok) {
@@ -6992,7 +6933,14 @@ export function registerIpcHandlers(
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.BILLING_CREATE_PORTAL,
-    async (_, options?: { returnUrl?: string }) => {
+    async (
+      _,
+      options?: {
+        returnUrl?: string;
+        targetTier?: BillingTier;
+        billingInterval?: BillingInterval;
+      }
+    ) => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
@@ -7011,7 +6959,11 @@ export function registerIpcHandlers(
           "Content-Type": "application/json",
           Authorization: `Bearer ${tokens.accessToken}`,
         },
-        body: JSON.stringify({ returnUrl: options?.returnUrl }),
+        body: JSON.stringify({
+          returnUrl: options?.returnUrl,
+          targetTier: options?.targetTier,
+          billingInterval: options?.billingInterval,
+        }),
       });
 
       if (!response.ok) {

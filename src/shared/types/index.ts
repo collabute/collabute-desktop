@@ -614,6 +614,31 @@ export interface TeamInvitation {
   inviterName: string | null;
 }
 
+export type BillingTier = "free" | "small_teams" | "big_teams";
+
+export type BillingInterval = "monthly" | "annual";
+
+export interface BillingTierChange {
+  tier: BillingTier;
+  billingInterval?: BillingInterval;
+  effectiveAt?: string;
+  direction?: "upgrade" | "downgrade";
+}
+
+export interface TeamBillingError {
+  code: string;
+  message: string;
+  requiredTier?: BillingTier;
+  billingTeamSize?: number;
+}
+
+export interface TeamInvitationMutationResult {
+  success: boolean;
+  invitation?: TeamInvitation;
+  error?: string;
+  billingError?: TeamBillingError;
+}
+
 export interface AuthResponse {
   user: AuthUser;
   tokens: AuthTokens;
@@ -1800,13 +1825,20 @@ export interface IntegrationsStatusSnapshot {
 export interface BillingStatus {
   subscribed: boolean;
   status?: string;
+  currentTier: BillingTier;
+  billingInterval?: BillingInterval;
   currentPeriodEnd?: string;
-  seats?: number;
+  pendingTierChange?: BillingTierChange | null;
 }
 
 export interface BillingEntitlement {
   subscribed: boolean;
+  currentTier: BillingTier;
+  requiredTier: BillingTier;
   memberCount: number;
+  billingTeamSize: number;
+  acceptedMemberCount: number;
+  pendingInviteCount: number;
   usagePeriod: {
     periodStart: string;
     periodEnd: string;
@@ -1825,7 +1857,8 @@ export interface BillingEntitlement {
     canUsePremiumIntegrations: boolean;
     reason?: string;
   };
-  requiresSubscription: boolean;
+  requiresPlanUpgrade: boolean;
+  requiresSubscription?: boolean;
 }
 
 export interface SlackWorkspaceInfo {

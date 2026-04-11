@@ -99,8 +99,11 @@ import type {
   ReferralHistoryItem,
   CreditBalance,
   CreditTransactionsResponse,
+  BillingInterval,
+  BillingTier,
   BillingStatus,
   BillingEntitlement,
+  TeamInvitationMutationResult,
   MeetingDetectedPromptPayload,
   NativeNotificationEvent,
   TrayNavigationEvent,
@@ -387,11 +390,7 @@ const collabuteAPI = {
       taskId: string,
       providerType: string
     ): Promise<TaskAIInsightResponse> =>
-      ipcRenderer.invoke(
-        IPC_CHANNELS.TASK_CHAT_INSIGHT,
-        taskId,
-        providerType
-      ),
+      ipcRenderer.invoke(IPC_CHANNELS.TASK_CHAT_INSIGHT, taskId, providerType),
 
     getMessages: (taskId: string): Promise<TaskChatMessage[]> =>
       ipcRenderer.invoke(IPC_CHANNELS.TASK_CHAT_MESSAGES, taskId),
@@ -414,18 +413,15 @@ const collabuteAPI = {
         ipcRenderer.removeListener(IPC_CHANNELS.TASK_CHAT_STREAM, handler);
     },
 
-    confirmAction: (
-      payload: {
-        pendingId: string;
-        confirmed: boolean;
-        modifications?: Record<string, unknown>;
-      }
-    ): Promise<{
+    confirmAction: (payload: {
+      pendingId: string;
+      confirmed: boolean;
+      modifications?: Record<string, unknown>;
+    }): Promise<{
       success: boolean;
       result?: Record<string, unknown>;
       error?: string;
-    }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.TASK_CHAT_CONFIRM_ACTION, payload),
+    }> => ipcRenderer.invoke(IPC_CHANNELS.TASK_CHAT_CONFIRM_ACTION, payload),
   },
 
   taskListChat: {
@@ -447,19 +443,14 @@ const collabuteAPI = {
       ) => callback(event);
       ipcRenderer.on(IPC_CHANNELS.TASK_LIST_CHAT_STREAM, handler);
       return () =>
-        ipcRenderer.removeListener(
-          IPC_CHANNELS.TASK_LIST_CHAT_STREAM,
-          handler
-        );
+        ipcRenderer.removeListener(IPC_CHANNELS.TASK_LIST_CHAT_STREAM, handler);
     },
 
-    confirmAction: (
-      payload: {
-        pendingId: string;
-        confirmed: boolean;
-        modifications?: Record<string, unknown>;
-      }
-    ): Promise<{
+    confirmAction: (payload: {
+      pendingId: string;
+      confirmed: boolean;
+      modifications?: Record<string, unknown>;
+    }): Promise<{
       success: boolean;
       result?: Record<string, unknown>;
       error?: string;
@@ -509,7 +500,8 @@ const collabuteAPI = {
         event: TrayNavigationEvent
       ) => callback(event);
       ipcRenderer.on(IPC_CHANNELS.TRAY_NAVIGATE, handler);
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.TRAY_NAVIGATE, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.TRAY_NAVIGATE, handler);
     },
 
     openSettings: (
@@ -1362,11 +1354,16 @@ const collabuteAPI = {
     getEntitlement: (): Promise<BillingEntitlement> =>
       ipcRenderer.invoke(IPC_CHANNELS.BILLING_GET_ENTITLEMENT),
 
-    createCheckout: (): Promise<{ url: string }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.BILLING_CREATE_CHECKOUT),
+    createCheckout: (options?: {
+      targetTier?: BillingTier;
+      billingInterval?: BillingInterval;
+    }): Promise<{ url: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.BILLING_CREATE_CHECKOUT, options),
 
     createPortal: (options?: {
       returnUrl?: string;
+      targetTier?: BillingTier;
+      billingInterval?: BillingInterval;
     }): Promise<{ url: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.BILLING_CREATE_PORTAL, options),
 
@@ -1396,13 +1393,15 @@ const collabuteAPI = {
     listInvitations: () =>
       ipcRenderer.invoke(IPC_CHANNELS.TEAM_LIST_INVITATIONS),
 
-    sendInvitation: (email: string) =>
+    sendInvitation: (email: string): Promise<TeamInvitationMutationResult> =>
       ipcRenderer.invoke(IPC_CHANNELS.TEAM_SEND_INVITATION, email),
 
     revokeInvitation: (invitationId: string) =>
       ipcRenderer.invoke(IPC_CHANNELS.TEAM_REVOKE_INVITATION, invitationId),
 
-    approveInvitation: (invitationId: string) =>
+    approveInvitation: (
+      invitationId: string
+    ): Promise<TeamInvitationMutationResult> =>
       ipcRenderer.invoke(IPC_CHANNELS.TEAM_APPROVE_INVITATION, invitationId),
 
     rejectInvitation: (invitationId: string) =>
