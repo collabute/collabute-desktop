@@ -246,13 +246,13 @@ export function App() {
       const targetTierLabel = getBillingTierLabel(targetTier);
       const reasonCopy =
         reason === "BIG_TEAMS_PLAN_REQUIRED" || reason === "BIG_TEAM_PLAN_REQUIRED"
-          ? "Upgrade to Big Teams to support 5 or more reserved members."
+          ? "Upgrade to Business to support 5 or more reserved members."
           : reason === "SMALL_TEAMS_PLAN_REQUIRED" ||
               reason === "SMALL_TEAM_PLAN_REQUIRED" ||
               reason === "TEAM_SIZE_REQUIRES_SUBSCRIPTION"
             ? `Start a ${targetTierLabel} trial to add teammates and continue.`
             : reason === "FREE_QUOTA_EXCEEDED"
-              ? "You reached the solo free limit. Start a Small Teams trial to continue."
+              ? "You reached the Free plan limit. Start a Pro trial to continue."
               : `Start a ${targetTierLabel} trial to continue.`;
       setActiveView("settings");
       console.warn("[App] Subscription gate triggered:", reason ?? "unknown");

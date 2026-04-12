@@ -20,7 +20,10 @@ export function ToolCallProgress({
   className,
 }: ToolCallProgressProps) {
   const shouldReduceMotion = useReducedMotion();
-  const label = getToolLabel(toolName);
+  const label = getToolLabel(
+    toolName,
+    status === "complete" ? "complete" : status === "error" ? "error" : "active"
+  );
   const toolIcon = getToolIcon(toolName);
   const ToolIcon = toolIcon.icon;
   const StatusIcon =

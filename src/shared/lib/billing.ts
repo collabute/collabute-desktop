@@ -84,9 +84,9 @@ export function isBillingTierSufficient(
 export function getBillingTierLabel(tier: BillingTier): string {
   switch (tier) {
     case "small_teams":
-      return "Small Teams";
+      return "Pro";
     case "big_teams":
-      return "Big Teams";
+      return "Business";
     default:
       return "Free";
   }
