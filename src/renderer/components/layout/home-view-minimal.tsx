@@ -931,14 +931,13 @@ function ChatView({
   return (
     <div className="space-y-7">
       {/* Limit to last 100 messages for performance (virtual scrolling) */}
-      {messages.slice(-100).map((message, index) => (
+      {messages.slice(-100).map((message) => (
         <motion.div
           key={message.id}
           initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 5 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{
             duration: shouldReduceMotion ? 0 : 0.15,
-            delay: index * 0.02, // Reduced delay
             ease: "easeOut",
           }}
         >
@@ -1294,7 +1293,7 @@ function ChatBubble({
         )}
 
         {message.assistantParts && message.assistantParts.length > 0 ? (
-          <AnimatePresence mode="wait">
+          <AnimatePresence initial={false}>
             {message.assistantParts.map((part, index, parts) => {
               if (part.type === "text_chunk") {
                 return (
@@ -1379,7 +1378,7 @@ function ChatBubble({
               </MessageContent>
             )}
             <RetrievalEvidence summary={message.retrievalSummary} />
-            <AnimatePresence mode="wait">
+            <AnimatePresence initial={false}>
               {visibleArtifacts.map((artifact, index) => (
                 <motion.div
                   key={artifact.id}

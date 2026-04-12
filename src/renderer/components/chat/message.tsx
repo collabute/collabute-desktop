@@ -61,17 +61,17 @@ export function MessageContent({
   children,
   className,
   from,
-  isStreaming: _isStreaming,
+  isStreaming,
   ...props
 }: MessageContentProps) {
   const shouldReduceMotion = useReducedMotion();
 
   return (
     <motion.div
-      layout={!shouldReduceMotion}
+      layout={!shouldReduceMotion && !isStreaming}
       initial={false}
       transition={
-        shouldReduceMotion
+        shouldReduceMotion || isStreaming
           ? { duration: 0 }
           : { layout: MESSAGE_LAYOUT_TRANSITION }
       }
@@ -111,7 +111,7 @@ export const MessageResponse = memo(
       >
         <Streamdown
           animated={
-            shouldReduceMotion
+            shouldReduceMotion || isStreaming
               ? undefined
               : {
                   animation: "blurIn",

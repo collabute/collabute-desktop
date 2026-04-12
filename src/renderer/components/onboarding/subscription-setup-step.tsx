@@ -220,7 +220,7 @@ export function SubscriptionSetupStep({
       return "Your team billing is past due. Update your payment method to restore access.";
     }
     if (currentTier === "free") {
-      return `Collabute is free for solo workspaces. Start a 30-day ${targetTierLabel} trial to invite teammates.`;
+      return `Collabute Free is for Starter Plans. Start a 30-day ${targetTierLabel} trial to invite teammates.`;
     }
     return `Your current workspace size requires ${targetTierLabel}. Billing is based on reserved team size, not per-seat charges.`;
   }, [currentTier, isPastDue, targetTierLabel]);

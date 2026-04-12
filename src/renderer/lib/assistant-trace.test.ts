@@ -108,7 +108,7 @@ describe("normalizeAssistantToolTrace", () => {
     expect(steps).toHaveLength(1);
     expect(steps[0]).toMatchObject({
       key: "prepareCreateTask",
-      label: "Preparing a new task",
+      label: "Prepared a new task",
       source: "tool",
       status: "complete",
       toolCallId: "tool-1",
@@ -130,6 +130,23 @@ describe("normalizeAssistantToolTrace", () => {
 
     expect(steps).toHaveLength(1);
     expect(steps[0].label).toBe("Preparing your tasks");
+  });
+
+  it("uses completion phrasing once a tool has finished", () => {
+    const steps = normalizeAssistantToolTrace({
+      traceSteps: [
+        buildStep({
+          id: "step-1",
+          key: "getUpcomingEvents",
+          label: "Checking your calendar",
+          toolCallId: "tool-1",
+          status: "complete",
+        }),
+      ],
+    });
+
+    expect(steps).toHaveLength(1);
+    expect(steps[0].label).toBe("Checked your calendar");
   });
 
   it("humanizes unknown tool names into natural active phrases", () => {

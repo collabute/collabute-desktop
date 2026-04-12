@@ -1138,11 +1138,11 @@ export function SidebarMinimal({
                         ? `Start ${getBillingTierLabel(targetBillingTier)} trial`
                         : `Upgrade to ${getBillingTierLabel(targetBillingTier)}`}
                     </span>
-                    <span className="text-[11px] text-muted-foreground">
-                      {entitlement.currentTier === "free"
-                        ? "solo workspace on free tier"
+                      <span className="text-[11px] text-muted-foreground">
+                        {entitlement.currentTier === "free"
+                        ? "Starter Plan on Free"
                         : `${getBillingTierLabel(targetBillingTier)} required for current team size`}
-                    </span>
+                      </span>
                   </div>
                   <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-background text-foreground">
                     <HugeiconsIcon

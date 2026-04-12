@@ -75,7 +75,7 @@ describe("billing helpers", () => {
     const billingError = normalizeTeamBillingError({
       error: {
         code: "PLAN_UPGRADE_REQUIRED",
-        message: "Small Teams billing is required for 2 reserved members.",
+        message: "Pro billing is required for 2 reserved members.",
         details: {
           requiredTier: "small_teams",
           billingTeamSize: 2,
@@ -85,7 +85,7 @@ describe("billing helpers", () => {
 
     expect(billingError).toEqual({
       code: "PLAN_UPGRADE_REQUIRED",
-      message: "Small Teams billing is required for 2 reserved members.",
+      message: "Pro billing is required for 2 reserved members.",
       requiredTier: "small_teams",
       billingTeamSize: 2,
     });

@@ -58,6 +58,7 @@ import {
   buildTaskOperationContext,
   shouldAttachTaskOperationContext,
 } from "../lib/task-chat-context";
+import { getLocalGeneralChatReply } from "../lib/general-chat-shortcuts";
 import { useLinearStatus } from "./use-external-task-queries";
 import { useJiraStatus } from "./use-jira-queries";
 
@@ -362,13 +363,6 @@ export function useChat({
       contextKey
     );
     // Only log on actual meetingId changes, not every render
-    if (import.meta.env.DEV) {
-      console.log("[useChat] Meeting context changed, conversation context:", {
-        meetingId,
-        contextKey,
-        conversationId: conversationIdRef.current,
-      });
-    }
   }, [flushPendingAssistantText, meetingId]);
 
   useEffect(() => {
@@ -410,14 +404,6 @@ export function useChat({
               contextKey
             );
           }
-          if (import.meta.env.DEV) {
-            console.log(
-              "[useChat] Stream completed, conversationId:",
-              event.content
-            );
-          }
-        } else if (import.meta.env.DEV) {
-          console.log("[useChat] Stream completed");
         }
 
         const assistantId = currentAssistantIdRef.current;
@@ -490,7 +476,6 @@ export function useChat({
           flushPendingAssistantText(assistantId);
           // Add loading artifact to current assistant message
           if (event.toolCall) {
-            console.log("[useChat] Tool call:", event.toolCall.name);
             if (shouldCreateArtifactForTool(event.toolCall.name)) {
               const newArtifact: Artifact = {
                 id: event.toolCall.id,
@@ -523,7 +508,6 @@ export function useChat({
           flushPendingAssistantText(assistantId);
           // Update artifact with result data
           if (event.toolResult) {
-            console.log("[useChat] Tool result:", event.toolResult.id);
             const toolResult = event.toolResult;
             setMessages((prev) => {
               // Find existing artifact to get toolName for filtering
@@ -549,9 +533,6 @@ export function useChat({
               );
 
               if (shouldHide) {
-                console.log(
-                  `[useChat] Hiding artifact for tool ${existingArtifact.toolName} (empty/error result)`
-                );
                 // Remove artifact instead of updating it
                 return prev.map((msg) =>
                   msg.id === assistantId
@@ -675,13 +656,6 @@ export function useChat({
 
   const sendMessage = useCallback(
     async (question: string, attachments?: File[]) => {
-      console.log("[useChat] sendMessage called", {
-        question: question.substring(0, 50),
-        meetingId,
-        isLoading,
-        attachmentCount: attachments?.length ?? 0,
-      });
-
       if (isLoading) {
         console.warn("[useChat] Cannot send message: already loading");
         return;
@@ -696,6 +670,53 @@ export function useChat({
       }
 
       setError(null);
+
+      const localGeneralReply =
+        !meetingId &&
+        !providerType &&
+        (!attachments || attachments.length === 0)
+          ? getLocalGeneralChatReply(trimmedQuestion)
+          : null;
+
+      if (localGeneralReply) {
+        const userMessage: ChatMessage = {
+          id: `user-${Date.now()}`,
+          role: "user",
+          content: trimmedQuestion,
+          timestamp: Date.now(),
+        };
+        const assistantMessage: ChatMessage = {
+          id: `assistant-${Date.now()}`,
+          traceId: crypto.randomUUID(),
+          role: "assistant",
+          content: localGeneralReply,
+          timestamp: Date.now(),
+          isStreaming: false,
+          assistantParts: [
+            {
+              id: `part-text-${Date.now()}`,
+              type: "text_chunk",
+              text: localGeneralReply,
+            },
+          ],
+        };
+
+        setMessages((prev) => [...prev, userMessage, assistantMessage]);
+        trackEvent(CHAT_EVENTS.MESSAGE_SENT, {
+          contextType: "home",
+          hasAttachments: false,
+          attachmentCount: 0,
+        });
+        trackEvent(AI_CHAT_EVENTS.QUERY_ASKED, {
+          contextType: "home",
+          queryLength: trimmedQuestion.length,
+        });
+        trackEvent(AI_CHAT_EVENTS.RESPONSE_COMPLETED, {
+          contextType: "home",
+          responseLength: localGeneralReply.length,
+        });
+        return;
+      }
 
       // Separate text files (.md, .txt) from binary files (images, PDFs)
       // Claude API doesn't support text files as attachments — inline them instead
@@ -866,45 +887,17 @@ export function useChat({
 
         let result: { success: boolean; error?: string };
         if (fileParts.length > 0 || requestParts.length > 0) {
-          console.log("[useChat] Sending message with files to Chat API", {
-            message: messageForApi.substring(0, 50),
-            conversationId: conversationIdRef.current,
-            meetingId: meetingId ?? undefined,
-            binaryFileCount: fileParts.length,
-            textFileCount: textFiles.length,
-            injectedLinearMemberDirectory: Boolean(
-              linearMemberDirectoryContext
-            ),
-            injectedTaskOperationContext: requestParts.some((part) =>
-              part.type === "text"
-                ? part.text.includes("[task_operation_context]")
-                : false
-            ),
-            providerType: providerType ?? undefined,
-            usedMeetingHistoryHint: !!meetingHistoryHint,
-            dateMeetingQueryMode: meetingQueryEnhancements.isDateMeetingQuery,
-          });
           result = await window.collabute.chat.sendMessageWithFiles(
             chatRequest,
             fileParts,
             sessionId
           );
         } else {
-          console.log("[useChat] Sending message to Chat API", {
-            message: messageForApi.substring(0, 50),
-            conversationId: conversationIdRef.current,
-            meetingId: meetingId ?? undefined,
-            providerType: providerType ?? undefined,
-            usedMeetingHistoryHint: !!meetingHistoryHint,
-            dateMeetingQueryMode: meetingQueryEnhancements.isDateMeetingQuery,
-          });
           result = await window.collabute.chat.sendMessage(
             chatRequest,
             sessionId
           );
         }
-
-        console.log("[useChat] API response:", result);
 
         if (!result.success) {
           console.error("[useChat] API returned failure:", result.error);
@@ -925,10 +918,6 @@ export function useChat({
           setIsLoading(false);
           currentAssistantIdRef.current = null;
           currentSessionIdRef.current = null;
-        } else {
-          console.log(
-            "[useChat] API call successful, waiting for stream events"
-          );
         }
         // Success case is handled by the stream subscription
       } catch (err) {
@@ -974,7 +963,6 @@ export function useChat({
     currentAssistantIdRef.current = null;
     currentSessionIdRef.current = null;
     conversationIdRef.current = null;
-    console.log("[useChat] Messages and conversation cleared");
   }, [meetingId]);
 
   const clearError = useCallback(() => {

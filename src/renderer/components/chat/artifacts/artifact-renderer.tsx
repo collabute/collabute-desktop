@@ -86,7 +86,14 @@ export function ArtifactRenderer({
   onRetryFailed,
   onDisambiguationSelect,
 }: ArtifactRendererProps) {
-  const toolLabel = getToolLabel(artifact.toolName);
+  const toolLabel = getToolLabel(
+    artifact.toolName,
+    artifact.status === "complete"
+      ? "complete"
+      : artifact.status === "error"
+        ? "error"
+        : "active"
+  );
   const toolIcon = getToolIcon(artifact.toolName);
 
   // Loading state
