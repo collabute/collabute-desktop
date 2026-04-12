@@ -1547,15 +1547,22 @@ export function registerIpcHandlers(
       const sender = event.sender;
 
       try {
-        await chatClient.sendMessage(
-          request,
-          (streamEvent: ChatStreamEvent) => {
+        void chatClient
+          .sendMessage(request, (streamEvent: ChatStreamEvent) => {
             sender.send(IPC_CHANNELS.CHAT_STREAM, {
               ...streamEvent,
               sessionId,
             });
-          }
-        );
+          })
+          .catch((error) => {
+            console.error("[Chat] Stream startup error:", error);
+            sender.send(IPC_CHANNELS.CHAT_STREAM, {
+              type: "error",
+              sessionId,
+              error:
+                error instanceof Error ? error.message : "Unknown error",
+            });
+          });
         return { success: true };
       } catch (error) {
         console.error("[Chat] Error:", error);
@@ -1600,18 +1607,29 @@ export function registerIpcHandlers(
       const sender = event.sender;
 
       try {
-        // Pass file parts directly to the ChatClient
-        // The ChatClient will handle the data URL format
-        await chatClient.sendMessageWithFiles(
-          request,
-          fileParts,
-          (streamEvent: ChatStreamEvent) => {
+        // Pass file parts directly to the ChatClient.
+        // Startup happens in the background so the renderer can keep showing
+        // the pending assistant state without waiting for response headers.
+        void chatClient
+          .sendMessageWithFiles(
+            request,
+            fileParts,
+            (streamEvent: ChatStreamEvent) => {
+              sender.send(IPC_CHANNELS.CHAT_STREAM, {
+                ...streamEvent,
+                sessionId,
+              });
+            }
+          )
+          .catch((error) => {
+            console.error("[Chat] File stream startup error:", error);
             sender.send(IPC_CHANNELS.CHAT_STREAM, {
-              ...streamEvent,
+              type: "error",
               sessionId,
+              error:
+                error instanceof Error ? error.message : "Unknown error",
             });
-          }
-        );
+          });
         return { success: true };
       } catch (error) {
         console.error("[Chat] Error with files:", error);
@@ -6921,9 +6939,11 @@ export function registerIpcHandlers(
       if (!response.ok) {
         const err = await response.json().catch(() => ({}));
         if (response.status === 403) {
-          throw new Error(
-            "Only organization admins/owners can manage billing."
-          );
+          const message =
+            typeof err.message === "string" && err.message.length > 0
+              ? err.message
+              : "Only organization admins/owners can manage billing.";
+          throw new Error(message);
         }
         throw new Error(err.message ?? "Failed to create checkout");
       }
@@ -6969,9 +6989,11 @@ export function registerIpcHandlers(
       if (!response.ok) {
         const err = await response.json().catch(() => ({}));
         if (response.status === 403) {
-          throw new Error(
-            "Only organization admins/owners can manage billing."
-          );
+          const message =
+            typeof err.message === "string" && err.message.length > 0
+              ? err.message
+              : "Only organization admins/owners can manage billing.";
+          throw new Error(message);
         }
         throw new Error(err.message ?? "Failed to open billing portal");
       }

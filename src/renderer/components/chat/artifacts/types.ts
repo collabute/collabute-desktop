@@ -208,6 +208,56 @@ export function hasToolLabel(toolName: string): boolean {
   return toolName in TOOL_LABELS;
 }
 
+type ToolLabelState = "active" | "complete" | "error";
+
+const TOOL_LABEL_TRANSFORMS: Array<{
+  active: string;
+  complete: string;
+  error: string;
+}> = [
+  { active: "Checking", complete: "Checked", error: "Couldn't check" },
+  { active: "Finding", complete: "Found", error: "Couldn't find" },
+  { active: "Loading", complete: "Loaded", error: "Couldn't load" },
+  { active: "Searching", complete: "Searched", error: "Couldn't search" },
+  { active: "Looking for", complete: "Looked for", error: "Couldn't look for" },
+  { active: "Looking up", complete: "Looked up", error: "Couldn't look up" },
+  { active: "Pulling up", complete: "Pulled up", error: "Couldn't pull up" },
+  { active: "Preparing", complete: "Prepared", error: "Couldn't prepare" },
+  { active: "Updating", complete: "Updated", error: "Couldn't update" },
+  { active: "Assigning", complete: "Assigned", error: "Couldn't assign" },
+  { active: "Waiting for", complete: "Waiting for", error: "Couldn't complete" },
+  { active: "Fetching", complete: "Fetched", error: "Couldn't fetch" },
+  { active: "Sending", complete: "Sent", error: "Couldn't send" },
+  { active: "Summarizing", complete: "Summarized", error: "Couldn't summarize" },
+  { active: "Investigating", complete: "Investigated", error: "Couldn't investigate" },
+  { active: "Diagnosing", complete: "Diagnosed", error: "Couldn't diagnose" },
+  { active: "Drafting", complete: "Drafted", error: "Couldn't draft" },
+  { active: "Setting up", complete: "Set up", error: "Couldn't set up" },
+  { active: "Requesting", complete: "Requested", error: "Couldn't request" },
+  { active: "Resolving", complete: "Resolved", error: "Couldn't resolve" },
+  { active: "Creating", complete: "Created", error: "Couldn't create" },
+  { active: "Removing", complete: "Removed", error: "Couldn't remove" },
+  { active: "Confirming", complete: "Confirmed", error: "Couldn't confirm" },
+];
+
+function applyToolLabelState(label: string, state: ToolLabelState): string {
+  if (state === "active") {
+    return label;
+  }
+
+  for (const transform of TOOL_LABEL_TRANSFORMS) {
+    if (label.startsWith(`${transform.active} `)) {
+      return `${state === "complete" ? transform.complete : transform.error} ${label.slice(transform.active.length + 1)}`;
+    }
+
+    if (label === transform.active) {
+      return state === "complete" ? transform.complete : transform.error;
+    }
+  }
+
+  return label;
+}
+
 /** Convert camelCase tool name to a natural active-voice label */
 function humanizeToolName(toolName: string): string {
   const verbMap: Record<string, string> = {
@@ -243,8 +293,9 @@ function humanizeToolName(toolName: string): string {
 }
 
 // Get human-readable label for a tool
-export function getToolLabel(toolName: string): string {
-  return TOOL_LABELS[toolName] || humanizeToolName(toolName);
+export function getToolLabel(toolName: string, state: ToolLabelState = "active"): string {
+  const baseLabel = TOOL_LABELS[toolName] || humanizeToolName(toolName);
+  return applyToolLabelState(baseLabel, state);
 }
 
 // Get artifact type for a tool

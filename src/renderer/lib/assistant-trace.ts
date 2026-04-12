@@ -89,7 +89,7 @@ export function normalizeAssistantToolTrace({
       normalizedSteps.push({
         id: step.id,
         key: step.key,
-        label: getToolLabel(step.key),
+        label: getToolLabel(step.key, getAssistantTraceStepStatus(step.status)),
         source: step.source,
         toolCallId: step.toolCallId,
         detail: step.detail,
@@ -145,7 +145,7 @@ export function normalizeAssistantToolTrace({
         return {
           id: step.id,
           key: toolName,
-          label: getToolLabel(toolName),
+          label: getToolLabel(toolName, "error"),
           source: "tool" as const,
           toolCallId: step.toolCallId,
           status: "error" as const,
@@ -156,7 +156,7 @@ export function normalizeAssistantToolTrace({
         return {
           id: step.id,
           key: toolName,
-          label: getToolLabel(toolName),
+          label: getToolLabel(toolName, "complete"),
           source: "tool" as const,
           toolCallId: step.toolCallId,
           status: "complete" as const,
@@ -166,7 +166,7 @@ export function normalizeAssistantToolTrace({
       return {
         id: step.id,
         key: toolName,
-        label: getToolLabel(toolName),
+        label: getToolLabel(toolName, isStreaming ? "active" : "active"),
         source: "tool" as const,
         toolCallId: step.toolCallId,
         status: isStreaming ? "active" : "pending",

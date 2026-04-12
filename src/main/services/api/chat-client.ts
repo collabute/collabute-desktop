@@ -24,7 +24,6 @@ export class ChatClient {
 
   constructor(config: ChatClientConfig) {
     this.config = config;
-    console.log("[ChatClient] Initialized with baseUrl:", config.baseUrl);
   }
 
   private get headers(): HeadersInit {
@@ -65,13 +64,6 @@ export class ChatClient {
     const controller = new AbortController();
     const url = `${this.config.baseUrl}/api/chat/stream`;
 
-    console.log("[ChatClient] Sending message:", {
-      url,
-      message: request.message?.substring(0, 50),
-      conversationId: request.conversationId,
-      providerType: request.providerType,
-    });
-
     const response = await fetch(url, {
       method: "POST",
       headers: this.headers,
@@ -79,16 +71,12 @@ export class ChatClient {
       signal: controller.signal,
     });
 
-    console.log("[ChatClient] Response:", response.status, response.statusText);
-
     if (!response.ok) {
       const errorText = await this.parseApiError(response);
       console.error("[ChatClient] Request failed:", response.status, errorText);
       throw new Error(errorText);
     }
 
-    console.log("[ChatClient] Starting to process SSE stream...");
-    // Don't await - let it process in background, but ensure it starts immediately
     this.processStream(response, onEvent).catch((error) => {
       console.error("[ChatClient] Stream processing error:", error);
       onEvent({
@@ -99,7 +87,6 @@ export class ChatClient {
     });
 
     return () => {
-      console.log("[ChatClient] Aborting stream");
       controller.abort();
     };
   }
@@ -116,13 +103,6 @@ export class ChatClient {
   ): Promise<() => void> {
     const controller = new AbortController();
     const url = `${this.config.baseUrl}/api/chat/stream`;
-
-    console.log("[ChatClient] Sending message with files:", {
-      url,
-      message: request.message?.substring(0, 50),
-      conversationId: request.conversationId,
-      fileCount: fileParts.length,
-    });
 
     // Build parts array with request parts + file parts
     const parts: ChatMessagePart[] = [];
@@ -146,23 +126,12 @@ export class ChatClient {
       retrieval: request.retrieval,
     };
 
-    // Log what we're sending for debugging
-    console.log("[ChatClient] JSON request with parts:", {
-      hasMessage: !!request.message,
-      hasConversationId: !!request.conversationId,
-      providerType: request.providerType,
-      partsCount: parts.length,
-      filePartsCount: fileParts.length,
-    });
-
     const response = await fetch(url, {
       method: "POST",
       headers: this.headers,
       body: JSON.stringify(body),
       signal: controller.signal,
     });
-
-    console.log("[ChatClient] Response:", response.status, response.statusText);
 
     if (!response.ok) {
       const errorText = await this.parseApiError(response);
@@ -171,8 +140,6 @@ export class ChatClient {
     }
 
     if (onEvent) {
-      console.log("[ChatClient] Starting to process SSE stream...");
-      // Don't await - let it process in background, but ensure it starts immediately
       this.processStream(response, onEvent).catch((error) => {
         console.error("[ChatClient] Stream processing error:", error);
         onEvent({
@@ -184,7 +151,6 @@ export class ChatClient {
     }
 
     return () => {
-      console.log("[ChatClient] Aborting stream");
       controller.abort();
     };
   }
@@ -202,9 +168,6 @@ export class ChatClient {
 
     const decoder = new TextDecoder();
     let buffer = "";
-    let chunkCount = 0;
-
-    console.log("[ChatClient] Starting stream processing...");
 
     try {
       let done = false;
@@ -212,7 +175,6 @@ export class ChatClient {
         const result = await reader.read();
         done = result.done;
         if (done) {
-          console.log("[ChatClient] Stream done, total chunks:", chunkCount);
           break;
         }
         const value = result.value;
@@ -230,20 +192,10 @@ export class ChatClient {
           if (line.startsWith("data: ")) {
             try {
               const event = JSON.parse(line.slice(6)) as ChatStreamEvent;
-              chunkCount++;
-              console.log(
-                "[ChatClient] Stream event #" + chunkCount + ":",
-                event.type,
-                event.type === "chunk"
-                  ? `(content length: ${event.content?.length ?? 0})`
-                  : ""
-              );
 
-              // Send event immediately - don't wait
               onEvent(event);
 
               if (event.type === "done" || event.type === "error") {
-                console.log("[ChatClient] Stream terminated with:", event.type);
                 return;
               }
             } catch (parseError) {
@@ -273,16 +225,13 @@ export class ChatClient {
           error: error instanceof Error ? error.message : "Stream error",
         });
       } else {
-        console.log("[ChatClient] Stream aborted");
       }
     } finally {
-      console.log("[ChatClient] Releasing reader lock");
       reader.releaseLock();
     }
   }
 
   updateToken(token: string): void {
-    console.log("[ChatClient] Token updated");
     this.config.token = token;
   }
 }
