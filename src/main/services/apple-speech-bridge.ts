@@ -97,7 +97,7 @@ export class AppleSpeechBridge extends EventEmitter<AppleSpeechBridgeEvents> {
       await this.warmup();
     }
 
-    await new Promise<void>((resolve, reject) => {
+    await new Promise<void>((resolve) => {
       const timeout = setTimeout(() => {
         cleanup();
         reject(new Error("Speech dictation startup timeout"));
@@ -155,10 +155,12 @@ export class AppleSpeechBridge extends EventEmitter<AppleSpeechBridgeEvents> {
   }
 
   private async warmupModel(): Promise<void> {
-    await new Promise<void>((resolve, reject) => {
+    await new Promise<void>((resolve) => {
       const timeout = setTimeout(() => {
         cleanup();
-        console.warn("[AppleSpeechBridge] Model warmup timed out, dictation may be slow to start");
+        console.warn(
+          "[AppleSpeechBridge] Model warmup timed out, dictation may be slow to start"
+        );
         resolve();
       }, 30000);
 
@@ -172,7 +174,10 @@ export class AppleSpeechBridge extends EventEmitter<AppleSpeechBridgeEvents> {
 
         if (status.status === "error") {
           cleanup();
-          console.warn("[AppleSpeechBridge] Model warmup failed:", status.error);
+          console.warn(
+            "[AppleSpeechBridge] Model warmup failed:",
+            status.error
+          );
           resolve();
         }
       };
@@ -328,15 +333,26 @@ export class AppleSpeechBridge extends EventEmitter<AppleSpeechBridgeEvents> {
       try {
         const message = JSON.parse(line) as NativeLogMessage;
         this.emit("log", message);
-        console.log("[AppleSpeechBridge]", `[${message.level}]`, message.message);
+        console.log(
+          "[AppleSpeechBridge]",
+          `[${message.level}]`,
+          message.message
+        );
       } catch {
-        console.warn("[AppleSpeechBridge] Ignoring invalid stderr log line", line);
+        console.warn(
+          "[AppleSpeechBridge] Ignoring invalid stderr log line",
+          line
+        );
       }
     }
   }
 
   private handleJsonMessage(
-    message: NativeSpeechStatus | NativeSpeechTranscript | NativeSpeechLevel | PongMessage
+    message:
+      | NativeSpeechStatus
+      | NativeSpeechTranscript
+      | NativeSpeechLevel
+      | PongMessage
   ): void {
     if (message.type === "pong") {
       this.emit("ready");

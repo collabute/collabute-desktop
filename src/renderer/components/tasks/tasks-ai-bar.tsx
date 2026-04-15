@@ -2,7 +2,6 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   ArrowDown01Icon,
   ArrowUp01Icon,
-  Cancel01Icon,
   SparklesIcon,
   Edit02Icon,
 } from "@hugeicons/core-free-icons";
@@ -25,7 +24,6 @@ import { useTaskListChat } from "../../hooks/use-task-list-chat";
 import { useQueryClient } from "@tanstack/react-query";
 import { suggestionKeys } from "../../hooks/use-suggestion-queries";
 import { cn } from "../../lib/utils";
-import { Button } from "../ui/button";
 import { StreamingIndicator } from "../chat/streaming-indicator";
 import { ArtifactRenderer } from "../chat/artifacts/artifact-renderer";
 import { Streamdown } from "streamdown";
@@ -58,35 +56,21 @@ export const TasksAiBar = memo(function TasksAiBar({
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const [paneOpen, setPaneOpen] = useState(false);
   const [inputPrefill, setInputPrefill] = useState<string | null>(null);
-  const [aiUpdatedIds, setAiUpdatedIds] = useState<Set<string>>(new Set());
   const editContextRef = useRef<SuggestionContext | null>(null);
 
   const handleSuggestionToolResult = useCallback(
-    (suggestionId: string) => {
+    (_suggestionId: string) => {
       queryClient.invalidateQueries({ queryKey: suggestionKeys.all });
-      setAiUpdatedIds((prev) => new Set(prev).add(suggestionId));
-      setTimeout(() => {
-        setAiUpdatedIds((prev) => {
-          const next = new Set(prev);
-          next.delete(suggestionId);
-          return next;
-        });
-      }, 2500);
     },
     [queryClient]
   );
 
-  const {
-    messages,
-    isLoading,
-    sendMessage,
-    stopGenerating,
-    clearMessages,
-  } = useTaskListChat({
-    providerType,
-    enabled: true,
-    onSuggestionToolResult: handleSuggestionToolResult,
-  });
+  const { messages, isLoading, sendMessage, stopGenerating, clearMessages } =
+    useTaskListChat({
+      providerType,
+      enabled: true,
+      onSuggestionToolResult: handleSuggestionToolResult,
+    });
 
   const handleConfirmAction = useCallback(
     async (
@@ -194,7 +178,6 @@ export const TasksAiBar = memo(function TasksAiBar({
         ref={containerRef}
         className="pointer-events-auto w-full max-w-3xl overflow-hidden rounded-lg border border-border bg-card shadow-lg"
       >
-
         {/* ── Chat pane (accordion — expands upward) ──────── */}
         <AnimatePresence initial={false}>
           {paneOpen && hasChat && (
@@ -236,7 +219,10 @@ export const TasksAiBar = memo(function TasksAiBar({
                   <span
                     role="button"
                     className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
-                    onClick={(e) => { e.stopPropagation(); handleClear(); }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleClear();
+                    }}
                     title="New chat"
                   >
                     <HugeiconsIcon icon={Edit02Icon} size={13} />
@@ -547,12 +533,7 @@ function ChatInput({
             )}
             aria-label="Stop generating"
           >
-            <svg
-              width={10}
-              height={10}
-              viewBox="0 0 10 10"
-              fill="currentColor"
-            >
+            <svg width={10} height={10} viewBox="0 0 10 10" fill="currentColor">
               <rect width={10} height={10} rx={1.5} />
             </svg>
           </motion.button>

@@ -224,7 +224,6 @@ export class ChatClient {
           type: "error",
           error: error instanceof Error ? error.message : "Stream error",
         });
-      } else {
       }
     } finally {
       reader.releaseLock();

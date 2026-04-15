@@ -5,6 +5,7 @@
  */
 
 // eslint-disable-next-line import/no-unresolved
+// eslint-disable-next-line import/no-named-as-default
 import posthog from "posthog-js/dist/module.full.js";
 
 let isInitialized = false;

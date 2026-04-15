@@ -2,7 +2,6 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   ArrowDown01Icon,
   ArrowUp01Icon,
-  Cancel01Icon,
   SparklesIcon,
   Edit02Icon,
 } from "@hugeicons/core-free-icons";
@@ -11,7 +10,6 @@ import React, { memo, useCallback, useEffect, useRef, useState } from "react";
 import type { TaskProviderType } from "../../../shared/types";
 import { useTaskChat } from "../../hooks/use-task-chat";
 import { cn } from "../../lib/utils";
-import { Button } from "../ui/button";
 import { StreamingIndicator } from "../chat/streaming-indicator";
 import { ArtifactRenderer } from "../chat/artifacts/artifact-renderer";
 import { Streamdown } from "streamdown";
@@ -44,13 +42,8 @@ export const TaskDetailAiBar = memo(function TaskDetailAiBar({
   const [paneOpen, setPaneOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const {
-    messages,
-    isLoading,
-    sendMessage,
-    stopGenerating,
-    clearMessages,
-  } = useTaskChat({ taskId, providerType });
+  const { messages, isLoading, sendMessage, stopGenerating, clearMessages } =
+    useTaskChat({ taskId, providerType });
 
   const handleConfirmAction = useCallback(
     async (
@@ -419,12 +412,7 @@ function ChatInput({
             )}
             aria-label="Stop generating"
           >
-            <svg
-              width={10}
-              height={10}
-              viewBox="0 0 10 10"
-              fill="currentColor"
-            >
+            <svg width={10} height={10} viewBox="0 0 10 10" fill="currentColor">
               <rect width={10} height={10} rx={1.5} />
             </svg>
           </motion.button>

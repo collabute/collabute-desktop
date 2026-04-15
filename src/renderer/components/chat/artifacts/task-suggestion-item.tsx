@@ -18,7 +18,6 @@ import type {
   TaskSuggestion,
 } from "../../../../shared/types";
 import { getTaskProviderDisplay } from "../../../lib/task-provider-display";
-import { cn } from "../../../lib/utils";
 import { trackTicketAction } from "../../../lib/analytics/helpers";
 import {
   AssigneeChip,
@@ -91,13 +90,13 @@ export function TaskSuggestionItem({
   const displayedDueDate =
     draftModifications?.dueDate === null
       ? null
-      : draftModifications?.dueDate ??
+      : (draftModifications?.dueDate ??
         currentSuggestion.suggestedDueDate ??
-        null;
+        null);
   const displayedAssigneeId =
     draftModifications?.assigneeId !== undefined
       ? draftModifications.assigneeId
-      : currentSuggestion.suggestedAssigneeLinearId ?? null;
+      : (currentSuggestion.suggestedAssigneeLinearId ?? null);
   const displayedAssignee = useMemo(
     () =>
       teamMembers?.find(
@@ -140,7 +139,9 @@ export function TaskSuggestionItem({
       setDraftModifications(undefined);
 
       if (response.result.externalTaskId) {
-        const providerInfo = getTaskProviderDisplay(currentSuggestion.providerType);
+        const providerInfo = getTaskProviderDisplay(
+          currentSuggestion.providerType
+        );
         trackTicketAction(providerInfo.createdAction, {
           ticketId: response.result.externalTaskId,
           suggestionId: currentSuggestion.id,
@@ -234,7 +235,8 @@ export function TaskSuggestionItem({
               {displayedTitle}
             </p>
             <p className="mt-1 text-xs text-emerald-200/90">
-              Task created in {getTaskProviderDisplay(currentSuggestion.providerType).name}
+              Task created in{" "}
+              {getTaskProviderDisplay(currentSuggestion.providerType).name}
             </p>
           </div>
           {approvalResult?.externalTaskKey && approvalResult.externalTaskUrl ? (
@@ -308,7 +310,8 @@ export function TaskSuggestionItem({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground/80">
-              {getTaskProviderDisplay(currentSuggestion.providerType).name} suggestion
+              {getTaskProviderDisplay(currentSuggestion.providerType).name}{" "}
+              suggestion
             </p>
             <p className="truncate text-sm font-semibold text-foreground">
               {displayedTitle}
@@ -409,7 +412,9 @@ export function TaskSuggestionItem({
             className="rounded-full"
             onClick={() => {
               setError(null);
-              setState((current) => (current === "editing" ? "pending" : "editing"));
+              setState((current) =>
+                current === "editing" ? "pending" : "editing"
+              );
             }}
           >
             <HugeiconsIcon icon={PencilIcon} />

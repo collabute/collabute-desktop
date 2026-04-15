@@ -1,4 +1,4 @@
-import { CaretDownIcon, HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { CaretDownIcon } from "@renderer/lib/hugeicons";
 import * as React from "react";
 import * as SelectPrimitive from "@radix-ui/react-select";
 import { cn } from "../../lib/utils";

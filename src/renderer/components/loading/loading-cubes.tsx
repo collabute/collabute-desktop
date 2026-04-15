@@ -6,8 +6,6 @@ import { useMemo } from "react";
  * 8 cubes form a 2×2×2 grid when assembled — enough for visual richness,
  * few enough to stay performant on any hardware.
  */
-const CUBE_COUNT = 8;
-
 /** Duration of one full scatter → assemble → hold → scatter cycle (seconds). */
 const CYCLE_DURATION = 4.2;
 
@@ -56,7 +54,6 @@ function buildCubeConfigs(seed: number): CubeConfig[] {
     return x - Math.floor(x);
   };
 
-  const half = (CUBE_SIZE + GRID_GAP) / 2;
   const configs: CubeConfig[] = [];
 
   let idx = 0;
@@ -289,16 +286,28 @@ export function LoadingCubes({
                     cube.scatterZ * 0.6,
                     cube.scatterZ,
                   ],
-                  rotateX: [cube.scatterRotX, 0, 0, cube.scatterRotX * 0.5, cube.scatterRotX],
-                  rotateY: [cube.scatterRotY, 0, 0, cube.scatterRotY * 0.6, cube.scatterRotY],
-                  rotateZ: [cube.scatterRotZ, 0, 0, cube.scatterRotZ * 0.4, cube.scatterRotZ],
-                  scale: [
-                    cube.scale,
-                    1,
-                    1,
-                    cube.scale,
-                    cube.scale,
+                  rotateX: [
+                    cube.scatterRotX,
+                    0,
+                    0,
+                    cube.scatterRotX * 0.5,
+                    cube.scatterRotX,
                   ],
+                  rotateY: [
+                    cube.scatterRotY,
+                    0,
+                    0,
+                    cube.scatterRotY * 0.6,
+                    cube.scatterRotY,
+                  ],
+                  rotateZ: [
+                    cube.scatterRotZ,
+                    0,
+                    0,
+                    cube.scatterRotZ * 0.4,
+                    cube.scatterRotZ,
+                  ],
+                  scale: [cube.scale, 1, 1, cube.scale, cube.scale],
                 }}
                 transition={{
                   duration: CYCLE_DURATION,
