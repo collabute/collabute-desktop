@@ -112,6 +112,72 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
     this.sendCommand({ action: "start", config });
   }
 
+  async preflightScreenCapturePermission(): Promise<{
+    granted: boolean;
+    error?: string;
+  }> {
+    if (this.isDestroyed) {
+      throw new Error("AudioBridge has been destroyed");
+    }
+    if (this.isRunning) {
+      throw new Error("Audio capture already running");
+    }
+
+    if (!this.process) {
+      await this.warmup();
+    }
+
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        cleanup();
+        reject(new Error("Screen capture permission preflight timeout"));
+      }, 8000);
+
+      const cleanup = () => {
+        clearTimeout(timeout);
+        this.off("status", handleStatus);
+        this.off("error", handleError);
+      };
+
+      const finalize = async (result: { granted: boolean; error?: string }) => {
+        cleanup();
+
+        try {
+          if (this.isRunning) {
+            await this.stop();
+          }
+        } finally {
+          resolve(result);
+        }
+      };
+
+      const handleStatus = (status: StatusResponse) => {
+        void finalize({
+          granted: status.isCapturing,
+          error: status.error,
+        });
+      };
+
+      const handleError = (error: Error) => {
+        cleanup();
+        reject(error);
+      };
+
+      this.on("status", handleStatus);
+      this.on("error", handleError);
+
+      void this.start({
+        sampleRate: DEFAULT_CAPTURE_CONFIG.sampleRate,
+        chunkDurationMs: DEFAULT_CAPTURE_CONFIG.chunkDurationMs,
+        captureSystemAudio: true,
+        captureMicrophone: false,
+      }).catch((error) => {
+        cleanup();
+        reject(error);
+      });
+    });
+  }
+
   async stop(): Promise<void> {
     if (this.isDestroyed || !this.process || !this.isRunning) return;
 
@@ -273,6 +339,7 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
   private handleJsonMessage(message: Record<string, unknown>): void {
     if ("status" in message && "isCapturing" in message) {
       const status = message as unknown as StatusResponse;
+      this.isRunning = status.isCapturing;
       this.emit("status", status);
 
       if (status.status === "stopped") {

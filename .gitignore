@@ -125,5 +125,8 @@ certs/
 *.pem
 *.p12
 
+# Whisper / speech recognition model binaries
+resources/models/*.bin
+
 # Debug
 *.dSYM/
