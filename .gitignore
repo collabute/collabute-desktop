@@ -125,5 +125,9 @@ certs/
 *.pem
 *.p12
 
+# Whisper / speech recognition model binaries
+resources/models/*.bin
+resources/helpers/CollabuteSpeechHelper.app/Contents/Resources/models/*.bin
+
 # Debug
 *.dSYM/

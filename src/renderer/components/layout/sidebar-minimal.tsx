@@ -234,16 +234,31 @@ export function SidebarMinimal({
   const { data: teamMembers = [] } = useTeamMembers({
     enabled: shouldFetchTeamOnboardingData,
   });
-
-  const [onboardingDismissed, setOnboardingDismissed] = useState(
-    () => localStorage.getItem("onboarding-card-dismissed") === "true"
+  const onboardingDismissedStorageKey = useMemo(
+    () => `onboarding-card-dismissed:${user?.id ?? "anonymous"}`,
+    [user?.id]
   );
+
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [onboardingHovered, setOnboardingHovered] = useState(false);
 
   const dismissOnboarding = () => {
-    localStorage.setItem("onboarding-card-dismissed", "true");
+    localStorage.setItem(onboardingDismissedStorageKey, "true");
     setOnboardingDismissed(true);
   };
+
+  useEffect(() => {
+    setOnboardingDismissed(
+      localStorage.getItem(onboardingDismissedStorageKey) === "true"
+    );
+  }, [onboardingDismissedStorageKey]);
+
+  useEffect(() => {
+    if (!showOnboardingChecklist) return;
+
+    localStorage.removeItem(onboardingDismissedStorageKey);
+    setOnboardingDismissed(false);
+  }, [showOnboardingChecklist, onboardingDismissedStorageKey]);
 
   const handleSearchOpen = () => {
     trackMouseInteraction("CLICKED", {

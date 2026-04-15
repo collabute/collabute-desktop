@@ -3,8 +3,7 @@
  * Sends logs to PostHog via OTLP HTTP format (required for PostHog Logs feature)
  */
 
-import { app } from "electron";
-import { net } from "electron";
+import { app, net } from "electron";
 
 type LogLevel = "trace" | "debug" | "info" | "warn" | "error" | "fatal";
 

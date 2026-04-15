@@ -41,6 +41,16 @@ const TRACE_STATUS_PRIORITY: Record<AssistantTraceStepStatus, number> = {
   error: 3,
 };
 
+function getAssistantTraceToolLabelState(
+  status: AssistantTraceStepStatus
+): "active" | "complete" | "error" {
+  return status === "complete"
+    ? "complete"
+    : status === "error"
+      ? "error"
+      : "active";
+}
+
 function getAssistantTraceStepStatus(
   status: StreamStepInfo["status"]
 ): AssistantTraceStepStatus {
@@ -85,15 +95,19 @@ export function normalizeAssistantToolTrace({
       }
 
       const dedupeKey = step.toolCallId ?? step.id;
+      const normalizedStatus = getAssistantTraceStepStatus(step.status);
       visibleStepIndexes.set(dedupeKey, normalizedSteps.length);
       normalizedSteps.push({
         id: step.id,
         key: step.key,
-        label: getToolLabel(step.key, getAssistantTraceStepStatus(step.status)),
+        label: getToolLabel(
+          step.key,
+          getAssistantTraceToolLabelState(normalizedStatus)
+        ),
         source: step.source,
         toolCallId: step.toolCallId,
         detail: step.detail,
-        status: getAssistantTraceStepStatus(step.status),
+        status: normalizedStatus,
       });
     }
   }

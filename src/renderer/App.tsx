@@ -87,6 +87,7 @@ import {
   setAnalyticsHeuristicIdentity,
 } from "./lib/analytics/heuristics";
 import { useQueryClient } from "@tanstack/react-query";
+import { flushSync } from "react-dom";
 import { performanceMetrics } from "./lib/performance/metrics";
 import { ORG_QUERY_KEYS } from "./hooks/use-org-settings";
 import { useActiveTaskProvider } from "./hooks/use-active-task-provider";
@@ -245,7 +246,8 @@ export function App() {
           : getDefaultPaidTier(requiredTier);
       const targetTierLabel = getBillingTierLabel(targetTier);
       const reasonCopy =
-        reason === "BIG_TEAMS_PLAN_REQUIRED" || reason === "BIG_TEAM_PLAN_REQUIRED"
+        reason === "BIG_TEAMS_PLAN_REQUIRED" ||
+        reason === "BIG_TEAM_PLAN_REQUIRED"
           ? "Upgrade to Business to support 5 or more reserved members."
           : reason === "SMALL_TEAMS_PLAN_REQUIRED" ||
               reason === "SMALL_TEAM_PLAN_REQUIRED" ||
@@ -1494,24 +1496,31 @@ export function App() {
 
   const handleCompleteOnboarding = useCallback(
     (activeGate: "organization" | "personal") => {
-      if (activeGate === "organization") {
-        setNeedsOnboarding(false);
-      } else {
-        setNeedsPersonalOnboarding(false);
-      }
+      const currentUserId = userRef.current?.id;
+      flushSync(() => {
+        if (activeGate === "organization") {
+          setNeedsOnboarding(false);
+        } else {
+          setNeedsPersonalOnboarding(false);
+        }
 
-      setNeedsPermissions(false);
-      setPermissionsContext("initial");
-      setActiveView("home");
-      setSelectedMeetingId(null);
-      setUpcomingMeetingContext(null);
-      setSelectedTaskId(null);
-      setSelectedFolder(null);
-      setChatMeetingId(null);
+        if (currentUserId) {
+          markOnboardingChecklistEligible(currentUserId);
+        }
+        setShowOnboardingChecklist(true);
+        setNeedsPermissions(true);
+        setPermissionsContext("initial");
+        setActiveView("home");
+        setSelectedMeetingId(null);
+        setUpcomingMeetingContext(null);
+        setSelectedTaskId(null);
+        setSelectedFolder(null);
+        setChatMeetingId(null);
+      });
 
       void refreshPostOnboardingState();
     },
-    [refreshPostOnboardingState]
+    [markOnboardingChecklistEligible, refreshPostOnboardingState]
   );
 
   const handleOpenPermissionsSetup = useCallback(() => {

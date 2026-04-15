@@ -9,7 +9,11 @@ import {
 } from "@hugeicons/core-free-icons";
 import { useState, useEffect, useCallback } from "react";
 import { Button } from "../ui/button";
-import type { PermissionState, PermissionStatus } from "../../../shared/types";
+import type {
+  PermissionState,
+  PermissionStatus,
+  PermissionType,
+} from "../../../shared/types";
 import { isMacPlatform, isWindowsPlatform } from "../../lib/platform";
 
 interface PermissionsSetupStepProps {
@@ -25,6 +29,8 @@ interface PermissionRowProps {
   status: PermissionStatus;
   required: boolean;
   onRequest: () => void;
+  actionLabel?: string;
+  disabled?: boolean;
   opensSystemPrefs?: boolean;
 }
 
@@ -35,6 +41,8 @@ function PermissionRow({
   status,
   required,
   onRequest,
+  actionLabel,
+  disabled = false,
   opensSystemPrefs,
 }: PermissionRowProps) {
   const isGranted = status === "granted";
@@ -60,16 +68,14 @@ function PermissionRow({
 
       {isGranted ? (
         <div className="flex items-center gap-1.5 text-primary">
-          <HugeiconsIcon
-            icon={CheckmarkSquare02Icon}
-            className="h-4 w-4"
-          />
+          <HugeiconsIcon icon={CheckmarkSquare02Icon} className="h-4 w-4" />
           <span className="text-xs font-medium">Granted</span>
         </div>
       ) : (
         <Button
           variant="outline"
           size="sm"
+          disabled={disabled}
           onClick={() => {
             console.log("[PermissionRow] Button clicked for:", label);
             onRequest();
@@ -79,7 +85,7 @@ function PermissionRow({
           {opensSystemPrefs && (
             <HugeiconsIcon icon={GearsIcon} className="h-3.5 w-3.5" />
           )}
-          {opensSystemPrefs ? "Open Preferences" : "Enable"}
+          {actionLabel ?? (opensSystemPrefs ? "Open Preferences" : "Enable")}
         </Button>
       )}
     </div>
@@ -92,6 +98,8 @@ export function PermissionsSetupStep({
 }: PermissionsSetupStepProps) {
   const [permissions, setPermissions] = useState<PermissionState | null>(null);
   const [isPolling, setIsPolling] = useState(false);
+  const [requestingPermission, setRequestingPermission] =
+    useState<PermissionType | null>(null);
   const isMac = isMacPlatform();
   const isWindows = isWindowsPlatform();
 
@@ -137,6 +145,7 @@ export function PermissionsSetupStep({
 
   const handleRequestMicrophone = useCallback(async () => {
     console.log("[PermissionsSetup] Requesting microphone permission...");
+    setRequestingPermission("microphone");
     try {
       const result = await window.collabute.permissions.request("microphone");
       console.log("[PermissionsSetup] Microphone request result:", result);
@@ -145,28 +154,32 @@ export function PermissionsSetupStep({
       setPermissions(perms);
     } catch (error) {
       console.error("[PermissionsSetup] Error requesting microphone:", error);
+    } finally {
+      setRequestingPermission(null);
     }
   }, []);
 
   const handleRequestScreen = useCallback(async () => {
     console.log("[PermissionsSetup] Requesting screen permission...");
+    setRequestingPermission("screen");
     try {
       const result = await window.collabute.permissions.request("screen");
       console.log("[PermissionsSetup] Screen request result:", result);
-      // macOS requires manual toggle in System Settings.
       if (isMac) {
         setIsPolling(true);
-      } else {
-        const perms = await window.collabute.permissions.check();
-        setPermissions(perms);
       }
+      const perms = await window.collabute.permissions.check();
+      setPermissions(perms);
     } catch (error) {
       console.error("[PermissionsSetup] Error requesting screen:", error);
+    } finally {
+      setRequestingPermission(null);
     }
   }, [isMac]);
 
   const handleRequestNotifications = useCallback(async () => {
     console.log("[PermissionsSetup] Requesting notifications permission...");
+    setRequestingPermission("notifications");
     try {
       const result =
         await window.collabute.permissions.request("notifications");
@@ -178,6 +191,8 @@ export function PermissionsSetupStep({
         "[PermissionsSetup] Error requesting notifications:",
         error
       );
+    } finally {
+      setRequestingPermission(null);
     }
   }, []);
 
@@ -200,12 +215,14 @@ export function PermissionsSetupStep({
           </div>
         )}
         <h1 className="text-2xl font-semibold text-foreground mb-2">
-          {isRecordingContext ? "Permissions Required" : "App Permissions"}
+          {isRecordingContext
+            ? "Allow meeting audio on your Mac"
+            : "Set up recording permissions"}
         </h1>
         <p className="text-sm text-muted-foreground">
           {isRecordingContext
-            ? "Collabute needs these permissions to capture audio from your meetings."
-            : "Collabute needs a few permissions to record and transcribe your meetings."}
+            ? "Collabute needs these permissions to capture and transcribe audio from your meetings."
+            : "Collabute needs two permissions to record meeting audio and transcribe it for you."}
         </p>
       </div>
 
@@ -219,10 +236,14 @@ export function PermissionsSetupStep({
             />
           }
           label="Microphone"
-          description="Capture your voice during meetings"
+          description="Captures your voice during calls"
           status={permissions?.microphone ?? "not-determined"}
           required={true}
           onRequest={handleRequestMicrophone}
+          disabled={requestingPermission !== null}
+          actionLabel={
+            requestingPermission === "microphone" ? "Checking..." : "Enable"
+          }
         />
 
         <PermissionRow
@@ -233,15 +254,23 @@ export function PermissionsSetupStep({
               weight="duotone"
             />
           }
-          label={isWindows ? "System Audio Capture" : "Screen Recording"}
+          label={
+            isWindows
+              ? "System Audio Capture"
+              : "Screen & System Audio Recording"
+          }
           description={
             isWindows
               ? "Enable desktop session audio capture when recording starts"
-              : "Capture system audio from meetings"
+              : "Lets Collabute access audio from meeting apps like Zoom, Meet, and Teams"
           }
           status={permissions?.screen ?? "not-determined"}
           required={isMac}
           onRequest={handleRequestScreen}
+          disabled={requestingPermission !== null}
+          actionLabel={
+            requestingPermission === "screen" ? "Checking..." : "Continue"
+          }
           opensSystemPrefs={isMac && permissions?.screen !== "granted"}
         />
 
@@ -258,17 +287,30 @@ export function PermissionsSetupStep({
           status={permissions?.notifications ?? "not-determined"}
           required={false}
           onRequest={handleRequestNotifications}
+          disabled={requestingPermission !== null}
+          actionLabel={
+            requestingPermission === "notifications" ? "Checking..." : "Enable"
+          }
         />
       </div>
 
       {/* Refresh status hint for macOS screen recording */}
       {isMac && permissions?.screen !== "granted" && (
-        <div className="mt-4 flex items-center justify-center gap-2">
+        <div className="mt-4 space-y-2 text-center">
+          <p className="text-xs text-muted-foreground">
+            macOS controls this permission. Collabute will ask first, then open
+            System Settings only if you still need to enable it there.
+          </p>
+          <p className="text-xs text-muted-foreground">
+            If Collabute is not listed yet, click{" "}
+            <span className="font-medium text-foreground">+</span> in Privacy
+            &amp; Security and add it from your Applications folder.
+          </p>
           <button
             onClick={handleRefresh}
             className="text-xs text-muted-foreground hover:text-foreground underline-offset-2 hover:underline transition-colors"
           >
-            Refresh status after enabling in System Settings
+            I enabled it
           </button>
         </div>
       )}
@@ -276,7 +318,7 @@ export function PermissionsSetupStep({
       <div className="mt-8">
         <Button
           onClick={onComplete}
-          disabled={!requiredGranted}
+          disabled={!requiredGranted || requestingPermission !== null}
           className="w-full gap-2"
         >
           Continue

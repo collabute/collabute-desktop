@@ -25,6 +25,7 @@
         "date-fns": "^4.1.0",
         "electron-updater": "^6.7.3",
         "framer-motion": "^12.26.1",
+        "opencode-ai": "^1.4.3",
         "posthog-js": "^1.134.0",
         "react": "^18.3.1",
         "react-day-picker": "^9.13.2",
@@ -1973,6 +1974,32 @@
     "oniguruma-parser": ["oniguruma-parser@0.12.1", "", {}, "sha512-8Unqkvk1RYc6yq2WBYRj4hdnsAxVze8i7iPfQr8e4uSP3tRv0rpZcbGUDvxfQQcdwHt/e9PrMvGCsa8OqG9X3w=="],
 
     "oniguruma-to-es": ["oniguruma-to-es@4.3.4", "", { "dependencies": { "oniguruma-parser": "^0.12.1", "regex": "^6.0.1", "regex-recursion": "^6.0.2" } }, "sha512-3VhUGN3w2eYxnTzHn+ikMI+fp/96KoRSVK9/kMTcFqj1NRDh2IhQCKvYxDnWePKRXY/AqH+Fuiyb7VHSzBjHfA=="],
+
+    "opencode-ai": ["opencode-ai@1.4.3", "", { "optionalDependencies": { "opencode-darwin-arm64": "1.4.3", "opencode-darwin-x64": "1.4.3", "opencode-darwin-x64-baseline": "1.4.3", "opencode-linux-arm64": "1.4.3", "opencode-linux-arm64-musl": "1.4.3", "opencode-linux-x64": "1.4.3", "opencode-linux-x64-baseline": "1.4.3", "opencode-linux-x64-baseline-musl": "1.4.3", "opencode-linux-x64-musl": "1.4.3", "opencode-windows-arm64": "1.4.3", "opencode-windows-x64": "1.4.3", "opencode-windows-x64-baseline": "1.4.3" }, "bin": { "opencode": "bin/opencode" } }, "sha512-WwCSrLgJiS+sLIWoi9pa62vAw3l6VI3a+ShhjDDMUJBBG2FxU18xEhk8xhEedLMKyHo1p0nwD41+iKZ1y+rdAw=="],
+
+    "opencode-darwin-arm64": ["opencode-darwin-arm64@1.4.3", "", { "os": "darwin", "cpu": "arm64" }, "sha512-d/MT28Is5yhdFY+36AqKc5r31zx8lXTQIYblfn5R8kdhamXijZVGdD0pHl3eJc1ZolUHNwzg2B+IqV22uyU9GQ=="],
+
+    "opencode-darwin-x64": ["opencode-darwin-x64@1.4.3", "", { "os": "darwin", "cpu": "x64" }, "sha512-8FUHeybVmaCYt4S2YmWcf32o/xa/ahCfI258bpWssrzs7Xg51JgUB/Csoble0I1mH7RpW39SKy/hHUtHGuJfJg=="],
+
+    "opencode-darwin-x64-baseline": ["opencode-darwin-x64-baseline@1.4.3", "", { "os": "darwin", "cpu": "x64" }, "sha512-WTqf7WBNRZcv6pClqnN4F7X/T/osgcPGikNHkHUSLszKWg9flqz7Z68kHR4i9ae8Bn3ke9MQRgzRdOt2PgLL0w=="],
+
+    "opencode-linux-arm64": ["opencode-linux-arm64@1.4.3", "", { "os": "linux", "cpu": "arm64" }, "sha512-9jpVSOEF7TX3gPPAHVAsBT9XEO3LgYafI+IUmOzbBB9CDiVVNJw6JmEffmSpSxY4nkAh322xnMbNjVGEyXQBRA=="],
+
+    "opencode-linux-arm64-musl": ["opencode-linux-arm64-musl@1.4.3", "", { "os": "linux", "cpu": "arm64" }, "sha512-3Ej2klaep8+fxcc44UyEuRpb/UFiNkwfzIDLIST83hFUtjzprjpTRqg6zHmOfzyfjNAaNpB4VZw6e9y3mGBpiQ=="],
+
+    "opencode-linux-x64": ["opencode-linux-x64@1.4.3", "", { "os": "linux", "cpu": "x64" }, "sha512-RS6TsDqTUrW5sefxD1KD9Xy9mSYGXAlr2DlGrdi8vNm9e/Bt4r4u557VB7f/Uj2CxTt2Gf7OWl08ZoPlxMJ5Gg=="],
+
+    "opencode-linux-x64-baseline": ["opencode-linux-x64-baseline@1.4.3", "", { "os": "linux", "cpu": "x64" }, "sha512-HpzdgYaI90qqt0WokcyBhadgFQ0EYMhq4TZ4EcaSPuZTssS2Drb6kp70Si54uOJL/MUAdc9+E0BYYIAdOJ6h1g=="],
+
+    "opencode-linux-x64-baseline-musl": ["opencode-linux-x64-baseline-musl@1.4.3", "", { "os": "linux", "cpu": "x64" }, "sha512-aned/3FQTHXXQv2PPKDprJwQaQkoadriQ6AByGhRl6/bHhSkhkiVl6cHHvYMKxYEwN4bVOydWhasfgm/xru/xw=="],
+
+    "opencode-linux-x64-musl": ["opencode-linux-x64-musl@1.4.3", "", { "os": "linux", "cpu": "x64" }, "sha512-ibUevyDxVrwkp6FWu8UBCBsrzlKDT/uEug2NHCKaHIwo9uwVf5zsL/0ueHYqmH14SHK+M6wzWewYk6WuW9f0zQ=="],
+
+    "opencode-windows-arm64": ["opencode-windows-arm64@1.4.3", "", { "os": "win32", "cpu": "arm64" }, "sha512-2ViH17WpIQbRVfQaOBMi49pu73gqTQYT/4/WxFjShmRagX40/KkG18fhvyDAZrBKfkhPtdwgFsFxMSYP9F6QCQ=="],
+
+    "opencode-windows-x64": ["opencode-windows-x64@1.4.3", "", { "os": "win32", "cpu": "x64" }, "sha512-UxmKDIw3t4XHST6JSUWHmSrCGIEK1LRTAOpO82HBC3XkIjH78gVIeauRR6RULjWAApmy9I1C3TukO2sDUi7Gvw=="],
+
+    "opencode-windows-x64-baseline": ["opencode-windows-x64-baseline@1.4.3", "", { "os": "win32", "cpu": "x64" }, "sha512-SWYDli9SAKQd/pS/hVfuq1KEsc+gnAJdv+YtBmxaHOw57y0euqLwbGFUYFq78GAMGt/RnTYWZIEUbRK/ZiX3UA=="],
 
     "optionator": ["optionator@0.9.4", "", { "dependencies": { "deep-is": "^0.1.3", "fast-levenshtein": "^2.0.6", "levn": "^0.4.1", "prelude-ls": "^1.2.1", "type-check": "^0.4.0", "word-wrap": "^1.2.5" } }, "sha512-6IpQ7mKUxRcZNLIObR0hz7lxsapSSIYNZJwXPGeF0mTVqGKFIXj1DQcMoT22S3ROcLyY/rz0PWaWZ9ayWmad9g=="],
 

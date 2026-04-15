@@ -13,7 +13,11 @@ import {
   useCreatePortal,
 } from "../../hooks/use-billing-queries";
 import { useMyPermissions } from "../../hooks/use-org-settings";
-import { OrgPermission } from "../../../shared/types";
+import {
+  OrgPermission,
+  type BillingInterval,
+  type BillingTier,
+} from "../../../shared/types";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { SETTINGS_EVENTS } from "../../lib/analytics/events";
 import { toast } from "../../lib/toast";
@@ -55,6 +59,10 @@ function getBillingPagePriceLabel(
   return interval === "annual" ? "$348" : "$39";
 }
 
+function getPaidBillingTier(tier: BillingTier): "small_teams" | "big_teams" {
+  return tier === "big_teams" ? "big_teams" : "small_teams";
+}
+
 export function BillingSettings() {
   const { data: status, isLoading, refetch, isRefetching } = useBillingStatus();
   const { data: entitlement } = useBillingEntitlement();
@@ -74,6 +82,7 @@ export function BillingSettings() {
   const requiresPlanUpgrade = entitlement?.requiresPlanUpgrade ?? false;
   const targetTier =
     currentTier === "free" ? getDefaultPaidTier(requiredTier) : requiredTier;
+  const pricingTier = getPaidBillingTier(targetTier);
   const planName = getBillingPageTierLabel(currentTier);
   const targetTierLabel = getBillingPageTierLabel(targetTier);
   const billingTeamSize = entitlement?.billingTeamSize ?? 0;
@@ -228,7 +237,9 @@ export function BillingSettings() {
                     Current plan
                   </span>
                 </div>
-                <p className="text-xs text-muted-foreground">{ctaDescription}</p>
+                <p className="text-xs text-muted-foreground">
+                  {ctaDescription}
+                </p>
               </div>
               {canManageBilling && (
                 <Button
@@ -272,7 +283,7 @@ export function BillingSettings() {
                         ].join(" ")}
                         onClick={() => setBillingInterval(interval)}
                       >
-                        {`${interval === "annual" ? "Yearly" : "Monthly"} ${getBillingPagePriceLabel(targetTier, interval)}`}
+                        {`${interval === "annual" ? "Yearly" : "Monthly"} ${getBillingPagePriceLabel(pricingTier, interval)}`}
                       </button>
                     );
                   })}

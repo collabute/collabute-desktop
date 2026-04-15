@@ -14,6 +14,7 @@ interface ImportMeta {
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference
 declare module "posthog-js/dist/module.full.js" {
   // eslint-disable-next-line import/no-unresolved
+  // eslint-disable-next-line import/no-named-as-default
   import posthog from "posthog-js";
   export default posthog;
 }

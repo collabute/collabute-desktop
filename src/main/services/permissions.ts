@@ -11,6 +11,7 @@ import type {
   PermissionType,
 } from "../../shared/types";
 import { IPC_CHANNELS } from "../../shared/types";
+import { AudioBridge } from "./audio/audio-bridge";
 
 type MediaAccessType = "microphone" | "camera" | "screen";
 
@@ -215,21 +216,66 @@ export class PermissionsService {
 
     const { response } = await dialog.showMessageBox({
       type: "info",
-      title: "Screen Recording Permission Required",
+      title: "Allow Meeting Audio on Your Mac",
       message:
-        "Collabute needs Screen Recording permission to capture meeting audio.",
+        "Collabute needs Screen & System Audio Recording access to capture audio from Zoom, Meet, and Teams.",
       detail:
-        "This allows us to record system audio from your meetings without joining as a bot.\n\nPlease enable Collabute in System Preferences → Security & Privacy → Privacy → Screen Recording.",
-      buttons: ["Open System Preferences", "Later"],
+        "macOS controls this permission. Continue and Collabute will ask macOS for access first.\n\nIf access is still off after that, we'll open System Settings to the right page.",
+      buttons: ["Continue", "Not Now"],
     });
 
-    if (response === 0) {
-      shell.openExternal(
+    if (response !== 0) {
+      return "not-determined";
+    }
+
+    const preflightStatus = await this.preflightScreenCapturePermission();
+    if (preflightStatus === "granted") {
+      return "granted";
+    }
+
+    const { response: fallbackResponse } = await dialog.showMessageBox({
+      type: "info",
+      title: "Finish In System Settings",
+      message:
+        "Turn on Screen & System Audio Recording for Collabute to continue.",
+      detail:
+        "We'll open Privacy & Security to the right page.\n\nIf Collabute is not listed yet, click + and add it from your Applications folder. You may need to quit and reopen Collabute after enabling it.",
+      buttons: ["Open System Settings", "Later"],
+    });
+
+    if (fallbackResponse === 0) {
+      void shell.openExternal(
         "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
       );
     }
 
-    return "not-determined";
+    return this.checkPermission("screen");
+  }
+
+  private async preflightScreenCapturePermission(): Promise<PermissionStatus> {
+    const bridge = new AudioBridge();
+
+    try {
+      const result = await bridge.preflightScreenCapturePermission();
+      if (result.granted) {
+        return "granted";
+      }
+
+      const refreshedStatus = await this.checkPermission("screen");
+      if (refreshedStatus === "granted") {
+        return "granted";
+      }
+
+      return result.error ? "denied" : refreshedStatus;
+    } catch (error) {
+      console.error(
+        "[Permissions] Screen capture permission preflight failed:",
+        error
+      );
+      return this.checkPermission("screen");
+    } finally {
+      bridge.destroy();
+    }
   }
 
   private openWindowsPrivacySettings(type: "microphone" | "camera"): void {
