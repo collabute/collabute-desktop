@@ -27,6 +27,11 @@ export interface RecordingOptions {
   calendarEventId?: string;
   meetingUrl?: string | null;
   calendarAttendees?: string[];
+  calendarAttendeeDetails?: Array<{
+    email: string;
+    displayName?: string | null;
+    isSelf?: boolean;
+  }>;
   calendarCounterpartEmail?: string | null;
   twoAttendeeSpeakerAttribution?: boolean;
 }
@@ -104,6 +109,7 @@ export class RecordingService {
       calendarEventId,
       meetingUrl,
       calendarAttendees,
+      calendarAttendeeDetails,
       calendarCounterpartEmail,
       twoAttendeeSpeakerAttribution,
     } = options;
@@ -167,6 +173,7 @@ export class RecordingService {
             calendarEventId,
             meetingUrl,
             calendarAttendees,
+            calendarAttendeeDetails,
             calendarCounterpartEmail,
             twoAttendeeSpeakerAttribution,
           });
@@ -181,6 +188,7 @@ export class RecordingService {
               calendarEventId,
               meetingUrl,
               calendarAttendees,
+              calendarAttendeeDetails,
               calendarCounterpartEmail,
               twoAttendeeSpeakerAttribution,
             }),

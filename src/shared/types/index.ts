@@ -123,8 +123,15 @@ export interface RecordingStartOptions {
   calendarEventId?: string;
   meetingUrl?: string | null;
   calendarAttendees?: string[];
+  calendarAttendeeDetails?: CalendarAttendeeDetail[];
   calendarCounterpartEmail?: string | null;
   twoAttendeeSpeakerAttribution?: boolean;
+}
+
+export interface CalendarAttendeeDetail {
+  email: string;
+  displayName?: string | null;
+  isSelf?: boolean;
 }
 
 export interface RecordingStartResponse {
@@ -921,6 +928,8 @@ export const IPC_CHANNELS = {
   // Calendar Events
   CALENDAR_EVENTS: "calendar:events",
   CALENDAR_EVENT_REMINDER: "calendar:event-reminder",
+  CALENDAR_WATCH_SYNC_STARTED: "calendar:watch-sync-started",
+  CALENDAR_WATCH_SYNC_COMPLETED: "calendar:watch-sync-completed",
   CALENDAR_DISMISS_EVENT: "calendar:dismiss-event",
 
   // Notifications
@@ -1120,6 +1129,8 @@ export const WS_EVENTS = {
     SPEECH_INPUT_ERROR: "speech-input:error",
     SPEECH_INPUT_STOPPED: "speech-input:stopped",
     CALENDAR_EVENT_REMINDER: "calendar:event-reminder",
+    CALENDAR_WATCH_SYNC_STARTED: "calendar:watch-sync-started",
+    CALENDAR_WATCH_SYNC_COMPLETED: "calendar:watch-sync-completed",
     MEETING_STATUS_CHANGED: "meeting:status-changed",
     ERROR: "error",
     // Inbox notifications
@@ -1177,6 +1188,7 @@ export interface MeetingDetectedPromptPayload {
   sourceLabel: string;
   sourceApp?: string;
   detectedAt: string;
+  calendarAttendees?: string[];
 }
 
 export interface ApiConfig {
@@ -1219,6 +1231,24 @@ export interface CalendarEventReminder {
   meetingUrl: string | null;
   minutesUntil: number;
   reminderType: "10min" | "1min";
+  attendees?: string[];
+}
+
+export interface CalendarWatchSyncStartedEvent {
+  userId: string;
+  reason: "webhook" | "manual" | "freshness" | "connect" | "renewal";
+  startedAt: string;
+}
+
+export interface CalendarWatchSyncCompletedEvent {
+  userId: string;
+  reason: "webhook" | "manual" | "freshness" | "connect" | "renewal";
+  startedAt: string;
+  completedAt: string;
+  created: number;
+  updated: number;
+  deleted: number;
+  skipped?: number;
 }
 
 export interface CalendarEvent {
@@ -1228,6 +1258,11 @@ export interface CalendarEvent {
   endTime: string;
   meetingUrl: string | null;
   attendees: string[];
+  attendeeProfiles?: Array<{
+    email: string;
+    displayName: string | null;
+    avatarUrl?: string | null;
+  }>;
 }
 
 // Notification settings

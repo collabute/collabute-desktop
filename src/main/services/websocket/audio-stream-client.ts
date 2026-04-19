@@ -68,7 +68,7 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
       const wsBaseUrl =
         config.wsBaseUrl ??
         process.env.COLLABUTE_WS_URL ??
-        "http://localhost:3001";
+        "http://127.0.0.1:3001";
       const wsUrl = `${wsBaseUrl}/ws`;
 
       console.log("[AudioStreamClient] Connecting to:", wsUrl);

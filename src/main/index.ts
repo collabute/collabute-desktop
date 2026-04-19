@@ -209,6 +209,24 @@ class CollabuteApp {
       }
     });
 
+    this.userNotificationClient.on("calendarWatchSyncStarted", (event) => {
+      if (this.mainWindow) {
+        this.mainWindow.webContents.send(
+          IPC_CHANNELS.CALENDAR_WATCH_SYNC_STARTED,
+          event
+        );
+      }
+    });
+
+    this.userNotificationClient.on("calendarWatchSyncCompleted", (event) => {
+      if (this.mainWindow) {
+        this.mainWindow.webContents.send(
+          IPC_CHANNELS.CALENDAR_WATCH_SYNC_COMPLETED,
+          event
+        );
+      }
+    });
+
     // Handle meeting status changes (e.g., transcript ready)
     this.userNotificationClient.on("meetingStatusChanged", (event) => {
       // Only notify when meeting transitions to COMPLETED (transcript ready)
@@ -430,6 +448,46 @@ class CollabuteApp {
     return [...deduped];
   }
 
+  private normalizeCalendarAttendeeDetails(event: CalendarEvent): Array<{
+    email: string;
+    displayName?: string | null;
+    isSelf?: boolean;
+  }> {
+    const selfEmail = this.normalizeEmail(this.authService.getCurrentUser()?.email);
+    const detailsByEmail = new Map<
+      string,
+      {
+        email: string;
+        displayName?: string | null;
+        isSelf?: boolean;
+      }
+    >();
+
+    for (const attendee of event.attendees ?? []) {
+      const normalizedEmail = this.normalizeEmail(attendee);
+      if (!normalizedEmail) continue;
+
+      detailsByEmail.set(normalizedEmail, {
+        email: normalizedEmail,
+        displayName: null,
+        isSelf: normalizedEmail === selfEmail,
+      });
+    }
+
+    for (const profile of event.attendeeProfiles ?? []) {
+      const normalizedEmail = this.normalizeEmail(profile.email);
+      if (!normalizedEmail) continue;
+
+      detailsByEmail.set(normalizedEmail, {
+        email: normalizedEmail,
+        displayName: profile.displayName?.trim() || null,
+        isSelf: normalizedEmail === selfEmail,
+      });
+    }
+
+    return [...detailsByEmail.values()];
+  }
+
   private async delay(ms: number): Promise<void> {
     await new Promise<void>((resolve) => {
       timerRegistry.setTimeout(() => resolve(), ms);
@@ -603,30 +661,38 @@ class CollabuteApp {
     calendarEventId?: string;
     meetingUrl?: string | null;
     calendarAttendees?: string[];
+    calendarAttendeeDetails?: Array<{
+      email: string;
+      displayName?: string | null;
+      isSelf?: boolean;
+    }>;
     calendarCounterpartEmail?: string | null;
     twoAttendeeSpeakerAttribution: boolean;
   }> {
     const fallbackAttendees = (input.calendarAttendees ?? [])
       .map((attendee) => this.normalizeEmail(attendee))
       .filter((attendee): attendee is string => Boolean(attendee));
+    const selfEmail = this.normalizeEmail(this.authService.getCurrentUser()?.email);
+    const fallbackAttendeeDetails = fallbackAttendees.map((email) => ({
+      email,
+      isSelf: email === selfEmail,
+    }));
     const fallbackCounterpart =
       fallbackAttendees.length === 2
         ? fallbackAttendees.find(
-            (attendee) =>
-              attendee !== this.normalizeEmail(this.authService.getCurrentUser()?.email)
+            (attendee) => attendee !== selfEmail
           ) ?? null
         : null;
 
     const fallbackCalendarEventId = input.eventId;
-    if (fallbackAttendees.length > 0) {
-      return {
-        calendarEventId: fallbackCalendarEventId,
-        meetingUrl: input.meetingUrl ?? null,
-        calendarAttendees: fallbackAttendees,
-        calendarCounterpartEmail: fallbackCounterpart,
-        twoAttendeeSpeakerAttribution: Boolean(fallbackCounterpart),
-      };
-    }
+    const fallbackContext = {
+      calendarEventId: fallbackCalendarEventId,
+      meetingUrl: input.meetingUrl ?? null,
+      calendarAttendees: fallbackAttendees,
+      calendarAttendeeDetails: fallbackAttendeeDetails,
+      calendarCounterpartEmail: fallbackCounterpart,
+      twoAttendeeSpeakerAttribution: Boolean(fallbackCounterpart),
+    };
 
     const events = await this.fetchCalendarEventsForMatching(input.accessToken);
     const matchedEvent = this.findMatchingCalendarEvent({
@@ -637,17 +703,11 @@ class CollabuteApp {
     });
 
     if (!matchedEvent) {
-      return {
-        calendarEventId: fallbackCalendarEventId,
-        meetingUrl: input.meetingUrl ?? null,
-        calendarAttendees: [],
-        calendarCounterpartEmail: null,
-        twoAttendeeSpeakerAttribution: false,
-      };
+      return fallbackContext;
     }
 
     const attendees = this.normalizeCalendarAttendees(matchedEvent);
-    const selfEmail = this.normalizeEmail(this.authService.getCurrentUser()?.email);
+    const attendeeDetails = this.normalizeCalendarAttendeeDetails(matchedEvent);
     const nonSelfAttendees = attendees.filter((attendee) => attendee !== selfEmail);
     const counterpartEmail =
       attendees.length === 2 && nonSelfAttendees.length === 1
@@ -671,6 +731,7 @@ class CollabuteApp {
       calendarEventId: matchedEvent.id,
       meetingUrl: matchedEvent.meetingUrl ?? input.meetingUrl ?? null,
       calendarAttendees: attendees,
+      calendarAttendeeDetails: attendeeDetails,
       calendarCounterpartEmail: counterpartEmail,
       twoAttendeeSpeakerAttribution: Boolean(counterpartEmail),
     };
@@ -798,6 +859,7 @@ class CollabuteApp {
         eventId: reminder.eventId,
         title: reminder.title,
         meetingUrl: reminder.meetingUrl,
+        calendarAttendees: reminder.attendees,
       },
       key
     );
@@ -844,6 +906,7 @@ class CollabuteApp {
       title?: string;
       meetingUrl?: string | null;
       sourceApp?: string;
+      calendarAttendees?: string[];
     },
     fallbackEventId: string
   ): MeetingDetectedPromptPayload {
@@ -857,6 +920,7 @@ class CollabuteApp {
       ),
       sourceApp: input.sourceApp,
       detectedAt: new Date().toISOString(),
+      calendarAttendees: input.calendarAttendees,
     };
   }
 
@@ -961,15 +1025,32 @@ class CollabuteApp {
       calendarEventId?: string;
       meetingUrl?: string | null;
       calendarAttendees?: string[];
+      calendarAttendeeDetails?: Array<{
+        email: string;
+        displayName?: string | null;
+        isSelf?: boolean;
+      }>;
       calendarCounterpartEmail?: string | null;
       twoAttendeeSpeakerAttribution: boolean;
-    } = {
-      calendarEventId: fallbackCalendarEventId,
-      meetingUrl: input?.meetingUrl ?? null,
-      calendarAttendees: input?.calendarAttendees ?? [],
-      calendarCounterpartEmail: null,
-      twoAttendeeSpeakerAttribution: false,
-    };
+    } = (() => {
+      const selfEmail = this.normalizeEmail(this.authService.getCurrentUser()?.email);
+      const attendees = (input?.calendarAttendees ?? [])
+        .map((e) => this.normalizeEmail(e))
+        .filter((e): e is string => Boolean(e));
+      const nonSelf = attendees.filter((e) => e !== selfEmail);
+      const counterpart = attendees.length === 2 && nonSelf.length === 1 ? nonSelf[0] : null;
+      return {
+        calendarEventId: fallbackCalendarEventId,
+        meetingUrl: input?.meetingUrl ?? null,
+        calendarAttendees: attendees,
+        calendarAttendeeDetails: attendees.map((email) => ({
+          email,
+          isSelf: email === selfEmail,
+        })),
+        calendarCounterpartEmail: counterpart,
+        twoAttendeeSpeakerAttribution: Boolean(counterpart),
+      };
+    })();
 
     try {
       calendarContext = await this.resolveCalendarRecordingContext({
@@ -993,6 +1074,7 @@ class CollabuteApp {
       meetingUrl: calendarContext.meetingUrl ?? input?.meetingUrl ?? null,
       calendarEventId: calendarContext.calendarEventId ?? null,
       calendarAttendees: calendarContext.calendarAttendees ?? [],
+      calendarAttendeeDetails: calendarContext.calendarAttendeeDetails ?? [],
       calendarCounterpartEmail: calendarContext.calendarCounterpartEmail ?? null,
       twoAttendeeSpeakerAttribution:
         calendarContext.twoAttendeeSpeakerAttribution,
@@ -1008,6 +1090,7 @@ class CollabuteApp {
       calendarEventId: calendarContext.calendarEventId,
       meetingUrl: calendarContext.meetingUrl ?? input?.meetingUrl ?? null,
       calendarAttendees: calendarContext.calendarAttendees ?? [],
+      calendarAttendeeDetails: calendarContext.calendarAttendeeDetails ?? [],
       calendarCounterpartEmail: calendarContext.calendarCounterpartEmail ?? null,
       twoAttendeeSpeakerAttribution:
         calendarContext.twoAttendeeSpeakerAttribution,
@@ -1335,10 +1418,7 @@ class CollabuteApp {
       if (url) {
         this.handleDeepLink(url);
       }
-      if (this.mainWindow) {
-        if (this.mainWindow.isMinimized()) this.mainWindow.restore();
-        this.mainWindow.focus();
-      }
+      this.showMainWindow();
     });
 
     app.on("ready", () => this.onReady());
@@ -1551,6 +1631,7 @@ class CollabuteApp {
   }
 
   private async onReady(): Promise<void> {
+    console.log("[Collabute] onReady: entered");
     this.setupLogging();
 
     // Initialize PostHog logger for OpenTelemetry logs
@@ -1658,7 +1739,7 @@ class CollabuteApp {
               // In dev, Vite's React plugin injects an inline HMR preamble script
               `script-src 'self' 'unsafe-eval' https://*.posthog.com https://us.i.posthog.com https://eu.i.posthog.com https://us-assets.i.posthog.com https://eu-assets.i.posthog.com${MAIN_WINDOW_VITE_DEV_SERVER_URL ? " 'unsafe-inline'" : ""}`,
               "style-src 'self' 'unsafe-inline'",
-              "connect-src 'self' https://api.workos.com https://*.workos.com https://*.posthog.com https://us.i.posthog.com wss://*.posthog.com ws://localhost:* wss://localhost:* http://localhost:* https://*.up.railway.app https://api.collabute.com https://*.collabute.com wss://api.collabute.com wss://*.collabute.com https://*.collabute.ai wss://*.collabute.ai",
+              "connect-src 'self' https://api.workos.com https://*.workos.com https://*.posthog.com https://us.i.posthog.com wss://*.posthog.com ws://localhost:* wss://localhost:* http://localhost:* ws://127.0.0.1:* wss://127.0.0.1:* http://127.0.0.1:* https://*.up.railway.app https://api.collabute.com https://*.collabute.com wss://api.collabute.com wss://*.collabute.com https://*.collabute.ai wss://*.collabute.ai",
               "img-src 'self' data: blob: https://*.workos.com https://*.workoscdn.com https://workoscdn.com https://*.googleusercontent.com https://cdn.workos.com https://lh3.googleusercontent.com https://*.posthog.com https://*.linear.app https://public.linear.app https://logo.clearbit.com",
               "font-src 'self' data: https://*.posthog.com",
               "worker-src 'self' blob:",
@@ -1679,7 +1760,9 @@ class CollabuteApp {
       }
     }
 
+    console.log("[Collabute] onReady: before auth initialize");
     await this.authService.initialize();
+    console.log("[Collabute] onReady: after auth initialize");
 
     if (this.authService.isAuthenticated()) {
       const user = this.authService.getCurrentUser();
@@ -1691,6 +1774,7 @@ class CollabuteApp {
 
     // Start performance monitoring
     mainProcessMonitor.startMonitoring(60000); // Monitor every minute
+    console.log("[Collabute] onReady: before createMainWindow");
 
     // Set up application menu with Check for Updates
     this.setupApplicationMenu();
@@ -1698,8 +1782,12 @@ class CollabuteApp {
     // Initialize auto-updater (check silently on startup)
     this.initializeUpdater();
 
-    this.trayManager = new TrayManager(() => this.toggleMainWindow());
+    this.trayManager = new TrayManager(
+      () => this.toggleMainWindow(),
+      () => this.showMainWindow()
+    );
     this.createMainWindow();
+    console.log("[Collabute] onReady: createMainWindow called");
 
     if (this.mainWindow) {
       this.notificationService.setMainWindow(this.mainWindow);
@@ -1938,6 +2026,23 @@ class CollabuteApp {
     }
   }
 
+  private showMainWindow(): void {
+    if (!this.mainWindow) {
+      this.createMainWindow();
+      return;
+    }
+
+    if (this.mainWindow.isMinimized()) {
+      this.mainWindow.restore();
+    }
+
+    if (!this.mainWindow.isVisible()) {
+      this.mainWindow.show();
+    }
+
+    this.mainWindow.focus();
+  }
+
   private onWindowAllClosed(): void {
     if (process.platform !== "darwin") {
       app.quit();
@@ -1952,12 +2057,8 @@ class CollabuteApp {
     }
 
     // If main window exists but is hidden, show it
-    if (this.mainWindow && !this.mainWindow.isVisible()) {
-      this.mainWindow.show();
-      this.mainWindow.focus();
-    } else if (this.mainWindow) {
-      // Window exists and is visible, just focus it
-      this.mainWindow.focus();
+    if (this.mainWindow) {
+      this.showMainWindow();
     }
   }
 

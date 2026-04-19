@@ -43,6 +43,7 @@ export function MeetingDetectedOverlay() {
         title: prompt.title,
         meetingUrl: prompt.meetingUrl,
         sourceApp: prompt.sourceApp,
+        calendarAttendees: prompt.calendarAttendees,
       });
       if (result.success) {
         await window.collabute.meetingPrompt.dismiss();

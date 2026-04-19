@@ -9,8 +9,8 @@ const USER_KEY = "auth_user";
 const API_BASE_URL_KEY = "api_base_url";
 const WS_BASE_URL_KEY = "ws_base_url";
 
-const DEFAULT_API_URL = "http://localhost:8080";
-const DEFAULT_WS_URL = "http://localhost:3001";
+const DEFAULT_API_URL = "http://127.0.0.1:8080";
+const DEFAULT_WS_URL = "http://127.0.0.1:3001";
 
 interface StorageData {
   [key: string]: string;

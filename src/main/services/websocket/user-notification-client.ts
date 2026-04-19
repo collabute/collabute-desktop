@@ -2,6 +2,8 @@ import { io, Socket } from "socket.io-client";
 import { EventEmitter } from "node:events";
 import type {
   CalendarEventReminder,
+  CalendarWatchSyncCompletedEvent,
+  CalendarWatchSyncStartedEvent,
   MeetingStatusChangedEvent,
   InboxNotification,
   InboxNotificationEvent,
@@ -19,6 +21,8 @@ type UserNotificationEvents = {
   reconnected: [];
   error: [Error];
   calendarReminder: [CalendarEventReminder];
+  calendarWatchSyncStarted: [CalendarWatchSyncStartedEvent];
+  calendarWatchSyncCompleted: [CalendarWatchSyncCompletedEvent];
   meetingStatusChanged: [MeetingStatusChangedEvent];
   // New inbox events
   inboxNotification: [InboxNotification];
@@ -166,6 +170,30 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
           reminderType: reminder.reminderType,
         });
         this.emit("calendarReminder", reminder);
+      }
+    );
+
+    this.socket.on(
+      WS_EVENTS.SERVER.CALENDAR_WATCH_SYNC_STARTED,
+      (event: CalendarWatchSyncStartedEvent) => {
+        console.log("[UserNotificationClient] Calendar watch sync started:", {
+          reason: event.reason,
+          startedAt: event.startedAt,
+        });
+        this.emit("calendarWatchSyncStarted", event);
+      }
+    );
+
+    this.socket.on(
+      WS_EVENTS.SERVER.CALENDAR_WATCH_SYNC_COMPLETED,
+      (event: CalendarWatchSyncCompletedEvent) => {
+        console.log("[UserNotificationClient] Calendar watch sync completed:", {
+          reason: event.reason,
+          created: event.created,
+          updated: event.updated,
+          deleted: event.deleted,
+        });
+        this.emit("calendarWatchSyncCompleted", event);
       }
     );
 

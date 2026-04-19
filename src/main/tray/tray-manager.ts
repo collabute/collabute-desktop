@@ -54,11 +54,13 @@ export class TrayManager {
   private tray: Tray | null = null;
   private state: TrayStateInfo = { state: "idle", tooltip: "Collabute" };
   private onClickCallback: () => void;
+  private onOpenCallback: () => void;
   private animationInterval: NodeJS.Timeout | null = null;
   private animationFrame = 0;
 
-  constructor(onClickCallback: () => void) {
+  constructor(onClickCallback: () => void, onOpenCallback?: () => void) {
     this.onClickCallback = onClickCallback;
+    this.onOpenCallback = onOpenCallback ?? onClickCallback;
     this.createTray();
   }
 
@@ -160,7 +162,7 @@ export class TrayManager {
     }
 
     menuItems.push(
-      { label: "Open Collabute", click: () => this.onClickCallback() },
+      { label: "Open Collabute", click: () => this.onOpenCallback() },
       { type: "separator" },
       {
         label: "Quit",
