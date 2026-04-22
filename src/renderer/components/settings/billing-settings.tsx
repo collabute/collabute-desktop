@@ -90,7 +90,7 @@ export function BillingSettings() {
     entitlement?.acceptedMemberCount ?? entitlement?.memberCount ?? 0;
   const pendingInviteCount = entitlement?.pendingInviteCount ?? 0;
   const meetingsUsed = entitlement?.usage.meetingsUsed ?? 0;
-  const meetingsLimit = entitlement?.freeQuota.meetingsLimit ?? 10;
+  const meetingsLimit = entitlement?.freeQuota.meetingsLimit ?? 30;
   const aiUsed = entitlement?.usage.aiActionsUsed ?? 0;
   const aiLimit = entitlement?.freeQuota.aiActionsLimit ?? 100;
   const meetingsPct = Math.min(

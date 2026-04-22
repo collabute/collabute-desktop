@@ -62,6 +62,10 @@ function formatSpeaker(
   source?: "system" | "microphone",
   selfName?: string
 ): string {
+  // MEETING_ROOM mode emits `speaker: "room"` — collapse to empty so grouping
+  // code merges all consecutive segments into a single unlabeled block.
+  if (speaker === "room") return "";
+
   const self = selfName ?? "You";
   if (source === "microphone") return self;
 

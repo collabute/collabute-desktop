@@ -11,6 +11,7 @@ import type {
   SpeechInputState,
   SpeechInputStartResponse,
   SpeechInputTranscriptEvent,
+  MeetingModeChangedEvent,
   TranscriptSegment,
   TrayStateInfo,
   TrayAnalyticsEvent,
@@ -175,6 +176,9 @@ export interface CollabuteAPI {
     onUpdate: (callback: (segment: TranscriptSegment) => void) => UnsubscribeFn;
     onComplete: (
       callback: (meetingId: string, title?: string) => void
+    ) => UnsubscribeFn;
+    onMeetingModeChanged: (
+      callback: (event: MeetingModeChangedEvent) => void
     ) => UnsubscribeFn;
   };
 

@@ -13,7 +13,7 @@ const BILLING_TIER_ORDER: Record<BillingTier, number> = {
 };
 
 const DEFAULT_FREE_QUOTA = {
-  meetingsLimit: 10,
+  meetingsLimit: 30,
   aiActionsLimit: 100,
 } as const;
 

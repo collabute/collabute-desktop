@@ -367,6 +367,24 @@ export class WindowsAudioBridge extends EventEmitter<WindowsAudioBridgeEvents> {
     this.startPolling();
   }
 
+  /**
+   * Placeholder for dynamic capture reconfiguration. Windows bridge does not
+   * yet stop individual streams mid-capture; native support needs to land
+   * alongside the macOS binary changes.
+   */
+  async updateConfig(partial: Partial<CaptureConfig>): Promise<void> {
+    if (this.isDestroyed || !this.window || !this.isRunning) {
+      console.warn(
+        "[WindowsAudioBridge] updateConfig called while not running; ignoring"
+      );
+      return;
+    }
+    console.warn(
+      "[WindowsAudioBridge] updateConfig is not yet implemented on Windows; partial=",
+      partial
+    );
+  }
+
   async stop(): Promise<void> {
     if (this.isDestroyed || !this.window || !this.isRunning) return;
 

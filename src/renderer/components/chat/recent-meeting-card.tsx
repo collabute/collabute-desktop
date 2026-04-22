@@ -41,6 +41,7 @@ export function RecentMeetingCard({
     participantCount: meeting.participantCount,
     taskCount: 0,
     hasTranscription: meeting.hasTranscription,
+    mode: "STANDARD",
     viewerAccess: createDefaultMeetingViewerAccess(),
   };
 

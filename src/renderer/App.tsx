@@ -50,6 +50,7 @@ import { OnboardingView, PermissionsSetupStep } from "./components/onboarding";
 import {
   useChat,
   useMeetingInvalidation,
+  useMeetingModeSync,
   usePostHogPageview,
   usePostHogSessionSync,
   useConnectivity,
@@ -410,6 +411,7 @@ export function App() {
 
   // Keep meeting cache in sync with recording/transcript events
   useMeetingInvalidation();
+  useMeetingModeSync();
 
   // Track pageviews for analytics
   // Compute current page name based on view state

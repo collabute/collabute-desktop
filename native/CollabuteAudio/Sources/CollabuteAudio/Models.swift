@@ -17,7 +17,13 @@ struct AudioChunk: Codable {
 struct Command: Codable {
     let action: String
     let config: CaptureConfig?
+    let update: UpdateConfigRequest?
     let speech: SpeechRecognitionConfig?
+}
+
+struct UpdateConfigRequest: Codable {
+    let captureSystemAudio: Bool?
+    let captureMicrophone: Bool?
 }
 
 struct CaptureConfig: Codable {

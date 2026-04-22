@@ -76,12 +76,72 @@ final class AudioCaptureManager {
     func stop() async {
         await systemCapture?.stop()
         micCapture?.stop()
-        
+
         systemCapture = nil
         micCapture = nil
         isCapturing = false
-        
+
         sendStatus(status: "stopped", isCapturing: false)
+    }
+
+    /// Toggle individual capture sources while a capture is running.
+    /// Only supports turning sources off today — used by meeting-room mode
+    /// to stop system-audio capture mid-meeting without disturbing the mic.
+    func updateConfig(_ request: UpdateConfigRequest) async {
+        guard isCapturing else {
+            Logger.info("updateConfig received while not capturing; ignoring")
+            return
+        }
+
+        if let wantsSystem = request.captureSystemAudio {
+            if !wantsSystem && systemCapture != nil {
+                Logger.info("updateConfig: stopping system audio capture")
+                await systemCapture?.stop()
+                systemCapture = nil
+            } else if wantsSystem && systemCapture == nil {
+                Logger.info("updateConfig: restarting system audio capture")
+                systemCapture = SystemAudioCapture(
+                    sampleRate: config.sampleRate,
+                    chunkDurationMs: config.chunkDurationMs,
+                    onChunk: { [weak self] data, chunk in
+                        self?.outputChunk(data: data, chunk: chunk)
+                    }
+                )
+                do {
+                    try await systemCapture?.start()
+                } catch {
+                    Logger.error("updateConfig: failed to start system audio: \(error.localizedDescription)")
+                    systemCapture = nil
+                }
+            }
+        }
+
+        if let wantsMic = request.captureMicrophone {
+            if !wantsMic && micCapture != nil {
+                Logger.info("updateConfig: stopping microphone capture")
+                micCapture?.stop()
+                micCapture = nil
+            } else if wantsMic && micCapture == nil {
+                Logger.info("updateConfig: restarting microphone capture")
+                micCapture = MicrophoneCapture(
+                    sampleRate: config.sampleRate,
+                    chunkDurationMs: config.chunkDurationMs,
+                    onChunk: { [weak self] data, chunk in
+                        self?.outputChunk(data: data, chunk: chunk)
+                    }
+                )
+                do {
+                    try micCapture?.start(deviceId: config.microphoneDeviceId)
+                } catch {
+                    Logger.error("updateConfig: failed to start microphone: \(error.localizedDescription)")
+                    micCapture = nil
+                }
+            }
+        }
+
+        let stillCapturing = systemCapture != nil || micCapture != nil
+        isCapturing = stillCapturing
+        sendStatus(status: stillCapturing ? "capturing" : "stopped", isCapturing: stillCapturing)
     }
     
     private var chunkCount: [String: Int] = ["system": 0, "microphone": 0]
@@ -147,6 +207,13 @@ final class NativeManager {
 
             case "stop":
                 await audioCaptureManager.stop()
+
+            case "update-config":
+                if let request = command.update {
+                    await audioCaptureManager.updateConfig(request)
+                } else {
+                    Logger.error("update-config missing 'update' payload")
+                }
 
             case "list-devices":
                 audioCaptureManager.listDevices()

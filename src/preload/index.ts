@@ -13,6 +13,7 @@ import type {
   SpeechInputState,
   SpeechInputStartResponse,
   SpeechInputTranscriptEvent,
+  MeetingModeChangedEvent,
   TranscriptSegment,
   TrayStateInfo,
   TrayAnalyticsEvent,
@@ -302,6 +303,18 @@ const collabuteAPI = {
           IPC_CHANNELS.TRANSCRIPTION_COMPLETE,
           handler
         );
+    },
+
+    onMeetingModeChanged: (
+      callback: (event: MeetingModeChangedEvent) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        event: MeetingModeChangedEvent
+      ) => callback(event);
+      ipcRenderer.on(IPC_CHANNELS.MEETING_MODE_CHANGED, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.MEETING_MODE_CHANGED, handler);
     },
   },
 

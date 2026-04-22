@@ -826,6 +826,7 @@ function toUpcomingMeetingCard(
     participantCount: event.attendees.length,
     taskCount: 0,
     hasTranscription: false,
+    mode: "STANDARD",
     participantsPreview,
     viewerAccess: createDefaultMeetingViewerAccess(),
   };
