@@ -16,6 +16,7 @@ export {
   useMeetingInternalShares,
   useCreateMeetingInternalShares,
   useRevokeMeetingInternalShare,
+  useMeetingModeSync,
   type MeetingMessage,
 } from "./use-meeting-queries";
 export { useMeetingNotes } from "./use-meeting-notes";

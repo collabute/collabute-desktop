@@ -12,6 +12,7 @@ import type { AudioChunkWithData, CaptureConfig } from "./audio/types";
 import { DEFAULT_CAPTURE_CONFIG } from "./audio/types";
 import { AudioStreamClient } from "./websocket/audio-stream-client";
 import { MeetingApiClient, MeetingApiError } from "./api/meeting-api-client";
+import { MeetingRoomDetector } from "./meeting-room-detector";
 import { timerRegistry } from "../utils/timer-registry";
 import { ipcBroadcaster } from "../utils/ipc-broadcaster";
 
@@ -35,6 +36,8 @@ export class RecordingService {
     elapsedSeconds: 0,
     isPaused: false,
     audioLevel: 0,
+    mode: null,
+    modeConfidence: 0,
   };
 
   private timerInterval: NodeJS.Timeout | null = null;
@@ -45,6 +48,7 @@ export class RecordingService {
   private currentMeeting: Meeting | null = null;
   private chunkHandlers: Set<ChunkHandler> = new Set();
   private stateChangeHandlers: Set<(state: RecordingState) => void> = new Set();
+  private modeDetector: MeetingRoomDetector | null = null;
 
   getState(): RecordingState {
     return { ...this.state };
@@ -130,10 +134,18 @@ export class RecordingService {
           elapsedSeconds: 0,
           isPaused: false,
           audioLevel: 0,
+          mode: null,
+          modeConfidence: 0,
         });
         this.cleanup();
         return capabilityError;
       }
+
+      this.modeDetector = new MeetingRoomDetector();
+      // Only trust system-silence when the user actually opted into system capture.
+      this.modeDetector.setScreenPermissionGranted(
+        finalCaptureConfig.captureSystemAudio
+      );
 
       if (enableStreaming && serverUrl && token) {
         // Reuse or create API client (singleton pattern)
@@ -290,6 +302,8 @@ export class RecordingService {
       elapsedSeconds: 0,
       isPaused: false,
       audioLevel: 0,
+      mode: null,
+      modeConfidence: 0,
     });
 
     return { success: true };
@@ -419,6 +433,16 @@ export class RecordingService {
         this.updateState({ elapsedSeconds: elapsed });
       }
     });
+
+    this.streamClient.on("meetingModeChanged", (data) => {
+      // Another client or the backend confirming a mode transition — keep
+      // local state in sync and broadcast so the renderer can refresh caches.
+      this.updateState({
+        mode: data.mode,
+        modeConfidence: data.confidence,
+      });
+      ipcBroadcaster.broadcast(IPC_CHANNELS.MEETING_MODE_CHANGED, data);
+    });
   }
 
   // --- Audio processing ---
@@ -426,6 +450,7 @@ export class RecordingService {
   private handleAudioChunk(chunkWithData: AudioChunkWithData): void {
     const rmsLevel = this.calculateRmsLevel(chunkWithData.data);
     this.updateAudioLevel(rmsLevel);
+    this.feedModeDetector(chunkWithData, rmsLevel);
 
     const sequenceNum = this.streamClient?.getSequenceNumber() ?? 0;
 
@@ -467,6 +492,53 @@ export class RecordingService {
     }
     const rms = Math.sqrt(sum / floatArray.length);
     return Math.min(1, rms * 3);
+  }
+
+  private feedModeDetector(
+    chunkWithData: AudioChunkWithData,
+    rmsLevel: number
+  ): void {
+    const detector = this.modeDetector;
+    if (!detector || detector.isLocked()) return;
+
+    detector.ingest(
+      chunkWithData.chunk.source,
+      rmsLevel,
+      chunkWithData.chunk.timestamp
+    );
+    const result = detector.evaluate(Date.now());
+    if (!result.locked || result.mode !== "MEETING_ROOM") return;
+
+    const meetingId = this.state.meetingId;
+    if (!meetingId) return;
+
+    console.log(
+      "[RecordingService] Meeting-room mode locked; confidence=",
+      result.confidence.toFixed(3)
+    );
+
+    this.updateState({
+      mode: "MEETING_ROOM",
+      modeConfidence: result.confidence,
+    });
+
+    const payload = {
+      meetingId,
+      mode: "MEETING_ROOM" as const,
+      confidence: result.confidence,
+      detectedAt: new Date().toISOString(),
+    };
+    this.streamClient?.sendModeDetected(payload);
+    ipcBroadcaster.broadcast(IPC_CHANNELS.MEETING_MODE_CHANGED, payload);
+
+    void this.audioBridge
+      ?.updateConfig({ captureSystemAudio: false })
+      .catch((error) => {
+        console.error(
+          "[RecordingService] Failed to stop system capture after mode lock:",
+          error
+        );
+      });
   }
 
   // --- Broadcasting ---
@@ -686,6 +758,7 @@ export class RecordingService {
     }
     // apiClient is intentionally NOT cleaned up — reused as singleton
     this.currentMeeting = null;
+    this.modeDetector = null;
   }
 
   private hasDanglingCapture(): boolean {

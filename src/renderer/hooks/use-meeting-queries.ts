@@ -4,12 +4,17 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { meetingKeys } from "./query-keys";
 import type {
   MeetingListQuery,
   CreateMeetingInternalShareInput,
   CreateMeetingInternalShareResult,
   RevokeMeetingInternalShareInput,
+  MeetingDetail,
+  MeetingListItem,
+  MeetingListResponse,
+  MeetingModeChangedEvent,
 } from "../../shared/types";
 
 /**
@@ -42,6 +47,43 @@ export function useMeeting(meetingId: string | null) {
     refetchOnWindowFocus: false,
     placeholderData: keepPreviousData,
   });
+}
+
+/**
+ * Listens for backend/desktop MEETING_MODE_CHANGED events and patches the
+ * cached meeting detail + list entries so the UI (badge, transcript render)
+ * reflects the new mode without a refetch round-trip.
+ */
+export function useMeetingModeSync(): void {
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    const unsubscribe = window.collabute.transcription.onMeetingModeChanged(
+      (event: MeetingModeChangedEvent) => {
+        queryClient.setQueryData<MeetingDetail>(
+          meetingKeys.detail(event.meetingId),
+          (prev) => (prev ? { ...prev, mode: event.mode } : prev)
+        );
+
+        queryClient.setQueriesData<MeetingListResponse>(
+          { queryKey: meetingKeys.lists() },
+          (prev) => {
+            if (!prev) return prev;
+            let changed = false;
+            const meetings = prev.meetings.map((m: MeetingListItem) => {
+              if (m.id === event.meetingId && m.mode !== event.mode) {
+                changed = true;
+                return { ...m, mode: event.mode };
+              }
+              return m;
+            });
+            return changed ? { ...prev, meetings } : prev;
+          }
+        );
+      }
+    );
+    return unsubscribe;
+  }, [queryClient]);
 }
 
 /**

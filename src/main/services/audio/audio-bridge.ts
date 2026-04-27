@@ -178,6 +178,27 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
     });
   }
 
+  /**
+   * Toggle individual capture sources on/off without restarting the binary.
+   * Current native binary does not yet recognize this command — the JS side
+   * sends it; the Swift process ignores unknown actions. Once the binary
+   * supports it, captureSystemAudio: false will stop the ScreenCaptureKit
+   * tap while leaving the mic running.
+   */
+  async updateConfig(partial: Partial<CaptureConfig>): Promise<void> {
+    if (this.isDestroyed || !this.process || !this.isRunning) {
+      console.warn(
+        "[AudioBridge] updateConfig called while not running; ignoring"
+      );
+      return;
+    }
+    console.log("[AudioBridge] updateConfig:", partial);
+    this.sendCommand({
+      action: "update-config",
+      update: partial,
+    });
+  }
+
   async stop(): Promise<void> {
     if (this.isDestroyed || !this.process || !this.isRunning) return;
 
@@ -355,7 +376,8 @@ export class AudioBridge extends EventEmitter<AudioBridgeEvents> {
 
   private sendCommand(command: {
     action: string;
-    config: CaptureConfig | null;
+    config?: CaptureConfig | null;
+    update?: Partial<CaptureConfig>;
   }): void {
     if (!this.process?.stdin?.writable) return;
 

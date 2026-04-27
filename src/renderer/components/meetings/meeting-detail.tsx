@@ -76,6 +76,7 @@ import type {
   MeetingInternalShareEntry,
   MeetingShareReadyPayload,
   SlackShareToRecipientInput,
+  MeetingMode,
 } from "../../../shared/types";
 import { createDefaultMeetingViewerAccess } from "../../../shared/types";
 import { trackEvent } from "../../lib/analytics/tracker";
@@ -1656,9 +1657,10 @@ export const MeetingDetail = memo(
               <LiveTranscriptContent
                 segments={liveSegments}
                 selfName={userName?.split(" ")[0] ?? undefined}
+                mode={meeting.mode}
               />
             ) : transcript ? (
-              <TranscriptContent transcript={transcript} />
+              <TranscriptContent transcript={transcript} mode={meeting.mode} />
             ) : meeting.status === "PROCESSING" || isTranscriptLoading ? (
               <ProcessingSkeleton message="Transcript is loading" />
             ) : (
@@ -1727,12 +1729,22 @@ export const MeetingDetail = memo(
                   )}
                   {/* Title row */}
                   <div className="flex items-start justify-between gap-4">
-                    <h1
-                      className="text-xl font-semibold text-foreground leading-tight flex-1 min-w-0"
-                      style={{ textWrap: "balance" }}
-                    >
-                      {meeting.title ?? "Untitled Meeting"}
-                    </h1>
+                    <div className="flex flex-1 min-w-0 items-center gap-2">
+                      <h1
+                        className="text-xl font-semibold text-foreground leading-tight min-w-0 truncate"
+                        style={{ textWrap: "balance" }}
+                      >
+                        {meeting.title ?? "Untitled Meeting"}
+                      </h1>
+                      {meeting.mode === "MEETING_ROOM" && (
+                        <span
+                          className="shrink-0 inline-flex items-center rounded-md border border-border/60 bg-muted/50 px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+                          title="Single-device room mode — speaker labels are not assigned."
+                        >
+                          Meeting Room
+                        </span>
+                      )}
+                    </div>
 
                     {/* Action buttons */}
                     <div className="flex items-center gap-2 shrink-0">
@@ -2613,8 +2625,10 @@ function groupParsedLines(lines: string[]): SavedSpeakerBlock[] {
 
 function TranscriptContent({
   transcript,
+  mode,
 }: {
   transcript: MeetingTranscriptResponse;
+  mode?: MeetingMode | null;
 }) {
   const hasSegments = transcript.segments && transcript.segments.length > 0;
 
@@ -2623,6 +2637,35 @@ function TranscriptContent({
     const lines = transcript.fullText.split("\n").filter((l) => l.trim());
     return groupParsedLines(lines);
   }, [transcript, hasSegments]);
+
+  if (mode === "MEETING_ROOM") {
+    // Flatten all blocks into a single unlabeled paragraph.
+    const flatText = blocks.map((b) => b.texts.join(" ")).join(" ");
+    return (
+      <div className="mx-auto w-full max-w-[68rem] space-y-5">
+        {hasSegments &&
+          transcript.wordCount != null &&
+          transcript.durationSeconds != null && (
+            <div className="flex gap-4 text-xs text-muted-foreground mb-4 pb-3 border-b border-border/40">
+              <span>{transcript.wordCount} words</span>
+              <span className="font-mono tabular-nums">
+                {formatTimestamp(transcript.durationSeconds)}
+              </span>
+            </div>
+          )}
+        <div className="space-y-2">
+          {splitIntoSentences(flatText).map((sentence, idx) => (
+            <p
+              key={idx}
+              className="text-sm text-foreground leading-relaxed break-words"
+            >
+              {sentence}
+            </p>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto w-full max-w-[68rem] space-y-5">
@@ -2664,16 +2707,37 @@ function TranscriptContent({
                 </span>
               </div>
 
-              {/* Merged text */}
-              <p className="text-sm text-foreground leading-relaxed break-words">
-                {block.texts.join(" ")}
-              </p>
+              {/* Merged text — sentences split onto their own lines for readability */}
+              <div className="space-y-1.5">
+                {splitIntoSentences(block.texts.join(" ")).map((sentence, idx) => (
+                  <p
+                    key={idx}
+                    className="text-sm text-foreground leading-relaxed break-words"
+                  >
+                    {sentence}
+                  </p>
+                ))}
+              </div>
             </div>
           </div>
         ))}
       </div>
     </div>
   );
+}
+
+/**
+ * Splits a paragraph into sentences on `.`/`!`/`?` boundaries so long
+ * transcript blocks render as readable lines instead of a wall of text.
+ * Falls back to the original string (as a single-element array) if no
+ * sentence terminators are found.
+ */
+function splitIntoSentences(text: string): string[] {
+  const trimmed = text.trim();
+  if (!trimmed) return [];
+  const matches = trimmed.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g);
+  if (!matches || matches.length === 0) return [trimmed];
+  return matches.map((s) => s.trim()).filter(Boolean);
 }
 
 /** Groups consecutive segments from the same speaker into blocks */
@@ -2731,9 +2795,11 @@ function groupConsecutiveSegments(
 function LiveTranscriptContent({
   segments,
   selfName,
+  mode,
 }: {
   segments: TranscriptSegment[];
   selfName?: string;
+  mode?: MeetingMode | null;
 }) {
   const blocks = useMemo(
     () => groupConsecutiveSegments(segments, selfName),
@@ -2750,6 +2816,41 @@ function LiveTranscriptContent({
           <div className="absolute inset-0 rounded-full border-2 border-muted-foreground/20 animate-ping" />
         </div>
         <p className="text-sm text-muted-foreground">Listening...</p>
+      </div>
+    );
+  }
+
+  // In meeting-room mode, drop speaker headers/accent bars and render
+  // the conversation as one flowing paragraph. The final segment keeps its
+  // word-by-word animation to signal live progress.
+  if (mode === "MEETING_ROOM") {
+    const flatSegments = segments;
+    const lastIdx = flatSegments.length - 1;
+    return (
+      <div className="mx-auto w-full max-w-[68rem]">
+        <p className="text-sm text-foreground leading-relaxed break-words">
+          {flatSegments.map((seg, idx) => {
+            const isLast = idx === lastIdx;
+            if (isLast && !seg.isFinal) {
+              return (
+                <AnimatedWords
+                  key={seg.id}
+                  text={seg.text}
+                  className="text-foreground/50"
+                />
+              );
+            }
+            return (
+              <span
+                key={seg.id}
+                className={cn(!seg.isFinal && "text-foreground/50")}
+              >
+                {seg.text}
+                {idx < lastIdx ? " " : ""}
+              </span>
+            );
+          })}
+        </p>
       </div>
     );
   }

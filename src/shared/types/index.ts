@@ -75,6 +75,8 @@ export type RecordingStatus =
   | "stopping"
   | "processing";
 
+export type MeetingMode = "STANDARD" | "MEETING_ROOM";
+
 export interface RecordingState {
   status: RecordingStatus;
   meetingId: string | null;
@@ -83,6 +85,8 @@ export interface RecordingState {
   elapsedSeconds: number;
   isPaused: boolean;
   audioLevel: number;
+  mode: MeetingMode | null;
+  modeConfidence: number;
 }
 
 export interface UpdateStatus {
@@ -296,6 +300,7 @@ export interface MeetingListItem {
   participantCount: number;
   taskCount: number;
   hasTranscription: boolean;
+  mode: MeetingMode;
   participantsPreview?: MeetingParticipantPreview[];
   viewerAccess: MeetingViewerAccess;
 }
@@ -437,7 +442,7 @@ export interface UpcomingMeeting extends Meeting {
   isStartingSoon: boolean;
 }
 
-export type SpeakerLabel = "me" | "unknown" | `them-${number}`;
+export type SpeakerLabel = "me" | "unknown" | "room" | `them-${number}`;
 
 // Aligned with backend transcript:realtime event
 export interface TranscriptSegment {
@@ -614,7 +619,7 @@ export interface TeamInvitation {
   inviterName: string | null;
 }
 
-export type BillingTier = "free" | "small_teams" | "big_teams";
+export type BillingTier = "starter" | "teams" | "businesses";
 
 export type BillingInterval = "monthly" | "annual";
 
@@ -960,6 +965,7 @@ export const IPC_CHANNELS = {
   // Transcription
   TRANSCRIPTION_UPDATE: "transcription:update",
   TRANSCRIPTION_COMPLETE: "transcription:complete",
+  MEETING_MODE_CHANGED: "meeting:mode-changed",
 
   // Q&A
   QA_ASK: "qa:ask",
@@ -1231,6 +1237,7 @@ export const WS_EVENTS = {
     MEETING_LEAVE: "meeting:leave",
     AUDIO_CHUNK: "audio:chunk",
     AUDIO_END: "audio:end",
+    MEETING_MODE_DETECTED: "meeting:mode-detected",
     SPEECH_INPUT_START: "speech-input:start",
     SPEECH_INPUT_CHUNK: "speech-input:chunk",
     SPEECH_INPUT_STOP: "speech-input:stop",
@@ -1239,6 +1246,7 @@ export const WS_EVENTS = {
   SERVER: {
     MEETING_JOINED: "meeting:joined",
     MEETING_STARTED: "meeting:started",
+    MEETING_MODE_CHANGED: "meeting:mode-changed",
     TRANSCRIPT_REALTIME: "transcript:realtime",
     SPEECH_INPUT_STARTED: "speech-input:started",
     SPEECH_INPUT_TRANSCRIPT: "speech-input:transcript",
@@ -1279,6 +1287,20 @@ export interface MeetingStartedEvent {
   meetingId: string;
   title: string | null;
   startedAt: string;
+}
+
+export interface MeetingModeDetectedPayload {
+  meetingId: string;
+  mode: MeetingMode;
+  confidence: number;
+  detectedAt: string;
+}
+
+export interface MeetingModeChangedEvent {
+  meetingId: string;
+  mode: MeetingMode;
+  confidence: number;
+  detectedAt: string;
 }
 
 export interface MeetingStatusChangedEvent {

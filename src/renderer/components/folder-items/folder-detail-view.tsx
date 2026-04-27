@@ -195,6 +195,7 @@ function FolderItemCard({
       participantCount: item.participantCount,
       taskCount: item.taskCount,
       hasTranscription: item.hasTranscription,
+      mode: "STANDARD",
       viewerAccess: createDefaultMeetingViewerAccess(),
     };
     return (

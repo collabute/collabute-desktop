@@ -61,7 +61,7 @@ export function InviteModal({ isOpen, onClose }: InviteModalProps) {
     [invitations]
   );
   const reservedTeamSize = members.length + pendingInvitationCount;
-  const currentTier = entitlement?.currentTier ?? "free";
+  const currentTier = entitlement?.currentTier ?? "starter";
   const isActionPending =
     sendInvitation.isPending ||
     createCheckout.isPending ||
@@ -176,7 +176,7 @@ export function InviteModal({ isOpen, onClose }: InviteModalProps) {
 
         try {
           const { url } =
-            currentTier === "free"
+            currentTier === "starter"
               ? await createCheckout.mutateAsync({
                   targetTier: requiredTier,
                   billingInterval,

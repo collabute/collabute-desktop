@@ -109,14 +109,15 @@ export function SubscriptionSetupStep({
 
   const isAccessRestricted = status?.status === "access_restricted";
   const isPastDue = status?.status === "past_due";
-  const currentTier = entitlement?.currentTier ?? status?.currentTier ?? "free";
+  const currentTier =
+    entitlement?.currentTier ?? status?.currentTier ?? "starter";
   const [billingInterval, setBillingInterval] = useBillingIntervalPreference(
     status?.billingInterval
   );
   const requiredTier = entitlement?.requiredTier ?? currentTier;
   const requiresPlanUpgrade = entitlement?.requiresPlanUpgrade;
   const targetTier =
-    currentTier === "free" ? getDefaultPaidTier(requiredTier) : requiredTier;
+    currentTier === "starter" ? getDefaultPaidTier(requiredTier) : requiredTier;
   const targetTierLabel = getBillingTierLabel(targetTier);
   const isEntitlementUnavailable = isBillingEntitlementUnavailable(entitlement);
 
@@ -209,7 +210,7 @@ export function SubscriptionSetupStep({
     if (isPastDue) {
       return "Update payment to continue";
     }
-    if (currentTier === "free") {
+    if (currentTier === "starter") {
       return `Start your ${targetTierLabel} trial`;
     }
     return `Upgrade to ${targetTierLabel}`;
@@ -219,8 +220,8 @@ export function SubscriptionSetupStep({
     if (isPastDue) {
       return "Your team billing is past due. Update your payment method to restore access.";
     }
-    if (currentTier === "free") {
-      return `Collabute Free is for Starter Plans. Start a 30-day ${targetTierLabel} trial to invite teammates.`;
+    if (currentTier === "starter") {
+      return `Collabute Starter is for one reserved member. Start a 30-day ${targetTierLabel} trial to invite teammates.`;
     }
     return `Your current workspace size requires ${targetTierLabel}. Billing is based on reserved team size, not per-seat charges.`;
   }, [currentTier, isPastDue, targetTierLabel]);
@@ -228,7 +229,7 @@ export function SubscriptionSetupStep({
   const trialMeta =
     status?.currentPeriodEnd && !isPastDue
       ? `Trial ends ${formatDate(status.currentPeriodEnd)}`
-      : currentTier === "free"
+      : currentTier === "starter"
         ? "30 days free. Billing is based on active members plus pending invites."
         : "Billing changes will apply through your Stripe customer portal.";
 
@@ -287,7 +288,7 @@ export function SubscriptionSetupStep({
               <Button
                 className="w-full gap-2"
                 onClick={
-                  isPastDue || currentTier !== "free"
+                  isPastDue || currentTier !== "starter"
                     ? handleUpdatePayment
                     : handleStartTrial
                 }
@@ -302,7 +303,7 @@ export function SubscriptionSetupStep({
                     : undefined
                 }
               >
-                {isPastDue || currentTier !== "free" ? (
+                {isPastDue || currentTier !== "starter" ? (
                   <>
                     <HugeiconsIcon
                       icon={SquareArrowUp01Icon}

@@ -202,19 +202,19 @@ export function SidebarMinimal({
     permissions?.permissions?.includes(OrgPermission.ORG_VIEW) ?? false;
   const canManageOrgIntegrations =
     permissions?.role === "admin" || permissions?.role === "owner";
-  // Linear available on free tier.
+  // Linear is available on Starter.
   const canUsePremiumIntegrations = true;
   const showBillingCard = isOrgUser && canManageOrgIntegrations;
   const targetBillingTier = entitlement
-    ? entitlement.currentTier === "free"
+    ? entitlement.currentTier === "starter"
       ? getDefaultPaidTier(entitlement.requiredTier)
       : entitlement.requiredTier
-    : "small_teams";
+    : "teams";
   const showUpgradeCard =
     showBillingCard &&
     Boolean(
       entitlement &&
-      (entitlement.currentTier === "free" || entitlement.requiresPlanUpgrade)
+      (entitlement.currentTier === "starter" || entitlement.requiresPlanUpgrade)
     );
   // Org-managed integrations should not show connect prompts for members.
   const showOrgIntegrationCards =
@@ -1138,7 +1138,7 @@ export function SidebarMinimal({
                   : "px-4 py-3 flex items-center justify-between"
               )}
               title={
-                entitlement.currentTier === "free"
+                entitlement.currentTier === "starter"
                   ? `Start ${getBillingTierLabel(targetBillingTier)} trial`
                   : `Upgrade to ${getBillingTierLabel(targetBillingTier)}`
               }
@@ -1149,15 +1149,15 @@ export function SidebarMinimal({
                 <>
                   <div className="flex flex-col text-left leading-tight">
                     <span className="text-[13px] font-medium text-foreground">
-                      {entitlement.currentTier === "free"
+                      {entitlement.currentTier === "starter"
                         ? `Start ${getBillingTierLabel(targetBillingTier)} trial`
                         : `Upgrade to ${getBillingTierLabel(targetBillingTier)}`}
                     </span>
-                      <span className="text-[11px] text-muted-foreground">
-                        {entitlement.currentTier === "free"
-                        ? "Starter Plan on Free"
+                    <span className="text-[11px] text-muted-foreground">
+                      {entitlement.currentTier === "starter"
+                        ? "Starter plan"
                         : `${getBillingTierLabel(targetBillingTier)} required for current team size`}
-                      </span>
+                    </span>
                   </div>
                   <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-background text-foreground">
                     <HugeiconsIcon

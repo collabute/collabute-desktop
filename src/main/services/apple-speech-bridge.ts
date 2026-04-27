@@ -97,7 +97,7 @@ export class AppleSpeechBridge extends EventEmitter<AppleSpeechBridgeEvents> {
       await this.warmup();
     }
 
-    await new Promise<void>((resolve) => {
+    await new Promise<void>((resolve, reject) => {
       const timeout = setTimeout(() => {
         cleanup();
         reject(new Error("Speech dictation startup timeout"));

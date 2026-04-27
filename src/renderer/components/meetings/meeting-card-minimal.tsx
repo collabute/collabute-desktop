@@ -207,6 +207,14 @@ export function MeetingCardMinimal({
                   {pluralize(meeting.participantCount, "participant")}
                 </span>
                 <span>{pluralize(meeting.taskCount, "task")}</span>
+                {meeting.mode === "MEETING_ROOM" && (
+                  <span
+                    className="inline-flex items-center rounded-md border border-border/60 bg-muted/50 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+                    title="Single-device room mode — speaker labels are not assigned."
+                  >
+                    Meeting Room
+                  </span>
+                )}
                 <MeetingSharedByBadge meeting={meeting} />
                 {meeting.participantCount > 0 &&
                   participantPreview.length > 0 && (

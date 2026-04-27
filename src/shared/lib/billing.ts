@@ -7,13 +7,13 @@ import type {
 } from "../types";
 
 const BILLING_TIER_ORDER: Record<BillingTier, number> = {
-  free: 0,
-  small_teams: 1,
-  big_teams: 2,
+  starter: 0,
+  teams: 1,
+  businesses: 2,
 };
 
 const DEFAULT_FREE_QUOTA = {
-  meetingsLimit: 10,
+  meetingsLimit: 30,
   aiActionsLimit: 100,
 } as const;
 
@@ -33,11 +33,34 @@ function clampCount(value: unknown): number {
 }
 
 function normalizeBillingTier(value: unknown): BillingTier | null {
-  if (value === "free" || value === "small_teams" || value === "big_teams") {
+  if (value === "starter" || value === "teams" || value === "businesses") {
     return value;
   }
 
+  if (value === "free") {
+    return "starter";
+  }
+
+  if (value === "small_teams") {
+    return "teams";
+  }
+
+  if (value === "big_teams") {
+    return "businesses";
+  }
+
   return null;
+}
+
+function normalizeBillingGateReason(value: unknown): string | undefined {
+  switch (value) {
+    case "SMALL_TEAMS_PLAN_REQUIRED":
+      return "TEAMS_PLAN_REQUIRED";
+    case "BIG_TEAMS_PLAN_REQUIRED":
+      return "BUSINESSES_PLAN_REQUIRED";
+    default:
+      return typeof value === "string" ? value : undefined;
+  }
 }
 
 function getUtcMonthBoundaries() {
@@ -57,14 +80,14 @@ function getUtcMonthBoundaries() {
 
 export function getBillingTierForTeamSize(teamSize: number): BillingTier {
   if (teamSize >= 5) {
-    return "big_teams";
+    return "businesses";
   }
 
   if (teamSize >= 2) {
-    return "small_teams";
+    return "teams";
   }
 
-  return "free";
+  return "starter";
 }
 
 export function compareBillingTiers(
@@ -83,12 +106,12 @@ export function isBillingTierSufficient(
 
 export function getBillingTierLabel(tier: BillingTier): string {
   switch (tier) {
-    case "small_teams":
-      return "Pro";
-    case "big_teams":
-      return "Business";
+    case "teams":
+      return "Teams";
+    case "businesses":
+      return "Businesses";
     default:
-      return "Free";
+      return "Starter";
   }
 }
 
@@ -97,7 +120,7 @@ export function getBillingIntervalLabel(interval: BillingInterval): string {
 }
 
 export function getDefaultPaidTier(requiredTier?: BillingTier): BillingTier {
-  return requiredTier === "big_teams" ? "big_teams" : "small_teams";
+  return requiredTier === "businesses" ? "businesses" : "teams";
 }
 
 export function isBillingEntitlementUnavailable(
@@ -116,9 +139,9 @@ export function normalizeBillingStatus(
     normalizeBillingTier(raw.currentTier) ??
     (raw.subscribed
       ? inferredTeamSize >= 5
-        ? "big_teams"
-        : "small_teams"
-      : "free");
+        ? "businesses"
+        : "teams"
+      : "starter");
   const pendingTierValue =
     raw.pendingTierChange &&
     typeof raw.pendingTierChange === "object" &&
@@ -166,7 +189,7 @@ export function createDefaultBillingStatus(
 ): BillingStatus {
   return normalizeBillingStatus({
     subscribed: false,
-    currentTier: "free",
+    currentTier: "starter",
     pendingTierChange: null,
     ...overrides,
   });
@@ -176,7 +199,7 @@ export function createDefaultBillingEntitlement(
   overrides: Partial<BillingEntitlement> = {}
 ): BillingEntitlement {
   const usagePeriod = getUtcMonthBoundaries();
-  const currentTier = normalizeBillingTier(overrides.currentTier) ?? "free";
+  const currentTier = normalizeBillingTier(overrides.currentTier) ?? "starter";
   const billingTeamSize = clampCount(
     overrides.billingTeamSize ?? overrides.memberCount ?? 0
   );
@@ -232,9 +255,9 @@ export function normalizeBillingEntitlement(
     normalizeBillingTier(raw.currentTier) ??
     (raw.subscribed === true
       ? billingTeamSize >= 5
-        ? "big_teams"
-        : "small_teams"
-      : "free");
+        ? "businesses"
+        : "teams"
+      : "starter");
   const requiredTier =
     normalizeBillingTier(raw.requiredTier) ??
     getBillingTierForTeamSize(billingTeamSize);
@@ -271,7 +294,10 @@ export function normalizeBillingEntitlement(
       typeof raw.gates.canRecord === "boolean" &&
       typeof raw.gates.canUseAI === "boolean" &&
       typeof raw.gates.canUsePremiumIntegrations === "boolean"
-        ? raw.gates
+        ? {
+            ...raw.gates,
+            reason: normalizeBillingGateReason(raw.gates.reason),
+          }
         : undefined,
     requiresPlanUpgrade:
       typeof raw.requiresPlanUpgrade === "boolean"

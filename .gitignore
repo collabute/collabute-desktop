@@ -131,3 +131,6 @@ resources/helpers/CollabuteSpeechHelper.app/Contents/Resources/models/*.bin
 
 # Debug
 *.dSYM/
+
+# Local agent session state (not meant for version control)
+.agentopen/

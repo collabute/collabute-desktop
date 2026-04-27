@@ -5,6 +5,8 @@ import type {
   TranscriptSegment,
   AudioChunkPayload,
   MeetingStartedEvent,
+  MeetingModeDetectedPayload,
+  MeetingModeChangedEvent,
 } from "../../../shared/types";
 import { WS_EVENTS } from "../../../shared/types";
 import { timerRegistry } from "../../utils/timer-registry";
@@ -18,6 +20,7 @@ type AudioStreamEvents = {
   transcription: [TranscriptSegment];
   meetingJoined: [{ meetingId: string }];
   meetingStarted: [MeetingStartedEvent];
+  meetingModeChanged: [MeetingModeChangedEvent];
 };
 
 interface AudioStreamConfig {
@@ -199,10 +202,39 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
       }
     );
 
+    // Handle meeting mode transition (e.g. detector locked to MEETING_ROOM)
+    this.socket.on(
+      WS_EVENTS.SERVER.MEETING_MODE_CHANGED,
+      (data: MeetingModeChangedEvent) => {
+        console.log(
+          "[AudioStreamClient] Meeting mode changed:",
+          data.meetingId,
+          data.mode
+        );
+        this.emit("meetingModeChanged", data);
+      }
+    );
+
     // Handle errors
     this.socket.on(WS_EVENTS.SERVER.ERROR, (error: { message: string }) => {
       this.emit("error", new Error(error.message));
     });
+  }
+
+  sendModeDetected(payload: MeetingModeDetectedPayload): void {
+    if (!this.socket?.connected) {
+      console.warn(
+        "[AudioStreamClient] Socket not connected; dropping mode-detected event"
+      );
+      return;
+    }
+    console.log(
+      "[AudioStreamClient] Sending mode-detected:",
+      payload.meetingId,
+      payload.mode,
+      payload.confidence
+    );
+    this.socket.emit(WS_EVENTS.CLIENT.MEETING_MODE_DETECTED, payload);
   }
 
   private joinMeeting(): void {
