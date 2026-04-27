@@ -242,21 +242,26 @@ export function App() {
   const showSubscriptionGate = useCallback(
     (reason?: string, requiredTier?: BillingTier) => {
       const targetTier =
-        requiredTier && requiredTier !== "free"
+        requiredTier && requiredTier !== "starter"
           ? requiredTier
           : getDefaultPaidTier(requiredTier);
       const targetTierLabel = getBillingTierLabel(targetTier);
       const reasonCopy =
+        reason === "BUSINESSES_PLAN_REQUIRED" ||
+        reason === "BUSINESS_PLAN_REQUIRED" ||
         reason === "BIG_TEAMS_PLAN_REQUIRED" ||
         reason === "BIG_TEAM_PLAN_REQUIRED"
-          ? "Upgrade to Business to support 5 or more reserved members."
-          : reason === "SMALL_TEAMS_PLAN_REQUIRED" ||
+          ? "Upgrade to Businesses to support 5 or more reserved members."
+          : reason === "TEAMS_PLAN_REQUIRED" ||
+              reason === "TEAM_PLAN_REQUIRED" ||
+              reason === "SMALL_TEAMS_PLAN_REQUIRED" ||
               reason === "SMALL_TEAM_PLAN_REQUIRED" ||
               reason === "TEAM_SIZE_REQUIRES_SUBSCRIPTION"
             ? `Start a ${targetTierLabel} trial to add teammates and continue.`
             : reason === "FREE_QUOTA_EXCEEDED"
-              ? "You reached the Free plan limit. Start a Pro trial to continue."
+              ? "You reached the Starter plan limit. Start a Teams trial to continue."
               : `Start a ${targetTierLabel} trial to continue.`;
+      setSettingsTab("billing");
       setActiveView("settings");
       console.warn("[App] Subscription gate triggered:", reason ?? "unknown");
       window.collabute.notifications

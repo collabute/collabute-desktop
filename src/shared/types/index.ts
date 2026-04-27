@@ -619,7 +619,7 @@ export interface TeamInvitation {
   inviterName: string | null;
 }
 
-export type BillingTier = "free" | "small_teams" | "big_teams";
+export type BillingTier = "starter" | "teams" | "businesses";
 
 export type BillingInterval = "monthly" | "annual";
 

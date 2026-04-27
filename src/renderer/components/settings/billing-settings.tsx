@@ -36,31 +36,31 @@ function formatDate(dateStr: string): string {
 }
 
 function getBillingPageTierLabel(
-  tier: "free" | "small_teams" | "big_teams"
+  tier: "starter" | "teams" | "businesses"
 ): string {
   switch (tier) {
-    case "small_teams":
-      return "Pro";
-    case "big_teams":
-      return "Business";
+    case "teams":
+      return "Teams";
+    case "businesses":
+      return "Businesses";
     default:
-      return "Free";
+      return "Starter";
   }
 }
 
 function getBillingPagePriceLabel(
-  tier: "small_teams" | "big_teams",
+  tier: "teams" | "businesses",
   interval: BillingInterval
 ): string {
-  if (tier === "big_teams") {
+  if (tier === "businesses") {
     return interval === "annual" ? "$1188" : "$129";
   }
 
   return interval === "annual" ? "$348" : "$39";
 }
 
-function getPaidBillingTier(tier: BillingTier): "small_teams" | "big_teams" {
-  return tier === "big_teams" ? "big_teams" : "small_teams";
+function getPaidBillingTier(tier: BillingTier): "teams" | "businesses" {
+  return tier === "businesses" ? "businesses" : "teams";
 }
 
 export function BillingSettings() {
@@ -73,7 +73,8 @@ export function BillingSettings() {
   const canManageBilling =
     permissions?.permissions?.includes(OrgPermission.ORG_UPDATE) ?? false;
   const isPastDue = status?.status === "past_due";
-  const currentTier = status?.currentTier ?? entitlement?.currentTier ?? "free";
+  const currentTier =
+    status?.currentTier ?? entitlement?.currentTier ?? "starter";
   const [billingInterval, setBillingInterval] = useBillingIntervalPreference(
     status?.billingInterval
   );
@@ -81,7 +82,7 @@ export function BillingSettings() {
   const requiredTier = entitlement?.requiredTier ?? currentTier;
   const requiresPlanUpgrade = entitlement?.requiresPlanUpgrade ?? false;
   const targetTier =
-    currentTier === "free" ? getDefaultPaidTier(requiredTier) : requiredTier;
+    currentTier === "starter" ? getDefaultPaidTier(requiredTier) : requiredTier;
   const pricingTier = getPaidBillingTier(targetTier);
   const planName = getBillingPageTierLabel(currentTier);
   const targetTierLabel = getBillingPageTierLabel(targetTier);
@@ -103,19 +104,19 @@ export function BillingSettings() {
   );
   const ctaLabel = isPastDue
     ? "Update billing"
-    : currentTier === "free"
+    : currentTier === "starter"
       ? `Subscribe to ${targetTierLabel}`
       : requiresPlanUpgrade && currentTier !== targetTier
         ? `Upgrade to ${targetTierLabel}`
         : "Manage plan";
   const ctaDescription =
-    currentTier === "free"
-      ? "Free plan with usage limits"
-      : currentTier === "small_teams"
+    currentTier === "starter"
+      ? "Starter plan with usage limits"
+      : currentTier === "teams"
         ? "Flat pricing for 2-4 reserved members"
         : "Flat pricing for 5+ reserved members";
   const currentPlanIntervalLabel =
-    currentTier === "free"
+    currentTier === "starter"
       ? "Choose monthly or yearly billing for your next plan."
       : currentPlanBillingInterval
         ? `${getBillingIntervalLabel(currentPlanBillingInterval)} billing`
@@ -190,7 +191,7 @@ export function BillingSettings() {
   ]);
 
   const ctaAction =
-    currentTier === "free" && !isPastDue
+    currentTier === "starter" && !isPastDue
       ? handleSubscribe
       : handleManageSubscription;
 
@@ -247,7 +248,9 @@ export function BillingSettings() {
                   disabled={createCheckout.isPending || createPortal.isPending}
                   className="h-9 shrink-0 px-5 text-xs font-semibold"
                   variant={
-                    currentTier === "free" && !isPastDue ? "default" : "outline"
+                    currentTier === "starter" && !isPastDue
+                      ? "default"
+                      : "outline"
                   }
                 >
                   {ctaLabel}
@@ -260,13 +263,13 @@ export function BillingSettings() {
                 <p className="text-[11px] leading-relaxed text-muted-foreground">
                   {currentPlanIntervalLabel}
                 </p>
-                {currentTier === "free" && (
+                {currentTier === "starter" && (
                   <p className="text-[10px] uppercase tracking-wider text-muted-foreground/70">
                     Next billing interval preference for upgrades
                   </p>
                 )}
               </div>
-              {currentTier === "free" && (
+              {currentTier === "starter" && (
                 <div className="flex items-center rounded-md border border-border/50 bg-background p-0.5">
                   {(["monthly", "annual"] as const).map((interval) => {
                     const isSelected = billingInterval === interval;
@@ -364,7 +367,7 @@ export function BillingSettings() {
               </div>
             )}
 
-            {currentTier === "free" && (
+            {currentTier === "starter" && (
               <div className="space-y-5 border-t border-border/40 px-6 py-5">
                 <div>
                   <h4 className="text-label">Current usage</h4>
@@ -413,7 +416,7 @@ export function BillingSettings() {
                 Stripe handles billing securely.
               </p>
 
-              {canManageBilling && currentTier !== "free" && (
+              {canManageBilling && currentTier !== "starter" && (
                 <Button
                   variant="ghost"
                   size="sm"

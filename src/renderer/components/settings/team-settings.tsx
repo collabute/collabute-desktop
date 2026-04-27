@@ -199,7 +199,7 @@ export function TeamSettings() {
     [invitations]
   );
   const reservedTeamSize = members.length + pendingInvitationCount;
-  const currentTier = entitlement?.currentTier ?? "free";
+  const currentTier = entitlement?.currentTier ?? "starter";
   const [pendingBillingAction, setPendingBillingAction] =
     useState<PendingBillingAction | null>(null);
 
@@ -274,7 +274,7 @@ export function TeamSettings() {
 
   const launchBillingForRequiredTier = useCallback(
     async (requiredTier: BillingTier) => {
-      return currentTier === "free"
+      return currentTier === "starter"
         ? createCheckout.mutateAsync({
             targetTier: requiredTier,
             billingInterval,
@@ -303,7 +303,7 @@ export function TeamSettings() {
         requiredTier,
       });
       const actionLabel =
-        currentTier === "free"
+        currentTier === "starter"
           ? `Start ${getBillingTierLabel(requiredTier)} trial`
           : `Upgrade to ${getBillingTierLabel(requiredTier)}`;
 

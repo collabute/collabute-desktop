@@ -213,7 +213,12 @@ function IntegrationButton({
             className="flex items-center gap-2"
             title={disabledTooltip ?? connectDisabledReason}
           >
-            <Button variant="default" size="sm" disabled className="min-w-[120px]">
+            <Button
+              variant="default"
+              size="sm"
+              disabled
+              className="min-w-[120px]"
+            >
               Connect
             </Button>
             <Button
@@ -321,16 +326,17 @@ interface IntegrationsSettingsProps {
   onOpenBilling?: () => void;
 }
 
-export function IntegrationsSettings({ onOpenBilling }: IntegrationsSettingsProps) {
+export function IntegrationsSettings({
+  onOpenBilling,
+}: IntegrationsSettingsProps) {
   type IntegrationType = "google" | "linear" | "jira" | "vercel" | "slack";
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isDisconnecting, setIsDisconnecting] = useState(false);
   const [shouldLoadLinearTeams, setShouldLoadLinearTeams] = useState(false);
-  const [optimisticallyConnectedGoogle, setOptimisticallyConnectedGoogle] = useState<
-    { email?: string } | null
-  >(null);
+  const [optimisticallyConnectedGoogle, setOptimisticallyConnectedGoogle] =
+    useState<{ email?: string } | null>(null);
   const [optimisticallyDisconnected, setOptimisticallyDisconnected] = useState<
     Partial<Record<IntegrationType, boolean>>
   >({});
@@ -346,7 +352,9 @@ export function IntegrationsSettings({ onOpenBilling }: IntegrationsSettingsProp
     });
   }, [queryClient]);
 
-  const googleStatusFromApi = integrationsStatus?.google ?? { connected: false };
+  const googleStatusFromApi = integrationsStatus?.google ?? {
+    connected: false,
+  };
   const linearStatusFromApi = integrationsStatus?.linear ?? {
     connected: false,
     teamId: null,
@@ -382,7 +390,7 @@ export function IntegrationsSettings({ onOpenBilling }: IntegrationsSettingsProp
       ? googleStatusFromApi
       : optimisticallyConnectedGoogle
         ? { connected: true, email: optimisticallyConnectedGoogle.email }
-    : googleStatusFromApi;
+        : googleStatusFromApi;
   const linearStatus = optimisticallyDisconnected.linear
     ? { ...linearStatusFromApi, connected: false, teamId: null, teamName: null }
     : linearStatusFromApi;
@@ -414,21 +422,27 @@ export function IntegrationsSettings({ onOpenBilling }: IntegrationsSettingsProp
   const linearConnected = linearStatus.connected;
   const jiraConnected = jiraStatus.connected;
 
-  const clearOptimisticDisconnect = useCallback((integration: IntegrationType) => {
-    setOptimisticallyDisconnected((current) => {
-      if (!current[integration]) return current;
-      const next = { ...current };
-      delete next[integration];
-      return next;
-    });
-  }, []);
+  const clearOptimisticDisconnect = useCallback(
+    (integration: IntegrationType) => {
+      setOptimisticallyDisconnected((current) => {
+        if (!current[integration]) return current;
+        const next = { ...current };
+        delete next[integration];
+        return next;
+      });
+    },
+    []
+  );
 
-  const startOptimisticDisconnect = useCallback((integration: IntegrationType) => {
-    setOptimisticallyDisconnected((current) => ({
-      ...current,
-      [integration]: true,
-    }));
-  }, []);
+  const startOptimisticDisconnect = useCallback(
+    (integration: IntegrationType) => {
+      setOptimisticallyDisconnected((current) => ({
+        ...current,
+        [integration]: true,
+      }));
+    },
+    []
+  );
 
   // Linear integration
   const connectLinear = useConnectLinear();
@@ -478,10 +492,10 @@ export function IntegrationsSettings({ onOpenBilling }: IntegrationsSettingsProp
   const canUsePremiumIntegrations =
     entitlement?.gates.canUsePremiumIntegrations !== false;
   const requiredIntegrationTier = entitlement
-    ? entitlement.currentTier === "free"
+    ? entitlement.currentTier === "starter"
       ? getDefaultPaidTier(entitlement.requiredTier)
       : entitlement.requiredTier
-    : "small_teams";
+    : "teams";
   const requiredIntegrationTierLabel = getBillingTierLabel(
     requiredIntegrationTier
   );
@@ -684,7 +698,7 @@ export function IntegrationsSettings({ onOpenBilling }: IntegrationsSettingsProp
                   </span>
                   <span className="text-xs text-muted-foreground">
                     {googleStatus.connected
-                      ? googleStatus.email ?? ""
+                      ? (googleStatus.email ?? "")
                       : "Read upcoming calendar events for reminders"}
                   </span>
                 </div>
@@ -695,7 +709,11 @@ export function IntegrationsSettings({ onOpenBilling }: IntegrationsSettingsProp
                 isLoading={false}
                 isActionPending={isConnecting || isDisconnecting}
                 pendingAction={
-                  isDisconnecting ? "disconnect" : isConnecting ? "connect" : undefined
+                  isDisconnecting
+                    ? "disconnect"
+                    : isConnecting
+                      ? "connect"
+                      : undefined
                 }
                 onConnect={handleConnect}
                 onDisconnect={handleDisconnect}
@@ -751,7 +769,8 @@ export function IntegrationsSettings({ onOpenBilling }: IntegrationsSettingsProp
                   isConnectingLinear || disconnectLinear.isPending
                 }
                 pendingAction={
-                  disconnectLinear.isPending && optimisticallyDisconnected.linear
+                  disconnectLinear.isPending &&
+                  optimisticallyDisconnected.linear
                     ? "disconnect"
                     : isConnectingLinear
                       ? "connect"
@@ -997,8 +1016,12 @@ export function IntegrationsSettings({ onOpenBilling }: IntegrationsSettingsProp
                     ? `Upgrade to ${requiredIntegrationTierLabel}`
                     : undefined
                 }
-                upgradeLabel={!canUsePremiumIntegrations ? "Upgrade" : undefined}
-                onUpgrade={!canUsePremiumIntegrations ? onOpenBilling : undefined}
+                upgradeLabel={
+                  !canUsePremiumIntegrations ? "Upgrade" : undefined
+                }
+                onUpgrade={
+                  !canUsePremiumIntegrations ? onOpenBilling : undefined
+                }
                 disconnectDisabled={!canConnectOrgIntegrations}
                 connectDisabled={
                   !canUsePremiumIntegrations ||
