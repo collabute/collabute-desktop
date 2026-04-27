@@ -68,6 +68,7 @@ export class AppleSpeechBridge extends EventEmitter<AppleSpeechBridgeEvents> {
         env.WHISPER_METAL_PATH = metalPath;
       }
     }
+    
 
     return env;
   }
