@@ -129,6 +129,10 @@ certs/
 resources/models/*.bin
 resources/helpers/CollabuteSpeechHelper.app/Contents/Resources/models/*.bin
 
+# Local/generated audio helper binaries
+resources/bin/collabute-audio
+resources/helpers/CollabuteSpeechHelper.app/Contents/MacOS/collabute-audio
+
 # Debug
 *.dSYM/
 
