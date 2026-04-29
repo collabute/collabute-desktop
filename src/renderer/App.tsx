@@ -100,6 +100,11 @@ import { isMacPlatform } from "./lib/platform";
 import { getSuggestionCreatedEventKey } from "./lib/suggestion-events";
 import type { UpcomingMeetingContext } from "./lib/upcoming-meeting";
 import { getBillingTierLabel, getDefaultPaidTier } from "../shared/lib/billing";
+import {
+  applyOrganizationOnboardingResult,
+  applyPersonalOnboardingResult,
+  type OnboardingCompletionResult,
+} from "../shared/lib/onboarding";
 
 // Lazy load heavy views for code splitting
 const SettingsView = lazy(() =>
@@ -1502,13 +1507,30 @@ export function App() {
   }, [checkSubscriptionRequired, isOnboardingChecklistEligible]);
 
   const handleCompleteOnboarding = useCallback(
-    (activeGate: "organization" | "personal") => {
-      const currentUserId = userRef.current?.id;
+    (
+      activeGate: "organization" | "personal",
+      result: OnboardingCompletionResult,
+      data: { name: string; companyName: string; role: string }
+    ) => {
+      const currentUser = userRef.current;
+      const currentUserId = currentUser?.id;
+      const nextUser =
+        currentUser && activeGate === "organization"
+          ? applyOrganizationOnboardingResult(currentUser, result)
+          : currentUser && activeGate === "personal"
+            ? applyPersonalOnboardingResult(currentUser, data.name)
+            : currentUser;
+
       flushSync(() => {
         if (activeGate === "organization") {
           setNeedsOnboarding(false);
+          setNeedsPersonalOnboarding(false);
         } else {
           setNeedsPersonalOnboarding(false);
+        }
+
+        if (nextUser) {
+          setUser(nextUser);
         }
 
         if (currentUserId) {
@@ -1828,9 +1850,10 @@ export function App() {
   if (needsOnboarding) {
     return withOfflineOverlay(
       <OnboardingView
+        key="organization-onboarding"
         userName={user?.name ?? undefined}
-        onComplete={() => {
-          handleCompleteOnboarding("organization");
+        onComplete={(result, data) => {
+          handleCompleteOnboarding("organization", result, data);
         }}
       />
     );
@@ -1839,11 +1862,12 @@ export function App() {
   if (needsPersonalOnboarding) {
     return withOfflineOverlay(
       <OnboardingView
+        key="personal-onboarding"
         userName={user?.name ?? undefined}
         organizationName={user?.organizationName ?? undefined}
         isPersonalOnboarding
-        onComplete={() => {
-          handleCompleteOnboarding("personal");
+        onComplete={(result, data) => {
+          handleCompleteOnboarding("personal", result, data);
         }}
       />
     );
