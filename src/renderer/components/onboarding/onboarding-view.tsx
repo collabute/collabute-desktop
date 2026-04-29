@@ -3,12 +3,16 @@ import { OnboardingForm } from "./onboarding-form";
 import { OnboardingGraph } from "./onboarding-graph";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { ONBOARDING_EVENTS } from "../../lib/analytics/events";
+import type { OnboardingCompletionResult } from "../../../shared/lib/onboarding";
 
 interface OnboardingViewProps {
   userName?: string;
   organizationName?: string;
   isPersonalOnboarding?: boolean;
-  onComplete: () => void | Promise<void>;
+  onComplete: (
+    result: OnboardingCompletionResult,
+    data: { name: string; companyName: string; role: string }
+  ) => void | Promise<void>;
 }
 
 export function OnboardingView({
@@ -32,17 +36,23 @@ export function OnboardingView({
     []
   );
 
-  const completeOnboardingFlow = useCallback(async () => {
-    try {
-      trackEvent(ONBOARDING_EVENTS.COMPLETED_STEP, {
-        step: "profile",
-      });
-    } catch (trackingError) {
-      console.warn("[Onboarding] Failed to track completion:", trackingError);
-    }
+  const completeOnboardingFlow = useCallback(
+    async (
+      result: OnboardingCompletionResult,
+      data: { name: string; companyName: string; role: string }
+    ) => {
+      try {
+        trackEvent(ONBOARDING_EVENTS.COMPLETED_STEP, {
+          step: "profile",
+        });
+      } catch (trackingError) {
+        console.warn("[Onboarding] Failed to track completion:", trackingError);
+      }
 
-    await Promise.resolve(onComplete());
-  }, [onComplete]);
+      await Promise.resolve(onComplete(result, data));
+    },
+    [onComplete]
+  );
 
   const handleSubmit = async (data: {
     name: string;
@@ -63,7 +73,7 @@ export function OnboardingView({
 
       if (result.success) {
         shouldResetSubmitting = false;
-        await completeOnboardingFlow();
+        await completeOnboardingFlow(result, data);
       } else {
         const errorMsg = result.error ?? "Failed to complete onboarding";
         if (errorMsg.includes("network") || errorMsg.includes("fetch")) {

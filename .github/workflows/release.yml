@@ -225,13 +225,6 @@ jobs:
       - name: Build macOS release
         run: ./build-with-env.sh "${{ needs.prepare-release.outputs.release_environment }}" skip
 
-      - name: Upload macOS workflow artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: collabute-macos-${{ needs.prepare-release.outputs.release_environment }}
-          path: out/make/${{ needs.prepare-release.outputs.release_environment }}
-          if-no-files-found: error
-
       - name: Publish macOS release artifacts
         run: bun run upload-release "${{ needs.prepare-release.outputs.release_environment }}"
 
@@ -295,13 +288,6 @@ jobs:
 
       - name: Refresh Windows updater manifest
         run: bun run scripts/refresh-windows-manifest.ts "${{ needs.prepare-release.outputs.release_environment }}"
-
-      - name: Upload Windows workflow artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: collabute-windows-${{ needs.prepare-release.outputs.release_environment }}
-          path: out/make/${{ needs.prepare-release.outputs.release_environment }}
-          if-no-files-found: error
 
       - name: Publish Windows release artifacts
         run: bun run upload-release "${{ needs.prepare-release.outputs.release_environment }}"
