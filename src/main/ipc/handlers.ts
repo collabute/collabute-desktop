@@ -82,6 +82,12 @@ import {
   normalizeBillingStatus,
   normalizeTeamBillingError,
 } from "../../shared/lib/billing";
+import {
+  applyOrganizationOnboardingResult,
+  applyPersonalOnboardingResult,
+  type OnboardingCompleteResult,
+  type PersonalOnboardingCompleteResult,
+} from "../../shared/lib/onboarding";
 import { QAClient } from "../services/api/qa-client";
 import { ChatClient } from "../services/api/chat-client";
 import { TaskChatClient } from "../services/api/task-chat-client";
@@ -5934,12 +5940,7 @@ export function registerIpcHandlers(
     async (
       _,
       data: { name: string; companyName: string; role: string }
-    ): Promise<{
-      success: boolean;
-      user?: { id: string; name: string; email: string };
-      organization?: { id: string; name: string; slug: string };
-      error?: string;
-    }> => {
+    ): Promise<OnboardingCompleteResult> => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
@@ -5967,19 +5968,16 @@ export function registerIpcHandlers(
           return { success: false, error: errorMsg };
         }
 
-        const result = (await response.json()) as {
-          success: boolean;
-          user: { id: string; name: string; email: string };
-          organization: { id: string; name: string; slug: string };
-        };
+        const result = (await response.json()) as OnboardingCompleteResult;
+        if (!result.success) {
+          return result;
+        }
 
         const currentUser = authService.getCurrentUser();
         if (currentUser) {
-          authService.updateUser({
-            ...currentUser,
-            name: result.user.name,
-            needsOnboarding: false,
-          });
+          authService.updateUser(
+            applyOrganizationOnboardingResult(currentUser, result)
+          );
         }
 
         return result;
@@ -6005,7 +6003,7 @@ export function registerIpcHandlers(
     async (
       _,
       data: { name: string; role: string }
-    ): Promise<{ success: boolean; error?: string }> => {
+    ): Promise<PersonalOnboardingCompleteResult> => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
@@ -6038,11 +6036,9 @@ export function registerIpcHandlers(
 
         const currentUser = authService.getCurrentUser();
         if (currentUser) {
-          authService.updateUser({
-            ...currentUser,
-            name: data.name,
-            needsPersonalOnboarding: false,
-          });
+          authService.updateUser(
+            applyPersonalOnboardingResult(currentUser, data.name)
+          );
         }
 
         return { success: true };
