@@ -42,6 +42,7 @@ import { timerRegistry } from "./utils/timer-registry";
 import { ipcBroadcaster } from "./utils/ipc-broadcaster";
 import { mainProcessMonitor } from "./utils/performance-monitor";
 import { posthogLogger } from "./services/posthog-logger";
+import { isSafeExternalUrl, safeOpenExternal } from "./utils/safe-open-external";
 
 const debugElectron =
   process.env.DEBUG_ELECTRON === "1" ||
@@ -171,7 +172,7 @@ class CollabuteApp {
 
     this.notificationService.on("notification-clicked", (data) => {
       if (data.type === "meeting-reminder" && data.meetingUrl) {
-        shell.openExternal(data.meetingUrl);
+        void safeOpenExternal(data.meetingUrl);
         this.maybePromptRecordingAfterJoin({
           eventId: data.eventId,
           title: data.title,
@@ -285,7 +286,10 @@ class CollabuteApp {
     });
 
     this.authService.on("authenticated", (data) => {
-      void this.connectUserNotifications(data.user.id, data.tokens.accessToken);
+      const tokens = this.authService.getTokens();
+      if (tokens?.accessToken) {
+        void this.connectUserNotifications(data.user.id, tokens.accessToken);
+      }
       this.recordingService.prewarmAudioBridge();
       this.speechInputService.prewarm();
       this.scheduleTrayCalendarRefresh();
@@ -1136,7 +1140,7 @@ if (this.trayCalendarRefreshTimer) {
       const parsed = new URL(url);
 
       if (parsed.host === "auth" && parsed.pathname === "/callback") {
-        this.authService.handleAuthCallback(url);
+        void this.authService.handleAuthCallback(url);
         if (this.mainWindow) {
           this.mainWindow.show();
           this.mainWindow.focus();
@@ -1667,13 +1671,18 @@ if (this.trayCalendarRefreshTimer) {
         "auth.workos.com",
         "pipes.workos.com",
       ];
-      const urlObj = new URL(url);
-      if (oauthDomains.some((domain) => urlObj.hostname.includes(domain))) {
-        shell.openExternal(url);
-        return { action: "deny" };
+      try {
+        const urlObj = new URL(url);
+        if (
+          oauthDomains.some((domain) => urlObj.hostname.includes(domain)) &&
+          isSafeExternalUrl(url)
+        ) {
+          void safeOpenExternal(url);
+        }
+      } catch {
+        console.warn("[Security] Blocked invalid new-window URL:", url);
       }
-      // Allow other popups to open normally
-      return { action: "allow" };
+      return { action: "deny" };
     });
 
     // Also intercept navigation to OAuth URLs within the window
@@ -1686,12 +1695,23 @@ if (this.trayCalendarRefreshTimer) {
       ];
       try {
         const urlObj = new URL(url);
-        if (oauthDomains.some((domain) => urlObj.hostname.includes(domain))) {
-          event.preventDefault();
-          shell.openExternal(url);
+        const isAllowedAppNavigation =
+          urlObj.protocol === "collabute-app:" ||
+          (process.env.NODE_ENV === "development" &&
+            Boolean(MAIN_WINDOW_VITE_DEV_SERVER_URL) &&
+            url.startsWith(MAIN_WINDOW_VITE_DEV_SERVER_URL));
+        if (isAllowedAppNavigation) {
+          return;
+        }
+        event.preventDefault();
+        if (
+          oauthDomains.some((domain) => urlObj.hostname.includes(domain)) &&
+          isSafeExternalUrl(url)
+        ) {
+          void safeOpenExternal(url);
         }
       } catch {
-        // Invalid URL, let it proceed
+        event.preventDefault();
       }
     });
 
@@ -2197,6 +2217,7 @@ if (this.trayCalendarRefreshTimer) {
 
     // Cleanup all services and resources
     this.recordingService.destroy();
+    this.speechInputService.destroy();
     this.authService.destroy();
     this.userNotificationClient.destroy();
     this.meetingDetector.stop();

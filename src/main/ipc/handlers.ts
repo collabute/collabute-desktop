@@ -88,6 +88,7 @@ import { TaskChatClient } from "../services/api/task-chat-client";
 import { TaskListChatClient } from "../services/api/task-list-chat-client";
 import { OAuthCallbackServer } from "../services/oauth-callback-server";
 import { ipcHandlerRegistry } from "../utils/ipc-handler-registry";
+import { safeOpenExternal } from "../utils/safe-open-external";
 import { updaterService } from "../services/updater";
 import { posthogLogger } from "../services/posthog-logger";
 import {
@@ -520,10 +521,6 @@ export function registerIpcHandlers(
   );
 
   // Auth handlers
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.AUTH_GET_TOKEN, () => {
-    return authService.getTokens();
-  });
-
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.AUTH_GET_USER, () => {
     return authService.getCurrentUser();
   });
@@ -7347,8 +7344,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.SHELL_OPEN_EXTERNAL,
     async (_, url: string): Promise<{ success: boolean }> => {
       try {
-        await shell.openExternal(url);
-        return { success: true };
+        return { success: await safeOpenExternal(url) };
       } catch (error) {
         console.error("[Shell] Error opening external URL:", error);
         return { success: false };

@@ -65,11 +65,10 @@ All communication between renderer and main process uses Electron's IPC (Inter-P
 
 ### External Services
 
-| Service    | URL                     | Purpose                       |
-| ---------- | ----------------------- | ----------------------------- |
-| Gateway    | `http://localhost:8080` | API proxy, authentication     |
-| Meeting WS | `http://localhost:3001` | WebSocket for audio streaming |
-| WorkOS     | External                | Identity provider             |
+| Service    | URL                     | Purpose                               |
+| ---------- | ----------------------- | ------------------------------------- |
+| Gateway    | `http://localhost:8080` | API proxy, authentication, WebSockets |
+| WorkOS     | External                | Identity provider                     |
 
 ## Directory Structure
 
@@ -126,7 +125,7 @@ bun run start
 ```bash
 # .env
 COLLABUTE_API_URL=http://localhost:8080    # Gateway API URL
-COLLABUTE_WS_URL=http://localhost:3001     # WebSocket URL
+COLLABUTE_WS_URL=http://localhost:8080     # Gateway WebSocket URL
 ```
 
 ## Related Documentation

@@ -144,9 +144,6 @@ const collabuteAPI = {
     logout: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.AUTH_LOGOUT),
 
-    getToken: (): Promise<AuthTokens | null> =>
-      ipcRenderer.invoke(IPC_CHANNELS.AUTH_GET_TOKEN),
-
     getUser: (): Promise<AuthUser | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.AUTH_GET_USER),
 
@@ -160,11 +157,11 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.AUTH_REFRESH_SESSION),
 
     onLogin: (
-      callback: (data: { user: AuthUser; tokens: AuthTokens }) => void
+      callback: (data: { user: AuthUser }) => void
     ): UnsubscribeFn => {
       const handler = (
         _: Electron.IpcRendererEvent,
-        data: { user: AuthUser; tokens: AuthTokens }
+        data: { user: AuthUser }
       ) => callback(data);
       ipcRenderer.on(IPC_CHANNELS.AUTH_LOGIN, handler);
       return () => ipcRenderer.removeListener(IPC_CHANNELS.AUTH_LOGIN, handler);
