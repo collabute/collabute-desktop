@@ -42,14 +42,6 @@ import type {
   InboxNotification,
   InboxListResponse,
   InboxUnreadCountResponse,
-  TaskSuggestion,
-  SuggestionsListResponse,
-  SuggestionsPendingCountResponse,
-  SuggestionApproveResponse,
-  SuggestionModifyRequest,
-  SuggestionModifyResponse,
-  SuggestionModifications,
-  SuggestionStatus,
   ExternalTask,
   ExternalTasksListResponse,
   ExternalTasksApiError,
@@ -59,6 +51,10 @@ import type {
   AutoAssignResponse,
   AssigneeSuggestion,
   VercelIntegrationStatus,
+  McpProviderConnectInput,
+  McpProviderIntegrationStatus,
+  PosthogMcpStatus,
+  PosthogProjectOption,
   JiraIntegrationStatus,
   MemorySearchRequest,
   MemorySearchResponse,
@@ -3059,550 +3055,6 @@ export function registerIpcHandlers(
   );
 
   // ============================================
-  // Suggestions handlers (AI task suggestions)
-  // ============================================
-
-  const PLACEHOLDER_TEXT_VALUES = new Set(["<unknown>", "unknown", "n/a"]);
-
-  const normalizeDisplayText = (
-    value: string | null | undefined
-  ): string | undefined => {
-    if (typeof value !== "string") return undefined;
-    const trimmed = value.trim();
-    if (!trimmed) return undefined;
-    if (PLACEHOLDER_TEXT_VALUES.has(trimmed.toLowerCase())) return undefined;
-    return trimmed;
-  };
-
-  const normalizeSuggestion = (suggestion: TaskSuggestion): TaskSuggestion => {
-    const inferredLabels =
-      suggestion.inferredLabels
-        ?.map((label) => {
-          const normalizedValue = normalizeDisplayText(label.value);
-          if (!normalizedValue) return null;
-          return { ...label, value: normalizedValue };
-        })
-        .filter((label): label is NonNullable<typeof label> =>
-          Boolean(label)
-        ) ?? undefined;
-
-    return {
-      ...suggestion,
-      suggestedAssigneeName: normalizeDisplayText(
-        suggestion.suggestedAssigneeName
-      ),
-      inferredLabels: inferredLabels?.length ? inferredLabels : undefined,
-    };
-  };
-
-  const normalizeSuggestions = (
-    suggestions: TaskSuggestion[]
-  ): TaskSuggestion[] => suggestions.map(normalizeSuggestion);
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SUGGESTIONS_LIST,
-    async (
-      _,
-      options?: { status?: SuggestionStatus; meetingId?: string }
-    ): Promise<TaskSuggestion[]> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return [];
-      }
-
-      if (isOffline()) {
-        warnOffline("SUGGESTIONS_LIST");
-        return [];
-      }
-
-      try {
-        const params = new URLSearchParams();
-        if (options?.status) params.set("status", options.status);
-        if (options?.meetingId) params.set("meetingId", options.meetingId);
-
-        const url = `${serverUrl}/api/suggestions?${params.toString()}`;
-        console.log("[Suggestions] Fetching:", url);
-
-        const response = await fetch(url, {
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-        });
-
-        console.log("[Suggestions] Response status:", response.status);
-
-        if (!response.ok) {
-          const apiError = await parseApiErrorDetails(response);
-          console.error("[Suggestions] Error fetching list:", {
-            status: response.status,
-            code: apiError.code,
-            message: apiError.message,
-            requestId: apiError.requestId,
-            details: apiError.details,
-          });
-          throw createTraceableError(apiError.message, {
-            code: apiError.code,
-            details: apiError.details,
-            requestId: apiError.requestId,
-            status: response.status,
-          });
-        }
-
-        const data = (await response.json()) as SuggestionsListResponse;
-        console.log(
-          "[Suggestions] Received data:",
-          JSON.stringify(data, null, 2)
-        );
-        return normalizeSuggestions(data.suggestions ?? []);
-      } catch (error) {
-        console.error("[Suggestions] Error fetching list:", error);
-        throw error;
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SUGGESTIONS_PENDING_COUNT,
-    async (): Promise<number> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return 0;
-      }
-
-      if (isOffline()) {
-        warnOffline("SUGGESTIONS_PENDING_COUNT");
-        return 0;
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/suggestions/pending-count`,
-          {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          }
-        );
-
-        if (!response.ok) {
-          return 0;
-        }
-
-        const data = (await response.json()) as SuggestionsPendingCountResponse;
-        return data.count ?? 0;
-      } catch (error) {
-        console.error("[Suggestions] Error fetching pending count:", error);
-        return 0;
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SUGGESTIONS_APPROVE,
-    async (
-      _,
-      suggestionId: string,
-      modifications?: SuggestionModifications,
-      providerType?: string
-    ): Promise<SuggestionApproveResponse> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { result: { success: false, error: "Not authenticated" } };
-      }
-
-      if (isOffline()) {
-        warnOffline("SUGGESTIONS_APPROVE");
-        return { result: { success: false, error: "Offline" } };
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/suggestions/${suggestionId}/approve`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-            body: JSON.stringify({
-              modifications,
-              ...(providerType && { providerType }),
-            }),
-          }
-        );
-
-        if (!response.ok) {
-          const errorData = (await response.json()) as { message?: string };
-          return {
-            result: {
-              success: false,
-              error: errorData.message ?? `Error: ${response.status}`,
-            },
-          };
-        }
-
-        return (await response.json()) as SuggestionApproveResponse;
-      } catch (error) {
-        console.error("[Suggestions] Error approving:", error);
-        return {
-          result: {
-            success: false,
-            error: error instanceof Error ? error.message : "Unknown error",
-          },
-        };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SUGGESTIONS_MODIFY,
-    async (
-      _,
-      suggestionId: string,
-      request: SuggestionModifyRequest
-    ): Promise<SuggestionModifyResponse> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-      const requestId = `desktop_suggestion_modify_${randomUUID()}`;
-
-      if (!tokens?.accessToken) {
-        return { success: false, error: "Not authenticated" };
-      }
-
-      if (isOffline()) {
-        warnOffline("SUGGESTIONS_MODIFY");
-        return { success: false, error: "Offline" };
-      }
-
-      try {
-        const parseSuggestionPayload = (raw: string): TaskSuggestion | null => {
-          if (!raw.trim()) {
-            return null;
-          }
-
-          const data = JSON.parse(raw) as
-            | TaskSuggestion
-            | { suggestion?: TaskSuggestion | null };
-          return "suggestion" in data
-            ? (data.suggestion ?? null)
-            : (data as TaskSuggestion | null);
-        };
-
-        const fetchUpdatedSuggestion =
-          async (): Promise<TaskSuggestion | null> => {
-            const response = await fetch(
-              `${serverUrl}/api/suggestions/${suggestionId}`,
-              {
-                headers: {
-                  Authorization: `Bearer ${tokens.accessToken}`,
-                  "X-Request-ID": requestId,
-                },
-              }
-            );
-
-            if (!response.ok) {
-              return null;
-            }
-
-            return normalizeSuggestion(
-              (await response.json()) as TaskSuggestion
-            );
-          };
-
-        const attemptModify = async (
-          path: string,
-          method: "PATCH" | "POST"
-        ): Promise<
-          | { ok: true; suggestion: TaskSuggestion | null }
-          | {
-              ok: false;
-              status: number;
-              error: ParsedApiErrorDetails;
-            }
-        > => {
-          const response = await fetch(`${serverUrl}${path}`, {
-            method,
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${tokens.accessToken}`,
-              "X-Request-ID": requestId,
-            },
-            body: JSON.stringify(request),
-          });
-
-          if (!response.ok) {
-            return {
-              ok: false,
-              status: response.status,
-              error: await parseApiErrorDetails(response),
-            };
-          }
-
-          const raw = await response.text();
-
-          try {
-            return {
-              ok: true,
-              suggestion: parseSuggestionPayload(raw),
-            };
-          } catch {
-            throw createTraceableError(
-              "Unexpected response while updating suggestion.",
-              { requestId, status: response.status }
-            );
-          }
-        };
-
-        const attempts = [
-          {
-            path: `/api/suggestions/${suggestionId}/modify`,
-            method: "PATCH" as const,
-          },
-          {
-            path: `/api/suggestions/${suggestionId}/modify`,
-            method: "POST" as const,
-          },
-          {
-            path: `/api/suggestions/${suggestionId}`,
-            method: "PATCH" as const,
-          },
-        ];
-
-        let lastError: ParsedApiErrorDetails | null = null;
-
-        // Support both the new desktop route and older task-service shapes.
-        for (const attempt of attempts) {
-          const result = await attemptModify(attempt.path, attempt.method);
-
-          if (result.ok) {
-            const suggestion =
-              result.suggestion ?? (await fetchUpdatedSuggestion());
-
-            if (!suggestion) {
-              return {
-                success: false,
-                error: appendRequestIdToMessage(
-                  "No updated suggestion returned",
-                  requestId
-                ),
-              };
-            }
-
-            return {
-              success: true,
-              suggestion: normalizeSuggestion(suggestion),
-            };
-          }
-
-          lastError = result.error;
-
-          const isRouteMismatch =
-            result.status === 404 ||
-            result.status === 405 ||
-            /Cannot\s+(PATCH|POST)\s+/i.test(result.error.message);
-
-          if (!isRouteMismatch) {
-            return {
-              success: false,
-              error: appendRequestIdToMessage(
-                prefixErrorCodeInMessage(
-                  result.error.message,
-                  result.error.code
-                ),
-                result.error.requestId ?? requestId
-              ),
-            };
-          }
-
-          console.warn("[Suggestions] Modify route unavailable, retrying:", {
-            suggestionId,
-            method: attempt.method,
-            path: attempt.path,
-            status: result.status,
-            code: result.error.code,
-            requestId: result.error.requestId ?? requestId,
-          });
-        }
-
-        return {
-          success: false,
-          error: appendRequestIdToMessage(
-            prefixErrorCodeInMessage(
-              lastError?.message ?? "Failed to update suggestion",
-              lastError?.code
-            ),
-            lastError?.requestId ?? requestId
-          ),
-        };
-      } catch (error) {
-        console.error("[Suggestions] Error modifying:", error);
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : "Unknown error",
-        };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SUGGESTIONS_REJECT,
-    async (
-      _,
-      suggestionId: string,
-      reason?: string
-    ): Promise<{ success: boolean; error?: string }> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false, error: "Not authenticated" };
-      }
-
-      if (isOffline()) {
-        warnOffline("SUGGESTIONS_REJECT");
-        return { success: false, error: "Offline" };
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/suggestions/${suggestionId}/reject`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-            body: JSON.stringify(reason ? { reason } : {}),
-          }
-        );
-
-        if (!response.ok) {
-          const errorText = await response.text();
-          let errorMessage = errorText || `Error: ${response.status}`;
-
-          if (errorText) {
-            try {
-              const errorData = JSON.parse(errorText) as { message?: string };
-              errorMessage = errorData.message ?? errorMessage;
-            } catch {
-              // Ignore non-JSON error bodies and use the raw text instead.
-            }
-          }
-
-          return {
-            success: false,
-            error: errorMessage,
-          };
-        }
-
-        return { success: true };
-      } catch (error) {
-        console.error("[Suggestions] Error rejecting:", error);
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : "Unknown error",
-        };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SUGGESTIONS_GET,
-    async (_, suggestionId: string): Promise<TaskSuggestion | null> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return null;
-      }
-
-      if (isOffline()) {
-        warnOffline("SUGGESTIONS_GET");
-        return null;
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/suggestions/${suggestionId}`,
-          {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          }
-        );
-
-        if (!response.ok) {
-          return null;
-        }
-
-        const suggestion = (await response.json()) as TaskSuggestion;
-        return normalizeSuggestion(suggestion);
-      } catch (error) {
-        console.error("[Suggestions] Error fetching:", error);
-        return null;
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SUGGESTIONS_TRANSFORM,
-    async (
-      _,
-      suggestionId: string,
-      targetExternalTaskKey: string
-    ): Promise<TaskSuggestion | null> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return null;
-      }
-
-      if (isOffline()) {
-        warnOffline("SUGGESTIONS_TRANSFORM");
-        return null;
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/suggestions/${suggestionId}/transform`,
-          {
-            method: "PATCH",
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ targetExternalTaskKey }),
-          }
-        );
-
-        if (!response.ok) {
-          console.error(
-            "[Suggestions] Error transforming:",
-            await response.text()
-          );
-          return null;
-        }
-
-        const data = await response.json();
-        if (!data?.suggestion) {
-          return null;
-        }
-        return normalizeSuggestion(data.suggestion as TaskSuggestion);
-      } catch (error) {
-        console.error("[Suggestions] Error transforming:", error);
-        return null;
-      }
-    }
-  );
-
-  // ============================================
   // External Tasks handlers (Linear, Jira, etc.)
   // ============================================
 
@@ -3978,6 +3430,32 @@ export function registerIpcHandlers(
           expiresAt: null as string | null,
           installedAt: null as string | null,
         } as VercelIntegrationStatus,
+        github: {
+          connected: false,
+          provider: "github",
+          displayName: null,
+          host: null,
+          organizationId: null,
+          projectId: null,
+          scopes: [],
+          status: "disconnected",
+          lastValidatedAt: null,
+          lastValidationError: null,
+          connectedBy: null,
+          expiresAt: null,
+          allowedResources: {},
+        } as McpProviderIntegrationStatus,
+        posthog: {
+          connected: false,
+          status: "disconnected",
+          connectedUser: null,
+          organizationId: null,
+          organizationName: null,
+          projectId: null,
+          projectName: null,
+          lastValidationError: null,
+          availableProjects: [],
+        } as PosthogMcpStatus,
       };
 
       if (!tokens?.accessToken) {
@@ -4000,12 +3478,14 @@ export function registerIpcHandlers(
           jiraResult,
           slackResult,
           vercelResult,
+          posthogResult,
         ] = await Promise.allSettled([
           fetch(`${serverUrl}/api/google-oauth/status`, { headers }),
           fetch(`${serverUrl}/api/linear/status`, { headers }),
           fetch(`${serverUrl}/api/jira/status`, { headers }),
           fetch(`${serverUrl}/api/slack/status`, { headers }),
           fetch(`${serverUrl}/api/vercel/status`, { headers }),
+          fetch(`${serverUrl}/api/posthog/status`, { headers }),
         ]);
 
         const google = { ...disconnectedStatus.google };
@@ -4013,6 +3493,8 @@ export function registerIpcHandlers(
         const jira = { ...disconnectedStatus.jira };
         const slack = { ...disconnectedStatus.slack };
         const vercel = { ...disconnectedStatus.vercel };
+        const github = { ...disconnectedStatus.github };
+        const posthog = { ...disconnectedStatus.posthog };
 
         if (googleResult.status === "fulfilled" && googleResult.value.ok) {
           const googleData =
@@ -4099,7 +3581,14 @@ export function registerIpcHandlers(
           vercel.installedAt = vercelData.installedAt ?? null;
         }
 
-        return { google, linear, jira, slack, vercel };
+        if (posthogResult.status === "fulfilled" && posthogResult.value.ok) {
+          Object.assign(
+            posthog,
+            (await posthogResult.value.json()) as PosthogMcpStatus
+          );
+        }
+
+        return { google, linear, jira, slack, vercel, github, posthog };
       } catch (error) {
         console.error("[Integrations] Error fetching all statuses:", error);
         return disconnectedStatus;
@@ -4315,6 +3804,269 @@ export function registerIpcHandlers(
         return { success: false };
       }
     }
+  );
+
+  const disconnectedMcpProviderStatus = (
+    provider: "github"
+  ): McpProviderIntegrationStatus => ({
+    connected: false,
+    provider,
+    displayName: null,
+    host: null,
+    organizationId: null,
+    projectId: null,
+    scopes: [],
+    status: "disconnected",
+    lastValidatedAt: null,
+    lastValidationError: null,
+    connectedBy: null,
+    expiresAt: null,
+    allowedResources: {},
+  });
+
+  const disconnectedPosthogMcpStatus = (): PosthogMcpStatus => ({
+    connected: false,
+    status: "disconnected",
+    connectedUser: null,
+    organizationId: null,
+    organizationName: null,
+    projectId: null,
+    projectName: null,
+    lastValidationError: null,
+    availableProjects: [],
+  });
+
+  const getMcpProviderStatus = async (
+    provider: "github"
+  ): Promise<McpProviderIntegrationStatus> => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+    if (!tokens?.accessToken || isOffline()) {
+      if (isOffline()) warnOffline(`${provider.toUpperCase()}_MCP_STATUS`);
+      return disconnectedMcpProviderStatus(provider);
+    }
+
+    try {
+      const response = await fetch(
+        `${serverUrl}/api/mcp/provider-integrations/${provider}/status`,
+        {
+          headers: { Authorization: `Bearer ${tokens.accessToken}` },
+        }
+      );
+      if (!response.ok) return disconnectedMcpProviderStatus(provider);
+      return (await response.json()) as McpProviderIntegrationStatus;
+    } catch (error) {
+      console.error(`[${provider}] Error fetching MCP status:`, error);
+      return disconnectedMcpProviderStatus(provider);
+    }
+  };
+
+  const connectMcpProvider = async (
+    provider: "github",
+    input: McpProviderConnectInput
+  ): Promise<McpProviderIntegrationStatus> => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+    if (!tokens?.accessToken) throw new Error("Not authenticated");
+    if (isOffline()) {
+      warnOffline(`${provider.toUpperCase()}_MCP_CONNECT`);
+      throw new Error("Offline");
+    }
+
+    const response = await fetch(
+      `${serverUrl}/api/mcp/provider-integrations/${provider}/connect`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(input),
+      }
+    );
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      throw new Error(text || `Failed to connect ${provider}`);
+    }
+    return (await response.json()) as McpProviderIntegrationStatus;
+  };
+
+  const disconnectMcpProvider = async (
+    provider: "github"
+  ): Promise<{ success: boolean }> => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+    if (!tokens?.accessToken) return { success: false };
+    if (isOffline()) {
+      warnOffline(`${provider.toUpperCase()}_MCP_DISCONNECT`);
+      return { success: false };
+    }
+
+    try {
+      const response = await fetch(
+        `${serverUrl}/api/mcp/provider-integrations/${provider}`,
+        {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${tokens.accessToken}` },
+        }
+      );
+      return { success: response.ok };
+    } catch (error) {
+      console.error(`[${provider}] Error disconnecting MCP provider:`, error);
+      return { success: false };
+    }
+  };
+
+  const getPosthogMcpStatus = async (): Promise<PosthogMcpStatus> => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+    if (!tokens?.accessToken || isOffline()) {
+      if (isOffline()) warnOffline("POSTHOG_MCP_STATUS");
+      return disconnectedPosthogMcpStatus();
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}/api/posthog/status`, {
+        headers: { Authorization: `Bearer ${tokens.accessToken}` },
+      });
+      if (!response.ok) return disconnectedPosthogMcpStatus();
+      return (await response.json()) as PosthogMcpStatus;
+    } catch (error) {
+      console.error("[PostHog] Error fetching MCP status:", error);
+      return disconnectedPosthogMcpStatus();
+    }
+  };
+
+  const connectPosthogMcp = async (): Promise<{
+    success: boolean;
+    error?: string;
+  }> => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+    if (!tokens?.accessToken) throw new Error("Not authenticated");
+    if (isOffline()) {
+      warnOffline("POSTHOG_MCP_CONNECT");
+      throw new Error("Offline");
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}/api/posthog/oauth/url`, {
+        headers: { Authorization: `Bearer ${tokens.accessToken}` },
+      });
+      if (!response.ok) {
+        return { success: false, error: await parseApiError(response) };
+      }
+      const data = (await response.json()) as { url?: string };
+      if (!data.url) return { success: false, error: "No OAuth URL received" };
+      await shell.openExternal(data.url);
+
+      const deadline = Date.now() + 2 * 60 * 1000;
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        const status = await getPosthogMcpStatus();
+        if (status.status === "connected") {
+          await authService.refreshSession();
+          return { success: true };
+        }
+      }
+
+      return {
+        success: false,
+        error:
+          "Connection timed out. Complete the PostHog sign-in flow in your browser, then try again.",
+      };
+    } catch (error) {
+      console.error("[PostHog] Error connecting MCP:", error);
+      return {
+        success: false,
+        error: "Failed to start PostHog connection. Please try again.",
+      };
+    }
+  };
+
+  const getPosthogProjects = async (): Promise<PosthogProjectOption[]> => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+    if (!tokens?.accessToken) throw new Error("Not authenticated");
+    if (isOffline()) {
+      warnOffline("POSTHOG_MCP_PROJECTS");
+      throw new Error("Offline");
+    }
+    const response = await fetch(`${serverUrl}/api/posthog/projects`, {
+      headers: { Authorization: `Bearer ${tokens.accessToken}` },
+    });
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    return (await response.json()) as PosthogProjectOption[];
+  };
+
+  const selectPosthogProject = async (
+    projectId: string
+  ): Promise<PosthogMcpStatus> => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+    if (!tokens?.accessToken) throw new Error("Not authenticated");
+    const response = await fetch(`${serverUrl}/api/posthog/select-project`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${tokens.accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ projectId }),
+    });
+    if (!response.ok) {
+      throw new Error((await response.text()) || "Failed to select PostHog project");
+    }
+    return (await response.json()) as PosthogMcpStatus;
+  };
+
+  const disconnectPosthogMcp = async (): Promise<{ success: boolean }> => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+    if (!tokens?.accessToken) return { success: false };
+    if (isOffline()) {
+      warnOffline("POSTHOG_MCP_DISCONNECT");
+      return { success: false };
+    }
+    try {
+      const response = await fetch(`${serverUrl}/api/posthog/disconnect`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${tokens.accessToken}` },
+      });
+      return { success: response.ok };
+    } catch (error) {
+      console.error("[PostHog] Error disconnecting MCP:", error);
+      return { success: false };
+    }
+  };
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.GITHUB_MCP_STATUS, () =>
+    getMcpProviderStatus("github")
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.GITHUB_MCP_CONNECT,
+    (_event, input: McpProviderConnectInput) =>
+      connectMcpProvider("github", input)
+  );
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.GITHUB_MCP_DISCONNECT, () =>
+    disconnectMcpProvider("github")
+  );
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.POSTHOG_MCP_STATUS, () =>
+    getPosthogMcpStatus()
+  );
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.POSTHOG_MCP_CONNECT, () =>
+    connectPosthogMcp()
+  );
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.POSTHOG_MCP_PROJECTS, () =>
+    getPosthogProjects()
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.POSTHOG_MCP_SELECT_PROJECT,
+    (_event, projectId: string) => selectPosthogProject(projectId)
+  );
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.POSTHOG_MCP_DISCONNECT, () =>
+    disconnectPosthogMcp()
   );
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LINEAR_STATUS, async () => {

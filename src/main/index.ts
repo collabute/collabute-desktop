@@ -226,33 +226,58 @@ class CollabuteApp {
       }
     });
 
-    // Handle meeting status changes (e.g., transcript ready)
+    // Handle meeting status changes. TRANSCRIPT_READY makes the transcript
+    // visible; overview completion sends the native ready notification.
     this.userNotificationClient.on("meetingStatusChanged", (event) => {
-      // Only notify when meeting transitions to COMPLETED (transcript ready)
-      if (
-        event.newStatus === "COMPLETED" &&
-        event.previousStatus === "PROCESSING"
-      ) {
-        this.notificationService.showTranscriptReady(
-          event.meetingId,
-          event.title
+      if (this.mainWindow) {
+        this.mainWindow.webContents.send(
+          IPC_CHANNELS.MEETING_STATUS_CHANGED,
+          event
         );
-
-        // Broadcast to renderer for UI updates (include AI-generated title)
-        if (this.mainWindow) {
-          this.mainWindow.webContents.send(
-            IPC_CHANNELS.TRANSCRIPTION_COMPLETE,
-            event.meetingId,
-            event.title
-          );
-        }
       }
     });
 
-    this.userNotificationClient.on("suggestionCreated", (event) => {
+    this.userNotificationClient.on("meetingOverviewStarted", (event) => {
       if (this.mainWindow) {
         this.mainWindow.webContents.send(
-          IPC_CHANNELS.SUGGESTION_CREATED,
+          IPC_CHANNELS.MEETING_OVERVIEW_STARTED,
+          event
+        );
+      }
+    });
+
+    this.userNotificationClient.on("meetingOverviewDelta", (event) => {
+      if (this.mainWindow) {
+        this.mainWindow.webContents.send(
+          IPC_CHANNELS.MEETING_OVERVIEW_DELTA,
+          event
+        );
+      }
+    });
+
+    this.userNotificationClient.on("meetingOverviewCompleted", (event) => {
+      this.notificationService.showTranscriptReady(
+        event.meetingId,
+        event.title
+      );
+
+      if (this.mainWindow) {
+        this.mainWindow.webContents.send(
+          IPC_CHANNELS.MEETING_OVERVIEW_COMPLETED,
+          event
+        );
+        this.mainWindow.webContents.send(
+          IPC_CHANNELS.TRANSCRIPTION_COMPLETE,
+          event.meetingId,
+          event.title
+        );
+      }
+    });
+
+    this.userNotificationClient.on("meetingOverviewFailed", (event) => {
+      if (this.mainWindow) {
+        this.mainWindow.webContents.send(
+          IPC_CHANNELS.MEETING_OVERVIEW_FAILED,
           event
         );
       }

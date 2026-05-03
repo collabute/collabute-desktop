@@ -14,6 +14,11 @@ import type {
   SpeechInputStartResponse,
   SpeechInputTranscriptEvent,
   MeetingModeChangedEvent,
+  MeetingStatusChangedEvent,
+  MeetingOverviewStartedEvent,
+  MeetingOverviewDeltaEvent,
+  MeetingOverviewCompletedEvent,
+  MeetingOverviewFailedEvent,
   TranscriptSegment,
   TrayStateInfo,
   TrayAnalyticsEvent,
@@ -58,12 +63,6 @@ import type {
   GoogleCalendarConnectResult,
   GoogleCalendarCallbackResult,
   InboxNotification,
-  TaskSuggestion,
-  SuggestionStatus,
-  SuggestionCreatedEvent,
-  SuggestionModifications,
-  SuggestionApproveResponse,
-  SuggestionModifyResponse,
   ExternalTask,
   TaskProviderType,
   AssigneeSuggestion,
@@ -75,6 +74,10 @@ import type {
   JiraProject,
   JiraTeamMember,
   VercelIntegrationStatus,
+  McpProviderConnectInput,
+  McpProviderIntegrationStatus,
+  PosthogMcpStatus,
+  PosthogProjectOption,
   SlackIntegrationStatus,
   SlackConnectResult,
   SlackChannel,
@@ -312,6 +315,71 @@ const collabuteAPI = {
       ipcRenderer.on(IPC_CHANNELS.MEETING_MODE_CHANGED, handler);
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.MEETING_MODE_CHANGED, handler);
+    },
+
+    onMeetingStatusChanged: (
+      callback: (event: MeetingStatusChangedEvent) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        event: MeetingStatusChangedEvent
+      ) => callback(event);
+      ipcRenderer.on(IPC_CHANNELS.MEETING_STATUS_CHANGED, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.MEETING_STATUS_CHANGED, handler);
+    },
+  },
+
+  meetingOverview: {
+    onStarted: (
+      callback: (event: MeetingOverviewStartedEvent) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        event: MeetingOverviewStartedEvent
+      ) => callback(event);
+      ipcRenderer.on(IPC_CHANNELS.MEETING_OVERVIEW_STARTED, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.MEETING_OVERVIEW_STARTED, handler);
+    },
+
+    onDelta: (
+      callback: (event: MeetingOverviewDeltaEvent) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        event: MeetingOverviewDeltaEvent
+      ) => callback(event);
+      ipcRenderer.on(IPC_CHANNELS.MEETING_OVERVIEW_DELTA, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.MEETING_OVERVIEW_DELTA, handler);
+    },
+
+    onCompleted: (
+      callback: (event: MeetingOverviewCompletedEvent) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        event: MeetingOverviewCompletedEvent
+      ) => callback(event);
+      ipcRenderer.on(IPC_CHANNELS.MEETING_OVERVIEW_COMPLETED, handler);
+      return () =>
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.MEETING_OVERVIEW_COMPLETED,
+          handler
+        );
+    },
+
+    onFailed: (
+      callback: (event: MeetingOverviewFailedEvent) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        event: MeetingOverviewFailedEvent
+      ) => callback(event);
+      ipcRenderer.on(IPC_CHANNELS.MEETING_OVERVIEW_FAILED, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.MEETING_OVERVIEW_FAILED, handler);
     },
   },
 
@@ -968,68 +1036,6 @@ const collabuteAPI = {
     },
   },
 
-  suggestions: {
-    list: (options?: {
-      status?: SuggestionStatus;
-      meetingId?: string;
-    }): Promise<TaskSuggestion[]> =>
-      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTIONS_LIST, options),
-
-    get: (suggestionId: string): Promise<TaskSuggestion | null> =>
-      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTIONS_GET, suggestionId),
-
-    getPendingCount: (): Promise<number> =>
-      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTIONS_PENDING_COUNT),
-
-    approve: (
-      suggestionId: string,
-      modifications?: SuggestionModifications,
-      providerType?: string
-    ): Promise<SuggestionApproveResponse> =>
-      ipcRenderer.invoke(
-        IPC_CHANNELS.SUGGESTIONS_APPROVE,
-        suggestionId,
-        modifications,
-        providerType
-      ),
-
-    modify: (
-      suggestionId: string,
-      prompt: string
-    ): Promise<SuggestionModifyResponse> =>
-      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTIONS_MODIFY, suggestionId, {
-        prompt,
-      }),
-
-    reject: (
-      suggestionId: string,
-      reason?: string
-    ): Promise<{ success: boolean; error?: string }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTIONS_REJECT, suggestionId, reason),
-
-    transformToUpdate: (
-      suggestionId: string,
-      targetExternalTaskKey: string
-    ): Promise<TaskSuggestion> =>
-      ipcRenderer.invoke(
-        IPC_CHANNELS.SUGGESTIONS_TRANSFORM,
-        suggestionId,
-        targetExternalTaskKey
-      ),
-
-    onCreated: (
-      callback: (payload: SuggestionCreatedEvent) => void
-    ): UnsubscribeFn => {
-      const handler = (
-        _: Electron.IpcRendererEvent,
-        payload: SuggestionCreatedEvent
-      ) => callback(payload);
-      ipcRenderer.on(IPC_CHANNELS.SUGGESTION_CREATED, handler);
-      return () =>
-        ipcRenderer.removeListener(IPC_CHANNELS.SUGGESTION_CREATED, handler);
-    },
-  },
-
   externalTasks: {
     list: (options?: {
       status?: string;
@@ -1108,6 +1114,36 @@ const collabuteAPI = {
 
     disconnect: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.VERCEL_DISCONNECT),
+  },
+
+  githubMcp: {
+    getStatus: (): Promise<McpProviderIntegrationStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.GITHUB_MCP_STATUS),
+
+    connect: (
+      input: McpProviderConnectInput
+    ): Promise<McpProviderIntegrationStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.GITHUB_MCP_CONNECT, input),
+
+    disconnect: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.GITHUB_MCP_DISCONNECT),
+  },
+
+  posthogMcp: {
+    getStatus: (): Promise<PosthogMcpStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.POSTHOG_MCP_STATUS),
+
+    connect: (): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.POSTHOG_MCP_CONNECT),
+
+    getProjects: (): Promise<PosthogProjectOption[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.POSTHOG_MCP_PROJECTS),
+
+    selectProject: (projectId: string): Promise<PosthogMcpStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.POSTHOG_MCP_SELECT_PROJECT, projectId),
+
+    disconnect: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.POSTHOG_MCP_DISCONNECT),
   },
 
   slack: {

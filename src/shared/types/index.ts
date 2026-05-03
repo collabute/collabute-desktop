@@ -195,6 +195,7 @@ export type MeetingStatus =
   | "SCHEDULED"
   | "IN_PROGRESS"
   | "PROCESSING"
+  | "TRANSCRIPT_READY"
   | "COMPLETED"
   | "FAILED";
 
@@ -816,6 +817,11 @@ export interface ChatRequest {
   conversationId?: string;
   meetingId?: string;
   providerType?: TaskProviderType;
+  providerContext?: {
+    posthog?: {
+      projectId?: string;
+    };
+  };
   parts?: ChatMessagePart[];
   selection?: {
     pendingId: string;
@@ -851,6 +857,11 @@ export interface TaskChatRequest {
   conversationId?: string;
   parts?: ChatMessagePart[];
   providerType: TaskProviderType;
+  providerContext?: {
+    posthog?: {
+      projectId?: string;
+    };
+  };
   retrieval: RetrievalConfig;
 }
 
@@ -885,6 +896,11 @@ export interface TaskListChatRequest {
   conversationId?: string;
   parts?: ChatMessagePart[];
   providerType: TaskProviderType;
+  providerContext?: {
+    posthog?: {
+      projectId?: string;
+    };
+  };
   retrieval: RetrievalConfig;
   /** The specific suggestion being edited, if any */
   suggestionContext?: SuggestionContext;
@@ -966,6 +982,11 @@ export const IPC_CHANNELS = {
   TRANSCRIPTION_UPDATE: "transcription:update",
   TRANSCRIPTION_COMPLETE: "transcription:complete",
   MEETING_MODE_CHANGED: "meeting:mode-changed",
+  MEETING_STATUS_CHANGED: "meeting:status-changed",
+  MEETING_OVERVIEW_STARTED: "meeting:overview-started",
+  MEETING_OVERVIEW_DELTA: "meeting:overview-delta",
+  MEETING_OVERVIEW_COMPLETED: "meeting:overview-completed",
+  MEETING_OVERVIEW_FAILED: "meeting:overview-failed",
 
   // Q&A
   QA_ASK: "qa:ask",
@@ -1066,16 +1087,6 @@ export const IPC_CHANNELS = {
   INBOX_DELETE: "inbox:delete",
   INBOX_ON_NEW: "inbox:on-new",
 
-  // Suggestions (AI task suggestions)
-  SUGGESTIONS_LIST: "suggestions:list",
-  SUGGESTIONS_PENDING_COUNT: "suggestions:pending-count",
-  SUGGESTIONS_APPROVE: "suggestions:approve",
-  SUGGESTIONS_REJECT: "suggestions:reject",
-  SUGGESTIONS_MODIFY: "suggestions:modify",
-  SUGGESTIONS_GET: "suggestions:get",
-  SUGGESTIONS_TRANSFORM: "suggestions:transform",
-  SUGGESTION_CREATED: "suggestion:created",
-
   // Task AI Chat (per-task)
   TASK_CHAT_INSIGHT: "task-chat:insight",
   TASK_CHAT_SEND: "task-chat:send",
@@ -1118,6 +1129,16 @@ export const IPC_CHANNELS = {
   VERCEL_STATUS: "vercel:status",
   VERCEL_CONNECT: "vercel:connect",
   VERCEL_DISCONNECT: "vercel:disconnect",
+
+  // Provider MCP Integrations
+  GITHUB_MCP_STATUS: "github-mcp:status",
+  GITHUB_MCP_CONNECT: "github-mcp:connect",
+  GITHUB_MCP_DISCONNECT: "github-mcp:disconnect",
+  POSTHOG_MCP_STATUS: "posthog-mcp:status",
+  POSTHOG_MCP_CONNECT: "posthog-mcp:connect",
+  POSTHOG_MCP_PROJECTS: "posthog-mcp:projects",
+  POSTHOG_MCP_SELECT_PROJECT: "posthog-mcp:select-project",
+  POSTHOG_MCP_DISCONNECT: "posthog-mcp:disconnect",
 
   // Slack Integration
   SLACK_STATUS: "slack:status",
@@ -1254,6 +1275,10 @@ export const WS_EVENTS = {
     SPEECH_INPUT_STOPPED: "speech-input:stopped",
     CALENDAR_EVENT_REMINDER: "calendar:event-reminder",
     MEETING_STATUS_CHANGED: "meeting:status-changed",
+    MEETING_OVERVIEW_STARTED: "meeting:overview-started",
+    MEETING_OVERVIEW_DELTA: "meeting:overview-delta",
+    MEETING_OVERVIEW_COMPLETED: "meeting:overview-completed",
+    MEETING_OVERVIEW_FAILED: "meeting:overview-failed",
     ERROR: "error",
     // Inbox notifications
     INBOX_NOTIFICATION: "inbox:notification",
@@ -1308,6 +1333,28 @@ export interface MeetingStatusChangedEvent {
   title: string;
   previousStatus: MeetingStatus;
   newStatus: MeetingStatus;
+}
+
+export interface MeetingOverviewStartedEvent {
+  meetingId: string;
+}
+
+export interface MeetingOverviewDeltaEvent {
+  meetingId: string;
+  sequence: number;
+  text: string;
+}
+
+export interface MeetingOverviewCompletedEvent {
+  meetingId: string;
+  title: string;
+  brief: string;
+  aiModel: string;
+}
+
+export interface MeetingOverviewFailedEvent {
+  meetingId: string;
+  message: string;
 }
 
 export interface NotificationClickData {
@@ -1836,12 +1883,64 @@ export interface VercelIntegrationStatus {
   installedAt: string | null;
 }
 
+export interface McpProviderIntegrationStatus {
+  connected: boolean;
+  provider: "github" | "posthog";
+  displayName: string | null;
+  host: string | null;
+  organizationId: string | null;
+  projectId: string | null;
+  scopes: string[];
+  status: "active" | "error" | "disconnected";
+  lastValidatedAt: string | null;
+  lastValidationError: string | null;
+  connectedBy: string | null;
+  expiresAt: string | null;
+  allowedResources: {
+    repositories?: string[];
+    owners?: string[];
+    projects?: string[];
+  };
+}
+
+export interface McpProviderConnectInput {
+  accessToken: string;
+  host?: string;
+  projectId?: string;
+  organizationId?: string;
+  displayName?: string;
+  allowedRepositories?: string[];
+  allowedOwners?: string[];
+  allowedProjects?: string[];
+}
+
+export interface PosthogProjectOption {
+  id: string;
+  name: string;
+  organizationId: string | null;
+  organizationName: string | null;
+}
+
+export interface PosthogMcpStatus {
+  connected: boolean;
+  status: "disconnected" | "connected" | "error";
+  connectedUser: string | null;
+  organizationId: string | null;
+  organizationName: string | null;
+  projectId: string | null;
+  projectName: string | null;
+  lastValidationError: string | null;
+  availableProjects: PosthogProjectOption[];
+}
+
 export interface IntegrationsStatusSnapshot {
   google: GoogleCalendarStatus;
   linear: LinearIntegrationStatus;
   jira: JiraIntegrationStatus;
   slack: SlackIntegrationStatus;
   vercel: VercelIntegrationStatus;
+  github: McpProviderIntegrationStatus;
+  posthog: PosthogMcpStatus;
 }
 
 export interface BillingStatus {

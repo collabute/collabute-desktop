@@ -386,6 +386,9 @@ export const MeetingDetail = memo(
     const [isChatLoading, setIsChatLoading] = useState(false);
     const [isRegenerating, setIsRegenerating] = useState(false);
     const [localBrief, setLocalBrief] = useState<string | null>(null);
+    const [streamedBrief, setStreamedBrief] = useState<string | null>(null);
+    const [isOverviewStreaming, setIsOverviewStreaming] = useState(false);
+    const [overviewError, setOverviewError] = useState<string | null>(null);
     const [liveSegments, setLiveSegments] = useState<TranscriptSegment[]>([]);
     const folderButtonRef = useRef<HTMLButtonElement>(null);
     const currentAssistantIdRef = useRef<string | null>(null);
@@ -400,6 +403,7 @@ export const MeetingDetail = memo(
     >(new Map());
     const pendingAssistantTextRef = useRef<Record<string, string>>({});
     const pendingAssistantTextFlushTimerRef = useRef<number | null>(null);
+    const overviewSequenceRef = useRef(0);
     const splitNotesTranscriptRef = useRef(false);
     const notesVisibleRef = useRef(false);
     const notesEditTrackedRef = useRef(false);
@@ -727,6 +731,60 @@ export const MeetingDetail = memo(
 
       return () => unsubscribe();
     }, [isLiveRecording]);
+
+    useEffect(() => {
+      overviewSequenceRef.current = 0;
+      setStreamedBrief(null);
+      setIsOverviewStreaming(false);
+      setOverviewError(null);
+    }, [meetingId]);
+
+    useEffect(() => {
+      const unsubStarted = window.collabute.meetingOverview.onStarted(
+        (event) => {
+          if (event.meetingId !== meetingId) return;
+          overviewSequenceRef.current = 0;
+          setStreamedBrief("");
+          setIsOverviewStreaming(true);
+          setOverviewError(null);
+          if (!splitNotesTranscriptRef.current) {
+            setActiveTab("overview");
+          }
+        }
+      );
+
+      const unsubDelta = window.collabute.meetingOverview.onDelta((event) => {
+        if (event.meetingId !== meetingId) return;
+        if (event.sequence <= overviewSequenceRef.current) return;
+        overviewSequenceRef.current = event.sequence;
+        setIsOverviewStreaming(true);
+        setStreamedBrief((prev) => `${prev ?? ""}${event.text}`);
+      });
+
+      const unsubCompleted = window.collabute.meetingOverview.onCompleted(
+        (event) => {
+          if (event.meetingId !== meetingId) return;
+          overviewSequenceRef.current = Number.MAX_SAFE_INTEGER;
+          setIsOverviewStreaming(false);
+          setOverviewError(null);
+          setStreamedBrief(event.brief);
+          setLocalBrief(event.brief);
+        }
+      );
+
+      const unsubFailed = window.collabute.meetingOverview.onFailed((event) => {
+        if (event.meetingId !== meetingId) return;
+        setIsOverviewStreaming(false);
+        setOverviewError(event.message);
+      });
+
+      return () => {
+        unsubStarted();
+        unsubDelta();
+        unsubCompleted();
+        unsubFailed();
+      };
+    }, [meetingId]);
 
     // Auto-scroll live transcript (only when user is near bottom)
     useEffect(() => {
@@ -1429,8 +1487,8 @@ export const MeetingDetail = memo(
       isRegenerating,
     ]);
 
-    // Use local brief override if available, otherwise use cached meeting brief
-    const displayBrief = localBrief ?? meeting?.brief ?? null;
+    // Use streaming/local brief override if available, otherwise use cached meeting brief
+    const displayBrief = streamedBrief ?? localBrief ?? meeting?.brief ?? null;
     const [openSlackComposerNonce, setOpenSlackComposerNonce] = useState(0);
     const prefilledShareMessage =
       shareReadyPayload?.meetingId === meetingId
@@ -1642,7 +1700,10 @@ export const MeetingDetail = memo(
     };
     const isUpcomingMeeting = meeting.status === "SCHEDULED";
     const hasTranscriptOrProcessing =
-      hasTranscript || isLiveRecording || meeting.status === "PROCESSING";
+      hasTranscript ||
+      isLiveRecording ||
+      meeting.status === "PROCESSING" ||
+      meeting.status === "TRANSCRIPT_READY";
     const showAiTab = isUpcomingMeeting || hasTranscriptOrProcessing;
     const panelHeightClass = "h-[calc(100vh-280px)]";
 
@@ -1661,7 +1722,9 @@ export const MeetingDetail = memo(
               />
             ) : transcript ? (
               <TranscriptContent transcript={transcript} mode={meeting.mode} />
-            ) : meeting.status === "PROCESSING" || isTranscriptLoading ? (
+            ) : meeting.status === "PROCESSING" ||
+              meeting.status === "TRANSCRIPT_READY" ||
+              isTranscriptLoading ? (
               <ProcessingSkeleton message="Transcript is loading" />
             ) : (
               <EmptyState
@@ -2079,7 +2142,20 @@ export const MeetingDetail = memo(
                       {activeTab === "overview" && (
                         <div className="space-y-5">
                           <div className={MEETING_DETAIL_READING_CLASS}>
-                            {meeting.status === "PROCESSING" ? (
+                            {isOverviewStreaming && displayBrief ? (
+                              <>
+                                <article className="prose prose-invert prose-neutral prose-sm max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed">
+                                  <Streamdown
+                                    mode="streaming"
+                                    plugins={{ code }}
+                                    linkSafety={{ enabled: true }}
+                                  >
+                                    {displayBrief}
+                                  </Streamdown>
+                                </article>
+                              </>
+                            ) : meeting.status === "PROCESSING" ||
+                              (isOverviewStreaming && !displayBrief) ? (
                               <ProcessingSkeleton
                                 message="Generating meeting brief…"
                                 variant="centered"
@@ -2088,6 +2164,11 @@ export const MeetingDetail = memo(
                               <ProcessingSkeleton
                                 message="Regenerating summary…"
                                 variant="centered"
+                              />
+                            ) : overviewError ? (
+                              <EmptyState
+                                description={overviewError}
+                                variant="minimal"
                               />
                             ) : displayBrief ===
                               "Summary generation failed." ? (
@@ -2105,7 +2186,9 @@ export const MeetingDetail = memo(
                               <>
                                 <article className="prose prose-invert prose-neutral prose-sm max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed">
                                   <Streamdown
-                                    mode="static"
+                                    mode={
+                                      isOverviewStreaming ? "streaming" : "static"
+                                    }
                                     plugins={{ code }}
                                     linkSafety={{ enabled: true }}
                                   >

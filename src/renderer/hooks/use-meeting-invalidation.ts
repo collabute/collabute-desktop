@@ -6,7 +6,8 @@ import type { MeetingDetail } from "../../shared/types";
 /**
  * Listens to app events and invalidates relevant caches
  * - Recording stops → invalidate meeting list
- * - Transcript completes → invalidate detail, transcript, and list
+ * - Transcript ready → invalidate detail, transcript, and list
+ * - Overview completes → invalidate detail, transcript, and list
  */
 export function useMeetingInvalidation() {
   const queryClient = useQueryClient();
@@ -60,9 +61,51 @@ export function useMeetingInvalidation() {
       }
     );
 
+    const unsubStatus = window.collabute.transcription.onMeetingStatusChanged(
+      (event) => {
+        if (event.newStatus === "TRANSCRIPT_READY") {
+          queryClient.setQueryData<MeetingDetail>(
+            meetingKeys.detail(event.meetingId),
+            (prev) =>
+              prev
+                ? {
+                    ...prev,
+                    status: "TRANSCRIPT_READY",
+                    hasTranscription: true,
+                    title: event.title ?? prev.title,
+                  }
+                : prev
+          );
+          queryClient.invalidateQueries({
+            queryKey: meetingKeys.transcript(event.meetingId),
+          });
+        }
+
+        if (event.newStatus === "COMPLETED") {
+          queryClient.setQueryData<MeetingDetail>(
+            meetingKeys.detail(event.meetingId),
+            (prev) =>
+              prev
+                ? {
+                    ...prev,
+                    status: "COMPLETED",
+                    title: event.title ?? prev.title,
+                  }
+                : prev
+          );
+        }
+
+        queryClient.invalidateQueries({
+          queryKey: meetingKeys.detail(event.meetingId),
+        });
+        queryClient.invalidateQueries({ queryKey: meetingKeys.lists() });
+      }
+    );
+
     return () => {
       unsubRecording();
       unsubTranscript();
+      unsubStatus();
     };
   }, [queryClient]);
 }
