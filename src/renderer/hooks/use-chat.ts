@@ -58,7 +58,6 @@ import {
   buildTaskOperationContext,
   shouldAttachTaskOperationContext,
 } from "../lib/task-chat-context";
-import { getLocalGeneralChatReply } from "../lib/general-chat-shortcuts";
 import { useLinearStatus } from "./use-external-task-queries";
 import { useJiraStatus } from "./use-jira-queries";
 
@@ -89,6 +88,41 @@ interface UseChatReturn {
   clearMessages: () => void;
   resetSessionState: () => void;
   clearError: () => void;
+}
+
+function getStreamErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message;
+  }
+
+  if (typeof error === "string") {
+    return error;
+  }
+
+  if (error && typeof error === "object") {
+    const record = error as Record<string, unknown>;
+    const message =
+      typeof record.message === "string"
+        ? record.message
+        : typeof record.error === "string"
+          ? record.error
+          : undefined;
+    const code =
+      typeof record.code === "string" || typeof record.code === "number"
+        ? String(record.code)
+        : undefined;
+
+    if (message && code) return `${code}: ${message}`;
+    if (message) return message;
+
+    try {
+      return JSON.stringify(error);
+    } catch {
+      return "Unknown stream error";
+    }
+  }
+
+  return "Unknown stream error";
 }
 
 export function useChat({
@@ -387,13 +421,34 @@ export function useChat({
         return;
       }
 
+      if (event.type === "conversation_id") {
+        const contextKey =
+          activeConversationContextRef.current ?? currentContextKeyRef.current;
+        const updated = updateConversationIdFromEvent(
+          conversationIdByContextRef.current,
+          contextKey,
+          event.conversationId
+        );
+
+        if (updated !== conversationIdByContextRef.current) {
+          conversationIdByContextRef.current = updated;
+          if (contextKey === currentContextKeyRef.current) {
+            conversationIdRef.current = getConversationIdForContext(
+              updated,
+              contextKey
+            );
+          }
+        }
+        return;
+      }
+
       if (event.type === "done") {
         const contextKey =
           activeConversationContextRef.current ?? currentContextKeyRef.current;
         const updated = updateConversationIdFromEvent(
           conversationIdByContextRef.current,
           contextKey,
-          event.content
+          typeof event.content === "string" ? event.content : undefined
         );
 
         if (updated !== conversationIdByContextRef.current) {
@@ -431,12 +486,13 @@ export function useChat({
       }
 
       if (event.type === "error") {
-        console.error("[useChat] Stream error:", event.error);
+        const errorMessage = getStreamErrorMessage(event.error);
+        console.error("[useChat] Stream error:", errorMessage);
         trackEvent(AI_CHAT_EVENTS.RESPONSE_FAILED, {
           meetingId: meetingId ?? undefined,
           contextType: meetingId ? "meeting" : "home",
           errorType: "stream_error",
-          errorMessage: event.error ?? "Unknown error",
+          errorMessage,
         });
 
         const assistantId = currentAssistantIdRef.current;
@@ -445,13 +501,13 @@ export function useChat({
           setMessages((prev) =>
             prev.map((msg) =>
               msg.id === assistantId
-                ? { ...msg, isStreaming: false, error: event.error }
+                ? { ...msg, isStreaming: false, error: errorMessage }
                 : msg
             )
           );
         }
 
-        setError(event.error ?? "An error occurred");
+        setError(errorMessage);
         setIsLoading(false);
         currentAssistantIdRef.current = null;
         currentSessionIdRef.current = null;
@@ -598,7 +654,7 @@ export function useChat({
           break;
 
         case "chunk":
-          if (event.content) {
+          if (typeof event.content === "string" && event.content) {
             // Track streaming response (only once per message)
             if (!hasTrackedStreamingRef.current.has(assistantId)) {
               hasTrackedStreamingRef.current.add(assistantId);
@@ -611,6 +667,8 @@ export function useChat({
               pendingAssistantTextRef.current[assistantId] ?? ""
             }${event.content}`;
             schedulePendingAssistantTextFlush();
+          } else if (event.content != null) {
+            console.warn("[useChat] Ignoring non-string chunk content:", event);
           }
           break;
 
@@ -670,53 +728,6 @@ export function useChat({
       }
 
       setError(null);
-
-      const localGeneralReply =
-        !meetingId &&
-        !providerType &&
-        (!attachments || attachments.length === 0)
-          ? getLocalGeneralChatReply(trimmedQuestion)
-          : null;
-
-      if (localGeneralReply) {
-        const userMessage: ChatMessage = {
-          id: `user-${Date.now()}`,
-          role: "user",
-          content: trimmedQuestion,
-          timestamp: Date.now(),
-        };
-        const assistantMessage: ChatMessage = {
-          id: `assistant-${Date.now()}`,
-          traceId: crypto.randomUUID(),
-          role: "assistant",
-          content: localGeneralReply,
-          timestamp: Date.now(),
-          isStreaming: false,
-          assistantParts: [
-            {
-              id: `part-text-${Date.now()}`,
-              type: "text_chunk",
-              text: localGeneralReply,
-            },
-          ],
-        };
-
-        setMessages((prev) => [...prev, userMessage, assistantMessage]);
-        trackEvent(CHAT_EVENTS.MESSAGE_SENT, {
-          contextType: "home",
-          hasAttachments: false,
-          attachmentCount: 0,
-        });
-        trackEvent(AI_CHAT_EVENTS.QUERY_ASKED, {
-          contextType: "home",
-          queryLength: trimmedQuestion.length,
-        });
-        trackEvent(AI_CHAT_EVENTS.RESPONSE_COMPLETED, {
-          contextType: "home",
-          responseLength: localGeneralReply.length,
-        });
-        return;
-      }
 
       // Separate text files (.md, .txt) from binary files (images, PDFs)
       // Claude API doesn't support text files as attachments — inline them instead
