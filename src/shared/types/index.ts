@@ -782,7 +782,8 @@ export type ChatStreamEventType =
   | "tool_call"
   | "tool_result"
   | "step"
-  | "retrieval_summary";
+  | "retrieval_summary"
+  | "conversation_id";
 
 export interface ToolCallInfo {
   id: string;
@@ -805,6 +806,7 @@ export interface ChatStreamEvent {
   type: ChatStreamEventType;
   sessionId?: string;
   content?: string;
+  conversationId?: string;
   error?: string;
   toolCall?: ToolCallInfo;
   toolResult?: ToolResultInfo;
