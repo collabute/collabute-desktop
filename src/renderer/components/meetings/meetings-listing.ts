@@ -49,6 +49,7 @@ const STATUS_LABELS: Record<MeetingStatus, string> = {
   SCHEDULED: "Scheduled",
   IN_PROGRESS: "In Progress",
   PROCESSING: "Processing",
+  TRANSCRIPT_READY: "Transcript ready",
   COMPLETED: "Completed",
   FAILED: "Failed",
 };

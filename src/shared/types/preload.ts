@@ -12,6 +12,11 @@ import type {
   SpeechInputStartResponse,
   SpeechInputTranscriptEvent,
   MeetingModeChangedEvent,
+  MeetingStatusChangedEvent,
+  MeetingOverviewStartedEvent,
+  MeetingOverviewDeltaEvent,
+  MeetingOverviewCompletedEvent,
+  MeetingOverviewFailedEvent,
   TranscriptSegment,
   TrayStateInfo,
   TrayAnalyticsEvent,
@@ -46,12 +51,6 @@ import type {
   FolderItemType,
   GetFolderItemsResponse,
   InboxNotification,
-  TaskSuggestion,
-  SuggestionStatus,
-  SuggestionCreatedEvent,
-  SuggestionModifications,
-  SuggestionApproveResponse,
-  SuggestionModifyResponse,
   ExternalTask,
   TaskProviderType,
   TaskAIInsightResponse,
@@ -70,6 +69,10 @@ import type {
   JiraProject,
   JiraTeamMember,
   VercelIntegrationStatus,
+  McpProviderConnectInput,
+  McpProviderIntegrationStatus,
+  PosthogMcpStatus,
+  PosthogProjectOption,
   SlackIntegrationStatus,
   SlackConnectResult,
   SlackChannel,
@@ -179,6 +182,24 @@ export interface CollabuteAPI {
     ) => UnsubscribeFn;
     onMeetingModeChanged: (
       callback: (event: MeetingModeChangedEvent) => void
+    ) => UnsubscribeFn;
+    onMeetingStatusChanged: (
+      callback: (event: MeetingStatusChangedEvent) => void
+    ) => UnsubscribeFn;
+  };
+
+  meetingOverview: {
+    onStarted: (
+      callback: (event: MeetingOverviewStartedEvent) => void
+    ) => UnsubscribeFn;
+    onDelta: (
+      callback: (event: MeetingOverviewDeltaEvent) => void
+    ) => UnsubscribeFn;
+    onCompleted: (
+      callback: (event: MeetingOverviewCompletedEvent) => void
+    ) => UnsubscribeFn;
+    onFailed: (
+      callback: (event: MeetingOverviewFailedEvent) => void
     ) => UnsubscribeFn;
   };
 
@@ -501,35 +522,6 @@ export interface CollabuteAPI {
     ) => UnsubscribeFn;
   };
 
-  suggestions: {
-    list: (options?: {
-      status?: SuggestionStatus;
-      meetingId?: string;
-    }) => Promise<TaskSuggestion[]>;
-    get: (suggestionId: string) => Promise<TaskSuggestion | null>;
-    getPendingCount: () => Promise<number>;
-    approve: (
-      suggestionId: string,
-      modifications?: SuggestionModifications,
-      providerType?: TaskProviderType
-    ) => Promise<SuggestionApproveResponse>;
-    modify: (
-      suggestionId: string,
-      prompt: string
-    ) => Promise<SuggestionModifyResponse>;
-    reject: (
-      suggestionId: string,
-      reason?: string
-    ) => Promise<{ success: boolean; error?: string }>;
-    transformToUpdate: (
-      suggestionId: string,
-      targetExternalTaskKey: string
-    ) => Promise<TaskSuggestion | null>;
-    onCreated: (
-      callback: (payload: SuggestionCreatedEvent) => void
-    ) => UnsubscribeFn;
-  };
-
   externalTasks: {
     list: (options?: {
       status?: string;
@@ -567,6 +559,22 @@ export interface CollabuteAPI {
   vercel: {
     getStatus: () => Promise<VercelIntegrationStatus>;
     connect: () => Promise<{ success: boolean; error?: string }>;
+    disconnect: () => Promise<{ success: boolean }>;
+  };
+
+  githubMcp: {
+    getStatus: () => Promise<McpProviderIntegrationStatus>;
+    connect: (
+      input: McpProviderConnectInput
+    ) => Promise<McpProviderIntegrationStatus>;
+    disconnect: () => Promise<{ success: boolean }>;
+  };
+
+  posthogMcp: {
+    getStatus: () => Promise<PosthogMcpStatus>;
+    connect: () => Promise<{ success: boolean; error?: string }>;
+    getProjects: () => Promise<PosthogProjectOption[]>;
+    selectProject: (projectId: string) => Promise<PosthogMcpStatus>;
     disconnect: () => Promise<{ success: boolean }>;
   };
 

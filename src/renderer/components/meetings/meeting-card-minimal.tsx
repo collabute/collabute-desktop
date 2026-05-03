@@ -153,11 +153,13 @@ export function MeetingCardMinimal({
                   className={cn(
                     "inline-flex items-center gap-1.5",
                     meeting.status === "COMPLETED" && "text-emerald-500",
+                    meeting.status === "TRANSCRIPT_READY" && "text-accent",
                     meeting.status === "PROCESSING" && "text-accent",
                     meeting.status === "FAILED" && "text-destructive"
                   )}
                 >
-                  {meeting.status === "COMPLETED" && (
+                  {(meeting.status === "COMPLETED" ||
+                    meeting.status === "TRANSCRIPT_READY") && (
                     <HugeiconsIcon
                       icon={CheckmarkCircle01Icon}
                       size={12}
@@ -328,6 +330,7 @@ export function MeetingCardMinimal({
 
 function formatStatus(status: MeetingListItem["status"]): string {
   if (status === "COMPLETED") return "Completed";
+  if (status === "TRANSCRIPT_READY") return "Transcript ready";
   if (status === "PROCESSING") return "Processing";
   if (status === "FAILED") return "Failed";
   if (status === "IN_PROGRESS") return "In progress";

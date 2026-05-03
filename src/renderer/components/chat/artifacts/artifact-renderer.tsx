@@ -325,6 +325,17 @@ export function ArtifactRenderer({
         return <VercelBillingSummaryCard data={data} />;
       }
 
+      case "provider_result": {
+        if (!artifact.data) return null;
+        return (
+          <div className="rounded-lg border border-border bg-card px-3 py-2 text-xs">
+            <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words text-muted-foreground">
+              {JSON.stringify(artifact.data, null, 2)}
+            </pre>
+          </div>
+        );
+      }
+
       default:
         return null;
     }

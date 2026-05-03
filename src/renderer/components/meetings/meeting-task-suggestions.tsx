@@ -44,7 +44,9 @@ export function MeetingTaskSuggestions({
       meetingId,
     },
     {
-      enabled: meetingStatus === "COMPLETED",
+      enabled:
+        meetingStatus === "COMPLETED" ||
+        meetingStatus === "TRANSCRIPT_READY",
     }
   );
   const approveMutation = useApproveSuggestion();
@@ -158,7 +160,8 @@ export function MeetingTaskSuggestions({
   };
 
   if (
-    meetingStatus === "COMPLETED" &&
+    (meetingStatus === "COMPLETED" ||
+      meetingStatus === "TRANSCRIPT_READY") &&
     suggestionsError &&
     suggestions.length === 0
   ) {

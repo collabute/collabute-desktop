@@ -19,6 +19,7 @@ type StatusFilter = "all" | MeetingStatus;
 const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: "all", label: "All Meetings" },
   { value: "COMPLETED", label: "Completed" },
+  { value: "TRANSCRIPT_READY", label: "Transcript ready" },
   { value: "PROCESSING", label: "Processing" },
   { value: "IN_PROGRESS", label: "In Progress" },
   { value: "FAILED", label: "Failed" },

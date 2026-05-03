@@ -52,6 +52,16 @@ const INTEGRATION_CONFIG: Record<
     color: "text-white dark:text-black",
     bgColor: "bg-neutral-900 dark:bg-white dark:text-black",
   },
+  github: {
+    icon: LinkIcon,
+    color: "text-foreground",
+    bgColor: "bg-muted/60",
+  },
+  posthog: {
+    icon: LinkIcon,
+    color: "text-orange-400",
+    bgColor: "bg-orange-500/10",
+  },
 };
 
 export function ConnectPromptCard({
