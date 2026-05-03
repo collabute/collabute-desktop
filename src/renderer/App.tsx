@@ -28,7 +28,6 @@ import type {
   MeetingShareReadyPayload,
   BillingEntitlement,
   BillingTier,
-  SuggestionModifications,
   NativeNotificationEvent,
   TrayAnalyticsEvent,
   SettingsTabId,
@@ -57,7 +56,6 @@ import {
   meetingKeys,
   calendarKeys,
   inboxKeys,
-  suggestionKeys,
   slackKeys,
   externalTaskKeys,
   integrationsStatusKeys,
@@ -97,7 +95,6 @@ import { toast } from "./lib/toast";
 import { clearPersistedQueryCache } from "./lib/cache-keys";
 import { RecordingConflictDialog } from "./components/recording/recording-conflict-dialog";
 import { isMacPlatform } from "./lib/platform";
-import { getSuggestionCreatedEventKey } from "./lib/suggestion-events";
 import type { UpcomingMeetingContext } from "./lib/upcoming-meeting";
 import { getBillingTierLabel, getDefaultPaidTier } from "../shared/lib/billing";
 import {
@@ -227,9 +224,6 @@ export function App() {
   const previousTaskSelectionRef = useRef<string | null>(null);
   const hasRecordedHeuristicSessionRef = useRef(false);
   const slackSuggestionEventTimestampsRef = useRef<Map<string, number>>(
-    new Map()
-  );
-  const suggestionCreatedEventTimestampsRef = useRef<Map<string, number>>(
     new Map()
   );
 
@@ -544,11 +538,6 @@ export function App() {
                   staleTime: 30 * 1000,
                 }),
                 queryClient.prefetchQuery({
-                  queryKey: suggestionKeys.pendingCount(),
-                  queryFn: () => window.collabute.suggestions.getPendingCount(),
-                  staleTime: 60 * 1000,
-                }),
-                queryClient.prefetchQuery({
                   queryKey: calendarKeys.events(24),
                   queryFn: () => window.collabute.calendar.getEvents(24),
                   staleTime: 1 * 60 * 1000,
@@ -558,16 +547,10 @@ export function App() {
                   queryFn: fetchIntegrationsStatus,
                   staleTime: 3 * 60 * 1000,
                 }),
-                // Tasks + suggestions — warm the tasks tab
+                // Warm the tasks tab.
                 queryClient.prefetchQuery({
                   queryKey: externalTaskKeys.list(),
                   queryFn: () => window.collabute.externalTasks.list(),
-                  staleTime: 2 * 60 * 1000,
-                }),
-                queryClient.prefetchQuery({
-                  queryKey: suggestionKeys.list({ status: "PENDING" }),
-                  queryFn: () =>
-                    window.collabute.suggestions.list({ status: "PENDING" }),
                   staleTime: 2 * 60 * 1000,
                 }),
               ]);
@@ -595,17 +578,58 @@ export function App() {
             setShowOnboardingChecklist(false);
           }
         } else {
-          // Session validation failed - clear auth state
+          const [storedUser, storedTokens] = await Promise.all([
+            window.collabute.auth.getUser(),
+            window.collabute.auth.getToken(),
+          ]);
+
+          if (storedUser && storedTokens?.accessToken) {
+            console.warn(
+              "[App] Session validation deferred; keeping stored auth state until auth service emits logout."
+            );
+            setUser(storedUser);
+            setIsAuthenticated(true);
+            setNeedsOnboarding(storedUser?.needsOnboarding ?? false);
+            setNeedsPersonalOnboarding(
+              storedUser?.needsPersonalOnboarding ?? false
+            );
+            setShowOnboardingChecklist(
+              isOnboardingChecklistEligible(storedUser.id)
+            );
+            setNeedsPermissions(false);
+          } else {
+            // No stored session remains - clear auth state
+            setIsAuthenticated(false);
+            setUser(null);
+            setShowOnboardingChecklist(false);
+          }
+        }
+      } catch (error) {
+        console.error("Failed to initialize:", error);
+        const [storedUser, storedTokens] = await Promise.all([
+          window.collabute.auth.getUser(),
+          window.collabute.auth.getToken(),
+        ]).catch(() => [null, null] as const);
+
+        if (storedUser && storedTokens?.accessToken) {
+          console.warn(
+            "[App] Startup hit a transient error; keeping stored auth state until auth service emits logout."
+          );
+          setUser(storedUser);
+          setIsAuthenticated(true);
+          setNeedsOnboarding(storedUser?.needsOnboarding ?? false);
+          setNeedsPersonalOnboarding(
+            storedUser?.needsPersonalOnboarding ?? false
+          );
+          setShowOnboardingChecklist(
+            isOnboardingChecklistEligible(storedUser.id)
+          );
+          setNeedsPermissions(false);
+        } else {
           setIsAuthenticated(false);
           setUser(null);
           setShowOnboardingChecklist(false);
         }
-      } catch (error) {
-        console.error("Failed to initialize:", error);
-        // On error, assume not authenticated for security
-        setIsAuthenticated(false);
-        setUser(null);
-        setShowOnboardingChecklist(false);
       } finally {
         setLoading(false);
       }
@@ -779,7 +803,8 @@ export function App() {
       }
     );
 
-    // Listen for transcript completion to update UI
+    // Overview completion is the user-facing "ready" moment. Final COMPLETED
+    // may arrive later after background enrichment/share/graph work.
     const unsubTranscriptComplete = window.collabute.transcription.onComplete(
       (completedMeetingId, title) => {
         console.log(
@@ -800,7 +825,8 @@ export function App() {
             if (prev?.id === completedMeetingId) {
               return {
                 ...prev,
-                status: "COMPLETED",
+                status:
+                  prev.status === "COMPLETED" ? "COMPLETED" : "TRANSCRIPT_READY",
                 hasTranscription: true,
                 title: title ?? prev.title,
               };
@@ -851,35 +877,6 @@ export function App() {
         queryClient.invalidateQueries({ queryKey: inboxKeys.all });
         queryClient.invalidateQueries({ queryKey: inboxKeys.unreadCount() });
       });
-
-    const unsubSuggestionCreated = window.collabute.suggestions.onCreated(
-      (payload) => {
-        const now = Date.now();
-        const eventKey = getSuggestionCreatedEventKey(payload);
-        const seenAt =
-          suggestionCreatedEventTimestampsRef.current.get(eventKey);
-        if (seenAt && now - seenAt < 3000) {
-          return;
-        }
-
-        suggestionCreatedEventTimestampsRef.current.set(eventKey, now);
-        for (const [
-          candidateKey,
-          timestamp,
-        ] of suggestionCreatedEventTimestampsRef.current) {
-          if (now - timestamp > 15000) {
-            suggestionCreatedEventTimestampsRef.current.delete(candidateKey);
-          }
-        }
-
-        queryClient.invalidateQueries({ queryKey: suggestionKeys.all });
-        queryClient.invalidateQueries({
-          queryKey: suggestionKeys.pendingCount(),
-        });
-        queryClient.invalidateQueries({ queryKey: inboxKeys.all });
-        queryClient.invalidateQueries({ queryKey: inboxKeys.unreadCount() });
-      }
-    );
 
     // Listen for notification clicks to navigate
     const unsubNotificationClick = window.collabute.notifications.onClicked(
@@ -1045,7 +1042,6 @@ export function App() {
       unsubTranscriptComplete();
       unsubShareReady();
       unsubSlackSuggestionReady();
-      unsubSuggestionCreated();
       unsubNotificationClick();
       unsubNotificationEvent();
       unsubTrayEvent();
@@ -1448,40 +1444,6 @@ export function App() {
       sendMessage(message, attachments);
     },
     [entitlement, sendMessage, showSubscriptionGate]
-  );
-
-  const handleSuggestionApprove = useCallback(
-    async (id: string, modifications?: SuggestionModifications) => {
-      const result = await window.collabute.suggestions.approve(
-        id,
-        modifications,
-        activeProviderType
-      );
-      queryClient.invalidateQueries({ queryKey: suggestionKeys.all });
-      queryClient.invalidateQueries({ queryKey: inboxKeys.all });
-      return result;
-    },
-    [queryClient, activeProviderType]
-  );
-
-  const handleSuggestionModify = useCallback(
-    async (id: string, prompt: string) => {
-      const result = await window.collabute.suggestions.modify(id, prompt);
-      queryClient.invalidateQueries({ queryKey: suggestionKeys.all });
-      queryClient.invalidateQueries({ queryKey: inboxKeys.all });
-      return result;
-    },
-    [queryClient]
-  );
-
-  const handleSuggestionReject = useCallback(
-    async (id: string) => {
-      const result = await window.collabute.suggestions.reject(id);
-      queryClient.invalidateQueries({ queryKey: suggestionKeys.all });
-      queryClient.invalidateQueries({ queryKey: inboxKeys.all });
-      return result;
-    },
-    [queryClient]
   );
 
   const refreshPostOnboardingState = useCallback(async () => {
@@ -2020,9 +1982,6 @@ export function App() {
                         recording={recording}
                         onStartRecording={startRecordingIntent}
                         onStopRecording={stopRecordingIntent}
-                        onSuggestionApprove={handleSuggestionApprove}
-                        onSuggestionModify={handleSuggestionModify}
-                        onSuggestionReject={handleSuggestionReject}
                         onConnectIntegration={() => {
                           setSettingsTab("integrations");
                           setActiveView("settings");
@@ -2058,9 +2017,6 @@ export function App() {
                         onViewUpcomingMeeting={handleViewUpcomingMeeting}
                         onAskAboutMeeting={handleAskAboutMeeting}
                         onDismissLastMeeting={handleDismissLastMeeting}
-                        onSuggestionApprove={handleSuggestionApprove}
-                        onSuggestionModify={handleSuggestionModify}
-                        onSuggestionReject={handleSuggestionReject}
                         onOpenSettings={() => setActiveView("settings")}
                         onConnectIntegration={() => {
                           setSettingsTab("integrations");
@@ -2089,9 +2045,6 @@ export function App() {
                             recording={recording}
                             onStartRecording={startRecordingIntent}
                             onStopRecording={stopRecordingIntent}
-                            onSuggestionApprove={handleSuggestionApprove}
-                            onSuggestionModify={handleSuggestionModify}
-                            onSuggestionReject={handleSuggestionReject}
                             onConnectIntegration={() => {
                               setSettingsTab("integrations");
                               setActiveView("settings");

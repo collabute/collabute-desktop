@@ -4,5 +4,9 @@ export function shouldRenderMeetingTaskSuggestions(
   meetingStatus: MeetingStatus,
   suggestionCount: number
 ): boolean {
-  return meetingStatus === "COMPLETED" && suggestionCount > 0;
+  return (
+    (meetingStatus === "COMPLETED" ||
+      meetingStatus === "TRANSCRIPT_READY") &&
+    suggestionCount > 0
+  );
 }

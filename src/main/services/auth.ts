@@ -46,15 +46,16 @@ export class AuthService extends EventEmitter<AuthEvents> {
   private refreshTimer: NodeJS.Timeout | null = null;
   private refreshTimerType: "interval" | "timeout" | null = null;
   private isRefreshing = false;
+  private refreshPromise: Promise<boolean> | null = null;
   // Cache validateSession results to prevent excessive calls
   // 60 second cache - validateSession is expensive (network call to gateway)
   // Only needs to run on startup and navigation changes, not frequently
   private lastValidationTime: number = 0;
   private lastValidationResult: boolean | null = null;
   private validationCacheMs: number = 60000; // Cache for 60 seconds
-  // Require multiple consecutive refresh failures before kicking the user back
-  // to sign-in. A single transient 401/5xx from WorkOS or the gateway must not
-  // destroy the session — users were getting logged out every minute.
+  // Require multiple consecutive retryable refresh failures before kicking the
+  // user back to sign-in. Definitive invalid-token responses still clear the
+  // session immediately.
   private consecutiveAuthFailures = 0;
   private readonly MAX_CONSECUTIVE_AUTH_FAILURES = 3;
 
@@ -241,8 +242,8 @@ export class AuthService extends EventEmitter<AuthEvents> {
             // refreshWithToken already handled logout on 401. If it returned
             // false for another reason (5xx, network), keep the session alive
             // — handleSessionExpired was not called inside, and we should not
-            // call it here either. Backoff is inside refreshWithToken's own
-            // call to handleSessionExpired if it was actually 401.
+            // call it here either. refreshWithToken decides whether the
+            // failure is retryable or definitively invalid.
             console.warn(
               "[Auth] Refresh did not return new tokens; deferring rather than forcing sign-in."
             );
@@ -250,7 +251,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
             console.error(
               "[Auth] No refresh_token available - cannot recover from expired access token"
             );
-            this.handleSessionExpired("validate_401_no_refresh_token");
+            this.handleSessionExpired("validate_401_no_refresh_token", true);
           }
         } else {
           this.stopRefreshTimer();
@@ -271,7 +272,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
         console.error(
           "[Auth] Invalid user data received from session endpoint"
         );
-        this.handleSessionExpired("validate_invalid_user_data");
+        this.handleSessionExpired("validate_invalid_user_data", true);
         return false;
       }
 
@@ -302,6 +303,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
   }
 
   async refreshSession(): Promise<boolean> {
+    if (this.refreshPromise) return this.refreshPromise;
     if (this.isRefreshing) return false;
 
     const tokens = this.storageService.getTokens();
@@ -321,7 +323,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
     }
 
     if (isTokenExpired(tokens.expiresAt)) {
-      this.handleSessionExpired("refresh_expired_no_refresh_token");
+      this.handleSessionExpired("refresh_expired_no_refresh_token", true);
       return false;
     }
 
@@ -342,7 +344,10 @@ export class AuthService extends EventEmitter<AuthEvents> {
           return this.refreshWithToken(tokens.refreshToken);
         }
         if (response.status === 401) {
-          this.handleSessionExpired("refresh_session_401_no_refresh_token");
+          this.handleSessionExpired(
+            "refresh_session_401_no_refresh_token",
+            true
+          );
         }
         return false;
       }
@@ -362,7 +367,21 @@ export class AuthService extends EventEmitter<AuthEvents> {
     }
   }
 
-  private async refreshWithToken(refreshToken: string): Promise<boolean> {
+  private refreshWithToken(refreshToken: string): Promise<boolean> {
+    if (this.refreshPromise) return this.refreshPromise;
+
+    this.refreshPromise = this.performRefreshWithToken(refreshToken).finally(
+      () => {
+        this.refreshPromise = null;
+      }
+    );
+
+    return this.refreshPromise;
+  }
+
+  private async performRefreshWithToken(
+    refreshToken: string
+  ): Promise<boolean> {
     this.isRefreshing = true;
     const apiUrl = this.storageService.getResolvedApiUrl();
 
@@ -382,7 +401,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
           console.warn(
             "[Auth] /api/auth/token/refresh returned 401 — refresh token rejected"
           );
-          this.handleSessionExpired("refresh_with_token_401");
+          this.handleSessionExpired("refresh_with_token_401", true);
         } else {
           console.warn(
             `[Auth] /api/auth/token/refresh transient failure HTTP ${response.status}; keeping tokens for retry`
@@ -476,7 +495,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
     }
   }
 
-  private handleSessionExpired(reason: string): void {
+  private handleSessionExpired(reason: string, definitive = false): void {
     this.consecutiveAuthFailures += 1;
     console.warn(
       `[Auth] Session expiry signal (${reason}). Failure ${this.consecutiveAuthFailures}/${this.MAX_CONSECUTIVE_AUTH_FAILURES}.`
@@ -485,7 +504,10 @@ export class AuthService extends EventEmitter<AuthEvents> {
     // Below the threshold, keep tokens and retry on a backoff. A single bad
     // response (WorkOS hiccup, 5xx, rate limit, clock skew) is not enough to
     // nuke the session and force the user back through sign-in.
-    if (this.consecutiveAuthFailures < this.MAX_CONSECUTIVE_AUTH_FAILURES) {
+    if (
+      !definitive &&
+      this.consecutiveAuthFailures < this.MAX_CONSECUTIVE_AUTH_FAILURES
+    ) {
       this.stopRefreshTimer();
       const retryDelayMs = Math.min(
         30_000 * this.consecutiveAuthFailures,
@@ -504,7 +526,9 @@ export class AuthService extends EventEmitter<AuthEvents> {
     }
 
     console.error(
-      `[Auth] Session expired after ${this.consecutiveAuthFailures} consecutive failures. Final reason: ${reason}. Forcing sign-in.`
+      definitive
+        ? `[Auth] Session expired after definitive auth failure. Final reason: ${reason}. Forcing sign-in.`
+        : `[Auth] Session expired after ${this.consecutiveAuthFailures} consecutive failures. Final reason: ${reason}. Forcing sign-in.`
     );
     this.consecutiveAuthFailures = 0;
     this.lastValidationTime = 0;

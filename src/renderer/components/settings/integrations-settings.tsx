@@ -10,6 +10,16 @@ import { cn } from "../../lib/utils";
 import { Card, CardContent } from "../ui/card";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Input } from "../ui/input";
+import { Textarea } from "../ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../ui/dialog";
 import {
   Select,
   SelectContent,
@@ -40,6 +50,12 @@ import {
   useDisconnectSlack,
 } from "../../hooks/use-slack-queries";
 import {
+  useConnectGithubMcp,
+  useConnectPosthogMcp,
+  useDisconnectGithubMcp,
+  useDisconnectPosthogMcp,
+} from "../../hooks/use-mcp-provider-queries";
+import {
   useMyPermissions,
   useIntegrationSettings,
   useUpdateIntegrationSettings,
@@ -62,8 +78,10 @@ import {
   getBillingTierLabel,
   getDefaultPaidTier,
 } from "../../../shared/lib/billing";
+import type { McpProviderConnectInput } from "../../../shared/types";
 
 const ORG_ROLES = ["member", "admin", "owner"] as const;
+const SHOW_GITHUB_INTEGRATION = false;
 
 function formatRelativeTimestamp(timestamp: string | null): string | null {
   if (!timestamp) return null;
@@ -89,7 +107,7 @@ function IntegrationAccessControl({
   isConnected,
   canConfigure,
 }: {
-  integrationType: "linear" | "jira" | "slack" | "vercel";
+  integrationType: "linear" | "jira" | "slack" | "vercel" | "github" | "posthog";
   isConnected: boolean;
   canConfigure: boolean;
 }) {
@@ -160,6 +178,7 @@ type IntegrationButtonProps = {
   disabledTooltip?: string;
   upgradeLabel?: string;
   onUpgrade?: () => void;
+  connectLabel?: string;
 };
 
 /** Single button that shows Connect / Connected (green) / Disconnect? (red on hover) */
@@ -178,6 +197,7 @@ function IntegrationButton({
   disabledTooltip,
   upgradeLabel,
   onUpgrade,
+  connectLabel = "Connect",
 }: IntegrationButtonProps) {
   const [isHovered, setIsHovered] = useState(false);
   const isDisconnecting = isActionPending && pendingAction === "disconnect";
@@ -219,7 +239,7 @@ function IntegrationButton({
               disabled
               className="min-w-[120px]"
             >
-              Connect
+              {connectLabel}
             </Button>
             <Button
               variant="outline"
@@ -240,7 +260,7 @@ function IntegrationButton({
             title={disabledTooltip ?? connectDisabledReason}
           >
             <Button variant="default" size="sm" disabled>
-              Connect
+              {connectLabel}
             </Button>
             {disabledBadgeLabel ? (
               <Badge variant="outline" className="text-[10px]">
@@ -269,7 +289,7 @@ function IntegrationButton({
             Connecting
           </>
         ) : (
-          "Connect"
+          connectLabel
         )}
       </Button>
     );
@@ -322,6 +342,119 @@ function IntegrationButton({
   );
 }
 
+function ProviderConnectDialog({
+  open,
+  onOpenChange,
+  onSubmit,
+  isPending,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSubmit: (input: {
+    accessToken: string;
+    host?: string;
+    allowedRepositories?: string[];
+    allowedOwners?: string[];
+  }) => void;
+  isPending: boolean;
+}) {
+  const [accessToken, setAccessToken] = useState("");
+  const [host, setHost] = useState("");
+  const [allowedRepositories, setAllowedRepositories] = useState("");
+  const [allowedOwners, setAllowedOwners] = useState("");
+
+  const parseLines = (value: string) =>
+    value
+      .split(/[\n,]/)
+      .map((entry) => entry.trim())
+      .filter(Boolean);
+
+  const handleSubmit = () => {
+    onSubmit({
+      accessToken,
+      host: host.trim() || undefined,
+      allowedRepositories: parseLines(allowedRepositories),
+      allowedOwners: parseLines(allowedOwners),
+    });
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Connect GitHub</DialogTitle>
+          <DialogDescription>
+            Connect this integration for your organization.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3 py-2">
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-muted-foreground">
+              Access token
+            </span>
+            <Input
+              type="password"
+              value={accessToken}
+              onChange={(event) => setAccessToken(event.target.value)}
+              placeholder="github_pat_..."
+            />
+          </label>
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-muted-foreground">
+              API host
+            </span>
+            <Input
+              value={host}
+              onChange={(event) => setHost(event.target.value)}
+              placeholder="https://api.github.com"
+            />
+          </label>
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-muted-foreground">
+              Allowed repositories
+            </span>
+            <Textarea
+              value={allowedRepositories}
+              onChange={(event) =>
+                setAllowedRepositories(event.target.value)
+              }
+              placeholder={"owner/repo\nowner/another-repo"}
+              className="min-h-20 text-xs"
+            />
+          </label>
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-muted-foreground">
+              Allowed owners
+            </span>
+            <Input
+              value={allowedOwners}
+              onChange={(event) => setAllowedOwners(event.target.value)}
+              placeholder="org-name, user-name"
+            />
+          </label>
+        </div>
+        <DialogFooter>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onOpenChange(false)}
+            disabled={isPending}
+          >
+            Cancel
+          </Button>
+          <Button
+            size="sm"
+            onClick={handleSubmit}
+            disabled={isPending || !accessToken.trim()}
+          >
+            {isPending ? "Connecting" : "Connect"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 interface IntegrationsSettingsProps {
   onOpenBilling?: () => void;
 }
@@ -329,9 +462,17 @@ interface IntegrationsSettingsProps {
 export function IntegrationsSettings({
   onOpenBilling,
 }: IntegrationsSettingsProps) {
-  type IntegrationType = "google" | "linear" | "jira" | "vercel" | "slack";
+  type IntegrationType =
+    | "google"
+    | "linear"
+    | "jira"
+    | "vercel"
+    | "slack"
+    | "github"
+    | "posthog";
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [providerDialog, setProviderDialog] = useState<"github" | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isDisconnecting, setIsDisconnecting] = useState(false);
   const [shouldLoadLinearTeams, setShouldLoadLinearTeams] = useState(false);
@@ -375,6 +516,32 @@ export function IntegrationsSettings({
     workspaceId: null,
     installedAt: null,
   };
+  const githubStatusFromApi = integrationsStatus?.github ?? {
+    connected: false,
+    provider: "github" as const,
+    displayName: null,
+    host: null,
+    organizationId: null,
+    projectId: null,
+    scopes: [],
+    status: "disconnected" as const,
+    lastValidatedAt: null,
+    lastValidationError: null,
+    connectedBy: null,
+    expiresAt: null,
+    allowedResources: {},
+  };
+  const posthogStatusFromApi = integrationsStatus?.posthog ?? {
+    connected: false,
+    status: "disconnected" as const,
+    connectedUser: null,
+    organizationId: null,
+    organizationName: null,
+    projectId: null,
+    projectName: null,
+    lastValidationError: null,
+    availableProjects: [],
+  };
   const jiraStatusFromApi = integrationsStatus?.jira ?? {
     connected: false,
     cloudId: null,
@@ -410,6 +577,18 @@ export function IntegrationsSettings({
         workspaceId: null,
       }
     : slackStatusFromApi;
+  const githubStatus = optimisticallyDisconnected.github
+    ? { ...githubStatusFromApi, connected: false }
+    : githubStatusFromApi;
+  const posthogStatus = optimisticallyDisconnected.posthog
+    ? {
+        ...posthogStatusFromApi,
+        connected: false,
+        status: "disconnected" as const,
+        projectId: null,
+        projectName: null,
+      }
+    : posthogStatusFromApi;
   const jiraStatus = optimisticallyDisconnected.jira
     ? {
         ...jiraStatusFromApi,
@@ -481,6 +660,11 @@ export function IntegrationsSettings({
   const disconnectSlack = useDisconnectSlack();
   const [isConnectingSlack, setIsConnectingSlack] = useState(false);
 
+  const connectGithubMcp = useConnectGithubMcp();
+  const disconnectGithubMcp = useDisconnectGithubMcp();
+  const connectPosthogMcp = useConnectPosthogMcp();
+  const disconnectPosthogMcp = useDisconnectPosthogMcp();
+
   // Org integrations (Slack, Linear) — only admins/owners can connect/configure
   const { data: permissions } = useMyPermissions();
   const canConnectOrgIntegrations =
@@ -488,6 +672,7 @@ export function IntegrationsSettings({
   const canConfigureOrgIntegrations =
     permissions?.permissions?.includes("integration:configure") ??
     canConnectOrgIntegrations;
+  const posthogConnectDisabledReason = "Ask your admin to connect";
   const { data: entitlement } = useBillingEntitlement();
   const canUsePremiumIntegrations =
     entitlement?.gates.canUsePremiumIntegrations !== false;
@@ -532,11 +717,15 @@ export function IntegrationsSettings({
     if (!jiraStatusFromApi.connected) clearOptimisticDisconnect("jira");
     if (!vercelStatusFromApi.connected) clearOptimisticDisconnect("vercel");
     if (!slackStatusFromApi.connected) clearOptimisticDisconnect("slack");
+    if (!githubStatusFromApi.connected) clearOptimisticDisconnect("github");
+    if (!posthogStatusFromApi.connected) clearOptimisticDisconnect("posthog");
   }, [
     clearOptimisticDisconnect,
     googleStatusFromApi.connected,
+    githubStatusFromApi.connected,
     jiraStatusFromApi.connected,
     linearStatusFromApi.connected,
+    posthogStatusFromApi.connected,
     slackStatusFromApi.connected,
     vercelStatusFromApi.connected,
   ]);
@@ -646,6 +835,28 @@ export function IntegrationsSettings({
     }
   };
 
+  const handleConnectMcpProvider = (
+    provider: "github",
+    input: McpProviderConnectInput
+  ) => {
+    clearOptimisticDisconnect(provider);
+    setErrorMessage(null);
+    connectGithubMcp.mutate(input, {
+      onSuccess: () => {
+        toast.success("GitHub connected");
+        setProviderDialog(null);
+        void invalidateIntegrationsStatus();
+      },
+      onError: (error) => {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : `Failed to connect ${provider}`
+        );
+      },
+    });
+  };
+
   if (integrationsLoading) {
     return (
       <div className="flex flex-col gap-6">
@@ -676,6 +887,14 @@ export function IntegrationsSettings({
         </div>
       )}
 
+      {SHOW_GITHUB_INTEGRATION ? (
+        <ProviderConnectDialog
+          open={providerDialog === "github"}
+          onOpenChange={(open) => setProviderDialog(open ? "github" : null)}
+          onSubmit={(input) => handleConnectMcpProvider("github", input)}
+          isPending={connectGithubMcp.isPending}
+        />
+      ) : null}
       {/* Google Integration Card */}
       <div>
         <Card className="border-border py-0">
@@ -724,8 +943,8 @@ export function IntegrationsSettings({
       </div>
 
       {/* Linear Integration Card */}
-      <Card className="border-border py-0">
-        <CardContent className="p-0">
+      <Card className="relative z-10 overflow-visible border-border py-0">
+        <CardContent className="overflow-visible p-0">
           <div className="flex items-center justify-between p-4">
             <div className="flex items-center gap-4">
               {/* Linear Logo */}
@@ -919,8 +1138,8 @@ export function IntegrationsSettings({
       </Card>
 
       {/* Jira Integration Card */}
-      <Card className="border-border py-0">
-        <CardContent className="p-0">
+      <Card className="relative z-10 overflow-visible border-border py-0">
+        <CardContent className="overflow-visible p-0">
           <div className="flex items-center justify-between p-4">
             <div className="flex items-center gap-4">
               {/* Jira Logo */}
@@ -1246,6 +1465,175 @@ export function IntegrationsSettings({
           <IntegrationAccessControl
             integrationType="vercel"
             isConnected={vercelStatus.connected}
+            canConfigure={canConfigureOrgIntegrations}
+          />
+        </CardContent>
+      </Card>
+
+      {SHOW_GITHUB_INTEGRATION ? (
+        <>
+          {/* GitHub MCP Integration Card */}
+          <Card className="border-border py-0">
+            <CardContent className="p-0">
+              <div className="flex items-center justify-between p-4">
+                <div className="flex items-center gap-4">
+                  <div className="h-10 w-10 rounded-full bg-white flex items-center justify-center shadow-sm border border-border">
+                    <img
+                      src="/github-invertocat-black.png"
+                      alt="GitHub"
+                      className="h-7 w-7 object-contain"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-sm font-medium text-foreground">
+                      GitHub
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {githubStatus.connected
+                        ? githubStatus.displayName
+                          ? `Connected: ${githubStatus.displayName}`
+                          : "Connected for repository MCP tools"
+                        : "Issues, pull requests, files, and Actions for AI chat"}
+                    </span>
+                    {githubStatus.lastValidationError ? (
+                      <span className="text-[11px] text-destructive">
+                        {githubStatus.lastValidationError}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+                <IntegrationButton
+                  isConnected={githubStatus.connected}
+                  isLoading={false}
+                  isActionPending={
+                    connectGithubMcp.isPending || disconnectGithubMcp.isPending
+                  }
+                  pendingAction={
+                    disconnectGithubMcp.isPending &&
+                    optimisticallyDisconnected.github
+                      ? "disconnect"
+                      : connectGithubMcp.isPending
+                        ? "connect"
+                        : undefined
+                  }
+                  onConnect={() => setProviderDialog("github")}
+                  onDisconnect={() => {
+                    startOptimisticDisconnect("github");
+                    disconnectGithubMcp.mutate(undefined, {
+                      onSuccess: () => void invalidateIntegrationsStatus(),
+                      onError: () => clearOptimisticDisconnect("github"),
+                    });
+                  }}
+                  connectDisabledReason="Ask your admin to connect"
+                  disconnectDisabled={!canConnectOrgIntegrations}
+                  connectDisabled={!canConnectOrgIntegrations}
+                />
+              </div>
+              {githubStatus.connected ? (
+                <div className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
+                  {[
+                    ...(githubStatus.allowedResources.repositories ?? []),
+                    ...(githubStatus.allowedResources.owners ?? []).map(
+                      (owner) => `${owner}/*`
+                    ),
+                  ].length > 0
+                    ? `Allowed: ${[
+                        ...(githubStatus.allowedResources.repositories ?? []),
+                        ...(githubStatus.allowedResources.owners ?? []).map(
+                          (owner) => `${owner}/*`
+                        ),
+                      ].join(", ")}`
+                    : "Allowed repositories are unrestricted for this token."}
+                </div>
+              ) : null}
+              <IntegrationAccessControl
+                integrationType="github"
+                isConnected={githubStatus.connected}
+                canConfigure={canConfigureOrgIntegrations}
+              />
+            </CardContent>
+          </Card>
+        </>
+      ) : null}
+
+      {/* PostHog MCP Integration Card */}
+      <Card className="relative z-10 overflow-visible border-border py-0">
+        <CardContent className="overflow-visible p-0">
+          <div className="flex items-center justify-between p-4">
+            <div className="flex items-center gap-4">
+              <div className="h-10 w-10 rounded-full bg-white flex items-center justify-center shadow-sm border border-border">
+                <img
+                  src="/posthog-logo-stacked.png"
+                  alt="PostHog"
+                  className="h-[22px] w-[22px] object-contain"
+                />
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <span className="text-sm font-medium text-foreground">
+                  PostHog
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {posthogStatus.connected
+                    ? "Connected for AI chat analytics"
+                    : "Dashboards, insights, errors, and analytics for AI chat"}
+                </span>
+                {posthogStatus.lastValidationError ? (
+                  <span className="text-[11px] text-destructive">
+                    {posthogStatus.lastValidationError}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+            <IntegrationButton
+              isConnected={posthogStatus.connected}
+              isLoading={false}
+              isActionPending={
+                connectPosthogMcp.isPending || disconnectPosthogMcp.isPending
+              }
+              pendingAction={
+                disconnectPosthogMcp.isPending &&
+                optimisticallyDisconnected.posthog
+                  ? "disconnect"
+                  : connectPosthogMcp.isPending
+                    ? "connect"
+                    : undefined
+              }
+              onConnect={() => {
+                clearOptimisticDisconnect("posthog");
+                connectPosthogMcp.mutate(undefined, {
+                  onSuccess: (result) => {
+                    if (result.success) {
+                      toast.success("PostHog connected");
+                      void invalidateIntegrationsStatus();
+                    } else {
+                      toast.error(result.error ?? "Failed to connect PostHog");
+                    }
+                  },
+                  onError: (error) =>
+                    toast.error(
+                      error instanceof Error
+                        ? error.message
+                        : "Failed to connect PostHog"
+                    ),
+                });
+              }}
+              connectLabel="Connect"
+              onDisconnect={() => {
+                startOptimisticDisconnect("posthog");
+                disconnectPosthogMcp.mutate(undefined, {
+                  onSuccess: () => void invalidateIntegrationsStatus(),
+                  onError: () => clearOptimisticDisconnect("posthog"),
+                });
+              }}
+              connectDisabledReason={posthogConnectDisabledReason}
+              disconnectDisabled={!canConnectOrgIntegrations}
+              connectDisabled={!canConnectOrgIntegrations}
+              disabledTooltip={posthogConnectDisabledReason}
+            />
+          </div>
+          <IntegrationAccessControl
+            integrationType="posthog"
+            isConnected={posthogStatus.connected}
             canConfigure={canConfigureOrgIntegrations}
           />
         </CardContent>

@@ -9,6 +9,10 @@ import type {
   TaskUpdatedEvent,
   SlackSuggestionReadyPayload,
   MeetingShareReadyPayload,
+  MeetingOverviewStartedEvent,
+  MeetingOverviewDeltaEvent,
+  MeetingOverviewCompletedEvent,
+  MeetingOverviewFailedEvent,
 } from "../../../shared/types";
 import { WS_EVENTS } from "../../../shared/types";
 
@@ -28,6 +32,10 @@ type UserNotificationEvents = {
   slackSuggestionReady: [SlackSuggestionReadyPayload];
   // Post-meeting share events
   meetingShareReady: [MeetingShareReadyPayload];
+  meetingOverviewStarted: [MeetingOverviewStartedEvent];
+  meetingOverviewDelta: [MeetingOverviewDeltaEvent];
+  meetingOverviewCompleted: [MeetingOverviewCompletedEvent];
+  meetingOverviewFailed: [MeetingOverviewFailedEvent];
 };
 
 interface UserNotificationConfig {
@@ -169,7 +177,7 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
       }
     );
 
-    // Handle meeting status changes (e.g., PROCESSING -> COMPLETED)
+    // Handle meeting status changes (e.g., PROCESSING -> TRANSCRIPT_READY -> COMPLETED)
     this.socket.on(
       WS_EVENTS.SERVER.MEETING_STATUS_CHANGED,
       (event: MeetingStatusChangedEvent) => {
@@ -244,6 +252,43 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
           actionItems: event.actionItems.length,
         });
         this.emit("meetingShareReady", event);
+      }
+    );
+
+    this.socket.on(
+      WS_EVENTS.SERVER.MEETING_OVERVIEW_STARTED,
+      (event: MeetingOverviewStartedEvent) => {
+        this.emit("meetingOverviewStarted", event);
+      }
+    );
+
+    this.socket.on(
+      WS_EVENTS.SERVER.MEETING_OVERVIEW_DELTA,
+      (event: MeetingOverviewDeltaEvent) => {
+        this.emit("meetingOverviewDelta", event);
+      }
+    );
+
+    this.socket.on(
+      WS_EVENTS.SERVER.MEETING_OVERVIEW_COMPLETED,
+      (event: MeetingOverviewCompletedEvent) => {
+        console.log("[UserNotificationClient] Meeting overview completed:", {
+          meetingId: event.meetingId,
+          title: event.title,
+          length: event.brief.length,
+        });
+        this.emit("meetingOverviewCompleted", event);
+      }
+    );
+
+    this.socket.on(
+      WS_EVENTS.SERVER.MEETING_OVERVIEW_FAILED,
+      (event: MeetingOverviewFailedEvent) => {
+        console.warn("[UserNotificationClient] Meeting overview failed:", {
+          meetingId: event.meetingId,
+          message: event.message,
+        });
+        this.emit("meetingOverviewFailed", event);
       }
     );
 

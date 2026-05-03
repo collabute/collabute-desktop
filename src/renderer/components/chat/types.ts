@@ -36,6 +36,7 @@ export type ArtifactType =
   | "vercel_build_log_summary"
   | "vercel_runtime_incident_summary"
   | "vercel_billing_summary"
+  | "provider_result"
   | "disambiguation_prompt";
 export type ArtifactStatus = "loading" | "complete" | "error";
 export type ConfirmationState =
@@ -51,7 +52,9 @@ export type IntegrationType =
   | "google"
   | "slack"
   | "gmail"
-  | "vercel";
+  | "vercel"
+  | "github"
+  | "posthog";
 
 export interface CalendarEventArtifactData {
   id: string;

@@ -8,7 +8,7 @@ import {
 export interface RecentMeetingData {
   id: string;
   title: string | null;
-  status: "PROCESSING" | "COMPLETED" | "FAILED";
+  status: "PROCESSING" | "TRANSCRIPT_READY" | "COMPLETED" | "FAILED";
   actualStart: string | null;
   actualEnd: string | null;
   participantCount: number;

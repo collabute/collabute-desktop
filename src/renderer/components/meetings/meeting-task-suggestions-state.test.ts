@@ -13,4 +13,8 @@ describe("shouldRenderMeetingTaskSuggestions", () => {
   it("shows suggestions for completed meetings with pending items", () => {
     expect(shouldRenderMeetingTaskSuggestions("COMPLETED", 3)).toBe(true);
   });
+
+  it("shows suggestions for transcript-ready meetings with pending items", () => {
+    expect(shouldRenderMeetingTaskSuggestions("TRANSCRIPT_READY", 3)).toBe(true);
+  });
 });
