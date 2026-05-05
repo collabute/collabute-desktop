@@ -3,6 +3,7 @@ import { Calendar01Icon, CheckmarkCircle01Icon, Clock01Icon, SparklesIcon, Ticke
 import { Button } from "../ui/button";
 import { Card, CardContent } from "../ui/card";
 import { CommandInput } from "../home/command-input";
+import type { ChatSendOptions } from "../chat/integration-mentions";
 import { RecordingIndicator } from "../home/recording-indicator";
 import type { AuthUser, RecordingState } from "../../../shared/types";
 
@@ -32,7 +33,11 @@ interface InfoCard {
 interface HomeViewProps {
   user: AuthUser | null;
   recording: RecordingState | null;
-  onSendMessage: (message: string) => void;
+  onSendMessage: (
+    message: string,
+    attachments?: File[],
+    options?: ChatSendOptions
+  ) => void;
   onStartRecording: () => void; // Simplified - uses system default microphone
   onStopRecording: () => void;
   onQuickAction?: (actionId: string) => void;

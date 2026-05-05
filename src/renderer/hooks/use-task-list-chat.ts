@@ -20,8 +20,9 @@ import {
   buildRetrievalConfig,
   validateRetrievalConfig,
 } from "../../shared/retrieval-contract";
+import type { ChatSendOptions } from "../components/chat/integration-mentions";
 
-interface SendMessageOptions {
+interface SendMessageOptions extends ChatSendOptions {
   suggestionContext?: SuggestionContext;
   suggestions?: SuggestionSummary[];
 }
@@ -499,6 +500,7 @@ export function useTaskListChat({
         id: `user-${Date.now()}`,
         role: "user",
         content: trimmed,
+        integrationMentions: options?.integrationMentions,
         timestamp: Date.now(),
       };
 
@@ -530,6 +532,7 @@ export function useTaskListChat({
             message: trimmed,
             conversationId: conversationIdRef.current ?? undefined,
             providerType,
+            providerContext: options?.providerContext,
             retrieval,
             suggestionContext: options?.suggestionContext,
             suggestions: options?.suggestions,

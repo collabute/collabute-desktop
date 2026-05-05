@@ -61,6 +61,7 @@ import {
 import { MeetingCardMinimal } from "../meetings/meeting-card-minimal";
 import { ParticipantAvatarStack } from "../meetings/participant-avatar-stack";
 import { EnhancedChatInput } from "../chat/enhanced-input/enhanced-chat-input";
+import type { ChatSendOptions } from "../chat/integration-mentions";
 import {
   createSpeakerColorMap,
   formatSpeaker as formatSpeakerLabel,
@@ -74,7 +75,11 @@ interface HomeViewMinimalProps {
   recording: RecordingState | null;
   messages: ChatMessage[];
   isLoading: boolean;
-  onSendMessage: (message: string, attachments?: File[]) => void;
+  onSendMessage: (
+    message: string,
+    attachments?: File[],
+    options?: ChatSendOptions
+  ) => void;
   onConfirmAction?: (
     pendingId: string,
     confirmed: boolean,
@@ -281,8 +286,8 @@ export const HomeViewMinimal = memo(
     }, [onStartRecording]);
 
     const handleSendMessage = useCallback(
-      (message: string, attachments?: File[]) => {
-        onSendMessage(message, attachments);
+      (message: string, attachments?: File[], options?: ChatSendOptions) => {
+        onSendMessage(message, attachments, options);
       },
       [onSendMessage]
     );

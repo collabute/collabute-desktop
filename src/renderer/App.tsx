@@ -34,6 +34,7 @@ import type {
   TrayNavigationEvent,
 } from "../shared/types";
 import type { RecentMeetingData } from "./components/chat/recent-meeting-card";
+import type { ChatSendOptions } from "./components/chat/integration-mentions";
 import {
   Sidebar,
   SidebarMinimal,
@@ -1433,7 +1434,7 @@ export function App() {
   }, []);
 
   const handleSendMessage = useCallback(
-    (message: string, attachments?: File[]) => {
+    (message: string, attachments?: File[], options?: ChatSendOptions) => {
       if (entitlement && !entitlement.gates.canUseAI) {
         showSubscriptionGate(
           entitlement.gates.reason,
@@ -1441,7 +1442,7 @@ export function App() {
         );
         return;
       }
-      sendMessage(message, attachments);
+      sendMessage(message, attachments, options);
     },
     [entitlement, sendMessage, showSubscriptionGate]
   );

@@ -17,6 +17,7 @@ import {
   buildRetrievalConfig,
   validateRetrievalConfig,
 } from "../../shared/retrieval-contract";
+import type { ChatSendOptions } from "../components/chat/integration-mentions";
 
 interface UseTaskChatOptions {
   taskId: string;
@@ -27,7 +28,7 @@ interface UseTaskChatReturn {
   messages: ChatMessage[];
   isLoading: boolean;
   error: string | null;
-  sendMessage: (text: string) => Promise<void>;
+  sendMessage: (text: string, options?: ChatSendOptions) => Promise<void>;
   stopGenerating: () => void;
   clearMessages: () => void;
   clearError: () => void;
@@ -424,7 +425,7 @@ export function useTaskChat({
   // ── Public API ────────────────────────────────────────────────
 
   const sendMessage = useCallback(
-    async (text: string) => {
+    async (text: string, options?: ChatSendOptions) => {
       const trimmed = text.trim();
       if (!trimmed || isLoading || !providerType) return;
 
@@ -434,6 +435,7 @@ export function useTaskChat({
         id: `user-${Date.now()}`,
         role: "user",
         content: trimmed,
+        integrationMentions: options?.integrationMentions,
         timestamp: Date.now(),
       };
 
@@ -466,6 +468,7 @@ export function useTaskChat({
             message: trimmed,
             conversationId: conversationIdRef.current ?? undefined,
             providerType,
+            providerContext: options?.providerContext,
             retrieval,
           },
           sessionId

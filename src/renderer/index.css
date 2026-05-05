@@ -191,12 +191,30 @@
       0 0.5px 2px rgba(0, 0, 0, 0.12);
   }
 
+  .integration-mention-glass {
+    background: rgba(255, 255, 255, 0.07);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow:
+      inset 0 0.5px 0 rgba(255, 255, 255, 0.16),
+      inset 0 0 0 0.5px rgba(255, 255, 255, 0.08),
+      0 0.5px 2px rgba(0, 0, 0, 0.14);
+  }
+
   [data-theme="light"] .sidebar-glass-active {
     background: rgba(255, 255, 255, 0.45);
     box-shadow:
       inset 0 0.5px 0 rgba(255, 255, 255, 0.7),
       inset 0 0 0 0.5px rgba(255, 255, 255, 0.35),
       0 0.5px 2px rgba(0, 0, 0, 0.06);
+  }
+
+  [data-theme="light"] .integration-mention-glass {
+    background: rgba(255, 255, 255, 0.58);
+    box-shadow:
+      inset 0 0.5px 0 rgba(255, 255, 255, 0.78),
+      inset 0 0 0 0.5px rgba(255, 255, 255, 0.36),
+      0 0.5px 2px rgba(0, 0, 0, 0.07);
   }
 
   .card-glass-hover {
