@@ -42,7 +42,10 @@ import { timerRegistry } from "./utils/timer-registry";
 import { ipcBroadcaster } from "./utils/ipc-broadcaster";
 import { mainProcessMonitor } from "./utils/performance-monitor";
 import { posthogLogger } from "./services/posthog-logger";
-import { isSafeExternalUrl, safeOpenExternal } from "./utils/safe-open-external";
+import {
+  isSafeExternalUrl,
+  safeOpenExternal,
+} from "./utils/safe-open-external";
 
 const debugElectron =
   process.env.DEBUG_ELECTRON === "1" ||
@@ -285,6 +288,13 @@ class CollabuteApp {
       }
     });
 
+    this.userNotificationClient.on("error", (error) => {
+      console.warn(
+        "[UserNotificationClient] Notification socket error:",
+        error.message
+      );
+    });
+
     this.authService.on("authenticated", (data) => {
       const tokens = this.authService.getTokens();
       if (tokens?.accessToken) {
@@ -301,10 +311,10 @@ class CollabuteApp {
     this.authService.on("logout", () => {
       void this.userNotificationClient.disconnect();
       this.trayCalendarEvents = [];
-if (this.trayCalendarRefreshTimer) {
-      timerRegistry.clearInterval(this.trayCalendarRefreshTimer);
-      this.trayCalendarRefreshTimer = null;
-    }
+      if (this.trayCalendarRefreshTimer) {
+        timerRegistry.clearInterval(this.trayCalendarRefreshTimer);
+        this.trayCalendarRefreshTimer = null;
+      }
       this.syncTrayTitle();
       this.rebuildTrayMenu();
     });
@@ -395,8 +405,6 @@ if (this.trayCalendarRefreshTimer) {
     }
   }
 
-  
-
   private syncTrayTitle(): void {
     if (!this.trayManager || process.platform !== "darwin") {
       return;
@@ -419,9 +427,9 @@ if (this.trayCalendarRefreshTimer) {
         status: recordingState.status,
         meetingName: recordingState.meetingName,
       },
-      calendarEvents: this.trayCalendarEvents.filter(
-        (event) => new Date(event.endTime).getTime() > Date.now()
-      ).slice(0, 5),
+      calendarEvents: this.trayCalendarEvents
+        .filter((event) => new Date(event.endTime).getTime() > Date.now())
+        .slice(0, 5),
       updateStatus: {
         status: updateStatus.status,
         version: updateStatus.version,
@@ -444,7 +452,7 @@ if (this.trayCalendarRefreshTimer) {
       onToggleHideToTray: () => {
         this.uiPreferences = {
           ...this.uiPreferences,
-          hideToTrayOnClose: !(this.uiPreferences.hideToTrayOnClose),
+          hideToTrayOnClose: !this.uiPreferences.hideToTrayOnClose,
         };
         this.persistUiPreferences();
         this.rebuildTrayMenu();
@@ -454,7 +462,6 @@ if (this.trayCalendarRefreshTimer) {
 
     this.trayManager.updateMenu(context);
   }
-
 
   private async refreshTrayCalendarEvents(): Promise<void> {
     if (!this.trayManager || this.trayCalendarRefreshing) {
@@ -474,23 +481,27 @@ if (this.trayCalendarRefreshTimer) {
     const serverUrl = this.storageService.getResolvedApiUrl();
 
     try {
-      const response = await fetch(`${serverUrl}/api/calendar/events?hoursAhead=${TRAY_CALENDAR_HOURS_AHEAD}`, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
+      const response = await fetch(
+        `${serverUrl}/api/calendar/events?hoursAhead=${TRAY_CALENDAR_HOURS_AHEAD}`,
+        {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        }
+      );
 
       if (!response.ok) {
         this.trayCalendarEvents = [];
         this.syncTrayTitle();
-      this.rebuildTrayMenu();
+        this.rebuildTrayMenu();
         return;
       }
 
       const data = (await response.json()) as { events?: CalendarEvent[] };
       this.trayCalendarEvents = [...(data.events ?? [])].sort(
         (left, right) =>
-          new Date(left.startTime).getTime() - new Date(right.startTime).getTime()
+          new Date(left.startTime).getTime() -
+          new Date(right.startTime).getTime()
       );
       this.syncTrayTitle();
       this.rebuildTrayMenu();
@@ -546,7 +557,7 @@ if (this.trayCalendarRefreshTimer) {
     }
 
     this.syncTrayTitle();
-      this.rebuildTrayMenu();
+    this.rebuildTrayMenu();
   }
 
   private setMeetingSoonTrayState(
@@ -567,7 +578,7 @@ if (this.trayCalendarRefreshTimer) {
       meetingName: meetingTitle,
     });
     this.syncTrayTitle();
-      this.rebuildTrayMenu();
+    this.rebuildTrayMenu();
 
     if (this.meetingSoonResetTimer) {
       timerRegistry.clearTimeout(this.meetingSoonResetTimer);
@@ -582,7 +593,7 @@ if (this.trayCalendarRefreshTimer) {
       ) {
         this.trayManager.setState({ state: "idle", tooltip: "Collabute" });
         this.syncTrayTitle();
-      this.rebuildTrayMenu();
+        this.rebuildTrayMenu();
       }
       this.meetingSoonResetTimer = null;
     }, resetDelayMs);
@@ -1517,7 +1528,7 @@ if (this.trayCalendarRefreshTimer) {
       },
     });
     this.syncTrayTitle();
-      this.rebuildTrayMenu();
+    this.rebuildTrayMenu();
     this.createMainWindow();
 
     if (this.mainWindow) {
@@ -1792,7 +1803,11 @@ if (this.trayCalendarRefreshTimer) {
     const width = Math.min(TRAY_POPOVER_WIDTH, workArea.width - 24);
     const height = Math.min(
       TRAY_POPOVER_MAX_HEIGHT,
-      Math.max(TRAY_POPOVER_MIN_HEIGHT, requestedHeight ?? this.trayPopoverHeight, 0)
+      Math.max(
+        TRAY_POPOVER_MIN_HEIGHT,
+        requestedHeight ?? this.trayPopoverHeight,
+        0
+      )
     );
     const clampedHeight = Math.min(height, workArea.height - 24);
     const minX = workArea.x + 12;
@@ -1908,10 +1923,16 @@ if (this.trayCalendarRefreshTimer) {
       return;
     }
 
-    const { x, y, width, height: nextHeight } = this.getTrayPopoverBounds(
-      this.trayPopoverHeight
+    const {
+      x,
+      y,
+      width,
+      height: nextHeight,
+    } = this.getTrayPopoverBounds(this.trayPopoverHeight);
+    this.trayPopoverWindow.setBounds(
+      { x, y, width, height: nextHeight },
+      false
     );
-    this.trayPopoverWindow.setBounds({ x, y, width, height: nextHeight }, false);
   }
 
   private hideTrayPopover(): void {
@@ -1974,7 +1995,6 @@ if (this.trayCalendarRefreshTimer) {
       upcomingContext: payload.upcomingContext,
     });
   }
-
 
   private toggleMainWindow(): void {
     this.hideTrayPopover();

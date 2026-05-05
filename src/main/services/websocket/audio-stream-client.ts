@@ -78,6 +78,9 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
       this.socket = io(wsUrl, {
         transports: ["websocket"],
         auth: { token: config.token },
+        extraHeaders: {
+          Authorization: `Bearer ${config.token}`,
+        },
         reconnection: true,
         reconnectionAttempts: this.maxReconnectAttempts,
         reconnectionDelay: 1000,
