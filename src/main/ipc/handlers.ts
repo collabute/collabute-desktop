@@ -3479,6 +3479,7 @@ export function registerIpcHandlers(
           slackResult,
           vercelResult,
           posthogResult,
+          githubResult,
         ] = await Promise.allSettled([
           fetch(`${serverUrl}/api/google-oauth/status`, { headers }),
           fetch(`${serverUrl}/api/linear/status`, { headers }),
@@ -3486,6 +3487,7 @@ export function registerIpcHandlers(
           fetch(`${serverUrl}/api/slack/status`, { headers }),
           fetch(`${serverUrl}/api/vercel/status`, { headers }),
           fetch(`${serverUrl}/api/posthog/status`, { headers }),
+          getMcpProviderStatus("github"),
         ]);
 
         const google = { ...disconnectedStatus.google };
@@ -3586,6 +3588,10 @@ export function registerIpcHandlers(
             posthog,
             (await posthogResult.value.json()) as PosthogMcpStatus
           );
+        }
+
+        if (githubResult.status === "fulfilled") {
+          Object.assign(github, githubResult.value);
         }
 
         return { google, linear, jira, slack, vercel, github, posthog };

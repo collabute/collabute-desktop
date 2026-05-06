@@ -727,6 +727,7 @@ export interface QARequest {
   contextMinutes?: number;
   context?: string; // Additional context like meeting brief/summary
   parts?: ChatMessagePart[];
+  providerContext?: ChatProviderContext;
   selection?: {
     pendingId: string;
     optionId: string;
@@ -814,16 +815,28 @@ export interface ChatStreamEvent {
   retrievalSummary?: RetrievalSummaryPayload;
 }
 
+export type IntegrationMentionProvider =
+  | "google_calendar"
+  | "linear"
+  | "jira"
+  | "slack"
+  | "vercel"
+  | "github"
+  | "posthog";
+
+export interface ChatProviderContext {
+  mentionedIntegrations?: IntegrationMentionProvider[];
+  posthog?: {
+    projectId?: string;
+  };
+}
+
 export interface ChatRequest {
   message?: string;
   conversationId?: string;
   meetingId?: string;
   providerType?: TaskProviderType;
-  providerContext?: {
-    posthog?: {
-      projectId?: string;
-    };
-  };
+  providerContext?: ChatProviderContext;
   parts?: ChatMessagePart[];
   selection?: {
     pendingId: string;
@@ -859,11 +872,7 @@ export interface TaskChatRequest {
   conversationId?: string;
   parts?: ChatMessagePart[];
   providerType: TaskProviderType;
-  providerContext?: {
-    posthog?: {
-      projectId?: string;
-    };
-  };
+  providerContext?: ChatProviderContext;
   retrieval: RetrievalConfig;
 }
 
@@ -880,11 +889,7 @@ export interface TaskListChatRequest {
   conversationId?: string;
   parts?: ChatMessagePart[];
   providerType: TaskProviderType;
-  providerContext?: {
-    posthog?: {
-      projectId?: string;
-    };
-  };
+  providerContext?: ChatProviderContext;
   retrieval: RetrievalConfig;
 }
 

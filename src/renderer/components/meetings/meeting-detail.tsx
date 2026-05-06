@@ -22,6 +22,10 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { EnhancedChatInput } from "../chat/enhanced-input/enhanced-chat-input";
 import {
+  IntegrationMentionChipGroup,
+  type ChatSendOptions,
+} from "../chat/integration-mentions";
+import {
   ChatActionTray,
   getLatestPendingChatAction,
   shouldSuppressInlineChatActionArtifact,
@@ -123,6 +127,7 @@ import type {
   Artifact,
   AssistantMessagePart,
   BulkRetryRequest,
+  IntegrationMention,
 } from "../chat/types";
 import {
   buildMeetingHeaderParticipants,
@@ -168,6 +173,7 @@ interface ChatMessage {
   traceId?: string;
   role: "user" | "assistant";
   content: string;
+  integrationMentions?: IntegrationMention[];
   isStreaming?: boolean;
   error?: string;
   artifacts?: Artifact[];
@@ -1026,7 +1032,11 @@ export const MeetingDetail = memo(
     ]);
 
     const handleSend = useCallback(
-      async (message: string, attachments?: File[]) => {
+      async (
+        message: string,
+        attachments?: File[],
+        options?: ChatSendOptions
+      ) => {
         if (isChatLoading || !meeting) return;
 
         openAiTab();
@@ -1085,6 +1095,7 @@ export const MeetingDetail = memo(
           id: `user-${Date.now()}`,
           role: "user",
           content: trimmedMessage,
+          integrationMentions: options?.integrationMentions,
         };
 
         const assistantMessage: ChatMessage = {
@@ -1127,6 +1138,7 @@ export const MeetingDetail = memo(
           const request = {
             question: messageForApi,
             context: meeting.brief || undefined,
+            providerContext: options?.providerContext,
             retrieval: buildRetrievalConfig(retrievalQuery, "meeting", {
               meetingId,
             }),
@@ -3140,6 +3152,12 @@ function ChatMessagesList({
                     from="user"
                     className="px-3 py-2 text-[13px] leading-5"
                   >
+                    {msg.integrationMentions && (
+                      <IntegrationMentionChipGroup
+                        mentions={msg.integrationMentions}
+                        className="mb-1 justify-end"
+                      />
+                    )}
                     <span className="text-[13px] leading-5 whitespace-pre-wrap">
                       {msg.content}
                     </span>

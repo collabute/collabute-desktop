@@ -12,6 +12,7 @@ import type {
   LinearTeamMember,
   TaskProviderType,
 } from "../../shared/types";
+import type { ChatSendOptions } from "../components/chat/integration-mentions";
 import { getArtifactType } from "../components/chat/artifacts";
 import {
   convertFilesToDataURLs,
@@ -70,7 +71,11 @@ interface UseChatReturn {
   messages: ChatMessage[];
   isLoading: boolean;
   error: string | null;
-  sendMessage: (question: string, attachments?: File[]) => Promise<void>;
+  sendMessage: (
+    question: string,
+    attachments?: File[],
+    options?: ChatSendOptions
+  ) => Promise<void>;
   confirmAction: (
     pendingId: string,
     confirmed: boolean,
@@ -713,7 +718,11 @@ export function useChat({
   }, [handleStreamEvent]);
 
   const sendMessage = useCallback(
-    async (question: string, attachments?: File[]) => {
+    async (
+      question: string,
+      attachments?: File[],
+      options?: ChatSendOptions
+    ) => {
       if (isLoading) {
         console.warn("[useChat] Cannot send message: already loading");
         return;
@@ -792,6 +801,7 @@ export function useChat({
         role: "user",
         content: trimmedQuestion, // Display text (without inlined files)
         parts: messageParts.length > 0 ? messageParts : undefined,
+        integrationMentions: options?.integrationMentions,
         timestamp: Date.now(),
       };
 
@@ -829,11 +839,15 @@ export function useChat({
         contextType: meetingId ? "meeting" : "home",
         hasAttachments: (attachments?.length ?? 0) > 0,
         attachmentCount: attachments?.length ?? 0,
+        mentionedIntegrations:
+          options?.providerContext?.mentionedIntegrations?.join(","),
       });
       trackEvent(AI_CHAT_EVENTS.QUERY_ASKED, {
         meetingId: meetingId ?? undefined,
         contextType: meetingId ? "meeting" : "home",
         queryLength: trimmedQuestion.length,
+        mentionedIntegrations:
+          options?.providerContext?.mentionedIntegrations?.join(","),
       });
 
       try {
@@ -893,6 +907,7 @@ export function useChat({
           conversationId: conversationIdRef.current ?? undefined,
           meetingId: meetingId ?? undefined,
           providerType: providerType ?? undefined,
+          providerContext: options?.providerContext,
           retrieval,
         };
 

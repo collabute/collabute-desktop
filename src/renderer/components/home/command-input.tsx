@@ -2,11 +2,16 @@ import { useCallback } from "react";
 import { cn } from "../../lib/utils";
 import type { RecordingState } from "../../../shared/types";
 import { EnhancedChatInput } from "../chat/enhanced-input/enhanced-chat-input";
+import type { ChatSendOptions } from "../chat/integration-mentions";
 
 interface CommandInputProps {
   recording: RecordingState | null;
   isLoading?: boolean;
-  onSend: (message: string) => void;
+  onSend: (
+    message: string,
+    attachments?: File[],
+    options?: ChatSendOptions
+  ) => void;
   onStartRecording: () => void; // Simplified - no deviceId parameter
   onStopRecording: () => void;
   className?: string;
@@ -21,10 +26,8 @@ export function CommandInput({
   className,
 }: CommandInputProps) {
   const handleSend = useCallback(
-    (message: string, _attachments?: File[]) => {
-      // For now, attachments are not yet supported in the backend
-      // Will be implemented in Phase 4
-      onSend(message);
+    (message: string, attachments?: File[], options?: ChatSendOptions) => {
+      onSend(message, attachments, options);
     },
     [onSend]
   );

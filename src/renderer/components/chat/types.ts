@@ -1,4 +1,5 @@
 import type {
+  IntegrationMentionProvider,
   MemoryTrace,
   RetrievalSummaryPayload,
   StreamStepInfo,
@@ -18,6 +19,13 @@ export interface FilePart {
 }
 
 export type MessagePart = TextPart | FilePart;
+
+export interface IntegrationMention {
+  provider: IntegrationMentionProvider;
+  label: string;
+  iconSrc: string;
+  subtitle?: string;
+}
 
 // Artifact types for tool call results
 export type ArtifactType =
@@ -404,6 +412,7 @@ export interface ChatMessage {
   role: "user" | "assistant";
   content: string; // Legacy text content (kept for backward compatibility)
   parts?: MessagePart[]; // New format: array of text and file parts
+  integrationMentions?: IntegrationMention[];
   timestamp: number;
   isStreaming?: boolean;
   error?: string;
