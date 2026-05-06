@@ -875,24 +875,6 @@ export interface TaskChatMessage {
   createdAt: string;
 }
 
-export interface SuggestionContext {
-  suggestionId: string;
-  title: string;
-  description: string | null;
-  priority: NormalizedTaskPriority | null;
-  assigneeName: string | null;
-  triageTier: TriageTier | null;
-  dueDate: string | null;
-}
-
-export interface SuggestionSummary {
-  id: string;
-  title: string;
-  priority: NormalizedTaskPriority | null;
-  assigneeName: string | null;
-  triageTier: TriageTier | null;
-}
-
 export interface TaskListChatRequest {
   message: string;
   conversationId?: string;
@@ -904,10 +886,6 @@ export interface TaskListChatRequest {
     };
   };
   retrieval: RetrievalConfig;
-  /** The specific suggestion being edited, if any */
-  suggestionContext?: SuggestionContext;
-  /** Summary of all pending suggestions for AI queue awareness */
-  suggestions?: SuggestionSummary[];
 }
 
 export type TaskListChatStreamEvent = ChatStreamEvent;
@@ -1284,7 +1262,6 @@ export const WS_EVENTS = {
     ERROR: "error",
     // Inbox notifications
     INBOX_NOTIFICATION: "inbox:notification",
-    SUGGESTION_CREATED: "suggestion:created",
     TASK_UPDATED: "task:updated",
     // Slack suggestions (from communication-service via meeting-service)
     SLACK_SUGGESTION_READY: "slack:suggestion-ready",
@@ -1296,12 +1273,6 @@ export const WS_EVENTS = {
 // WebSocket event payloads
 export interface InboxNotificationEvent {
   notification: InboxNotification;
-}
-
-export interface SuggestionCreatedEvent {
-  meetingId: string;
-  suggestionCount: number;
-  suggestions: TaskSuggestion[];
 }
 
 export interface TaskUpdatedEvent {
@@ -1578,7 +1549,6 @@ export interface GoogleCalendarCallbackResult {
 
 // Inbox Notification Types (AI-generated content from backend)
 export type InboxNotificationType =
-  | "SUGGESTION_CREATED"
   | "TASK_APPROVED"
   | "TASK_UPDATED"
   | "TASK_CREATED"
@@ -1590,7 +1560,6 @@ export type InboxNotificationType =
 
 export type NotificationSourceType =
   | "MEETING"
-  | "SUGGESTION"
   | "EXTERNAL_TASK"
   | "SYSTEM";
 
@@ -1615,25 +1584,6 @@ export interface InboxUnreadCountResponse {
   count: number;
 }
 
-// Task Suggestion Types
-export type SuggestionType =
-  | "CREATE_TASK"
-  | "UPDATE_TASK"
-  | "CHANGE_STATUS"
-  | "CHANGE_PRIORITY"
-  | "UPDATE_DUE_DATE"
-  | "ASSIGN_TASK"
-  | "ADD_COMMENT"
-  | "LINK_TASKS";
-
-export type SuggestionStatus =
-  | "PENDING"
-  | "APPROVED"
-  | "REJECTED"
-  | "EXPIRED"
-  | "EXECUTED"
-  | "FAILED";
-
 export type NormalizedTaskPriority =
   | "NONE"
   | "LOW"
@@ -1642,120 +1592,6 @@ export type NormalizedTaskPriority =
   | "URGENT";
 
 export type TaskProviderType = "LINEAR" | "JIRA" | "ASANA" | "MONDAY";
-
-export interface TaskSuggestion {
-  id: string;
-  type: SuggestionType;
-  status: SuggestionStatus;
-  title: string;
-  description: string | null;
-  confidence: number;
-  sourceType: string;
-  sourceMeetingId: string | null;
-  sourceContext: string | null;
-  suggestedTitle: string | null;
-  suggestedDescription: string | null;
-  suggestedPriority: NormalizedTaskPriority | null;
-  suggestedDueDate: string | null;
-  targetExternalTaskId: string | null;
-  proposedChanges: Array<{
-    field: string;
-    oldValue: unknown;
-    newValue: unknown;
-  }> | null;
-  providerType: TaskProviderType | null;
-  connectionId: string | null;
-  targetProjectId: string | null;
-  expiresAt: string | null;
-  createdAt: string;
-
-  // Intelligent suggestion fields
-  confidenceFactors?: ConfidenceFactors;
-  suggestedAssigneeName?: string;
-  suggestedAssigneeLinearId?: string;
-  rawDueDateExpression?: string;
-  duplicateIndicator?: DuplicateIndicator;
-  relatedExternalTaskKeys?: string[];
-  inferredLabels?: InferredLabel[];
-
-  // Triage metadata
-  triageTier?: TriageTier;
-  triageReason?: string;
-  triageScore?: number;
-  triagedAt?: string;
-  lastModifiedAt?: string | null;
-  lastModificationPrompt?: string | null;
-  revisionCount?: number;
-}
-
-export type TriageTier = "critical" | "should-do" | "nice-to-have";
-
-export interface ConfidenceFactors {
-  explicitAssignment: number;
-  agreementSignals: number;
-  negationSignals: number;
-  actionLanguageStrength: number;
-  specificity: number;
-}
-
-export interface DuplicateIndicator {
-  likelyDuplicate: boolean;
-  matchingIssueKey?: string;
-  matchingIssueTitle?: string;
-  similarityScore: number;
-  recommendation: "update_existing" | "create_new" | "skip";
-}
-
-export interface InferredLabel {
-  type: "task_type" | "component" | "area";
-  value: string;
-  confidence: number;
-}
-
-export interface SuggestionsListResponse {
-  suggestions: TaskSuggestion[];
-}
-
-export interface SuggestionsPendingCountResponse {
-  count: number;
-}
-
-export interface SuggestionApproveResponse {
-  result: {
-    success: boolean;
-    externalTaskId?: string;
-    externalTaskKey?: string;
-    externalTaskUrl?: string;
-    error?: string;
-  };
-}
-
-export interface SuggestionModifyRequest {
-  prompt: string;
-}
-
-export interface SuggestionModifyResponse {
-  success: boolean;
-  suggestion?: TaskSuggestion | null;
-  error?: string;
-}
-
-export interface SuggestionModifications {
-  title?: string;
-  description?: string;
-  priority?: NormalizedTaskPriority;
-  dueDate?: string | null;
-  assigneeId?: string | null;
-}
-
-/** Options for approving a suggestion, beyond field modifications */
-export interface SuggestionApproveOptions {
-  modifications?: SuggestionModifications;
-  /** Override the provider type when the suggestion's stored providerType
-   *  doesn't match the user's active integration (e.g. Jira user with
-   *  suggestions created as LINEAR). */
-  providerType?: TaskProviderType;
-}
 
 export interface LinearTeamMember {
   id: string;

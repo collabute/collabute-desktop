@@ -7,9 +7,6 @@ import type {
 import type {
   TaskListChatStreamEvent,
   TaskProviderType,
-  SuggestionContext,
-  SuggestionSummary,
-  ToolResultInfo,
 } from "../../shared/types";
 import { getArtifactType } from "../components/chat/artifacts";
 import {
@@ -21,47 +18,24 @@ import {
   validateRetrievalConfig,
 } from "../../shared/retrieval-contract";
 
-interface SendMessageOptions {
-  suggestionContext?: SuggestionContext;
-  suggestions?: SuggestionSummary[];
-}
-
 interface UseTaskListChatOptions {
   providerType: TaskProviderType | null;
   enabled?: boolean;
-  onSuggestionToolResult?: (suggestionId: string) => void;
 }
 
 interface UseTaskListChatReturn {
   messages: ChatMessage[];
   isLoading: boolean;
   error: string | null;
-  sendMessage: (text: string, options?: SendMessageOptions) => Promise<void>;
+  sendMessage: (text: string) => Promise<void>;
   stopGenerating: () => void;
   clearMessages: () => void;
   clearError: () => void;
 }
 
-const SUGGESTION_TOOL_NAMES = new Set([
-  "modify_suggestion",
-  "update_suggestion",
-  "edit_suggestion",
-]);
-
-function extractSuggestionIdFromToolResult(
-  toolResult: ToolResultInfo
-): string | null {
-  const result = toolResult.result;
-  if (result?.suggestionId && typeof result.suggestionId === "string") {
-    return result.suggestionId;
-  }
-  return null;
-}
-
 export function useTaskListChat({
   providerType,
   enabled = true,
-  onSuggestionToolResult,
 }: UseTaskListChatOptions): UseTaskListChatReturn {
   const STREAM_CHUNK_BATCH_MS = 32;
 
@@ -171,26 +145,6 @@ export function useTaskListChat({
           return { ...msg, traceSteps: next };
         })
       );
-    },
-    []
-  );
-
-  // Helper to resolve tool name from stored message parts
-  const matchingToolName = useCallback(
-    (assistantId: string, toolCallId: string): string | undefined => {
-      // We need to peek into current messages to find the tool_call part
-      // This is synchronous because setMessages updater gives us prev
-      let found: string | undefined;
-      setMessages((prev) => {
-        const msg = prev.find((m) => m.id === assistantId);
-        const part = msg?.assistantParts?.find(
-          (p): p is Extract<AssistantMessagePart, { type: "tool_call" }> =>
-            p.type === "tool_call" && p.toolCallId === toolCallId
-        );
-        found = part?.toolName;
-        return prev; // no mutation
-      });
-      return found;
     },
     []
   );
@@ -364,20 +318,6 @@ export function useTaskListChat({
               ];
             });
 
-            // Detect suggestion modification tool results
-            const resolvedToolName =
-              matchingToolName(assistantId, toolResult.id) ??
-              toolResult.name;
-            if (
-              resolvedToolName &&
-              SUGGESTION_TOOL_NAMES.has(resolvedToolName)
-            ) {
-              const suggestionId =
-                extractSuggestionIdFromToolResult(toolResult);
-              if (suggestionId) {
-                onSuggestionToolResult?.(suggestionId);
-              }
-            }
           }
           break;
 
@@ -418,8 +358,6 @@ export function useTaskListChat({
     [
       appendAssistantPart,
       flushPendingAssistantText,
-      matchingToolName,
-      onSuggestionToolResult,
       schedulePendingFlush,
       upsertTraceStep,
     ]
@@ -489,7 +427,7 @@ export function useTaskListChat({
   // ── Public API ────────────────────────────────────────────────
 
   const sendMessage = useCallback(
-    async (text: string, options?: SendMessageOptions) => {
+    async (text: string) => {
       const trimmed = text.trim();
       if (!trimmed || isLoading || !providerType) return;
 
@@ -531,8 +469,6 @@ export function useTaskListChat({
             conversationId: conversationIdRef.current ?? undefined,
             providerType,
             retrieval,
-            suggestionContext: options?.suggestionContext,
-            suggestions: options?.suggestions,
           },
           sessionId
         );

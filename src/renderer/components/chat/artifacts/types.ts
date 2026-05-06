@@ -16,8 +16,6 @@ export const TOOL_LABELS: Record<string, string> = {
   getRecentMeetings: "Finding your meetings",
   getMeetingSummary: "Loading meeting summary",
   searchMeetings: "Searching your meetings",
-  getTaskSuggestions: "Finding action items",
-  getMeetingTaskSuggestions: "Looking for task suggestions",
   // Calendar
   getCalendarEventsForDate: "Checking your calendar",
   prepareCreateCalendarEvent: "Setting up a calendar event",
@@ -120,8 +118,6 @@ const TOOL_ICONS: Record<string, ToolIconConfig> = {
   getRecentMeetings: { icon: VideoIcon, className: "text-sky-400" },
   searchMeetings: { icon: VideoIcon, className: "text-sky-400" },
   getMeetingSummary: { icon: VideoIcon, className: "text-sky-400" },
-  getTaskSuggestions: { icon: ListChecksIcon, className: "text-accent" },
-  getMeetingTaskSuggestions: { icon: ListChecksIcon, className: "text-accent" },
   searchEmails: { icon: EnvelopeIcon, className: "text-red-400" },
   prepareCreateEmail: { icon: EnvelopeIcon, className: "text-red-400" },
   getProjectStatus: { icon: ListChecksIcon, className: "text-accent" },
@@ -197,8 +193,6 @@ export const TOOL_TO_ARTIFACT_TYPE: Record<string, ArtifactType> = {
   getRecentMeetings: "meetings",
   getMeetingSummary: "meeting_summary",
   searchMeetings: "meetings",
-  getTaskSuggestions: "task_suggestions",
-  getMeetingTaskSuggestions: "task_suggestions",
   // Calendar
   getCalendarEventsForDate: "calendar_events",
   prepareCreateCalendarEvent: "calendar_event_preview",

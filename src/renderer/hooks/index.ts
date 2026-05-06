@@ -55,19 +55,6 @@ export {
   useInboxNewNotificationListener,
 } from "./use-inbox-queries";
 
-// Suggestion queries
-export {
-  suggestionKeys,
-  useSuggestions,
-  usePendingSuggestions,
-  useSuggestion,
-  usePendingSuggestionCount,
-  useApproveSuggestion,
-  useModifySuggestion,
-  useRejectSuggestion,
-  useTransformSuggestion,
-} from "./use-suggestion-queries";
-
 // External task queries
 export {
   externalTaskKeys,

@@ -10,19 +10,11 @@ import React, {
   memo,
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
-import type {
-  TaskProviderType,
-  TaskSuggestion,
-  SuggestionContext,
-  SuggestionSummary,
-} from "../../../shared/types";
+import type { TaskProviderType } from "../../../shared/types";
 import { useTaskListChat } from "../../hooks/use-task-list-chat";
-import { useQueryClient } from "@tanstack/react-query";
-import { suggestionKeys } from "../../hooks/use-suggestion-queries";
 import { cn } from "../../lib/utils";
 import { StreamingIndicator } from "../chat/streaming-indicator";
 import { ArtifactRenderer } from "../chat/artifacts/artifact-renderer";
@@ -42,34 +34,22 @@ const CHAT_PANE_MAX_HEIGHT = "55vh";
 
 interface TasksAiBarProps {
   providerType: TaskProviderType | null;
-  suggestions: TaskSuggestion[];
 }
 
 /* ─── Main Component ────────────────────────────────────── */
 
 export const TasksAiBar = memo(function TasksAiBar({
   providerType,
-  suggestions,
 }: TasksAiBarProps) {
   const shouldReduceMotion = useReducedMotion() ?? false;
-  const queryClient = useQueryClient();
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const [paneOpen, setPaneOpen] = useState(false);
   const [inputPrefill, setInputPrefill] = useState<string | null>(null);
-  const editContextRef = useRef<SuggestionContext | null>(null);
-
-  const handleSuggestionToolResult = useCallback(
-    (_suggestionId: string) => {
-      queryClient.invalidateQueries({ queryKey: suggestionKeys.all });
-    },
-    [queryClient]
-  );
 
   const { messages, isLoading, sendMessage, stopGenerating, clearMessages } =
     useTaskListChat({
       providerType,
       enabled: true,
-      onSuggestionToolResult: handleSuggestionToolResult,
     });
 
   const handleConfirmAction = useCallback(
@@ -87,31 +67,14 @@ export const TasksAiBar = memo(function TasksAiBar({
     []
   );
 
-  const suggestionSummaries: SuggestionSummary[] = useMemo(
-    () =>
-      suggestions.map((s) => ({
-        id: s.id,
-        title: s.suggestedTitle || s.title,
-        priority: s.suggestedPriority ?? null,
-        assigneeName: s.suggestedAssigneeName ?? null,
-        triageTier: s.triageTier ?? null,
-      })),
-    [suggestions]
-  );
-
   const handleSend = useCallback(
     (text: string) => {
       if (!text.trim()) return;
-      const context = editContextRef.current;
-      editContextRef.current = null;
       // Auto-expand pane on first message
       setPaneOpen(true);
-      void sendMessage(text, {
-        suggestionContext: context ?? undefined,
-        suggestions: suggestionSummaries,
-      });
+      void sendMessage(text);
     },
-    [sendMessage, suggestionSummaries]
+    [sendMessage]
   );
 
   const handleClose = useCallback(() => {

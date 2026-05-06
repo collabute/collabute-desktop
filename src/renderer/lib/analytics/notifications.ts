@@ -46,9 +46,6 @@ export function mapInboxNotificationToEvent(
     case "TRANSCRIPT_READY":
       notificationType = "processing-complete";
       break;
-    case "SUGGESTION_CREATED":
-      notificationType = "tickets-ready";
-      break;
     case "VERCEL_DEPLOY_FAILED":
     case "VERCEL_RUNTIME_ERROR_SPIKE":
       notificationType = "error";
