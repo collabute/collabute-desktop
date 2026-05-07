@@ -41,6 +41,7 @@ import { ConnectionPill } from "../memory";
 import { MeetingShareCompact } from "./meeting-share-compact";
 import { ParticipantAvatarStack } from "./participant-avatar-stack";
 import { MeetingNotesPanel } from "./meeting-notes-panel";
+import { MeetingTaskSuggestions } from "./meeting-task-suggestions";
 import {
   handleMeetingDetailTabChange,
   type MeetingDetailTab,
@@ -73,6 +74,9 @@ import type {
   TranscriptSegment,
   RecordingState,
   LinearTeamMember,
+  SuggestionApproveResponse,
+  SuggestionModifyResponse,
+  SuggestionModifications,
   MeetingInternalShareEntry,
   MeetingShareReadyPayload,
   SlackShareToRecipientInput,
@@ -163,6 +167,15 @@ interface MeetingDetailProps {
   recording?: RecordingState | null;
   onStartRecording?: () => void;
   onStopRecording?: () => void;
+  onSuggestionApprove?: (
+    id: string,
+    modifications?: SuggestionModifications
+  ) => Promise<SuggestionApproveResponse>;
+  onSuggestionModify?: (
+    id: string,
+    prompt: string
+  ) => Promise<SuggestionModifyResponse>;
+  onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   /** Opens settings to integrations tab (e.g. for Connect Linear) */
   onConnectIntegration?: () => void;
   shareReadyPayload?: MeetingShareReadyPayload | null;
@@ -191,6 +204,9 @@ export const MeetingDetail = memo(
     recording,
     onStartRecording,
     onStopRecording,
+    onSuggestionApprove,
+    onSuggestionModify,
+    onSuggestionReject,
     onConnectIntegration,
     shareReadyPayload,
   }: MeetingDetailProps) {
@@ -2212,6 +2228,14 @@ export const MeetingDetail = memo(
                               />
                             )}
                           </div>
+
+                          <div className={MEETING_DETAIL_CONTENT_CLASS}>
+                            <MeetingTaskSuggestions
+                              meetingId={meetingId}
+                              meetingStatus={meeting.status}
+                              teamMembers={linearTeamMembers}
+                            />
+                          </div>
                         </div>
                       )}
 
@@ -2244,6 +2268,9 @@ export const MeetingDetail = memo(
                                   messages={chatMessages}
                                   currentUserName={currentUserName}
                                   teamMembers={linearTeamMembers}
+                                  onSuggestionApprove={onSuggestionApprove}
+                                  onSuggestionModify={onSuggestionModify}
+                                  onSuggestionReject={onSuggestionReject}
                                   onConfirmAction={handleConfirmAction}
                                   onConnectIntegration={onConnectIntegration}
                                   onRetryFailed={(payload) =>
@@ -3046,6 +3073,9 @@ function ChatMessagesList({
   messages,
   currentUserName,
   teamMembers = [],
+  onSuggestionApprove,
+  onSuggestionModify,
+  onSuggestionReject,
   onConfirmAction,
   onConnectIntegration,
   onRetryFailed,
@@ -3053,6 +3083,15 @@ function ChatMessagesList({
   messages: ChatMessage[];
   currentUserName: string;
   teamMembers?: LinearTeamMember[];
+  onSuggestionApprove?: (
+    id: string,
+    modifications?: SuggestionModifications
+  ) => Promise<SuggestionApproveResponse>;
+  onSuggestionModify?: (
+    id: string,
+    prompt: string
+  ) => Promise<SuggestionModifyResponse>;
+  onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   onConfirmAction?: (
     pendingId: string,
     confirmed: boolean,
@@ -3225,6 +3264,9 @@ function ChatMessagesList({
                             >
                               <ArtifactRenderer
                                 artifact={artifact}
+                                onSuggestionApprove={onSuggestionApprove}
+                                onSuggestionModify={onSuggestionModify}
+                                onSuggestionReject={onSuggestionReject}
                                 teamMembers={teamMembers}
                                 onConfirmAction={onConfirmAction}
                                 onConnectIntegration={onConnectIntegration}
@@ -3266,6 +3308,9 @@ function ChatMessagesList({
                           >
                             <ArtifactRenderer
                               artifact={artifact}
+                              onSuggestionApprove={onSuggestionApprove}
+                              onSuggestionModify={onSuggestionModify}
+                              onSuggestionReject={onSuggestionReject}
                               teamMembers={teamMembers}
                               onConfirmAction={onConfirmAction}
                               onConnectIntegration={onConnectIntegration}

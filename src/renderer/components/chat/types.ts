@@ -3,6 +3,7 @@ import type {
   MemoryTrace,
   RetrievalSummaryPayload,
   StreamStepInfo,
+  TaskSuggestion,
 } from "../../../shared/types";
 
 // Message part types following Vercel AI SDK conventions
@@ -32,6 +33,7 @@ export type ArtifactType =
   | "calendar_events"
   | "meetings"
   | "meeting_summary"
+  | "task_suggestions"
   | "task_preview"
   | "bulk_task_preview"
   | "calendar_event_preview"
@@ -92,6 +94,12 @@ export interface MeetingSummaryArtifactData {
   participantCount: number;
   hasTranscription: boolean;
   brief: string | null;
+}
+
+export interface TaskSuggestionArtifactData {
+  suggestions: TaskSuggestion[];
+  meetingId: string | null;
+  meetingTitle: string | null;
 }
 
 export interface ConnectPromptArtifactData {
@@ -385,6 +393,7 @@ export interface Artifact {
     | CalendarEventArtifactData[]
     | MeetingArtifactData[]
     | MeetingSummaryArtifactData
+    | TaskSuggestionArtifactData
     | TaskPreviewArtifactData
     | BulkTaskPreviewArtifactData
     | CalendarEventPreviewArtifactData

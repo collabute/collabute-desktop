@@ -28,6 +28,7 @@ const INLINE_ARTIFACT_TYPES_WITH_TRACE = new Set<Artifact["type"]>([
   "calendar_events",
   "meetings",
   "meeting_summary",
+  "task_suggestions",
   "task_preview",
   "bulk_task_preview",
   "calendar_event_preview",
@@ -129,6 +130,11 @@ export function shouldHideArtifact(
       if (Array.isArray(events) && events.length === 0) {
         return true;
       }
+      return false;
+    }
+
+    case "task_suggestions": {
+      // Always show task suggestions - they're user-facing actions
       return false;
     }
 

@@ -3,6 +3,7 @@ import type {
   CalendarEventArtifactData,
   MeetingArtifactData,
   MeetingSummaryArtifactData,
+  TaskSuggestionArtifactData,
   TaskPreviewArtifactData,
   BulkTaskPreviewArtifactData,
   BulkRetryRequest,
@@ -17,12 +18,16 @@ import type {
   DisambiguationPromptArtifactData,
 } from "../types";
 import type {
+  SuggestionModifications,
+  SuggestionApproveResponse,
+  SuggestionModifyResponse,
   LinearTeamMember,
 } from "../../../../shared/types";
 import { LoadingArtifact } from "./loading-artifact";
 import { CalendarEventsCard } from "./calendar-events-card";
 import { MeetingsCard } from "./meetings-card";
 import { MeetingSummaryCard } from "./meeting-summary-card";
+import { TaskSuggestionsCard } from "./task-suggestions-card";
 import { TaskPreviewCard } from "./task-preview-card";
 import { BulkTaskPreviewCard } from "./bulk-task-preview-card";
 import { CalendarEventPreviewCard } from "./calendar-event-preview-card";
@@ -42,6 +47,15 @@ import { DisambiguationPromptCard } from "./disambiguation-prompt-card";
 interface ArtifactRendererProps {
   artifact: Artifact;
   onViewMeeting?: (meetingId: string) => void;
+  onSuggestionApprove?: (
+    id: string,
+    modifications?: SuggestionModifications
+  ) => Promise<SuggestionApproveResponse>;
+  onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
+  onSuggestionModify?: (
+    id: string,
+    prompt: string
+  ) => Promise<SuggestionModifyResponse>;
   teamMembers?: LinearTeamMember[];
   onConnectIntegration?: (integrationType: string) => void;
   onConfirmAction?: (
@@ -63,6 +77,9 @@ interface ArtifactRendererProps {
 export function ArtifactRenderer({
   artifact,
   onViewMeeting,
+  onSuggestionApprove,
+  onSuggestionReject,
+  onSuggestionModify,
   teamMembers,
   onConnectIntegration,
   onConfirmAction,
@@ -147,6 +164,33 @@ export function ArtifactRenderer({
 
         return (
           <MeetingSummaryCard meeting={meeting} onViewMeeting={onViewMeeting} />
+        );
+      }
+
+      case "task_suggestions": {
+        // Extract suggestions from the result data
+        const resultData = artifact.data as
+          | TaskSuggestionArtifactData
+          | {
+              type?: string;
+              suggestions?: TaskSuggestionArtifactData["suggestions"];
+              meetingId?: string | null;
+              meetingTitle?: string | null;
+            };
+        const suggestions =
+          "suggestions" in resultData ? resultData.suggestions : [];
+        const meetingTitle =
+          "meetingTitle" in resultData ? resultData.meetingTitle : null;
+
+        return (
+          <TaskSuggestionsCard
+            suggestions={suggestions || []}
+            meetingTitle={meetingTitle || null}
+            teamMembers={teamMembers}
+            onApprove={onSuggestionApprove}
+            onModify={onSuggestionModify}
+            onReject={onSuggestionReject}
+          />
         );
       }
 

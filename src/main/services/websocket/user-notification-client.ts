@@ -5,6 +5,7 @@ import type {
   MeetingStatusChangedEvent,
   InboxNotification,
   InboxNotificationEvent,
+  SuggestionCreatedEvent,
   TaskUpdatedEvent,
   SlackSuggestionReadyPayload,
   MeetingShareReadyPayload,
@@ -25,6 +26,7 @@ type UserNotificationEvents = {
   meetingStatusChanged: [MeetingStatusChangedEvent];
   // New inbox events
   inboxNotification: [InboxNotification];
+  suggestionCreated: [SuggestionCreatedEvent];
   taskUpdated: [TaskUpdatedEvent];
   // Slack suggestion events
   slackSuggestionReady: [SlackSuggestionReadyPayload];
@@ -209,6 +211,18 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
           title: event.notification.title,
         });
         this.emit("inboxNotification", event.notification);
+      }
+    );
+
+    // Handle suggestion created events
+    this.socket.on(
+      WS_EVENTS.SERVER.SUGGESTION_CREATED,
+      (event: SuggestionCreatedEvent) => {
+        console.log("[UserNotificationClient] Suggestions created:", {
+          meetingId: event.meetingId,
+          count: event.suggestionCount,
+        });
+        this.emit("suggestionCreated", event);
       }
     );
 
