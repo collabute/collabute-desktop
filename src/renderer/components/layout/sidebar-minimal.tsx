@@ -35,7 +35,6 @@ import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { cn } from "../../lib/utils";
 import { EmptyState } from "../ui/empty-state";
 import { useFolders } from "../../hooks/use-folder-queries";
-import { usePendingSuggestionCount } from "../../hooks/use-suggestion-queries";
 import { useInboxUnreadCount } from "../../hooks/use-inbox-queries";
 import {
   useLinearStatus,
@@ -186,7 +185,6 @@ export function SidebarMinimal({
   const orgButtonRef = useRef<HTMLButtonElement>(null);
   const billingCardTrackedRef = useRef(false);
   const { data: folders = [] } = useFolders();
-  const { data: pendingCount = 0 } = usePendingSuggestionCount();
   const { data: inboxUnreadCount = 0 } = useInboxUnreadCount();
   const { data: linearStatus } = useLinearStatus();
   const { data: vercelStatus } = useVercelStatus();
@@ -348,7 +346,7 @@ export function SidebarMinimal({
   }[] = [
     { id: "home", icon: Home01Icon, label: "Home" },
     { id: "meetings", icon: Video02Icon, label: "Meetings" },
-    { id: "tasks", icon: CheckListIcon, label: "Tasks", badge: pendingCount },
+    { id: "tasks", icon: CheckListIcon, label: "Tasks" },
     { id: "inbox", icon: InboxIcon, label: "Inbox", badge: inboxUnreadCount },
     // { id: "insights", icon: LightbulbIcon, label: "Insights" }, // TODO: Re-enable after fixing backend issues
   ];

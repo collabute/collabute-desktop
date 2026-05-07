@@ -99,15 +99,6 @@ function getNotificationIcon(type: InboxNotificationType) {
           className="text-amber-500"
         />
       );
-    case "SUGGESTION_CREATED":
-      return (
-        <HugeiconsIcon
-          icon={CheckListIcon}
-          size={size}
-          weight="fill"
-          className="text-purple-500"
-        />
-      );
     case "SYNC_COMPLETED":
       return (
         <HugeiconsIcon

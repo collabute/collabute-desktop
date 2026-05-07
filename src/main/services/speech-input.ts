@@ -383,4 +383,12 @@ export class SpeechInputService {
     this.bridge?.destroy();
     this.bridge = null;
   }
+
+  destroy(): void {
+    this.clearErrorResetTimer();
+    if (this.state.status !== "idle") {
+      void this.stop("APP_QUIT");
+    }
+    this.resetBridge();
+  }
 }

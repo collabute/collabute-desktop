@@ -1,6 +1,6 @@
 # WebSocket Connection Guide
 
-This document describes how the desktop app connects to the meeting service via WebSocket for real-time audio streaming and transcription.
+This document describes how the desktop app connects to the gateway via WebSocket for real-time audio streaming and transcription.
 
 ## Architecture Overview
 
@@ -11,12 +11,12 @@ Desktop App
     |                   |
     |                   +--> Meeting Service (internal)
     |
-    |-- WebSocket --> Meeting Service (wss://ws.your-domain.com)
-                          |
-                          +--> Validates token with Gateway
+    |-- WebSocket --> Gateway (https://api.your-domain.com)
+                        |
+                        +--> Meeting Service (internal)
 ```
 
-The desktop app connects directly to the meeting service for WebSocket (bypassing the gateway) because Socket.IO doesn't proxy well through standard HTTP proxies. Authentication is still secure because the meeting service validates tokens with the gateway.
+The desktop app connects to the gateway for WebSocket traffic. The gateway validates the user session, strips client-supplied internal headers, and forwards a signed internal context to the private meeting service.
 
 ## Configuration
 
@@ -26,15 +26,15 @@ The desktop app connects directly to the meeting service for WebSocket (bypassin
 # Gateway URL for REST API calls (login, meeting CRUD)
 COLLABUTE_API_URL=https://api.your-domain.com
 
-# Meeting service URL for WebSocket connections
-COLLABUTE_WS_URL=wss://ws.your-domain.com
+# Gateway URL for WebSocket connections
+COLLABUTE_WS_URL=https://api.your-domain.com
 ```
 
 ### Development Defaults
 
 ```bash
 COLLABUTE_API_URL=http://localhost:8080
-COLLABUTE_WS_URL=http://localhost:3001
+COLLABUTE_WS_URL=http://localhost:8080
 ```
 
 ## Authentication Flow
@@ -192,7 +192,7 @@ await recordingService.stop();
 The `AudioStreamClient` logs connection events:
 
 ```
-[AudioStreamClient] Connecting to: http://localhost:3001/ws
+[AudioStreamClient] Connecting to: http://localhost:8080/ws
 [AudioStreamClient] Joined meeting: abc123
 [AudioStreamClient] Sending chunk: { meetingId, source, sequenceNumber, ... }
 ```

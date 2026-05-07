@@ -79,6 +79,9 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
       this.socket = io(wsUrl, {
         transports: ["websocket", "polling"],
         auth: { token: config.token },
+        extraHeaders: {
+          Authorization: `Bearer ${config.token}`,
+        },
         reconnection: true,
         reconnectionAttempts: this.maxReconnectAttempts,
         reconnectionDelay: 1000,

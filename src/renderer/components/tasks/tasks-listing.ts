@@ -1,23 +1,13 @@
 import type {
   ExternalTask,
   NormalizedTaskPriority,
-  TaskSuggestion,
-  TriageTier,
 } from "../../../shared/types";
 
 export type TaskSortOption = "newest" | "oldest";
-export type SuggestionSortOption = "triage" | "newest" | "oldest";
-export type SuggestionTierFilter = TriageTier | "untriaged";
 
 export interface TaskAdvancedFilters {
   priorities: NormalizedTaskPriority[];
   assignees: string[];
-}
-
-export interface SuggestionAdvancedFilters {
-  priorities: NormalizedTaskPriority[];
-  assignees: string[];
-  triageTiers: SuggestionTierFilter[];
 }
 
 export interface FilterOption {
@@ -36,13 +26,6 @@ interface TaskFilterAndSortParams {
   now?: Date;
 }
 
-interface SuggestionFilterAndSortParams {
-  sort: SuggestionSortOption;
-  todayOnly: boolean;
-  filters: SuggestionAdvancedFilters;
-  now?: Date;
-}
-
 function toTimestamp(value: string | null | undefined): number | null {
   if (!value) return null;
   const parsed = Date.parse(value);
@@ -54,7 +37,7 @@ function compareByCreatedAtThenTitle(
   rightCreatedAt: string | null | undefined,
   leftTitle: string,
   rightTitle: string,
-  sort: Exclude<SuggestionSortOption, "triage">
+  sort: TaskSortOption
 ) {
   const leftTime = toTimestamp(leftCreatedAt);
   const rightTime = toTimestamp(rightCreatedAt);
@@ -78,14 +61,6 @@ function normalizeText(value: string | null | undefined) {
 function buildTaskAssigneeValue(task: ExternalTask): string {
   if (task.assigneeExternalId) return `external:${task.assigneeExternalId}`;
   const normalizedName = normalizeText(task.assigneeName);
-  return normalizedName ? `name:${normalizedName}` : UNASSIGNED_FILTER_VALUE;
-}
-
-function buildSuggestionAssigneeValue(suggestion: TaskSuggestion): string {
-  if (suggestion.suggestedAssigneeLinearId) {
-    return `external:${suggestion.suggestedAssigneeLinearId}`;
-  }
-  const normalizedName = normalizeText(suggestion.suggestedAssigneeName);
   return normalizedName ? `name:${normalizedName}` : UNASSIGNED_FILTER_VALUE;
 }
 
@@ -161,75 +136,6 @@ export function applyTaskFiltersAndSort(
     );
 }
 
-export function applySuggestionFiltersAndSort(
-  suggestions: TaskSuggestion[],
-  params: SuggestionFilterAndSortParams
-): TaskSuggestion[] {
-  const now = params.now ?? new Date();
-  const hasPriorityFilter = params.filters.priorities.length > 0;
-  const hasAssigneeFilter = params.filters.assignees.length > 0;
-  const hasTriageTierFilter = params.filters.triageTiers.length > 0;
-  const assigneeFilterSet = new Set(params.filters.assignees);
-  const triageTierFilterSet = new Set(params.filters.triageTiers);
-
-  const filtered = suggestions.filter((suggestion) => {
-    if (params.todayOnly && !isCreatedTodayLocal(suggestion.createdAt, now)) {
-      return false;
-    }
-
-    const priority = suggestion.suggestedPriority ?? "NONE";
-    if (hasPriorityFilter && !params.filters.priorities.includes(priority)) {
-      return false;
-    }
-
-    if (
-      hasAssigneeFilter &&
-      !assigneeFilterSet.has(buildSuggestionAssigneeValue(suggestion))
-    ) {
-      return false;
-    }
-
-    if (hasTriageTierFilter) {
-      const tier = suggestion.triageTier ?? "untriaged";
-      if (!triageTierFilterSet.has(tier)) {
-        return false;
-      }
-    }
-
-    return true;
-  });
-
-  if (params.sort === "triage") {
-    const grouped = new Map<SuggestionTierFilter, TaskSuggestion[]>();
-    for (const suggestion of filtered) {
-      const key = suggestion.triageTier ?? "untriaged";
-      const existing = grouped.get(key) ?? [];
-      existing.push(suggestion);
-      grouped.set(key, existing);
-    }
-
-    return [
-      ...(grouped.get("critical") ?? []),
-      ...(grouped.get("should-do") ?? []),
-      ...(grouped.get("nice-to-have") ?? []),
-      ...(grouped.get("untriaged") ?? []),
-    ];
-  }
-
-  const dateSort: Exclude<SuggestionSortOption, "triage"> =
-    params.sort === "newest" ? "newest" : "oldest";
-
-  return filtered.sort((left, right) =>
-    compareByCreatedAtThenTitle(
-      left.createdAt,
-      right.createdAt,
-      left.suggestedTitle || left.title,
-      right.suggestedTitle || right.title,
-      dateSort
-    )
-  );
-}
-
 function pushCountedOption(
   counts: Map<string, number>,
   labels: Map<string, string>,
@@ -264,21 +170,6 @@ export function buildTaskAssigneeOptions(
   for (const task of tasks) {
     const value = buildTaskAssigneeValue(task);
     const label = task.assigneeName?.trim() || "Unassigned";
-    pushCountedOption(counts, labels, value, label);
-  }
-
-  return mapCountsToOptions(counts, labels);
-}
-
-export function buildSuggestionAssigneeOptions(
-  suggestions: TaskSuggestion[]
-): FilterOption[] {
-  const counts = new Map<string, number>();
-  const labels = new Map<string, string>();
-
-  for (const suggestion of suggestions) {
-    const value = buildSuggestionAssigneeValue(suggestion);
-    const label = suggestion.suggestedAssigneeName?.trim() || "Unassigned";
     pushCountedOption(counts, labels, value, label);
   }
 
