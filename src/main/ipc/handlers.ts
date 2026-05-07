@@ -3103,6 +3103,20 @@ export function registerIpcHandlers(
     suggestions: TaskSuggestion[]
   ): TaskSuggestion[] => suggestions.map(normalizeSuggestion);
 
+  const unwrapSuggestionResponse = (data: unknown): TaskSuggestion | null => {
+    if (!data || typeof data !== "object") {
+      return null;
+    }
+
+    if ("suggestion" in data) {
+      return (
+        (data as { suggestion?: TaskSuggestion | null }).suggestion ?? null
+      );
+    }
+
+    return data as TaskSuggestion;
+  };
+
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.SUGGESTIONS_LIST,
     async (
@@ -3292,13 +3306,7 @@ export function registerIpcHandlers(
           return { success: false, error: errorMessage };
         }
 
-        const data = (await response.json()) as
-          | TaskSuggestion
-          | { suggestion?: TaskSuggestion | null };
-        const suggestion =
-          "suggestion" in data
-            ? data.suggestion
-            : (data as TaskSuggestion | null);
+        const suggestion = unwrapSuggestionResponse(await response.json());
 
         if (!suggestion) {
           return { success: false, error: "No updated suggestion returned" };
@@ -3409,7 +3417,10 @@ export function registerIpcHandlers(
           return null;
         }
 
-        const suggestion = (await response.json()) as TaskSuggestion;
+        const suggestion = unwrapSuggestionResponse(await response.json());
+        if (!suggestion) {
+          return null;
+        }
         return normalizeSuggestion(suggestion);
       } catch (error) {
         console.error("[Suggestions] Error fetching:", error);
