@@ -63,6 +63,12 @@ import type {
   GoogleCalendarConnectResult,
   GoogleCalendarCallbackResult,
   InboxNotification,
+  SuggestionCreatedEvent,
+  SuggestionStatus,
+  TaskSuggestion,
+  SuggestionApproveResponse,
+  SuggestionModifyResponse,
+  SuggestionModifications,
   ExternalTask,
   TaskProviderType,
   AssigneeSuggestion,
@@ -1036,6 +1042,66 @@ const collabuteAPI = {
       ipcRenderer.on(IPC_CHANNELS.INBOX_ON_NEW, handler);
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.INBOX_ON_NEW, handler);
+    },
+  },
+
+  suggestions: {
+    list: (options?: {
+      status?: SuggestionStatus;
+      meetingId?: string;
+    }): Promise<TaskSuggestion[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTIONS_LIST, options),
+
+    get: (suggestionId: string): Promise<TaskSuggestion | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTIONS_GET, suggestionId),
+
+    getPendingCount: (): Promise<number> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTIONS_PENDING_COUNT),
+
+    approve: (
+      suggestionId: string,
+      modifications?: SuggestionModifications
+    ): Promise<SuggestionApproveResponse> =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.SUGGESTIONS_APPROVE,
+        suggestionId,
+        modifications
+      ),
+
+    modify: (
+      suggestionId: string,
+      prompt: string
+    ): Promise<SuggestionModifyResponse> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTIONS_MODIFY, suggestionId, {
+        prompt,
+      }),
+
+    reject: (
+      suggestionId: string,
+      reason?: string
+    ): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTIONS_REJECT, suggestionId, reason),
+
+    transformToUpdate: (
+      suggestionId: string,
+      targetExternalTaskKey: string
+    ): Promise<TaskSuggestion | null> =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.SUGGESTIONS_TRANSFORM,
+        suggestionId,
+        targetExternalTaskKey
+      ),
+
+    onCreated: (
+      callback: (payload: SuggestionCreatedEvent) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        payload: SuggestionCreatedEvent
+      ) => callback(payload);
+      ipcRenderer.on(IPC_CHANNELS.SUGGESTION_CREATED, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.SUGGESTION_CREATED, handler);
     },
   },
 

@@ -1155,6 +1155,16 @@ export const IPC_CHANNELS = {
   SLACK_CHANNELS: "slack:channels",
   SLACK_CALLBACK: "slack:callback",
 
+  // Suggestions (AI task suggestions)
+  SUGGESTIONS_LIST: "suggestions:list",
+  SUGGESTIONS_PENDING_COUNT: "suggestions:pending-count",
+  SUGGESTIONS_APPROVE: "suggestions:approve",
+  SUGGESTIONS_REJECT: "suggestions:reject",
+  SUGGESTIONS_MODIFY: "suggestions:modify",
+  SUGGESTIONS_GET: "suggestions:get",
+  SUGGESTIONS_TRANSFORM: "suggestions:transform",
+  SUGGESTION_CREATED: "suggestion:created",
+
   // Slack Channel Monitors
   SLACK_MONITORS_LIST: "slack:monitors:list",
   SLACK_MONITORS_CREATE: "slack:monitors:create",
