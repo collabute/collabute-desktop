@@ -20,6 +20,7 @@ import { StreamingIndicator } from "./streaming-indicator";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { AI_CHAT_EVENTS } from "../../lib/analytics/events";
 import { useTheme } from "../../lib/theme/theme-provider";
+import { IntegrationMentionChipGroup } from "./integration-mentions";
 
 const MESSAGE_LAYOUT_TRANSITION = {
   type: "spring" as const,
@@ -272,6 +273,12 @@ export function ChatMessage({ message, onCopy, onRetry }: ChatMessageProps) {
                   <FilePartPreview key={index} part={part} />
                 ))}
               </div>
+            )}
+            {message.integrationMentions && (
+              <IntegrationMentionChipGroup
+                mentions={message.integrationMentions}
+                className="justify-end"
+              />
             )}
             {/* Render text content */}
             {textContent && <span>{textContent}</span>}

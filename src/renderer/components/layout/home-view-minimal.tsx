@@ -27,9 +27,6 @@ import {
   type CalendarEvent,
   type MeetingListItem,
   type RetrievalSummaryPayload,
-  type SuggestionModifications,
-  type SuggestionApproveResponse,
-  type SuggestionModifyResponse,
   type LinearTeamMember,
   type TeamMember,
   createDefaultMeetingViewerAccess,
@@ -61,6 +58,7 @@ import {
 import { MeetingCardMinimal } from "../meetings/meeting-card-minimal";
 import { ParticipantAvatarStack } from "../meetings/participant-avatar-stack";
 import { EnhancedChatInput } from "../chat/enhanced-input/enhanced-chat-input";
+import type { ChatSendOptions } from "../chat/integration-mentions";
 import {
   createSpeakerColorMap,
   formatSpeaker as formatSpeakerLabel,
@@ -74,7 +72,11 @@ interface HomeViewMinimalProps {
   recording: RecordingState | null;
   messages: ChatMessage[];
   isLoading: boolean;
-  onSendMessage: (message: string, attachments?: File[]) => void;
+  onSendMessage: (
+    message: string,
+    attachments?: File[],
+    options?: ChatSendOptions
+  ) => void;
   onConfirmAction?: (
     pendingId: string,
     confirmed: boolean,
@@ -96,15 +98,6 @@ interface HomeViewMinimalProps {
   onViewUpcomingMeeting?: (context: UpcomingMeetingContext) => void;
   onAskAboutMeeting?: (meetingId: string) => void;
   onDismissLastMeeting?: () => void;
-  onSuggestionApprove?: (
-    id: string,
-    modifications?: SuggestionModifications
-  ) => Promise<SuggestionApproveResponse>;
-  onSuggestionModify?: (
-    id: string,
-    prompt: string
-  ) => Promise<SuggestionModifyResponse>;
-  onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   teamMembers?: LinearTeamMember[];
   onOpenSettings?: () => void;
   /** Opens settings to integrations tab (e.g. for Connect Linear) */
@@ -130,9 +123,6 @@ export const HomeViewMinimal = memo(
     onViewUpcomingMeeting,
     onAskAboutMeeting,
     onDismissLastMeeting,
-    onSuggestionApprove,
-    onSuggestionModify,
-    onSuggestionReject,
     teamMembers,
     onOpenSettings,
     onConnectIntegration,
@@ -281,8 +271,8 @@ export const HomeViewMinimal = memo(
     }, [onStartRecording]);
 
     const handleSendMessage = useCallback(
-      (message: string, attachments?: File[]) => {
-        onSendMessage(message, attachments);
+      (message: string, attachments?: File[], options?: ChatSendOptions) => {
+        onSendMessage(message, attachments, options);
       },
       [onSendMessage]
     );
@@ -399,9 +389,6 @@ export const HomeViewMinimal = memo(
                   onDisambiguationSelect={onSubmitSelection}
                   onConfirmAction={onConfirmAction}
                   onViewMeeting={onViewMeeting}
-                  onSuggestionApprove={onSuggestionApprove}
-                  onSuggestionModify={onSuggestionModify}
-                  onSuggestionReject={onSuggestionReject}
                   teamMembers={teamMembers}
                   isRecording={true}
                   onOpenSettings={onOpenSettings}
@@ -484,9 +471,6 @@ export const HomeViewMinimal = memo(
                 onSuggestionClick={(q) => onSendMessage(q)}
                 onConfirmAction={onConfirmAction}
                 onViewMeeting={onViewMeeting}
-                onSuggestionApprove={onSuggestionApprove}
-                onSuggestionModify={onSuggestionModify}
-                onSuggestionReject={onSuggestionReject}
                 teamMembers={teamMembers}
                 isRecording={false}
                 onOpenSettings={onOpenSettings}
@@ -877,9 +861,6 @@ function ChatView({
   currentUserName,
   onSuggestionClick,
   onViewMeeting,
-  onSuggestionApprove,
-  onSuggestionModify,
-  onSuggestionReject,
   teamMembers,
   isRecording = false,
   onOpenSettings,
@@ -891,15 +872,6 @@ function ChatView({
   currentUserName: string;
   onSuggestionClick: (question: string) => void;
   onViewMeeting?: (meetingId: string) => void;
-  onSuggestionApprove?: (
-    id: string,
-    modifications?: SuggestionModifications
-  ) => Promise<SuggestionApproveResponse>;
-  onSuggestionModify?: (
-    id: string,
-    prompt: string
-  ) => Promise<SuggestionModifyResponse>;
-  onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   teamMembers?: LinearTeamMember[];
   isRecording?: boolean;
   onOpenSettings?: () => void;
@@ -946,9 +918,6 @@ function ChatView({
             message={message}
             currentUserName={currentUserName}
             onViewMeeting={onViewMeeting}
-            onSuggestionApprove={onSuggestionApprove}
-            onSuggestionModify={onSuggestionModify}
-            onSuggestionReject={onSuggestionReject}
             teamMembers={teamMembers}
             onConnectIntegration={onConnectIntegration ?? onOpenSettings}
             onConfirmAction={onConfirmAction}
@@ -1158,9 +1127,6 @@ function ChatBubble({
   message,
   currentUserName,
   onViewMeeting,
-  onSuggestionApprove,
-  onSuggestionModify,
-  onSuggestionReject,
   teamMembers,
   onConnectIntegration,
   onConfirmAction,
@@ -1170,15 +1136,6 @@ function ChatBubble({
   message: ChatMessage;
   currentUserName: string;
   onViewMeeting?: (meetingId: string) => void;
-  onSuggestionApprove?: (
-    id: string,
-    modifications?: SuggestionModifications
-  ) => Promise<SuggestionApproveResponse>;
-  onSuggestionModify?: (
-    id: string,
-    prompt: string
-  ) => Promise<SuggestionModifyResponse>;
-  onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   teamMembers?: LinearTeamMember[];
   onConnectIntegration?: () => void;
   onConfirmAction?: (
@@ -1346,9 +1303,6 @@ function ChatBubble({
                     <ArtifactRenderer
                       artifact={artifact}
                       onViewMeeting={onViewMeeting}
-                      onSuggestionApprove={onSuggestionApprove}
-                      onSuggestionModify={onSuggestionModify}
-                      onSuggestionReject={onSuggestionReject}
                       teamMembers={teamMembers}
                       onConnectIntegration={onConnectIntegration}
                       onConfirmAction={onConfirmAction}
@@ -1392,9 +1346,6 @@ function ChatBubble({
                   <ArtifactRenderer
                     artifact={artifact}
                     onViewMeeting={onViewMeeting}
-                    onSuggestionApprove={onSuggestionApprove}
-                    onSuggestionModify={onSuggestionModify}
-                    onSuggestionReject={onSuggestionReject}
                     teamMembers={teamMembers}
                     onConnectIntegration={onConnectIntegration}
                     onConfirmAction={onConfirmAction}

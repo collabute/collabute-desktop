@@ -84,13 +84,6 @@ export const AVAILABLE_COMMANDS: Command[] = [
     args: [{ name: "title", description: "Task title", optional: false }],
   },
   {
-    id: "suggestions",
-    name: "suggestions",
-    description: "Show pending task suggestions",
-    category: "Tasks",
-    context: ["home"],
-  },
-  {
     id: "todo",
     name: "todo",
     description: "Quick alias for open tasks",

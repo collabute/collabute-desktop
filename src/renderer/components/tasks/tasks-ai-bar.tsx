@@ -10,22 +10,22 @@ import React, {
   memo,
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
-import type {
-  TaskProviderType,
-  TaskSuggestion,
-  SuggestionContext,
-  SuggestionSummary,
-} from "../../../shared/types";
+import type { TaskProviderType } from "../../../shared/types";
 import { useTaskListChat } from "../../hooks/use-task-list-chat";
-import { useQueryClient } from "@tanstack/react-query";
-import { suggestionKeys } from "../../hooks/use-suggestion-queries";
 import { cn } from "../../lib/utils";
 import { StreamingIndicator } from "../chat/streaming-indicator";
 import { ArtifactRenderer } from "../chat/artifacts/artifact-renderer";
+import {
+  IntegrationMentionChipGroup,
+  IntegrationMentionInlineOverlay,
+  IntegrationMentionPicker,
+  type ChatSendOptions,
+  useIntegrationMentionComposer,
+} from "../chat/integration-mentions";
+import { useConnectedIntegrationMentionOptions } from "../../hooks/use-connected-integration-mentions";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
 
@@ -42,34 +42,23 @@ const CHAT_PANE_MAX_HEIGHT = "55vh";
 
 interface TasksAiBarProps {
   providerType: TaskProviderType | null;
-  suggestions: TaskSuggestion[];
 }
 
 /* ─── Main Component ────────────────────────────────────── */
 
 export const TasksAiBar = memo(function TasksAiBar({
   providerType,
-  suggestions,
 }: TasksAiBarProps) {
   const shouldReduceMotion = useReducedMotion() ?? false;
-  const queryClient = useQueryClient();
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const [paneOpen, setPaneOpen] = useState(false);
   const [inputPrefill, setInputPrefill] = useState<string | null>(null);
-  const editContextRef = useRef<SuggestionContext | null>(null);
-
-  const handleSuggestionToolResult = useCallback(
-    (_suggestionId: string) => {
-      queryClient.invalidateQueries({ queryKey: suggestionKeys.all });
-    },
-    [queryClient]
-  );
+  const integrationMentionOptions = useConnectedIntegrationMentionOptions();
 
   const { messages, isLoading, sendMessage, stopGenerating, clearMessages } =
     useTaskListChat({
       providerType,
       enabled: true,
-      onSuggestionToolResult: handleSuggestionToolResult,
     });
 
   const handleConfirmAction = useCallback(
@@ -87,31 +76,14 @@ export const TasksAiBar = memo(function TasksAiBar({
     []
   );
 
-  const suggestionSummaries: SuggestionSummary[] = useMemo(
-    () =>
-      suggestions.map((s) => ({
-        id: s.id,
-        title: s.suggestedTitle || s.title,
-        priority: s.suggestedPriority ?? null,
-        assigneeName: s.suggestedAssigneeName ?? null,
-        triageTier: s.triageTier ?? null,
-      })),
-    [suggestions]
-  );
-
   const handleSend = useCallback(
-    (text: string) => {
+    (text: string, options?: ChatSendOptions) => {
       if (!text.trim()) return;
-      const context = editContextRef.current;
-      editContextRef.current = null;
       // Auto-expand pane on first message
       setPaneOpen(true);
-      void sendMessage(text, {
-        suggestionContext: context ?? undefined,
-        suggestions: suggestionSummaries,
-      });
+      void sendMessage(text, options);
     },
-    [sendMessage, suggestionSummaries]
+    [sendMessage]
   );
 
   const handleClose = useCallback(() => {
@@ -255,6 +227,12 @@ export const TasksAiBar = memo(function TasksAiBar({
                           className="flex justify-end"
                         >
                           <div className="max-w-[85%] rounded-2xl rounded-br-md bg-primary/10 px-3.5 py-2">
+                            {msg.integrationMentions && (
+                              <IntegrationMentionChipGroup
+                                mentions={msg.integrationMentions}
+                                className="mb-1 justify-end"
+                              />
+                            )}
                             <p className="text-base text-foreground">
                               {msg.content}
                             </p>
@@ -380,6 +358,7 @@ export const TasksAiBar = memo(function TasksAiBar({
             onFocus={hasChat && !paneOpen ? () => setPaneOpen(true) : undefined}
             prefill={inputPrefill}
             onPrefillConsumed={() => setInputPrefill(null)}
+            integrationMentionOptions={integrationMentionOptions}
           />
         </div>
       </div>
@@ -399,8 +378,8 @@ const QUICK_ACTIONS = [
     prompt: "What tasks are overdue or at risk?",
   },
   {
-    label: "Triage suggestions",
-    prompt: "Help me triage the pending suggestions",
+    label: "Spot blockers",
+    prompt: "Identify blockers or risks in my current task queue",
   },
 ];
 
@@ -415,8 +394,9 @@ function ChatInput({
   onFocus,
   prefill,
   onPrefillConsumed,
+  integrationMentionOptions,
 }: {
-  onSubmit: (text: string) => void;
+  onSubmit: (text: string, options?: ChatSendOptions) => void;
   onStop?: () => void;
   isLoading: boolean;
   disabled?: boolean;
@@ -424,9 +404,21 @@ function ChatInput({
   onFocus?: () => void;
   prefill?: string | null;
   onPrefillConsumed?: () => void;
+  integrationMentionOptions: ReturnType<typeof useConnectedIntegrationMentionOptions>;
 }) {
   const [value, setValue] = useState("");
+  const [mentionOverlayScroll, setMentionOverlayScroll] = useState({
+    top: 0,
+    left: 0,
+  });
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const mentionComposer = useIntegrationMentionComposer({
+    value,
+    setValue,
+    textareaRef,
+    options: integrationMentionOptions,
+    disabled: isLoading || disabled,
+  });
 
   // Apply prefill
   useEffect(() => {
@@ -452,53 +444,93 @@ function ChatInput({
   }, [value]);
 
   const submit = () => {
-    if (value.trim() && !isLoading && !disabled) {
-      onSubmit(value);
+    const message = mentionComposer.serializeValue(value);
+    if (message && !isLoading && !disabled) {
+      onSubmit(message, mentionComposer.sendOptions);
       setValue("");
+      mentionComposer.clearMentions();
     }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mentionComposer.handleMentionKeyDown(e)) {
+      return;
+    }
+
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       submit();
     }
   };
 
-  const hasContent = value.trim().length > 0;
+  const hasContent = mentionComposer.serializeValue(value).length > 0;
+  const inlineMentionOverlayActive =
+    mentionComposer.integrationMentions.length > 0;
   const [focused, setFocused] = useState(false);
 
   return (
     <div
       className={cn(
-        "relative flex items-center gap-2 px-2 py-1",
+        "relative flex flex-col gap-1 px-2 py-1",
         focused && "ai-glow-border"
       )}
     >
-      <textarea
-        ref={textareaRef}
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={handleKeyDown}
-        onFocus={() => {
-          setFocused(true);
-          onFocus?.();
-        }}
-        onBlur={() => setFocused(false)}
-        placeholder={placeholder}
-        disabled={isLoading || disabled}
-        rows={1}
-        className={cn(
-          "flex-1 w-full resize-none bg-transparent px-1 py-1 text-base leading-relaxed",
-          "text-foreground placeholder:text-muted-foreground/50",
-          "focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
-          "min-h-[28px] max-h-[120px]"
-        )}
+      <IntegrationMentionPicker
+        options={mentionComposer.filteredOptions}
+        selectedIndex={mentionComposer.selectedIndex}
+        onSelect={mentionComposer.selectMention}
+        onHover={mentionComposer.setSelectedIndex}
       />
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1">
+          <IntegrationMentionInlineOverlay
+            value={value}
+            mentions={mentionComposer.integrationMentions}
+            placeholder={placeholder}
+            active={inlineMentionOverlayActive}
+            scrollTop={mentionOverlayScroll.top}
+            scrollLeft={mentionOverlayScroll.left}
+            className="px-1 py-1 text-base leading-relaxed"
+          />
+          <textarea
+            ref={textareaRef}
+            value={value}
+            onChange={(e) => {
+              setValue(e.target.value);
+              mentionComposer.updateTrigger(e.target.value, e.target.selectionStart);
+            }}
+            onKeyDown={handleKeyDown}
+            onKeyUp={() => mentionComposer.updateTrigger()}
+            onClick={() => mentionComposer.updateTrigger()}
+            onScroll={() => {
+              const el = textareaRef.current;
+              setMentionOverlayScroll({
+                top: el?.scrollTop ?? 0,
+                left: el?.scrollLeft ?? 0,
+              });
+            }}
+            onFocus={() => {
+              setFocused(true);
+              onFocus?.();
+            }}
+            onBlur={() => setFocused(false)}
+            placeholder={placeholder}
+            disabled={isLoading || disabled}
+            rows={1}
+            className={cn(
+              "flex-1 w-full resize-none bg-transparent px-1 py-1 text-base leading-relaxed",
+              "text-foreground placeholder:text-muted-foreground/50",
+              "focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
+              "min-h-[28px] max-h-[120px]",
+              inlineMentionOverlayActive &&
+                "text-transparent placeholder:text-transparent caret-foreground selection:bg-accent/30"
+            )}
+          />
+        </div>
 
-      <AnimatePresence mode="wait">
-        {hasContent ? (
-          <motion.button
+        <AnimatePresence mode="wait">
+          {hasContent ? (
+            <motion.button
             key="send"
             type="button"
             initial={{ opacity: 0, scale: 0.85 }}
@@ -517,8 +549,8 @@ function ChatInput({
           >
             <HugeiconsIcon icon={ArrowUp01Icon} size={14} />
           </motion.button>
-        ) : isLoading ? (
-          <motion.button
+          ) : isLoading ? (
+            <motion.button
             key="stop"
             type="button"
             initial={{ opacity: 0, scale: 0.85 }}
@@ -537,8 +569,9 @@ function ChatInput({
               <rect width={10} height={10} rx={1.5} />
             </svg>
           </motion.button>
-        ) : null}
-      </AnimatePresence>
+          ) : null}
+        </AnimatePresence>
+      </div>
     </div>
   );
 }

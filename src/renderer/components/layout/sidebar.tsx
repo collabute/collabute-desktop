@@ -4,7 +4,6 @@ import { useState, useRef, useEffect } from "react";
 import { Avatar, AvatarFallback } from "../ui/avatar";
 import { cn } from "../../lib/utils";
 import { useFolders } from "../../hooks/use-folder-queries";
-import { usePendingSuggestionCount } from "../../hooks/use-suggestion-queries";
 import { useInboxUnreadCount } from "../../hooks/use-inbox-queries";
 import { useUpdateStatus } from "../../hooks/use-update-status";
 import { SearchDropdown } from "./search-dropdown";
@@ -116,7 +115,6 @@ export function Sidebar({
 
   // TanStack Query - no props needed
   const { data: folders = [], isLoading: foldersLoading } = useFolders();
-  const { data: pendingCount = 0 } = usePendingSuggestionCount();
   const { data: inboxUnreadCount = 0 } = useInboxUnreadCount();
 
   const showUpdateBanner = ["available", "downloading", "downloaded"].includes(
@@ -276,12 +274,7 @@ export function Sidebar({
         >
           <HugeiconsIcon icon={CheckListIcon} className="w-4 h-4" />
           Tasks
-          {pendingCount > 0 && (
-            <span className="ml-auto text-[13px] text-muted-foreground tabular-nums">
-              {pendingCount}
-            </span>
-          )}
-          {activeView === "tasks" && pendingCount === 0 && (
+          {activeView === "tasks" && (
             <div className="ml-auto w-1.5 h-1.5 rounded-full bg-primary" />
           )}
         </button>

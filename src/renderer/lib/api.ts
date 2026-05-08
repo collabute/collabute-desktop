@@ -16,8 +16,7 @@ export const getApiUrl = (): string => {
 };
 
 const getAuthToken = async (): Promise<string | null> => {
-  const tokens = await window.collabute.auth.getToken();
-  return tokens?.accessToken ?? null;
+  return null;
 };
 
 interface FetchOptions extends RequestInit {

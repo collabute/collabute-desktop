@@ -1,9 +1,11 @@
-import { shell, BrowserWindow } from "electron";
+import { BrowserWindow } from "electron";
+import { createHash, randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
 import type { AuthUser, AuthTokens } from "../../shared/types";
 import { IPC_CHANNELS } from "../../shared/types";
 import type { StorageService } from "./storage";
 import { timerRegistry } from "../utils/timer-registry";
+import { safeOpenExternal } from "../utils/safe-open-external";
 
 /** Parse JWT payload to extract expiry time */
 function parseJwtExpiry(token: string): number | null {
@@ -24,9 +26,7 @@ function isTokenExpired(expiresAt: number | undefined): boolean {
 }
 
 type AuthEvents = {
-  authenticated: [
-    { user: AuthUser; tokens: AuthTokens; googleConnected?: boolean },
-  ];
+  authenticated: [{ user: AuthUser; googleConnected?: boolean }];
   logout: [];
   authError: [{ error: string; message: string }];
   sessionRefreshed: [{ tokens: AuthTokens }];
@@ -58,6 +58,8 @@ export class AuthService extends EventEmitter<AuthEvents> {
   // session immediately.
   private consecutiveAuthFailures = 0;
   private readonly MAX_CONSECUTIVE_AUTH_FAILURES = 3;
+  private pendingAuthState: string | null = null;
+  private pendingCodeVerifier: string | null = null;
 
   constructor(storageService: StorageService) {
     super();
@@ -76,11 +78,19 @@ export class AuthService extends EventEmitter<AuthEvents> {
   }
 
   async login(): Promise<void> {
-    const loginUrl = `${this.config.apiUrl}/api/auth/desktop/login`;
-    await shell.openExternal(loginUrl);
+    this.pendingAuthState = randomBytes(32).toString("base64url");
+    this.pendingCodeVerifier = randomBytes(32).toString("base64url");
+    const codeChallenge = createHash("sha256")
+      .update(this.pendingCodeVerifier)
+      .digest("base64url");
+    const loginUrl = new URL(`${this.config.apiUrl}/api/auth/desktop/login`);
+    loginUrl.searchParams.set("state", this.pendingAuthState);
+    loginUrl.searchParams.set("code_challenge", codeChallenge);
+    loginUrl.searchParams.set("code_challenge_method", "S256");
+    await safeOpenExternal(loginUrl.toString());
   }
 
-  handleAuthCallback(url: string): void {
+  async handleAuthCallback(url: string): Promise<void> {
     try {
       const parsed = new URL(url);
 
@@ -101,29 +111,35 @@ export class AuthService extends EventEmitter<AuthEvents> {
         return;
       }
 
-      const token = params.get("token");
-      const refreshToken = params.get("refresh_token");
-      const userInfo = params.get("user");
+      const exchangeCode = params.get("exchange_code");
       const googleConnected = params.get("google_connected") === "true";
+      const state = params.get("state");
 
-      if (!token) {
+      if (!this.pendingAuthState || !this.pendingCodeVerifier || state !== this.pendingAuthState) {
+        this.handleAuthError("invalid_state", "Authentication state mismatch");
+        return;
+      }
+      const codeVerifier = this.pendingCodeVerifier;
+      this.pendingAuthState = null;
+      this.pendingCodeVerifier = null;
+
+      if (!exchangeCode) {
         this.handleAuthError(
-          "no_token",
-          "No token received from authentication"
+          "no_exchange_code",
+          "No exchange code received from authentication"
         );
         return;
       }
 
-      let user: AuthUser | null = null;
-      if (userInfo) {
-        try {
-          const decoded = Buffer.from(userInfo, "base64url").toString("utf-8");
-          user = JSON.parse(decoded) as AuthUser;
-        } catch {
-          // Will fetch user from API instead
-        }
+      const exchanged = await this.exchangeDesktopCode(
+        exchangeCode,
+        codeVerifier
+      );
+      if (!exchanged) {
+        return;
       }
 
+      const { token, refreshToken, user } = exchanged;
       const expiresAt = parseJwtExpiry(token);
       const tokens: AuthTokens = {
         accessToken: token,
@@ -141,31 +157,71 @@ export class AuthService extends EventEmitter<AuthEvents> {
         );
       }
 
-      if (user) {
-        this.storageService.setUser(user);
-        this.persistBaseUrls();
-        this.emit("authenticated", { user, tokens, googleConnected });
-        this.broadcastAuthSuccess(user, tokens, googleConnected);
-        this.startRefreshTimer();
-        this.markAuthSuccess();
-        console.log(
-          "[Auth] Logged in:",
-          user.email,
-          "| hasRefreshToken:",
-          !!refreshToken,
-          "| expiresIn:",
-          tokens.expiresIn,
-          "seconds"
-        );
-      } else {
-        this.validateSession().catch(console.error);
-      }
+      this.storageService.setUser(user);
+      this.persistBaseUrls();
+      this.emit("authenticated", { user, googleConnected });
+      this.broadcastAuthSuccess(user, googleConnected);
+      this.startRefreshTimer();
+      this.markAuthSuccess();
+      console.log(
+        "[Auth] Logged in:",
+        user.email,
+        "| hasRefreshToken:",
+        !!refreshToken,
+        "| expiresIn:",
+        tokens.expiresIn,
+        "seconds"
+      );
     } catch (parseError) {
       console.error("[Auth] Failed to parse callback:", parseError);
       this.handleAuthError(
         "parse_error",
         "Failed to parse authentication callback"
       );
+    }
+  }
+
+  private async exchangeDesktopCode(
+    exchangeCode: string,
+    codeVerifier: string
+  ): Promise<{ token: string; refreshToken?: string; user: AuthUser } | null> {
+    try {
+      const response = await fetch(`${this.config.apiUrl}/api/auth/desktop/exchange`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          exchange_code: exchangeCode,
+          code_verifier: codeVerifier,
+        }),
+      });
+
+      if (!response.ok) {
+        this.handleAuthError("exchange_failed", "Failed to complete authentication");
+        return null;
+      }
+
+      const data = (await response.json()) as {
+        token?: string;
+        refreshToken?: string;
+        user?: AuthUser;
+      };
+
+      if (!data.token || !data.user) {
+        this.handleAuthError("exchange_invalid", "Authentication response was incomplete");
+        return null;
+      }
+
+      return {
+        token: data.token,
+        refreshToken: data.refreshToken,
+        user: data.user,
+      };
+    } catch (error) {
+      console.error("[Auth] Desktop exchange failed:", error);
+      this.handleAuthError("exchange_failed", "Failed to complete authentication");
+      return null;
     }
   }
 
@@ -231,9 +287,9 @@ export class AuthService extends EventEmitter<AuthEvents> {
               const newTokens = this.storageService.getTokens();
               const user = this.storageService.getUser();
               if (user && newTokens) {
-                this.emit("authenticated", { user, tokens: newTokens });
+                this.emit("authenticated", { user });
                 this.startRefreshTimer();
-                this.broadcastAuthSuccess(user, newTokens);
+                this.broadcastAuthSuccess(user);
               }
               this.lastValidationTime = now;
               this.lastValidationResult = true;
@@ -283,7 +339,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
       // useEffect re-runs -> initialize() -> validateSession again
       this.storageService.setUser(data.user);
       this.persistBaseUrls();
-      this.emit("authenticated", { user: data.user, tokens });
+      this.emit("authenticated", { user: data.user });
       this.startRefreshTimer();
       this.lastValidationTime = now;
       this.lastValidationResult = true;
@@ -611,16 +667,11 @@ export class AuthService extends EventEmitter<AuthEvents> {
     }
   }
 
-  private broadcastAuthSuccess(
-    user: AuthUser,
-    tokens: AuthTokens,
-    googleConnected?: boolean
-  ): void {
+  private broadcastAuthSuccess(user: AuthUser, googleConnected?: boolean): void {
     const windows = BrowserWindow.getAllWindows();
     windows.forEach((win) => {
       win.webContents.send(IPC_CHANNELS.AUTH_LOGIN, {
         user,
-        tokens,
         googleConnected,
       });
     });

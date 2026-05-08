@@ -727,6 +727,7 @@ export interface QARequest {
   contextMinutes?: number;
   context?: string; // Additional context like meeting brief/summary
   parts?: ChatMessagePart[];
+  providerContext?: ChatProviderContext;
   selection?: {
     pendingId: string;
     optionId: string;
@@ -814,16 +815,28 @@ export interface ChatStreamEvent {
   retrievalSummary?: RetrievalSummaryPayload;
 }
 
+export type IntegrationMentionProvider =
+  | "google_calendar"
+  | "linear"
+  | "jira"
+  | "slack"
+  | "vercel"
+  | "github"
+  | "posthog";
+
+export interface ChatProviderContext {
+  mentionedIntegrations?: IntegrationMentionProvider[];
+  posthog?: {
+    projectId?: string;
+  };
+}
+
 export interface ChatRequest {
   message?: string;
   conversationId?: string;
   meetingId?: string;
   providerType?: TaskProviderType;
-  providerContext?: {
-    posthog?: {
-      projectId?: string;
-    };
-  };
+  providerContext?: ChatProviderContext;
   parts?: ChatMessagePart[];
   selection?: {
     pendingId: string;
@@ -859,11 +872,7 @@ export interface TaskChatRequest {
   conversationId?: string;
   parts?: ChatMessagePart[];
   providerType: TaskProviderType;
-  providerContext?: {
-    posthog?: {
-      projectId?: string;
-    };
-  };
+  providerContext?: ChatProviderContext;
   retrieval: RetrievalConfig;
 }
 
@@ -898,11 +907,7 @@ export interface TaskListChatRequest {
   conversationId?: string;
   parts?: ChatMessagePart[];
   providerType: TaskProviderType;
-  providerContext?: {
-    posthog?: {
-      projectId?: string;
-    };
-  };
+  providerContext?: ChatProviderContext;
   retrieval: RetrievalConfig;
   /** The specific suggestion being edited, if any */
   suggestionContext?: SuggestionContext;
@@ -1149,6 +1154,16 @@ export const IPC_CHANNELS = {
   INTEGRATIONS_ALL_STATUS: "integrations:all-status",
   SLACK_CHANNELS: "slack:channels",
   SLACK_CALLBACK: "slack:callback",
+
+  // Suggestions (AI task suggestions)
+  SUGGESTIONS_LIST: "suggestions:list",
+  SUGGESTIONS_PENDING_COUNT: "suggestions:pending-count",
+  SUGGESTIONS_APPROVE: "suggestions:approve",
+  SUGGESTIONS_REJECT: "suggestions:reject",
+  SUGGESTIONS_MODIFY: "suggestions:modify",
+  SUGGESTIONS_GET: "suggestions:get",
+  SUGGESTIONS_TRANSFORM: "suggestions:transform",
+  SUGGESTION_CREATED: "suggestion:created",
 
   // Slack Channel Monitors
   SLACK_MONITORS_LIST: "slack:monitors:list",

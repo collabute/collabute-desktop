@@ -4,17 +4,12 @@ import {
   CheckmarkCircle01Icon,
   NineCircleIcon,
   RotateClockwiseIcon,
-  SparklesIcon,
 } from "@hugeicons/core-free-icons";
 import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { EmptyState } from "../ui/empty-state";
 import { TasksAiBar } from "./tasks-ai-bar";
-import {
-  usePendingSuggestions,
-  usePendingSuggestionCount,
-} from "../../hooks/use-suggestion-queries";
 import {
   useExternalTasks,
   useSyncExternalTasks,
@@ -95,8 +90,6 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
 
 
   // ── Data queries ─────────────────────────────────────────────
-  const { data: suggestions = [] } = usePendingSuggestions();
-  const { data: pendingCount = 0 } = usePendingSuggestionCount();
   const { data: linearStatus, isLoading: linearStatusLoading } =
     useLinearStatus();
   const { data: jiraStatus, isLoading: jiraStatusLoading } = useJiraStatus();
@@ -253,16 +246,6 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
         <div className="flex items-center justify-between px-2 py-2">
           <h2 className="text-base font-medium text-foreground px-1">
             Tasks
-            {pendingCount > 0 && (
-              <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-                <HugeiconsIcon
-                  icon={SparklesIcon}
-                  size={10}
-                  weight="fill"
-                />
-                {pendingCount} suggestions
-              </span>
-            )}
           </h2>
 
           {isTaskProviderConnected && (
@@ -363,10 +346,7 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
       </div>
 
       {/* ── Bottom: AI Chat Bar ────────────────────────── */}
-      <TasksAiBar
-        providerType={activeProviderType ?? null}
-        suggestions={suggestions}
-      />
+      <TasksAiBar providerType={activeProviderType ?? null} />
     </div>
   );
 }
@@ -387,7 +367,7 @@ function TasksEmptyState({
   title,
   description,
 }: {
-  icon: typeof SparklesIcon;
+  icon: typeof CheckListIcon;
   title: string;
   description: string;
 }) {

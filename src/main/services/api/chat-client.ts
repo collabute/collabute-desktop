@@ -123,6 +123,7 @@ export class ChatClient {
       conversationId: request.conversationId,
       meetingId: request.meetingId,
       providerType: request.providerType,
+      providerContext: request.providerContext,
       retrieval: request.retrieval,
     };
 

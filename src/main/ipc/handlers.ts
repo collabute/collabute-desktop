@@ -42,6 +42,14 @@ import type {
   InboxNotification,
   InboxListResponse,
   InboxUnreadCountResponse,
+  TaskSuggestion,
+  SuggestionStatus,
+  SuggestionsListResponse,
+  SuggestionsPendingCountResponse,
+  SuggestionApproveResponse,
+  SuggestionModifyRequest,
+  SuggestionModifyResponse,
+  SuggestionModifications,
   ExternalTask,
   ExternalTasksListResponse,
   ExternalTasksApiError,
@@ -90,6 +98,7 @@ import { TaskChatClient } from "../services/api/task-chat-client";
 import { TaskListChatClient } from "../services/api/task-list-chat-client";
 import { OAuthCallbackServer } from "../services/oauth-callback-server";
 import { ipcHandlerRegistry } from "../utils/ipc-handler-registry";
+import { safeOpenExternal } from "../utils/safe-open-external";
 import { updaterService } from "../services/updater";
 import { posthogLogger } from "../services/posthog-logger";
 import {
@@ -522,10 +531,6 @@ export function registerIpcHandlers(
   );
 
   // Auth handlers
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.AUTH_GET_TOKEN, () => {
-    return authService.getTokens();
-  });
-
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.AUTH_GET_USER, () => {
     return authService.getCurrentUser();
   });
@@ -3058,6 +3063,425 @@ export function registerIpcHandlers(
   );
 
   // ============================================
+  // Suggestions handlers (AI task suggestions)
+  // ============================================
+
+  const PLACEHOLDER_TEXT_VALUES = new Set(["<unknown>", "unknown", "n/a"]);
+
+  const normalizeDisplayText = (
+    value: string | null | undefined
+  ): string | undefined => {
+    if (typeof value !== "string") return undefined;
+    const trimmed = value.trim();
+    if (!trimmed) return undefined;
+    if (PLACEHOLDER_TEXT_VALUES.has(trimmed.toLowerCase())) return undefined;
+    return trimmed;
+  };
+
+  const normalizeSuggestion = (suggestion: TaskSuggestion): TaskSuggestion => {
+    const inferredLabels =
+      suggestion.inferredLabels
+        ?.map((label) => {
+          const normalizedValue = normalizeDisplayText(label.value);
+          if (!normalizedValue) return null;
+          return { ...label, value: normalizedValue };
+        })
+        .filter((label): label is NonNullable<typeof label> =>
+          Boolean(label)
+        ) ?? undefined;
+
+    return {
+      ...suggestion,
+      suggestedAssigneeName: normalizeDisplayText(
+        suggestion.suggestedAssigneeName
+      ),
+      inferredLabels: inferredLabels?.length ? inferredLabels : undefined,
+    };
+  };
+
+  const normalizeSuggestions = (
+    suggestions: TaskSuggestion[]
+  ): TaskSuggestion[] => suggestions.map(normalizeSuggestion);
+
+  const unwrapSuggestionResponse = (data: unknown): TaskSuggestion | null => {
+    if (!data || typeof data !== "object") {
+      return null;
+    }
+
+    if ("suggestion" in data) {
+      return (
+        (data as { suggestion?: TaskSuggestion | null }).suggestion ?? null
+      );
+    }
+
+    return data as TaskSuggestion;
+  };
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SUGGESTIONS_LIST,
+    async (
+      _,
+      options?: { status?: SuggestionStatus; meetingId?: string }
+    ): Promise<TaskSuggestion[]> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return [];
+      }
+
+      if (isOffline()) {
+        warnOffline("SUGGESTIONS_LIST");
+        return [];
+      }
+
+      try {
+        const params = new URLSearchParams();
+        if (options?.status) params.set("status", options.status);
+        if (options?.meetingId) params.set("meetingId", options.meetingId);
+
+        const response = await fetch(
+          `${serverUrl}/api/suggestions?${params.toString()}`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          }
+        );
+
+        if (!response.ok) {
+          console.error("[Suggestions] Error response:", await response.text());
+          return [];
+        }
+
+        const data = (await response.json()) as SuggestionsListResponse;
+        return normalizeSuggestions(data.suggestions ?? []);
+      } catch (error) {
+        console.error("[Suggestions] Error fetching list:", error);
+        return [];
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SUGGESTIONS_PENDING_COUNT,
+    async (): Promise<number> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return 0;
+      }
+
+      if (isOffline()) {
+        warnOffline("SUGGESTIONS_PENDING_COUNT");
+        return 0;
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/suggestions/pending-count`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          }
+        );
+
+        if (!response.ok) {
+          return 0;
+        }
+
+        const data = (await response.json()) as SuggestionsPendingCountResponse;
+        return data.count ?? 0;
+      } catch (error) {
+        console.error("[Suggestions] Error fetching pending count:", error);
+        return 0;
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SUGGESTIONS_APPROVE,
+    async (
+      _,
+      suggestionId: string,
+      modifications?: SuggestionModifications
+    ): Promise<SuggestionApproveResponse> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { result: { success: false, error: "Not authenticated" } };
+      }
+
+      if (isOffline()) {
+        warnOffline("SUGGESTIONS_APPROVE");
+        return { result: { success: false, error: "Offline" } };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/suggestions/${suggestionId}/approve`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            body: JSON.stringify({ modifications }),
+          }
+        );
+
+        if (!response.ok) {
+          const errorData = (await response.json().catch(() => ({}))) as {
+            message?: string;
+          };
+          return {
+            result: {
+              success: false,
+              error: errorData.message ?? `Error: ${response.status}`,
+            },
+          };
+        }
+
+        return (await response.json()) as SuggestionApproveResponse;
+      } catch (error) {
+        console.error("[Suggestions] Error approving:", error);
+        return {
+          result: {
+            success: false,
+            error: error instanceof Error ? error.message : "Unknown error",
+          },
+        };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SUGGESTIONS_MODIFY,
+    async (
+      _,
+      suggestionId: string,
+      request: SuggestionModifyRequest
+    ): Promise<SuggestionModifyResponse> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("SUGGESTIONS_MODIFY");
+        return { success: false, error: "Offline" };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/suggestions/${suggestionId}/modify`,
+          {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            body: JSON.stringify(request),
+          }
+        );
+
+        if (!response.ok) {
+          const errorText = await response.text();
+          let errorMessage = errorText || `Error: ${response.status}`;
+
+          if (errorText) {
+            try {
+              const errorData = JSON.parse(errorText) as { message?: string };
+              errorMessage = errorData.message ?? errorMessage;
+            } catch {
+              // Keep raw non-JSON error body.
+            }
+          }
+
+          return { success: false, error: errorMessage };
+        }
+
+        const suggestion = unwrapSuggestionResponse(await response.json());
+
+        if (!suggestion) {
+          return { success: false, error: "No updated suggestion returned" };
+        }
+
+        return {
+          success: true,
+          suggestion: normalizeSuggestion(suggestion),
+        };
+      } catch (error) {
+        console.error("[Suggestions] Error modifying:", error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SUGGESTIONS_REJECT,
+    async (
+      _,
+      suggestionId: string,
+      reason?: string
+    ): Promise<{ success: boolean; error?: string }> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("SUGGESTIONS_REJECT");
+        return { success: false, error: "Offline" };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/suggestions/${suggestionId}/reject`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            body: JSON.stringify(reason ? { reason } : {}),
+          }
+        );
+
+        if (!response.ok) {
+          const errorText = await response.text();
+          let errorMessage = errorText || `Error: ${response.status}`;
+
+          if (errorText) {
+            try {
+              const errorData = JSON.parse(errorText) as { message?: string };
+              errorMessage = errorData.message ?? errorMessage;
+            } catch {
+              // Keep raw non-JSON error body.
+            }
+          }
+
+          return {
+            success: false,
+            error: errorMessage,
+          };
+        }
+
+        return { success: true };
+      } catch (error) {
+        console.error("[Suggestions] Error rejecting:", error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SUGGESTIONS_GET,
+    async (_, suggestionId: string): Promise<TaskSuggestion | null> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return null;
+      }
+
+      if (isOffline()) {
+        warnOffline("SUGGESTIONS_GET");
+        return null;
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/suggestions/${suggestionId}`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          }
+        );
+
+        if (!response.ok) {
+          return null;
+        }
+
+        const suggestion = unwrapSuggestionResponse(await response.json());
+        if (!suggestion) {
+          return null;
+        }
+        return normalizeSuggestion(suggestion);
+      } catch (error) {
+        console.error("[Suggestions] Error fetching:", error);
+        return null;
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SUGGESTIONS_TRANSFORM,
+    async (
+      _,
+      suggestionId: string,
+      targetExternalTaskKey: string
+    ): Promise<TaskSuggestion | null> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return null;
+      }
+
+      if (isOffline()) {
+        warnOffline("SUGGESTIONS_TRANSFORM");
+        return null;
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/suggestions/${suggestionId}/transform`,
+          {
+            method: "PATCH",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ targetExternalTaskKey }),
+          }
+        );
+
+        if (!response.ok) {
+          console.error(
+            "[Suggestions] Error transforming:",
+            await response.text()
+          );
+          return null;
+        }
+
+        const data = await response.json();
+        if (!data?.suggestion) {
+          return null;
+        }
+        return normalizeSuggestion(data.suggestion as TaskSuggestion);
+      } catch (error) {
+        console.error("[Suggestions] Error transforming:", error);
+        return null;
+      }
+    }
+  );
+
+  // ============================================
   // External Tasks handlers (Linear, Jira, etc.)
   // ============================================
 
@@ -3482,6 +3906,7 @@ export function registerIpcHandlers(
           slackResult,
           vercelResult,
           posthogResult,
+          githubResult,
         ] = await Promise.allSettled([
           fetch(`${serverUrl}/api/google-oauth/status`, { headers }),
           fetch(`${serverUrl}/api/linear/status`, { headers }),
@@ -3489,6 +3914,7 @@ export function registerIpcHandlers(
           fetch(`${serverUrl}/api/slack/status`, { headers }),
           fetch(`${serverUrl}/api/vercel/status`, { headers }),
           fetch(`${serverUrl}/api/posthog/status`, { headers }),
+          getMcpProviderStatus("github"),
         ]);
 
         const google = { ...disconnectedStatus.google };
@@ -3589,6 +4015,10 @@ export function registerIpcHandlers(
             posthog,
             (await posthogResult.value.json()) as PosthogMcpStatus
           );
+        }
+
+        if (githubResult.status === "fulfilled") {
+          Object.assign(github, githubResult.value);
         }
 
         return { google, linear, jira, slack, vercel, github, posthog };
@@ -7095,8 +7525,7 @@ export function registerIpcHandlers(
     IPC_CHANNELS.SHELL_OPEN_EXTERNAL,
     async (_, url: string): Promise<{ success: boolean }> => {
       try {
-        await shell.openExternal(url);
-        return { success: true };
+        return { success: await safeOpenExternal(url) };
       } catch (error) {
         console.error("[Shell] Error opening external URL:", error);
         return { success: false };
