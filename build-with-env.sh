@@ -377,6 +377,7 @@ echo ""
 
 echo "Installing dependencies..."
 bun install --frozen-lockfile
+bun run scripts/prepare-electron-builder-deps.ts
 
 ENV_BACKUP=""
 if [ "$ENVIRONMENT" != "local" ] && [ -f .env ]; then
