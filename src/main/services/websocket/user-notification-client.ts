@@ -38,9 +38,16 @@ type UserNotificationEvents = {
   meetingOverviewFailed: [MeetingOverviewFailedEvent];
 };
 
+type TokenProvider = () =>
+  | string
+  | null
+  | undefined
+  | Promise<string | null | undefined>;
+
 interface UserNotificationConfig {
   serverUrl: string;
   token: string;
+  getToken?: TokenProvider;
   userId: string;
 }
 
@@ -64,7 +71,8 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
       return;
     }
 
-    this.config = config;
+    const token = await this.resolveToken(config);
+    this.config = { ...config, token };
 
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
@@ -78,9 +86,9 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
 
       this.socket = io(wsUrl, {
         transports: ["websocket", "polling"],
-        auth: { token: config.token },
+        auth: { token },
         extraHeaders: {
-          Authorization: `Bearer ${config.token}`,
+          Authorization: `Bearer ${token}`,
         },
         reconnection: true,
         reconnectionAttempts: this.maxReconnectAttempts,
@@ -129,6 +137,8 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
             maxAttempts: this.maxReconnectAttempts,
           });
 
+          void this.refreshSocketAuth("connect_error");
+
           if (this.reconnectAttempts >= this.maxReconnectAttempts) {
             const errorMsg = `Connection failed after ${this.maxReconnectAttempts} attempts: ${error.message}`;
             console.error("[UserNotificationClient]", errorMsg);
@@ -141,6 +151,7 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
       );
 
       this.socket.io.on("reconnect_attempt", (attemptNumber) => {
+        void this.refreshSocketAuth("reconnect_attempt");
         this.emit("reconnecting", attemptNumber);
         console.log(
           "[UserNotificationClient] Reconnecting, attempt:",
@@ -161,6 +172,44 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
 
       this.setupEventHandlers();
     });
+  }
+
+  private async resolveToken(config: UserNotificationConfig): Promise<string> {
+    const token = (await config.getToken?.()) ?? config.token;
+    if (!token) {
+      throw new Error("No auth token available for notification socket");
+    }
+    return token;
+  }
+
+  private async refreshSocketAuth(reason: string): Promise<void> {
+    if (!this.config?.getToken || !this.socket) return;
+
+    try {
+      const token = await this.config.getToken();
+      if (!token || token === this.config.token) return;
+
+      this.updateToken(token);
+      console.log("[UserNotificationClient] Refreshed socket auth for", reason);
+    } catch (error) {
+      console.warn("[UserNotificationClient] Failed to refresh socket auth:", error);
+    }
+  }
+
+  updateToken(token: string): void {
+    if (!this.config || !token) return;
+
+    this.config = { ...this.config, token };
+    if (!this.socket) return;
+
+    this.socket.auth = { token };
+    const managerOptions = this.socket.io.opts as typeof this.socket.io.opts & {
+      extraHeaders?: Record<string, string>;
+    };
+    managerOptions.extraHeaders = {
+      ...(managerOptions.extraHeaders ?? {}),
+      Authorization: `Bearer ${token}`,
+    };
   }
 
   private setupEventHandlers(): void {

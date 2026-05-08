@@ -545,6 +545,26 @@ export class AuthService extends EventEmitter<AuthEvents> {
     return this.storageService.getTokens();
   }
 
+  async getFreshAccessToken(): Promise<string | null> {
+    const tokens = this.storageService.getTokens();
+    if (!tokens?.accessToken) {
+      return null;
+    }
+
+    const expiresSoon =
+      tokens.expiresAt != null && tokens.expiresAt - Date.now() < 2 * 60 * 1000;
+    if (tokens.refreshToken && expiresSoon) {
+      await this.refreshWithToken(tokens.refreshToken);
+    }
+
+    const freshTokens = this.storageService.getTokens();
+    if (!freshTokens?.accessToken || isTokenExpired(freshTokens.expiresAt)) {
+      return null;
+    }
+
+    return freshTokens.accessToken;
+  }
+
   async initialize(): Promise<void> {
     if (this.isAuthenticated()) {
       await this.validateSession();

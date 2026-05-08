@@ -333,6 +333,11 @@ class CollabuteApp {
       }
     });
 
+    this.authService.on("sessionRefreshed", ({ tokens }) => {
+      this.userNotificationClient.updateToken(tokens.accessToken);
+      this.recordingService.updateAuthToken(tokens.accessToken);
+    });
+
     this.authService.on("logout", () => {
       void this.userNotificationClient.disconnect();
       this.trayCalendarEvents = [];
@@ -403,9 +408,11 @@ class CollabuteApp {
   ): Promise<void> {
     try {
       const wsUrl = this.storageService.getResolvedWsUrl();
+      const freshToken = (await this.authService.getFreshAccessToken()) ?? token;
       await this.userNotificationClient.connect({
         serverUrl: wsUrl,
-        token,
+        token: freshToken,
+        getToken: () => this.authService.getFreshAccessToken(),
         userId,
       });
     } catch (error) {
@@ -812,8 +819,8 @@ class CollabuteApp {
       return { success: true };
     }
 
-    const tokens = this.authService.getTokens();
-    if (!tokens?.accessToken) {
+    const token = await this.authService.getFreshAccessToken();
+    if (!token) {
       this.hideMeetingPromptOverlay();
       this.notificationService.showNotification(
         "Sign in required",
@@ -828,7 +835,8 @@ class CollabuteApp {
       title: input?.title?.trim() || `Meeting ${new Date().toLocaleString()}`,
       serverUrl: this.storageService.getResolvedApiUrl(),
       wsUrl: this.storageService.getResolvedWsUrl(),
-      token: tokens.accessToken,
+      token,
+      getToken: () => this.authService.getFreshAccessToken(),
       enableStreaming: true,
     });
 

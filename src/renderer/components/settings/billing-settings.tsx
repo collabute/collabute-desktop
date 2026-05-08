@@ -3,7 +3,7 @@ import {
   RotateClockwiseIcon,
   SquareArrowUp01Icon,
 } from "@hugeicons/core-free-icons";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Card, CardContent } from "../ui/card";
 import { Button } from "../ui/button";
 import {
@@ -15,6 +15,7 @@ import {
 import { useMyPermissions } from "../../hooks/use-org-settings";
 import {
   OrgPermission,
+  type AuthUser,
   type BillingInterval,
   type BillingTier,
 } from "../../../shared/types";
@@ -69,9 +70,15 @@ export function BillingSettings() {
   const createCheckout = useCreateCheckout();
   const createPortal = useCreatePortal();
   const { data: permissions } = useMyPermissions();
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
 
   const canManageBilling =
-    permissions?.permissions?.includes(OrgPermission.ORG_UPDATE) ?? false;
+    permissions?.permissions?.includes(OrgPermission.ORG_UPDATE) === true ||
+    permissions?.role === "admin" ||
+    permissions?.role === "owner" ||
+    currentUser?.permissions?.includes(OrgPermission.ORG_UPDATE) === true ||
+    currentUser?.role === "admin" ||
+    currentUser?.role === "owner";
   const isPastDue = status?.status === "past_due";
   const currentTier =
     status?.currentTier ?? entitlement?.currentTier ?? "starter";
@@ -130,9 +137,24 @@ export function BillingSettings() {
     return unsub;
   }, [refetch]);
 
+  useEffect(() => {
+    let isMounted = true;
+    window.collabute.auth
+      .getUser()
+      .then((user) => {
+        if (isMounted) setCurrentUser(user);
+      })
+      .catch(() => {
+        if (isMounted) setCurrentUser(null);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   const handleSubscribe = useCallback(async () => {
     if (!canManageBilling) {
-      toast.error("Only org admins can manage billing");
+      toast.error("Only org admins or owners can manage billing");
       return;
     }
 
@@ -158,7 +180,7 @@ export function BillingSettings() {
 
   const handleManageSubscription = useCallback(async () => {
     if (!canManageBilling) {
-      toast.error("Only org admins can manage billing");
+      toast.error("Only org admins or owners can manage billing");
       return;
     }
 

@@ -17,6 +17,11 @@ import { timerRegistry } from "../utils/timer-registry";
 import { ipcBroadcaster } from "../utils/ipc-broadcaster";
 
 export type ChunkHandler = (chunk: AudioChunkWithData) => void;
+type TokenProvider = () =>
+  | string
+  | null
+  | undefined
+  | Promise<string | null | undefined>;
 
 export interface RecordingOptions {
   title?: string;
@@ -24,6 +29,7 @@ export interface RecordingOptions {
   serverUrl?: string;
   wsUrl?: string;
   token?: string;
+  getToken?: TokenProvider;
   enableStreaming?: boolean;
 }
 
@@ -46,6 +52,7 @@ export class RecordingService {
   private streamClient: AudioStreamClient | null = null;
   private apiClient: MeetingApiClient | null = null;
   private currentMeeting: Meeting | null = null;
+  private tokenProvider: TokenProvider | null = null;
   private chunkHandlers: Set<ChunkHandler> = new Set();
   private stateChangeHandlers: Set<(state: RecordingState) => void> = new Set();
   private modeDetector: MeetingRoomDetector | null = null;
@@ -56,6 +63,11 @@ export class RecordingService {
 
   getCurrentMeeting(): Meeting | null {
     return this.currentMeeting;
+  }
+
+  updateAuthToken(token: string): void {
+    this.apiClient?.updateToken(token);
+    this.streamClient?.updateToken(token);
   }
 
   onChunk(handler: ChunkHandler): () => void {
@@ -98,9 +110,10 @@ export class RecordingService {
       captureConfig,
       serverUrl,
       wsUrl,
-      token,
       enableStreaming = true,
     } = options;
+    this.tokenProvider = options.getToken ?? null;
+    const token = await this.resolveAccessToken(options.token);
 
     if (enableStreaming && (!serverUrl || !token)) {
       return {
@@ -201,6 +214,7 @@ export class RecordingService {
             serverUrl,
             wsBaseUrl: wsUrl,
             token,
+            getToken: this.tokenProvider ?? undefined,
             meetingId: meeting.id,
           }),
           this.audioBridge.start(finalCaptureConfig),
@@ -286,6 +300,10 @@ export class RecordingService {
 
     try {
       if (this.apiClient && meetingId) {
+        const token = await this.resolveAccessToken();
+        if (token) {
+          this.apiClient.updateToken(token);
+        }
         await this.apiClient.endMeeting(meetingId);
       }
     } catch (error) {
@@ -758,7 +776,23 @@ export class RecordingService {
     }
     // apiClient is intentionally NOT cleaned up — reused as singleton
     this.currentMeeting = null;
+    this.tokenProvider = null;
     this.modeDetector = null;
+  }
+
+  private async resolveAccessToken(
+    fallback?: string
+  ): Promise<string | undefined> {
+    if (!this.tokenProvider) {
+      return fallback;
+    }
+
+    try {
+      return (await this.tokenProvider()) ?? fallback;
+    } catch (error) {
+      console.warn("[RecordingService] Failed to refresh auth token:", error);
+      return fallback;
+    }
   }
 
   private hasDanglingCapture(): boolean {
