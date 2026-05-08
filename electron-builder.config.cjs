@@ -19,6 +19,7 @@ function resolvePublishUrl() {
 
 const publishUrl = resolvePublishUrl();
 
+
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
   appId: "com.collabute.desktop",
