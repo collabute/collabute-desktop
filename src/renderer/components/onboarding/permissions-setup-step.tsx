@@ -4,7 +4,7 @@ import {
   BeltIcon,
   Video02Icon,
   CheckmarkSquare02Icon,
-  FullscreenIcon,
+  FullScreenIcon,
   GearsIcon,
 } from "@hugeicons/core-free-icons";
 import { useState, useEffect, useCallback } from "react";
@@ -249,7 +249,7 @@ export function PermissionsSetupStep({
         <PermissionRow
           icon={
             <HugeiconsIcon
-              icon={FullscreenIcon}
+              icon={FullScreenIcon}
               className="h-5 w-5"
               weight="duotone"
             />

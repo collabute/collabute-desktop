@@ -278,25 +278,25 @@ echo "Building Collabute Desktop for ${ENVIRONMENT} on ${TARGET_PLATFORM}"
 case "$ENVIRONMENT" in
   dev)
     export COLLABUTE_API_URL="https://collabute-gateway-dev.up.railway.app"
-    export COLLABUTE_WS_URL="https://collabute-gateway-dev.up.railway.app"
+    export COLLABUTE_WS_URL="https://collabute-meeting-service-dev.up.railway.app"
     export COLLABUTE_RELEASE_ENV="dev"
     BUILD_SUFFIX="Dev"
     ;;
   uat)
     export COLLABUTE_API_URL="https://collabute-gateway-uat.up.railway.app"
-    export COLLABUTE_WS_URL="https://collabute-gateway-uat.up.railway.app"
+    export COLLABUTE_WS_URL="https://collabute-meeting-service-uat.up.railway.app"
     export COLLABUTE_RELEASE_ENV="uat"
     BUILD_SUFFIX="UAT"
     ;;
   production)
     export COLLABUTE_API_URL="https://api.collabute.ai"
-    export COLLABUTE_WS_URL="https://api.collabute.ai"
+    export COLLABUTE_WS_URL="https://collabute-meeting-service-prod.up.railway.app"
     export COLLABUTE_RELEASE_ENV="production"
     BUILD_SUFFIX="Production"
     ;;
   local)
     export COLLABUTE_API_URL="http://localhost:8080"
-    export COLLABUTE_WS_URL="http://localhost:8080"
+    export COLLABUTE_WS_URL="http://localhost:3001"
     export COLLABUTE_RELEASE_ENV="local"
     BUILD_SUFFIX="Local"
     ;;

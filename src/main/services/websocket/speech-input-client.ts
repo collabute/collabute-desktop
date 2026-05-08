@@ -61,9 +61,6 @@ export class SpeechInputClient extends EventEmitter<SpeechInputClientEvents> {
       this.socket = io(wsUrl, {
         transports: ["websocket"],
         auth: { token: config.token },
-        extraHeaders: {
-          Authorization: `Bearer ${config.token}`,
-        },
         reconnection: false,
       });
 

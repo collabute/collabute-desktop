@@ -23,19 +23,12 @@ import {
 } from "../../../hooks/use-command-palette";
 import { useCommandExecutor } from "../../../hooks/use-command-executor";
 import { useSpeechDictation } from "../../../hooks/use-speech-dictation";
-import { useConnectedIntegrationMentionOptions } from "../../../hooks/use-connected-integration-mentions";
 import { CommandPalette } from "./command-palette";
 import {
   trackRecordingAction,
   trackShortcutUsage,
 } from "../../../lib/analytics/helpers";
 import type { SpeechDraftState } from "./speech-dictation-state";
-import {
-  IntegrationMentionInlineOverlay,
-  IntegrationMentionPicker,
-  type ChatSendOptions,
-  useIntegrationMentionComposer,
-} from "../integration-mentions";
 
 type ChatStatus = "idle" | "submitted" | "streaming" | "error";
 
@@ -44,11 +37,7 @@ export interface EnhancedChatInputProps extends Omit<
   "onSubmit"
 > {
   // Core
-  onSend: (
-    message: string,
-    attachments?: File[],
-    options?: ChatSendOptions
-  ) => void;
+  onSend: (message: string, attachments?: File[]) => void;
   isLoading: boolean;
 
   // Recording (simplified - no mic selector)
@@ -111,14 +100,9 @@ export function EnhancedChatInput({
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState<File[]>([]);
   const [isTranscriptOpen, setIsTranscriptOpen] = useState(false);
-  const [mentionOverlayScroll, setMentionOverlayScroll] = useState({
-    top: 0,
-    left: 0,
-  });
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const transcriptButtonRef = useRef<HTMLButtonElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const integrationMentionOptions = useConnectedIntegrationMentionOptions();
 
   // Command context
   const commandContext: CommandContext = useMemo(
@@ -200,17 +184,6 @@ export function EnhancedChatInput({
     meetingRecordingActive,
   });
 
-  const mentionComposer = useIntegrationMentionComposer({
-    value: input,
-    setValue: setInput,
-    textareaRef,
-    options: integrationMentionOptions,
-    disabled: isLoading || speechReadOnly,
-  });
-  const inlineMentionOverlayActive =
-    mentionComposer.integrationMentions.length > 0 && !showOverlay;
-  const sendableValue = mentionComposer.serializeValue(displayValue);
-
   useEffect(() => {
     const nextPrefill = prefillMessage?.trim();
     if (!nextPrefill) return;
@@ -243,33 +216,24 @@ export function EnhancedChatInput({
   const handleSubmit = useCallback(
     (e?: FormEvent) => {
       e?.preventDefault();
-      const message = mentionComposer.serializeValue(displayValue);
-      if (!message || isLoading) return;
+      const trimmed = displayValue.trim();
+      if (!trimmed || isLoading) return;
 
       try {
-        onSend(
-          message,
-          attachments.length > 0 ? attachments : undefined,
-          mentionComposer.sendOptions
-        );
+        onSend(trimmed, attachments.length > 0 ? attachments : undefined);
         setInput("");
         setAttachments([]);
-        mentionComposer.clearMentions();
       } catch (error) {
         console.error("[EnhancedChatInput] Error submitting message:", error);
         // Don't clear input on error so user can retry
       }
     },
-    [attachments, displayValue, isLoading, mentionComposer, onSend]
+    [displayValue, isLoading, onSend, attachments]
   );
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLTextAreaElement>) => {
       // Command palette navigation
-      if (mentionComposer.handleMentionKeyDown(e)) {
-        return;
-      }
-
       if (isCommandMode && showCommands) {
         if (e.key === "ArrowDown") {
           e.preventDefault();
@@ -374,7 +338,6 @@ export function EnhancedChatInput({
       onStopRecording,
       contextType,
       meetingId,
-      mentionComposer,
       speechReadOnly,
       onToggleSpeechInput,
       isTranscriptOpen,
@@ -482,15 +445,6 @@ export function EnhancedChatInput({
     fileInputRef.current?.click();
   }, []);
 
-  const handleEditorScroll = useCallback(() => {
-    const textarea = textareaRef.current;
-    setMentionOverlayScroll({
-      top: textarea?.scrollTop ?? 0,
-      left: textarea?.scrollLeft ?? 0,
-    });
-    onSyncOverlayScroll();
-  }, [onSyncOverlayScroll]);
-
   // Auto-resize textarea
   useEffect(() => {
     const textarea = textareaRef.current;
@@ -565,6 +519,7 @@ export function EnhancedChatInput({
             ))}
           </div>
         )}
+
         <motion.div
           className="relative flex flex-col rounded-lg border border-border bg-card shadow-sm"
           whileFocus={{ scale: 1.001 }}
@@ -594,14 +549,7 @@ export function EnhancedChatInput({
               onHover={setSelectedIndex}
             />
           )}
-          {mentionComposer.trigger && !isCommandMode && (
-            <IntegrationMentionPicker
-              options={mentionComposer.filteredOptions}
-              selectedIndex={mentionComposer.selectedIndex}
-              onSelect={mentionComposer.selectMention}
-              onHover={mentionComposer.setSelectedIndex}
-            />
-          )}
+
           {/* Main input row */}
           <div className="flex items-center gap-2 px-3 py-2.5">
             {/* Attachment button */}
@@ -634,29 +582,14 @@ export function EnhancedChatInput({
 
             {/* Textarea */}
             <div className="relative flex-1">
-              <IntegrationMentionInlineOverlay
-                value={displayValue}
-                mentions={mentionComposer.integrationMentions}
-                placeholder={defaultPlaceholder}
-                active={inlineMentionOverlayActive}
-                scrollTop={mentionOverlayScroll.top}
-                scrollLeft={mentionOverlayScroll.left}
-                className="px-2 py-1.5 text-sm leading-relaxed"
-              />
               <textarea
                 ref={textareaRef}
                 value={displayValue}
                 onChange={(e) => {
                   setInput(e.target.value);
-                  mentionComposer.updateTrigger(
-                    e.target.value,
-                    e.target.selectionStart
-                  );
                 }}
                 onKeyDown={handleKeyDown}
-                onKeyUp={() => mentionComposer.updateTrigger()}
-                onClick={() => mentionComposer.updateTrigger()}
-                onScroll={handleEditorScroll}
+                onScroll={onSyncOverlayScroll}
                 placeholder={defaultPlaceholder}
                 disabled={isLoading}
                 readOnly={speechReadOnly}
@@ -666,8 +599,6 @@ export function EnhancedChatInput({
                   "text-foreground placeholder:text-muted-foreground",
                   "focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
                   "transition-colors min-h-[36px] max-h-[200px]",
-                  inlineMentionOverlayActive &&
-                    "text-transparent placeholder:text-transparent caret-foreground selection:bg-accent/30",
                   showOverlay &&
                     "text-transparent placeholder:text-transparent caret-transparent selection:bg-transparent",
                   speechReadOnly && "cursor-default"
@@ -712,7 +643,7 @@ export function EnhancedChatInput({
 
               {/* Submit button */}
               <SubmitButton
-                disabled={!sendableValue || isLoading || speechReadOnly}
+                disabled={!displayValue.trim() || isLoading || speechReadOnly}
                 status={status}
               />
             </div>

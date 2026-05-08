@@ -1,8 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import type { ExternalTask } from "../../../shared/types";
+import type { ExternalTask, TaskSuggestion } from "../../../shared/types";
 import {
   UNASSIGNED_FILTER_VALUE,
+  applySuggestionFiltersAndSort,
   applyTaskFiltersAndSort,
+  buildSuggestionAssigneeOptions,
   buildTaskAssigneeOptions,
   isCreatedTodayLocal,
 } from "./tasks-listing";
@@ -24,6 +26,34 @@ function createTask(overrides: Partial<ExternalTask> = {}): ExternalTask {
     assigneeAvatarUrl: null,
     dueDate: null,
     lastSyncedAt: "2026-02-25T11:00:00.000Z",
+    createdAt: "2026-02-25T10:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function createSuggestion(
+  overrides: Partial<TaskSuggestion> = {}
+): TaskSuggestion {
+  return {
+    id: "suggestion-1",
+    type: "CREATE_TASK",
+    status: "PENDING",
+    title: "Suggestion",
+    description: null,
+    confidence: 0.9,
+    sourceType: "meeting",
+    sourceMeetingId: null,
+    sourceContext: null,
+    suggestedTitle: null,
+    suggestedDescription: null,
+    suggestedPriority: "MEDIUM",
+    suggestedDueDate: null,
+    targetExternalTaskId: null,
+    proposedChanges: null,
+    providerType: "LINEAR",
+    connectionId: null,
+    targetProjectId: null,
+    expiresAt: null,
     createdAt: "2026-02-25T10:00:00.000Z",
     ...overrides,
   };
@@ -187,6 +217,57 @@ describe("tasks-listing", () => {
     expect(result.map((task) => task.id)).toEqual(["match"]);
   });
 
+  it("keeps triage ordering by grouped tier while preserving relative order", () => {
+    const suggestions = [
+      createSuggestion({ id: "s1", triageTier: "should-do" }),
+      createSuggestion({ id: "s2", triageTier: "critical" }),
+      createSuggestion({ id: "s3", triageTier: "critical" }),
+      createSuggestion({ id: "s4", triageTier: "should-do" }),
+      createSuggestion({ id: "s5", triageTier: null }),
+    ];
+
+    const result = applySuggestionFiltersAndSort(suggestions, {
+      sort: "triage",
+      todayOnly: false,
+      filters: { priorities: [], assignees: [], triageTiers: [] },
+    });
+
+    expect(result.map((suggestion) => suggestion.id)).toEqual([
+      "s2",
+      "s3",
+      "s1",
+      "s4",
+      "s5",
+    ]);
+  });
+
+  it("sorts suggestions globally when using newest/oldest", () => {
+    const suggestions = [
+      createSuggestion({
+        id: "old",
+        createdAt: "2026-02-24T10:00:00.000Z",
+      }),
+      createSuggestion({
+        id: "new",
+        createdAt: "2026-02-25T10:00:00.000Z",
+      }),
+    ];
+
+    const newest = applySuggestionFiltersAndSort(suggestions, {
+      sort: "newest",
+      todayOnly: false,
+      filters: { priorities: [], assignees: [], triageTiers: [] },
+    });
+    const oldest = applySuggestionFiltersAndSort(suggestions, {
+      sort: "oldest",
+      todayOnly: false,
+      filters: { priorities: [], assignees: [], triageTiers: [] },
+    });
+
+    expect(newest.map((suggestion) => suggestion.id)).toEqual(["new", "old"]);
+    expect(oldest.map((suggestion) => suggestion.id)).toEqual(["old", "new"]);
+  });
+
   it("keeps invalid createdAt entries and places them last when date sorting", () => {
     const tasks = [
       createTask({ id: "valid", createdAt: "2026-02-25T10:00:00.000Z" }),
@@ -203,4 +284,26 @@ describe("tasks-listing", () => {
     expect(result.map((task) => task.id)).toEqual(["valid", "invalid"]);
   });
 
+  it("builds suggestion assignee options including unassigned", () => {
+    const suggestions = [
+      createSuggestion({
+        id: "with-assignee",
+        suggestedAssigneeLinearId: "linear_1",
+        suggestedAssigneeName: "Kenny",
+      }),
+      createSuggestion({
+        id: "no-assignee",
+        suggestedAssigneeLinearId: undefined,
+        suggestedAssigneeName: undefined,
+      }),
+    ];
+
+    const options = buildSuggestionAssigneeOptions(suggestions);
+    expect(options.some((option) => option.value === "external:linear_1")).toBe(
+      true
+    );
+    expect(
+      options.some((option) => option.value === UNASSIGNED_FILTER_VALUE)
+    ).toBe(true);
+  });
 });

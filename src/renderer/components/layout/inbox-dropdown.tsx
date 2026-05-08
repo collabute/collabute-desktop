@@ -1,6 +1,7 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   BeltIcon,
+  CheckListIcon,
   CheckmarkCircle01Icon,
   File01Icon,
   NineCircleIcon,
@@ -198,6 +199,15 @@ function NotificationItem({
             size={16}
             weight="fill"
             className="text-amber-400"
+          />
+        );
+      case "SUGGESTION_CREATED":
+        return (
+          <HugeiconsIcon
+            icon={CheckListIcon}
+            size={16}
+            weight="fill"
+            className="text-purple-400"
           />
         );
       case "SYNC_COMPLETED":

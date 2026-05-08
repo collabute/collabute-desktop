@@ -66,11 +66,12 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
         reject(new Error("Connection timeout"));
       }, 10000);
 
-      // Connect to the gateway WebSocket endpoint with /ws namespace.
+      // Connect to WebSocket server with /ws namespace
+      // WebSocket connects directly to meeting service (Socket.IO doesn't proxy well)
       const wsBaseUrl =
         config.wsBaseUrl ??
         process.env.COLLABUTE_WS_URL ??
-        "http://localhost:8080";
+        "http://localhost:3001";
       const wsUrl = `${wsBaseUrl}/ws`;
 
       console.log("[AudioStreamClient] Connecting to:", wsUrl);
@@ -78,9 +79,6 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
       this.socket = io(wsUrl, {
         transports: ["websocket"],
         auth: { token: config.token },
-        extraHeaders: {
-          Authorization: `Bearer ${config.token}`,
-        },
         reconnection: true,
         reconnectionAttempts: this.maxReconnectAttempts,
         reconnectionDelay: 1000,

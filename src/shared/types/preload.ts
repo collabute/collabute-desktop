@@ -51,12 +51,6 @@ import type {
   FolderItemType,
   GetFolderItemsResponse,
   InboxNotification,
-  SuggestionCreatedEvent,
-  SuggestionStatus,
-  TaskSuggestion,
-  SuggestionApproveResponse,
-  SuggestionModifyResponse,
-  SuggestionModifications,
   ExternalTask,
   TaskProviderType,
   TaskAIInsightResponse,
@@ -525,34 +519,6 @@ export interface CollabuteAPI {
     delete: (notificationId: string) => Promise<{ success: boolean }>;
     onNewNotification: (
       callback: (notification: InboxNotification) => void
-    ) => UnsubscribeFn;
-  };
-
-  suggestions: {
-    list: (options?: {
-      status?: SuggestionStatus;
-      meetingId?: string;
-    }) => Promise<TaskSuggestion[]>;
-    get: (suggestionId: string) => Promise<TaskSuggestion | null>;
-    getPendingCount: () => Promise<number>;
-    approve: (
-      suggestionId: string,
-      modifications?: SuggestionModifications
-    ) => Promise<SuggestionApproveResponse>;
-    modify: (
-      suggestionId: string,
-      prompt: string
-    ) => Promise<SuggestionModifyResponse>;
-    reject: (
-      suggestionId: string,
-      reason?: string
-    ) => Promise<{ success: boolean; error?: string }>;
-    transformToUpdate: (
-      suggestionId: string,
-      targetExternalTaskKey: string
-    ) => Promise<TaskSuggestion | null>;
-    onCreated: (
-      callback: (payload: SuggestionCreatedEvent) => void
     ) => UnsubscribeFn;
   };
 

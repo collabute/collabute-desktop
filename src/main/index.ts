@@ -42,10 +42,6 @@ import { timerRegistry } from "./utils/timer-registry";
 import { ipcBroadcaster } from "./utils/ipc-broadcaster";
 import { mainProcessMonitor } from "./utils/performance-monitor";
 import { posthogLogger } from "./services/posthog-logger";
-import {
-  isSafeExternalUrl,
-  safeOpenExternal,
-} from "./utils/safe-open-external";
 
 const debugElectron =
   process.env.DEBUG_ELECTRON === "1" ||
@@ -175,7 +171,7 @@ class CollabuteApp {
 
     this.notificationService.on("notification-clicked", (data) => {
       if (data.type === "meeting-reminder" && data.meetingUrl) {
-        void safeOpenExternal(data.meetingUrl);
+        shell.openExternal(data.meetingUrl);
         this.maybePromptRecordingAfterJoin({
           eventId: data.eventId,
           title: data.title,
@@ -313,18 +309,8 @@ class CollabuteApp {
       }
     });
 
-    this.userNotificationClient.on("error", (error) => {
-      console.warn(
-        "[UserNotificationClient] Notification socket error:",
-        error.message
-      );
-    });
-
     this.authService.on("authenticated", (data) => {
-      const tokens = this.authService.getTokens();
-      if (tokens?.accessToken) {
-        void this.connectUserNotifications(data.user.id, tokens.accessToken);
-      }
+      void this.connectUserNotifications(data.user.id, data.tokens.accessToken);
       this.recordingService.prewarmAudioBridge();
       this.speechInputService.prewarm();
       this.scheduleTrayCalendarRefresh();
@@ -336,10 +322,10 @@ class CollabuteApp {
     this.authService.on("logout", () => {
       void this.userNotificationClient.disconnect();
       this.trayCalendarEvents = [];
-      if (this.trayCalendarRefreshTimer) {
-        timerRegistry.clearInterval(this.trayCalendarRefreshTimer);
-        this.trayCalendarRefreshTimer = null;
-      }
+if (this.trayCalendarRefreshTimer) {
+      timerRegistry.clearInterval(this.trayCalendarRefreshTimer);
+      this.trayCalendarRefreshTimer = null;
+    }
       this.syncTrayTitle();
       this.rebuildTrayMenu();
     });
@@ -430,6 +416,8 @@ class CollabuteApp {
     }
   }
 
+  
+
   private syncTrayTitle(): void {
     if (!this.trayManager || process.platform !== "darwin") {
       return;
@@ -452,9 +440,9 @@ class CollabuteApp {
         status: recordingState.status,
         meetingName: recordingState.meetingName,
       },
-      calendarEvents: this.trayCalendarEvents
-        .filter((event) => new Date(event.endTime).getTime() > Date.now())
-        .slice(0, 5),
+      calendarEvents: this.trayCalendarEvents.filter(
+        (event) => new Date(event.endTime).getTime() > Date.now()
+      ).slice(0, 5),
       updateStatus: {
         status: updateStatus.status,
         version: updateStatus.version,
@@ -477,7 +465,7 @@ class CollabuteApp {
       onToggleHideToTray: () => {
         this.uiPreferences = {
           ...this.uiPreferences,
-          hideToTrayOnClose: !this.uiPreferences.hideToTrayOnClose,
+          hideToTrayOnClose: !(this.uiPreferences.hideToTrayOnClose),
         };
         this.persistUiPreferences();
         this.rebuildTrayMenu();
@@ -487,6 +475,7 @@ class CollabuteApp {
 
     this.trayManager.updateMenu(context);
   }
+
 
   private async refreshTrayCalendarEvents(): Promise<void> {
     if (!this.trayManager || this.trayCalendarRefreshing) {
@@ -506,27 +495,23 @@ class CollabuteApp {
     const serverUrl = this.storageService.getResolvedApiUrl();
 
     try {
-      const response = await fetch(
-        `${serverUrl}/api/calendar/events?hoursAhead=${TRAY_CALENDAR_HOURS_AHEAD}`,
-        {
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-        }
-      );
+      const response = await fetch(`${serverUrl}/api/calendar/events?hoursAhead=${TRAY_CALENDAR_HOURS_AHEAD}`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
 
       if (!response.ok) {
         this.trayCalendarEvents = [];
         this.syncTrayTitle();
-        this.rebuildTrayMenu();
+      this.rebuildTrayMenu();
         return;
       }
 
       const data = (await response.json()) as { events?: CalendarEvent[] };
       this.trayCalendarEvents = [...(data.events ?? [])].sort(
         (left, right) =>
-          new Date(left.startTime).getTime() -
-          new Date(right.startTime).getTime()
+          new Date(left.startTime).getTime() - new Date(right.startTime).getTime()
       );
       this.syncTrayTitle();
       this.rebuildTrayMenu();
@@ -582,7 +567,7 @@ class CollabuteApp {
     }
 
     this.syncTrayTitle();
-    this.rebuildTrayMenu();
+      this.rebuildTrayMenu();
   }
 
   private setMeetingSoonTrayState(
@@ -603,7 +588,7 @@ class CollabuteApp {
       meetingName: meetingTitle,
     });
     this.syncTrayTitle();
-    this.rebuildTrayMenu();
+      this.rebuildTrayMenu();
 
     if (this.meetingSoonResetTimer) {
       timerRegistry.clearTimeout(this.meetingSoonResetTimer);
@@ -618,7 +603,7 @@ class CollabuteApp {
       ) {
         this.trayManager.setState({ state: "idle", tooltip: "Collabute" });
         this.syncTrayTitle();
-        this.rebuildTrayMenu();
+      this.rebuildTrayMenu();
       }
       this.meetingSoonResetTimer = null;
     }, resetDelayMs);
@@ -1176,7 +1161,7 @@ class CollabuteApp {
       const parsed = new URL(url);
 
       if (parsed.host === "auth" && parsed.pathname === "/callback") {
-        void this.authService.handleAuthCallback(url);
+        this.authService.handleAuthCallback(url);
         if (this.mainWindow) {
           this.mainWindow.show();
           this.mainWindow.focus();
@@ -1553,7 +1538,7 @@ class CollabuteApp {
       },
     });
     this.syncTrayTitle();
-    this.rebuildTrayMenu();
+      this.rebuildTrayMenu();
     this.createMainWindow();
 
     if (this.mainWindow) {
@@ -1707,18 +1692,13 @@ class CollabuteApp {
         "auth.workos.com",
         "pipes.workos.com",
       ];
-      try {
-        const urlObj = new URL(url);
-        if (
-          oauthDomains.some((domain) => urlObj.hostname.includes(domain)) &&
-          isSafeExternalUrl(url)
-        ) {
-          void safeOpenExternal(url);
-        }
-      } catch {
-        console.warn("[Security] Blocked invalid new-window URL:", url);
+      const urlObj = new URL(url);
+      if (oauthDomains.some((domain) => urlObj.hostname.includes(domain))) {
+        shell.openExternal(url);
+        return { action: "deny" };
       }
-      return { action: "deny" };
+      // Allow other popups to open normally
+      return { action: "allow" };
     });
 
     // Also intercept navigation to OAuth URLs within the window
@@ -1731,23 +1711,12 @@ class CollabuteApp {
       ];
       try {
         const urlObj = new URL(url);
-        const isAllowedAppNavigation =
-          urlObj.protocol === "collabute-app:" ||
-          (process.env.NODE_ENV === "development" &&
-            Boolean(MAIN_WINDOW_VITE_DEV_SERVER_URL) &&
-            url.startsWith(MAIN_WINDOW_VITE_DEV_SERVER_URL));
-        if (isAllowedAppNavigation) {
-          return;
-        }
-        event.preventDefault();
-        if (
-          oauthDomains.some((domain) => urlObj.hostname.includes(domain)) &&
-          isSafeExternalUrl(url)
-        ) {
-          void safeOpenExternal(url);
+        if (oauthDomains.some((domain) => urlObj.hostname.includes(domain))) {
+          event.preventDefault();
+          shell.openExternal(url);
         }
       } catch {
-        event.preventDefault();
+        // Invalid URL, let it proceed
       }
     });
 
@@ -1828,11 +1797,7 @@ class CollabuteApp {
     const width = Math.min(TRAY_POPOVER_WIDTH, workArea.width - 24);
     const height = Math.min(
       TRAY_POPOVER_MAX_HEIGHT,
-      Math.max(
-        TRAY_POPOVER_MIN_HEIGHT,
-        requestedHeight ?? this.trayPopoverHeight,
-        0
-      )
+      Math.max(TRAY_POPOVER_MIN_HEIGHT, requestedHeight ?? this.trayPopoverHeight, 0)
     );
     const clampedHeight = Math.min(height, workArea.height - 24);
     const minX = workArea.x + 12;
@@ -1948,16 +1913,10 @@ class CollabuteApp {
       return;
     }
 
-    const {
-      x,
-      y,
-      width,
-      height: nextHeight,
-    } = this.getTrayPopoverBounds(this.trayPopoverHeight);
-    this.trayPopoverWindow.setBounds(
-      { x, y, width, height: nextHeight },
-      false
+    const { x, y, width, height: nextHeight } = this.getTrayPopoverBounds(
+      this.trayPopoverHeight
     );
+    this.trayPopoverWindow.setBounds({ x, y, width, height: nextHeight }, false);
   }
 
   private hideTrayPopover(): void {
@@ -2020,6 +1979,7 @@ class CollabuteApp {
       upcomingContext: payload.upcomingContext,
     });
   }
+
 
   private toggleMainWindow(): void {
     this.hideTrayPopover();
@@ -2262,7 +2222,6 @@ class CollabuteApp {
 
     // Cleanup all services and resources
     this.recordingService.destroy();
-    this.speechInputService.destroy();
     this.authService.destroy();
     this.userNotificationClient.destroy();
     this.meetingDetector.stop();
