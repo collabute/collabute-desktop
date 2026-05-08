@@ -746,9 +746,17 @@ export function registerIpcHandlers(
     async (_, options?: RecordingStartOptions) => {
       const serverUrl =
         options?.serverUrl ?? storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-      const token = options?.token ?? tokens?.accessToken ?? "test-token";
       const enableStreaming = options?.enableStreaming ?? true;
+      const token =
+        options?.token ?? (await authService.getFreshAccessToken()) ?? undefined;
+
+      if (enableStreaming && !token) {
+        return {
+          success: false,
+          error: "Please sign in to start recording meetings.",
+          code: "AUTH_REQUIRED",
+        };
+      }
 
       return recordingService.start({
         title: options?.title,
@@ -756,6 +764,9 @@ export function registerIpcHandlers(
         serverUrl,
         wsUrl: options?.wsUrl ?? storageService.getResolvedWsUrl(),
         token,
+        getToken: options?.token
+          ? undefined
+          : () => authService.getFreshAccessToken(),
         enableStreaming,
       });
     }

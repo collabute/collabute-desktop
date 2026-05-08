@@ -97,7 +97,11 @@ import { clearPersistedQueryCache } from "./lib/cache-keys";
 import { RecordingConflictDialog } from "./components/recording/recording-conflict-dialog";
 import { isMacPlatform } from "./lib/platform";
 import type { UpcomingMeetingContext } from "./lib/upcoming-meeting";
-import { getBillingTierLabel, getDefaultPaidTier } from "../shared/lib/billing";
+import {
+  getBillingTierLabel,
+  getDefaultPaidTier,
+  isBillingEntitlementUnavailable,
+} from "../shared/lib/billing";
 import {
   applyOrganizationOnboardingResult,
   applyPersonalOnboardingResult,
@@ -232,6 +236,9 @@ export function App() {
     try {
       const nextEntitlement = await window.collabute.billing.getEntitlement();
       setEntitlement(nextEntitlement);
+      if (isBillingEntitlementUnavailable(nextEntitlement)) {
+        return false;
+      }
       return nextEntitlement.requiresPlanUpgrade;
     } catch (error) {
       console.error("[App] Failed to check billing entitlement:", error);
@@ -1435,7 +1442,11 @@ export function App() {
 
   const handleSendMessage = useCallback(
     (message: string, attachments?: File[], options?: ChatSendOptions) => {
-      if (entitlement && !entitlement.gates.canUseAI) {
+      if (
+        entitlement &&
+        !isBillingEntitlementUnavailable(entitlement) &&
+        !entitlement.gates.canUseAI
+      ) {
         showSubscriptionGate(
           entitlement.gates.reason,
           entitlement.requiredTier
@@ -1579,7 +1590,11 @@ export function App() {
   // Handler for "Ask AI about this meeting" from recent meeting card
   const handleAskAboutMeeting = useCallback(
     (id: string) => {
-      if (entitlement && !entitlement.gates.canUseAI) {
+      if (
+        entitlement &&
+        !isBillingEntitlementUnavailable(entitlement) &&
+        !entitlement.gates.canUseAI
+      ) {
         showSubscriptionGate(
           entitlement.gates.reason,
           entitlement.requiredTier
