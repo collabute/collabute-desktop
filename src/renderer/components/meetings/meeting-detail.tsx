@@ -147,6 +147,64 @@ function formatMeetingUserLabel(
   return user?.name?.trim() || user?.email?.trim() || "Someone";
 }
 
+function getParticipantPreviewDisplayName(
+  participant: Pick<MeetingParticipantPreview, "displayName" | "email">,
+  order = 1
+): string {
+  if (participant.displayName?.trim()) return participant.displayName.trim();
+  if (participant.email?.trim()) return participant.email.trim();
+  return `Participant ${order}`;
+}
+
+export function resolveParticipantEmailLabel(input: {
+  email?: string | null;
+  participantPreviewByEmail?: Map<string, MeetingParticipantPreview>;
+  fallbackDisplayName?: string | null;
+}): string | null {
+  const normalizedEmail = input.email?.trim().toLowerCase() ?? null;
+  const preview = normalizedEmail
+    ? input.participantPreviewByEmail?.get(normalizedEmail)
+    : null;
+
+  if (preview) {
+    return getParticipantPreviewDisplayName(preview);
+  }
+
+  if (input.fallbackDisplayName?.trim()) {
+    return input.fallbackDisplayName.trim();
+  }
+
+  return input.email?.trim() ?? null;
+}
+
+export function resolveSavedSpeakerLabel(input: {
+  speakerId?: string | null;
+  speakerLabel?: string | null;
+  participantLabelsById?: Map<string, string>;
+  selfName?: string;
+  externalCounterpartLabel?: string | null;
+}): string {
+  const matchedParticipantLabel = input.speakerId
+    ? input.participantLabelsById?.get(input.speakerId)
+    : null;
+  if (matchedParticipantLabel) {
+    return matchedParticipantLabel;
+  }
+
+  if (input.speakerLabel === "me" && input.selfName) {
+    return input.selfName;
+  }
+
+  if (
+    input.externalCounterpartLabel &&
+    input.speakerLabel?.startsWith("them-")
+  ) {
+    return input.externalCounterpartLabel;
+  }
+
+  return input.speakerLabel ?? "Speaker";
+}
+
 const STREAM_CHUNK_BATCH_MS = 32;
 const MEETING_DETAIL_VIEWPORT_CLASS =
   "flex h-full min-h-0 flex-col bg-background px-3 md:px-4 xl:px-5";
@@ -1710,6 +1768,54 @@ export const MeetingDetail = memo(
       if (!upcomingMeetingUrl) return;
       void window.collabute.shell.openExternal(upcomingMeetingUrl);
     };
+    const participantPreviewByEmail = new Map(
+      participantPreview
+        .filter((participant) => participant.email?.trim())
+        .map((participant) => [
+          participant.email!.trim().toLowerCase(),
+          participant,
+        ])
+    );
+    const participantLabelsById = new Map(
+      (meeting.participants ?? [])
+        .filter((participant) => participant.matchedUserId)
+        .map((participant) => [
+          participant.matchedUserId as string,
+          getParticipantPreviewDisplayName(
+            participantPreviewByEmail.get(
+              participant.email?.trim().toLowerCase() ?? ""
+            ) ?? {
+              displayName: participant.displayName,
+              email: participant.email,
+            }
+          ),
+        ])
+    );
+    const unmatchedExternalParticipant =
+      (meeting.participants ?? []).length === 2
+        ? (meeting.participants ?? []).find(
+            (participant) => !participant.matchedUserId
+          )
+        : null;
+    const previewOnlyExternalParticipant =
+      !unmatchedExternalParticipant &&
+      participantPreview.length === 2 &&
+      (meeting.participants ?? []).length === 1
+        ? participantPreview.find(
+            (preview) =>
+              preview.email?.trim().toLowerCase() !==
+              (meeting.participants?.[0]?.email?.trim().toLowerCase() ?? "")
+          ) ?? null
+        : null;
+    const externalCounterpartLabel = unmatchedExternalParticipant
+      ? resolveParticipantEmailLabel({
+          email: unmatchedExternalParticipant.email,
+          participantPreviewByEmail,
+          fallbackDisplayName: unmatchedExternalParticipant.displayName,
+        })
+      : previewOnlyExternalParticipant
+        ? getParticipantPreviewDisplayName(previewOnlyExternalParticipant, 2)
+      : null;
     const isUpcomingMeeting = meeting.status === "SCHEDULED";
     const hasTranscriptOrProcessing =
       hasTranscript ||
@@ -1733,7 +1839,13 @@ export const MeetingDetail = memo(
                 mode={meeting.mode}
               />
             ) : transcript ? (
-              <TranscriptContent transcript={transcript} mode={meeting.mode} />
+              <TranscriptContent
+                transcript={transcript}
+                mode={meeting.mode}
+                participantLabelsById={participantLabelsById}
+                selfName={userName?.split(" ")[0] ?? undefined}
+                externalCounterpartLabel={externalCounterpartLabel}
+              />
             ) : meeting.status === "PROCESSING" ||
               meeting.status === "TRANSCRIPT_READY" ||
               isTranscriptLoading ? (
@@ -2657,13 +2769,22 @@ interface SavedSpeakerBlock {
 
 /** Groups consecutive saved-transcript segments by speaker */
 function groupSavedSegments(
-  segments: MeetingTranscriptResponse["segments"]
+  segments: MeetingTranscriptResponse["segments"],
+  participantLabelsById?: Map<string, string>,
+  selfName?: string,
+  externalCounterpartLabel?: string | null
 ): SavedSpeakerBlock[] {
-  const colorMapper = createSpeakerColorMap();
+  const colorMapper = createSpeakerColorMap(selfName);
   const blocks: SavedSpeakerBlock[] = [];
 
   for (const seg of segments) {
-    const speaker = seg.speakerLabel ?? "Speaker";
+    const speaker = resolveSavedSpeakerLabel({
+      speakerId: seg.speakerId,
+      speakerLabel: seg.speakerLabel,
+      participantLabelsById,
+      selfName,
+      externalCounterpartLabel,
+    });
     const last = blocks.at(-1);
 
     if (last && last.speaker === speaker) {
@@ -2721,17 +2842,36 @@ function groupParsedLines(lines: string[]): SavedSpeakerBlock[] {
 function TranscriptContent({
   transcript,
   mode,
+  participantLabelsById,
+  selfName,
+  externalCounterpartLabel,
 }: {
   transcript: MeetingTranscriptResponse;
   mode?: MeetingMode | null;
+  participantLabelsById?: Map<string, string>;
+  selfName?: string;
+  externalCounterpartLabel?: string | null;
 }) {
   const hasSegments = transcript.segments && transcript.segments.length > 0;
 
   const blocks = useMemo(() => {
-    if (hasSegments) return groupSavedSegments(transcript.segments);
+    if (hasSegments) {
+      return groupSavedSegments(
+        transcript.segments,
+        participantLabelsById,
+        selfName,
+        externalCounterpartLabel
+      );
+    }
     const lines = transcript.fullText.split("\n").filter((l) => l.trim());
     return groupParsedLines(lines);
-  }, [transcript, hasSegments]);
+  }, [
+    transcript,
+    hasSegments,
+    participantLabelsById,
+    selfName,
+    externalCounterpartLabel,
+  ]);
 
   if (mode === "MEETING_ROOM") {
     // Flatten all blocks into a single unlabeled paragraph.

@@ -41,6 +41,8 @@ import type {
   IntegrationStatus,
   CalendarEvent,
   CalendarEventReminder,
+  CalendarWatchSyncCompletedEvent,
+  CalendarWatchSyncStartedEvent,
   UpdateStatus,
   NotificationSettings,
   UiPreferences,
@@ -746,6 +748,8 @@ const collabuteAPI = {
       eventId?: string;
       title?: string;
       meetingUrl?: string | null;
+      calendarEventId?: string;
+      calendarAttendees?: string[];
       sourceApp?: string;
     }): Promise<{ success: boolean; error?: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_PROMPT_START_RECORDING, input),
@@ -874,6 +878,34 @@ const collabuteAPI = {
       return () =>
         ipcRenderer.removeListener(
           IPC_CHANNELS.CALENDAR_EVENT_REMINDER,
+          handler
+        );
+    },
+    onWatchSyncStarted: (
+      callback: (event: CalendarWatchSyncStartedEvent) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        event: CalendarWatchSyncStartedEvent
+      ) => callback(event);
+      ipcRenderer.on(IPC_CHANNELS.CALENDAR_WATCH_SYNC_STARTED, handler);
+      return () =>
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.CALENDAR_WATCH_SYNC_STARTED,
+          handler
+        );
+    },
+    onWatchSyncCompleted: (
+      callback: (event: CalendarWatchSyncCompletedEvent) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        event: CalendarWatchSyncCompletedEvent
+      ) => callback(event);
+      ipcRenderer.on(IPC_CHANNELS.CALENDAR_WATCH_SYNC_COMPLETED, handler);
+      return () =>
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.CALENDAR_WATCH_SYNC_COMPLETED,
           handler
         );
     },

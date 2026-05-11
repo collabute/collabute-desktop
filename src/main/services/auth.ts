@@ -566,9 +566,12 @@ export class AuthService extends EventEmitter<AuthEvents> {
   }
 
   async initialize(): Promise<void> {
+    console.log("[Auth] initialize: entered");
     if (this.isAuthenticated()) {
+      console.log("[Auth] initialize: validating existing session");
       await this.validateSession();
     }
+    console.log("[Auth] initialize: completed");
   }
 
   private handleSessionExpired(reason: string, definitive = false): void {

@@ -856,6 +856,17 @@ export function App() {
       }
     );
 
+    const unsubCalendarWatchSyncCompleted =
+      window.collabute.calendar.onWatchSyncCompleted((event) => {
+        console.log("[App] Calendar watch sync completed:", {
+          reason: event.reason,
+          created: event.created,
+          updated: event.updated,
+          deleted: event.deleted,
+        });
+        queryClient.invalidateQueries({ queryKey: calendarKeys.all });
+      });
+
     const unsubSlackSuggestionReady =
       window.collabute.slack.suggestions.onSuggestionReady((payload) => {
         const now = Date.now();
@@ -1049,6 +1060,7 @@ export function App() {
       unsubRecording();
       unsubTranscriptComplete();
       unsubShareReady();
+      unsubCalendarWatchSyncCompleted();
       unsubSlackSuggestionReady();
       unsubNotificationClick();
       unsubNotificationEvent();

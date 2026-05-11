@@ -31,6 +31,16 @@ export interface RecordingOptions {
   token?: string;
   getToken?: TokenProvider;
   enableStreaming?: boolean;
+  calendarEventId?: string;
+  meetingUrl?: string | null;
+  calendarAttendees?: string[];
+  calendarAttendeeDetails?: Array<{
+    email: string;
+    displayName?: string | null;
+    isSelf?: boolean;
+  }>;
+  calendarCounterpartEmail?: string | null;
+  twoAttendeeSpeakerAttribution?: boolean;
 }
 
 export class RecordingService {
@@ -111,6 +121,12 @@ export class RecordingService {
       serverUrl,
       wsUrl,
       enableStreaming = true,
+      calendarEventId,
+      meetingUrl,
+      calendarAttendees,
+      calendarAttendeeDetails,
+      calendarCounterpartEmail,
+      twoAttendeeSpeakerAttribution,
     } = options;
     this.tokenProvider = options.getToken ?? null;
     const token = await this.resolveAccessToken(options.token);
@@ -179,13 +195,28 @@ export class RecordingService {
           meeting = await this.apiClient.quickStart({
             title,
             source: "MANUAL",
+            calendarEventId,
+            meetingUrl,
+            calendarAttendees,
+            calendarAttendeeDetails,
+            calendarCounterpartEmail,
+            twoAttendeeSpeakerAttribution,
           });
         } else {
           // Cold: quickStart + warmup in parallel
           this.audioBridge = this.createAudioBridge();
           this.setupAudioBridgeHandlers();
           const [m] = await Promise.all([
-            this.apiClient.quickStart({ title, source: "MANUAL" }),
+            this.apiClient.quickStart({
+              title,
+              source: "MANUAL",
+              calendarEventId,
+              meetingUrl,
+              calendarAttendees,
+              calendarAttendeeDetails,
+              calendarCounterpartEmail,
+              twoAttendeeSpeakerAttribution,
+            }),
             this.audioBridge.warmup(),
           ]);
           meeting = m;
