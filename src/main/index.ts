@@ -47,6 +47,7 @@ import {
   safeOpenExternal,
 } from "./utils/safe-open-external";
 
+
 const debugElectron =
   process.env.DEBUG_ELECTRON === "1" ||
   process.argv.includes("--debug-electron");
@@ -429,7 +430,8 @@ class CollabuteApp {
   ): Promise<void> {
     try {
       const wsUrl = this.storageService.getResolvedWsUrl();
-      const freshToken = (await this.authService.getFreshAccessToken()) ?? token;
+      const freshToken =
+        (await this.authService.getFreshAccessToken()) ?? token;
       await this.userNotificationClient.connect({
         serverUrl: wsUrl,
         token: freshToken,
@@ -595,7 +597,9 @@ class CollabuteApp {
     if (!value) return null;
     try {
       const parsed = new URL(value);
-      return `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, "").toLowerCase();
+      return `${parsed.origin}${parsed.pathname}`
+        .replace(/\/+$/, "")
+        .toLowerCase();
     } catch {
       return value.trim().replace(/\/+$/, "").toLowerCase();
     }
@@ -629,7 +633,8 @@ class CollabuteApp {
     if (candidateTitle === currentTitle) return true;
     if (candidateTitle.length < 4 || currentTitle.length < 4) return false;
     return (
-      candidateTitle.includes(currentTitle) || currentTitle.includes(candidateTitle)
+      candidateTitle.includes(currentTitle) ||
+      currentTitle.includes(candidateTitle)
     );
   }
 
@@ -649,7 +654,9 @@ class CollabuteApp {
     displayName?: string | null;
     isSelf?: boolean;
   }> {
-    const selfEmail = this.normalizeEmail(this.authService.getCurrentUser()?.email);
+    const selfEmail = this.normalizeEmail(
+      this.authService.getCurrentUser()?.email
+    );
     const detailsByEmail = new Map<
       string,
       {
@@ -724,7 +731,10 @@ class CollabuteApp {
         : new Error(String(lastError ?? "Calendar request failed"));
     };
 
-    let response = await doFetchWithRetry("/api/calendar/events?hoursAhead=168", "GET");
+    let response = await doFetchWithRetry(
+      "/api/calendar/events?hoursAhead=168",
+      "GET"
+    );
     if (!response.ok) {
       throw new Error(`Calendar events fetch failed: ${response.status}`);
     }
@@ -748,12 +758,19 @@ class CollabuteApp {
     if (events.length === 0) {
       await doFetchWithRetry("/api/calendar/sync", "POST");
       if (debugCalendarMatching) {
-        console.log("[Main] Triggered calendar sync before matching current call");
+        console.log(
+          "[Main] Triggered calendar sync before matching current call"
+        );
       }
 
-      response = await doFetchWithRetry("/api/calendar/events?hoursAhead=168", "GET");
+      response = await doFetchWithRetry(
+        "/api/calendar/events?hoursAhead=168",
+        "GET"
+      );
       if (!response.ok) {
-        throw new Error(`Calendar events fetch failed after sync: ${response.status}`);
+        throw new Error(
+          `Calendar events fetch failed after sync: ${response.status}`
+        );
       }
 
       payload = (await response.json()) as { events?: CalendarEvent[] };
@@ -886,16 +903,16 @@ class CollabuteApp {
     const fallbackAttendees = (input.calendarAttendees ?? [])
       .map((attendee) => this.normalizeEmail(attendee))
       .filter((attendee): attendee is string => Boolean(attendee));
-    const selfEmail = this.normalizeEmail(this.authService.getCurrentUser()?.email);
+    const selfEmail = this.normalizeEmail(
+      this.authService.getCurrentUser()?.email
+    );
     const fallbackAttendeeDetails = fallbackAttendees.map((email) => ({
       email,
       isSelf: email === selfEmail,
     }));
     const fallbackCounterpart =
       fallbackAttendees.length === 2
-        ? fallbackAttendees.find(
-            (attendee) => attendee !== selfEmail
-          ) ?? null
+        ? (fallbackAttendees.find((attendee) => attendee !== selfEmail) ?? null)
         : null;
 
     const fallbackCalendarEventId = input.eventId;
@@ -922,7 +939,9 @@ class CollabuteApp {
 
     const attendees = this.normalizeCalendarAttendees(matchedEvent);
     const attendeeDetails = this.normalizeCalendarAttendeeDetails(matchedEvent);
-    const nonSelfAttendees = attendees.filter((attendee) => attendee !== selfEmail);
+    const nonSelfAttendees = attendees.filter(
+      (attendee) => attendee !== selfEmail
+    );
     const counterpartEmail =
       attendees.length === 2 && nonSelfAttendees.length === 1
         ? nonSelfAttendees[0]
@@ -1258,12 +1277,15 @@ class CollabuteApp {
       calendarCounterpartEmail?: string | null;
       twoAttendeeSpeakerAttribution: boolean;
     } = (() => {
-      const selfEmail = this.normalizeEmail(this.authService.getCurrentUser()?.email);
+      const selfEmail = this.normalizeEmail(
+        this.authService.getCurrentUser()?.email
+      );
       const attendees = (input?.calendarAttendees ?? [])
         .map((e) => this.normalizeEmail(e))
         .filter((e): e is string => Boolean(e));
       const nonSelf = attendees.filter((e) => e !== selfEmail);
-      const counterpart = attendees.length === 2 && nonSelf.length === 1 ? nonSelf[0] : null;
+      const counterpart =
+        attendees.length === 2 && nonSelf.length === 1 ? nonSelf[0] : null;
       return {
         calendarEventId: fallbackCalendarEventId,
         meetingUrl: input?.meetingUrl ?? null,
@@ -1320,7 +1342,8 @@ class CollabuteApp {
       meetingUrl: calendarContext.meetingUrl ?? input?.meetingUrl ?? null,
       calendarAttendees: calendarContext.calendarAttendees ?? [],
       calendarAttendeeDetails: calendarContext.calendarAttendeeDetails ?? [],
-      calendarCounterpartEmail: calendarContext.calendarCounterpartEmail ?? null,
+      calendarCounterpartEmail:
+        calendarContext.calendarCounterpartEmail ?? null,
       twoAttendeeSpeakerAttribution:
         calendarContext.twoAttendeeSpeakerAttribution,
     });
