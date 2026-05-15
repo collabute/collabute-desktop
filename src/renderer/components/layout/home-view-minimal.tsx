@@ -31,7 +31,12 @@ import {
   type TeamMember,
   createDefaultMeetingViewerAccess,
 } from "../../../shared/types";
-import type { BulkRetryRequest, ChatMessage, MessagePart } from "../chat/types";
+import type {
+  BulkRetryRequest,
+  ChatMessage,
+  ConnectPromptArtifactData,
+  MessagePart,
+} from "../chat/types";
 import { ArtifactRenderer } from "../chat/artifacts";
 import {
   ChatActionTray,
@@ -67,6 +72,7 @@ import {
   buildUpcomingParticipantPreviews,
   type UpcomingMeetingContext,
 } from "../../lib/upcoming-meeting";
+import { useIntegrationConnectAction } from "../../hooks/use-integration-connect-action";
 interface HomeViewMinimalProps {
   user: AuthUser | null;
   recording: RecordingState | null;
@@ -168,6 +174,25 @@ export const HomeViewMinimal = memo(
         displayName,
       };
     }, [members, user]);
+    const { connect: runIntegrationConnect } = useIntegrationConnectAction({
+      onOpenSettings: () => onConnectIntegration?.(),
+    });
+
+    const handleConnectIntegrationFromChat = useCallback(
+      async (integrationType: string, data?: ConnectPromptArtifactData) => {
+        await runIntegrationConnect({
+          provider: integrationType,
+          data,
+          resume: data?.resume?.message
+            ? () =>
+                onSendMessage(data.resume!.message, undefined, {
+                  providerContext: data.resume!.providerContext,
+                })
+            : undefined,
+        });
+      },
+      [onSendMessage, runIntegrationConnect]
+    );
 
     const isRecording = recording?.status === "recording";
     const isStarting = recording?.status === "starting";
@@ -322,13 +347,20 @@ export const HomeViewMinimal = memo(
         }
 
         if (submission.kind === "connect") {
-          onConnectIntegration?.();
+          await handleConnectIntegrationFromChat(
+            submission.integrationType,
+            submission.data
+          );
           return;
         }
 
         throw new Error("Unsupported interaction.");
       },
-      [handleConfirmChatAction, onConnectIntegration, onSubmitSelection]
+      [
+        handleConfirmChatAction,
+        handleConnectIntegrationFromChat,
+        onSubmitSelection,
+      ]
     );
 
     // Starting state
@@ -392,7 +424,7 @@ export const HomeViewMinimal = memo(
                   teamMembers={teamMembers}
                   isRecording={true}
                   onOpenSettings={onOpenSettings}
-                  onConnectIntegration={onConnectIntegration}
+                  onConnectIntegration={handleConnectIntegrationFromChat}
                 />
               )}
             </div>
@@ -421,11 +453,7 @@ export const HomeViewMinimal = memo(
                   teamMembers={teamMembers}
                   onSubmit={handleActionSubmit}
                   onConfirmAction={handleConfirmChatAction}
-                  onConnectIntegration={
-                    onConnectIntegration
-                      ? () => onConnectIntegration()
-                      : undefined
-                  }
+                  onConnectIntegration={handleConnectIntegrationFromChat}
                   onRetryFailed={handleRetryFailed}
                 />
               ) : null
@@ -474,7 +502,7 @@ export const HomeViewMinimal = memo(
                 teamMembers={teamMembers}
                 isRecording={false}
                 onOpenSettings={onOpenSettings}
-                onConnectIntegration={onConnectIntegration}
+                onConnectIntegration={handleConnectIntegrationFromChat}
               />
             ) : upcomingEvents.length > 0 && !lastCompletedMeeting ? (
               // Collapsible "Your schedule" - progressive disclosure
@@ -511,20 +539,30 @@ export const HomeViewMinimal = memo(
           prefillNonce={prefillNonce}
           onPrefillApplied={onPrefillApplied}
           topContent={
-            onSubmitSelection ? (
+            onSubmitSelection && activeChatAction ? (
               <ChatActionTray
                 action={activeChatAction}
                 disabled={isLoading}
                 teamMembers={teamMembers}
                 onSubmit={handleActionSubmit}
                 onConfirmAction={handleConfirmChatAction}
-                onConnectIntegration={
-                  onConnectIntegration
-                    ? () => onConnectIntegration()
-                    : undefined
-                }
+                onConnectIntegration={handleConnectIntegrationFromChat}
                 onRetryFailed={handleRetryFailed}
               />
+            ) : onConnectIntegration ? (
+              <div className="mb-2 flex justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-tour="connect-first-integration"
+                  onClick={onConnectIntegration}
+                  className="border-border/70 bg-background/70 text-xs text-muted-foreground hover:text-foreground"
+                >
+                  <HugeiconsIcon icon={Plug01Icon} size={12} weight="bold" />
+                  <span>Connect tools</span>
+                </Button>
+              </div>
             ) : null
           }
           suppressCommandPalette={Boolean(activeChatAction)}
@@ -774,13 +812,19 @@ function UpcomingEventsSection({
                     <Button
                       type="button"
                       onClick={() => {
-                        void window.collabute.shell.openExternal(e.meetingUrl!.trim());
+                        void window.collabute.shell.openExternal(
+                          e.meetingUrl!.trim()
+                        );
                       }}
                       variant="outline"
                       size="sm"
                       className="text-xs"
                     >
-                      <HugeiconsIcon icon={SquareArrowUp01Icon} size={12} weight="bold" />
+                      <HugeiconsIcon
+                        icon={SquareArrowUp01Icon}
+                        size={12}
+                        weight="bold"
+                      />
                       <span>Join</span>
                     </Button>
                   )}
@@ -875,7 +919,10 @@ function ChatView({
   teamMembers?: LinearTeamMember[];
   isRecording?: boolean;
   onOpenSettings?: () => void;
-  onConnectIntegration?: () => void;
+  onConnectIntegration?: (
+    integrationType: string,
+    data?: ConnectPromptArtifactData
+  ) => Promise<void> | void;
   onConfirmAction?: (
     pendingId: string,
     confirmed: boolean,
@@ -919,7 +966,14 @@ function ChatView({
             currentUserName={currentUserName}
             onViewMeeting={onViewMeeting}
             teamMembers={teamMembers}
-            onConnectIntegration={onConnectIntegration ?? onOpenSettings}
+            onConnectIntegration={
+              onConnectIntegration ??
+              (onOpenSettings
+                ? () => {
+                    onOpenSettings();
+                  }
+                : undefined)
+            }
             onConfirmAction={onConfirmAction}
             onRetryFailed={(payload) =>
               onSuggestionClick(serializeBulkRetryPrompt(payload))
@@ -1137,7 +1191,10 @@ function ChatBubble({
   currentUserName: string;
   onViewMeeting?: (meetingId: string) => void;
   teamMembers?: LinearTeamMember[];
-  onConnectIntegration?: () => void;
+  onConnectIntegration?: (
+    integrationType: string,
+    data?: ConnectPromptArtifactData
+  ) => Promise<void> | void;
   onConfirmAction?: (
     pendingId: string,
     confirmed: boolean,
@@ -1225,6 +1282,12 @@ function ChatBubble({
       }
       return true;
     }) ?? [];
+  const connectPromptArtifacts = visibleArtifacts.filter(
+    (artifact) => artifact.type === "connect_prompt"
+  );
+  const timelineArtifacts = visibleArtifacts.filter(
+    (artifact) => artifact.type !== "connect_prompt"
+  );
   const traceSteps = normalizeAssistantToolTrace({
     traceSteps: message.traceSteps,
     assistantParts: message.assistantParts,
@@ -1287,7 +1350,7 @@ function ChatBubble({
                     candidate.toolCallId === part.toolCallId
                 );
                 if (firstPartIndex !== index) return null;
-                const artifact = visibleArtifacts.find(
+                const artifact = timelineArtifacts.find(
                   (entry) => entry.id === part.toolCallId
                 );
                 if (!artifact) return null;
@@ -1334,7 +1397,7 @@ function ChatBubble({
             )}
             <RetrievalEvidence summary={message.retrievalSummary} />
             <AnimatePresence initial={false}>
-              {visibleArtifacts.map((artifact, index) => (
+              {timelineArtifacts.map((artifact, index) => (
                 <motion.div
                   key={artifact.id}
                   initial={{ opacity: 0 }}
@@ -1357,6 +1420,31 @@ function ChatBubble({
             </AnimatePresence>
           </>
         )}
+
+        {connectPromptArtifacts.length > 0 ? (
+          <AnimatePresence initial={false}>
+            {connectPromptArtifacts.map((artifact, index) => (
+              <motion.div
+                key={artifact.id}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15, delay: index * 0.02 }}
+                className="my-3"
+              >
+                <ArtifactRenderer
+                  artifact={artifact}
+                  onViewMeeting={onViewMeeting}
+                  teamMembers={teamMembers}
+                  onConnectIntegration={onConnectIntegration}
+                  onConfirmAction={onConfirmAction}
+                  onRetryFailed={onRetryFailed}
+                  onDisambiguationSelect={onDisambiguationSelect}
+                />
+              </motion.div>
+            ))}
+          </AnimatePresence>
+        ) : null}
 
         {message.error && (
           <motion.div

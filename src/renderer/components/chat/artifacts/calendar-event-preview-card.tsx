@@ -46,7 +46,7 @@ interface CalendarEventPreviewCardProps {
     result?: Record<string, unknown>;
     error?: string;
   }>;
-  onConnectIntegration?: (integrationType: string) => void;
+  onConnectIntegration?: (integrationType: string) => Promise<void> | void;
 }
 
 export function CalendarEventPreviewCard({

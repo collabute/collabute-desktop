@@ -2,6 +2,8 @@ import { io, Socket } from "socket.io-client";
 import { EventEmitter } from "node:events";
 import type {
   CalendarEventReminder,
+  CalendarWatchSyncCompletedEvent,
+  CalendarWatchSyncStartedEvent,
   MeetingStatusChangedEvent,
   InboxNotification,
   InboxNotificationEvent,
@@ -23,6 +25,8 @@ type UserNotificationEvents = {
   reconnected: [];
   error: [Error];
   calendarReminder: [CalendarEventReminder];
+  calendarWatchSyncStarted: [CalendarWatchSyncStartedEvent];
+  calendarWatchSyncCompleted: [CalendarWatchSyncCompletedEvent];
   meetingStatusChanged: [MeetingStatusChangedEvent];
   // New inbox events
   inboxNotification: [InboxNotification];
@@ -38,7 +42,14 @@ type UserNotificationEvents = {
   meetingOverviewFailed: [MeetingOverviewFailedEvent];
 };
 
-type TokenProvider = () =>
+type TokenProviderContext = {
+  reason: "connect" | "connect_error" | "reconnect_attempt";
+  forceRefresh?: boolean;
+};
+
+type TokenProvider = (
+  context: TokenProviderContext
+) =>
   | string
   | null
   | undefined
@@ -62,6 +73,7 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
   private reconnectAttempts = 0;
   private maxReconnectAttempts = 10;
   private isDestroyed = false;
+  private forcedAuthRefreshAttempted = false;
 
   async connect(config: UserNotificationConfig): Promise<void> {
     if (this.isDestroyed) {
@@ -100,6 +112,7 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
         clearTimeout(timeout);
         this.isConnected = true;
         this.reconnectAttempts = 0;
+        this.forcedAuthRefreshAttempted = false;
         this.subscribeToUser();
         this.emit("connected");
         console.log("[UserNotificationClient] Connected");
@@ -118,7 +131,7 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
 
       this.socket.on(
         "connect_error",
-        (
+        async (
           error: Error & {
             type?: string;
             description?: string;
@@ -137,7 +150,9 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
             maxAttempts: this.maxReconnectAttempts,
           });
 
-          void this.refreshSocketAuth("connect_error");
+          await this.refreshSocketAuth("connect_error", {
+            forceRefresh: !this.forcedAuthRefreshAttempted,
+          });
 
           if (this.reconnectAttempts >= this.maxReconnectAttempts) {
             const errorMsg = `Connection failed after ${this.maxReconnectAttempts} attempts: ${error.message}`;
@@ -175,21 +190,33 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
   }
 
   private async resolveToken(config: UserNotificationConfig): Promise<string> {
-    const token = (await config.getToken?.()) ?? config.token;
+    const token =
+      (await config.getToken?.({ reason: "connect" })) ?? config.token;
     if (!token) {
       throw new Error("No auth token available for notification socket");
     }
     return token;
   }
 
-  private async refreshSocketAuth(reason: string): Promise<void> {
+  private async refreshSocketAuth(
+    reason: TokenProviderContext["reason"],
+    options: { forceRefresh?: boolean } = {}
+  ): Promise<void> {
     if (!this.config?.getToken || !this.socket) return;
 
     try {
-      const token = await this.config.getToken();
+      if (options.forceRefresh) {
+        this.forcedAuthRefreshAttempted = true;
+      }
+
+      const token = await this.config.getToken({
+        reason,
+        forceRefresh: options.forceRefresh,
+      });
       if (!token || token === this.config.token) return;
 
       this.updateToken(token);
+      this.reconnectAttempts = 0;
       console.log("[UserNotificationClient] Refreshed socket auth for", reason);
     } catch (error) {
       console.warn("[UserNotificationClient] Failed to refresh socket auth:", error);
@@ -200,6 +227,7 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
     if (!this.config || !token) return;
 
     this.config = { ...this.config, token };
+    this.forcedAuthRefreshAttempted = false;
     if (!this.socket) return;
 
     this.socket.auth = { token };
@@ -226,6 +254,30 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
           reminderType: reminder.reminderType,
         });
         this.emit("calendarReminder", reminder);
+      }
+    );
+
+    this.socket.on(
+      WS_EVENTS.SERVER.CALENDAR_WATCH_SYNC_STARTED,
+      (event: CalendarWatchSyncStartedEvent) => {
+        console.log("[UserNotificationClient] Calendar watch sync started:", {
+          reason: event.reason,
+          startedAt: event.startedAt,
+        });
+        this.emit("calendarWatchSyncStarted", event);
+      }
+    );
+
+    this.socket.on(
+      WS_EVENTS.SERVER.CALENDAR_WATCH_SYNC_COMPLETED,
+      (event: CalendarWatchSyncCompletedEvent) => {
+        console.log("[UserNotificationClient] Calendar watch sync completed:", {
+          reason: event.reason,
+          created: event.created,
+          updated: event.updated,
+          deleted: event.deleted,
+        });
+        this.emit("calendarWatchSyncCompleted", event);
       }
     );
 
@@ -393,6 +445,8 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
     this.socket = null;
     this.config = null;
     this.isConnected = false;
+    this.reconnectAttempts = 0;
+    this.forcedAuthRefreshAttempted = false;
   }
 
   getIsConnected(): boolean {

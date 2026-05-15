@@ -47,6 +47,7 @@ import {
 import { CreateFolderModal } from "./components/folders";
 import { FolderDetailView } from "./components/folder-items/folder-detail-view";
 import { OnboardingView, PermissionsSetupStep } from "./components/onboarding";
+import { ProductOnboardingTour } from "./components/onboarding/product-onboarding-tour";
 import {
   useChat,
   useMeetingInvalidation,
@@ -61,6 +62,7 @@ import {
   externalTaskKeys,
   integrationsStatusKeys,
   fetchIntegrationsStatus,
+  useIntegrationsStatus,
 } from "./hooks";
 import { identifyUser, resetUser } from "./lib/posthog";
 import { trackEvent } from "./lib/analytics/tracker";
@@ -81,6 +83,7 @@ import {
   MEETING_LIBRARY_EVENTS,
   MENU_BAR_EVENTS,
   NOTIFICATION_EVENTS,
+  ONBOARDING_EVENTS,
 } from "./lib/analytics/events";
 import {
   recordAnalyticsHeuristicSignal,
@@ -107,6 +110,15 @@ import {
   applyPersonalOnboardingResult,
   type OnboardingCompletionResult,
 } from "../shared/lib/onboarding";
+import {
+  PRODUCT_ONBOARDING_TOUR_STEPS,
+  activateProductOnboardingTour,
+  completeProductOnboardingTourStep,
+  readProductOnboardingTourState,
+  writeProductOnboardingTourState,
+  type ProductOnboardingTourState,
+  type ProductOnboardingTourStep,
+} from "./lib/product-onboarding-tour";
 
 // Lazy load heavy views for code splitting
 const SettingsView = lazy(() =>
@@ -169,6 +181,7 @@ type ActiveView =
 export function App() {
   const queryClient = useQueryClient();
   const { providerType: activeProviderType } = useActiveTaskProvider();
+  const { data: integrationsStatus } = useIntegrationsStatus();
 
   // Track app-level performance
   useEffect(() => {
@@ -203,6 +216,10 @@ export function App() {
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [needsPersonalOnboarding, setNeedsPersonalOnboarding] = useState(false);
   const [showOnboardingChecklist, setShowOnboardingChecklist] = useState(false);
+  const [productOnboardingTourState, setProductOnboardingTourState] =
+    useState<ProductOnboardingTourState | null>(null);
+  const [productOnboardingTourStepIndex, setProductOnboardingTourStepIndex] =
+    useState(0);
   const [selectedFolder, setSelectedFolder] = useState<Folder | null>(null);
   const [lastCompletedMeeting, setLastCompletedMeeting] =
     useState<RecentMeetingData | null>(null);
@@ -304,6 +321,82 @@ export function App() {
       localStorage.setItem(getOnboardingChecklistStorageKey(userId), "done");
     },
     [getOnboardingChecklistStorageKey]
+  );
+
+  const getFirstIncompleteProductTourStepIndex = useCallback(
+    (state: ProductOnboardingTourState | null) => {
+      if (!state || state.status !== "active") return 0;
+      const nextIndex = PRODUCT_ONBOARDING_TOUR_STEPS.findIndex(
+        (step) => !state.completedSteps.includes(step)
+      );
+      return nextIndex === -1
+        ? PRODUCT_ONBOARDING_TOUR_STEPS.length - 1
+        : nextIndex;
+    },
+    []
+  );
+
+  const navigateToProductTourStep = useCallback((stepIndex: number) => {
+    setActiveView("home");
+    setSelectedMeetingId(null);
+    setUpcomingMeetingContext(null);
+    setSelectedTaskId(null);
+    setSelectedFolder(null);
+    setChatMeetingId(null);
+  }, []);
+
+  const persistProductTourState = useCallback(
+    (state: ProductOnboardingTourState | null) => {
+      const userId = userRef.current?.id;
+      if (!userId || !state) return;
+      writeProductOnboardingTourState(localStorage, userId, state);
+    },
+    []
+  );
+
+  const completeProductTourStep = useCallback(
+    (step: ProductOnboardingTourStep) => {
+      setProductOnboardingTourState((current) => {
+        if (!current || current.status !== "active") return current;
+
+        const next = completeProductOnboardingTourStep(current, step);
+        if (next === current) return current;
+
+        persistProductTourState(next);
+        trackEvent(ONBOARDING_EVENTS.COMPLETED_STEP, {
+          flowId: "mvp-gap-onboarding-v1",
+          stepId: step,
+          completedSteps: next.completedSteps,
+        });
+
+        if (next.status === "done") {
+          trackEvent(ONBOARDING_EVENTS.COMPLETED_FLOW, {
+            flowId: "mvp-gap-onboarding-v1",
+            completedSteps: next.completedSteps,
+          });
+        }
+
+        return next;
+      });
+    },
+    [persistProductTourState]
+  );
+
+  const dismissProductTour = useCallback(
+    (_reason: "finished" | "skipped") => {
+      setProductOnboardingTourState((current) => {
+        if (!current) return current;
+
+        const next: ProductOnboardingTourState = {
+          ...current,
+          status: "done",
+          completedAt: current.completedAt ?? Date.now(),
+        };
+        persistProductTourState(next);
+        return next;
+      });
+    },
+    [persistProductTourState]
   );
 
   // Keep userRef in sync with user state for use in event handlers
@@ -416,6 +509,8 @@ export function App() {
     setIsAuthenticated(false);
     setEntitlement(null);
     setShowOnboardingChecklist(false);
+    setProductOnboardingTourState(null);
+    setProductOnboardingTourStepIndex(0);
     setNeedsOnboarding(false);
     setNeedsPersonalOnboarding(false);
     setNeedsPermissions(false);
@@ -520,6 +615,14 @@ export function App() {
             setShowOnboardingChecklist(
               isOnboardingChecklistEligible(freshUser.id)
             );
+            const persistedProductTourState = readProductOnboardingTourState(
+              localStorage,
+              freshUser.id
+            );
+            setProductOnboardingTourState(persistedProductTourState);
+            setProductOnboardingTourStepIndex(
+              getFirstIncompleteProductTourStepIndex(persistedProductTourState)
+            );
 
             // Permissions are requested contextually (recording/onboarding checklist click),
             // not as an app-entry blocker.
@@ -604,6 +707,14 @@ export function App() {
             setShowOnboardingChecklist(
               isOnboardingChecklistEligible(storedUser.id)
             );
+            const persistedProductTourState = readProductOnboardingTourState(
+              localStorage,
+              storedUser.id
+            );
+            setProductOnboardingTourState(persistedProductTourState);
+            setProductOnboardingTourStepIndex(
+              getFirstIncompleteProductTourStepIndex(persistedProductTourState)
+            );
             setNeedsPermissions(false);
           } else {
             // No stored session remains - clear auth state
@@ -631,6 +742,14 @@ export function App() {
           );
           setShowOnboardingChecklist(
             isOnboardingChecklistEligible(storedUser.id)
+          );
+          const persistedProductTourState = readProductOnboardingTourState(
+            localStorage,
+            storedUser.id
+          );
+          setProductOnboardingTourState(persistedProductTourState);
+          setProductOnboardingTourStepIndex(
+            getFirstIncompleteProductTourStepIndex(persistedProductTourState)
           );
           setNeedsPermissions(false);
         } else {
@@ -834,7 +953,9 @@ export function App() {
               return {
                 ...prev,
                 status:
-                  prev.status === "COMPLETED" ? "COMPLETED" : "TRANSCRIPT_READY",
+                  prev.status === "COMPLETED"
+                    ? "COMPLETED"
+                    : "TRANSCRIPT_READY",
                 hasTranscription: true,
                 title: title ?? prev.title,
               };
@@ -855,6 +976,17 @@ export function App() {
         });
       }
     );
+
+    const unsubCalendarWatchSyncCompleted =
+      window.collabute.calendar.onWatchSyncCompleted((event) => {
+        console.log("[App] Calendar watch sync completed:", {
+          reason: event.reason,
+          created: event.created,
+          updated: event.updated,
+          deleted: event.deleted,
+        });
+        queryClient.invalidateQueries({ queryKey: calendarKeys.all });
+      });
 
     const unsubSlackSuggestionReady =
       window.collabute.slack.suggestions.onSuggestionReady((payload) => {
@@ -1004,6 +1136,14 @@ export function App() {
           markOnboardingChecklistEligible(authUser.id);
         }
         setShowOnboardingChecklist(isOnboardingChecklistEligible(authUser.id));
+        const persistedProductTourState = readProductOnboardingTourState(
+          localStorage,
+          authUser.id
+        );
+        setProductOnboardingTourState(persistedProductTourState);
+        setProductOnboardingTourStepIndex(
+          getFirstIncompleteProductTourStepIndex(persistedProductTourState)
+        );
         setAuthError(null);
 
         if (!authUser?.needsOnboarding && !authUser?.needsPersonalOnboarding) {
@@ -1049,6 +1189,7 @@ export function App() {
       unsubRecording();
       unsubTranscriptComplete();
       unsubShareReady();
+      unsubCalendarWatchSyncCompleted();
       unsubSlackSuggestionReady();
       unsubNotificationClick();
       unsubNotificationEvent();
@@ -1062,6 +1203,7 @@ export function App() {
   }, [
     checkSubscriptionRequired,
     hydrateRecordingState,
+    getFirstIncompleteProductTourStepIndex,
     isOnboardingChecklistEligible,
     markOnboardingChecklistEligible,
     queryClient,
@@ -1101,6 +1243,64 @@ export function App() {
     needsPersonalOnboarding,
     needsPermissions,
   ]);
+
+  const shouldRunProductOnboardingTour =
+    isAuthenticated &&
+    !loading &&
+    !needsOnboarding &&
+    !needsPersonalOnboarding &&
+    !needsPermissions &&
+    isConnected &&
+    productOnboardingTourState?.status === "active";
+
+  useEffect(() => {
+    if (!shouldRunProductOnboardingTour) return;
+
+    const firstIncompleteIndex = getFirstIncompleteProductTourStepIndex(
+      productOnboardingTourState
+    );
+    setProductOnboardingTourStepIndex(firstIncompleteIndex);
+    navigateToProductTourStep(firstIncompleteIndex);
+  }, [
+    getFirstIncompleteProductTourStepIndex,
+    navigateToProductTourStep,
+    productOnboardingTourState,
+    shouldRunProductOnboardingTour,
+  ]);
+
+  useEffect(() => {
+    if (!shouldRunProductOnboardingTour) return;
+    if (
+      integrationsStatus?.linear.connected ||
+      integrationsStatus?.slack.connected
+    ) {
+      completeProductTourStep("connect_integration");
+    }
+  }, [
+    completeProductTourStep,
+    integrationsStatus?.linear.connected,
+    integrationsStatus?.slack.connected,
+    shouldRunProductOnboardingTour,
+  ]);
+
+  useEffect(() => {
+    if (!shouldRunProductOnboardingTour) return;
+    if (recording?.status === "recording" || lastCompletedMeeting) {
+      completeProductTourStep("capture_meeting");
+    }
+  }, [
+    completeProductTourStep,
+    lastCompletedMeeting,
+    recording?.status,
+    shouldRunProductOnboardingTour,
+  ]);
+
+  useEffect(() => {
+    if (!shouldRunProductOnboardingTour) return;
+    if (messages.some((message) => message.role === "user")) {
+      completeProductTourStep("ask_chat");
+    }
+  }, [completeProductTourStep, messages, shouldRunProductOnboardingTour]);
 
   useEffect(() => {
     const handleWindowFocus = () => {
@@ -1487,7 +1687,11 @@ export function App() {
       data: { name: string; companyName: string; role: string }
     ) => {
       const currentUser = userRef.current;
-      const currentUserId = currentUser?.id;
+      const completedUser = "user" in result ? result.user : undefined;
+      const onboardingUserId = currentUser?.id ?? completedUser?.id;
+      const nextProductTourState = onboardingUserId
+        ? activateProductOnboardingTour(localStorage, onboardingUserId)
+        : null;
       const nextUser =
         currentUser && activeGate === "organization"
           ? applyOrganizationOnboardingResult(currentUser, result)
@@ -1507,8 +1711,12 @@ export function App() {
           setUser(nextUser);
         }
 
-        if (currentUserId) {
-          markOnboardingChecklistEligible(currentUserId);
+        if (onboardingUserId) {
+          markOnboardingChecklistEligible(onboardingUserId);
+        }
+        if (nextProductTourState?.status === "active") {
+          setProductOnboardingTourState(nextProductTourState);
+          setProductOnboardingTourStepIndex(0);
         }
         setShowOnboardingChecklist(true);
         setNeedsPermissions(true);
@@ -2091,7 +2299,13 @@ export function App() {
                         }
                       >
                         {selectedTaskId ? (
-                          <TaskDetail taskId={selectedTaskId} />
+                          <TaskDetail
+                            taskId={selectedTaskId}
+                            onOpenSettings={() => {
+                              setSettingsTab("integrations");
+                              setActiveView("settings");
+                            }}
+                          />
                         ) : (
                           <TasksView
                             onSettingsClick={(tab) => {
@@ -2164,6 +2378,14 @@ export function App() {
             setRecordingConflict(null);
           }
         }}
+      />
+      <ProductOnboardingTour
+        run={shouldRunProductOnboardingTour}
+        stepIndex={productOnboardingTourStepIndex}
+        completedSteps={productOnboardingTourState?.completedSteps ?? []}
+        onStepIndexChange={setProductOnboardingTourStepIndex}
+        onNavigateToStep={navigateToProductTourStep}
+        onDismiss={dismissProductTour}
       />
       <OfflineOverlay isVisible={!isConnected} />
     </div>

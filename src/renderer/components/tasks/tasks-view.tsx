@@ -346,7 +346,10 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
       </div>
 
       {/* ── Bottom: AI Chat Bar ────────────────────────── */}
-      <TasksAiBar providerType={activeProviderType ?? null} />
+      <TasksAiBar
+        providerType={activeProviderType ?? null}
+        onOpenSettings={() => onSettingsClick?.("integrations")}
+      />
     </div>
   );
 }

@@ -126,13 +126,16 @@ import {
 } from "../../lib/chat-confirmation";
 import { serializeBulkRetryPrompt } from "../../lib/linear-task-review";
 import { normalizeAssistantToolTrace } from "../../lib/assistant-trace";
+import { normalizeConnectPromptResult } from "../../lib/connect-prompt-artifacts";
 import { getArtifactType } from "../chat/artifacts/types";
 import type {
   Artifact,
   AssistantMessagePart,
   BulkRetryRequest,
+  ConnectPromptArtifactData,
   IntegrationMention,
 } from "../chat/types";
+import { useIntegrationConnectAction } from "../../hooks/use-integration-connect-action";
 import {
   buildMeetingHeaderParticipants,
   shouldShowUpcomingJoinAction,
@@ -145,6 +148,64 @@ function formatMeetingUserLabel(
   } | null
 ): string {
   return user?.name?.trim() || user?.email?.trim() || "Someone";
+}
+
+function getParticipantPreviewDisplayName(
+  participant: Pick<MeetingParticipantPreview, "displayName" | "email">,
+  order = 1
+): string {
+  if (participant.displayName?.trim()) return participant.displayName.trim();
+  if (participant.email?.trim()) return participant.email.trim();
+  return `Participant ${order}`;
+}
+
+export function resolveParticipantEmailLabel(input: {
+  email?: string | null;
+  participantPreviewByEmail?: Map<string, MeetingParticipantPreview>;
+  fallbackDisplayName?: string | null;
+}): string | null {
+  const normalizedEmail = input.email?.trim().toLowerCase() ?? null;
+  const preview = normalizedEmail
+    ? input.participantPreviewByEmail?.get(normalizedEmail)
+    : null;
+
+  if (preview) {
+    return getParticipantPreviewDisplayName(preview);
+  }
+
+  if (input.fallbackDisplayName?.trim()) {
+    return input.fallbackDisplayName.trim();
+  }
+
+  return input.email?.trim() ?? null;
+}
+
+export function resolveSavedSpeakerLabel(input: {
+  speakerId?: string | null;
+  speakerLabel?: string | null;
+  participantLabelsById?: Map<string, string>;
+  selfName?: string;
+  externalCounterpartLabel?: string | null;
+}): string {
+  const matchedParticipantLabel = input.speakerId
+    ? input.participantLabelsById?.get(input.speakerId)
+    : null;
+  if (matchedParticipantLabel) {
+    return matchedParticipantLabel;
+  }
+
+  if (input.speakerLabel === "me" && input.selfName) {
+    return input.selfName;
+  }
+
+  if (
+    input.externalCounterpartLabel &&
+    input.speakerLabel?.startsWith("them-")
+  ) {
+    return input.externalCounterpartLabel;
+  }
+
+  return input.speakerLabel ?? "Speaker";
 }
 
 const STREAM_CHUNK_BATCH_MS = 32;
@@ -408,7 +469,14 @@ export const MeetingDetail = memo(
       Map<string, Promise<ChatConfirmActionResponse>>
     >(new Map());
     const pendingAssistantTextRef = useRef<Record<string, string>>({});
+    const currentResumeContextRef = useRef<{
+      message: string;
+      options?: ChatSendOptions;
+    } | null>(null);
     const pendingAssistantTextFlushTimerRef = useRef<number | null>(null);
+    const { connect: runIntegrationConnect } = useIntegrationConnectAction({
+      onOpenSettings: () => onConnectIntegration?.(),
+    });
     const overviewSequenceRef = useRef(0);
     const splitNotesTranscriptRef = useRef(false);
     const notesVisibleRef = useRef(false);
@@ -877,13 +945,6 @@ export const MeetingDetail = memo(
               flushPendingAssistantText(assistantId);
               if (event.toolResult) {
                 const toolResult = event.toolResult;
-                const result = toolResult.result;
-                const defaultExpanded =
-                  typeof result === "object" &&
-                  result !== null &&
-                  "openByDefault" in result &&
-                  (result as { openByDefault?: boolean }).openByDefault ===
-                    true;
                 flushSync(() => {
                   setChatMessages((prev) => {
                     const assistantMessage = prev.find(
@@ -893,6 +954,26 @@ export const MeetingDetail = memo(
                       (a) => a.id === toolResult.id
                     );
                     if (!existingArtifact) return prev;
+                    const result = normalizeConnectPromptResult(
+                      toolResult.result,
+                      {
+                        toolName: existingArtifact.toolName,
+                        resume: currentResumeContextRef.current
+                          ? {
+                              message: currentResumeContextRef.current.message,
+                              providerContext:
+                                currentResumeContextRef.current.options
+                                  ?.providerContext,
+                            }
+                          : undefined,
+                      }
+                    );
+                    const defaultExpanded =
+                      typeof result === "object" &&
+                      result !== null &&
+                      "openByDefault" in result &&
+                      (result as { openByDefault?: boolean }).openByDefault ===
+                        true;
                     const shouldHide = shouldHideArtifact(
                       existingArtifact.toolName,
                       result
@@ -1126,6 +1207,10 @@ export const MeetingDetail = memo(
 
         currentAssistantIdRef.current = assistantMessage.id;
         currentSessionIdRef.current = crypto.randomUUID();
+        currentResumeContextRef.current = {
+          message: trimmedMessage,
+          options,
+        };
         setChatMessages((prev) => [...prev, userMessage, assistantMessage]);
         setIsChatLoading(true);
 
@@ -1218,6 +1303,22 @@ export const MeetingDetail = memo(
         }
       },
       [isChatLoading, meeting, meetingId, openAiTab]
+    );
+
+    const handleConnectIntegrationFromChat = useCallback(
+      async (integrationType: string, data?: ConnectPromptArtifactData) => {
+        await runIntegrationConnect({
+          provider: integrationType,
+          data,
+          resume: data?.resume?.message
+            ? () =>
+                handleSend(data.resume!.message, undefined, {
+                  providerContext: data.resume!.providerContext,
+                })
+            : undefined,
+        });
+      },
+      [handleSend, runIntegrationConnect]
     );
 
     const withTimeout = useCallback(
@@ -1353,13 +1454,20 @@ export const MeetingDetail = memo(
         }
 
         if (submission.kind === "connect") {
-          onConnectIntegration?.();
+          await handleConnectIntegrationFromChat(
+            submission.integrationType,
+            submission.data
+          );
           return;
         }
 
         throw new Error("This interaction is not available.");
       },
-      [handleConfirmAction, handleSubmitSelection, onConnectIntegration]
+      [
+        handleConfirmAction,
+        handleConnectIntegrationFromChat,
+        handleSubmitSelection,
+      ]
     );
 
     const handleAiChatScroll = useCallback(() => {
@@ -1710,6 +1818,54 @@ export const MeetingDetail = memo(
       if (!upcomingMeetingUrl) return;
       void window.collabute.shell.openExternal(upcomingMeetingUrl);
     };
+    const participantPreviewByEmail = new Map(
+      participantPreview
+        .filter((participant) => participant.email?.trim())
+        .map((participant) => [
+          participant.email!.trim().toLowerCase(),
+          participant,
+        ])
+    );
+    const participantLabelsById = new Map(
+      (meeting.participants ?? [])
+        .filter((participant) => participant.matchedUserId)
+        .map((participant) => [
+          participant.matchedUserId as string,
+          getParticipantPreviewDisplayName(
+            participantPreviewByEmail.get(
+              participant.email?.trim().toLowerCase() ?? ""
+            ) ?? {
+              displayName: participant.displayName,
+              email: participant.email,
+            }
+          ),
+        ])
+    );
+    const unmatchedExternalParticipant =
+      (meeting.participants ?? []).length === 2
+        ? (meeting.participants ?? []).find(
+            (participant) => !participant.matchedUserId
+          )
+        : null;
+    const previewOnlyExternalParticipant =
+      !unmatchedExternalParticipant &&
+      participantPreview.length === 2 &&
+      (meeting.participants ?? []).length === 1
+        ? participantPreview.find(
+            (preview) =>
+              preview.email?.trim().toLowerCase() !==
+              (meeting.participants?.[0]?.email?.trim().toLowerCase() ?? "")
+          ) ?? null
+        : null;
+    const externalCounterpartLabel = unmatchedExternalParticipant
+      ? resolveParticipantEmailLabel({
+          email: unmatchedExternalParticipant.email,
+          participantPreviewByEmail,
+          fallbackDisplayName: unmatchedExternalParticipant.displayName,
+        })
+      : previewOnlyExternalParticipant
+        ? getParticipantPreviewDisplayName(previewOnlyExternalParticipant, 2)
+      : null;
     const isUpcomingMeeting = meeting.status === "SCHEDULED";
     const hasTranscriptOrProcessing =
       hasTranscript ||
@@ -1733,7 +1889,13 @@ export const MeetingDetail = memo(
                 mode={meeting.mode}
               />
             ) : transcript ? (
-              <TranscriptContent transcript={transcript} mode={meeting.mode} />
+              <TranscriptContent
+                transcript={transcript}
+                mode={meeting.mode}
+                participantLabelsById={participantLabelsById}
+                selfName={userName?.split(" ")[0] ?? undefined}
+                externalCounterpartLabel={externalCounterpartLabel}
+              />
             ) : meeting.status === "PROCESSING" ||
               meeting.status === "TRANSCRIPT_READY" ||
               isTranscriptLoading ? (
@@ -2272,7 +2434,7 @@ export const MeetingDetail = memo(
                                   onSuggestionModify={onSuggestionModify}
                                   onSuggestionReject={onSuggestionReject}
                                   onConfirmAction={handleConfirmAction}
-                                  onConnectIntegration={onConnectIntegration}
+                                  onConnectIntegration={handleConnectIntegrationFromChat}
                                   onRetryFailed={(payload) =>
                                     handleSend(
                                       serializeBulkRetryPrompt(payload)
@@ -2327,11 +2489,7 @@ export const MeetingDetail = memo(
                   teamMembers={linearTeamMembers}
                   onSubmit={handleActionSubmit}
                   onConfirmAction={handleConfirmAction}
-                  onConnectIntegration={
-                    onConnectIntegration
-                      ? () => onConnectIntegration()
-                      : undefined
-                  }
+                  onConnectIntegration={handleConnectIntegrationFromChat}
                   onRetryFailed={(payload) =>
                     handleSend(serializeBulkRetryPrompt(payload))
                   }
@@ -2657,13 +2815,22 @@ interface SavedSpeakerBlock {
 
 /** Groups consecutive saved-transcript segments by speaker */
 function groupSavedSegments(
-  segments: MeetingTranscriptResponse["segments"]
+  segments: MeetingTranscriptResponse["segments"],
+  participantLabelsById?: Map<string, string>,
+  selfName?: string,
+  externalCounterpartLabel?: string | null
 ): SavedSpeakerBlock[] {
-  const colorMapper = createSpeakerColorMap();
+  const colorMapper = createSpeakerColorMap(selfName);
   const blocks: SavedSpeakerBlock[] = [];
 
   for (const seg of segments) {
-    const speaker = seg.speakerLabel ?? "Speaker";
+    const speaker = resolveSavedSpeakerLabel({
+      speakerId: seg.speakerId,
+      speakerLabel: seg.speakerLabel,
+      participantLabelsById,
+      selfName,
+      externalCounterpartLabel,
+    });
     const last = blocks.at(-1);
 
     if (last && last.speaker === speaker) {
@@ -2721,17 +2888,36 @@ function groupParsedLines(lines: string[]): SavedSpeakerBlock[] {
 function TranscriptContent({
   transcript,
   mode,
+  participantLabelsById,
+  selfName,
+  externalCounterpartLabel,
 }: {
   transcript: MeetingTranscriptResponse;
   mode?: MeetingMode | null;
+  participantLabelsById?: Map<string, string>;
+  selfName?: string;
+  externalCounterpartLabel?: string | null;
 }) {
   const hasSegments = transcript.segments && transcript.segments.length > 0;
 
   const blocks = useMemo(() => {
-    if (hasSegments) return groupSavedSegments(transcript.segments);
+    if (hasSegments) {
+      return groupSavedSegments(
+        transcript.segments,
+        participantLabelsById,
+        selfName,
+        externalCounterpartLabel
+      );
+    }
     const lines = transcript.fullText.split("\n").filter((l) => l.trim());
     return groupParsedLines(lines);
-  }, [transcript, hasSegments]);
+  }, [
+    transcript,
+    hasSegments,
+    participantLabelsById,
+    selfName,
+    externalCounterpartLabel,
+  ]);
 
   if (mode === "MEETING_ROOM") {
     // Flatten all blocks into a single unlabeled paragraph.
@@ -3101,7 +3287,10 @@ function ChatMessagesList({
     result?: Record<string, unknown>;
     error?: string;
   }>;
-  onConnectIntegration?: () => void;
+  onConnectIntegration?: (
+    integrationType: string,
+    data?: ConnectPromptArtifactData
+  ) => Promise<void> | void;
   onRetryFailed?: (payload: BulkRetryRequest) => void;
 }) {
   const shouldReduceMotion = useReducedMotion();
@@ -3138,6 +3327,12 @@ function ChatMessagesList({
             }
             return true;
           }) ?? [];
+        const connectPromptArtifacts = visibleArtifacts.filter(
+          (artifact) => artifact.type === "connect_prompt"
+        );
+        const timelineArtifacts = visibleArtifacts.filter(
+          (artifact) => artifact.type !== "connect_prompt"
+        );
         const traceSteps = normalizeAssistantToolTrace({
           traceSteps: msg.traceSteps,
           assistantParts: msg.assistantParts,
@@ -3247,7 +3442,7 @@ function ChatMessagesList({
                               candidate.toolCallId === part.toolCallId
                           );
                           if (firstPartIndex !== partIndex) return null;
-                          const artifact = visibleArtifacts.find(
+                          const artifact = timelineArtifacts.find(
                             (entry) => entry.id === part.toolCallId
                           );
                           if (!artifact) return null;
@@ -3295,7 +3490,7 @@ function ChatMessagesList({
                         <MeetingRetrievalEvidence
                           summary={msg.retrievalSummary}
                         />
-                        {visibleArtifacts.map((artifact, artifactIndex) => (
+                        {timelineArtifacts.map((artifact, artifactIndex) => (
                           <motion.div
                             key={artifact.id}
                             initial={{ opacity: 0 }}
@@ -3320,6 +3515,29 @@ function ChatMessagesList({
                         ))}
                       </>
                     )}
+                    {connectPromptArtifacts.map((artifact, artifactIndex) => (
+                      <motion.div
+                        key={artifact.id}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{
+                          duration: 0.15,
+                          delay: artifactIndex * 0.02,
+                        }}
+                        className="my-3"
+                      >
+                        <ArtifactRenderer
+                          artifact={artifact}
+                          onSuggestionApprove={onSuggestionApprove}
+                          onSuggestionModify={onSuggestionModify}
+                          onSuggestionReject={onSuggestionReject}
+                          teamMembers={teamMembers}
+                          onConfirmAction={onConfirmAction}
+                          onConnectIntegration={onConnectIntegration}
+                          onRetryFailed={onRetryFailed}
+                        />
+                      </motion.div>
+                    ))}
                     {msg.error && (
                       <motion.div
                         initial={{ opacity: 0, y: -4 }}

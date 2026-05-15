@@ -40,6 +40,10 @@ interface AuthConfig {
   apiUrl: string;
 }
 
+type FreshAccessTokenOptions = {
+  forceRefresh?: boolean;
+};
+
 export class AuthService extends EventEmitter<AuthEvents> {
   private config: AuthConfig;
   private storageService: StorageService;
@@ -115,7 +119,11 @@ export class AuthService extends EventEmitter<AuthEvents> {
       const googleConnected = params.get("google_connected") === "true";
       const state = params.get("state");
 
-      if (!this.pendingAuthState || !this.pendingCodeVerifier || state !== this.pendingAuthState) {
+      if (
+        !this.pendingAuthState ||
+        !this.pendingCodeVerifier ||
+        state !== this.pendingAuthState
+      ) {
         this.handleAuthError("invalid_state", "Authentication state mismatch");
         return;
       }
@@ -186,19 +194,25 @@ export class AuthService extends EventEmitter<AuthEvents> {
     codeVerifier: string
   ): Promise<{ token: string; refreshToken?: string; user: AuthUser } | null> {
     try {
-      const response = await fetch(`${this.config.apiUrl}/api/auth/desktop/exchange`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          exchange_code: exchangeCode,
-          code_verifier: codeVerifier,
-        }),
-      });
+      const response = await fetch(
+        `${this.config.apiUrl}/api/auth/desktop/exchange`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            exchange_code: exchangeCode,
+            code_verifier: codeVerifier,
+          }),
+        }
+      );
 
       if (!response.ok) {
-        this.handleAuthError("exchange_failed", "Failed to complete authentication");
+        this.handleAuthError(
+          "exchange_failed",
+          "Failed to complete authentication"
+        );
         return null;
       }
 
@@ -209,7 +223,10 @@ export class AuthService extends EventEmitter<AuthEvents> {
       };
 
       if (!data.token || !data.user) {
-        this.handleAuthError("exchange_invalid", "Authentication response was incomplete");
+        this.handleAuthError(
+          "exchange_invalid",
+          "Authentication response was incomplete"
+        );
         return null;
       }
 
@@ -220,7 +237,10 @@ export class AuthService extends EventEmitter<AuthEvents> {
       };
     } catch (error) {
       console.error("[Auth] Desktop exchange failed:", error);
-      this.handleAuthError("exchange_failed", "Failed to complete authentication");
+      this.handleAuthError(
+        "exchange_failed",
+        "Failed to complete authentication"
+      );
       return null;
     }
   }
@@ -516,11 +536,24 @@ export class AuthService extends EventEmitter<AuthEvents> {
     this.stopRefreshTimer();
 
     if (tokens?.accessToken) {
-      fetch(`${this.config.apiUrl}/api/auth/logout`, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      }).catch(() => {});
+      try {
+        const response = await fetch(`${this.config.apiUrl}/api/auth/logout`, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) {
+          console.warn(
+            `[Auth] Logout endpoint returned HTTP ${response.status}`
+          );
+        }
+      } catch (error) {
+        console.warn(
+          "[Auth] Logout endpoint failed; clearing local session",
+          error
+        );
+      }
     }
 
     this.storageService.clearAll();
@@ -545,7 +578,9 @@ export class AuthService extends EventEmitter<AuthEvents> {
     return this.storageService.getTokens();
   }
 
-  async getFreshAccessToken(): Promise<string | null> {
+  async getFreshAccessToken(
+    options: FreshAccessTokenOptions = {}
+  ): Promise<string | null> {
     const tokens = this.storageService.getTokens();
     if (!tokens?.accessToken) {
       return null;
@@ -553,7 +588,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
 
     const expiresSoon =
       tokens.expiresAt != null && tokens.expiresAt - Date.now() < 2 * 60 * 1000;
-    if (tokens.refreshToken && expiresSoon) {
+    if (tokens.refreshToken && (options.forceRefresh || expiresSoon)) {
       await this.refreshWithToken(tokens.refreshToken);
     }
 
@@ -566,9 +601,12 @@ export class AuthService extends EventEmitter<AuthEvents> {
   }
 
   async initialize(): Promise<void> {
+    console.log("[Auth] initialize: entered");
     if (this.isAuthenticated()) {
+      console.log("[Auth] initialize: validating existing session");
       await this.validateSession();
     }
+    console.log("[Auth] initialize: completed");
   }
 
   private handleSessionExpired(reason: string, definitive = false): void {
@@ -687,7 +725,10 @@ export class AuthService extends EventEmitter<AuthEvents> {
     }
   }
 
-  private broadcastAuthSuccess(user: AuthUser, googleConnected?: boolean): void {
+  private broadcastAuthSuccess(
+    user: AuthUser,
+    googleConnected?: boolean
+  ): void {
     const windows = BrowserWindow.getAllWindows();
     windows.forEach((win) => {
       win.webContents.send(IPC_CHANNELS.AUTH_LOGIN, {

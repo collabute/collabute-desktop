@@ -11,6 +11,16 @@ import type {
 interface QuickStartRequest {
   title?: string;
   source?: MeetingSource;
+  calendarEventId?: string;
+  meetingUrl?: string | null;
+  calendarAttendees?: string[];
+  calendarAttendeeDetails?: Array<{
+    email: string;
+    displayName?: string | null;
+    isSelf?: boolean;
+  }>;
+  calendarCounterpartEmail?: string | null;
+  twoAttendeeSpeakerAttribution?: boolean;
 }
 
 interface ApiClientConfig {
@@ -19,9 +29,10 @@ interface ApiClientConfig {
 }
 
 interface ApiError {
-  error: string;
+  error?: string;
   message: string;
   retryAfter?: number;
+  details?: Record<string, string[]>;
 }
 
 export class MeetingApiClient {
@@ -62,10 +73,12 @@ export class MeetingApiClient {
 
       console.error(`[MeetingApiClient] Error ${response.status}:`, errorData);
 
+      const detailMessage = this.formatValidationDetails(errorData.details);
+
       throw new MeetingApiError(
         response.status,
-        errorData.error,
-        errorData.message,
+        errorData.error ?? "Unknown error",
+        detailMessage ? `${errorData.message} (${detailMessage})` : errorData.message,
         errorData.retryAfter
       );
     }
@@ -139,6 +152,20 @@ export class MeetingApiClient {
 
   updateBaseUrl(baseUrl: string): void {
     this.config.baseUrl = baseUrl;
+  }
+
+  private formatValidationDetails(
+    details?: Record<string, string[]>
+  ): string | null {
+    if (!details) return null;
+
+    const entries = Object.entries(details)
+      .flatMap(([field, messages]) =>
+        messages.map((message) => `${field}: ${message}`)
+      )
+      .filter(Boolean);
+
+    return entries.length > 0 ? entries.join("; ") : null;
   }
 }
 

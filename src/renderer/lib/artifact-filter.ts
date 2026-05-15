@@ -20,6 +20,7 @@ const ALWAYS_VISIBLE_RESULT_TYPES = new Set<string>([
   "calendar_event_preview",
   "email_preview",
   "disambiguation_prompt",
+  "connect_prompt",
 ]);
 
 const TRACE_ONLY_TOOLS = new Set<string>(["fetchWorkspaceContext"]);
@@ -141,7 +142,8 @@ export function shouldHideArtifact(
     case "task_preview":
     case "bulk_task_preview":
     case "calendar_event_preview":
-    case "email_preview": {
+    case "email_preview":
+    case "connect_prompt": {
       // Always show - user must confirm or cancel
       return false;
     }

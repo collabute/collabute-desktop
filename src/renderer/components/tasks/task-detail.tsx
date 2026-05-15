@@ -36,6 +36,7 @@ import { TaskDetailAiBar } from "./task-detail-ai-bar";
 
 interface TaskDetailProps {
   taskId: string;
+  onOpenSettings?: () => void;
 }
 
 type TaskDraft = {
@@ -207,7 +208,7 @@ function buildTaskUpdates(task: ExternalTask, draft: TaskDraft) {
   return updates;
 }
 
-export function TaskDetail({ taskId }: TaskDetailProps) {
+export function TaskDetail({ taskId, onOpenSettings }: TaskDetailProps) {
   const shouldReduceMotion = useReducedMotion() ?? false;
   const {
     data: task,
@@ -1259,6 +1260,7 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
         <TaskDetailAiBar
           taskId={taskId}
           providerType={task.providerType}
+          onOpenSettings={onOpenSettings}
         />
       )}
     </div>

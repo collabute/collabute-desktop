@@ -1,4 +1,5 @@
 import type {
+  ChatProviderContext,
   IntegrationMentionProvider,
   MemoryTrace,
   RetrievalSummaryPayload,
@@ -28,6 +29,38 @@ export interface IntegrationMention {
   subtitle?: string;
 }
 
+export type IntegrationRequirementProvider =
+  | IntegrationMentionProvider
+  | "google"
+  | "TASK_PROVIDER"
+  | "gmail";
+
+export type IntegrationRequirementReason =
+  | "not_connected"
+  | "reconnect_required"
+  | "default_team_required"
+  | "default_project_required"
+  | "scope_missing"
+  | "permission_denied"
+  | "billing_required"
+  | "provider_conflict"
+  | "setup_required";
+
+export type IntegrationRequirementAction =
+  | "connect"
+  | "reconnect"
+  | "select_default_team"
+  | "select_default_project"
+  | "ask_admin"
+  | "upgrade"
+  | "resolve_conflict"
+  | "open_settings";
+
+export interface IntegrationRequirementResumeContext {
+  message: string;
+  providerContext?: ChatProviderContext;
+}
+
 // Artifact types for tool call results
 export type ArtifactType =
   | "calendar_events"
@@ -55,14 +88,7 @@ export type ConfirmationState =
   | "failed";
 
 export type IntegrationType =
-  | "linear"
-  | "jira"
-  | "google"
-  | "slack"
-  | "gmail"
-  | "vercel"
-  | "github"
-  | "posthog";
+  | IntegrationRequirementProvider;
 
 export interface CalendarEventArtifactData {
   id: string;
@@ -103,10 +129,21 @@ export interface TaskSuggestionArtifactData {
 }
 
 export interface ConnectPromptArtifactData {
+  type: "connect_prompt";
   notConnected: true;
   integrationType: IntegrationType;
   integrationName: string;
   message: string;
+  reason?: IntegrationRequirementReason;
+  requiredAction?: IntegrationRequirementAction;
+  scope?: string | string[];
+  toolName?: string;
+  resume?: IntegrationRequirementResumeContext;
+  setup?: {
+    providerConflictWith?: IntegrationMentionProvider;
+    missingScope?: string;
+    requiredTier?: string;
+  };
 }
 
 export interface TaskPreviewArtifactData {

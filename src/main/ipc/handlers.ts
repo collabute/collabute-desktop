@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, clipboard, Menu } from "electron";
+import { app, BrowserWindow, clipboard, Menu } from "electron";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { IPC_CHANNELS } from "../../shared/types";
@@ -2732,7 +2732,10 @@ export function registerIpcHandlers(
         const authUrlData = (await authUrlResponse.json()) as { url: string };
 
         // Open OAuth URL in system browser
-        await shell.openExternal(authUrlData.url);
+        if (!(await safeOpenExternal(authUrlData.url))) {
+          oauthServer.stop();
+          return { success: false, error: "Blocked unsafe OAuth URL" };
+        }
 
         // Wait for callback (with 5 minute timeout)
         const callbackResult = await oauthServer.waitForCallback(5 * 60 * 1000);
@@ -4168,7 +4171,9 @@ export function registerIpcHandlers(
         return { success: false, error: "No OAuth URL received" };
       }
 
-      await shell.openExternal(data.url);
+      if (!(await safeOpenExternal(data.url))) {
+        return { success: false, error: "Blocked unsafe OAuth URL" };
+      }
 
       const maxDurationMs = 2 * 60 * 1000;
       const pollIntervalMs = 1000;
@@ -4402,7 +4407,9 @@ export function registerIpcHandlers(
       }
       const data = (await response.json()) as { url?: string };
       if (!data.url) return { success: false, error: "No OAuth URL received" };
-      await shell.openExternal(data.url);
+      if (!(await safeOpenExternal(data.url))) {
+        return { success: false, error: "Blocked unsafe OAuth URL" };
+      }
 
       const deadline = Date.now() + 2 * 60 * 1000;
       while (Date.now() < deadline) {
@@ -4616,7 +4623,9 @@ export function registerIpcHandlers(
       }
 
       // Open browser for OAuth
-      await shell.openExternal(data.url);
+      if (!(await safeOpenExternal(data.url))) {
+        throw new Error("Blocked unsafe OAuth URL");
+      }
 
       // Poll for connection status (user completing OAuth in browser)
       const maxAttempts = 60; // 60 seconds timeout
@@ -5030,7 +5039,9 @@ export function registerIpcHandlers(
         throw new Error("No OAuth URL received");
       }
 
-      await shell.openExternal(data.url);
+      if (!(await safeOpenExternal(data.url))) {
+        throw new Error("Blocked unsafe OAuth URL");
+      }
 
       // Poll for connection status
       const maxAttempts = 60;
@@ -5330,7 +5341,9 @@ export function registerIpcHandlers(
       }
 
       // Open browser for OAuth
-      await shell.openExternal(data.url);
+      if (!(await safeOpenExternal(data.url))) {
+        throw new Error("Blocked unsafe OAuth URL");
+      }
 
       // Poll for connection status (user completing OAuth in browser)
       const maxAttempts = 120; // 2 minutes timeout

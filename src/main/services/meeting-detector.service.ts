@@ -8,6 +8,8 @@ const execFileAsync = promisify(execFile);
 const POLL_INTERVAL_MS = 5000;
 const SCRIPT_TIMEOUT_MS = 1800;
 const EMIT_COOLDOWN_MS = 20 * 60 * 1000;
+const DEBUG_MEETING_DETECTOR =
+  process.env.COLLABUTE_MEETING_DETECTOR_DEBUG === "1";
 
 const CHROMIUM_BROWSERS = new Set([
   "Google Chrome",
@@ -16,6 +18,20 @@ const CHROMIUM_BROWSERS = new Set([
   "Arc",
   "Vivaldi",
   "Opera",
+]);
+
+const WINDOWS_PROCESS_NAMES = new Map<string, string>([
+  ["chrome", "Google Chrome"],
+  ["msedge", "Microsoft Edge"],
+  ["brave", "Brave Browser"],
+  ["vivaldi", "Vivaldi"],
+  ["opera", "Opera"],
+  ["slack", "Slack"],
+  ["teams", "Microsoft Teams"],
+  ["ms-teams", "Microsoft Teams"],
+  ["zoom", "zoom.us"],
+  ["webex", "Webex"],
+  ["discord", "Discord"],
 ]);
 
 const NATIVE_MEETING_APPS = new Set([
@@ -52,7 +68,7 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
   private lastErrorAt = 0;
 
   start(): void {
-    if (process.platform !== "darwin" || this.pollTimer) {
+    if (!["darwin", "win32"].includes(process.platform) || this.pollTimer) {
       return;
     }
 
@@ -81,6 +97,15 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
       const context = await this.getFrontmostContext();
       const detection = context ? this.toMeetingDetection(context) : null;
 
+      if (DEBUG_MEETING_DETECTOR && context) {
+        console.log("[MeetingDetector] Foreground context:", {
+          platform: process.platform,
+          appName: context.appName,
+          windowTitle: context.windowTitle,
+          meetingUrl: context.meetingUrl,
+        });
+      }
+
       if (!detection) {
         this.activeFingerprint = null;
         return;
@@ -97,7 +122,6 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
 
       this.emit("meetingDetected", detection);
     } catch (error) {
-      // Avoid noisy repeated errors from AppleScript permissions/transient app states.
       const now = Date.now();
       if (now - this.lastErrorAt > 60_000) {
         this.lastErrorAt = now;
@@ -130,6 +154,10 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
   }
 
   private async getFrontmostContext(): Promise<FrontmostContext | null> {
+    if (process.platform === "win32") {
+      return this.getWindowsFrontmostContext();
+    }
+
     const appAndTitleRaw = await this.runAppleScript(`
 tell application "System Events"
   set frontProc to first process whose frontmost is true
@@ -164,6 +192,35 @@ end tell
     return { appName, windowTitle, meetingUrl };
   }
 
+  private async getWindowsFrontmostContext(): Promise<FrontmostContext | null> {
+    const raw = await this.runWindowsForegroundWindowQuery();
+    if (!raw) {
+      return null;
+    }
+
+    const [processNameRaw, windowTitleRaw] = raw.split("||");
+    const processName = (processNameRaw ?? "").trim().toLowerCase();
+    const windowTitle = (windowTitleRaw ?? "").trim();
+
+    if (!processName) {
+      return null;
+    }
+
+    const appName =
+      WINDOWS_PROCESS_NAMES.get(processName) ??
+      (processName ? processName.charAt(0).toUpperCase() + processName.slice(1) : "");
+
+    if (!appName) {
+      return null;
+    }
+
+    return {
+      appName,
+      windowTitle,
+      meetingUrl: null,
+    };
+  }
+
   private toMeetingDetection(
     context: FrontmostContext
   ): MeetingDetectedEvent | null {
@@ -183,6 +240,22 @@ end tell
       hasMeetingUrl ||
       (isMeetingApp && (hasMeetingTitle || hasMeetingCode)) ||
       (isSupportedBrowser && (hasMeetingTitle || hasMeetingCode));
+
+    if (DEBUG_MEETING_DETECTOR) {
+      console.log("[MeetingDetector] Detection evaluation:", {
+        appName: context.appName,
+        windowTitle: context.windowTitle,
+        meetingUrl: context.meetingUrl,
+        normalizedTitle: title,
+        fingerprint,
+        hasMeetingUrl,
+        hasMeetingTitle,
+        hasMeetingCode,
+        isMeetingApp,
+        isSupportedBrowser,
+        isMeetingContext,
+      });
+    }
 
     if (!isMeetingContext) {
       return null;
@@ -215,6 +288,11 @@ end tell
 
     const replacements: Array<[RegExp, string]> = [
       [/\s*[-|]\s*Google Meet$/i, ""],
+      [/\s*[-|]\s*Google Chrome$/i, ""],
+      [/\s*[-|]\s*Microsoft Edge$/i, ""],
+      [/\s*[-|]\s*Brave$/i, ""],
+      [/\s*[-|]\s*Vivaldi$/i, ""],
+      [/\s*[-|]\s*Opera$/i, ""],
       [/\s*\|\s*Zoom$/i, ""],
       [/\s*[-|]\s*Microsoft Teams$/i, ""],
       [/\s*[-|]\s*Webex$/i, ""],
@@ -268,8 +346,8 @@ end tell
     }
 
     const patterns = [
-      /\b[a-z]{3}-[a-z]{4}-[a-z]{3}\b/, // Google Meet code
-      /\b[a-z]{3}-[a-z]{3}-[a-z]{4}\b/, // Alternate Meet code shape
+      /\b[a-z]{3}-[a-z]{4}-[a-z]{3}\b/,
+      /\b[a-z]{3}-[a-z]{3}-[a-z]{4}\b/,
       /\bmeeting id[:\s]+\d{9,12}\b/,
     ];
 
@@ -336,6 +414,60 @@ end tell
       const { stdout } = await execFileAsync("osascript", ["-e", script], {
         timeout: SCRIPT_TIMEOUT_MS,
       });
+      const value = stdout.trim();
+      return value.length > 0 ? value : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async runWindowsForegroundWindowQuery(): Promise<string | null> {
+    if (process.platform !== "win32") {
+      return null;
+    }
+
+    const script = `
+$signature = @"
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class Win32 {
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
+  public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
+  [DllImport("user32.dll", SetLastError=true)]
+  public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+}
+"@
+Add-Type -TypeDefinition $signature | Out-Null
+$hwnd = [Win32]::GetForegroundWindow()
+if ($hwnd -eq [IntPtr]::Zero) { return }
+$builder = New-Object System.Text.StringBuilder 2048
+[void][Win32]::GetWindowText($hwnd, $builder, $builder.Capacity)
+$title = $builder.ToString()
+[uint32]$processId = 0
+[void][Win32]::GetWindowThreadProcessId($hwnd, [ref]$processId)
+$processName = ""
+try {
+  $proc = Get-Process -Id $processId -ErrorAction Stop
+  $processName = $proc.ProcessName
+} catch {}
+Write-Output ("{0}||{1}" -f $processName, $title)
+`;
+
+    try {
+      const { stdout } = await execFileAsync(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-Command",
+          script,
+        ],
+        { timeout: SCRIPT_TIMEOUT_MS }
+      );
       const value = stdout.trim();
       return value.length > 0 ? value : null;
     } catch {
