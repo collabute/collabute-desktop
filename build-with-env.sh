@@ -153,10 +153,11 @@ EOF
 }
 
 package_macos_with_forge() {
-  local app_path dmg_name zip_name dmg_file zip_file zip_path
+  local app_path dmg_name zip_name dmg_file zip_file zip_path version
 
   echo "Building native macOS audio binary..."
   ./native/build.sh
+  version="$(bun -e 'console.log(require("./package.json").version)')"
 
   if has_forge_apple_credentials; then
     echo "Packaging macOS release artifacts with Electron Forge..."
@@ -170,8 +171,8 @@ package_macos_with_forge() {
       exit 1
     fi
 
-    dmg_name="Collabute-macOS-arm64-${BUILD_SUFFIX}.dmg"
-    zip_name="Collabute-macOS-arm64-${BUILD_SUFFIX}.zip"
+    dmg_name="Collabute-macOS-arm64-${version}-${BUILD_SUFFIX}.dmg"
+    zip_name="Collabute-macOS-arm64-${version}-${BUILD_SUFFIX}.zip"
     mv "$dmg_file" "$(dirname "$dmg_file")/$dmg_name"
     mv "$zip_file" "$(dirname "$zip_file")/$zip_name"
     zip_path="$(dirname "$zip_file")/$zip_name"
@@ -192,8 +193,8 @@ package_macos_with_forge() {
     codesign --force --sign - --entitlements ./entitlements.mac.plist "$app_path" >/dev/null 2>&1 || true
 
     mkdir -p "out/make/zip/darwin/arm64"
-    dmg_name="Collabute-macOS-arm64-${BUILD_SUFFIX}.dmg"
-    zip_name="Collabute-macOS-arm64-${BUILD_SUFFIX}.zip"
+    dmg_name="Collabute-macOS-arm64-${version}-${BUILD_SUFFIX}.dmg"
+    zip_name="Collabute-macOS-arm64-${version}-${BUILD_SUFFIX}.zip"
 
     rm -rf out/dmg-staging
     mkdir -p out/dmg-staging

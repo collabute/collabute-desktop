@@ -1,13 +1,14 @@
 #!/bin/bash
 
 # Release script for Collabute Desktop
-# Usage: ./scripts/release.sh [patch|minor|major] [environment]
+# Usage: ./scripts/release.sh [patch|minor|major|skip] [environment]
 #
 # Examples:
 #   ./scripts/release.sh patch dev      # 2026.1.0 → 2026.1.1
 #   ./scripts/release.sh minor dev      # 2026.1.0 → 2026.2.0
 #   ./scripts/release.sh major dev      # 2026.1.0 → 2027.0.0
-#   ./scripts/release.sh                # defaults to patch + dev
+#   ./scripts/release.sh skip production # package/upload current or RELEASE_VERSION
+#   ./scripts/release.sh                 # defaults to patch + dev
 
 set -e
 
@@ -15,36 +16,42 @@ BUMP_TYPE=${1:-patch}
 ENVIRONMENT=${2:-dev}
 
 # Validate bump type
-if [[ ! "$BUMP_TYPE" =~ ^(patch|minor|major)$ ]]; then
+if [[ ! "$BUMP_TYPE" =~ ^(patch|minor|major|skip)$ ]]; then
   echo "❌ Invalid bump type: $BUMP_TYPE"
-  echo "Valid options: patch, minor, major"
+  echo "Valid options: patch, minor, major, skip"
   exit 1
 fi
 
 # Get current version
-CURRENT_VERSION=$(node -p "require('./package.json').version")
+CURRENT_VERSION=$(bun -e "console.log(require('./package.json').version)")
 echo "📦 Current version: $CURRENT_VERSION"
 
-# Parse version components
-IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT_VERSION"
+if [ -n "${RELEASE_VERSION:-}" ]; then
+  NEW_VERSION="$RELEASE_VERSION"
+elif [ "$BUMP_TYPE" = "skip" ]; then
+  NEW_VERSION="$CURRENT_VERSION"
+else
+  # Parse version components
+  IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT_VERSION"
 
-# Bump version based on type
-case $BUMP_TYPE in
-  patch)
-    NEW_VERSION="$MAJOR.$MINOR.$((PATCH + 1))"
-    ;;
-  minor)
-    NEW_VERSION="$MAJOR.$((MINOR + 1)).0"
-    ;;
-  major)
-    NEW_VERSION="$((MAJOR + 1)).0.0"
-    ;;
-esac
+  # Bump version based on type
+  case $BUMP_TYPE in
+    patch)
+      NEW_VERSION="$MAJOR.$MINOR.$((PATCH + 1))"
+      ;;
+    minor)
+      NEW_VERSION="$MAJOR.$((MINOR + 1)).0"
+      ;;
+    major)
+      NEW_VERSION="$((MAJOR + 1)).0.0"
+      ;;
+  esac
+fi
 
-echo "🚀 Bumping to: $NEW_VERSION"
+echo "🚀 Releasing version: $NEW_VERSION"
 
 # Update package.json
-node -e "
+bun -e "
 const fs = require('fs');
 const pkg = JSON.parse(fs.readFileSync('./package.json', 'utf8'));
 pkg.version = '$NEW_VERSION';
@@ -56,11 +63,11 @@ echo "✅ Updated package.json to $NEW_VERSION"
 # Build the app
 echo ""
 echo "🔨 Building for $ENVIRONMENT..."
-./build-with-env.sh "$ENVIRONMENT"
+./build-with-env.sh "$ENVIRONMENT" skip
 
-# Upload to R2
+# Upload to Vercel Blob
 echo ""
-echo "📤 Uploading to R2..."
+echo "📤 Uploading to Vercel Blob..."
 ./scripts/upload-release.sh "$ENVIRONMENT"
 
 # Show summary
