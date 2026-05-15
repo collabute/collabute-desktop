@@ -132,7 +132,12 @@ create_latest_mac_manifest() {
 
   zip_name="$(basename "$zip_path")"
   zip_size="$(stat -f%z "$zip_path" 2>/dev/null || stat -c%s "$zip_path" 2>/dev/null)"
-  zip_sha512="$(shasum -a 512 "$zip_path" | cut -d ' ' -f 1)"
+  zip_sha512="$(bun -e '
+    const { createHash } = require("node:crypto");
+    const { readFileSync } = require("node:fs");
+    const filePath = process.argv[1];
+    console.log(createHash("sha512").update(readFileSync(filePath)).digest("base64"));
+  ' "$zip_path")"
   version="$(bun -e 'console.log(require("./package.json").version)')"
 
   cat > "out/make/latest-mac.yml" <<EOF
