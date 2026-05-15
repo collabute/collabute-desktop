@@ -55,26 +55,17 @@ export const TaskDetailAiBar = memo(function TaskDetailAiBar({
   const containerRef = useRef<HTMLDivElement>(null);
   const integrationMentionOptions = useConnectedIntegrationMentionOptions();
 
-  const { messages, isLoading, sendMessage, stopGenerating, clearMessages } =
-    useTaskChat({ taskId, providerType });
+  const {
+    messages,
+    isLoading,
+    sendMessage,
+    confirmAction,
+    stopGenerating,
+    clearMessages,
+  } = useTaskChat({ taskId, providerType });
   const { connect: runIntegrationConnect } = useIntegrationConnectAction({
     onOpenSettings,
   });
-
-  const handleConfirmAction = useCallback(
-    async (
-      pendingId: string,
-      confirmed: boolean,
-      modifications?: Record<string, unknown>
-    ) => {
-      return window.collabute.taskChat.confirmAction({
-        pendingId,
-        confirmed,
-        modifications,
-      });
-    },
-    []
-  );
 
   const handleSend = useCallback(
     (text: string, options?: ChatSendOptions) => {
@@ -291,7 +282,7 @@ export const TaskDetailAiBar = memo(function TaskDetailAiBar({
                           <ArtifactRenderer
                             key={artifact.id}
                             artifact={artifact}
-                            onConfirmAction={handleConfirmAction}
+                            onConfirmAction={confirmAction}
                             onConnectIntegration={handleConnectIntegration}
                           />
                         ))}
@@ -361,7 +352,9 @@ function ChatInput({
   isLoading: boolean;
   placeholder: string;
   onFocus?: () => void;
-  integrationMentionOptions: ReturnType<typeof useConnectedIntegrationMentionOptions>;
+  integrationMentionOptions: ReturnType<
+    typeof useConnectedIntegrationMentionOptions
+  >;
 }) {
   const [value, setValue] = useState("");
   const [mentionOverlayScroll, setMentionOverlayScroll] = useState({
@@ -438,7 +431,10 @@ function ChatInput({
             value={value}
             onChange={(e) => {
               setValue(e.target.value);
-              mentionComposer.updateTrigger(e.target.value, e.target.selectionStart);
+              mentionComposer.updateTrigger(
+                e.target.value,
+                e.target.selectionStart
+              );
             }}
             onKeyDown={handleKeyDown}
             onKeyUp={() => mentionComposer.updateTrigger()}
@@ -472,44 +468,49 @@ function ChatInput({
         <AnimatePresence mode="wait">
           {hasContent ? (
             <motion.button
-            key="send"
-            type="button"
-            initial={{ opacity: 0, scale: 0.85 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.85 }}
-            transition={{ duration: 0.12 }}
-            onClick={submit}
-            disabled={isLoading}
-            className={cn(
-              "flex h-7 w-7 shrink-0 items-center justify-center rounded-md",
-              "bg-primary text-primary-foreground",
-              "transition-colors hover:bg-primary/90",
-              "disabled:opacity-50 disabled:cursor-not-allowed"
-            )}
-            aria-label="Send message"
-          >
-            <HugeiconsIcon icon={ArrowUp01Icon} size={14} />
-          </motion.button>
+              key="send"
+              type="button"
+              initial={{ opacity: 0, scale: 0.85 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.85 }}
+              transition={{ duration: 0.12 }}
+              onClick={submit}
+              disabled={isLoading}
+              className={cn(
+                "flex h-7 w-7 shrink-0 items-center justify-center rounded-md",
+                "bg-primary text-primary-foreground",
+                "transition-colors hover:bg-primary/90",
+                "disabled:opacity-50 disabled:cursor-not-allowed"
+              )}
+              aria-label="Send message"
+            >
+              <HugeiconsIcon icon={ArrowUp01Icon} size={14} />
+            </motion.button>
           ) : isLoading ? (
             <motion.button
-            key="stop"
-            type="button"
-            initial={{ opacity: 0, scale: 0.85 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.85 }}
-            transition={{ duration: 0.12 }}
-            onClick={onStop}
-            className={cn(
-              "flex h-7 w-7 shrink-0 items-center justify-center rounded-md",
-              "bg-destructive/10 text-destructive",
-              "transition-colors hover:bg-destructive/20"
-            )}
-            aria-label="Stop generating"
-          >
-            <svg width={10} height={10} viewBox="0 0 10 10" fill="currentColor">
-              <rect width={10} height={10} rx={1.5} />
-            </svg>
-          </motion.button>
+              key="stop"
+              type="button"
+              initial={{ opacity: 0, scale: 0.85 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.85 }}
+              transition={{ duration: 0.12 }}
+              onClick={onStop}
+              className={cn(
+                "flex h-7 w-7 shrink-0 items-center justify-center rounded-md",
+                "bg-destructive/10 text-destructive",
+                "transition-colors hover:bg-destructive/20"
+              )}
+              aria-label="Stop generating"
+            >
+              <svg
+                width={10}
+                height={10}
+                viewBox="0 0 10 10"
+                fill="currentColor"
+              >
+                <rect width={10} height={10} rx={1.5} />
+              </svg>
+            </motion.button>
           ) : null}
         </AnimatePresence>
       </div>

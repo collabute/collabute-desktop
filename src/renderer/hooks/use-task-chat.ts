@@ -1,13 +1,11 @@
 import { useState, useCallback, useEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import type {
   ChatMessage,
   Artifact,
   AssistantMessagePart,
 } from "../components/chat/types";
-import type {
-  TaskChatStreamEvent,
-  TaskProviderType,
-} from "../../shared/types";
+import type { TaskChatStreamEvent, TaskProviderType } from "../../shared/types";
 import { getArtifactType } from "../components/chat/artifacts";
 import {
   shouldCreateArtifactForTool,
@@ -19,6 +17,11 @@ import {
 } from "../../shared/retrieval-contract";
 import type { ChatSendOptions } from "../components/chat/integration-mentions";
 import { normalizeConnectPromptResult } from "../lib/connect-prompt-artifacts";
+import {
+  patchArtifactsByPendingId,
+  runChatConfirmation,
+} from "../lib/chat-confirmation";
+import { externalTaskKeys } from "./use-external-task-queries";
 
 interface UseTaskChatOptions {
   taskId: string;
@@ -30,6 +33,15 @@ interface UseTaskChatReturn {
   isLoading: boolean;
   error: string | null;
   sendMessage: (text: string, options?: ChatSendOptions) => Promise<void>;
+  confirmAction: (
+    pendingId: string,
+    confirmed: boolean,
+    modifications?: Record<string, unknown>
+  ) => Promise<{
+    success: boolean;
+    result?: Record<string, unknown>;
+    error?: string;
+  }>;
   stopGenerating: () => void;
   clearMessages: () => void;
   clearError: () => void;
@@ -40,6 +52,7 @@ export function useTaskChat({
   providerType,
 }: UseTaskChatOptions): UseTaskChatReturn {
   const STREAM_CHUNK_BATCH_MS = 32;
+  const queryClient = useQueryClient();
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -49,6 +62,16 @@ export function useTaskChat({
   const conversationIdRef = useRef<string | null>(null);
   const pendingAssistantTextRef = useRef<Record<string, string>>({});
   const pendingAssistantTextFlushTimerRef = useRef<number | null>(null);
+  const inFlightConfirmationsRef = useRef<
+    Map<
+      string,
+      Promise<{
+        success: boolean;
+        result?: Record<string, unknown>;
+        error?: string;
+      }>
+    >
+  >(new Map());
   const currentResumeContextRef = useRef<{
     message: string;
     options?: ChatSendOptions;
@@ -135,10 +158,7 @@ export function useTaskChat({
   );
 
   const upsertTraceStep = useCallback(
-    (
-      assistantId: string,
-      step: NonNullable<TaskChatStreamEvent["step"]>
-    ) => {
+    (assistantId: string, step: NonNullable<TaskChatStreamEvent["step"]>) => {
       setMessages((prev) =>
         prev.map((msg) => {
           if (msg.id !== assistantId) return msg;
@@ -264,7 +284,8 @@ export function useTaskChat({
                   ? {
                       message: currentResumeContextRef.current.message,
                       providerContext:
-                        currentResumeContextRef.current.options?.providerContext,
+                        currentResumeContextRef.current.options
+                          ?.providerContext,
                     }
                   : undefined,
               });
@@ -272,7 +293,8 @@ export function useTaskChat({
                 typeof normalizedResult === "object" &&
                 normalizedResult !== null &&
                 "openByDefault" in normalizedResult &&
-                (normalizedResult as { openByDefault?: boolean }).openByDefault === true;
+                (normalizedResult as { openByDefault?: boolean })
+                  .openByDefault === true;
 
               if (shouldHideArtifact(existing.toolName, normalizedResult)) {
                 return prev.map((msg) =>
@@ -318,8 +340,7 @@ export function useTaskChat({
               if (
                 existing.some(
                   (p) =>
-                    p.type === "tool_result" &&
-                    p.toolCallId === toolResult.id
+                    p.type === "tool_result" && p.toolCallId === toolResult.id
                 )
               ) {
                 return existing;
@@ -403,6 +424,7 @@ export function useTaskChat({
     conversationIdRef.current = null;
     currentAssistantIdRef.current = null;
     currentSessionIdRef.current = null;
+    inFlightConfirmationsRef.current.clear();
 
     // Hydrate from server
     let cancelled = false;
@@ -542,10 +564,50 @@ export function useTaskChat({
     currentSessionIdRef.current = null;
   }, [flushPendingAssistantText]);
 
+  const confirmAction = useCallback(
+    async (
+      pendingId: string,
+      confirmed: boolean,
+      modifications?: Record<string, unknown>
+    ) => {
+      const response = await runChatConfirmation({
+        pendingId,
+        confirmed,
+        modifications,
+        confirmAction: async (
+          targetPendingId,
+          nextConfirmed,
+          nextModifications
+        ) =>
+          window.collabute.taskChat.confirmAction({
+            pendingId: targetPendingId,
+            confirmed: nextConfirmed,
+            modifications: nextModifications,
+          }),
+        inFlightConfirmations: inFlightConfirmationsRef.current,
+        applyPatch: (patch) =>
+          setMessages((prev) =>
+            patchArtifactsByPendingId(prev, pendingId, patch)
+          ),
+      });
+
+      if (response.success && confirmed) {
+        void queryClient.invalidateQueries({
+          queryKey: externalTaskKeys.detail(taskId),
+        });
+        void queryClient.invalidateQueries({ queryKey: externalTaskKeys.all });
+      }
+
+      return response;
+    },
+    [queryClient, taskId]
+  );
+
   const clearMessages = useCallback(() => {
     setMessages([]);
     setError(null);
     conversationIdRef.current = null;
+    inFlightConfirmationsRef.current.clear();
   }, []);
 
   const clearError = useCallback(() => setError(null), []);
@@ -555,6 +617,7 @@ export function useTaskChat({
     isLoading,
     error,
     sendMessage,
+    confirmAction,
     stopGenerating,
     clearMessages,
     clearError,
