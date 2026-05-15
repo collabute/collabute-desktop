@@ -138,7 +138,14 @@ export function trackShortcutUsage(
 export function trackMouseInteraction(
   action: keyof typeof MOUSE_EVENTS,
   properties?: Partial<BaseEventProperties> & {
-    feature?: "search" | "recording" | "settings" | "meeting" | "ticket" | "inbox";
+    feature?:
+      | "search"
+      | "recording"
+      | "settings"
+      | "meeting"
+      | "ticket"
+      | "inbox"
+      | "support";
   }
 ): void {
   trackEvent(MOUSE_EVENTS[action], properties);

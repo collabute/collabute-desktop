@@ -126,13 +126,16 @@ import {
 } from "../../lib/chat-confirmation";
 import { serializeBulkRetryPrompt } from "../../lib/linear-task-review";
 import { normalizeAssistantToolTrace } from "../../lib/assistant-trace";
+import { normalizeConnectPromptResult } from "../../lib/connect-prompt-artifacts";
 import { getArtifactType } from "../chat/artifacts/types";
 import type {
   Artifact,
   AssistantMessagePart,
   BulkRetryRequest,
+  ConnectPromptArtifactData,
   IntegrationMention,
 } from "../chat/types";
+import { useIntegrationConnectAction } from "../../hooks/use-integration-connect-action";
 import {
   buildMeetingHeaderParticipants,
   shouldShowUpcomingJoinAction,
@@ -466,7 +469,14 @@ export const MeetingDetail = memo(
       Map<string, Promise<ChatConfirmActionResponse>>
     >(new Map());
     const pendingAssistantTextRef = useRef<Record<string, string>>({});
+    const currentResumeContextRef = useRef<{
+      message: string;
+      options?: ChatSendOptions;
+    } | null>(null);
     const pendingAssistantTextFlushTimerRef = useRef<number | null>(null);
+    const { connect: runIntegrationConnect } = useIntegrationConnectAction({
+      onOpenSettings: () => onConnectIntegration?.(),
+    });
     const overviewSequenceRef = useRef(0);
     const splitNotesTranscriptRef = useRef(false);
     const notesVisibleRef = useRef(false);
@@ -935,13 +945,6 @@ export const MeetingDetail = memo(
               flushPendingAssistantText(assistantId);
               if (event.toolResult) {
                 const toolResult = event.toolResult;
-                const result = toolResult.result;
-                const defaultExpanded =
-                  typeof result === "object" &&
-                  result !== null &&
-                  "openByDefault" in result &&
-                  (result as { openByDefault?: boolean }).openByDefault ===
-                    true;
                 flushSync(() => {
                   setChatMessages((prev) => {
                     const assistantMessage = prev.find(
@@ -951,6 +954,26 @@ export const MeetingDetail = memo(
                       (a) => a.id === toolResult.id
                     );
                     if (!existingArtifact) return prev;
+                    const result = normalizeConnectPromptResult(
+                      toolResult.result,
+                      {
+                        toolName: existingArtifact.toolName,
+                        resume: currentResumeContextRef.current
+                          ? {
+                              message: currentResumeContextRef.current.message,
+                              providerContext:
+                                currentResumeContextRef.current.options
+                                  ?.providerContext,
+                            }
+                          : undefined,
+                      }
+                    );
+                    const defaultExpanded =
+                      typeof result === "object" &&
+                      result !== null &&
+                      "openByDefault" in result &&
+                      (result as { openByDefault?: boolean }).openByDefault ===
+                        true;
                     const shouldHide = shouldHideArtifact(
                       existingArtifact.toolName,
                       result
@@ -1184,6 +1207,10 @@ export const MeetingDetail = memo(
 
         currentAssistantIdRef.current = assistantMessage.id;
         currentSessionIdRef.current = crypto.randomUUID();
+        currentResumeContextRef.current = {
+          message: trimmedMessage,
+          options,
+        };
         setChatMessages((prev) => [...prev, userMessage, assistantMessage]);
         setIsChatLoading(true);
 
@@ -1276,6 +1303,22 @@ export const MeetingDetail = memo(
         }
       },
       [isChatLoading, meeting, meetingId, openAiTab]
+    );
+
+    const handleConnectIntegrationFromChat = useCallback(
+      async (integrationType: string, data?: ConnectPromptArtifactData) => {
+        await runIntegrationConnect({
+          provider: integrationType,
+          data,
+          resume: data?.resume?.message
+            ? () =>
+                handleSend(data.resume!.message, undefined, {
+                  providerContext: data.resume!.providerContext,
+                })
+            : undefined,
+        });
+      },
+      [handleSend, runIntegrationConnect]
     );
 
     const withTimeout = useCallback(
@@ -1411,13 +1454,20 @@ export const MeetingDetail = memo(
         }
 
         if (submission.kind === "connect") {
-          onConnectIntegration?.();
+          await handleConnectIntegrationFromChat(
+            submission.integrationType,
+            submission.data
+          );
           return;
         }
 
         throw new Error("This interaction is not available.");
       },
-      [handleConfirmAction, handleSubmitSelection, onConnectIntegration]
+      [
+        handleConfirmAction,
+        handleConnectIntegrationFromChat,
+        handleSubmitSelection,
+      ]
     );
 
     const handleAiChatScroll = useCallback(() => {
@@ -2384,7 +2434,7 @@ export const MeetingDetail = memo(
                                   onSuggestionModify={onSuggestionModify}
                                   onSuggestionReject={onSuggestionReject}
                                   onConfirmAction={handleConfirmAction}
-                                  onConnectIntegration={onConnectIntegration}
+                                  onConnectIntegration={handleConnectIntegrationFromChat}
                                   onRetryFailed={(payload) =>
                                     handleSend(
                                       serializeBulkRetryPrompt(payload)
@@ -2439,11 +2489,7 @@ export const MeetingDetail = memo(
                   teamMembers={linearTeamMembers}
                   onSubmit={handleActionSubmit}
                   onConfirmAction={handleConfirmAction}
-                  onConnectIntegration={
-                    onConnectIntegration
-                      ? () => onConnectIntegration()
-                      : undefined
-                  }
+                  onConnectIntegration={handleConnectIntegrationFromChat}
                   onRetryFailed={(payload) =>
                     handleSend(serializeBulkRetryPrompt(payload))
                   }
@@ -3241,7 +3287,10 @@ function ChatMessagesList({
     result?: Record<string, unknown>;
     error?: string;
   }>;
-  onConnectIntegration?: () => void;
+  onConnectIntegration?: (
+    integrationType: string,
+    data?: ConnectPromptArtifactData
+  ) => Promise<void> | void;
   onRetryFailed?: (payload: BulkRetryRequest) => void;
 }) {
   const shouldReduceMotion = useReducedMotion();
@@ -3278,6 +3327,12 @@ function ChatMessagesList({
             }
             return true;
           }) ?? [];
+        const connectPromptArtifacts = visibleArtifacts.filter(
+          (artifact) => artifact.type === "connect_prompt"
+        );
+        const timelineArtifacts = visibleArtifacts.filter(
+          (artifact) => artifact.type !== "connect_prompt"
+        );
         const traceSteps = normalizeAssistantToolTrace({
           traceSteps: msg.traceSteps,
           assistantParts: msg.assistantParts,
@@ -3387,7 +3442,7 @@ function ChatMessagesList({
                               candidate.toolCallId === part.toolCallId
                           );
                           if (firstPartIndex !== partIndex) return null;
-                          const artifact = visibleArtifacts.find(
+                          const artifact = timelineArtifacts.find(
                             (entry) => entry.id === part.toolCallId
                           );
                           if (!artifact) return null;
@@ -3435,7 +3490,7 @@ function ChatMessagesList({
                         <MeetingRetrievalEvidence
                           summary={msg.retrievalSummary}
                         />
-                        {visibleArtifacts.map((artifact, artifactIndex) => (
+                        {timelineArtifacts.map((artifact, artifactIndex) => (
                           <motion.div
                             key={artifact.id}
                             initial={{ opacity: 0 }}
@@ -3460,6 +3515,29 @@ function ChatMessagesList({
                         ))}
                       </>
                     )}
+                    {connectPromptArtifacts.map((artifact, artifactIndex) => (
+                      <motion.div
+                        key={artifact.id}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{
+                          duration: 0.15,
+                          delay: artifactIndex * 0.02,
+                        }}
+                        className="my-3"
+                      >
+                        <ArtifactRenderer
+                          artifact={artifact}
+                          onSuggestionApprove={onSuggestionApprove}
+                          onSuggestionModify={onSuggestionModify}
+                          onSuggestionReject={onSuggestionReject}
+                          teamMembers={teamMembers}
+                          onConfirmAction={onConfirmAction}
+                          onConnectIntegration={onConnectIntegration}
+                          onRetryFailed={onRetryFailed}
+                        />
+                      </motion.div>
+                    ))}
                     {msg.error && (
                       <motion.div
                         initial={{ opacity: 0, y: -4 }}

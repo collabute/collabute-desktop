@@ -8,6 +8,8 @@ const execFileAsync = promisify(execFile);
 const POLL_INTERVAL_MS = 5000;
 const SCRIPT_TIMEOUT_MS = 1800;
 const EMIT_COOLDOWN_MS = 20 * 60 * 1000;
+const DEBUG_MEETING_DETECTOR =
+  process.env.COLLABUTE_MEETING_DETECTOR_DEBUG === "1";
 
 const CHROMIUM_BROWSERS = new Set([
   "Google Chrome",
@@ -95,7 +97,7 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
       const context = await this.getFrontmostContext();
       const detection = context ? this.toMeetingDetection(context) : null;
 
-      if (context) {
+      if (DEBUG_MEETING_DETECTOR && context) {
         console.log("[MeetingDetector] Foreground context:", {
           platform: process.platform,
           appName: context.appName,
@@ -239,19 +241,21 @@ end tell
       (isMeetingApp && (hasMeetingTitle || hasMeetingCode)) ||
       (isSupportedBrowser && (hasMeetingTitle || hasMeetingCode));
 
-    console.log("[MeetingDetector] Detection evaluation:", {
-      appName: context.appName,
-      windowTitle: context.windowTitle,
-      meetingUrl: context.meetingUrl,
-      normalizedTitle: title,
-      fingerprint,
-      hasMeetingUrl,
-      hasMeetingTitle,
-      hasMeetingCode,
-      isMeetingApp,
-      isSupportedBrowser,
-      isMeetingContext,
-    });
+    if (DEBUG_MEETING_DETECTOR) {
+      console.log("[MeetingDetector] Detection evaluation:", {
+        appName: context.appName,
+        windowTitle: context.windowTitle,
+        meetingUrl: context.meetingUrl,
+        normalizedTitle: title,
+        fingerprint,
+        hasMeetingUrl,
+        hasMeetingTitle,
+        hasMeetingCode,
+        isMeetingApp,
+        isSupportedBrowser,
+        isMeetingContext,
+      });
+    }
 
     if (!isMeetingContext) {
       return null;

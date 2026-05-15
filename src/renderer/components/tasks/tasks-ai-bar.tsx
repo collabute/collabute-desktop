@@ -26,6 +26,8 @@ import {
   useIntegrationMentionComposer,
 } from "../chat/integration-mentions";
 import { useConnectedIntegrationMentionOptions } from "../../hooks/use-connected-integration-mentions";
+import { useIntegrationConnectAction } from "../../hooks/use-integration-connect-action";
+import type { ConnectPromptArtifactData } from "../chat/types";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
 
@@ -42,12 +44,14 @@ const CHAT_PANE_MAX_HEIGHT = "55vh";
 
 interface TasksAiBarProps {
   providerType: TaskProviderType | null;
+  onOpenSettings?: () => void;
 }
 
 /* ─── Main Component ────────────────────────────────────── */
 
 export const TasksAiBar = memo(function TasksAiBar({
   providerType,
+  onOpenSettings,
 }: TasksAiBarProps) {
   const shouldReduceMotion = useReducedMotion() ?? false;
   const chatScrollRef = useRef<HTMLDivElement>(null);
@@ -60,6 +64,9 @@ export const TasksAiBar = memo(function TasksAiBar({
       providerType,
       enabled: true,
     });
+  const { connect: runIntegrationConnect } = useIntegrationConnectAction({
+    onOpenSettings,
+  });
 
   const handleConfirmAction = useCallback(
     async (
@@ -84,6 +91,23 @@ export const TasksAiBar = memo(function TasksAiBar({
       void sendMessage(text, options);
     },
     [sendMessage]
+  );
+
+  const handleConnectIntegration = useCallback(
+    async (integrationType: string, data?: ConnectPromptArtifactData) => {
+      setPaneOpen(true);
+      await runIntegrationConnect({
+        provider: integrationType,
+        data,
+        resume: data?.resume?.message
+          ? () =>
+              sendMessage(data.resume!.message, {
+                providerContext: data.resume!.providerContext,
+              })
+          : undefined,
+      });
+    },
+    [runIntegrationConnect, sendMessage]
   );
 
   const handleClose = useCallback(() => {
@@ -285,6 +309,7 @@ export const TasksAiBar = memo(function TasksAiBar({
                             key={artifact.id}
                             artifact={artifact}
                             onConfirmAction={handleConfirmAction}
+                            onConnectIntegration={handleConnectIntegration}
                           />
                         ))}
                         {msg.error && (
@@ -311,7 +336,7 @@ export const TasksAiBar = memo(function TasksAiBar({
                   key={action.prompt}
                   type="button"
                   onClick={() => handleSend(action.prompt)}
-                  disabled={isLoading || !providerType}
+                  disabled={isLoading}
                   className={cn(
                     "rounded-full border border-border/40 bg-transparent px-2.5 py-1 text-xs text-muted-foreground",
                     "transition-colors hover:border-border hover:bg-muted/30 hover:text-foreground",
@@ -349,12 +374,7 @@ export const TasksAiBar = memo(function TasksAiBar({
             onSubmit={handleSend}
             onStop={stopGenerating}
             isLoading={isLoading}
-            disabled={!providerType}
-            placeholder={
-              providerType
-                ? "Ask AI about your tasks…"
-                : "Connect a task provider to use AI"
-            }
+            placeholder="Ask AI about your tasks…"
             onFocus={hasChat && !paneOpen ? () => setPaneOpen(true) : undefined}
             prefill={inputPrefill}
             onPrefillConsumed={() => setInputPrefill(null)}

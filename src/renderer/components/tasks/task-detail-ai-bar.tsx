@@ -20,6 +20,8 @@ import {
   useIntegrationMentionComposer,
 } from "../chat/integration-mentions";
 import { useConnectedIntegrationMentionOptions } from "../../hooks/use-connected-integration-mentions";
+import { useIntegrationConnectAction } from "../../hooks/use-integration-connect-action";
+import type { ConnectPromptArtifactData } from "../chat/types";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
 
@@ -37,6 +39,7 @@ const CHAT_PANE_MAX_HEIGHT = "55vh";
 interface TaskDetailAiBarProps {
   taskId: string;
   providerType: TaskProviderType;
+  onOpenSettings?: () => void;
 }
 
 /* ─── Main Component ────────────────────────────────────── */
@@ -44,6 +47,7 @@ interface TaskDetailAiBarProps {
 export const TaskDetailAiBar = memo(function TaskDetailAiBar({
   taskId,
   providerType,
+  onOpenSettings,
 }: TaskDetailAiBarProps) {
   const shouldReduceMotion = useReducedMotion() ?? false;
   const chatScrollRef = useRef<HTMLDivElement>(null);
@@ -53,6 +57,9 @@ export const TaskDetailAiBar = memo(function TaskDetailAiBar({
 
   const { messages, isLoading, sendMessage, stopGenerating, clearMessages } =
     useTaskChat({ taskId, providerType });
+  const { connect: runIntegrationConnect } = useIntegrationConnectAction({
+    onOpenSettings,
+  });
 
   const handleConfirmAction = useCallback(
     async (
@@ -76,6 +83,23 @@ export const TaskDetailAiBar = memo(function TaskDetailAiBar({
       void sendMessage(text, options);
     },
     [sendMessage]
+  );
+
+  const handleConnectIntegration = useCallback(
+    async (integrationType: string, data?: ConnectPromptArtifactData) => {
+      setPaneOpen(true);
+      await runIntegrationConnect({
+        provider: integrationType,
+        data,
+        resume: data?.resume?.message
+          ? () =>
+              sendMessage(data.resume!.message, {
+                providerContext: data.resume!.providerContext,
+              })
+          : undefined,
+      });
+    },
+    [runIntegrationConnect, sendMessage]
   );
 
   const handleClose = useCallback(() => {
@@ -268,6 +292,7 @@ export const TaskDetailAiBar = memo(function TaskDetailAiBar({
                             key={artifact.id}
                             artifact={artifact}
                             onConfirmAction={handleConfirmAction}
+                            onConnectIntegration={handleConnectIntegration}
                           />
                         ))}
                         {msg.error && (

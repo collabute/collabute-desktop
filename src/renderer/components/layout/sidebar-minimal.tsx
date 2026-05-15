@@ -14,6 +14,7 @@ import {
   CheckmarkCircle01Icon,
   ChevronDown,
   CreditCardIcon,
+  CustomerSupportIcon,
   DashedLineCircleIcon,
   Folder01Icon,
   GiftIcon,
@@ -59,6 +60,7 @@ import { trackEvent } from "../../lib/analytics/tracker";
 import { SETTINGS_EVENTS } from "../../lib/analytics/events";
 import { OrgProfileDropdown } from "./org-profile-dropdown";
 import { OrgLogo } from "./org-logo";
+import { PostHogSupportDialog } from "../support/posthog-support-dialog";
 import { SearchCommandDialog } from "./search-command-dialog";
 import { formatRecordingDuration } from "../../lib/recording-format";
 import {
@@ -178,6 +180,7 @@ export function SidebarMinimal({
     useState(false);
   const [showOrgDropdown, setShowOrgDropdown] = useState(false);
   const [showSearchModal, setShowSearchModal] = useState(false);
+  const [showSupportDialog, setShowSupportDialog] = useState(false);
   const [calendarStatus, setCalendarStatus] = useState<{
     connected: boolean;
   }>({ connected: false });
@@ -1254,7 +1257,28 @@ export function SidebarMinimal({
         )}
 
         {!isSettingsView && (
-          <div className="shrink-0 px-2 py-2">
+          <div className="shrink-0 space-y-1 px-2 py-2">
+            <button
+              type="button"
+              onClick={() => {
+                trackMouseInteraction("CLICKED", {
+                  feature: "support",
+                  target: "sidebar-support-button",
+                });
+                setShowSupportDialog(true);
+              }}
+              className={cn(
+                "flex items-center rounded-md font-medium transition-colors text-muted-foreground hover:text-foreground",
+                isCompact
+                  ? "justify-center w-full p-2"
+                  : "w-full gap-2.5 px-2.5 py-1.5"
+              )}
+              title={isCompact ? "Support" : undefined}
+              aria-label="Support"
+            >
+              <HugeiconsIcon icon={CustomerSupportIcon} size={16} />
+              {!isCompact && <span className="flex-1 text-left">Support</span>}
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -1279,6 +1303,13 @@ export function SidebarMinimal({
           </div>
         )}
       </motion.aside>
+
+      <PostHogSupportDialog
+        open={showSupportDialog}
+        onOpenChange={setShowSupportDialog}
+        user={user}
+        surface={activeView}
+      />
 
       {onSelectMeeting && onViewAllResults && (
         <SearchCommandDialog

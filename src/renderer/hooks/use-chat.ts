@@ -51,6 +51,7 @@ import {
   runChatConfirmation,
   type ChatConfirmActionResponse,
 } from "../lib/chat-confirmation";
+import { normalizeConnectPromptResult } from "../lib/connect-prompt-artifacts";
 import {
   buildLinearMemberDirectoryContext,
   shouldAttachLinearMemberContext,
@@ -166,6 +167,10 @@ export function useChat({
   >(new Map());
   const pendingAssistantTextRef = useRef<Record<string, string>>({});
   const pendingAssistantTextFlushTimerRef = useRef<number | null>(null);
+  const currentResumeContextRef = useRef<{
+    message: string;
+    options?: ChatSendOptions;
+  } | null>(null);
 
   const updateArtifactByPendingId = useCallback(
     (
@@ -583,14 +588,24 @@ export function useChat({
               }
 
               const result = toolResult.result;
+              const normalizedResult = normalizeConnectPromptResult(result, {
+                toolName: existingArtifact.toolName,
+                resume: currentResumeContextRef.current
+                  ? {
+                      message: currentResumeContextRef.current.message,
+                      providerContext:
+                        currentResumeContextRef.current.options?.providerContext,
+                    }
+                  : undefined,
+              });
               const defaultExpanded =
-                typeof result === "object" &&
-                result !== null &&
-                "openByDefault" in result &&
-                (result as { openByDefault?: boolean }).openByDefault === true;
+                typeof normalizedResult === "object" &&
+                normalizedResult !== null &&
+                "openByDefault" in normalizedResult &&
+                (normalizedResult as { openByDefault?: boolean }).openByDefault === true;
               const shouldHide = shouldHideArtifact(
                 existingArtifact.toolName,
-                result
+                normalizedResult
               );
 
               if (shouldHide) {
@@ -617,10 +632,10 @@ export function useChat({
                           ? {
                               ...a,
                               status: "complete" as const,
-                              data: toolResult.result,
+                              data: normalizedResult,
                               defaultExpanded,
                               type:
-                                (toolResult.result?.type as Artifact["type"]) ||
+                                (normalizedResult?.type as Artifact["type"]) ||
                                 a.type,
                             }
                           : a
@@ -821,6 +836,10 @@ export function useChat({
 
       currentAssistantIdRef.current = assistantMessage.id;
       currentSessionIdRef.current = crypto.randomUUID();
+      currentResumeContextRef.current = {
+        message: trimmedQuestion,
+        options,
+      };
       setMessages((prev) => [...prev, userMessage, assistantMessage]);
       setIsLoading(true);
 

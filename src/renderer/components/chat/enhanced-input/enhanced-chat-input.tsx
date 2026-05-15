@@ -1,5 +1,12 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { Attachment01Icon, Cancel01Icon, RecordIcon, SentIcon, StopIcon, WaveIcon } from "@hugeicons/core-free-icons";
+import {
+  Attachment01Icon,
+  Cancel01Icon,
+  RecordIcon,
+  SentIcon,
+  StopIcon,
+  WaveIcon,
+} from "@hugeicons/core-free-icons";
 import {
   useState,
   useRef,
@@ -544,6 +551,7 @@ export function EnhancedChatInput({
 
       <form
         onSubmit={handleSubmit}
+        data-tour={contextType === "home" ? "ask-collabute-chat" : undefined}
         className={cn(
           "mx-auto",
           contextType === "meeting"
@@ -618,7 +626,11 @@ export function EnhancedChatInput({
                 aria-label="Attach file"
                 title="Attach file"
               >
-                <HugeiconsIcon icon={Attachment01Icon} size={18} weight="regular" />
+                <HugeiconsIcon
+                  icon={Attachment01Icon}
+                  size={18}
+                  weight="regular"
+                />
               </button>
             )}
 
@@ -957,7 +969,11 @@ function SpeechInputButton({
         {state.status === "finalizing" ? (
           <HugeiconsIcon icon={StopIcon} size={16} weight="fill" />
         ) : (
-          <HugeiconsIcon icon={WaveIcon} size={18} weight={isListening ? "fill" : "regular"} />
+          <HugeiconsIcon
+            icon={WaveIcon}
+            size={18}
+            weight={isListening ? "fill" : "regular"}
+          />
         )}
       </motion.span>
     </motion.button>
@@ -1066,7 +1082,7 @@ function SubmitButton({ disabled, status }: SubmitButtonProps) {
             exit={{ scale: 0 }}
             transition={{ duration: 0.15 }}
           >
-            <HugeiconsIcon icon={SentIcon} size={16}/>
+            <HugeiconsIcon icon={SentIcon} size={16} />
           </motion.div>
         )}
       </AnimatePresence>

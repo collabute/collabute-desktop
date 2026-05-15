@@ -7,7 +7,6 @@ import type {
   IntegrationType,
   TaskPreviewArtifactData,
 } from "../types";
-import { getTaskProviderDisplay } from "../../../lib/task-provider-display";
 
 export interface ChatActionOption {
   id: string;
@@ -50,6 +49,7 @@ export interface ChatConnectAction extends ChatActionBase {
   kind: "connect";
   integrationType: IntegrationType;
   integrationName: string;
+  data?: ConnectPromptArtifactData;
   actionLabel?: string;
 }
 
@@ -74,6 +74,7 @@ export type ChatActionSubmission =
   | {
       kind: "connect";
       integrationType: IntegrationType;
+      data?: ConnectPromptArtifactData;
     };
 
 type MessageWithArtifacts = {
@@ -130,18 +131,7 @@ function toChatAction(artifact: Artifact): ChatAction | null {
     }
 
     if (taskData.notConnected) {
-      const provider = getTaskProviderDisplay(taskData.providerType);
-      return {
-        kind: "connect",
-        pendingId: taskData.pendingId,
-        title: `Connect ${provider.name} to continue`,
-        description:
-          `Collabute needs access to ${provider.name} before it can complete this task action.`,
-        sourceTool: artifact.toolName,
-        integrationType: provider.analyticsKey as IntegrationType,
-        integrationName: provider.name,
-        actionLabel: `Connect ${provider.name}`,
-      };
+      return null;
     }
 
     return {
@@ -177,20 +167,7 @@ function toChatAction(artifact: Artifact): ChatAction | null {
     }
 
     if (bulkData.notConnected) {
-      const provider = getTaskProviderDisplay(bulkData.providerType);
-      return {
-        kind: "connect",
-        pendingId: bulkData.pendingId,
-        title: `Connect ${provider.name} to continue`,
-        description:
-          bulkData.action === "update"
-            ? `Collabute needs access to ${provider.name} before it can update these tasks.`
-            : `Collabute needs access to ${provider.name} before it can create these tasks.`,
-        sourceTool: artifact.toolName,
-        integrationType: provider.analyticsKey as IntegrationType,
-        integrationName: provider.name,
-        actionLabel: `Connect ${provider.name}`,
-      };
+      return null;
     }
 
     const previewTitles = bulkData.tasks
@@ -227,17 +204,7 @@ function toChatAction(artifact: Artifact): ChatAction | null {
     }
 
     if (calendarData.notConnected) {
-      return {
-        kind: "connect",
-        pendingId: calendarData.pendingId,
-        title: "Connect Google Calendar to continue",
-        description:
-          "Collabute needs access to Google Calendar before it can complete this event action.",
-        sourceTool: artifact.toolName,
-        integrationType: "google",
-        integrationName: "Google Calendar",
-        actionLabel: "Connect Google Calendar",
-      };
+      return null;
     }
 
     return {
@@ -266,17 +233,7 @@ function toChatAction(artifact: Artifact): ChatAction | null {
     }
 
     if (emailData.notConnected) {
-      return {
-        kind: "connect",
-        pendingId: emailData.pendingId,
-        title: "Connect Gmail to continue",
-        description:
-          "Collabute needs access to Gmail before it can send this email.",
-        sourceTool: artifact.toolName,
-        integrationType: "gmail",
-        integrationName: "Gmail",
-        actionLabel: "Connect Gmail",
-      };
+      return null;
     }
 
     const recipientCount = emailData.email?.to?.length ?? 0;
@@ -301,21 +258,7 @@ function toChatAction(artifact: Artifact): ChatAction | null {
   }
 
   if (artifact.type === "connect_prompt") {
-    const connectData = artifact.data as ConnectPromptArtifactData;
-    if (!connectData.notConnected) {
-      return null;
-    }
-
-    return {
-      kind: "connect",
-      pendingId: artifact.id,
-      title: `Connect ${connectData.integrationName} to continue`,
-      description: connectData.message,
-      sourceTool: artifact.toolName,
-      integrationType: connectData.integrationType,
-      integrationName: connectData.integrationName,
-      actionLabel: `Connect ${connectData.integrationName}`,
-    };
+    return null;
   }
 
   return null;

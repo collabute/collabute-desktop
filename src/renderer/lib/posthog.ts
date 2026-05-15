@@ -10,6 +10,251 @@ import posthog from "posthog-js/dist/module.full.js";
 
 let isInitialized = false;
 
+type PostHogConversationsApi = {
+  show: () => void;
+  hide: () => void;
+  isAvailable: () => boolean;
+  isVisible: () => boolean;
+  getCurrentTicketId: () => string | null;
+  getWidgetSessionId: () => string | null;
+  getMessages: (
+    ticketId?: string,
+    after?: string
+  ) => Promise<PostHogSupportMessagesResponse | null>;
+  getTickets: (
+    options?: PostHogSupportTicketsOptions
+  ) => Promise<PostHogSupportTicketsResponse | null>;
+  markAsRead: (
+    ticketId?: string
+  ) => Promise<PostHogSupportMarkAsReadResponse | null>;
+  sendMessage: (
+    message: string,
+    userTraits?: PostHogSupportUserTraits,
+    newTicket?: boolean
+  ) => Promise<PostHogSupportSendResponse | null>;
+};
+
+type PostHogWithConversations = typeof posthog & {
+  conversations?: PostHogConversationsApi;
+};
+
+export interface PostHogSupportUserTraits {
+  name?: string;
+  email?: string;
+}
+
+interface PostHogSupportSendResponse {
+  ticket_id: string;
+  message_id: string;
+  ticket_status: string;
+  created_at: string;
+  unread_count: number;
+}
+
+export interface PostHogSupportMessage {
+  id: string;
+  content: string;
+  authorType: "customer" | "AI" | "human";
+  authorName?: string;
+  createdAt: string;
+  isPrivate: boolean;
+}
+
+export interface PostHogSupportTicket {
+  id: string;
+  status: string;
+  lastMessage?: string;
+  lastMessageAt?: string;
+  messageCount: number;
+  createdAt: string;
+  unreadCount: number;
+}
+
+interface PostHogSupportRawMessage {
+  id: string;
+  content: string;
+  author_type: "customer" | "AI" | "human";
+  author_name?: string;
+  created_at: string;
+  is_private: boolean;
+}
+
+interface PostHogSupportRawTicket {
+  id: string;
+  status: string;
+  last_message?: string;
+  last_message_at?: string;
+  message_count: number;
+  created_at: string;
+  unread_count?: number;
+}
+
+interface PostHogSupportMessagesResponse {
+  ticket_id: string;
+  ticket_status: string;
+  messages: PostHogSupportRawMessage[];
+  has_more: boolean;
+  unread_count: number;
+}
+
+interface PostHogSupportTicketsOptions {
+  status?: string;
+  limit?: number;
+  offset?: number;
+}
+
+interface PostHogSupportTicketsResponse {
+  count: number;
+  results: PostHogSupportRawTicket[];
+}
+
+interface PostHogSupportMarkAsReadResponse {
+  success: boolean;
+  unread_count: number;
+}
+
+interface PostHogRequestResponse {
+  json?: unknown;
+  statusCode?: number;
+  text?: string;
+}
+
+interface PostHogRequestOptions {
+  url?: string;
+  callback?: (response: PostHogRequestResponse) => void;
+  [key: string]: unknown;
+}
+
+function serializePostHogSupportError(error: unknown): Record<string, unknown> {
+  if (error instanceof Error) {
+    return {
+      name: error.name,
+      message: error.message,
+      stack: error.stack,
+    };
+  }
+
+  if (typeof error === "string") {
+    return { message: error };
+  }
+
+  if (error && typeof error === "object") {
+    const rawError = error as Record<string, unknown>;
+    const serialized: Record<string, unknown> = {};
+
+    for (const key of [
+      "name",
+      "message",
+      "detail",
+      "code",
+      "status",
+      "statusCode",
+    ]) {
+      const value = rawError[key];
+      if (value !== undefined && typeof value !== "function") {
+        serialized[key] = value;
+      }
+    }
+
+    return Object.keys(serialized).length > 0
+      ? serialized
+      : { value: String(error) };
+  }
+
+  return { value: String(error) };
+}
+
+function logPostHogSupportDiagnostic(
+  label: string,
+  payload: Record<string, unknown>
+): void {
+  if (!import.meta.env.DEV) {
+    return;
+  }
+
+  const diagnostic = { label, ...payload };
+  console.info("[PostHog][support]", label, diagnostic);
+  console.info("[PostHog][support:json]", JSON.stringify(diagnostic));
+}
+
+async function withPostHogSupportRequestDiagnostics<T>(
+  callback: () => Promise<T>
+): Promise<T> {
+  const ph = getPostHog() as unknown as {
+    _send_request?: (options: PostHogRequestOptions) => unknown;
+  } | null;
+  const originalSendRequest = ph?._send_request;
+
+  if (!import.meta.env.DEV || !ph || !originalSendRequest) {
+    return callback();
+  }
+
+  ph._send_request = function sendRequestWithSupportDiagnostics(
+    options: PostHogRequestOptions
+  ) {
+    if (options.url?.includes("/api/conversations/v1/widget/message")) {
+      const originalCallback = options.callback;
+      options = {
+        ...options,
+        callback: (response: PostHogRequestResponse) => {
+          logPostHogSupportDiagnostic("message_response", {
+            json: response.json ?? null,
+            statusCode: response.statusCode ?? null,
+            text: response.text ?? null,
+          });
+          originalCallback?.(response);
+        },
+      };
+    }
+
+    return originalSendRequest.call(this, options);
+  };
+
+  try {
+    return await callback();
+  } finally {
+    ph._send_request = originalSendRequest;
+  }
+}
+
+export type PostHogSupportResult =
+  | {
+      ok: true;
+      ticketId: string | null;
+      messageId: string | null;
+      ticketStatus: string | null;
+    }
+  | {
+      ok: false;
+      reason: "not_initialized" | "not_available" | "send_failed";
+      error?: unknown;
+    };
+
+export type PostHogSupportTicketsResult =
+  | {
+      ok: true;
+      tickets: PostHogSupportTicket[];
+    }
+  | {
+      ok: false;
+      reason: "not_initialized" | "not_available" | "fetch_failed";
+      error?: unknown;
+    };
+
+export type PostHogSupportMessagesResult =
+  | {
+      ok: true;
+      messages: PostHogSupportMessage[];
+      ticketId: string;
+      ticketStatus: string;
+      unreadCount: number;
+    }
+  | {
+      ok: false;
+      reason: "not_initialized" | "not_available" | "fetch_failed";
+      error?: unknown;
+    };
+
 // Throttling state to prevent excessive event captures
 const eventThrottleMap = new Map<string, number>();
 const THROTTLE_MS = 1000; // Minimum 1 second between same events
@@ -49,6 +294,173 @@ function shouldThrottleEvent(eventName: string): boolean {
 function recordEventForThrottling(eventName: string): void {
   eventThrottleMap.set(eventName, Date.now());
   eventCountThisSecond++;
+}
+
+function getConversationsApi(): PostHogConversationsApi | null {
+  const ph = getPostHog();
+  return (
+    (ph as PostHogWithConversations | null)?.conversations ?? null
+  );
+}
+
+async function waitForConversations(
+  timeoutMs = 4000
+): Promise<PostHogConversationsApi | null> {
+  const startedAt = Date.now();
+  let conversations = getConversationsApi();
+
+  while (Date.now() - startedAt < timeoutMs) {
+    conversations = getConversationsApi();
+    if (conversations?.isAvailable()) {
+      return conversations;
+    }
+
+    await new Promise((resolve) => window.setTimeout(resolve, 250));
+  }
+
+  return null;
+}
+
+export function hidePostHogSupportWidget(): void {
+  getConversationsApi()?.hide();
+}
+
+function normalizeSupportTicket(
+  ticket: PostHogSupportRawTicket
+): PostHogSupportTicket {
+  return {
+    id: ticket.id,
+    status: ticket.status,
+    lastMessage: ticket.last_message,
+    lastMessageAt: ticket.last_message_at,
+    messageCount: ticket.message_count,
+    createdAt: ticket.created_at,
+    unreadCount: ticket.unread_count ?? 0,
+  };
+}
+
+function normalizeSupportMessage(
+  message: PostHogSupportRawMessage
+): PostHogSupportMessage {
+  return {
+    id: message.id,
+    content: message.content,
+    authorType: message.author_type,
+    authorName: message.author_name,
+    createdAt: message.created_at,
+    isPrivate: message.is_private,
+  };
+}
+
+export async function fetchPostHogSupportTickets(): Promise<PostHogSupportTicketsResult> {
+  if (!getPostHog()) {
+    return { ok: false, reason: "not_initialized" };
+  }
+
+  const conversations = await waitForConversations(4000);
+  if (!conversations) {
+    return { ok: false, reason: "not_available" };
+  }
+
+  try {
+    const response = await conversations.getTickets({ limit: 20 });
+    return {
+      ok: true,
+      tickets: response?.results.map(normalizeSupportTicket) ?? [],
+    };
+  } catch (error) {
+    logPostHogSupportDiagnostic("tickets_failed", {
+      error: serializePostHogSupportError(error),
+    });
+
+    return { ok: false, reason: "fetch_failed", error };
+  }
+}
+
+export async function fetchPostHogSupportMessages(
+  ticketId: string
+): Promise<PostHogSupportMessagesResult> {
+  if (!getPostHog()) {
+    return { ok: false, reason: "not_initialized" };
+  }
+
+  const conversations = await waitForConversations(4000);
+  if (!conversations) {
+    return { ok: false, reason: "not_available" };
+  }
+
+  try {
+    const response = await conversations.getMessages(ticketId);
+    if (!response) {
+      return { ok: false, reason: "not_available" };
+    }
+
+    await conversations.markAsRead(ticketId);
+
+    return {
+      ok: true,
+      messages: response.messages
+        .filter((message) => !message.is_private)
+        .map(normalizeSupportMessage),
+      ticketId: response.ticket_id,
+      ticketStatus: response.ticket_status,
+      unreadCount: response.unread_count,
+    };
+  } catch (error) {
+    logPostHogSupportDiagnostic("messages_failed", {
+      error: serializePostHogSupportError(error),
+      ticketId,
+    });
+
+    return { ok: false, reason: "fetch_failed", error };
+  }
+}
+
+export async function sendPostHogSupportMessage(
+  message: string,
+  userTraits?: PostHogSupportUserTraits,
+  options: { newTicket?: boolean } = {}
+): Promise<PostHogSupportResult> {
+  if (!getPostHog()) {
+    return { ok: false, reason: "not_initialized" };
+  }
+
+  const conversations = await waitForConversations(4000);
+  if (!conversations) {
+    return { ok: false, reason: "not_available" };
+  }
+
+  try {
+    logPostHogSupportDiagnostic("send_attempt", {
+      currentUrl: window.location.href,
+      currentTicketId: conversations.getCurrentTicketId(),
+      hasEmail: Boolean(userTraits?.email),
+      hasName: Boolean(userTraits?.name),
+      messageLength: message.trim().length,
+      widgetSessionId: conversations.getWidgetSessionId(),
+    });
+
+    const response = await withPostHogSupportRequestDiagnostics(() =>
+      conversations.sendMessage(message, userTraits, options.newTicket ?? true)
+    );
+
+    if (!response) {
+      return { ok: false, reason: "not_available" };
+    }
+
+    return {
+      ok: true,
+      ticketId: response.ticket_id,
+      messageId: response.message_id,
+      ticketStatus: response.ticket_status,
+    };
+  } catch (error) {
+    logPostHogSupportDiagnostic("send_failed", {
+      error: serializePostHogSupportError(error),
+    });
+
+    return { ok: false, reason: "send_failed", error };
+  }
 }
 
 /**
@@ -109,6 +521,15 @@ export function initPostHog(): void {
           capture_unhandled_rejections: true,
           capture_console_errors: true,
         });
+
+        // Collabute uses its own Support entry point in the sidebar.
+        const hideConversations = () => {
+          (ph as unknown as PostHogWithConversations).conversations?.hide();
+        };
+        hideConversations();
+        window.setTimeout(hideConversations, 750);
+        window.setTimeout(hideConversations, 2000);
+        window.setTimeout(hideConversations, 5000);
       },
     });
 

@@ -1,5 +1,16 @@
 import { HugeiconsIcon, MagnifyingGlassIcon } from "@renderer/lib/hugeicons";
-import { ArrowRight01Icon, Chat01Icon, CheckListIcon, Folder01Icon, GearsIcon, Home01Icon, Plug01Icon, TramIcon, Video01Icon } from "@hugeicons/core-free-icons";
+import {
+  ArrowRight01Icon,
+  Chat01Icon,
+  CheckListIcon,
+  CustomerSupportIcon,
+  Folder01Icon,
+  GearsIcon,
+  Home01Icon,
+  Plug01Icon,
+  TramIcon,
+  Video01Icon,
+} from "@hugeicons/core-free-icons";
 import { useState, useRef, useEffect } from "react";
 import { Avatar, AvatarFallback } from "../ui/avatar";
 import { cn } from "../../lib/utils";
@@ -8,7 +19,11 @@ import { useInboxUnreadCount } from "../../hooks/use-inbox-queries";
 import { useUpdateStatus } from "../../hooks/use-update-status";
 import { SearchDropdown } from "./search-dropdown";
 import { SidebarUpdateCard } from "./sidebar-update-card";
-import { trackSearchAction } from "../../lib/analytics/helpers";
+import { PostHogSupportDialog } from "../support/posthog-support-dialog";
+import {
+  trackMouseInteraction,
+  trackSearchAction,
+} from "../../lib/analytics/helpers";
 import type {
   AuthUser,
   Folder,
@@ -87,6 +102,7 @@ export function Sidebar({
 }: SidebarProps) {
   const [foldersExpanded, setFoldersExpanded] = useState(true);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const [showSupportDialog, setShowSupportDialog] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const isSearchOpen = isSearchFocused && searchQuery.trim().length > 0;
@@ -181,9 +197,10 @@ export function Sidebar({
   }
 
   return (
-    <aside className="sidebar-glass w-[220px] flex flex-col h-full">
-      {/* Traffic lights spacer - drag region for macOS window controls */}
-      <div className="h-8 drag-region shrink-0" />
+    <>
+      <aside className="sidebar-glass w-[220px] flex flex-col h-full">
+        {/* Traffic lights spacer - drag region for macOS window controls */}
+        <div className="h-8 drag-region shrink-0" />
 
       {/* Search - Granola-style at top */}
       {onSearchChange && onSelectMeeting && onViewAllResults && (
@@ -384,6 +401,22 @@ export function Sidebar({
         </div>
 
         <button
+          type="button"
+          onClick={() => {
+            trackMouseInteraction("CLICKED", {
+              feature: "support",
+              target: "sidebar-support-button",
+            });
+            setShowSupportDialog(true);
+          }}
+          className="w-full flex items-center gap-2 px-2 py-1.5 text-base text-muted-foreground hover:text-foreground rounded-lg transition-colors"
+        >
+          <HugeiconsIcon icon={CustomerSupportIcon} className="w-4 h-4" />
+          Support
+        </button>
+
+        <button
+          type="button"
           onClick={() => onSettingsClick()}
           className="w-full flex items-center gap-2 px-2 py-1.5 text-base text-muted-foreground hover:text-foreground rounded-lg transition-colors"
         >
@@ -414,6 +447,13 @@ export function Sidebar({
           </button>
         </div>
       </div>
-    </aside>
+      </aside>
+      <PostHogSupportDialog
+        open={showSupportDialog}
+        onOpenChange={setShowSupportDialog}
+        user={user}
+        surface={activeView}
+      />
+    </>
   );
 }

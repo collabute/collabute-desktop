@@ -42,7 +42,10 @@ interface ChatActionTrayProps {
     result?: Record<string, unknown>;
     error?: string;
   }>;
-  onConnectIntegration?: (integrationType: string) => void;
+  onConnectIntegration?: (
+    integrationType: string,
+    data?: ConnectPromptArtifactData
+  ) => Promise<void> | void;
   onRetryFailed?: (payload: BulkRetryRequest) => void;
 }
 
@@ -182,9 +185,12 @@ function renderReviewArtifact({
         integrationType={data.integrationType}
         integrationName={data.integrationName}
         message={data.message}
+        reason={data.reason}
+        requiredAction={data.requiredAction}
+        resume={data.resume}
         onConnect={
           onConnectIntegration
-            ? () => onConnectIntegration(data.integrationType)
+            ? () => onConnectIntegration(data.integrationType, data)
             : undefined
         }
       />
@@ -407,6 +413,7 @@ export function ChatActionTray({
       await onSubmit({
         kind: "connect",
         integrationType: action.integrationType,
+        data: action.data,
       });
       setResolvedPendingId(action.pendingId);
     } catch (error) {
@@ -428,15 +435,15 @@ export function ChatActionTray({
         ? action.required
           ? "Choose one option to continue."
           : "Choose an option or keep chatting."
-        : action.kind === "review_artifact"
-          ? reviewResolved
-            ? "This action is complete. Dismiss it when you're ready."
-            : reviewOpen
-              ? "Review the details, then approve or cancel from the panel below."
-              : "Approve now or review the full details before continuing."
-          : action.kind === "connect"
-            ? "Connect the required integration to continue."
-            : "Review the action and respond.";
+          : action.kind === "review_artifact"
+            ? reviewResolved
+              ? "This action is complete. Dismiss it when you're ready."
+              : reviewOpen
+                ? "Review the details, then approve or cancel from the panel below."
+                : "Approve now or review the full details before continuing."
+            : action.kind === "connect"
+              ? ""
+          : "Review the action and respond.";
 
   return (
     <AnimatePresence initial={false}>
@@ -612,13 +619,6 @@ export function ChatActionTray({
             </div>
           ) : null}
 
-          {action.kind === "connect" ? (
-            <div className="rounded-xl border border-border/80 bg-background/70 px-3 py-3 text-[13px] leading-5 text-muted-foreground">
-              Connect {action.integrationName} to unblock this workflow directly
-              from the chat surface.
-            </div>
-          ) : null}
-
           {action.kind === "confirm" ? (
             <div className="rounded-xl border border-border/80 bg-background/70 px-3 py-3 text-[13px] leading-5 text-muted-foreground">
               Confirm to let the assistant continue with this action.
@@ -626,18 +626,22 @@ export function ChatActionTray({
           ) : null}
 
           <div className="flex flex-col gap-3 border-t border-border/60 pt-3 sm:flex-row sm:items-center sm:justify-between">
-            <p
-              className={cn(
-                "text-[12px] leading-5",
-                submitError
-                  ? "text-red-400"
-                  : expired
-                    ? "text-amber-300"
-                    : "text-muted-foreground"
-              )}
-            >
-              {statusText}
-            </p>
+            {statusText ? (
+              <p
+                className={cn(
+                  "text-[12px] leading-5",
+                  submitError
+                    ? "text-red-400"
+                    : expired
+                      ? "text-amber-300"
+                      : "text-muted-foreground"
+                )}
+              >
+                {statusText}
+              </p>
+            ) : (
+              <span aria-hidden="true" />
+            )}
 
             {action.kind === "single_select" ? (
               <Button

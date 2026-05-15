@@ -107,7 +107,13 @@ function IntegrationAccessControl({
   isConnected,
   canConfigure,
 }: {
-  integrationType: "linear" | "jira" | "slack" | "vercel" | "github" | "posthog";
+  integrationType:
+    | "linear"
+    | "jira"
+    | "slack"
+    | "vercel"
+    | "github"
+    | "posthog";
   isConnected: boolean;
   canConfigure: boolean;
 }) {
@@ -415,9 +421,7 @@ function ProviderConnectDialog({
             </span>
             <Textarea
               value={allowedRepositories}
-              onChange={(event) =>
-                setAllowedRepositories(event.target.value)
-              }
+              onChange={(event) => setAllowedRepositories(event.target.value)}
               placeholder={"owner/repo\nowner/another-repo"}
               className="min-h-20 text-xs"
             />
@@ -943,7 +947,10 @@ export function IntegrationsSettings({
       </div>
 
       {/* Linear Integration Card */}
-      <Card className="relative z-10 overflow-visible border-border py-0">
+      <Card
+        className="relative z-10 overflow-visible border-border py-0"
+        data-tour="connect-first-integration"
+      >
         <CardContent className="overflow-visible p-0">
           <div className="flex items-center justify-between p-4">
             <div className="flex items-center gap-4">
@@ -1639,7 +1646,10 @@ export function IntegrationsSettings({
         </CardContent>
       </Card>
 
-      <Card className="border-border py-0">
+      <Card
+        className="border-border py-0"
+        data-tour="connect-first-integration"
+      >
         <CardContent className="p-0">
           <div className="flex items-center justify-between p-4">
             <div className="flex items-center gap-4">

@@ -125,7 +125,11 @@ export function MainContentHeader({
           </div>
         )}
         {onStartRecording && (
-          <div className="relative group/tooltip" style={{ zIndex: 1000 }}>
+          <div
+            className="relative group/tooltip"
+            data-tour="capture-first-meeting"
+            style={{ zIndex: 1000 }}
+          >
             <button
               type="button"
               onClick={onStartRecording}

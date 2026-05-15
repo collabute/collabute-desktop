@@ -50,6 +50,8 @@ import {
 const debugElectron =
   process.env.DEBUG_ELECTRON === "1" ||
   process.argv.includes("--debug-electron");
+const debugCalendarMatching =
+  process.env.COLLABUTE_CALENDAR_MATCH_DEBUG === "1";
 
 const TRAY_CALENDAR_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
 const TRAY_CALENDAR_HOURS_AHEAD = 48;
@@ -431,7 +433,8 @@ class CollabuteApp {
       await this.userNotificationClient.connect({
         serverUrl: wsUrl,
         token: freshToken,
-        getToken: () => this.authService.getFreshAccessToken(),
+        getToken: ({ forceRefresh }) =>
+          this.authService.getFreshAccessToken({ forceRefresh }),
         userId,
       });
     } catch (error) {
@@ -729,30 +732,8 @@ class CollabuteApp {
     let payload = (await response.json()) as { events?: CalendarEvent[] };
     let events = payload.events ?? [];
 
-    console.log("[Main] Calendar events fetched for matching:", {
-      count: events.length,
-      candidates: events.map((event) => ({
-        id: event.id,
-        title: event.title,
-        normalizedTitle: this.normalizeMeetingMatchText(event.title),
-        meetingUrl: event.meetingUrl,
-        attendees: event.attendees?.length ?? 0,
-      })),
-    });
-
-    if (events.length === 0) {
-      await doFetchWithRetry("/api/calendar/sync", "POST");
-      console.log("[Main] Triggered calendar sync before matching current call");
-
-      response = await doFetchWithRetry("/api/calendar/events?hoursAhead=168", "GET");
-      if (!response.ok) {
-        throw new Error(`Calendar events fetch failed after sync: ${response.status}`);
-      }
-
-      payload = (await response.json()) as { events?: CalendarEvent[] };
-      events = payload.events ?? [];
-
-      console.log("[Main] Calendar events fetched after forced sync:", {
+    if (debugCalendarMatching) {
+      console.log("[Main] Calendar events fetched for matching:", {
         count: events.length,
         candidates: events.map((event) => ({
           id: event.id,
@@ -762,6 +743,34 @@ class CollabuteApp {
           attendees: event.attendees?.length ?? 0,
         })),
       });
+    }
+
+    if (events.length === 0) {
+      await doFetchWithRetry("/api/calendar/sync", "POST");
+      if (debugCalendarMatching) {
+        console.log("[Main] Triggered calendar sync before matching current call");
+      }
+
+      response = await doFetchWithRetry("/api/calendar/events?hoursAhead=168", "GET");
+      if (!response.ok) {
+        throw new Error(`Calendar events fetch failed after sync: ${response.status}`);
+      }
+
+      payload = (await response.json()) as { events?: CalendarEvent[] };
+      events = payload.events ?? [];
+
+      if (debugCalendarMatching) {
+        console.log("[Main] Calendar events fetched after forced sync:", {
+          count: events.length,
+          candidates: events.map((event) => ({
+            id: event.id,
+            title: event.title,
+            normalizedTitle: this.normalizeMeetingMatchText(event.title),
+            meetingUrl: event.meetingUrl,
+            attendees: event.attendees?.length ?? 0,
+          })),
+        });
+      }
     }
 
     return events;
@@ -776,24 +785,28 @@ class CollabuteApp {
     const normalizedTitle = this.normalizeMeetingMatchText(input.title);
     const normalizedUrl = this.normalizeMeetingUrl(input.meetingUrl);
 
-    console.log("[Main] Matching calendar event for current call:", {
-      calendarEventId: input.calendarEventId ?? null,
-      title: input.title ?? null,
-      normalizedTitle,
-      meetingUrl: input.meetingUrl ?? null,
-      normalizedUrl,
-      candidateCount: input.events.length,
-    });
+    if (debugCalendarMatching) {
+      console.log("[Main] Matching calendar event for current call:", {
+        calendarEventId: input.calendarEventId ?? null,
+        title: input.title ?? null,
+        normalizedTitle,
+        meetingUrl: input.meetingUrl ?? null,
+        normalizedUrl,
+        candidateCount: input.events.length,
+      });
+    }
 
     if (input.calendarEventId) {
       const directMatch = input.events.find(
         (event) => event.id === input.calendarEventId
       );
       if (directMatch) {
-        console.log("[Main] Matched calendar event by event id:", {
-          id: directMatch.id,
-          title: directMatch.title,
-        });
+        if (debugCalendarMatching) {
+          console.log("[Main] Matched calendar event by event id:", {
+            id: directMatch.id,
+            title: directMatch.title,
+          });
+        }
         return directMatch;
       }
     }
@@ -803,11 +816,13 @@ class CollabuteApp {
         (event) => this.normalizeMeetingUrl(event.meetingUrl) === normalizedUrl
       );
       if (urlMatch) {
-        console.log("[Main] Matched calendar event by meeting URL:", {
-          id: urlMatch.id,
-          title: urlMatch.title,
-          meetingUrl: urlMatch.meetingUrl,
-        });
+        if (debugCalendarMatching) {
+          console.log("[Main] Matched calendar event by meeting URL:", {
+            id: urlMatch.id,
+            title: urlMatch.title,
+            meetingUrl: urlMatch.meetingUrl,
+          });
+        }
         return urlMatch;
       }
     }
@@ -818,10 +833,12 @@ class CollabuteApp {
           this.normalizeMeetingMatchText(event.title) === normalizedTitle
       );
       if (exactTitleMatch) {
-        console.log("[Main] Matched calendar event by normalized title:", {
-          id: exactTitleMatch.id,
-          title: exactTitleMatch.title,
-        });
+        if (debugCalendarMatching) {
+          console.log("[Main] Matched calendar event by normalized title:", {
+            id: exactTitleMatch.id,
+            title: exactTitleMatch.title,
+          });
+        }
         return exactTitleMatch;
       }
 
@@ -832,15 +849,19 @@ class CollabuteApp {
         )
       );
       if (fuzzyTitleMatch) {
-        console.log("[Main] Matched calendar event by fuzzy title:", {
-          id: fuzzyTitleMatch.id,
-          title: fuzzyTitleMatch.title,
-        });
+        if (debugCalendarMatching) {
+          console.log("[Main] Matched calendar event by fuzzy title:", {
+            id: fuzzyTitleMatch.id,
+            title: fuzzyTitleMatch.title,
+          });
+        }
         return fuzzyTitleMatch;
       }
     }
 
-    console.log("[Main] No calendar event matched current call");
+    if (debugCalendarMatching) {
+      console.log("[Main] No calendar event matched current call");
+    }
     return null;
   }
 
@@ -907,18 +928,20 @@ class CollabuteApp {
         ? nonSelfAttendees[0]
         : null;
 
-    console.log("[Main] Matched calendar event details:", {
-      id: matchedEvent.id,
-      title: matchedEvent.title,
-      meetingUrl: matchedEvent.meetingUrl,
-      attendees,
-    });
-    console.log("[Main] Two-attendee attribution result:", {
-      selfEmail,
-      counterpartEmail,
-      attendees,
-      enabled: Boolean(counterpartEmail),
-    });
+    if (debugCalendarMatching) {
+      console.log("[Main] Matched calendar event details:", {
+        id: matchedEvent.id,
+        title: matchedEvent.title,
+        meetingUrl: matchedEvent.meetingUrl,
+        attendees,
+      });
+      console.log("[Main] Two-attendee attribution result:", {
+        selfEmail,
+        counterpartEmail,
+        attendees,
+        enabled: Boolean(counterpartEmail),
+      });
+    }
 
     return {
       calendarEventId: matchedEvent.id,
@@ -1271,16 +1294,19 @@ class CollabuteApp {
       });
     }
 
-    console.log("[Main] Starting recording from prompt with context:", {
-      title: input?.title ?? null,
-      meetingUrl: calendarContext.meetingUrl ?? input?.meetingUrl ?? null,
-      calendarEventId: calendarContext.calendarEventId ?? null,
-      calendarAttendees: calendarContext.calendarAttendees ?? [],
-      calendarAttendeeDetails: calendarContext.calendarAttendeeDetails ?? [],
-      calendarCounterpartEmail: calendarContext.calendarCounterpartEmail ?? null,
-      twoAttendeeSpeakerAttribution:
-        calendarContext.twoAttendeeSpeakerAttribution,
-    });
+    if (debugCalendarMatching) {
+      console.log("[Main] Starting recording from prompt with context:", {
+        title: input?.title ?? null,
+        meetingUrl: calendarContext.meetingUrl ?? input?.meetingUrl ?? null,
+        calendarEventId: calendarContext.calendarEventId ?? null,
+        calendarAttendees: calendarContext.calendarAttendees ?? [],
+        calendarAttendeeDetails: calendarContext.calendarAttendeeDetails ?? [],
+        calendarCounterpartEmail:
+          calendarContext.calendarCounterpartEmail ?? null,
+        twoAttendeeSpeakerAttribution:
+          calendarContext.twoAttendeeSpeakerAttribution,
+      });
+    }
 
     this.hideMeetingPromptOverlay();
     const result = await this.recordingService.start({

@@ -678,6 +678,7 @@ export type RetrievalItemType =
   | "feedback"
   | "insight";
 export type RetrievalItemSource =
+  | "graph_memory"
   | "neo4j_memory"
   | "meeting_transcript"
   | "task_service"

@@ -1,4 +1,5 @@
 import { motion } from "framer-motion";
+import { useState } from "react";
 import {
   LinkIcon,
   CalendarIcon,
@@ -7,60 +8,87 @@ import {
   CloudIcon,
 } from "@renderer/lib/hugeicons";
 import type { IntegrationType } from "../types";
-import { Card, CardContent } from "../../ui/card";
 import { Button } from "../../ui/button";
 import { cn } from "../../../lib/utils";
+import {
+  getConnectPromptActionLabel,
+  inferRequiredAction,
+  normalizeIntegrationProvider,
+} from "../../../lib/integration-requirements";
+import type { ConnectPromptArtifactData } from "../types";
 
 interface ConnectPromptCardProps {
   integrationType: IntegrationType;
   integrationName: string;
   message: string;
-  onConnect?: () => void;
+  reason?: ConnectPromptArtifactData["reason"];
+  requiredAction?: ConnectPromptArtifactData["requiredAction"];
+  resume?: ConnectPromptArtifactData["resume"];
+  onConnect?: () => Promise<void> | void;
 }
 
 const INTEGRATION_CONFIG: Record<
   IntegrationType,
-  { icon: typeof LinkIcon; color: string; bgColor: string }
+  { icon: typeof LinkIcon; color: string; bgColor: string; logoSrc?: string }
 > = {
+  google_calendar: {
+    icon: CalendarIcon,
+    color: "text-accent",
+    bgColor: "bg-accent/10",
+    logoSrc: "/google-calendar-logo.png",
+  },
   linear: {
     icon: LinkIcon,
     color: "text-accent",
     bgColor: "bg-accent/10",
+    logoSrc: "/linear-icon.png",
   },
   jira: {
     icon: LinkIcon,
     color: "text-blue-500",
     bgColor: "bg-blue-500/10",
+    logoSrc: "/jira-logo.png",
   },
   google: {
     icon: CalendarIcon,
     color: "text-accent",
     bgColor: "bg-accent/10",
+    logoSrc: "/google-calendar-logo.png",
   },
   gmail: {
     icon: EnvelopeIcon,
     color: "text-accent",
     bgColor: "bg-accent/10",
+    logoSrc: "/gmail-logo.webp",
   },
   slack: {
     icon: ChatIcon,
     color: "text-accent",
     bgColor: "bg-accent/10",
+    logoSrc: "/slack-logo.png",
   },
   vercel: {
     icon: CloudIcon,
     color: "text-white dark:text-black",
     bgColor: "bg-neutral-900 dark:bg-white dark:text-black",
+    logoSrc: "/vercel-logo.svg",
   },
   github: {
     icon: LinkIcon,
     color: "text-foreground",
     bgColor: "bg-muted/60",
+    logoSrc: "/github-invertocat-black.png",
   },
   posthog: {
     icon: LinkIcon,
     color: "text-orange-400",
     bgColor: "bg-orange-500/10",
+    logoSrc: "/posthog-logo-stacked.png",
+  },
+  TASK_PROVIDER: {
+    icon: LinkIcon,
+    color: "text-accent",
+    bgColor: "bg-accent/10",
   },
 };
 
@@ -68,48 +96,103 @@ export function ConnectPromptCard({
   integrationType,
   integrationName,
   message,
+  reason,
+  requiredAction,
+  resume,
   onConnect,
 }: ConnectPromptCardProps) {
-  const config = INTEGRATION_CONFIG[integrationType];
+  const [state, setState] = useState<"idle" | "connecting" | "failed">("idle");
+  const [localError, setLocalError] = useState<string | null>(null);
+  const normalizedProvider = normalizeIntegrationProvider(integrationType);
+  const config =
+    INTEGRATION_CONFIG[normalizedProvider ?? integrationType] ??
+    INTEGRATION_CONFIG.TASK_PROVIDER;
   const Icon = config.icon;
+  const action = inferRequiredAction({
+    integrationType,
+    reason,
+    requiredAction,
+  });
+  const canConnect = Boolean(onConnect);
+  const actionLabel = getConnectPromptActionLabel({
+    type: "connect_prompt",
+    notConnected: true,
+    integrationType,
+    integrationName,
+    message,
+    reason,
+    requiredAction: action,
+    resume,
+  });
+  const supportingCopy =
+    action === "ask_admin"
+      ? "Your workspace admin needs to connect or enable this integration."
+      : action === "upgrade"
+        ? "Your current plan does not include this integration."
+        : action === "select_default_team"
+          ? "Choose a default Linear team before using this workflow."
+          : action === "select_default_project"
+            ? "Choose a default Jira project before using this workflow."
+            : "";
+  const statusCopy =
+    action === "connect" || action === "reconnect"
+      ? ""
+      : supportingCopy;
+
+  const handleConnect = async () => {
+    if (!onConnect || state === "connecting") return;
+    setState("connecting");
+    setLocalError(null);
+    try {
+      await onConnect();
+      setState("idle");
+    } catch (error) {
+      setState("failed");
+      setLocalError(error instanceof Error ? error.message : "Connection failed");
+    }
+  };
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-      <Card className="border-border py-0 overflow-hidden">
-        <CardContent className="p-4">
-          <div className="flex items-start gap-3">
-            <div
-              className={cn(
-                "h-10 w-10 rounded-full flex items-center justify-center shrink-0 border border-border",
-                config.bgColor
-              )}
-            >
-              <Icon
-                className={cn(
-                  config.color,
-                  "transition-colors hover:opacity-90"
-                )}
+      <div className="inline-flex max-w-full flex-col gap-2">
+        {statusCopy ? (
+          <p className="text-sm leading-5 text-muted-foreground">
+            {statusCopy}
+          </p>
+        ) : null}
+        {canConnect ? (
+          <Button
+            variant="default"
+            size="sm"
+            onClick={handleConnect}
+            disabled={state === "connecting"}
+            className="h-9 w-fit shrink-0 rounded-xl px-3 text-sm"
+          >
+            {config.logoSrc ? (
+              <img
+                src={config.logoSrc}
+                alt=""
+                className="h-4 w-4 shrink-0 object-contain"
               />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-foreground">{message}</p>
-              <p className="text-xs text-muted-foreground mt-1">
-                Connect {integrationName} to access this feature
-              </p>
-              {onConnect && (
-                <Button
-                  variant="default"
-                  size="sm"
-                  onClick={onConnect}
-                  className="mt-3"
-                >
-                  Connect {integrationName}
-                </Button>
-              )}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+            ) : (
+              <Icon className={cn("h-4 w-4 shrink-0", config.color)} />
+            )}
+            {state === "connecting" ? "Connecting..." : actionLabel}
+          </Button>
+        ) : (
+          <span
+            className={cn(
+              "inline-flex h-9 w-fit shrink-0 items-center gap-2 rounded-xl border border-border bg-background px-3 text-sm font-medium text-foreground"
+            )}
+          >
+            <Icon className={cn("h-4 w-4", config.color)} />
+            {actionLabel}
+          </span>
+        )}
+        {localError ? (
+          <p className="text-xs text-destructive">{localError}</p>
+        ) : null}
+      </div>
     </motion.div>
   );
 }

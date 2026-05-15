@@ -43,6 +43,7 @@ import {
   VercelRuntimeIncidentSummaryCard,
 } from "./vercel-artifact-cards";
 import { DisambiguationPromptCard } from "./disambiguation-prompt-card";
+import { normalizeConnectPromptData } from "../../../lib/integration-requirements";
 
 interface ArtifactRendererProps {
   artifact: Artifact;
@@ -57,7 +58,10 @@ interface ArtifactRendererProps {
     prompt: string
   ) => Promise<SuggestionModifyResponse>;
   teamMembers?: LinearTeamMember[];
-  onConnectIntegration?: (integrationType: string) => void;
+  onConnectIntegration?: (
+    integrationType: string,
+    data?: ConnectPromptArtifactData
+  ) => Promise<void> | void;
   onConfirmAction?: (
     pendingId: string,
     confirmed: boolean,
@@ -279,16 +283,21 @@ export function ArtifactRenderer({
         }
 
         // Handle both old and new formats
-        const connectData = resultData as ConnectPromptArtifactData;
+        const connectData = normalizeConnectPromptData(
+          resultData as ConnectPromptArtifactData
+        );
 
         return (
           <ConnectPromptCard
             integrationType={connectData.integrationType}
             integrationName={connectData.integrationName}
             message={connectData.message}
+            reason={connectData.reason}
+            requiredAction={connectData.requiredAction}
+            resume={connectData.resume}
             onConnect={
               onConnectIntegration
-                ? () => onConnectIntegration(connectData.integrationType)
+                ? () => onConnectIntegration(connectData.integrationType, connectData)
                 : undefined
             }
           />
@@ -344,6 +353,10 @@ export function ArtifactRenderer({
   const completeContent = renderCompleteArtifact();
 
   if (!completeContent) return null;
+
+  if (artifact.type === "connect_prompt") {
+    return completeContent;
+  }
 
   // Preview artifacts (task, calendar, email) need Confirm/Cancel visible — always expand
   const needsConfirmation =

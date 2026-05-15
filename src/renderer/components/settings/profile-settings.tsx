@@ -3,8 +3,8 @@ import {
   CheckmarkSquare02Icon,
   Refresh01Icon,
   LaptopIcon,
+  Logout03Icon,
   Moon01Icon,
-  NoSignalIcon,
   SquareArrowUp01Icon,
   Sun01Icon,
 } from "@hugeicons/core-free-icons";
@@ -411,7 +411,7 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
           className="w-full gap-2 hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
         >
           <HugeiconsIcon
-            icon={NoSignalIcon}
+            icon={Logout03Icon}
             weight="regular"
             className="h-4 w-4"
           />
