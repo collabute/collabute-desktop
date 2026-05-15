@@ -96,11 +96,11 @@ module.exports = {
   },
   win: {
     icon: "assets/icons/app-icon.ico",
-    artifactName: "Collabute-windows-${arch}.${ext}",
+    artifactName: "Collabute-windows-${arch}-${version}.${ext}",
     target: ["nsis"],
   },
   nsis: {
-    artifactName: "Collabute-windows-${arch}-Setup.${ext}",
+    artifactName: "Collabute-windows-${arch}-${version}-Setup.${ext}",
     oneClick: false,
     perMachine: false,
     allowToChangeInstallationDirectory: false,

@@ -221,13 +221,10 @@ jobs:
           security find-identity -v "$KEYCHAIN_PATH"
 
       - name: Prepare scripts
-        run: chmod +x build-with-env.sh native/build.sh
+        run: chmod +x build-with-env.sh native/build.sh scripts/release.sh scripts/upload-release.sh
 
-      - name: Build macOS release
-        run: ./build-with-env.sh "${{ needs.prepare-release.outputs.release_environment }}" skip
-
-      - name: Publish macOS release artifacts
-        run: bun run upload-release "${{ needs.prepare-release.outputs.release_environment }}"
+      - name: Build and publish macOS release
+        run: ./scripts/release.sh "${{ needs.prepare-release.outputs.version_bump }}" "${{ needs.prepare-release.outputs.release_environment }}"
 
   build-windows:
     needs:
@@ -262,7 +259,7 @@ jobs:
           bun-version: latest
 
       - name: Prepare scripts
-        run: chmod +x build-with-env.sh
+        run: chmod +x build-with-env.sh scripts/upload-release.sh
 
       - name: Build Windows release
         run: ./build-with-env.sh "${{ needs.prepare-release.outputs.release_environment }}" skip
@@ -291,7 +288,7 @@ jobs:
         run: bun run scripts/refresh-windows-manifest.ts "${{ needs.prepare-release.outputs.release_environment }}"
 
       - name: Publish Windows release artifacts
-        run: bun run upload-release "${{ needs.prepare-release.outputs.release_environment }}"
+        run: ./scripts/upload-release.sh "${{ needs.prepare-release.outputs.release_environment }}"
 
   verify-release:
     needs:
