@@ -30,6 +30,8 @@ import { MeetingSummaryCard } from "./meeting-summary-card";
 import { TaskSuggestionsCard } from "./task-suggestions-card";
 import { TaskPreviewCard } from "./task-preview-card";
 import { BulkTaskPreviewCard } from "./bulk-task-preview-card";
+import { TaskSuccessCard } from "./task-success-card";
+import { TaskErrorCard } from "./task-error-card";
 import { CalendarEventPreviewCard } from "./calendar-event-preview-card";
 import { EmailPreviewCard } from "./email-preview-card";
 import { ConnectPromptCard } from "./connect-prompt-card";
@@ -44,6 +46,7 @@ import {
 } from "./vercel-artifact-cards";
 import { DisambiguationPromptCard } from "./disambiguation-prompt-card";
 import { normalizeConnectPromptData } from "../../../lib/integration-requirements";
+import { parseTaskError } from "../../../lib/task-error-parse";
 
 interface ArtifactRendererProps {
   artifact: Artifact;
@@ -76,6 +79,114 @@ interface ArtifactRendererProps {
     pendingId: string,
     optionId: string
   ) => Promise<void>;
+}
+
+function getExecutedTaskAction(action: unknown): "create" | "update" | "assign" | null {
+  return action === "create" || action === "update" || action === "assign"
+    ? action
+    : null;
+}
+
+function isExecutedTaskResult(data: unknown): data is Record<string, unknown> {
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    return false;
+  }
+
+  const record = data as Record<string, unknown>;
+  return (
+    (record.type === "task_executed" || record.type === "bulk_task_executed") &&
+    (record.requiresConfirmation === false || "autonomyDecision" in record)
+  );
+}
+
+function getTaskExecutionError(data: Record<string, unknown>): string | null {
+  return typeof data.error === "string" && data.error.trim().length > 0
+    ? data.error
+    : null;
+}
+
+function getTaskExecutionErrorCode(data: Record<string, unknown>): string | undefined {
+  const code =
+    typeof data.errorCode === "string"
+      ? data.errorCode
+      : typeof data.code === "string"
+        ? data.code
+        : undefined;
+  return code?.trim() || undefined;
+}
+
+function renderTaskExecutionError(
+  data: Record<string, unknown>,
+  onConnectIntegration?: ArtifactRendererProps["onConnectIntegration"]
+) {
+  const error = getTaskExecutionError(data);
+  if (!error) return null;
+
+  const parsed = parseTaskError(error, getTaskExecutionErrorCode(data));
+  return (
+    <TaskErrorCard
+      kind={parsed.kind}
+      message={parsed.message}
+      taskIdentifier={parsed.taskIdentifier}
+      userEmail={parsed.userEmail}
+      onConnectLinear={
+        parsed.kind === "not_connected" && onConnectIntegration
+          ? () => onConnectIntegration("linear")
+          : undefined
+      }
+    />
+  );
+}
+
+function getExecutedBulkTasks(
+  data: Record<string, unknown>
+): Parameters<typeof TaskSuccessCard>[0]["tasks"] {
+  if (Array.isArray(data.tasks)) {
+    return data.tasks as Parameters<typeof TaskSuccessCard>[0]["tasks"];
+  }
+
+  const createdItems = Array.isArray(data.created) ? data.created : [];
+  const failedItems = Array.isArray(data.failed) ? data.failed : [];
+
+  return [
+    ...createdItems.map((item) => {
+      const record =
+        item && typeof item === "object" && !Array.isArray(item)
+          ? (item as Record<string, unknown>)
+          : {};
+      return {
+        success: true,
+        task: {
+          key: typeof record.key === "string" ? record.key : undefined,
+          title: typeof record.title === "string" ? record.title : undefined,
+          url: typeof record.url === "string" ? record.url : undefined,
+        },
+        title: typeof record.title === "string" ? record.title : undefined,
+      };
+    }),
+    ...failedItems.map((item) => {
+      const record =
+        item && typeof item === "object" && !Array.isArray(item)
+          ? (item as Record<string, unknown>)
+          : {};
+      return {
+        success: false,
+        title:
+          typeof record.title === "string"
+            ? record.title
+            : typeof item === "string"
+              ? item
+              : "Task",
+        error: typeof record.error === "string" ? record.error : undefined,
+      };
+    }),
+  ];
+}
+
+function getExecutedBulkCount(value: unknown, fallback: number): number {
+  if (typeof value === "number") return value;
+  if (Array.isArray(value)) return value.length;
+  return fallback;
 }
 
 export function ArtifactRenderer({
@@ -199,6 +310,24 @@ export function ArtifactRenderer({
       }
 
       case "task_preview": {
+        if (isExecutedTaskResult(artifact.data)) {
+          const errorCard = renderTaskExecutionError(
+            artifact.data,
+            onConnectIntegration
+          );
+          if (errorCard) return errorCard;
+
+          const action = getExecutedTaskAction(artifact.data.action);
+          if (!action) return null;
+          return (
+            <TaskSuccessCard
+              action={action}
+              task={artifact.data.task as Parameters<typeof TaskSuccessCard>[0]["task"]}
+              subtitle="Completed automatically based on your trust setting."
+            />
+          );
+        }
+
         const previewData = artifact.data as TaskPreviewArtifactData;
         if (!previewData?.pendingId || !onConfirmAction) return null;
         return (
@@ -212,6 +341,46 @@ export function ArtifactRenderer({
       }
 
       case "bulk_task_preview": {
+        if (isExecutedTaskResult(artifact.data)) {
+          const errorCard = renderTaskExecutionError(
+            artifact.data,
+            onConnectIntegration
+          );
+          if (errorCard) return errorCard;
+
+          const tasks = getExecutedBulkTasks(artifact.data);
+          const created = getExecutedBulkCount(
+            artifact.data.created,
+            tasks?.filter((task) => task.success).length ?? 0
+          );
+          const failed = getExecutedBulkCount(
+            artifact.data.failed,
+            tasks?.filter((task) => !task.success).length ?? 0
+          );
+          return (
+            <TaskSuccessCard
+              action="create"
+              tasks={tasks}
+              created={created}
+              failed={failed}
+              subtitle="Completed automatically based on your trust setting."
+              onRetryFailed={
+                onRetryFailed && tasks
+                  ? (failedTitles) =>
+                      onRetryFailed({
+                        action: "create",
+                        tasks: failedTitles.map((title) => ({ title })),
+                        failed: failedTitles.map((title, index) => ({
+                          index,
+                          title,
+                        })),
+                      })
+                  : undefined
+              }
+            />
+          );
+        }
+
         const bulkData = artifact.data as BulkTaskPreviewArtifactData;
         if (!bulkData?.pendingId || !onConfirmAction) return null;
         return (

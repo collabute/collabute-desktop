@@ -67,6 +67,155 @@ export interface NativeNotificationEvent {
   actionId?: string;
 }
 
+export type BehaviorEventCategory =
+  | "feature_usage"
+  | "navigation"
+  | "ai_suggestion_confirmation"
+  | "ai_suggestion_correction"
+  | "ai_suggestion_outcome"
+  | "dismissal";
+
+export type BehaviorEventSource =
+  | "desktop"
+  | "mobile"
+  | "web"
+  | "service"
+  | "mcp";
+
+export interface BehaviorEventInput {
+  eventType: string;
+  category: BehaviorEventCategory;
+  source?: BehaviorEventSource;
+  surface?: string;
+  targetType?: string;
+  targetId?: string;
+  sessionId?: string;
+  occurredAt?: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface BehaviorRecordResponse {
+  recorded: number;
+  skipped?: boolean;
+  error?: string;
+}
+
+export interface BehaviorSummary {
+  featureUsage: Record<string, number>;
+  navigation: Record<string, number>;
+  confirmations: number;
+  corrections: number;
+  dismissals: number;
+  preferredSurfaces: string[];
+  topFeatures: string[];
+}
+
+export interface BehaviorResponseStyle {
+  detailLevel: "concise" | "balanced" | "detailed";
+  proactivity: "low" | "medium" | "high";
+  confirmationHandling:
+    | "normal"
+    | "ask_before_actions"
+    | "proceed_when_reversible";
+  evidenceStyle: "normal" | "evidence_first";
+}
+
+export const AI_BEHAVIOR_PROACTIVITY_LEVELS = [
+  "only_when_asked",
+  "suggest",
+  "proactive",
+] as const;
+
+export type AiBehaviorProactivityLevel =
+  (typeof AI_BEHAVIOR_PROACTIVITY_LEVELS)[number];
+
+export const AI_BEHAVIOR_RESPONSE_STYLES = ["concise", "detailed"] as const;
+
+export type AiBehaviorResponseStyle =
+  (typeof AI_BEHAVIOR_RESPONSE_STYLES)[number];
+
+export const AI_BEHAVIOR_FOCUS_DOMAINS = [
+  "pre-meeting-briefing",
+  "post-meeting-share",
+  "meeting-quality",
+  "task-triage",
+  "stale-task-detection",
+  "decision-to-task",
+  "weekly-digest",
+  "decision-tracker",
+  "topic-intelligence",
+] as const;
+
+export type AiBehaviorFocusDomain =
+  (typeof AI_BEHAVIOR_FOCUS_DOMAINS)[number];
+
+export interface AiBehaviorPreferences {
+  proactivityLevel: AiBehaviorProactivityLevel;
+  responseStyle: AiBehaviorResponseStyle;
+  focusDomains: AiBehaviorFocusDomain[];
+  updatedAt: string | null;
+}
+
+export type UpdateAiBehaviorPreferencesInput = Partial<
+  Pick<
+    AiBehaviorPreferences,
+    "proactivityLevel" | "responseStyle" | "focusDomains"
+  >
+>;
+
+export type TrustOutcome = "accepted" | "edited" | "dismissed";
+
+export type TrustLevel = "learning" | "low" | "medium" | "high";
+
+export type TrustPolicy =
+  | "ask_first"
+  | "confirm_preview"
+  | "auto_execute_reversible";
+
+export interface TrustProfile {
+  score: number;
+  level: TrustLevel;
+  policy: TrustPolicy;
+  reasons: string[];
+  outcomes: {
+    accepted: number;
+    edited: number;
+    dismissed: number;
+    total: number;
+    windowDays: number;
+  };
+  requirements: {
+    minOutcomesRequired: number;
+    minActiveDaysRequired: number;
+  };
+}
+
+export interface AutonomyDecision {
+  allowed: boolean;
+  mode: "ask_first" | "confirm_preview" | "auto_execute";
+  reason: string;
+  reasons: string[];
+  trust: TrustProfile;
+}
+
+export interface BehaviorAdaptationProfile {
+  status: "insufficient_data" | "ready";
+  userId: string;
+  organizationId: string;
+  generatedAt: string;
+  observedDays: number;
+  activeDays: number;
+  eventCount: number;
+  minEventsRequired: number;
+  minObservedDaysRequired: number;
+  minActiveDaysRequired: number;
+  eligibleAt?: string;
+  summary: BehaviorSummary;
+  trust: TrustProfile;
+  responseStyle: BehaviorResponseStyle;
+  systemPromptAddendum: string;
+}
+
 export type RecordingStatus =
   | "idle"
   | "starting"
@@ -1275,6 +1424,12 @@ export const IPC_CHANNELS = {
   RECOMMENDATIONS_APPROVE: "recommendations:approve",
   RECOMMENDATIONS_REJECT: "recommendations:reject",
 
+  // Behavior Learning
+  BEHAVIOR_RECORD_EVENTS: "behavior:record-events",
+  BEHAVIOR_GET_PROFILE: "behavior:get-profile",
+  AI_BEHAVIOR_PREFERENCES_GET: "ai-behavior:preferences:get",
+  AI_BEHAVIOR_PREFERENCES_UPDATE: "ai-behavior:preferences:update",
+
   // PostHog Analytics (session linking)
   POSTHOG_SET_SESSION_CONTEXT: "posthog:set-session-context",
   POSTHOG_LOG: "posthog:log",
@@ -1484,6 +1639,7 @@ export interface CalendarEvent {
 
 export type SettingsTabId =
   | "profile"
+  | "ai-behavior"
   | "integrations"
   | "mcp"
   | "team"
@@ -2050,6 +2206,7 @@ export interface SlackChannel {
   id: string;
   name: string;
   isPrivate: boolean;
+  isMember: boolean;
 }
 
 export interface SlackConnectResult {

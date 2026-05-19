@@ -561,6 +561,7 @@ export const SETTINGS_EVENTS = {
   OPENED: "Settings_Opened",
   CLOSED: "Settings_Closed",
   TAB_VIEWED_GENERAL: "Settings_Tab_Viewed_General",
+  TAB_VIEWED_AI_BEHAVIOR: "Settings_Tab_Viewed_AI_Behavior",
   TAB_VIEWED_ACCOUNT: "Settings_Tab_Viewed_Account",
   TAB_VIEWED_INTEGRATIONS: "Settings_Tab_Viewed_Integrations",
   TAB_VIEWED_NOTIFICATIONS: "Settings_Tab_Viewed_Notifications",

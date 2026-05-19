@@ -60,6 +60,7 @@ import {
   buildTaskOperationContext,
   shouldAttachTaskOperationContext,
 } from "../lib/task-chat-context";
+import { resolveArtifactTypeForResult } from "../lib/artifact-type-resolver";
 import { useLinearStatus } from "./use-external-task-queries";
 import { useJiraStatus } from "./use-jira-queries";
 
@@ -634,9 +635,10 @@ export function useChat({
                               status: "complete" as const,
                               data: normalizedResult,
                               defaultExpanded,
-                              type:
-                                (normalizedResult?.type as Artifact["type"]) ||
+                              type: resolveArtifactTypeForResult(
                                 a.type,
+                                normalizedResult
+                              ),
                             }
                           : a
                       ),

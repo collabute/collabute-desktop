@@ -44,6 +44,7 @@ interface SidebarProps {
   activeView: ActiveView;
   activeSettingsTab?:
     | "profile"
+    | "ai-behavior"
     | "team"
     | "refer"
     | "billing"
@@ -55,6 +56,7 @@ interface SidebarProps {
   onSettingsClick: (
     tab?:
       | "profile"
+      | "ai-behavior"
       | "integrations"
       | "mcp"
       | "team"
@@ -145,6 +147,7 @@ export function Sidebar({
     const settingsTabs: Array<{
       id:
         | "profile"
+        | "ai-behavior"
         | "team"
         | "refer"
         | "billing"
@@ -155,6 +158,7 @@ export function Sidebar({
       label: string;
     }> = [
       { id: "profile", label: "Profile" },
+      { id: "ai-behavior", label: "AI Behavior" },
       { id: "integrations", label: "Integrations" },
       { id: "mcp", label: "MCP" },
       { id: "team", label: "Team" },

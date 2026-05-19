@@ -69,6 +69,11 @@ import type {
   MeetingConnectionsResponse,
   BillingInterval,
   BillingTier,
+  BehaviorAdaptationProfile,
+  AiBehaviorPreferences,
+  UpdateAiBehaviorPreferencesInput,
+  BehaviorEventInput,
+  BehaviorRecordResponse,
   SettingsTabId,
   UpcomingMeetingContext,
 } from "../../shared/types";
@@ -193,9 +198,6 @@ export function registerIpcHandlers(
     requestId && !message.includes("Request ID:")
       ? `${message} Request ID: ${requestId}`
       : message;
-
-  const prefixErrorCodeInMessage = (message: string, code?: string): string =>
-    code && !message.includes(`[${code}]`) ? `[${code}] ${message}` : message;
 
   const createTraceableError = (
     message: string,
@@ -748,7 +750,9 @@ export function registerIpcHandlers(
         options?.serverUrl ?? storageService.getResolvedApiUrl();
       const enableStreaming = options?.enableStreaming ?? true;
       const token =
-        options?.token ?? (await authService.getFreshAccessToken()) ?? undefined;
+        options?.token ??
+        (await authService.getFreshAccessToken()) ??
+        undefined;
 
       if (enableStreaming && !token) {
         return {
@@ -1577,8 +1581,7 @@ export function registerIpcHandlers(
             sender.send(IPC_CHANNELS.CHAT_STREAM, {
               type: "error",
               sessionId,
-              error:
-                error instanceof Error ? error.message : "Unknown error",
+              error: error instanceof Error ? error.message : "Unknown error",
             });
           });
         return { success: true };
@@ -1644,8 +1647,7 @@ export function registerIpcHandlers(
             sender.send(IPC_CHANNELS.CHAT_STREAM, {
               type: "error",
               sessionId,
-              error:
-                error instanceof Error ? error.message : "Unknown error",
+              error: error instanceof Error ? error.message : "Unknown error",
             });
           });
         return { success: true };
@@ -4467,7 +4469,9 @@ export function registerIpcHandlers(
       body: JSON.stringify({ projectId }),
     });
     if (!response.ok) {
-      throw new Error((await response.text()) || "Failed to select PostHog project");
+      throw new Error(
+        (await response.text()) || "Failed to select PostHog project"
+      );
     }
     return (await response.json()) as PosthogMcpStatus;
   };
@@ -6548,11 +6552,12 @@ export function registerIpcHandlers(
             typeof errorData.message === "string"
               ? errorData.message
               : errorData.error &&
-                    typeof errorData.error === "object" &&
-                    typeof (errorData.error as Record<string, unknown>).message ===
-                      "string"
-                ? ((errorData.error as Record<string, unknown>).message as string)
-              : (billingError?.message ?? `Error: ${response.status}`);
+                  typeof errorData.error === "object" &&
+                  typeof (errorData.error as Record<string, unknown>)
+                    .message === "string"
+                ? ((errorData.error as Record<string, unknown>)
+                    .message as string)
+                : (billingError?.message ?? `Error: ${response.status}`);
           return {
             success: false,
             error: errorMessage,
@@ -6646,11 +6651,11 @@ export function registerIpcHandlers(
               typeof error.message === "string"
                 ? error.message
                 : error.error &&
-                      typeof error.error === "object" &&
-                      typeof (error.error as Record<string, unknown>).message ===
-                        "string"
+                    typeof error.error === "object" &&
+                    typeof (error.error as Record<string, unknown>).message ===
+                      "string"
                   ? ((error.error as Record<string, unknown>).message as string)
-                : (billingError?.message ?? "Failed to approve"),
+                  : (billingError?.message ?? "Failed to approve"),
             billingError: billingError ?? undefined,
           };
         }
@@ -8204,6 +8209,169 @@ export function registerIpcHandlers(
           error instanceof Error ? error.message : "Unknown error";
         console.error("[Recommendations] Reject error:", errorMessage, error);
         throw error;
+      }
+    }
+  );
+
+  // ─── Behavior Learning ──────────────────────────────────────────
+  const fetchBehaviorEndpoint = async (
+    path: string,
+    init?: RequestInit
+  ): Promise<Response | null> => {
+    let accessToken = await authService.getFreshAccessToken();
+    if (!accessToken) {
+      return null;
+    }
+
+    const serverUrl = storageService.getResolvedApiUrl();
+    const request = (token: string) =>
+      fetch(`${serverUrl}${path}`, {
+        ...init,
+        headers: {
+          ...init?.headers,
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+      });
+
+    let response = await request(accessToken);
+    if (response.status === 401) {
+      accessToken = await authService.getFreshAccessToken({
+        forceRefresh: true,
+      });
+      if (accessToken) {
+        response = await request(accessToken);
+      }
+    }
+
+    return response;
+  };
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.AI_BEHAVIOR_PREFERENCES_GET,
+    async (): Promise<AiBehaviorPreferences> => {
+      ensureOnlineOrThrow("AI_BEHAVIOR_PREFERENCES_GET");
+
+      const response = await fetchBehaviorEndpoint(
+        "/api/agent-preferences/behavior"
+      );
+      if (!response) {
+        throw new Error("Not authenticated");
+      }
+      if (!response.ok) {
+        throw new Error(await parseApiError(response));
+      }
+
+      return (await response.json()) as AiBehaviorPreferences;
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.AI_BEHAVIOR_PREFERENCES_UPDATE,
+    async (
+      _,
+      updates: UpdateAiBehaviorPreferencesInput
+    ): Promise<AiBehaviorPreferences> => {
+      ensureOnlineOrThrow("AI_BEHAVIOR_PREFERENCES_UPDATE");
+
+      const response = await fetchBehaviorEndpoint(
+        "/api/agent-preferences/behavior",
+        {
+          method: "PUT",
+          body: JSON.stringify(updates),
+        }
+      );
+      if (!response) {
+        throw new Error("Not authenticated");
+      }
+      if (!response.ok) {
+        throw new Error(await parseApiError(response));
+      }
+
+      return (await response.json()) as AiBehaviorPreferences;
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.BEHAVIOR_RECORD_EVENTS,
+    async (
+      _,
+      events: BehaviorEventInput[]
+    ): Promise<BehaviorRecordResponse> => {
+      const batch = Array.isArray(events)
+        ? events
+            .filter((event) => event && typeof event === "object")
+            .slice(0, 50)
+        : [];
+
+      if (batch.length === 0) {
+        return { recorded: 0 };
+      }
+
+      if (isOffline()) {
+        warnOffline("BEHAVIOR_RECORD_EVENTS");
+        return { recorded: 0, skipped: true, error: "Offline" };
+      }
+
+      try {
+        const response = await fetchBehaviorEndpoint("/api/behavior/events", {
+          method: "POST",
+          body: JSON.stringify({ events: batch }),
+        });
+
+        if (!response) {
+          return { recorded: 0, skipped: true, error: "Not authenticated" };
+        }
+
+        if (!response.ok) {
+          const errorText = await response.text().catch(() => "");
+          console.warn(
+            `[Behavior] Event recording skipped: ${response.status} ${errorText}`
+          );
+          return {
+            recorded: 0,
+            error: errorText || `HTTP ${response.status}`,
+          };
+        }
+
+        const payload = (await response.json().catch(() => null)) as {
+          recorded?: unknown;
+        } | null;
+        return {
+          recorded:
+            typeof payload?.recorded === "number" ? payload.recorded : 0,
+        };
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Unknown behavior error";
+        console.warn("[Behavior] Event recording failed:", message);
+        return { recorded: 0, error: message };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.BEHAVIOR_GET_PROFILE,
+    async (): Promise<BehaviorAdaptationProfile | null> => {
+      if (isOffline()) {
+        warnOffline("BEHAVIOR_GET_PROFILE");
+        return null;
+      }
+
+      try {
+        const response = await fetchBehaviorEndpoint("/api/behavior/profile");
+        if (!response || !response.ok) {
+          return null;
+        }
+
+        return (await response
+          .json()
+          .catch(() => null)) as BehaviorAdaptationProfile | null;
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Unknown behavior error";
+        console.warn("[Behavior] Profile fetch failed:", message);
+        return null;
       }
     }
   );

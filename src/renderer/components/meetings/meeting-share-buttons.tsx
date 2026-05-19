@@ -329,7 +329,7 @@ export function MeetingShareButtons({
                 "disabled:opacity-50 disabled:cursor-not-allowed"
               )}
             >
-              Send via Gmail
+              Draft email
             </button>
           </div>
         )}

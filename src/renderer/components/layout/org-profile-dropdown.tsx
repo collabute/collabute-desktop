@@ -12,6 +12,7 @@ interface OrgProfileDropdownProps {
   onSettingsClick: (
     tab?:
       | "profile"
+      | "ai-behavior"
       | "integrations"
       | "mcp"
       | "team"

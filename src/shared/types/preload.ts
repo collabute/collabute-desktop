@@ -118,6 +118,11 @@ import type {
   TeamInvitationMutationResult,
   MeetingDetectedPromptPayload,
   NativeNotificationEvent,
+  BehaviorAdaptationProfile,
+  AiBehaviorPreferences,
+  UpdateAiBehaviorPreferencesInput,
+  BehaviorEventInput,
+  BehaviorRecordResponse,
   TrayNavigationEvent,
   SettingsTabId,
   UpcomingMeetingContext,
@@ -789,6 +794,17 @@ export interface CollabuteAPI {
 
   clipboard: {
     writeText: (text: string) => Promise<void>;
+  };
+
+  behavior: {
+    recordEvents: (
+      events: BehaviorEventInput[]
+    ) => Promise<BehaviorRecordResponse>;
+    getProfile: () => Promise<BehaviorAdaptationProfile | null>;
+    getPreferences: () => Promise<AiBehaviorPreferences>;
+    updatePreferences: (
+      updates: UpdateAiBehaviorPreferencesInput
+    ) => Promise<AiBehaviorPreferences>;
   };
 
   posthog: {
