@@ -25,6 +25,7 @@ interface TaskSuccessCardProps {
   }>;
   created?: number;
   failed?: number;
+  subtitle?: string;
   onRetryFailed?: (failedTitles: string[]) => void;
 }
 
@@ -48,6 +49,7 @@ export function TaskSuccessCard({
   tasks,
   created = 0,
   failed = 0,
+  subtitle,
   onRetryFailed,
 }: TaskSuccessCardProps) {
   const isBulk = tasks && tasks.length > 0;
@@ -87,6 +89,9 @@ export function TaskSuccessCard({
                   : `${successTasks.length} task${successTasks.length !== 1 ? "s" : ""} created`}
               </span>
             </div>
+            {subtitle && (
+              <p className="text-xs text-muted-foreground">{subtitle}</p>
+            )}
             <div className="space-y-1.5">
               {tasks!.map((t, i) => (
                 <div
@@ -173,6 +178,9 @@ export function TaskSuccessCard({
                     : "Task assigned"}
               </span>
             </div>
+            {subtitle && (
+              <p className="text-xs text-muted-foreground">{subtitle}</p>
+            )}
             <div className="text-sm">
               <p className="font-medium text-foreground">
                 {task.key && `${task.key}: `}

@@ -1,5 +1,6 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
+  AiBrain04Icon,
   CheckmarkSquare02Icon,
   Refresh01Icon,
   LaptopIcon,
@@ -11,6 +12,7 @@ import {
 import { useEffect, useState, useCallback } from "react";
 import type {
   AuthUser,
+  BehaviorAdaptationProfile,
   PermissionState,
   PermissionStatus,
 } from "../../../shared/types";
@@ -24,6 +26,11 @@ import { cn } from "../../lib/utils";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { SETTINGS_EVENTS } from "../../lib/analytics/events";
 import { isMacPlatform, isWindowsPlatform } from "../../lib/platform";
+import {
+  formatTrustHeading,
+  formatTrustPolicy,
+  getTrustReasonLines,
+} from "../../lib/trust-profile";
 
 interface ProfileSettingsProps {
   user: AuthUser | null;
@@ -96,6 +103,9 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
     useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [behaviorProfile, setBehaviorProfile] =
+    useState<BehaviorAdaptationProfile | null>(null);
+  const [isTrustLoading, setIsTrustLoading] = useState(true);
   const { mode, setMode } = useTheme();
   const isMac = isMacPlatform();
   const isWindows = isWindowsPlatform();
@@ -138,6 +148,32 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
       mounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    setIsTrustLoading(true);
+    void window.collabute.behavior
+      .getProfile()
+      .then((profile) => {
+        if (mounted) {
+          setBehaviorProfile(profile);
+        }
+      })
+      .catch(() => {
+        if (mounted) {
+          setBehaviorProfile(null);
+        }
+      })
+      .finally(() => {
+        if (mounted) {
+          setIsTrustLoading(false);
+        }
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, [user?.id]);
 
   const handleRefreshPermissions = useCallback(async () => {
     setIsRefreshing(true);
@@ -219,6 +255,8 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
       ),
     },
   ];
+  const trust = behaviorProfile?.trust ?? null;
+  const trustReasons = trust ? getTrustReasonLines(trust) : [];
 
   if (!user) {
     return (
@@ -254,6 +292,83 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
                 </div>
               </div>
             </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* AI Autonomy */}
+      <div className="flex flex-col gap-3">
+        <h3 className="text-label">AI Autonomy</h3>
+        <Card className="border-border py-0">
+          <CardContent className="p-4 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <HugeiconsIcon
+                  icon={AiBrain04Icon}
+                  weight="regular"
+                  className="h-5 w-5"
+                />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium text-foreground">
+                  {trust
+                    ? formatTrustHeading(trust)
+                    : "Collabute's confidence with you: Learning — here's why."}
+                </div>
+                <div className="mt-1 text-xs text-muted-foreground">
+                  {trust
+                    ? `${trust.score}/100 · ${formatTrustPolicy(trust.policy)}`
+                    : isTrustLoading
+                      ? "Loading your review history."
+                      : "Review suggestions in chat and task previews to build a score."}
+                </div>
+              </div>
+              {trust && (
+                <Badge variant="secondary" className="shrink-0 border-0">
+                  {trust.level}
+                </Badge>
+              )}
+            </div>
+
+            {trust && (
+              <>
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="rounded-lg border border-border bg-muted/30 px-3 py-2">
+                    <div className="text-xs text-muted-foreground">
+                      Accepted
+                    </div>
+                    <div className="text-sm font-medium text-foreground">
+                      {trust.outcomes.accepted}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-border bg-muted/30 px-3 py-2">
+                    <div className="text-xs text-muted-foreground">Edited</div>
+                    <div className="text-sm font-medium text-foreground">
+                      {trust.outcomes.edited}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-border bg-muted/30 px-3 py-2">
+                    <div className="text-xs text-muted-foreground">
+                      Dismissed
+                    </div>
+                    <div className="text-sm font-medium text-foreground">
+                      {trust.outcomes.dismissed}
+                    </div>
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  {trustReasons.map((reason) => (
+                    <div
+                      key={reason}
+                      className="flex gap-2 text-xs text-muted-foreground"
+                    >
+                      <span className="mt-1 h-1 w-1 shrink-0 rounded-full bg-muted-foreground/60" />
+                      <span>{reason}</span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
           </CardContent>
         </Card>
       </div>

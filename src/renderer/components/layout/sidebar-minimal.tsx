@@ -84,6 +84,7 @@ type ActiveView =
   | "settings";
 type SettingsTab =
   | "profile"
+  | "ai-behavior"
   | "team"
   | "refer"
   | "billing"
@@ -100,6 +101,7 @@ interface SidebarMinimalProps {
   onSettingsClick: (
     tab?:
       | "profile"
+      | "ai-behavior"
       | "integrations"
       | "mcp"
       | "team"
@@ -359,6 +361,7 @@ export function SidebarMinimal({
     label: string;
   }> = [
     { id: "profile", icon: User02Icon, label: "Profile" },
+    { id: "ai-behavior", icon: SparklesIcon, label: "AI Behavior" },
     { id: "integrations", icon: Plug01Icon, label: "Integrations" },
     { id: "mcp", icon: SquareArrowUp01Icon, label: "MCP" },
     { id: "team", icon: User02Icon, label: "Team" },

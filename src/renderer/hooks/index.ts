@@ -44,6 +44,13 @@ export {
 // Chat hook
 export { useChat } from "./use-chat";
 
+// AI behavior preferences
+export {
+  aiBehaviorPreferenceKeys,
+  useAiBehaviorPreferences,
+  useUpdateAiBehaviorPreferences,
+} from "./use-ai-behavior-preferences";
+
 // Inbox queries
 export {
   inboxKeys,

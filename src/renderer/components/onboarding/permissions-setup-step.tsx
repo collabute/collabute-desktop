@@ -254,11 +254,7 @@ export function PermissionsSetupStep({
               weight="duotone"
             />
           }
-          label={
-            isWindows
-              ? "System Audio Capture"
-              : "Screen & System Audio Recording"
-          }
+          label="System Voice Permission"
           description={
             isWindows
               ? "Enable desktop session audio capture when recording starts"

@@ -24,6 +24,7 @@ import {
   patchArtifactsByPendingId,
   runChatConfirmation,
 } from "../lib/chat-confirmation";
+import { resolveArtifactTypeForResult } from "../lib/artifact-type-resolver";
 import { externalTaskKeys } from "./use-external-task-queries";
 
 interface UseTaskListChatOptions {
@@ -325,9 +326,10 @@ export function useTaskListChat({
                               status: "complete" as const,
                               data: normalizedResult,
                               defaultExpanded,
-                              type:
-                                (normalizedResult?.type as Artifact["type"]) ||
+                              type: resolveArtifactTypeForResult(
                                 a.type,
+                                normalizedResult
+                              ),
                             }
                           : a
                       ),

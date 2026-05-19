@@ -5,7 +5,7 @@ import {
   Folder01Icon,
   GearsIcon,
   Home01Icon,
-  TramIcon,
+  InboxIcon,
   Video02Icon,
 } from "@hugeicons/core-free-icons";
 import {
@@ -1931,7 +1931,7 @@ export function App() {
         return {
           title: "Inbox",
           icon: (
-            <HugeiconsIcon icon={TramIcon} size={iconSize} weight="regular" />
+            <HugeiconsIcon icon={InboxIcon} size={iconSize} weight="regular" />
           ),
           onBack: undefined,
         };

@@ -8,4 +8,5 @@ export * from "./tracker";
 export * from "./helpers";
 export * from "./hooks";
 export * from "./heuristics";
+export * from "./behavior";
 export * from "./types";

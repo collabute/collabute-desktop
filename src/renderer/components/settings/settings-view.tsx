@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import type { AuthUser } from "../../../shared/types";
 import { OrgPermission } from "../../../shared/types";
 import { ProfileSettings } from "./profile-settings";
+import { AiBehaviorSettings } from "./ai-behavior-settings";
 import { IntegrationsSettings } from "./integrations-settings";
 import { TeamSettings } from "./team-settings";
 import { OrganizationSettings } from "./organization-settings";
@@ -15,6 +16,7 @@ import { useMyPermissions } from "../../hooks/use-org-settings";
 
 type TabId =
   | "profile"
+  | "ai-behavior"
   | "integrations"
   | "mcp"
   | "team"
@@ -51,6 +53,8 @@ export function SettingsView({
   useEffect(() => {
     if (activeTab === "profile") {
       trackEvent(SETTINGS_EVENTS.TAB_VIEWED_GENERAL, {});
+    } else if (activeTab === "ai-behavior") {
+      trackEvent(SETTINGS_EVENTS.TAB_VIEWED_AI_BEHAVIOR, {});
     } else if (activeTab === "integrations") {
       trackEvent(SETTINGS_EVENTS.TAB_VIEWED_INTEGRATIONS, {});
     } else if (activeTab === "team") {
@@ -75,6 +79,7 @@ export function SettingsView({
       >
         <div className="max-w-2xl p-6">
           {activeTab === "profile" && <ProfileSettings user={user} />}
+          {activeTab === "ai-behavior" && <AiBehaviorSettings user={user} />}
           {activeTab === "team" && <TeamSettings />}
           {activeTab === "refer" && <ReferSettings />}
           {activeTab === "billing" && <BillingSettings />}

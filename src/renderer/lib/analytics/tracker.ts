@@ -5,10 +5,12 @@
 import {
   captureEvent,
   captureException,
+  capturePageview,
   type ErrorContext,
   type ErrorSeverity,
 } from "../posthog";
 import { ERROR_EVENTS, PERFORMANCE_EVENTS } from "./events";
+import { trackBehaviorFromAnalyticsEvent } from "./behavior";
 import type {
   BaseEventProperties,
   ErrorEventProperties,
@@ -52,6 +54,7 @@ export function trackEvent(
   };
 
   captureEvent(eventName, enrichedProperties);
+  trackBehaviorFromAnalyticsEvent(eventName, enrichedProperties);
 }
 
 /**
@@ -67,7 +70,8 @@ export function trackPageview(
     ...properties,
   };
 
-  captureEvent("$pageview", {
+  capturePageview(pageName, enrichedProperties);
+  trackBehaviorFromAnalyticsEvent("$pageview", {
     $current_url: pageName,
     ...enrichedProperties,
   });

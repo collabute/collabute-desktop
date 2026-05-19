@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { capturePageview } from "../lib/posthog";
+import { trackPageview } from "../lib/analytics/tracker";
 
 /**
  * Hook to track pageview events when view changes
@@ -19,7 +19,7 @@ export function usePostHogPageview(
   useEffect(() => {
     // Only track if page name actually changed
     if (prevPageNameRef.current !== pageName) {
-      capturePageview(pageName, propertiesRef.current);
+      trackPageview(pageName, propertiesRef.current);
       prevPageNameRef.current = pageName;
     }
   }, [pageName]); // Only depend on pageName, not properties

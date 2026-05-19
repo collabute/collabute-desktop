@@ -4,7 +4,6 @@ import type {
   PermissionType,
   PermissionState,
   PermissionStatus,
-  AuthTokens,
   AuthUser,
   RecordingState,
   RecordingStartOptions,
@@ -118,6 +117,11 @@ import type {
   TeamInvitationMutationResult,
   MeetingDetectedPromptPayload,
   NativeNotificationEvent,
+  BehaviorAdaptationProfile,
+  AiBehaviorPreferences,
+  UpdateAiBehaviorPreferencesInput,
+  BehaviorEventInput,
+  BehaviorRecordResponse,
   TrayNavigationEvent,
   SettingsTabId,
   UpcomingMeetingContext,
@@ -167,9 +171,7 @@ const collabuteAPI = {
     refreshSession: (): Promise<boolean> =>
       ipcRenderer.invoke(IPC_CHANNELS.AUTH_REFRESH_SESSION),
 
-    onLogin: (
-      callback: (data: { user: AuthUser }) => void
-    ): UnsubscribeFn => {
+    onLogin: (callback: (data: { user: AuthUser }) => void): UnsubscribeFn => {
       const handler = (
         _: Electron.IpcRendererEvent,
         data: { user: AuthUser }
@@ -334,7 +336,10 @@ const collabuteAPI = {
       ) => callback(event);
       ipcRenderer.on(IPC_CHANNELS.MEETING_STATUS_CHANGED, handler);
       return () =>
-        ipcRenderer.removeListener(IPC_CHANNELS.MEETING_STATUS_CHANGED, handler);
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.MEETING_STATUS_CHANGED,
+          handler
+        );
     },
   },
 
@@ -348,7 +353,10 @@ const collabuteAPI = {
       ) => callback(event);
       ipcRenderer.on(IPC_CHANNELS.MEETING_OVERVIEW_STARTED, handler);
       return () =>
-        ipcRenderer.removeListener(IPC_CHANNELS.MEETING_OVERVIEW_STARTED, handler);
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.MEETING_OVERVIEW_STARTED,
+          handler
+        );
     },
 
     onDelta: (
@@ -360,7 +368,10 @@ const collabuteAPI = {
       ) => callback(event);
       ipcRenderer.on(IPC_CHANNELS.MEETING_OVERVIEW_DELTA, handler);
       return () =>
-        ipcRenderer.removeListener(IPC_CHANNELS.MEETING_OVERVIEW_DELTA, handler);
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.MEETING_OVERVIEW_DELTA,
+          handler
+        );
     },
 
     onCompleted: (
@@ -387,7 +398,10 @@ const collabuteAPI = {
       ) => callback(event);
       ipcRenderer.on(IPC_CHANNELS.MEETING_OVERVIEW_FAILED, handler);
       return () =>
-        ipcRenderer.removeListener(IPC_CHANNELS.MEETING_OVERVIEW_FAILED, handler);
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.MEETING_OVERVIEW_FAILED,
+          handler
+        );
     },
   },
 
@@ -1428,6 +1442,24 @@ const collabuteAPI = {
   clipboard: {
     writeText: (text: string): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.CLIPBOARD_WRITE_TEXT, text),
+  },
+
+  behavior: {
+    recordEvents: (
+      events: BehaviorEventInput[]
+    ): Promise<BehaviorRecordResponse> =>
+      ipcRenderer.invoke(IPC_CHANNELS.BEHAVIOR_RECORD_EVENTS, events),
+
+    getProfile: (): Promise<BehaviorAdaptationProfile | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.BEHAVIOR_GET_PROFILE),
+
+    getPreferences: (): Promise<AiBehaviorPreferences> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AI_BEHAVIOR_PREFERENCES_GET),
+
+    updatePreferences: (
+      updates: UpdateAiBehaviorPreferencesInput
+    ): Promise<AiBehaviorPreferences> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AI_BEHAVIOR_PREFERENCES_UPDATE, updates),
   },
 
   posthog: {

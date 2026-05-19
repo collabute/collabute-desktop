@@ -1,5 +1,6 @@
 import type {
   ChatProviderContext,
+  AutonomyDecision,
   IntegrationMentionProvider,
   MemoryTrace,
   RetrievalSummaryPayload,
@@ -166,6 +167,8 @@ export interface TaskPreviewArtifactData {
   currentAssignee?: string | null;
   proposedAssignee?: { name: string; email: string };
   requiresConfirmation: boolean;
+  autonomyDecision?: AutonomyDecision;
+  trustLevel?: AutonomyDecision["trust"]["level"];
   confirmationState?: ConfirmationState;
   confirmationResult?: Record<string, unknown>;
   confirmationError?: string;
@@ -228,6 +231,8 @@ export interface BulkTaskPreviewArtifactData {
   tasks: BulkTaskPreviewRow[];
   count: number;
   requiresConfirmation: boolean;
+  autonomyDecision?: AutonomyDecision;
+  trustLevel?: AutonomyDecision["trust"]["level"];
   confirmationState?: ConfirmationState;
   confirmationResult?: Record<string, unknown>;
   confirmationError?: string;
