@@ -47,7 +47,6 @@ import {
   safeOpenExternal,
 } from "./utils/safe-open-external";
 
-
 const debugElectron =
   process.env.DEBUG_ELECTRON === "1" ||
   process.argv.includes("--debug-electron");
