@@ -44,6 +44,12 @@ export function SlackChannelPicker({ compact }: SlackChannelPickerProps) {
   const unmonitoredChannels =
     channels?.filter((ch) => !monitoredChannelIds.has(ch.id)) ?? [];
 
+  const readableUnmonitoredChannelIds = new Set(
+    unmonitoredChannels
+      .filter((channel) => channel.isMember)
+      .map((channel) => channel.id)
+  );
+
   const handleAddChannel = async (channelId: string, channelName: string) => {
     await createMonitor.mutateAsync({ channelId, channelName });
   };
@@ -60,6 +66,10 @@ export function SlackChannelPicker({ compact }: SlackChannelPickerProps) {
   };
 
   const handleToggleSelection = (channelId: string) => {
+    if (!readableUnmonitoredChannelIds.has(channelId)) {
+      return;
+    }
+
     setSelectedChannelIds((current) =>
       current.includes(channelId)
         ? current.filter((id) => id !== channelId)
@@ -76,8 +86,8 @@ export function SlackChannelPicker({ compact }: SlackChannelPickerProps) {
     setIsSavingSelection(true);
 
     try {
-      const channelsToAdd = unmonitoredChannels.filter((channel) =>
-        selectedChannelIds.includes(channel.id)
+      const channelsToAdd = unmonitoredChannels.filter(
+        (channel) => channel.isMember && selectedChannelIds.includes(channel.id)
       );
 
       for (const channel of channelsToAdd) {
@@ -108,54 +118,72 @@ export function SlackChannelPicker({ compact }: SlackChannelPickerProps) {
           <span className="text-xs font-medium text-muted-foreground">
             Monitored channels
           </span>
-          {monitors.map((monitor: ChannelMonitor) => (
-            <div
-              key={monitor.id}
-              className="flex items-center justify-between px-3 py-2 rounded-md border border-border bg-muted/30"
-            >
-              <div className="flex items-center gap-2">
-                <HugeiconsIcon
-                  icon={
-                    channelById.get(monitor.channelId)?.isPrivate
-                      ? LockIcon
-                      : HashtagIcon
-                  }
-                  className="h-3.5 w-3.5 text-muted-foreground"
-                />
-                <span className="text-sm">
-                  {monitor.channelName ?? monitor.channelId}
-                </span>
-                {monitor.filterKeywords &&
-                  monitor.filterKeywords.length > 0 && (
-                    <span className="text-xs text-muted-foreground">
-                      ({monitor.filterKeywords.length} keywords)
+          {monitors.map((monitor: ChannelMonitor) => {
+            const channel = channelById.get(monitor.channelId);
+            const isReadable = channel?.isMember ?? true;
+
+            return (
+              <div
+                key={monitor.id}
+                className={cn(
+                  "flex items-center justify-between px-3 py-2 rounded-md border border-border bg-muted/30",
+                  !isReadable && "border-amber-500/40 bg-amber-500/10"
+                )}
+              >
+                <div className="flex items-center gap-2">
+                  <HugeiconsIcon
+                    icon={channel?.isPrivate ? LockIcon : HashtagIcon}
+                    className="h-3.5 w-3.5 text-muted-foreground"
+                  />
+                  <span className="text-sm">
+                    {monitor.channelName ?? monitor.channelId}
+                  </span>
+                  {monitor.filterKeywords &&
+                    monitor.filterKeywords.length > 0 && (
+                      <span className="text-xs text-muted-foreground">
+                        ({monitor.filterKeywords.length} keywords)
+                      </span>
+                    )}
+                  {!isReadable && (
+                    <span className="text-xs text-amber-500">
+                      Invite bot first
                     </span>
                   )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Switch
+                    checked={monitor.isActive}
+                    onCheckedChange={(checked) => {
+                      void handleToggle(monitor.id, checked);
+                    }}
+                    disabled={
+                      !isReadable ||
+                      updateMonitor.isPending ||
+                      deleteMonitor.isPending
+                    }
+                  />
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                    onClick={() => {
+                      void handleRemove(monitor.id);
+                    }}
+                    disabled={
+                      updateMonitor.isPending || deleteMonitor.isPending
+                    }
+                    aria-label={`Remove ${monitor.channelName ?? monitor.channelId}`}
+                    title="Remove channel"
+                  >
+                    <HugeiconsIcon
+                      icon={Delete02Icon}
+                      className="h-3.5 w-3.5"
+                    />
+                  </Button>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <Switch
-                  checked={monitor.isActive}
-                  onCheckedChange={(checked) => {
-                    void handleToggle(monitor.id, checked);
-                  }}
-                  disabled={updateMonitor.isPending || deleteMonitor.isPending}
-                />
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                  onClick={() => {
-                    void handleRemove(monitor.id);
-                  }}
-                  disabled={updateMonitor.isPending || deleteMonitor.isPending}
-                  aria-label={`Remove ${monitor.channelName ?? monitor.channelId}`}
-                  title="Remove channel"
-                >
-                  <HugeiconsIcon icon={Delete02Icon} className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -167,34 +195,45 @@ export function SlackChannelPicker({ compact }: SlackChannelPickerProps) {
           </span>
           <div className="max-h-48 overflow-y-auto rounded-md border border-border">
             {unmonitoredChannels.length > 0 ? (
-              unmonitoredChannels.map((channel) => (
-                <label
-                  key={channel.id}
-                  htmlFor={`slack-channel-${channel.id}`}
-                  className={cn(
-                    "flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-sm text-left transition-colors hover:bg-muted/50",
-                    selectedChannelIds.includes(channel.id) && "bg-muted/50",
-                    isSavingSelection && "cursor-not-allowed opacity-70"
-                  )}
-                >
-                  <input
-                    id={`slack-channel-${channel.id}`}
-                    type="checkbox"
-                    checked={selectedChannelIds.includes(channel.id)}
-                    onChange={() => handleToggleSelection(channel.id)}
-                    disabled={isSavingSelection}
-                    className="h-4 w-4 rounded border-input bg-background accent-accent"
-                  />
-                  <span className="flex items-center gap-2">
-                    <span>{channel.name}</span>
-                    {channel.isPrivate ? (
-                      <span className="text-xs text-muted-foreground">
-                        (private)
-                      </span>
-                    ) : null}
-                  </span>
-                </label>
-              ))
+              unmonitoredChannels.map((channel) => {
+                const isReadable = channel.isMember;
+
+                return (
+                  <label
+                    key={channel.id}
+                    htmlFor={`slack-channel-${channel.id}`}
+                    className={cn(
+                      "flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-sm text-left transition-colors hover:bg-muted/50",
+                      selectedChannelIds.includes(channel.id) && "bg-muted/50",
+                      isSavingSelection && "cursor-not-allowed opacity-70",
+                      !isReadable &&
+                        "cursor-not-allowed text-muted-foreground opacity-70 hover:bg-transparent"
+                    )}
+                  >
+                    <input
+                      id={`slack-channel-${channel.id}`}
+                      type="checkbox"
+                      checked={selectedChannelIds.includes(channel.id)}
+                      onChange={() => handleToggleSelection(channel.id)}
+                      disabled={isSavingSelection || !isReadable}
+                      className="h-4 w-4 rounded border-input bg-background accent-accent"
+                    />
+                    <span className="flex flex-1 items-center gap-2">
+                      <span className="min-w-0 truncate">{channel.name}</span>
+                      {channel.isPrivate ? (
+                        <span className="shrink-0 text-xs text-muted-foreground">
+                          private
+                        </span>
+                      ) : null}
+                      {!isReadable ? (
+                        <span className="ml-auto shrink-0 text-xs text-amber-500">
+                          Invite bot first
+                        </span>
+                      ) : null}
+                    </span>
+                  </label>
+                );
+              })
             ) : (
               <div className="px-3 py-4 text-sm text-muted-foreground text-center">
                 All available channels are monitored
@@ -235,8 +274,7 @@ export function SlackChannelPicker({ compact }: SlackChannelPickerProps) {
 
       {/* Guidance text */}
       <p className="text-xs text-muted-foreground">
-        The bot must be added to private channels manually before they can be
-        monitored.
+        The bot must be a member of a channel before it can be monitored.
       </p>
     </div>
   );

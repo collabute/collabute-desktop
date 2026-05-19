@@ -2050,6 +2050,7 @@ export interface SlackChannel {
   id: string;
   name: string;
   isPrivate: boolean;
+  isMember: boolean;
 }
 
 export interface SlackConnectResult {
