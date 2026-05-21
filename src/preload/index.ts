@@ -44,6 +44,8 @@ import type {
   CalendarWatchSyncStartedEvent,
   UpdateStatus,
   NotificationSettings,
+  NotificationPreferencesResponse,
+  UpdateNotificationPreferencesInput,
   UiPreferences,
   ThemeMode,
   MeetingListQuery,
@@ -1053,6 +1055,15 @@ const collabuteAPI = {
           handler
         );
     },
+  },
+
+  notificationPreferences: {
+    get: (): Promise<NotificationPreferencesResponse> =>
+      ipcRenderer.invoke(IPC_CHANNELS.NOTIFICATION_PREFERENCES_GET),
+    update: (
+      input: UpdateNotificationPreferencesInput
+    ): Promise<NotificationPreferencesResponse> =>
+      ipcRenderer.invoke(IPC_CHANNELS.NOTIFICATION_PREFERENCES_UPDATE, input),
   },
 
   inbox: {

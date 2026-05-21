@@ -102,13 +102,12 @@ export function MeetingCardMinimal({
   const shouldShowDefaultFooter =
     showActions && (onViewDetails || onChatWithAI);
   const shouldShowFooter = Boolean(footerActions) || shouldShowDefaultFooter;
+  const shouldShowParticipantAvatars =
+    meeting.participantCount > 0 && participantPreview.length > 0;
 
   return (
     <div
-      className={cn(
-        "relative group rounded-3xl card-glass-hover",
-        className
-      )}
+      className={cn("relative group rounded-md card-glass-hover", className)}
     >
       {onDismiss && (
         <button
@@ -124,7 +123,7 @@ export function MeetingCardMinimal({
         </button>
       )}
 
-      <div className="flex items-start gap-3 px-3 py-1">
+      <div className="flex items-start gap-3 px-1 py-1">
         <button
           type="button"
           onClick={onClick}
@@ -218,17 +217,6 @@ export function MeetingCardMinimal({
                   </span>
                 )}
                 <MeetingSharedByBadge meeting={meeting} />
-                {meeting.participantCount > 0 &&
-                  participantPreview.length > 0 && (
-                    <ParticipantAvatarStack
-                      participants={participantPreview}
-                      totalCount={meeting.participantCount}
-                      size="sm"
-                      maxVisible={5}
-                      tooltipPlacement="right"
-                      className="ml-auto"
-                    />
-                  )}
               </div>
             )}
           </div>
@@ -238,33 +226,47 @@ export function MeetingCardMinimal({
           <div className="shrink-0 self-center">{inlineActions}</div>
         )}
 
-        {showFolderControl && (
-          <button
-            ref={folderButtonRef}
-            type="button"
-            onClick={handleFolderClick}
-            className={cn(
-              "mt-1 flex items-center gap-1.5 rounded shrink-0 text-[10px] transition-opacity",
-              isInFolder
-                ? "opacity-100 text-muted-foreground"
-                : "text-accent opacity-0 group-hover:opacity-100 hover:text-accent/90"
+        {(shouldShowParticipantAvatars || showFolderControl) && (
+          <div className="flex shrink-0 items-center gap-3 self-center">
+            {shouldShowParticipantAvatars && (
+              <ParticipantAvatarStack
+                participants={participantPreview}
+                totalCount={meeting.participantCount}
+                size="sm"
+                maxVisible={5}
+                tooltipPlacement="right"
+              />
             )}
-            style={
-              isInFolder && firstFolder
-                ? { color: firstFolder.color }
-                : undefined
-            }
-          >
-            <HugeiconsIcon
-              icon={Folder01Icon}
-              className="w-3.5 h-3.5 shrink-0"
-            />
-            {isInFolder && firstFolder ? (
-              <span className="truncate max-w-24">{firstFolder.name}</span>
-            ) : (
-              <span className="whitespace-nowrap">Add to folder</span>
+
+            {showFolderControl && (
+              <button
+                ref={folderButtonRef}
+                type="button"
+                onClick={handleFolderClick}
+                className={cn(
+                  "flex items-center gap-1.5 rounded text-[10px] transition-opacity",
+                  isInFolder
+                    ? "opacity-100 text-muted-foreground"
+                    : "text-accent opacity-0 group-hover:opacity-100 hover:text-accent/90"
+                )}
+                style={
+                  isInFolder && firstFolder
+                    ? { color: firstFolder.color }
+                    : undefined
+                }
+              >
+                <HugeiconsIcon
+                  icon={Folder01Icon}
+                  className="w-3.5 h-3.5 shrink-0"
+                />
+                {isInFolder && firstFolder ? (
+                  <span className="truncate max-w-24">{firstFolder.name}</span>
+                ) : (
+                  <span className="whitespace-nowrap">Add to folder</span>
+                )}
+              </button>
             )}
-          </button>
+          </div>
         )}
       </div>
 

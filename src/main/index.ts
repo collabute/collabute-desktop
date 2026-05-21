@@ -248,7 +248,7 @@ class CollabuteApp {
     });
 
     // Handle meeting status changes. TRANSCRIPT_READY makes the transcript
-    // visible; overview completion sends the native ready notification.
+    // visible; native smart notifications are emitted through the inbox path.
     this.userNotificationClient.on("meetingStatusChanged", (event) => {
       if (this.mainWindow) {
         this.mainWindow.webContents.send(
@@ -277,11 +277,6 @@ class CollabuteApp {
     });
 
     this.userNotificationClient.on("meetingOverviewCompleted", (event) => {
-      this.notificationService.showTranscriptReady(
-        event.meetingId,
-        event.title
-      );
-
       if (this.mainWindow) {
         this.mainWindow.webContents.send(
           IPC_CHANNELS.MEETING_OVERVIEW_COMPLETED,
@@ -326,6 +321,8 @@ class CollabuteApp {
 
     // Handle inbox notifications (AI-generated content) - forward to renderer
     this.userNotificationClient.on("inboxNotification", (notification) => {
+      this.notificationService.showInboxNotification(notification);
+
       if (this.mainWindow) {
         this.mainWindow.webContents.send(
           IPC_CHANNELS.INBOX_ON_NEW,

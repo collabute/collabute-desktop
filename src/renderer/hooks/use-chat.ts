@@ -60,6 +60,7 @@ import {
   buildTaskOperationContext,
   shouldAttachTaskOperationContext,
 } from "../lib/task-chat-context";
+import { buildChatRequestHistory } from "../lib/chat-history";
 import { resolveArtifactTypeForResult } from "../lib/artifact-type-resolver";
 import { useLinearStatus } from "./use-external-task-queries";
 import { useJiraStatus } from "./use-jira-queries";
@@ -144,9 +145,11 @@ export function useChat({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const messagesRef = useRef<ChatMessage[]>([]);
   const currentAssistantIdRef = useRef<string | null>(null);
   const currentSessionIdRef = useRef<string | null>(null);
   const conversationIdRef = useRef<string | null>(null);
+  const lastConversationIdRef = useRef<string | null>(null);
   const conversationIdByContextRef = useRef<ConversationContextMap>(
     resetConversationContext()
   );
@@ -172,6 +175,10 @@ export function useChat({
     message: string;
     options?: ChatSendOptions;
   } | null>(null);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   const updateArtifactByPendingId = useCallback(
     (
@@ -450,16 +457,21 @@ export function useChat({
             );
           }
         }
+        lastConversationIdRef.current = event.conversationId ?? null;
         return;
       }
 
       if (event.type === "done") {
         const contextKey =
           activeConversationContextRef.current ?? currentContextKeyRef.current;
+        const doneConversationId =
+          typeof event.content === "string" && event.content.startsWith("conv_")
+            ? event.content
+            : undefined;
         const updated = updateConversationIdFromEvent(
           conversationIdByContextRef.current,
           contextKey,
-          typeof event.content === "string" ? event.content : undefined
+          doneConversationId
         );
 
         if (updated !== conversationIdByContextRef.current) {
@@ -470,6 +482,9 @@ export function useChat({
               contextKey
             );
           }
+        }
+        if (doneConversationId) {
+          lastConversationIdRef.current = doneConversationId;
         }
 
         const assistantId = currentAssistantIdRef.current;
@@ -846,11 +861,22 @@ export function useChat({
       setIsLoading(true);
 
       const sessionId = currentSessionIdRef.current;
+      const visibleMessages = messagesRef.current;
       const contextKey = getConversationContextKey(meetingId);
-      const conversationId = getConversationIdForContext(
+      const contextConversationId = getConversationIdForContext(
         conversationIdByContextRef.current,
         contextKey
       );
+      const visibleThreadConversationId =
+        visibleMessages.length > 0 ? lastConversationIdRef.current : null;
+      const conversationId =
+        contextConversationId ?? visibleThreadConversationId;
+      if (conversationId && !contextConversationId) {
+        conversationIdByContextRef.current = {
+          ...conversationIdByContextRef.current,
+          [contextKey]: conversationId,
+        };
+      }
       conversationIdRef.current = conversationId;
       activeConversationContextRef.current = contextKey;
 
@@ -892,12 +918,15 @@ export function useChat({
           shouldAttachTaskOperationContext({
             query: trimmedQuestion,
             providerType,
-            messages,
+            messages: visibleMessages,
           })
         ) {
           requestParts.push({
             type: "text",
-            text: buildTaskOperationContext({ providerType, messages }),
+            text: buildTaskOperationContext({
+              providerType,
+              messages: visibleMessages,
+            }),
           });
         }
 
@@ -929,6 +958,7 @@ export function useChat({
           meetingId: meetingId ?? undefined,
           providerType: providerType ?? undefined,
           providerContext: options?.providerContext,
+          history: buildChatRequestHistory(visibleMessages),
           retrieval,
         };
 
@@ -993,7 +1023,6 @@ export function useChat({
       getLinearMemberDirectoryContext,
       isLoading,
       meetingId,
-      messages,
       providerType,
     ]
   );
@@ -1004,12 +1033,14 @@ export function useChat({
       conversationIdByContextRef.current,
       contextKey
     );
+    messagesRef.current = [];
     setMessages([]);
     setError(null);
     flushPendingAssistantText();
     currentAssistantIdRef.current = null;
     currentSessionIdRef.current = null;
     conversationIdRef.current = null;
+    lastConversationIdRef.current = null;
   }, [meetingId]);
 
   const clearError = useCallback(() => {
@@ -1017,6 +1048,7 @@ export function useChat({
   }, []);
 
   const resetSessionState = useCallback(() => {
+    messagesRef.current = [];
     setMessages([]);
     setError(null);
     setIsLoading(false);
@@ -1024,6 +1056,7 @@ export function useChat({
     currentAssistantIdRef.current = null;
     currentSessionIdRef.current = null;
     conversationIdRef.current = null;
+    lastConversationIdRef.current = null;
     activeConversationContextRef.current = null;
     conversationIdByContextRef.current = resetConversationContext();
     currentContextKeyRef.current = getConversationContextKey(meetingId);
@@ -1092,11 +1125,22 @@ export function useChat({
       setIsLoading(true);
       setError(null);
 
+      const visibleMessages = messagesRef.current;
       const contextKey = getConversationContextKey(meetingId);
-      const conversationId = getConversationIdForContext(
+      const contextConversationId = getConversationIdForContext(
         conversationIdByContextRef.current,
         contextKey
       );
+      const visibleThreadConversationId =
+        visibleMessages.length > 0 ? lastConversationIdRef.current : null;
+      const conversationId =
+        contextConversationId ?? visibleThreadConversationId;
+      if (conversationId && !contextConversationId) {
+        conversationIdByContextRef.current = {
+          ...conversationIdByContextRef.current,
+          [contextKey]: conversationId,
+        };
+      }
       conversationIdRef.current = conversationId;
       activeConversationContextRef.current = contextKey;
 
@@ -1109,6 +1153,7 @@ export function useChat({
         message: `Selected option: ${optionLabel?.trim() || optionId}`,
         conversationId: conversationIdRef.current ?? undefined,
         meetingId: meetingId ?? undefined,
+        history: buildChatRequestHistory(visibleMessages),
         selection: { pendingId, optionId },
         retrieval,
       };

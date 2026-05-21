@@ -124,6 +124,7 @@ export class ChatClient {
       meetingId: request.meetingId,
       providerType: request.providerType,
       providerContext: request.providerContext,
+      history: request.history,
       retrieval: request.retrieval,
     };
 

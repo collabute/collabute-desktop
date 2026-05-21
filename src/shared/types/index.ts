@@ -163,6 +163,40 @@ export type UpdateAiBehaviorPreferencesInput = Partial<
   >
 >;
 
+export const NOTIFICATION_CATEGORIES = [
+  "MEETING_SUMMARY",
+  "TICKET_UPDATE",
+  "BLOCKER_ALERT",
+] as const;
+
+export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
+
+export const NOTIFICATION_DELIVERY_MODES = [
+  "IMMEDIATE",
+  "BATCHED",
+  "OFF",
+] as const;
+
+export type NotificationDeliveryMode =
+  (typeof NOTIFICATION_DELIVERY_MODES)[number];
+
+export interface NotificationPreference {
+  category: NotificationCategory;
+  deliveryMode: NotificationDeliveryMode;
+  updatedAt: string | null;
+}
+
+export interface NotificationPreferencesResponse {
+  preferences: NotificationPreference[];
+}
+
+export interface UpdateNotificationPreferencesInput {
+  preferences: Array<{
+    category: NotificationCategory;
+    deliveryMode: NotificationDeliveryMode;
+  }>;
+}
+
 export type TrustOutcome = "accepted" | "edited" | "dismissed";
 
 export type TrustLevel = "learning" | "low" | "medium" | "high";
@@ -993,12 +1027,18 @@ export interface ChatProviderContext {
   };
 }
 
+export interface ChatHistoryMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
 export interface ChatRequest {
   message?: string;
   conversationId?: string;
   meetingId?: string;
   providerType?: TaskProviderType;
   providerContext?: ChatProviderContext;
+  history?: ChatHistoryMessage[];
   parts?: ChatMessagePart[];
   selection?: {
     pendingId: string;
@@ -1230,6 +1270,8 @@ export const IPC_CHANNELS = {
   NOTIFICATION_EVENT: "notification:event",
   NOTIFICATION_SETTINGS_GET: "notification:settings:get",
   NOTIFICATION_SETTINGS_SET: "notification:settings:set",
+  NOTIFICATION_PREFERENCES_GET: "notification:preferences:get",
+  NOTIFICATION_PREFERENCES_UPDATE: "notification:preferences:update",
 
   // Widgets (WorkOS Pipes)
   WIDGET_TOKEN: "widget:token",
@@ -1547,10 +1589,12 @@ export interface MeetingOverviewFailedEvent {
 }
 
 export interface NotificationClickData {
-  type: "meeting-reminder" | "transcript-ready";
+  type: "meeting-reminder" | "transcript-ready" | "inbox-notification";
   meetingId?: string;
   meetingUrl?: string;
   eventId?: string;
+  notificationId?: string;
+  actionUrl?: string | null;
 }
 
 export interface MeetingDetectedPromptPayload {
@@ -1640,6 +1684,7 @@ export interface CalendarEvent {
 export type SettingsTabId =
   | "profile"
   | "ai-behavior"
+  | "notifications"
   | "integrations"
   | "mcp"
   | "team"
@@ -1811,6 +1856,7 @@ export interface InboxNotification {
   title: string; // AI-generated
   description: string | null; // AI-generated
   type: InboxNotificationType;
+  category?: NotificationCategory | null;
   sourceType: NotificationSourceType | null;
   sourceId: string | null;
   actionUrl: string | null;

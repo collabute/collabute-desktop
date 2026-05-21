@@ -15,6 +15,8 @@ import type {
   TaskListChatStreamEvent,
   IntegrationProvider,
   NotificationSettings,
+  NotificationPreferencesResponse,
+  UpdateNotificationPreferencesInput,
   ThemeMode,
   UiPreferences,
   MeetingListQuery,
@@ -2309,6 +2311,60 @@ export function registerIpcHandlers(
     async (_, title: string, body: string, options?: { silent?: boolean }) => {
       notificationService.showNotification(title, body, options);
       return { success: true };
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.NOTIFICATION_PREFERENCES_GET,
+    async (): Promise<NotificationPreferencesResponse> => {
+      ensureOnlineOrThrow("NOTIFICATION_PREFERENCES_GET");
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      const response = await fetch(`${serverUrl}/api/notification-preferences`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error(await parseApiError(response));
+      }
+
+      return (await response.json()) as NotificationPreferencesResponse;
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.NOTIFICATION_PREFERENCES_UPDATE,
+    async (
+      _,
+      input: UpdateNotificationPreferencesInput
+    ): Promise<NotificationPreferencesResponse> => {
+      ensureOnlineOrThrow("NOTIFICATION_PREFERENCES_UPDATE");
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      const response = await fetch(`${serverUrl}/api/notification-preferences`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+        body: JSON.stringify(input),
+      });
+
+      if (!response.ok) {
+        throw new Error(await parseApiError(response));
+      }
+
+      return (await response.json()) as NotificationPreferencesResponse;
     }
   );
 

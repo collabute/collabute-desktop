@@ -51,6 +51,13 @@ export {
   useUpdateAiBehaviorPreferences,
 } from "./use-ai-behavior-preferences";
 
+// Notification preferences
+export {
+  notificationPreferenceKeys,
+  useNotificationPreferences,
+  useUpdateNotificationPreferences,
+} from "./use-notification-preferences";
+
 // Inbox queries
 export {
   inboxKeys,

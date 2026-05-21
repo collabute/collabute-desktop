@@ -36,6 +36,8 @@ import type {
   CalendarWatchSyncStartedEvent,
   UpdateStatus,
   NotificationSettings,
+  NotificationPreferencesResponse,
+  UpdateNotificationPreferencesInput,
   UiPreferences,
   ThemeMode,
   MeetingListQuery,
@@ -526,6 +528,13 @@ export interface CollabuteAPI {
       itemId: string
     ) => Promise<string[]>;
     getItems: (folderId: string) => Promise<GetFolderItemsResponse | null>;
+  };
+
+  notificationPreferences: {
+    get: () => Promise<NotificationPreferencesResponse>;
+    update: (
+      input: UpdateNotificationPreferencesInput
+    ) => Promise<NotificationPreferencesResponse>;
   };
 
   inbox: {

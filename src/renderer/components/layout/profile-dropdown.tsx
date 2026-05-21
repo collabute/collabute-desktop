@@ -1,5 +1,5 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { CheckListIcon, GearsIcon, NoSignalIcon, QuestionIcon, User02Icon } from "@hugeicons/core-free-icons";
+import { CheckListIcon, GearsIcon, Logout03Icon, QuestionIcon, User02Icon } from "@hugeicons/core-free-icons";
 import { useRef, useEffect } from "react";
 import type { AuthUser } from "../../../shared/types";
 
@@ -10,6 +10,8 @@ interface ProfileDropdownProps {
   onSettingsClick: (
     tab?:
       | "profile"
+      | "ai-behavior"
+      | "notifications"
       | "integrations"
       | "mcp"
       | "team"
@@ -158,7 +160,7 @@ export function ProfileDropdown({
       {/* Logout */}
       <div className="p-1.5">
         <MenuItem
-          icon={<HugeiconsIcon icon={NoSignalIcon} weight="fill" />}
+          icon={<HugeiconsIcon icon={Logout03Icon} weight="regular" />}
           label="Log out"
           onClick={onLogout}
           variant="danger"

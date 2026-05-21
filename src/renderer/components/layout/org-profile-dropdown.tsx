@@ -1,5 +1,5 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { NoSignalIcon, Setting07Icon, User02Icon } from "@hugeicons/core-free-icons";
+import { Logout03Icon, Setting07Icon, User02Icon } from "@hugeicons/core-free-icons";
 import { useRef, useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { AuthUser } from "../../../shared/types";
@@ -13,6 +13,7 @@ interface OrgProfileDropdownProps {
     tab?:
       | "profile"
       | "ai-behavior"
+      | "notifications"
       | "integrations"
       | "mcp"
       | "team"
@@ -143,7 +144,7 @@ export function OrgProfileDropdown({
 
       <div className="px-1">
         <MenuItem
-          icon={<HugeiconsIcon icon={NoSignalIcon} size={14} weight="regular" />}
+          icon={<HugeiconsIcon icon={Logout03Icon} size={14} weight="regular" />}
           label="Log out"
           onClick={onLogout}
           variant="danger"
