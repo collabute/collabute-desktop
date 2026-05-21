@@ -768,6 +768,7 @@ function UpcomingEventsSection({
               showFolderControl={false}
               footerBordered={false}
               metadataOverride={formatTime(e.startTime)}
+              showParticipantAvatars={false}
               inlineActions={
                 <div className="flex items-center gap-3">
                   {participantsPreview.length > 0 ? (

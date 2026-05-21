@@ -40,6 +40,7 @@ interface MeetingCardMinimalProps {
   inlineActions?: ReactNode;
   titleAccessory?: ReactNode;
   dateBadgeVariant?: "default" | "upcoming";
+  showParticipantAvatars?: boolean;
 }
 
 export function MeetingCardMinimal({
@@ -59,6 +60,7 @@ export function MeetingCardMinimal({
   inlineActions,
   titleAccessory,
   dateBadgeVariant = "default",
+  showParticipantAvatars = true,
 }: MeetingCardMinimalProps) {
   const [showFolderPicker, setShowFolderPicker] = useState(false);
   const folderButtonRef = useRef<HTMLButtonElement>(null);
@@ -103,7 +105,9 @@ export function MeetingCardMinimal({
     showActions && (onViewDetails || onChatWithAI);
   const shouldShowFooter = Boolean(footerActions) || shouldShowDefaultFooter;
   const shouldShowParticipantAvatars =
-    meeting.participantCount > 0 && participantPreview.length > 0;
+    showParticipantAvatars &&
+    meeting.participantCount > 0 &&
+    participantPreview.length > 0;
 
   return (
     <div
