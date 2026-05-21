@@ -2,10 +2,10 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   Attachment01Icon,
   Cancel01Icon,
+  Mic02Icon,
   RecordIcon,
   SentIcon,
   StopIcon,
-  WaveIcon,
 } from "@hugeicons/core-free-icons";
 import {
   useState,
@@ -943,8 +943,8 @@ function SpeechInputButton({
             ? "bg-accent/15 text-accent"
             : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
       )}
-      aria-label="Toggle speech input"
-      title={disabled ? disabledReason : "Toggle speech input"}
+      aria-label="Speech to text"
+      title={disabled ? disabledReason : "Speech to text"}
     >
       <AnimatePresence>
         {isListening && (
@@ -970,7 +970,7 @@ function SpeechInputButton({
           <HugeiconsIcon icon={StopIcon} size={16} weight="fill" />
         ) : (
           <HugeiconsIcon
-            icon={WaveIcon}
+            icon={Mic02Icon}
             size={18}
             weight={isListening ? "fill" : "regular"}
           />

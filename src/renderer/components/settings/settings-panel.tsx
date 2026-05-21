@@ -1,6 +1,7 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   Cancel01Icon,
+  Notification01Icon,
   Plug01Icon,
   SparklesIcon,
   User02Icon,
@@ -10,10 +11,11 @@ import type { AuthUser } from "../../../shared/types";
 import { ProfileSettings } from "./profile-settings";
 import { AiBehaviorSettings } from "./ai-behavior-settings";
 import { IntegrationsSettings } from "./integrations-settings";
+import { NotificationsSettings } from "./notifications-settings";
 import { Button } from "../ui/button";
 import { cn } from "../../lib/utils";
 
-type TabId = "profile" | "ai-behavior" | "integrations";
+type TabId = "profile" | "ai-behavior" | "notifications" | "integrations";
 
 interface Tab {
   id: TabId;
@@ -27,6 +29,11 @@ const tabs: Tab[] = [
     id: "ai-behavior",
     label: "AI Behavior",
     icon: <HugeiconsIcon icon={SparklesIcon} className="h-4 w-4" />,
+  },
+  {
+    id: "notifications",
+    label: "Notifications",
+    icon: <HugeiconsIcon icon={Notification01Icon} className="h-4 w-4" />,
   },
   {
     id: "integrations",
@@ -92,6 +99,7 @@ export function SettingsPanel({ user, isOpen, onClose }: SettingsPanelProps) {
         <div className="flex-1 overflow-y-auto p-6">
           {activeTab === "profile" && <ProfileSettings user={user} />}
           {activeTab === "ai-behavior" && <AiBehaviorSettings user={user} />}
+          {activeTab === "notifications" && <NotificationsSettings />}
           {activeTab === "integrations" && <IntegrationsSettings />}
         </div>
       </div>

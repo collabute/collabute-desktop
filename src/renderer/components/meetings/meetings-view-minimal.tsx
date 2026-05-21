@@ -242,7 +242,6 @@ export function MeetingsViewMinimal({
                     <MeetingCardMinimal
                       key={meeting.id}
                       meeting={meeting}
-                      className="border-none"
                       onClick={() => {
                         trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {
                           meetingId: meeting.id,

@@ -45,6 +45,7 @@ interface SidebarProps {
   activeSettingsTab?:
     | "profile"
     | "ai-behavior"
+    | "notifications"
     | "team"
     | "refer"
     | "billing"
@@ -57,6 +58,7 @@ interface SidebarProps {
     tab?:
       | "profile"
       | "ai-behavior"
+      | "notifications"
       | "integrations"
       | "mcp"
       | "team"
@@ -148,6 +150,7 @@ export function Sidebar({
       id:
         | "profile"
         | "ai-behavior"
+        | "notifications"
         | "team"
         | "refer"
         | "billing"
@@ -159,6 +162,7 @@ export function Sidebar({
     }> = [
       { id: "profile", label: "Profile" },
       { id: "ai-behavior", label: "AI Behavior" },
+      { id: "notifications", label: "Notifications" },
       { id: "integrations", label: "Integrations" },
       { id: "mcp", label: "MCP" },
       { id: "team", label: "Team" },

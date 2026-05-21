@@ -3,6 +3,7 @@ import { EventEmitter } from "events";
 import type { StorageService } from "./storage";
 import type {
   CalendarEventReminder,
+  InboxNotification,
   NativeNotificationEvent,
   NotificationSettings,
 } from "../../shared/types";
@@ -308,6 +309,70 @@ export class NotificationService extends EventEmitter {
     notification.show();
   }
 
+  showInboxNotification(notification: InboxNotification): void {
+    const body = notification.description ?? "";
+    const nativeNotification = new Notification({
+      title: notification.title,
+      body,
+      silent: false,
+    });
+    const notificationType =
+      this.mapInboxNotificationType(notification.type);
+    const meetingId =
+      notification.sourceType === "MEETING"
+        ? notification.sourceId ?? undefined
+        : undefined;
+
+    let interacted = false;
+
+    nativeNotification.on("show", () => {
+      this.emitNotificationEvent({
+        type: "shown",
+        notificationType,
+        surface: "native",
+        title: notification.title,
+        eventId: notification.id,
+        meetingId,
+        hasSound: true,
+      });
+    });
+
+    nativeNotification.on("click", () => {
+      interacted = true;
+      this.emitNotificationEvent({
+        type: "clicked",
+        notificationType,
+        surface: "native",
+        title: notification.title,
+        eventId: notification.id,
+        meetingId,
+        hasSound: true,
+      });
+      this.emit("notification-clicked", {
+        type: meetingId ? "transcript-ready" : "inbox-notification",
+        notificationId: notification.id,
+        meetingId,
+        actionUrl: notification.actionUrl,
+      });
+      this.focusMainWindow();
+    });
+
+    nativeNotification.on("close", () => {
+      if (interacted) return;
+      this.emitNotificationEvent({
+        type: "dismissed",
+        notificationType,
+        surface: "native",
+        title: notification.title,
+        eventId: notification.id,
+        meetingId,
+        hasSound: true,
+      });
+    });
+
+    nativeNotification.show();
+  }
+
   /**
    * Shows notification when transcript is ready
    */
@@ -373,6 +438,26 @@ export class NotificationService extends EventEmitter {
     }
     this.mainWindow.show();
     this.mainWindow.focus();
+  }
+
+  private mapInboxNotificationType(
+    type: InboxNotification["type"]
+  ): NativeNotificationEvent["notificationType"] {
+    switch (type) {
+      case "MEETING_COMPLETED":
+      case "TRANSCRIPT_READY":
+        return "processing-complete";
+      case "SUGGESTION_CREATED":
+      case "TASK_CREATED":
+      case "TASK_UPDATED":
+      case "TASK_APPROVED":
+        return "tickets-ready";
+      case "VERCEL_DEPLOY_FAILED":
+      case "VERCEL_RUNTIME_ERROR_SPIKE":
+        return "error";
+      default:
+        return "generic";
+    }
   }
 
   private getMeetingSourceLabel(

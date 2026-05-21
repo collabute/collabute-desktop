@@ -3,6 +3,7 @@ import type { AuthUser } from "../../../shared/types";
 import { OrgPermission } from "../../../shared/types";
 import { ProfileSettings } from "./profile-settings";
 import { AiBehaviorSettings } from "./ai-behavior-settings";
+import { NotificationsSettings } from "./notifications-settings";
 import { IntegrationsSettings } from "./integrations-settings";
 import { TeamSettings } from "./team-settings";
 import { OrganizationSettings } from "./organization-settings";
@@ -17,6 +18,7 @@ import { useMyPermissions } from "../../hooks/use-org-settings";
 type TabId =
   | "profile"
   | "ai-behavior"
+  | "notifications"
   | "integrations"
   | "mcp"
   | "team"
@@ -55,6 +57,8 @@ export function SettingsView({
       trackEvent(SETTINGS_EVENTS.TAB_VIEWED_GENERAL, {});
     } else if (activeTab === "ai-behavior") {
       trackEvent(SETTINGS_EVENTS.TAB_VIEWED_AI_BEHAVIOR, {});
+    } else if (activeTab === "notifications") {
+      trackEvent(SETTINGS_EVENTS.TAB_VIEWED_NOTIFICATIONS, {});
     } else if (activeTab === "integrations") {
       trackEvent(SETTINGS_EVENTS.TAB_VIEWED_INTEGRATIONS, {});
     } else if (activeTab === "team") {
@@ -80,6 +84,7 @@ export function SettingsView({
         <div className="max-w-2xl p-6">
           {activeTab === "profile" && <ProfileSettings user={user} />}
           {activeTab === "ai-behavior" && <AiBehaviorSettings user={user} />}
+          {activeTab === "notifications" && <NotificationsSettings />}
           {activeTab === "team" && <TeamSettings />}
           {activeTab === "refer" && <ReferSettings />}
           {activeTab === "billing" && <BillingSettings />}

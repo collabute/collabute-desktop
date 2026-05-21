@@ -315,7 +315,11 @@ export class RecordingService {
 
     try {
       if (this.audioBridge) {
-        await this.audioBridge.stop();
+        await this.withTimeout(
+          this.audioBridge.stop(),
+          7000,
+          "audio bridge stop"
+        );
       }
     } catch (error) {
       console.error("[RecordingService] Error stopping audio:", error);
@@ -323,7 +327,11 @@ export class RecordingService {
 
     try {
       if (this.streamClient) {
-        await this.streamClient.disconnect();
+        await this.withTimeout(
+          this.streamClient.disconnect(),
+          3000,
+          "audio stream disconnect"
+        );
       }
     } catch (error) {
       console.error("[RecordingService] Error disconnecting stream:", error);
@@ -335,13 +343,21 @@ export class RecordingService {
         if (token) {
           this.apiClient.updateToken(token);
         }
-        await this.apiClient.endMeeting(meetingId);
+        await this.withTimeout(
+          this.apiClient.endMeeting(meetingId),
+          10000,
+          "meeting end API"
+        );
       }
     } catch (error) {
       console.error("[RecordingService] Error ending meeting:", error);
     }
 
-    this.cleanup();
+    try {
+      this.cleanup();
+    } catch (error) {
+      console.error("[RecordingService] Error during stop cleanup:", error);
+    }
 
     this.updateState({
       status: "idle",
@@ -669,6 +685,31 @@ export class RecordingService {
   private updateAudioLevel(level: number): void {
     this.state.audioLevel = level;
     this.broadcastAudioLevel(level);
+  }
+
+  private async withTimeout<T>(
+    promise: Promise<T>,
+    timeoutMs: number,
+    label: string
+  ): Promise<T | undefined> {
+    let timeout: NodeJS.Timeout | null = null;
+
+    const timeoutPromise = new Promise<undefined>((resolve) => {
+      timeout = timerRegistry.setTimeout(() => {
+        console.warn(
+          `[RecordingService] Timed out waiting for ${label}; continuing stop flow.`
+        );
+        resolve(undefined);
+      }, timeoutMs);
+    });
+
+    try {
+      return await Promise.race([promise, timeoutPromise]);
+    } finally {
+      if (timeout) {
+        timerRegistry.clearTimeout(timeout);
+      }
+    }
   }
 
   // --- Error handling ---

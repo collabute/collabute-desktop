@@ -1432,6 +1432,18 @@ export function App() {
       toast.error(result.error || "Couldn't stop recording. Please try again.");
       return false;
     }
+
+    try {
+      const currentState = await window.collabute.recording.getState();
+      setRecording(currentState);
+      recordingStateRef.current = currentState;
+    } catch (error) {
+      console.error(
+        "[App] Failed to reconcile recording state after stop:",
+        error
+      );
+    }
+
     return true;
   }, [recording]);
 

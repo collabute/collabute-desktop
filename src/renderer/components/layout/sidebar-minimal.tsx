@@ -20,6 +20,7 @@ import {
   GiftIcon,
   Home01Icon,
   InboxIcon,
+  Notification01Icon,
   PauseIcon,
   PlayIcon,
   Plug01Icon,
@@ -85,6 +86,7 @@ type ActiveView =
 type SettingsTab =
   | "profile"
   | "ai-behavior"
+  | "notifications"
   | "team"
   | "refer"
   | "billing"
@@ -102,6 +104,7 @@ interface SidebarMinimalProps {
     tab?:
       | "profile"
       | "ai-behavior"
+      | "notifications"
       | "integrations"
       | "mcp"
       | "team"
@@ -362,6 +365,7 @@ export function SidebarMinimal({
   }> = [
     { id: "profile", icon: User02Icon, label: "Profile" },
     { id: "ai-behavior", icon: SparklesIcon, label: "AI Behavior" },
+    { id: "notifications", icon: Notification01Icon, label: "Notifications" },
     { id: "integrations", icon: Plug01Icon, label: "Integrations" },
     { id: "mcp", icon: SquareArrowUp01Icon, label: "MCP" },
     { id: "team", icon: User02Icon, label: "Team" },
