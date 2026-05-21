@@ -137,23 +137,12 @@ jobs:
 
       - id: version
         name: Resolve release version
+        env:
+          COLLABUTE_UPDATE_BASE_URL: ${{ secrets.COLLABUTE_UPDATE_BASE_URL }}
+          COLLABUTE_UPDATE_URL: ${{ secrets.COLLABUTE_UPDATE_URL }}
         run: |
           release_version="$(
-            node -e '
-              const bump = process.argv[1];
-              const pkg = require("./package.json");
-
-              if (bump === "skip") {
-                console.log(pkg.version);
-                process.exit(0);
-              }
-
-              const [major, minor, patch] = pkg.version.split(".").map(Number);
-              if (bump === "major") console.log(`${major + 1}.0.0`);
-              else if (bump === "minor") console.log(`${major}.${minor + 1}.0`);
-              else if (bump === "patch") console.log(`${major}.${minor}.${patch + 1}`);
-              else process.exit(1);
-            ' "${{ steps.release_context.outputs.version_bump }}"
+            node scripts/resolve-release-version.cjs "${{ steps.release_context.outputs.version_bump }}" "${{ steps.release_context.outputs.release_environment }}"
           )"
 
           if [ -z "$release_version" ]; then
