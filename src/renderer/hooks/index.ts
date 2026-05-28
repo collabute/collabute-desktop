@@ -114,6 +114,8 @@ export {
   useMeetingConnections,
 } from "./use-org-memory";
 
+export { proactiveDeckKeys, useProactiveDeck } from "./use-proactive-deck";
+
 // Slack queries
 export {
   slackKeys,

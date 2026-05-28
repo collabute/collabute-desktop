@@ -69,6 +69,9 @@ import type {
   MemorySearchRequest,
   MemorySearchResponse,
   MeetingConnectionsResponse,
+  DailyBriefingResponse,
+  MorningBriefingResponse,
+  ProactiveDeckResponse,
   BillingInterval,
   BillingTier,
   BehaviorAdaptationProfile,
@@ -772,8 +775,15 @@ export function registerIpcHandlers(
         token,
         getToken: options?.token
           ? undefined
-          : () => authService.getFreshAccessToken(),
+          : ({ forceRefresh }) =>
+              authService.getFreshAccessToken({ forceRefresh }),
         enableStreaming,
+        calendarEventId: options?.calendarEventId,
+        meetingUrl: options?.meetingUrl,
+        calendarAttendees: options?.calendarAttendees,
+        calendarAttendeeDetails: options?.calendarAttendeeDetails,
+        calendarCounterpartEmail: options?.calendarCounterpartEmail,
+        twoAttendeeSpeakerAttribution: options?.twoAttendeeSpeakerAttribution,
       });
     }
   );
@@ -1874,6 +1884,125 @@ export function registerIpcHandlers(
           error: error instanceof Error ? error.message : "Unknown error",
         };
       }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.DAILY_BRIEFING_GET,
+    async (): Promise<DailyBriefingResponse | null> => {
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken) {
+        return null;
+      }
+
+      if (isOffline()) {
+        warnOffline("DAILY_BRIEFING_GET");
+        return null;
+      }
+
+      const serverUrl = storageService.getResolvedApiUrl();
+      const response = await fetch(`${serverUrl}/api/insights/daily-briefing`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+          "X-Collabute-Timezone":
+            Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+          "X-Collabute-UI-Layout": "bento-grid",
+        },
+      });
+
+      if (response.status === 204 || response.status === 403) {
+        return null;
+      }
+
+      if (!response.ok) {
+        throw new Error(await parseApiError(response));
+      }
+
+      return (await response.json()) as DailyBriefingResponse;
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.PROACTIVE_DECK_GET,
+    async (
+      _,
+      options?: { refreshReason?: "calendar_check" | "manual" }
+    ): Promise<ProactiveDeckResponse | null> => {
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken) {
+        return null;
+      }
+
+      if (isOffline()) {
+        warnOffline("PROACTIVE_DECK_GET");
+        return null;
+      }
+
+      const serverUrl = storageService.getResolvedApiUrl();
+      const params = new URLSearchParams();
+      if (options?.refreshReason) {
+        params.set("refreshReason", options.refreshReason);
+      }
+      const query = params.toString();
+      const response = await fetch(
+        `${serverUrl}/api/insights/proactive-deck${query ? `?${query}` : ""}`,
+        {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+            "X-Collabute-Timezone":
+              Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+            "X-Collabute-UI-Layout": "bento-grid",
+          },
+        }
+      );
+
+      if (response.status === 204 || response.status === 403) {
+        return null;
+      }
+
+      if (!response.ok) {
+        throw new Error(await parseApiError(response));
+      }
+
+      return (await response.json()) as ProactiveDeckResponse;
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MORNING_BRIEFING_GET,
+    async (): Promise<MorningBriefingResponse | null> => {
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken) {
+        return null;
+      }
+
+      if (isOffline()) {
+        warnOffline("MORNING_BRIEFING_GET");
+        return null;
+      }
+
+      const serverUrl = storageService.getResolvedApiUrl();
+      const response = await fetch(
+        `${serverUrl}/api/insights/morning-briefing`,
+        {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+            "X-Collabute-Timezone":
+              Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+            "X-Collabute-UI-Layout": "bento-grid",
+          },
+        }
+      );
+
+      if (response.status === 403) {
+        return null;
+      }
+
+      if (!response.ok) {
+        throw new Error(await parseApiError(response));
+      }
+
+      return (await response.json()) as MorningBriefingResponse;
     }
   );
 

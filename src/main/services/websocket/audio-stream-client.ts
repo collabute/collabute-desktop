@@ -10,6 +10,11 @@ import type {
 } from "../../../shared/types";
 import { WS_EVENTS } from "../../../shared/types";
 import { timerRegistry } from "../../utils/timer-registry";
+import {
+  createBearerExtraHeaders,
+  createSocketIoAuthCallback,
+  type SocketGetToken,
+} from "./socket-auth";
 
 type AudioStreamEvents = {
   connected: [];
@@ -23,11 +28,7 @@ type AudioStreamEvents = {
   meetingModeChanged: [MeetingModeChangedEvent];
 };
 
-type TokenProvider = () =>
-  | string
-  | null
-  | undefined
-  | Promise<string | null | undefined>;
+type TokenProvider = SocketGetToken;
 
 interface AudioStreamConfig {
   serverUrl: string;
@@ -46,6 +47,8 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
   private reconnectAttempts = 0;
   private maxReconnectAttempts = 5;
   private isDestroyed = false;
+  private forcedAuthRefreshAttempted = false;
+  private forceRefreshNextConnect = false;
 
   // Batching and backpressure handling
   private chunkQueue: Array<{ payload: AudioChunkPayload; timestamp: number }> =
@@ -86,10 +89,19 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
 
       this.socket = io(wsUrl, {
         transports: ["websocket"],
-        auth: { token },
-        extraHeaders: {
-          Authorization: `Bearer ${token}`,
-        },
+        auth: createSocketIoAuthCallback(
+          config.getToken,
+          token,
+          () => {
+            const force = this.forceRefreshNextConnect;
+            this.forceRefreshNextConnect = false;
+            return force;
+          },
+          (freshToken) => {
+            this.updateToken(freshToken);
+          }
+        ),
+        extraHeaders: createBearerExtraHeaders(token),
         reconnection: true,
         reconnectionAttempts: this.maxReconnectAttempts,
         reconnectionDelay: 1000,
@@ -100,6 +112,7 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
         clearTimeout(timeout);
         this.isConnected = true;
         this.reconnectAttempts = 0;
+        this.forcedAuthRefreshAttempted = false;
         this.joinMeeting();
         this.emit("connected");
         // Flush any chunks buffered while connecting
@@ -142,7 +155,10 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
             maxAttempts: this.maxReconnectAttempts,
           });
 
-          void this.refreshSocketAuth("connect_error");
+          this.forceRefreshNextConnect = true;
+          void this.refreshSocketAuth("connect_error", {
+            forceRefresh: !this.forcedAuthRefreshAttempted,
+          });
 
           if (this.reconnectAttempts >= this.maxReconnectAttempts) {
             const errorMsg = `Connection failed after ${this.maxReconnectAttempts} attempts: ${error.message}`;
@@ -157,6 +173,9 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
 
       // Handle reconnection events
       this.socket.io.on("reconnect_attempt", (attemptNumber) => {
+        if (attemptNumber > 1) {
+          this.forceRefreshNextConnect = true;
+        }
         void this.refreshSocketAuth("reconnect_attempt");
         this.emit("reconnecting", attemptNumber);
         console.log(
@@ -182,21 +201,35 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
   }
 
   private async resolveToken(config: AudioStreamConfig): Promise<string> {
-    const token = (await config.getToken?.()) ?? config.token;
+    const token =
+      (await config.getToken?.({ reason: "connect" })) ?? config.token;
     if (!token) {
       throw new Error("No auth token available for audio stream");
     }
     return token;
   }
 
-  private async refreshSocketAuth(reason: string): Promise<void> {
+  private async refreshSocketAuth(
+    reason: "connect" | "connect_error" | "reconnect_attempt",
+    options: { forceRefresh?: boolean } = {}
+  ): Promise<void> {
     if (!this.config?.getToken || !this.socket) return;
 
     try {
-      const token = await this.config.getToken();
-      if (!token || token === this.config.token) return;
+      if (options.forceRefresh) {
+        this.forcedAuthRefreshAttempted = true;
+      }
+
+      const token = await this.config.getToken({
+        reason,
+        forceRefresh: options.forceRefresh,
+      });
+      if (!token) return;
+
+      if (!options.forceRefresh && token === this.config.token) return;
 
       this.updateToken(token);
+      this.reconnectAttempts = 0;
       console.log("[AudioStreamClient] Refreshed socket auth for", reason);
     } catch (error) {
       console.warn("[AudioStreamClient] Failed to refresh socket auth:", error);
@@ -207,6 +240,7 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
     if (!this.config || !token) return;
 
     this.config = { ...this.config, token };
+    this.forcedAuthRefreshAttempted = false;
     if (!this.socket) return;
 
     this.socket.auth = { token };

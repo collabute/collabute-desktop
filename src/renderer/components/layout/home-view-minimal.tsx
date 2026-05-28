@@ -8,6 +8,7 @@ import {
   SquareArrowUp01Icon,
 } from "@hugeicons/core-free-icons";
 import { useState, useEffect, useRef, useCallback, useMemo, memo } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { cn } from "../../lib/utils";
 import { StreamingIndicator } from "../chat/streaming-indicator";
@@ -15,7 +16,11 @@ import { Message, MessageContent, MessageResponse } from "../chat/message";
 import { ToolTrace } from "../chat/chain-of-thought";
 import { LlmFeedback } from "../chat/llm-feedback";
 import { Button } from "../ui/button";
-import { useCalendarEvents } from "../../hooks";
+import {
+  proactiveDeckKeys,
+  useCalendarEvents,
+  useProactiveDeck,
+} from "../../hooks";
 import { useTeamMembers } from "../../hooks/use-team-queries";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { TRANSCRIPT_EVENTS } from "../../lib/analytics/events";
@@ -23,9 +28,12 @@ import { toast } from "../../lib/toast";
 import {
   type AuthUser,
   type RecordingState,
+  type RecordingStartOptions,
   type TranscriptSegment,
   type CalendarEvent,
   type MeetingListItem,
+  type ProactiveCard,
+  type ProactiveCardTarget,
   type RetrievalSummaryPayload,
   type LinearTeamMember,
   type TeamMember,
@@ -60,6 +68,7 @@ import {
   RecentMeetingCard,
   type RecentMeetingData,
 } from "../chat/recent-meeting-card";
+import { ProactiveDeck } from "../home/morning-briefing-card";
 import { MeetingCardMinimal } from "../meetings/meeting-card-minimal";
 import { ParticipantAvatarStack } from "../meetings/participant-avatar-stack";
 import { EnhancedChatInput } from "../chat/enhanced-input/enhanced-chat-input";
@@ -97,10 +106,17 @@ interface HomeViewMinimalProps {
     optionId: string,
     optionLabel?: string
   ) => Promise<void>;
-  onStartRecording: () => void; // Simplified - uses system default microphone
+  onStartRecording: (
+    options?: Pick<
+      RecordingStartOptions,
+      "title" | "calendarEventId" | "meetingUrl" | "calendarAttendees"
+    >
+  ) => void; // Simplified - uses system default microphone
   onStopRecording: () => void;
   lastCompletedMeeting?: RecentMeetingData | null;
   onViewMeeting?: (meetingId: string) => void;
+  onViewTask?: (taskId: string) => void;
+  onViewProjectTasks?: (projectId: string) => void;
   onViewUpcomingMeeting?: (context: UpcomingMeetingContext) => void;
   onAskAboutMeeting?: (meetingId: string) => void;
   onDismissLastMeeting?: () => void;
@@ -108,6 +124,8 @@ interface HomeViewMinimalProps {
   onOpenSettings?: () => void;
   /** Opens settings to integrations tab (e.g. for Connect Linear) */
   onConnectIntegration?: () => void;
+  /** Opens settings to MCP tab (e.g. proactive deck MCP setup card) */
+  onOpenMcpSettings?: () => void;
   prefillMessage?: string;
   prefillNonce?: number;
   onPrefillApplied?: () => void;
@@ -126,12 +144,15 @@ export const HomeViewMinimal = memo(
     onSubmitSelection,
     lastCompletedMeeting,
     onViewMeeting,
+    onViewTask,
+    onViewProjectTasks,
     onViewUpcomingMeeting,
     onAskAboutMeeting,
     onDismissLastMeeting,
     teamMembers,
     onOpenSettings,
     onConnectIntegration,
+    onOpenMcpSettings,
     prefillMessage,
     prefillNonce,
     onPrefillApplied,
@@ -145,10 +166,48 @@ export const HomeViewMinimal = memo(
     );
     const scrollRef = useRef<HTMLDivElement>(null);
     const previousMessageCountRef = useRef(messages.length);
+    const queryClient = useQueryClient();
 
     // Use cached calendar events with stale-while-revalidate
     const { data: upcomingEvents = [] } = useCalendarEvents(24);
     const { data: members = [] } = useTeamMembers();
+    const briefingProfile = user?.briefingProfile ?? null;
+    const canLoadProactiveDeck = Boolean(user?.organizationId);
+    const { data: proactiveDeck } = useProactiveDeck({
+      enabled: canLoadProactiveDeck,
+      userId: user?.id,
+      profile: briefingProfile,
+    });
+    const showProactiveDeck = canLoadProactiveDeck && Boolean(proactiveDeck);
+    const calendarQuickCheckKey = useMemo(
+      () =>
+        upcomingEvents
+          .map((event) => `${event.id}:${event.startTime}:${event.endTime}`)
+          .join("|"),
+      [upcomingEvents]
+    );
+
+    useEffect(() => {
+      if (!canLoadProactiveDeck || !user?.id || upcomingEvents.length === 0) return;
+      let cancelled = false;
+
+      void window.collabute.proactiveDeck
+        .get({ refreshReason: "calendar_check" })
+        .then((deck) => {
+          if (cancelled || !deck) return;
+          queryClient.setQueryData(
+            proactiveDeckKeys.current(user.id, briefingProfile),
+            deck
+          );
+        })
+        .catch((error) => {
+          console.warn("[HomeViewMinimal] Proactive deck quick-check failed:", error);
+        });
+
+      return () => {
+        cancelled = true;
+      };
+    }, [briefingProfile, calendarQuickCheckKey, canLoadProactiveDeck, queryClient, upcomingEvents.length, user?.id]);
 
     const currentUserProfile = useMemo(() => {
       if (!user) {
@@ -300,6 +359,117 @@ export const HomeViewMinimal = memo(
         onSendMessage(message, attachments, options);
       },
       [onSendMessage]
+    );
+
+    const handleProactiveDeckTarget = useCallback(
+      async (card: ProactiveCard, target?: ProactiveCardTarget) => {
+        const resolvedTarget = target ?? card.clickTarget;
+        void window.collabute.behavior.recordEvents([
+          {
+            eventType: target ? "cta_clicked" : "card_opened",
+            category: "feature_usage",
+            surface: "homepage_proactive_deck",
+            targetType: resolvedTarget.targetType,
+            targetId: resolvedTarget.targetId ?? card.id,
+            metadata: {
+              cardId: card.id,
+              cardKind: card.kind,
+              priority: card.priority,
+              sourceTypes: card.sourceTypes,
+            },
+          },
+        ]);
+
+        if (resolvedTarget.targetType === "meeting" && resolvedTarget.targetId) {
+          onViewMeeting?.(resolvedTarget.targetId);
+          return;
+        }
+
+        if (card.kind === "project_task" && resolvedTarget.targetId) {
+          onViewProjectTasks?.(resolvedTarget.targetId);
+          return;
+        }
+
+        if (resolvedTarget.targetType === "task" && resolvedTarget.targetId) {
+          onViewTask?.(resolvedTarget.targetId);
+          return;
+        }
+
+        if (resolvedTarget.targetType === "calendar" && resolvedTarget.targetId) {
+          const event = upcomingEvents.find(
+            (item) => item.id === resolvedTarget.targetId
+          );
+          if (event) {
+            try {
+              const response =
+                await window.collabute.meetings.ensureFromCalendarEvent({
+                  eventId: event.id,
+                  title: event.title,
+                  startTime: event.startTime,
+                  meetingUrl: event.meetingUrl,
+                });
+              const participantsPreview = buildUpcomingParticipantPreviews(
+                event.attendees,
+                members
+              );
+              onViewUpcomingMeeting?.({
+                meetingId: response.meetingId,
+                calendarEventId: event.id,
+                meetingUrl: event.meetingUrl,
+                startTime: event.startTime,
+                endTime: event.endTime,
+                calendarAttendees: event.attendees,
+                participantCount: Math.max(
+                  event.attendees.length,
+                  participantsPreview.length
+                ),
+                participantsPreview,
+              });
+              return;
+            } catch (error) {
+              console.error("[HomeViewMinimal] Failed to open proactive calendar card:", error);
+              toast.error("Could not open meeting details. Please try again.");
+              return;
+            }
+          }
+        }
+
+        if (resolvedTarget.targetType === "integration_settings") {
+          onConnectIntegration?.();
+          return;
+        }
+
+        if (resolvedTarget.targetType === "url" && resolvedTarget.url) {
+          void window.collabute.shell.openExternal(resolvedTarget.url);
+          return;
+        }
+
+        if (resolvedTarget.targetType === "mcp_setup") {
+          onOpenMcpSettings?.();
+          return;
+        }
+
+        if (resolvedTarget.targetType === "chat") {
+          onSendMessage(
+            resolvedTarget.prompt ||
+              `Help me understand this update: ${card.title}`
+          );
+          return;
+        }
+
+        onSendMessage(`Help me understand this update: ${card.title}`);
+      },
+      [
+        members,
+        onConnectIntegration,
+        onOpenMcpSettings,
+        onSendMessage,
+        onViewMeeting,
+        onViewTask,
+        onViewProjectTasks,
+        onViewUpcomingMeeting,
+        upcomingEvents,
+      ]
     );
 
     const handleConfirmChatAction = useCallback(
@@ -479,6 +649,18 @@ export const HomeViewMinimal = memo(
         {/* Main content */}
         <div ref={scrollRef} className="flex-1 overflow-y-auto">
           <div className="max-w-4xl mx-auto px-6 py-8 space-y-6">
+            <AnimatePresence>
+              {showProactiveDeck && proactiveDeck ? (
+                <ProactiveDeck
+                  deck={proactiveDeck}
+                  onCardOpen={handleProactiveDeckTarget}
+                  onSuggestionClick={onSendMessage}
+                  userName={user?.name ?? undefined}
+                  upcomingMeetings={upcomingEvents.length}
+                />
+              ) : null}
+            </AnimatePresence>
+
             {/* Recent meeting card - shown after a meeting ends */}
             <AnimatePresence>
               {lastCompletedMeeting && (
@@ -517,7 +699,7 @@ export const HomeViewMinimal = memo(
               />
             ) : !lastCompletedMeeting ? (
               // Empty state (only if no recent meeting card)
-              <EmptyState user={user} onSuggestionClick={onSendMessage} />
+              <EmptyState onSuggestionClick={onSendMessage} />
             ) : null}
           </div>
         </div>
@@ -604,6 +786,8 @@ export const HomeViewMinimal = memo(
         nextProps.lastCompletedMeeting?.status &&
       prevProps.lastCompletedMeeting?.title ===
         nextProps.lastCompletedMeeting?.title &&
+      prevProps.onViewTask === nextProps.onViewTask &&
+      prevProps.onViewProjectTasks === nextProps.onViewProjectTasks &&
       prevProps.prefillNonce === nextProps.prefillNonce &&
       prevProps.prefillMessage === nextProps.prefillMessage
     );
@@ -623,7 +807,12 @@ function CollapsibleScheduleSection({
   events: CalendarEvent[];
   selectedEvent: CalendarEvent | null;
   onSelectEvent: (event: CalendarEvent | null) => void;
-  onStartRecording: () => void;
+  onStartRecording: (
+    options?: Pick<
+      RecordingStartOptions,
+      "title" | "calendarEventId" | "meetingUrl" | "calendarAttendees"
+    >
+  ) => void;
   onViewMeeting?: (meetingId: string) => void;
   onViewUpcomingMeeting?: (context: UpcomingMeetingContext) => void;
   members: TeamMember[];
@@ -658,7 +847,12 @@ function UpcomingEventsSection({
   selectedEvent: CalendarEvent | null;
   allEvents: CalendarEvent[];
   onSelectEvent: (event: CalendarEvent | null) => void;
-  onStartRecording: () => void;
+  onStartRecording: (
+    options?: Pick<
+      RecordingStartOptions,
+      "title" | "calendarEventId" | "meetingUrl" | "calendarAttendees"
+    >
+  ) => void;
   onViewMeeting?: (meetingId: string) => void;
   onViewUpcomingMeeting?: (context: UpcomingMeetingContext) => void;
   members: TeamMember[];
@@ -706,9 +900,11 @@ function UpcomingEventsSection({
         if (onViewUpcomingMeeting) {
           onViewUpcomingMeeting({
             meetingId: response.meetingId,
+            calendarEventId: event.id,
             meetingUrl: event.meetingUrl,
             startTime: event.startTime,
             endTime: event.endTime,
+            calendarAttendees: event.attendees,
             participantCount: Math.max(
               event.attendees.length,
               participantsPreview.length
@@ -730,6 +926,24 @@ function UpcomingEventsSection({
       }
     },
     [members, onViewMeeting, onViewUpcomingMeeting]
+  );
+
+  const handleJoinUpcomingMeeting = useCallback(
+    (event: CalendarEvent) => {
+      const meetingUrl = event.meetingUrl?.trim();
+      if (!meetingUrl) return;
+
+      onSelectEvent(event);
+      void openMeetingDetail(event);
+      void window.collabute.shell.openExternal(meetingUrl);
+      onStartRecording({
+        title: event.title,
+        calendarEventId: event.id,
+        meetingUrl,
+        calendarAttendees: event.attendees,
+      });
+    },
+    [onSelectEvent, onStartRecording, openMeetingDetail]
   );
 
   // List View - shows all upcoming events
@@ -812,10 +1026,9 @@ function UpcomingEventsSection({
                   {e.meetingUrl?.trim() && (
                     <Button
                       type="button"
-                      onClick={() => {
-                        void window.collabute.shell.openExternal(
-                          e.meetingUrl!.trim()
-                        );
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        handleJoinUpcomingMeeting(e);
                       }}
                       variant="outline"
                       size="sm"
@@ -861,28 +1074,18 @@ function toUpcomingMeetingCard(
   };
 }
 
-// Empty state when no events - suggestions for general AI chat
+// Empty state when no chat messages — suggestion chips only
 function EmptyState({
-  user,
   onSuggestionClick,
 }: {
-  user: AuthUser | null;
   onSuggestionClick: (suggestion: string) => void;
 }) {
-  const firstName = user?.name?.split(" ")[0] || "there";
-  const hour = new Date().getHours();
-  const greeting =
-    hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-
   const suggestions = ["What's on my schedule?", "Show my recent meetings"];
 
   return (
     <div className="flex flex-col items-center justify-center py-12">
-      <h1 className="text-2xl font-medium text-foreground mb-2">
-        {greeting}, {firstName}
-      </h1>
       <p className="text-muted-foreground text-sm mb-8 text-center max-w-md">
-        No upcoming meetings. Start a conversation with AI or begin recording.
+        Start a conversation with AI or begin recording.
       </p>
       <div className="flex flex-wrap gap-2 justify-center max-w-md">
         {suggestions.map((suggestion) => (

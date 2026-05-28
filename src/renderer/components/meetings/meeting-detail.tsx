@@ -73,6 +73,7 @@ import type {
   MeetingTranscriptResponse,
   TranscriptSegment,
   RecordingState,
+  RecordingStartOptions,
   LinearTeamMember,
   SuggestionApproveResponse,
   SuggestionModifyResponse,
@@ -226,7 +227,12 @@ interface MeetingDetailProps {
   isLiveRecording?: boolean;
   userName?: string | null;
   recording?: RecordingState | null;
-  onStartRecording?: () => void;
+  onStartRecording?: (
+    options?: Pick<
+      RecordingStartOptions,
+      "title" | "calendarEventId" | "meetingUrl" | "calendarAttendees"
+    >
+  ) => void;
   onStopRecording?: () => void;
   onSuggestionApprove?: (
     id: string,
@@ -1817,6 +1823,12 @@ export const MeetingDetail = memo(
     const handleJoinMeeting = () => {
       if (!upcomingMeetingUrl) return;
       void window.collabute.shell.openExternal(upcomingMeetingUrl);
+      onStartRecording?.({
+        title: meeting.title?.trim() || undefined,
+        calendarEventId: activeUpcomingContext?.calendarEventId,
+        meetingUrl: upcomingMeetingUrl,
+        calendarAttendees: activeUpcomingContext?.calendarAttendees,
+      });
     };
     const participantPreviewByEmail = new Map(
       participantPreview

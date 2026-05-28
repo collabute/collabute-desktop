@@ -80,7 +80,7 @@ import {
 } from "../../../shared/lib/billing";
 import type { McpProviderConnectInput } from "../../../shared/types";
 
-const ORG_ROLES = ["member", "admin", "owner"] as const;
+const ORG_ROLES = ["member", "pm", "admin", "owner"] as const;
 const SHOW_GITHUB_INTEGRATION = false;
 
 function formatRelativeTimestamp(timestamp: string | null): string | null {

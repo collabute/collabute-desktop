@@ -23,6 +23,7 @@ import type {
   PermissionState,
   RecordingState,
   RecordingStartResponse,
+  RecordingStartOptions,
   AuthUser,
   Folder,
   MeetingShareReadyPayload,
@@ -212,6 +213,9 @@ export function App() {
   const [upcomingMeetingContext, setUpcomingMeetingContext] =
     useState<UpcomingMeetingContext | null>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [tasksProjectFilterId, setTasksProjectFilterId] = useState<string | null>(
+    null
+  );
   const [isCreateFolderOpen, setIsCreateFolderOpen] = useState(false);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [needsPersonalOnboarding, setNeedsPersonalOnboarding] = useState(false);
@@ -1160,6 +1164,19 @@ export function App() {
       }
     );
 
+    const unsubUserUpdated = window.collabute.auth.onUserUpdated(
+      ({ user: authUser }) => {
+        setUser(authUser);
+        setIsAuthenticated(true);
+        setNeedsOnboarding(authUser?.needsOnboarding ?? false);
+        setNeedsPersonalOnboarding(authUser?.needsPersonalOnboarding ?? false);
+        if (authUser?.needsOnboarding || authUser?.needsPersonalOnboarding) {
+          markOnboardingChecklistEligible(authUser.id);
+        }
+        setShowOnboardingChecklist(isOnboardingChecklistEligible(authUser.id));
+      }
+    );
+
     const unsubLogout = window.collabute.auth.onLogout(() => {
       // Use ref to get current user ID (avoids stale closure and dependency issues)
       const userId = userRef.current?.id;
@@ -1195,6 +1212,7 @@ export function App() {
       unsubNotificationEvent();
       unsubTrayEvent();
       unsubLogin();
+      unsubUserUpdated();
       unsubLogout();
       unsubAuthError();
       unsubPermissions();
@@ -1312,7 +1330,18 @@ export function App() {
     };
   }, [hydrateRecordingState]);
 
-  const startRecordingIntent = useCallback(async () => {
+  const startRecordingIntent = useCallback(async (
+    recordingOptions?: Pick<
+      RecordingStartOptions,
+      | "title"
+      | "calendarEventId"
+      | "meetingUrl"
+      | "calendarAttendees"
+      | "calendarAttendeeDetails"
+      | "calendarCounterpartEmail"
+      | "twoAttendeeSpeakerAttribution"
+    >
+  ) => {
     if (entitlement && !entitlement.gates.canRecord) {
       showSubscriptionGate(entitlement.gates.reason, entitlement.requiredTier);
       return false;
@@ -1336,6 +1365,7 @@ export function App() {
 
     const startTime = Date.now();
     const result = await window.collabute.recording.start({
+      ...recordingOptions,
       enableStreaming: true,
       captureConfig: {
         captureSystemAudio: true,
@@ -1356,6 +1386,8 @@ export function App() {
       trackRecordingAction("STARTED_MANUAL", {
         meetingId: result.meetingId,
         audioSource: "both",
+        calendarEventId: recordingOptions?.calendarEventId,
+        meetingUrl: recordingOptions?.meetingUrl,
         captureConfig: {
           captureSystemAudio: true,
           captureMicrophone: true,
@@ -1796,6 +1828,24 @@ export function App() {
     },
     [selectMeeting]
   );
+
+  const handleViewTask = useCallback((taskId: string) => {
+    setTasksProjectFilterId(null);
+    setSelectedTaskId(taskId);
+    setSelectedMeetingId(null);
+    setUpcomingMeetingContext(null);
+    setSelectedFolder(null);
+    setActiveView("tasks");
+  }, []);
+
+  const handleViewProjectTasks = useCallback((projectId: string) => {
+    setTasksProjectFilterId(projectId);
+    setSelectedTaskId(null);
+    setSelectedMeetingId(null);
+    setUpcomingMeetingContext(null);
+    setSelectedFolder(null);
+    setActiveView("tasks");
+  }, []);
 
   const handleViewUpcomingMeeting = useCallback(
     (context: UpcomingMeetingContext) => {
@@ -2250,12 +2300,18 @@ export function App() {
                         onStopRecording={stopRecordingIntent}
                         lastCompletedMeeting={lastCompletedMeeting}
                         onViewMeeting={handleViewMeeting}
+                        onViewTask={handleViewTask}
+                        onViewProjectTasks={handleViewProjectTasks}
                         onViewUpcomingMeeting={handleViewUpcomingMeeting}
                         onAskAboutMeeting={handleAskAboutMeeting}
                         onDismissLastMeeting={handleDismissLastMeeting}
                         onOpenSettings={() => setActiveView("settings")}
                         onConnectIntegration={() => {
                           setSettingsTab("integrations");
+                          setActiveView("settings");
+                        }}
+                        onOpenMcpSettings={() => {
+                          setSettingsTab("mcp");
                           setActiveView("settings");
                         }}
                         prefillMessage={homeInputPrefill ?? undefined}
@@ -2325,6 +2381,8 @@ export function App() {
                               setActiveView("settings");
                             }}
                             onSelectTask={(taskId) => setSelectedTaskId(taskId)}
+                            projectFilterId={tasksProjectFilterId}
+                            onClearProjectFilter={() => setTasksProjectFilterId(null)}
                           />
                         )}
                       </Suspense>

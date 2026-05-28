@@ -36,6 +36,7 @@ import {
   isRetrievalContractErrorMessage,
   validateRetrievalConfig,
 } from "../../shared/retrieval-contract";
+import { formatStreamErrorMessage } from "../../shared/lib/stream-error";
 import { trackEvent } from "../lib/analytics/tracker";
 import { CHAT_EVENTS, AI_CHAT_EVENTS } from "../lib/analytics/events";
 import {
@@ -99,38 +100,7 @@ interface UseChatReturn {
 }
 
 function getStreamErrorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message;
-  }
-
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (error && typeof error === "object") {
-    const record = error as Record<string, unknown>;
-    const message =
-      typeof record.message === "string"
-        ? record.message
-        : typeof record.error === "string"
-          ? record.error
-          : undefined;
-    const code =
-      typeof record.code === "string" || typeof record.code === "number"
-        ? String(record.code)
-        : undefined;
-
-    if (message && code) return `${code}: ${message}`;
-    if (message) return message;
-
-    try {
-      return JSON.stringify(error);
-    } catch {
-      return "Unknown stream error";
-    }
-  }
-
-  return "Unknown stream error";
+  return formatStreamErrorMessage(error);
 }
 
 export function useChat({

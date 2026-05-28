@@ -1332,7 +1332,8 @@ class CollabuteApp {
       serverUrl: this.storageService.getResolvedApiUrl(),
       wsUrl: this.storageService.getResolvedWsUrl(),
       token,
-      getToken: () => this.authService.getFreshAccessToken(),
+      getToken: ({ forceRefresh }) =>
+        this.authService.getFreshAccessToken({ forceRefresh }),
       enableStreaming: true,
       calendarEventId: calendarContext.calendarEventId,
       meetingUrl: calendarContext.meetingUrl ?? input?.meetingUrl ?? null,
@@ -2180,7 +2181,10 @@ class CollabuteApp {
     } else {
       // Use custom protocol instead of loadFile so ES module scripts work.
       // file:// has a null origin which breaks <script type="module"> in Chromium.
-      this.mainWindow.loadURL("collabute-app://./index.html");
+      // Keep a real host so third-party APIs that validate the Origin hostname
+      // can allow the packaged Electron app while the protocol still serves
+      // local bundled files.
+      this.mainWindow.loadURL("collabute-app://collabute.ai/index.html");
     }
 
     this.mainWindow.once("ready-to-show", () => {

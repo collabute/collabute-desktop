@@ -67,9 +67,16 @@ type TasksViewProps = {
       | "about"
   ) => void;
   onSelectTask?: (taskId: string) => void;
+  projectFilterId?: string | null;
+  onClearProjectFilter?: () => void;
 };
 
-export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
+export function TasksView({
+  onSettingsClick,
+  onSelectTask,
+  projectFilterId,
+  onClearProjectFilter,
+}: TasksViewProps) {
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   // ── Unified filter state ─────────────────────────────────────
@@ -129,10 +136,21 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
   );
 
 
+  const projectScopedTasks = useMemo(() => {
+    if (!projectFilterId) return tasks;
+    return tasks.filter((task) => task.projectId === projectFilterId);
+  }, [tasks, projectFilterId]);
+
+  const projectFilterLabel = useMemo(() => {
+    if (!projectFilterId) return null;
+    const match = tasks.find((task) => task.projectId === projectFilterId);
+    return match?.projectName ?? "Project";
+  }, [tasks, projectFilterId]);
+
   // ── Filtered + sorted results ────────────────────────────────
   const visibleTasks = useMemo(
     () =>
-      applyTaskFiltersAndSort(tasks, {
+      applyTaskFiltersAndSort(projectScopedTasks, {
         sort,
         todayOnly,
         searchQuery: deferredSearch,
@@ -141,7 +159,14 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
           assignees: filters.assignees,
         },
       }),
-    [tasks, sort, todayOnly, deferredSearch, filters.priorities, filters.assignees]
+    [
+      projectScopedTasks,
+      sort,
+      todayOnly,
+      deferredSearch,
+      filters.priorities,
+      filters.assignees,
+    ]
   );
 
   const groupedTasks = useMemo(() => {
@@ -174,6 +199,15 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
   // ── Active filter pills ──────────────────────────────────────
   const activePills = useMemo<ActiveFilterPill[]>(
     () => [
+      ...(projectFilterId && projectFilterLabel
+        ? [
+            {
+              key: `project-${projectFilterId}`,
+              label: `Project: ${projectFilterLabel}`,
+              onRemove: () => onClearProjectFilter?.(),
+            },
+          ]
+        : []),
       ...(todayOnly
         ? [
             {
@@ -202,10 +236,11 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
           })),
       })),
     ],
-    [todayOnly, filters, assigneeLabelMap]
+    [todayOnly, filters, assigneeLabelMap, projectFilterId, projectFilterLabel, onClearProjectFilter]
   );
 
   const clearAllFilters = () => {
+    onClearProjectFilter?.();
     setTodayOnly(false);
     setFilters(EMPTY_UNIFIED_FILTERS);
   };
@@ -231,7 +266,7 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
   };
 
   // ── Computed flags ───────────────────────────────────────────
-  const countSummary = `${visibleTasks.length} of ${tasks.length} tasks`;
+  const countSummary = `${visibleTasks.length} of ${projectScopedTasks.length} tasks`;
 
   // ── Determine what to show ───────────────────────────────────
   const showLoadingState = tasksLoading && tasks.length === 0;

@@ -17,6 +17,12 @@ import type {
   MeetingOverviewFailedEvent,
 } from "../../../shared/types";
 import { WS_EVENTS } from "../../../shared/types";
+import {
+  createBearerExtraHeaders,
+  createSocketIoAuthCallback,
+  type SocketAuthReason,
+  type SocketGetToken,
+} from "./socket-auth";
 
 type UserNotificationEvents = {
   connected: [];
@@ -42,18 +48,7 @@ type UserNotificationEvents = {
   meetingOverviewFailed: [MeetingOverviewFailedEvent];
 };
 
-type TokenProviderContext = {
-  reason: "connect" | "connect_error" | "reconnect_attempt";
-  forceRefresh?: boolean;
-};
-
-type TokenProvider = (
-  context: TokenProviderContext
-) =>
-  | string
-  | null
-  | undefined
-  | Promise<string | null | undefined>;
+type TokenProvider = SocketGetToken;
 
 interface UserNotificationConfig {
   serverUrl: string;
@@ -74,6 +69,7 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
   private maxReconnectAttempts = 10;
   private isDestroyed = false;
   private forcedAuthRefreshAttempted = false;
+  private forceRefreshNextConnect = false;
 
   async connect(config: UserNotificationConfig): Promise<void> {
     if (this.isDestroyed) {
@@ -98,10 +94,19 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
 
       this.socket = io(wsUrl, {
         transports: ["websocket", "polling"],
-        auth: { token },
-        extraHeaders: {
-          Authorization: `Bearer ${token}`,
-        },
+        auth: createSocketIoAuthCallback(
+          config.getToken,
+          token,
+          () => {
+            const force = this.forceRefreshNextConnect;
+            this.forceRefreshNextConnect = false;
+            return force;
+          },
+          (freshToken) => {
+            this.updateToken(freshToken);
+          }
+        ),
+        extraHeaders: createBearerExtraHeaders(token),
         reconnection: true,
         reconnectionAttempts: this.maxReconnectAttempts,
         reconnectionDelay: 1000,
@@ -150,6 +155,7 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
             maxAttempts: this.maxReconnectAttempts,
           });
 
+          this.forceRefreshNextConnect = true;
           await this.refreshSocketAuth("connect_error", {
             forceRefresh: !this.forcedAuthRefreshAttempted,
           });
@@ -166,6 +172,9 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
       );
 
       this.socket.io.on("reconnect_attempt", (attemptNumber) => {
+        if (attemptNumber > 1) {
+          this.forceRefreshNextConnect = true;
+        }
         void this.refreshSocketAuth("reconnect_attempt");
         this.emit("reconnecting", attemptNumber);
         console.log(
@@ -199,7 +208,7 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
   }
 
   private async refreshSocketAuth(
-    reason: TokenProviderContext["reason"],
+    reason: SocketAuthReason,
     options: { forceRefresh?: boolean } = {}
   ): Promise<void> {
     if (!this.config?.getToken || !this.socket) return;
@@ -213,7 +222,9 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
         reason,
         forceRefresh: options.forceRefresh,
       });
-      if (!token || token === this.config.token) return;
+      if (!token) return;
+
+      if (!options.forceRefresh && token === this.config.token) return;
 
       this.updateToken(token);
       this.reconnectAttempts = 0;
@@ -405,12 +416,9 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
   private subscribeToUser(): void {
     if (!this.socket || !this.config) return;
 
-    // Subscribe to user-specific notifications
-    this.socket.emit(WS_EVENTS.CLIENT.USER_SUBSCRIBE, {
-      userId: this.config.userId,
-    });
+    // User/org rooms are joined server-side after gateway auth; no client emit needed.
     console.log(
-      "[UserNotificationClient] Subscribed to user:",
+      "[UserNotificationClient] Listening for user:",
       this.config.userId
     );
   }

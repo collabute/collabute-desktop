@@ -108,6 +108,9 @@ import type {
   MemorySearchRequest,
   MemorySearchResponse,
   MeetingConnectionsResponse,
+  DailyBriefingResponse,
+  MorningBriefingResponse,
+  ProactiveDeckResponse,
   ReferralInfo,
   ReferralHistoryItem,
   CreditBalance,
@@ -180,6 +183,18 @@ const collabuteAPI = {
       ) => callback(data);
       ipcRenderer.on(IPC_CHANNELS.AUTH_LOGIN, handler);
       return () => ipcRenderer.removeListener(IPC_CHANNELS.AUTH_LOGIN, handler);
+    },
+
+    onUserUpdated: (
+      callback: (data: { user: AuthUser }) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        data: { user: AuthUser }
+      ) => callback(data);
+      ipcRenderer.on(IPC_CHANNELS.AUTH_USER_UPDATED, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.AUTH_USER_UPDATED, handler);
     },
 
     onLogout: (callback: () => void): UnsubscribeFn => {
@@ -485,6 +500,23 @@ const collabuteAPI = {
       confirmed: boolean;
       modifications?: Record<string, unknown>;
     }) => ipcRenderer.invoke(IPC_CHANNELS.CHAT_CONFIRM_ACTION, payload),
+  },
+
+  morningBriefing: {
+    get: (): Promise<MorningBriefingResponse | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MORNING_BRIEFING_GET),
+  },
+
+  dailyBriefing: {
+    get: (): Promise<DailyBriefingResponse | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DAILY_BRIEFING_GET),
+  },
+
+  proactiveDeck: {
+    get: (options?: {
+      refreshReason?: "calendar_check" | "manual";
+    }): Promise<ProactiveDeckResponse | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.PROACTIVE_DECK_GET, options),
   },
 
   taskChat: {

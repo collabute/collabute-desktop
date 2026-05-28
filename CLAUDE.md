@@ -42,6 +42,12 @@ src/
 - **WebSocket**: Direct to meeting-service for real-time events
 - **Deep Links**: `collabute://` protocol for OAuth callbacks
 
+## Database / migrations
+
+This app does not own database schema. All PostgreSQL migrations are generated in **`collabute-gateway`** and applied **automatically** on gateway Railway deploy (`preDeployCommand` → `bun run migrate:deploy`).
+
+Agents: do not add migration steps to desktop PRs or tell users to run manual SQL/`migrate:prod`. See `collabute-gateway/AGENTS.md`.
+
 ## Tech Stack
 
 - **Framework**: Electron + React
@@ -66,29 +72,3 @@ bun run build:mac    # Build macOS app
 - Calendar integration (Google Calendar)
 - Native macOS notifications
 - Settings panel (profile, integrations)
-
-## gstack
-
-Use the `/browse` skill from gstack for all web browsing. Never use `mcp__claude-in-chrome__*` tools.
-
-Available skills: `/office-hours`, `/plan-ceo-review`, `/plan-eng-review`, `/plan-design-review`, `/design-consultation`, `/design-shotgun`, `/design-html`, `/review`, `/ship`, `/land-and-deploy`, `/canary`, `/benchmark`, `/browse`, `/connect-chrome`, `/qa`, `/qa-only`, `/design-review`, `/setup-browser-cookies`, `/setup-deploy`, `/retro`, `/investigate`, `/document-release`, `/codex`, `/cso`, `/autoplan`, `/plan-devex-review`, `/devex-review`, `/careful`, `/freeze`, `/guard`, `/unfreeze`, `/gstack-upgrade`, `/learn`.
-
-## Skill routing
-
-When the user's request matches an available skill, ALWAYS invoke it using the Skill
-tool as your FIRST action. Do NOT answer directly, do NOT use other tools first.
-The skill has specialized workflows that produce better results than ad-hoc answers.
-
-Key routing rules:
-- Product ideas, "is this worth building", brainstorming → invoke office-hours
-- Bugs, errors, "why is this broken", 500 errors → invoke investigate
-- Ship, deploy, push, create PR → invoke ship
-- QA, test the site, find bugs → invoke qa
-- Code review, check my diff → invoke review
-- Update docs after shipping → invoke document-release
-- Weekly retro → invoke retro
-- Design system, brand → invoke design-consultation
-- Visual audit, design polish → invoke design-review
-- Architecture review → invoke plan-eng-review
-- Save progress, checkpoint, resume → invoke checkpoint
-- Code quality, health check → invoke health

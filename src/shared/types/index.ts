@@ -626,9 +626,11 @@ export interface EnsureMeetingFromCalendarEventResponse {
 
 export interface UpcomingMeetingContext {
   meetingId: string;
+  calendarEventId?: string;
   meetingUrl: string | null;
   startTime: string;
   endTime: string;
+  calendarAttendees?: string[];
   participantCount: number;
   participantsPreview: MeetingParticipantPreview[];
 }
@@ -689,6 +691,12 @@ export interface AuthUser {
   needsPersonalOnboarding?: boolean;
   /** User role in the organization */
   role?: string;
+  /** Job title selected during onboarding */
+  jobTitle?: string | null;
+  /** Role-specific briefing profile derived by gateway from jobTitle/org role */
+  briefingProfile?: BriefingProfile | null;
+  /** IANA timezone captured from the user's device, e.g. America/New_York */
+  timezone?: string | null;
   /** Effective permissions for the user */
   permissions?: string[];
 }
@@ -1208,9 +1216,13 @@ export const IPC_CHANNELS = {
   CHAT_SEND_WITH_FILES: "chat:send-with-files",
   CHAT_STREAM: "chat:stream",
   CHAT_CONFIRM_ACTION: "chat:confirm-action",
+  PROACTIVE_DECK_GET: "proactive-deck:get",
+  DAILY_BRIEFING_GET: "daily-briefing:get",
+  MORNING_BRIEFING_GET: "morning-briefing:get",
 
   // Auth
   AUTH_LOGIN: "auth:login",
+  AUTH_USER_UPDATED: "auth:user-updated",
   AUTH_LOGIN_START: "auth:login-start",
   AUTH_LOGOUT: "auth:logout",
   AUTH_GET_TOKEN: "auth:get-token",
@@ -1491,7 +1503,6 @@ export const WS_EVENTS = {
     SPEECH_INPUT_START: "speech-input:start",
     SPEECH_INPUT_CHUNK: "speech-input:chunk",
     SPEECH_INPUT_STOP: "speech-input:stop",
-    USER_SUBSCRIBE: "user:subscribe",
   },
   SERVER: {
     MEETING_JOINED: "meeting:joined",
@@ -2050,6 +2061,8 @@ export interface ExternalTask {
   assigneeName: string | null;
   assigneeAvatarUrl: string | null;
   dueDate: string | null;
+  projectId: string | null;
+  projectName: string | null;
   lastSyncedAt: string;
   createdAt: string;
 }
@@ -2515,6 +2528,155 @@ export interface MeetingConnectionsResponse {
   edges: MeetingConnectionsEdge[];
   paths: MeetingConnectionsPath[];
   summary: MeetingConnectionsSummary;
+}
+
+export type MorningBriefingFreshness = "cached" | "generated" | "stale";
+export type BriefingProfile = "pm" | "cto" | "ceo" | "founder";
+
+export interface MorningBriefingSource {
+  type: "task" | "meeting" | "decision" | "blocker" | "topic";
+  id: string;
+  title: string;
+  url?: string;
+}
+
+export interface MorningBriefingAction {
+  id: string;
+  title: string;
+  reason: string;
+  priority: "urgent" | "high" | "medium";
+  actionType:
+    | "review_blocker"
+    | "respond_decision"
+    | "prioritize_task"
+    | "follow_up"
+    | "schedule_discussion";
+  cta: {
+    label: string;
+    targetType: "task" | "meeting" | "decision" | "chat";
+    targetId?: string;
+    prompt?: string;
+  };
+  sources: MorningBriefingSource[];
+  confidence: number;
+}
+
+export interface MorningBriefingPendingDecision {
+  id: string;
+  title: string;
+  question: string;
+  requestedByName: string | null;
+  sourceMeetingId: string | null;
+  sources: Array<{ type: "meeting" | "decision"; id: string; title: string }>;
+}
+
+export interface MorningBriefingResponse {
+  id: string;
+  localDate: string;
+  timezone: string;
+  generatedAt: string;
+  freshness: MorningBriefingFreshness;
+  actions: MorningBriefingAction[];
+  activeBlockerCount: number;
+  pendingDecision: MorningBriefingPendingDecision | null;
+}
+
+export interface DailyBriefingResponse extends MorningBriefingResponse {
+  profile: BriefingProfile;
+  profileLabel: "Product Manager" | "CTO" | "CEO" | "Founder";
+  title: string;
+}
+
+export type ProactiveDeckSlot = "morning" | "afternoon" | "night";
+
+export type ProactiveCardKind =
+  | "info"
+  | "action"
+  | "decision"
+  | "command"
+  | "meeting_prep"
+  | "continuation"
+  | "project_task";
+
+export type ProjectHealthSignal = "on_track" | "at_risk" | "blocked";
+
+export interface ProactiveProjectTaskContent {
+  projectId: string;
+  projectName: string;
+  provider: "linear" | "jira";
+  health: ProjectHealthSignal;
+  sprintStatus: string;
+  sprintDetail?: string;
+  topBlocker?: { id: string; title: string; description?: string };
+  overdueCount: number;
+  openTaskCount: number;
+}
+
+export interface ProactiveCardRichContent {
+  projectTask?: ProactiveProjectTaskContent;
+}
+
+export type ProactiveCardPriority = "critical" | "high" | "normal" | "low";
+
+export type ProactiveCardSourceType =
+  | "meeting"
+  | "calendar"
+  | "slack"
+  | "linear"
+  | "jira"
+  | "integration"
+  | "mcp"
+  | "chat"
+  | "memory";
+
+export interface ProactiveCardSource {
+  type: string;
+  id: string;
+  title: string;
+  url?: string;
+}
+
+export interface ProactiveCardTarget {
+  label?: string;
+  targetType:
+    | "task"
+    | "meeting"
+    | "calendar"
+    | "integration_settings"
+    | "chat"
+    | "mcp_setup"
+    | "url";
+  targetId?: string;
+  prompt?: string;
+  url?: string;
+}
+
+export interface ProactiveCard {
+  id: string;
+  kind: ProactiveCardKind;
+  title: string;
+  body: string;
+  priority: ProactiveCardPriority;
+  confidence: number;
+  sourceTypes: ProactiveCardSourceType[];
+  sources: ProactiveCardSource[];
+  cta?: ProactiveCardTarget;
+  clickTarget: ProactiveCardTarget;
+  richContent?: ProactiveCardRichContent;
+}
+
+export interface ProactiveDeckResponse {
+  id: string;
+  profile: BriefingProfile;
+  profileLabel: "Product Manager" | "CTO" | "CEO" | "Founder";
+  localDate: string;
+  timezone: string;
+  slot: ProactiveDeckSlot;
+  generatedAt: string;
+  freshness: MorningBriefingFreshness;
+  featuredCard: ProactiveCard | null;
+  cards: ProactiveCard[];
+  projectTaskCards: ProactiveCard[];
 }
 
 // ─── Referral System ──────────────────────────────────────────

@@ -106,6 +106,9 @@ import type {
   MemorySearchRequest,
   MemorySearchResponse,
   MeetingConnectionsResponse,
+  DailyBriefingResponse,
+  MorningBriefingResponse,
+  ProactiveDeckResponse,
   OrgSettings,
   ActivityLogEntry,
   IntegrationSettings,
@@ -152,6 +155,7 @@ export interface CollabuteAPI {
     onLogin: (
       callback: (data: { user: AuthUser; tokens: AuthTokens }) => void
     ) => UnsubscribeFn;
+    onUserUpdated: (callback: (data: { user: AuthUser }) => void) => UnsubscribeFn;
     onLogout: (callback: () => void) => UnsubscribeFn;
     onError: (
       callback: (error: { error: string; message: string }) => void
@@ -306,6 +310,20 @@ export interface CollabuteAPI {
       result?: Record<string, unknown>;
       error?: string;
     }>;
+  };
+
+  morningBriefing: {
+    get: () => Promise<MorningBriefingResponse | null>;
+  };
+
+  dailyBriefing: {
+    get: () => Promise<DailyBriefingResponse | null>;
+  };
+
+  proactiveDeck: {
+    get: (options?: {
+      refreshReason?: "calendar_check" | "manual";
+    }) => Promise<ProactiveDeckResponse | null>;
   };
 
   tray: {
