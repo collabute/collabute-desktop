@@ -107,10 +107,19 @@ for (const fileName of files) {
   }
 }
 
+const dmgUrl = uploadedUrls.find((url) => url.endsWith(".dmg"));
+const zipUrl = uploadedUrls.find((url) => url.endsWith(".zip"));
+
 console.log("");
 console.log("Upload complete");
 if (baseUrl) {
   console.log(`Update base URL for ${ENV}: ${baseUrl}`);
+}
+if (dmgUrl) {
+  console.log(`macOS DMG: ${dmgUrl}`);
+}
+if (zipUrl) {
+  console.log(`macOS ZIP: ${zipUrl}`);
 }
 console.log("Public URLs:");
 for (const url of uploadedUrls) {

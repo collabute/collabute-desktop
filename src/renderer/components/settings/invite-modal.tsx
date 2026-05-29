@@ -22,6 +22,7 @@ import {
 } from "../../../shared/lib/billing";
 import { useBillingIntervalPreference } from "../../hooks/use-billing-interval-preference";
 import { waitForBillingTier } from "../../lib/billing-upgrade";
+import { deepLinkUrl } from "@shared/deep-link";
 
 interface InviteModalProps {
   isOpen: boolean;
@@ -182,7 +183,7 @@ export function InviteModal({ isOpen, onClose }: InviteModalProps) {
                   billingInterval,
                 })
               : await createPortal.mutateAsync({
-                  returnUrl: "collabute://billing/success",
+                  returnUrl: deepLinkUrl("billing/success"),
                   targetTier: requiredTier,
                   billingInterval,
                 });

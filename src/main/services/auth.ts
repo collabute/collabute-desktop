@@ -7,6 +7,20 @@ import type { StorageService } from "./storage";
 import { timerRegistry } from "../utils/timer-registry";
 import { safeOpenExternal } from "../utils/safe-open-external";
 
+const DEFAULT_PROTOCOL_SCHEME = "collabute";
+const DEFAULT_AUTH_CLIENT = "desktop";
+
+function getProtocolScheme(): string {
+  return process.env.COLLABUTE_PROTOCOL_SCHEME ?? DEFAULT_PROTOCOL_SCHEME;
+}
+
+function getAuthLoginPath(): string {
+  const client = process.env.COLLABUTE_AUTH_CLIENT ?? DEFAULT_AUTH_CLIENT;
+  return client === "desktop-dev"
+    ? "/api/auth/desktop-dev/login"
+    : "/api/auth/desktop/login";
+}
+
 /** Parse JWT payload to extract expiry time */
 function parseJwtExpiry(token: string): number | null {
   try {
@@ -88,7 +102,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
     const codeChallenge = createHash("sha256")
       .update(this.pendingCodeVerifier)
       .digest("base64url");
-    const loginUrl = new URL(`${this.config.apiUrl}/api/auth/desktop/login`);
+    const loginUrl = new URL(`${this.config.apiUrl}${getAuthLoginPath()}`);
     loginUrl.searchParams.set("state", this.pendingAuthState);
     loginUrl.searchParams.set("code_challenge", codeChallenge);
     loginUrl.searchParams.set("code_challenge_method", "S256");
@@ -99,8 +113,10 @@ export class AuthService extends EventEmitter<AuthEvents> {
     try {
       const parsed = new URL(url);
 
+      const protocolScheme = getProtocolScheme();
+
       if (
-        parsed.protocol !== "collabute:" ||
+        parsed.protocol !== `${protocolScheme}:` ||
         parsed.host !== "auth" ||
         parsed.pathname !== "/callback"
       ) {

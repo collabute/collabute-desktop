@@ -9,11 +9,11 @@ import type {
 } from "../../../shared/types";
 
 /* ────────────────────────────────────────────────────────────
-   Morning Briefing — Bento Grid (Phase 1)
+   Morning Briefing — Bento Grid
    
-   Card shells with source-specific layouts. Uses only
-   title + body from the flat briefing API. Rich data
-   (attendees, timestamps, task metrics) wired in Phase 2.
+   Card shells with source-specific layouts. Calendar cards use
+   richContent.calendar (attendees, time, location). Project task
+   cards use richContent.projectTask.
    ──────────────────────────────────────────────────────────── */
 
 // ─── Color tokens per source type ──────────────────────────
@@ -159,6 +159,72 @@ function CardShell({
 
 // ─── Card type renderers ───────────────────────────────────
 
+function attendeeInitials(attendee: { displayName: string | null; email: string }): string {
+  const name = attendee.displayName?.trim();
+  if (name) {
+    const parts = name.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
+    }
+    return name.slice(0, 2).toUpperCase();
+  }
+  return attendee.email.slice(0, 2).toUpperCase();
+}
+
+function AttendeeStack({
+  attendees,
+}: {
+  attendees: Array<{ email: string; displayName: string | null; avatarUrl: string | null }>;
+}) {
+  if (attendees.length === 0) return null;
+
+  const visible = attendees.slice(0, 4);
+  const overflow = attendees.length - visible.length;
+
+  return (
+    <div className="flex items-center gap-2 mb-2">
+      <div className="flex items-center -space-x-1.5">
+        {visible.map((attendee) => (
+          <span
+            key={attendee.email}
+            className="inline-flex h-6 w-6 items-center justify-center rounded-full border text-[10px] font-medium shrink-0"
+            style={{
+              borderColor: "var(--border)",
+              backgroundColor: "var(--muted)",
+              color: "var(--foreground)",
+            }}
+            title={attendee.displayName ?? attendee.email}
+          >
+            {attendee.avatarUrl ? (
+              <img
+                src={attendee.avatarUrl}
+                alt=""
+                className="h-full w-full rounded-full object-cover"
+              />
+            ) : (
+              attendeeInitials(attendee)
+            )}
+          </span>
+        ))}
+      </div>
+      <span className="text-[11px] truncate" style={{ color: "var(--muted-foreground)" }}>
+        {overflow > 0
+          ? `${attendeeDisplayName(visible[0]!)} +${attendees.length - 1}`
+          : attendees.length === 1
+            ? attendeeDisplayName(attendees[0]!)
+            : `${attendees.length} attendees`}
+      </span>
+    </div>
+  );
+}
+
+function attendeeDisplayName(attendee: {
+  displayName: string | null;
+  email: string;
+}): string {
+  return attendee.displayName?.trim() || attendee.email.split("@")[0] || attendee.email;
+}
+
 function CalendarCard({
   card,
   onOpen,
@@ -166,17 +232,24 @@ function CalendarCard({
   card: ProactiveCard;
   onOpen: () => void;
 }) {
-  const cleanBody = compactBody(card.body);
-  const lines = cleanBody.split(/\n|\.|\,/).filter(Boolean);
-  const timeText = lines[0] ?? "Today";
-  const locationText = lines[1] ?? "";
+  const calendar = card.richContent?.calendar;
+  const timeText = calendar?.timeLabel ?? compactBody(card.body).split(" · ")[0] ?? "Today";
+  const locationText =
+    calendar?.location?.trim() ||
+    compactBody(card.body)
+      .split(" · ")
+      .slice(1)
+      .find((part) => !part.toLowerCase().includes("attendee")) ||
+    "";
+  const attendees = calendar?.attendees ?? [];
+  const ctaLabel = card.cta?.label ?? "Prepare Notes";
 
   return (
     <CardShell onClick={onOpen} span={2}>
-      <SourceHeader card={card} />
+      <SourceHeader card={card} timestamp={calendar?.dateLabel} />
 
       <h3 className="text-[15px] font-semibold leading-tight mb-1.5">
-        {compactTitle(card.title)}
+        {compactTitle(calendar?.title ?? card.title)}
       </h3>
 
       <div className="min-w-0 mb-1.5">
@@ -191,8 +264,10 @@ function CalendarCard({
         ) : null}
       </div>
 
+      <AttendeeStack attendees={attendees} />
+
       <ActionPill
-        label="Prepare Notes"
+        label={ctaLabel}
         onClick={(e) => {
           e.stopPropagation();
           onOpen();

@@ -1,4 +1,5 @@
 import type {
+  MeetingListItem,
   MeetingParticipantPreview,
   TeamMember,
   UpcomingMeetingContext,
@@ -88,6 +89,57 @@ export function shouldShowUpcomingJoinAction(
   context: Pick<UpcomingMeetingContext, "meetingUrl"> | null | undefined
 ): boolean {
   return Boolean(context?.meetingUrl?.trim());
+}
+
+export function enrichMeetingListItemWithTeamAvatars(
+  meeting: MeetingListItem,
+  teamMembers: TeamMember[]
+): MeetingListItem {
+  const participants = meeting.participantsPreview ?? [];
+  if (participants.length === 0 || teamMembers.length === 0) {
+    return meeting;
+  }
+
+  const membersByEmail = new Map(
+    teamMembers
+      .map((member) => {
+        const normalizedEmail = normalizeEmail(member.email);
+        return normalizedEmail ? [normalizedEmail, member] as const : null;
+      })
+      .filter((entry): entry is readonly [string, TeamMember] => entry !== null)
+  );
+
+  const enrichedParticipants = participants.map((participant) => {
+    if (participant.avatarUrl) {
+      return participant;
+    }
+
+    const normalizedEmail = normalizeEmail(participant.email);
+    if (!normalizedEmail) {
+      return participant;
+    }
+
+    const member = membersByEmail.get(normalizedEmail);
+    if (!member) {
+      return participant;
+    }
+
+    const avatarUrl = getSafeAvatarUrl(member.image);
+    if (!avatarUrl) {
+      return participant;
+    }
+
+    return {
+      ...participant,
+      avatarUrl,
+      avatarSource: "profile" as const,
+    };
+  });
+
+  return {
+    ...meeting,
+    participantsPreview: enrichedParticipants,
+  };
 }
 
 function mergeParticipantPreviews(

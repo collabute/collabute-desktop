@@ -3,6 +3,8 @@ import react from "@vitejs/plugin-react";
 import path from "node:path";
 
 const bundleDir = process.env.MAIN_WINDOW_VITE_BUNDLE_DIR ?? ".vite";
+const protocolScheme =
+  process.env.COLLABUTE_PROTOCOL_SCHEME ?? "collabute";
 
 /**
  * Strips the `crossorigin` attribute from <script> and <link> tags in the built HTML.
@@ -21,6 +23,11 @@ function removeCrossOrigin(): Plugin {
 }
 
 export default defineConfig({
+  define: {
+    "import.meta.env.VITE_COLLABUTE_PROTOCOL_SCHEME": JSON.stringify(
+      protocolScheme
+    ),
+  },
   // Relative base so script/style URLs work when loading via loadFile (packaged DMG)
   base: "./",
   server: {

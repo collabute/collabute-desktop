@@ -632,3 +632,53 @@ Verify the published release:
 ```bash
 bun run verify-release dev
 ```
+
+## Release Collabute Dev for testers (macOS)
+
+Use this when testers need **Collabute Dev** installed **alongside** production
+**Collabute** on the same Mac.
+
+### Prerequisites
+
+1. `.env.release` in the repo root with:
+   - `BLOB_READ_WRITE_TOKEN`
+   - `COLLABUTE_UPDATE_BASE_URL`
+   - `MAC_CSC_LINK`
+   - `MAC_CSC_KEY_PASSWORD` (or `MAC_CSC_PASSWORD`)
+   - `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`
+2. Apple Developer App ID registered: `com.collabute.desktop.dev`
+   (no capability checkboxes required)
+3. Deploy **collabute-gateway** with `desktop-dev` OAuth support before testers
+   sign in to Collabute Dev (callbacks use `collabute-dev://`)
+
+### One-command release
+
+From the repo root on macOS:
+
+```bash
+bun run release:dev:mac
+```
+
+Optional version bump:
+
+```bash
+bun run release:dev:mac:patch
+bun run release:dev:mac:minor
+bun run release:dev:mac:major
+```
+
+This builds **Collabute Dev** (`com.collabute.desktop.dev`), signs and
+notarizes the DMG, uploads to `{COLLABUTE_UPDATE_BASE_URL}/dev/`, verifies
+`latest-mac.yml`, and prints the public DMG download URL.
+
+### What testers get
+
+| | Production | Collabute Dev |
+| --- | --- | --- |
+| App name | Collabute | Collabute Dev |
+| Bundle ID | `com.collabute.desktop` | `com.collabute.desktop.dev` |
+| API | `api.collabute.ai` | dev Railway gateway |
+| Updates | `/production/` | `/dev/` |
+| Deep links | `collabute://` | `collabute-dev://` |
+
+Both apps can run at the same time with separate data directories.

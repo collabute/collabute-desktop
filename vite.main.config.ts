@@ -30,6 +30,21 @@ export default defineConfig(({ mode }) => {
     "process.env.COLLABUTE_RELEASE_ENV": JSON.stringify(
       env.COLLABUTE_RELEASE_ENV ?? process.env.COLLABUTE_RELEASE_ENV
     ),
+    "process.env.COLLABUTE_PRODUCT_NAME": JSON.stringify(
+      env.COLLABUTE_PRODUCT_NAME ?? process.env.COLLABUTE_PRODUCT_NAME
+    ),
+    "process.env.COLLABUTE_APP_BUNDLE_ID": JSON.stringify(
+      env.COLLABUTE_APP_BUNDLE_ID ?? process.env.COLLABUTE_APP_BUNDLE_ID
+    ),
+    "process.env.COLLABUTE_PROTOCOL_SCHEME": JSON.stringify(
+      env.COLLABUTE_PROTOCOL_SCHEME ?? process.env.COLLABUTE_PROTOCOL_SCHEME
+    ),
+    "process.env.COLLABUTE_AUTH_CLIENT": JSON.stringify(
+      env.COLLABUTE_AUTH_CLIENT ?? process.env.COLLABUTE_AUTH_CLIENT
+    ),
+    "process.env.COLLABUTE_UPDATER_CACHE_DIR": JSON.stringify(
+      env.COLLABUTE_UPDATER_CACHE_DIR ?? process.env.COLLABUTE_UPDATER_CACHE_DIR
+    ),
     // PostHog for main process logging
     "process.env.POSTHOG_API_KEY": JSON.stringify(
       env.POSTHOG_API_KEY ?? process.env.POSTHOG_API_KEY

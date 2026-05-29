@@ -8,6 +8,12 @@ import { FusesPlugin } from "@electron-forge/plugin-fuses";
 import { FuseV1Options, FuseVersion } from "@electron/fuses";
 
 const appleTeamId = process.env.APPLE_TEAM_ID ?? "T5BZXCGCW8";
+const productName = process.env.COLLABUTE_PRODUCT_NAME ?? "Collabute";
+const appBundleId =
+  process.env.COLLABUTE_APP_BUNDLE_ID ?? "com.collabute.desktop";
+const protocolScheme = process.env.COLLABUTE_PROTOCOL_SCHEME ?? "collabute";
+const protocolLabel =
+  protocolScheme === "collabute" ? "Collabute" : productName;
 
 // Only enable notarization when Apple credentials are available
 const hasAppleCredentials = !!(
@@ -26,9 +32,9 @@ if (process.platform === "darwin") {
 const config: ForgeConfig = {
   packagerConfig: {
     asar: true,
-    name: "Collabute",
+    name: productName,
     executableName: "collabute",
-    appBundleId: "com.collabute.desktop",
+    appBundleId,
     appCategoryType: "public.app-category.productivity",
     icon: "./assets/icons/app-icon",
     // Sign when Apple credentials are available. @electron/osx-sign auto-discovers
@@ -50,13 +56,13 @@ const config: ForgeConfig = {
     extraResource: extraResources,
     protocols: [
       {
-        name: "Collabute",
-        schemes: ["collabute"],
+        name: protocolLabel,
+        schemes: [protocolScheme],
       },
     ],
     extendInfo: {
-      CFBundleName: "Collabute",
-      CFBundleDisplayName: "Collabute",
+      CFBundleName: productName,
+      CFBundleDisplayName: productName,
       NSMicrophoneUsageDescription:
         "Collabute needs microphone access to record your voice during meetings.",
       NSSpeechRecognitionUsageDescription:

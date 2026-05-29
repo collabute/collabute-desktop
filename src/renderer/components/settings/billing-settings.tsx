@@ -3,6 +3,7 @@ import {
   RotateClockwiseIcon,
   SquareArrowUp01Icon,
 } from "@hugeicons/core-free-icons";
+import { deepLinkUrl } from "@shared/deep-link";
 import { useCallback, useEffect, useState } from "react";
 import { Card, CardContent } from "../ui/card";
 import { Button } from "../ui/button";
@@ -191,7 +192,7 @@ export function BillingSettings() {
 
     try {
       const { url } = await createPortal.mutateAsync({
-        returnUrl: "collabute://billing/success",
+        returnUrl: deepLinkUrl("billing/success"),
         targetTier: requiresPlanUpgrade ? targetTier : undefined,
         billingInterval,
       });

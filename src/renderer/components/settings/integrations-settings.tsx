@@ -921,14 +921,16 @@ export function IntegrationsSettings({
                   </span>
                   <span className="text-xs text-muted-foreground">
                     {googleStatus.connected
-                      ? (googleStatus.email ?? "")
+                      ? googleStatus.needsReauth
+                        ? "Reconnect to restore contact avatars and calendar access"
+                        : (googleStatus.email ?? "")
                       : "Read upcoming calendar events for reminders"}
                   </span>
                 </div>
               </div>
 
               <IntegrationButton
-                isConnected={googleStatus.connected}
+                isConnected={googleStatus.connected && !googleStatus.needsReauth}
                 isLoading={false}
                 isActionPending={isConnecting || isDisconnecting}
                 pendingAction={

@@ -11,7 +11,8 @@ const BUILD_TIME_ENV = {
   COLLABUTE_RELEASE_ENV: process.env.COLLABUTE_RELEASE_ENV,
 } as const;
 
-const UPDATER_CACHE_DIR_NAME = "Collabute-updater";
+const UPDATER_CACHE_DIR_NAME =
+  process.env.COLLABUTE_UPDATER_CACHE_DIR ?? "Collabute-updater";
 
 /**
  * Service for managing application updates via electron-updater.

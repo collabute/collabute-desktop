@@ -66,11 +66,17 @@ if (debugElectron) {
   app.commandLine.appendSwitch("enable-logging");
 }
 
+const PRODUCT_NAME = process.env.COLLABUTE_PRODUCT_NAME ?? "Collabute";
+const APP_BUNDLE_ID =
+  process.env.COLLABUTE_APP_BUNDLE_ID ?? "com.collabute.desktop";
+const PROTOCOL_SCHEME = process.env.COLLABUTE_PROTOCOL_SCHEME ?? "collabute";
+const PROTOCOL_PREFIX = `${PROTOCOL_SCHEME}://`;
+
 if (process.platform === "win32") {
-  app.setAppUserModelId("com.collabute.desktop");
+  app.setAppUserModelId(APP_BUNDLE_ID);
 }
 
-app.setName("Collabute");
+app.setName(PRODUCT_NAME);
 
 // Register custom protocol BEFORE app.ready so the renderer can load via a proper
 // origin instead of file:// (which breaks ES module scripts in packaged Electron apps).
@@ -971,7 +977,7 @@ class CollabuteApp {
   private normalizeProtocolArg(value?: string | null): string | null {
     if (!value) return null;
     const normalized = value.trim().replace(/^"+|"+$/g, "");
-    return normalized.startsWith("collabute://") ? normalized : null;
+    return normalized.startsWith(PROTOCOL_PREFIX) ? normalized : null;
   }
 
   private getDeepLinkRoute(parsed: URL): string {
@@ -1641,12 +1647,12 @@ class CollabuteApp {
   async initialize(): Promise<void> {
     if (process.defaultApp) {
       if (process.argv.length >= 2) {
-        app.setAsDefaultProtocolClient("collabute", process.execPath, [
+        app.setAsDefaultProtocolClient(PROTOCOL_SCHEME, process.execPath, [
           path.resolve(process.argv[1]),
         ]);
       }
     } else {
-      app.setAsDefaultProtocolClient("collabute");
+      app.setAsDefaultProtocolClient(PROTOCOL_SCHEME);
     }
 
     app.on("open-url", (event, url) => {

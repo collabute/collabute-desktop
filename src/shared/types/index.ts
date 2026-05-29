@@ -446,14 +446,14 @@ export interface MeetingParticipant {
   joinedAt: string | null;
   leftAt: string | null;
   avatarUrl?: string | null;
-  avatarSource?: "google" | "fallback";
+  avatarSource?: "google" | "profile" | "fallback";
 }
 
 export interface MeetingParticipantPreview {
   email: string | null;
   displayName: string | null;
   avatarUrl: string | null;
-  avatarSource: "google" | "fallback";
+  avatarSource: "google" | "profile" | "fallback";
 }
 
 export interface MeetingUserSummary {
@@ -1830,6 +1830,7 @@ export interface GetFolderItemsResponse {
 export interface GoogleCalendarStatus {
   connected: boolean;
   email?: string;
+  needsReauth?: boolean;
 }
 
 export interface GoogleCalendarConnectResult {
@@ -2612,8 +2613,28 @@ export interface ProactiveProjectTaskContent {
   openTaskCount: number;
 }
 
+export interface ProactiveCalendarAttendee {
+  email: string;
+  displayName: string | null;
+  avatarUrl: string | null;
+}
+
+export interface ProactiveCalendarEventContent {
+  eventId: string;
+  title: string;
+  startTime: string;
+  endTime: string;
+  location?: string | null;
+  meetingUrl?: string | null;
+  attendees: ProactiveCalendarAttendee[];
+  attendeeCount: number;
+  timeLabel: string;
+  dateLabel: string;
+}
+
 export interface ProactiveCardRichContent {
   projectTask?: ProactiveProjectTaskContent;
+  calendar?: ProactiveCalendarEventContent;
 }
 
 export type ProactiveCardPriority = "critical" | "high" | "normal" | "low";

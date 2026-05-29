@@ -62,20 +62,20 @@ function formatSpeaker(
   source?: "system" | "microphone",
   selfName?: string
 ): string {
-  // MEETING_ROOM mode emits `speaker: "room"` — collapse to empty so grouping
+  // MEETING_ROOM mode may emit `speaker: "room"` — collapse to empty so grouping
   // code merges all consecutive segments into a single unlabeled block.
   if (speaker === "room") return "";
+
+  if (speaker.startsWith("them-")) {
+    const num = parseInt(speaker.replace("them-", ""), 10);
+    return Number.isNaN(num) ? "Speaker" : `Speaker ${num + 1}`;
+  }
 
   const self = selfName ?? "You";
   if (source === "microphone") return self;
 
   if (speaker === "me" || speaker === "0" || speaker === "speaker_0") {
     return self;
-  }
-
-  if (speaker.startsWith("them-")) {
-    const num = parseInt(speaker.replace("them-", ""), 10);
-    return `Speaker ${num + 1}`;
   }
 
   if (speaker.startsWith("speaker_")) {
