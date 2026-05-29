@@ -3435,13 +3435,10 @@ export function registerIpcHandlers(
         );
 
         if (!response.ok) {
-          const errorData = (await response.json().catch(() => ({}))) as {
-            message?: string;
-          };
           return {
             result: {
               success: false,
-              error: errorData.message ?? `Error: ${response.status}`,
+              error: await parseApiError(response),
             },
           };
         }
@@ -3492,19 +3489,7 @@ export function registerIpcHandlers(
         );
 
         if (!response.ok) {
-          const errorText = await response.text();
-          let errorMessage = errorText || `Error: ${response.status}`;
-
-          if (errorText) {
-            try {
-              const errorData = JSON.parse(errorText) as { message?: string };
-              errorMessage = errorData.message ?? errorMessage;
-            } catch {
-              // Keep raw non-JSON error body.
-            }
-          }
-
-          return { success: false, error: errorMessage };
+          return { success: false, error: await parseApiError(response) };
         }
 
         const suggestion = unwrapSuggestionResponse(await response.json());
@@ -3560,21 +3545,9 @@ export function registerIpcHandlers(
         );
 
         if (!response.ok) {
-          const errorText = await response.text();
-          let errorMessage = errorText || `Error: ${response.status}`;
-
-          if (errorText) {
-            try {
-              const errorData = JSON.parse(errorText) as { message?: string };
-              errorMessage = errorData.message ?? errorMessage;
-            } catch {
-              // Keep raw non-JSON error body.
-            }
-          }
-
           return {
             success: false,
-            error: errorMessage,
+            error: await parseApiError(response),
           };
         }
 
