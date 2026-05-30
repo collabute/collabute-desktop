@@ -80,7 +80,9 @@ function extractSize(manifest: string): number | null {
 }
 
 async function assertUrl(url: string, label: string): Promise<string> {
-  const response = await fetch(url);
+  const response = await fetch(`${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}`, {
+    cache: "no-store",
+  });
   if (!response.ok) {
     throw new Error(`${label} not found (${response.status}): ${url}`);
   }
@@ -99,7 +101,10 @@ async function verifyArtifactMatchesManifest(
     throw new Error(`${label} manifest is missing sha512 or size metadata`);
   }
 
-  const response = await fetch(artifactUrl);
+  const response = await fetch(
+    `${artifactUrl}${artifactUrl.includes("?") ? "&" : "?"}t=${Date.now()}`,
+    { cache: "no-store" }
+  );
   if (!response.ok) {
     throw new Error(`${label} artifact not found (${response.status}): ${artifactUrl}`);
   }
