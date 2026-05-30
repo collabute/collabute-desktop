@@ -1,5 +1,12 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { ArrowDown01Icon, ArrowUp01Icon, Brain01Icon, CallMinus02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
+import {
+  ArrowDown01Icon,
+  ArrowRight01Icon,
+  ArrowUp01Icon,
+  Brain01Icon,
+  CallMinus02Icon,
+  Cancel01Icon,
+} from "@hugeicons/core-free-icons";
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useOrgMemory } from "../../hooks";
@@ -12,7 +19,15 @@ const TREND_ICONS = {
   stable: CallMinus02Icon,
 } as const;
 
-export function MemoryPopover() {
+interface MemoryPopoverProps {
+  variant?: "icon" | "sidebar-row";
+  isCompact?: boolean;
+}
+
+export function MemoryPopover({
+  variant = "icon",
+  isCompact = false,
+}: MemoryPopoverProps) {
   const [isOpen, setIsOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const { data: memory, isLoading } = useOrgMemory();
@@ -30,14 +45,29 @@ export function MemoryPopover() {
 
   const hasMemory = memory && memory.health.totalNodes > 0;
 
+  const isSidebarRow = variant === "sidebar-row";
+
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className={cn("relative", isSidebarRow && "w-full")}>
       <button
+        type="button"
         onClick={() => setIsOpen((prev) => !prev)}
+        aria-expanded={isOpen}
+        aria-label="Org memory"
         className={cn(
-          "relative flex items-center justify-center w-8 h-8 rounded-md",
-          "text-muted-foreground hover:text-foreground hover:bg-muted",
-          "transition-colors no-drag"
+          "transition-colors no-drag",
+          isSidebarRow
+            ? cn(
+                "flex items-center rounded-md font-medium",
+                isCompact
+                  ? "justify-center p-2 w-full"
+                  : "w-full gap-2.5 px-2.5 py-1.5",
+                "text-muted-foreground hover:text-foreground"
+              )
+            : cn(
+                "relative flex items-center justify-center w-8 h-8 rounded-md",
+                "text-muted-foreground hover:text-foreground hover:bg-muted"
+              )
         )}
       >
         <motion.div
@@ -50,6 +80,16 @@ export function MemoryPopover() {
         >
           <HugeiconsIcon icon={Brain01Icon} size={16} />
         </motion.div>
+        {isSidebarRow && !isCompact && (
+          <>
+            <span className="flex-1 text-left">Memory</span>
+            <HugeiconsIcon
+              icon={ArrowRight01Icon}
+              size={12}
+              className="text-muted-foreground shrink-0"
+            />
+          </>
+        )}
       </button>
 
       <AnimatePresence>
@@ -60,7 +100,8 @@ export function MemoryPopover() {
             exit={{ opacity: 0, y: -4, scale: 0.98 }}
             transition={{ duration: 0.15, ease: "easeOut" }}
             className={cn(
-              "absolute top-full right-0 mt-1 z-50",
+              "absolute z-50 mt-1",
+              isSidebarRow ? "left-0 top-full" : "top-full right-0",
               "w-[320px] bg-popover border border-border rounded-none",
               "overflow-hidden"
             )}

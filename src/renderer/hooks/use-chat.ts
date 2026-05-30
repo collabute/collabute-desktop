@@ -65,6 +65,39 @@ import { buildChatRequestHistory } from "../lib/chat-history";
 import { resolveArtifactTypeForResult } from "../lib/artifact-type-resolver";
 import { useLinearStatus } from "./use-external-task-queries";
 import { useJiraStatus } from "./use-jira-queries";
+import { useInvalidateHomeChatSessions } from "./use-home-chat-sessions";
+
+function buildPersistableHomeChatMessages(
+  messages: ChatMessage[],
+  pendingAssistantText: Record<string, string>,
+  activeAssistantId?: string | null
+): Array<{ role: "user" | "assistant"; content: string }> {
+  return messages
+    .map((message) => {
+      if (
+        message.role === "assistant" &&
+        activeAssistantId &&
+        message.id === activeAssistantId &&
+        pendingAssistantText[message.id]
+      ) {
+        return {
+          ...message,
+          content: `${message.content}${pendingAssistantText[message.id]}`,
+          isStreaming: false,
+        };
+      }
+      return message;
+    })
+    .filter(
+      (message) =>
+        (message.role === "user" || message.role === "assistant") &&
+        message.content.trim().length > 0
+    )
+    .map((message) => ({
+      role: message.role as "user" | "assistant",
+      content: message.content.trim(),
+    }));
+}
 
 interface UseChatOptions {
   meetingId: string | null;
@@ -96,6 +129,8 @@ interface UseChatReturn {
   ) => Promise<void>;
   clearMessages: () => void;
   resetSessionState: () => void;
+  loadHomeSession: (sessionId: string) => Promise<void>;
+  finalizeHomeChatSession: () => Promise<void>;
   clearError: () => void;
 }
 
@@ -112,6 +147,7 @@ export function useChat({
   const { data: jiraStatus } = useJiraStatus();
   const isLinearConnected = linearStatus?.connected ?? false;
   const isJiraConnected = jiraStatus?.connected ?? false;
+  const invalidateHomeChatSessions = useInvalidateHomeChatSessions();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -120,6 +156,7 @@ export function useChat({
   const currentSessionIdRef = useRef<string | null>(null);
   const conversationIdRef = useRef<string | null>(null);
   const lastConversationIdRef = useRef<string | null>(null);
+  const homeActiveSessionIdRef = useRef<string | null>(null);
   const conversationIdByContextRef = useRef<ConversationContextMap>(
     resetConversationContext()
   );
@@ -264,6 +301,28 @@ export function useChat({
       }
     },
     [appendAssistantText]
+  );
+
+  const persistHomeChatSessionToServer = useCallback(
+    async (sessionId: string, activeAssistantId?: string | null) => {
+      flushPendingAssistantText(activeAssistantId);
+      const persistableMessages = buildPersistableHomeChatMessages(
+        messagesRef.current,
+        pendingAssistantTextRef.current,
+        activeAssistantId
+      );
+
+      if (persistableMessages.length === 0) {
+        return;
+      }
+
+      await window.collabute.chat.syncHomeSession(
+        sessionId,
+        persistableMessages
+      );
+      homeActiveSessionIdRef.current = sessionId;
+    },
+    [flushPendingAssistantText]
   );
 
   const schedulePendingAssistantTextFlush = useCallback(() => {
@@ -428,6 +487,9 @@ export function useChat({
           }
         }
         lastConversationIdRef.current = event.conversationId ?? null;
+        if (!meetingId && event.conversationId) {
+          homeActiveSessionIdRef.current = event.conversationId;
+        }
         return;
       }
 
@@ -455,6 +517,9 @@ export function useChat({
         }
         if (doneConversationId) {
           lastConversationIdRef.current = doneConversationId;
+          if (!meetingId) {
+            homeActiveSessionIdRef.current = doneConversationId;
+          }
         }
 
         const assistantId = currentAssistantIdRef.current;
@@ -478,6 +543,32 @@ export function useChat({
         currentAssistantIdRef.current = null;
         currentSessionIdRef.current = null;
         activeConversationContextRef.current = null;
+        if (!meetingId) {
+          const sessionId =
+            doneConversationId ??
+            homeActiveSessionIdRef.current ??
+            getConversationIdForContext(
+              conversationIdByContextRef.current,
+              getConversationContextKey(null)
+            ) ??
+            lastConversationIdRef.current;
+
+          if (sessionId) {
+            void persistHomeChatSessionToServer(sessionId, assistantId)
+              .then(() => {
+                invalidateHomeChatSessions();
+              })
+              .catch((syncError) => {
+                console.warn(
+                  "[useChat] Failed to persist home chat session:",
+                  syncError
+                );
+                invalidateHomeChatSessions();
+              });
+          } else {
+            invalidateHomeChatSessions();
+          }
+        }
         return;
       }
 
@@ -707,7 +798,9 @@ export function useChat({
     [
       appendAssistantPart,
       flushPendingAssistantText,
+      invalidateHomeChatSessions,
       meetingId,
+      persistHomeChatSessionToServer,
       schedulePendingAssistantTextFlush,
       upsertTraceStep,
     ]
@@ -1011,6 +1104,9 @@ export function useChat({
     currentSessionIdRef.current = null;
     conversationIdRef.current = null;
     lastConversationIdRef.current = null;
+    if (!meetingId) {
+      homeActiveSessionIdRef.current = null;
+    }
   }, [meetingId]);
 
   const clearError = useCallback(() => {
@@ -1031,6 +1127,64 @@ export function useChat({
     conversationIdByContextRef.current = resetConversationContext();
     currentContextKeyRef.current = getConversationContextKey(meetingId);
   }, [flushPendingAssistantText, meetingId]);
+
+  const loadHomeSession = useCallback(
+    async (sessionId: string) => {
+      const result =
+        await window.collabute.chat.getHomeSessionMessages(sessionId);
+      const loadedMessages: ChatMessage[] = result.messages.map((message) => ({
+        id: `${message.role}-${message.id}`,
+        role: message.role,
+        content: message.content,
+        timestamp: new Date(message.createdAt).getTime(),
+      }));
+
+      const contextKey = getConversationContextKey(null);
+      conversationIdByContextRef.current = {
+        ...conversationIdByContextRef.current,
+        [contextKey]: sessionId,
+      };
+      conversationIdRef.current = sessionId;
+      lastConversationIdRef.current = sessionId;
+      homeActiveSessionIdRef.current = sessionId;
+      currentContextKeyRef.current = contextKey;
+      activeConversationContextRef.current = contextKey;
+
+      flushPendingAssistantText();
+      currentAssistantIdRef.current = null;
+      currentSessionIdRef.current = null;
+      messagesRef.current = loadedMessages;
+      setMessages(loadedMessages);
+      setError(null);
+      setIsLoading(false);
+    },
+    [flushPendingAssistantText]
+  );
+
+  const finalizeHomeChatSession = useCallback(async () => {
+    if (meetingId) {
+      return;
+    }
+
+    const sessionId =
+      homeActiveSessionIdRef.current ??
+      getConversationIdForContext(
+        conversationIdByContextRef.current,
+        getConversationContextKey(null)
+      ) ??
+      conversationIdRef.current ??
+      lastConversationIdRef.current;
+
+    if (!sessionId) {
+      return;
+    }
+
+    try {
+      await persistHomeChatSessionToServer(sessionId);
+    } catch (syncError) {
+      console.warn("[useChat] Failed to finalize home chat session:", syncError);
+    }
+  }, [meetingId, persistHomeChatSessionToServer]);
 
   const confirmAction = useCallback(
     async (
@@ -1171,6 +1325,8 @@ export function useChat({
     },
     clearMessages,
     resetSessionState,
+    loadHomeSession,
+    finalizeHomeChatSession,
     clearError,
   };
 }

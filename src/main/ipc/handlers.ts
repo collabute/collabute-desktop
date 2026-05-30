@@ -1888,6 +1888,82 @@ export function registerIpcHandlers(
   );
 
   ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.HOME_CHAT_SESSIONS_LIST,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("HOME_CHAT_SESSIONS_LIST");
+        return [];
+      }
+
+      const chatClient = new ChatClient({
+        baseUrl: serverUrl,
+        token: tokens.accessToken,
+      });
+
+      return await chatClient.listHomeSessions();
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.HOME_CHAT_SESSION_MESSAGES,
+    async (_, sessionId: string) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("HOME_CHAT_SESSION_MESSAGES");
+        return { sessionId, messages: [] };
+      }
+
+      const chatClient = new ChatClient({
+        baseUrl: serverUrl,
+        token: tokens.accessToken,
+      });
+
+      return await chatClient.getHomeSessionMessages(sessionId);
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.HOME_CHAT_SESSION_SYNC,
+    async (
+      _,
+      sessionId: string,
+      messages: Array<{ role: "user" | "assistant"; content: string }>
+    ) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("HOME_CHAT_SESSION_SYNC");
+        return;
+      }
+
+      const chatClient = new ChatClient({
+        baseUrl: serverUrl,
+        token: tokens.accessToken,
+      });
+
+      await chatClient.syncHomeSession(sessionId, messages);
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.DAILY_BRIEFING_GET,
     async (): Promise<DailyBriefingResponse | null> => {
       const tokens = authService.getTokens();

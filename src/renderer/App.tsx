@@ -51,6 +51,7 @@ import { OnboardingView, PermissionsSetupStep } from "./components/onboarding";
 import { ProductOnboardingTour } from "./components/onboarding/product-onboarding-tour";
 import {
   useChat,
+  useInvalidateHomeChatSessions,
   useMeetingInvalidation,
   useMeetingModeSync,
   usePostHogPageview,
@@ -470,8 +471,22 @@ export function App() {
     []
   );
 
-  // Use chatMeetingId if set (for "Ask AI" on recent meeting), otherwise use active recording
-  const meetingId = chatMeetingId ?? recording?.meetingId ?? null;
+  // Homepage chat should not inherit an active recording's meetingId.
+  const meetingIdForChat = useMemo(() => {
+    if (activeView === "home") {
+      return chatMeetingId;
+    }
+    if (activeView === "meetings" && selectedMeetingId) {
+      return selectedMeetingId;
+    }
+    return chatMeetingId ?? recording?.meetingId ?? null;
+  }, [
+    activeView,
+    chatMeetingId,
+    selectedMeetingId,
+    recording?.meetingId,
+  ]);
+
   const {
     messages,
     isLoading: isChatLoading,
@@ -480,7 +495,10 @@ export function App() {
     submitSelection,
     clearMessages,
     resetSessionState,
-  } = useChat({ meetingId, providerType: activeProviderType ?? null });
+    loadHomeSession,
+    finalizeHomeChatSession,
+  } = useChat({ meetingId: meetingIdForChat, providerType: activeProviderType ?? null });
+  const invalidateHomeChatSessions = useInvalidateHomeChatSessions();
 
   const { isConnected } = useConnectivity();
 
@@ -1648,7 +1666,8 @@ export function App() {
     setIsRestartingRecording(false);
   }, [isRestartingRecording, startRecordingIntent, stopRecordingIntent]);
 
-  const handleNewChat = useCallback(() => {
+  const handleNewChat = useCallback(async () => {
+    await finalizeHomeChatSession();
     setActiveView("home");
     setSelectedFolder(null);
     setSelectedMeetingId(null);
@@ -1656,7 +1675,26 @@ export function App() {
     setSelectedTaskId(null);
     setChatMeetingId(null);
     clearMessages();
-  }, [clearMessages]);
+    invalidateHomeChatSessions();
+  }, [
+    clearMessages,
+    finalizeHomeChatSession,
+    invalidateHomeChatSessions,
+  ]);
+
+  const handleOpenHomeChatSession = useCallback(
+    async (sessionId: string) => {
+      await finalizeHomeChatSession();
+      setActiveView("home");
+      setSelectedFolder(null);
+      setSelectedMeetingId(null);
+      setUpcomingMeetingContext(null);
+      setSelectedTaskId(null);
+      setChatMeetingId(null);
+      await loadHomeSession(sessionId);
+    },
+    [finalizeHomeChatSession, loadHomeSession]
+  );
 
   const handleSelectMeeting = useCallback(
     (id: string) => {
@@ -1668,21 +1706,28 @@ export function App() {
     [selectMeeting]
   );
 
-  const handleViewChange = useCallback((view: ActiveView) => {
-    setActiveView(view);
-    setSelectedFolder(null);
-    setSelectedMeetingId(null);
-    setUpcomingMeetingContext(null);
-    setSelectedTaskId(null);
-    if (view !== "home") {
-      setHomeInputPrefill(null);
-    }
-    // Track dashboard view change
-    trackEvent(DASHBOARD_EVENTS.VIEWED, {
-      view,
-      contextType: "dashboard",
-    });
-  }, []);
+  const handleViewChange = useCallback(
+    async (view: ActiveView) => {
+      if (activeView === "home" && view !== "home") {
+        await finalizeHomeChatSession();
+        invalidateHomeChatSessions();
+      }
+
+      setActiveView(view);
+      setSelectedFolder(null);
+      setSelectedMeetingId(null);
+      setUpcomingMeetingContext(null);
+      setSelectedTaskId(null);
+      if (view !== "home") {
+        setHomeInputPrefill(null);
+      }
+      trackEvent(DASHBOARD_EVENTS.VIEWED, {
+        view,
+        contextType: "dashboard",
+      });
+    },
+    [activeView, finalizeHomeChatSession, invalidateHomeChatSessions]
+  );
 
   const handleSendMessage = useCallback(
     (message: string, attachments?: File[], options?: ChatSendOptions) => {
@@ -2205,6 +2250,12 @@ export function App() {
             }}
             onInviteClick={() => setIsInviteModalOpen(true)}
             onNewChat={handleNewChat}
+            onOpenHomeChatSession={handleOpenHomeChatSession}
+            onStartRecording={
+              !recording || recording.status === "idle"
+                ? startRecordingIntent
+                : undefined
+            }
             onCreateFolder={() => setIsCreateFolderOpen(true)}
             onSelectFolder={handleSelectFolder}
             selectedFolderId={selectedFolder?.id}
@@ -2227,13 +2278,7 @@ export function App() {
           <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
             <MainContentHeader
               recording={recording}
-              onStartRecording={
-                !recording || recording.status === "idle"
-                  ? startRecordingIntent
-                  : undefined
-              }
               onStopRecording={stopRecordingIntent}
-              onNewConversation={handleNewChat}
               pageTitle={pageHeader.title}
               pageIcon={pageHeader.icon}
               onBack={pageHeader.onBack}

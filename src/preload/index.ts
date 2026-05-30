@@ -28,6 +28,9 @@ import type {
   QAStreamEvent,
   ChatRequest,
   ChatStreamEvent,
+  HomeChatSessionSummary,
+  HomeChatSessionMessagesResponse,
+  HomeChatSyncMessage,
   TaskChatMessage,
   TaskChatRequest,
   TaskChatStreamEvent,
@@ -500,6 +503,24 @@ const collabuteAPI = {
       confirmed: boolean;
       modifications?: Record<string, unknown>;
     }) => ipcRenderer.invoke(IPC_CHANNELS.CHAT_CONFIRM_ACTION, payload),
+
+    listHomeSessions: (): Promise<HomeChatSessionSummary[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.HOME_CHAT_SESSIONS_LIST),
+
+    getHomeSessionMessages: (
+      sessionId: string
+    ): Promise<HomeChatSessionMessagesResponse> =>
+      ipcRenderer.invoke(IPC_CHANNELS.HOME_CHAT_SESSION_MESSAGES, sessionId),
+
+    syncHomeSession: (
+      sessionId: string,
+      messages: HomeChatSyncMessage[]
+    ): Promise<void> =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.HOME_CHAT_SESSION_SYNC,
+        sessionId,
+        messages
+      ),
   },
 
   morningBriefing: {

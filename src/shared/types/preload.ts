@@ -27,6 +27,9 @@ import type {
   QAStreamEvent,
   ChatRequest,
   ChatStreamEvent,
+  HomeChatSessionSummary,
+  HomeChatSessionMessagesResponse,
+  HomeChatSyncMessage,
   AudioDevice,
   IntegrationProvider,
   IntegrationStatus,
@@ -268,6 +271,14 @@ export interface CollabuteAPI {
       result?: Record<string, unknown>;
       error?: string;
     }>;
+    listHomeSessions: () => Promise<HomeChatSessionSummary[]>;
+    getHomeSessionMessages: (
+      sessionId: string
+    ) => Promise<HomeChatSessionMessagesResponse>;
+    syncHomeSession: (
+      sessionId: string,
+      messages: HomeChatSyncMessage[]
+    ) => Promise<void>;
   };
 
   taskChat: {

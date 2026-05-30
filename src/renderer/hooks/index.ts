@@ -43,6 +43,11 @@ export {
 
 // Chat hook
 export { useChat } from "./use-chat";
+export {
+  homeChatSessionKeys,
+  useHomeChatSessions,
+  useInvalidateHomeChatSessions,
+} from "./use-home-chat-sessions";
 
 // AI behavior preferences
 export {

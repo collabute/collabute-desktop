@@ -1055,6 +1055,30 @@ export interface ChatRequest {
   retrieval: RetrievalConfig;
 }
 
+export interface HomeChatSessionSummary {
+  id: string;
+  title: string;
+  preview: string;
+  updatedAt: string;
+}
+
+export interface HomeChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  createdAt: string;
+}
+
+export interface HomeChatSessionMessagesResponse {
+  sessionId: string;
+  messages: HomeChatMessage[];
+}
+
+export interface HomeChatSyncMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
 export type ChatMessagePart =
   | { type: "text"; text: string }
   | { type: "file"; mediaType: string; url: string; filename?: string };
@@ -1216,6 +1240,9 @@ export const IPC_CHANNELS = {
   CHAT_SEND_WITH_FILES: "chat:send-with-files",
   CHAT_STREAM: "chat:stream",
   CHAT_CONFIRM_ACTION: "chat:confirm-action",
+  HOME_CHAT_SESSIONS_LIST: "home-chat:sessions-list",
+  HOME_CHAT_SESSION_MESSAGES: "home-chat:session-messages",
+  HOME_CHAT_SESSION_SYNC: "home-chat:session-sync",
   PROACTIVE_DECK_GET: "proactive-deck:get",
   DAILY_BRIEFING_GET: "daily-briefing:get",
   MORNING_BRIEFING_GET: "morning-briefing:get",

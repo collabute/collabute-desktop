@@ -2,6 +2,9 @@ import type {
   ChatStreamEvent,
   ChatRequest,
   ChatMessagePart,
+  HomeChatSessionSummary,
+  HomeChatSessionMessagesResponse,
+  HomeChatSyncMessage,
 } from "../../../shared/types";
 
 interface ChatClientConfig {
@@ -234,6 +237,59 @@ export class ChatClient {
 
   updateToken(token: string): void {
     this.config.token = token;
+  }
+
+  async listHomeSessions(): Promise<HomeChatSessionSummary[]> {
+    const url = `${this.config.baseUrl}/api/chat/home/sessions`;
+    const response = await fetch(url, {
+      method: "GET",
+      headers: this.headers,
+    });
+
+    if (!response.ok) {
+      const errorText = await this.parseApiError(response);
+      throw new Error(errorText);
+    }
+
+    const result = (await response.json()) as { sessions: HomeChatSessionSummary[] };
+    return result.sessions;
+  }
+
+  async getHomeSessionMessages(
+    sessionId: string
+  ): Promise<HomeChatSessionMessagesResponse> {
+    const url = `${this.config.baseUrl}/api/chat/home/sessions/${encodeURIComponent(sessionId)}/messages`;
+    const response = await fetch(url, {
+      method: "GET",
+      headers: this.headers,
+    });
+
+    if (!response.ok) {
+      const errorText = await this.parseApiError(response);
+      throw new Error(errorText);
+    }
+
+    return (await response.json()) as HomeChatSessionMessagesResponse;
+  }
+
+  async syncHomeSession(
+    sessionId: string,
+    messages: HomeChatSyncMessage[]
+  ): Promise<void> {
+    const url = `${this.config.baseUrl}/api/chat/home/sessions/${encodeURIComponent(sessionId)}/sync`;
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        ...this.headers,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ messages }),
+    });
+
+    if (!response.ok) {
+      const errorText = await this.parseApiError(response);
+      throw new Error(errorText);
+    }
   }
 }
 
