@@ -106,15 +106,17 @@ function SourceHeader({
 function ActionPill({
   label,
   onClick,
+  className,
 }: {
   label: string;
   onClick?: (e: React.MouseEvent) => void;
+  className?: string;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="mc-action-pill inline-flex items-center"
+      className={`mc-action-pill inline-flex items-center ${className ?? ""}`}
     >
       {label}
     </button>
@@ -491,11 +493,13 @@ function ProjectTaskCard({
   isExpanded,
   onToggle,
   onOpen,
+  onEscalateBlocker,
 }: {
   card: ProactiveCard;
   isExpanded: boolean;
   onToggle: () => void;
   onOpen: () => void;
+  onEscalateBlocker?: (card: ProactiveCard) => void;
 }) {
   const project = card.richContent?.projectTask;
   if (!project) return null;
@@ -562,6 +566,17 @@ function ProjectTaskCard({
               {project.topBlocker.description}
             </p>
           ) : null}
+          {project.topBlocker?.sourceMeeting ? (
+            <p
+              className="text-[11px] leading-normal mb-3"
+              style={{ color: "var(--muted-foreground)" }}
+            >
+              From {project.topBlocker.sourceMeeting.title}
+              {project.topBlocker.sourceMeeting.dateLabel
+                ? ` · ${project.topBlocker.sourceMeeting.dateLabel}`
+                : ""}
+            </p>
+          ) : null}
           <p
             className="text-[12px] mb-3"
             style={{ color: "var(--muted-foreground)" }}
@@ -571,13 +586,25 @@ function ProjectTaskCard({
               ? ` · ${project.overdueCount} overdue`
               : ""}
           </p>
-          <ActionPill
-            label={ctaLabel}
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpen();
-            }}
-          />
+          <div className="flex flex-wrap gap-2">
+            {project.topBlocker && onEscalateBlocker ? (
+              <ActionPill
+                label="Escalate blocker"
+                className="bg-accent/15 text-accent border-accent/30"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEscalateBlocker(card);
+                }}
+              />
+            ) : null}
+            <ActionPill
+              label={ctaLabel}
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpen();
+              }}
+            />
+          </div>
         </div>
       ) : null}
     </CardShell>
@@ -587,9 +614,11 @@ function ProjectTaskCard({
 function ProjectTaskCardsSection({
   cards,
   onCardOpen,
+  onEscalateBlocker,
 }: {
   cards: ProactiveCard[];
   onCardOpen: (card: ProactiveCard) => void;
+  onEscalateBlocker?: (card: ProactiveCard) => void;
 }) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -604,6 +633,7 @@ function ProjectTaskCardsSection({
             setExpandedId((current) => (current === card.id ? null : card.id))
           }
           onOpen={() => onCardOpen(card)}
+          onEscalateBlocker={onEscalateBlocker}
         />
       ))}
     </>
@@ -924,6 +954,7 @@ interface ProactiveDeckProps {
     card: ProactiveCard,
     target?: ProactiveCard["clickTarget"]
   ) => void;
+  onEscalateBlocker?: (card: ProactiveCard) => void;
   onSuggestionClick?: (suggestion: string) => void;
   userName?: string;
   upcomingMeetings?: number;
@@ -933,6 +964,7 @@ interface ProactiveDeckProps {
 export function ProactiveDeck({
   deck,
   onCardOpen,
+  onEscalateBlocker,
   onSuggestionClick,
   userName = "there",
   upcomingMeetings,
@@ -1007,6 +1039,7 @@ export function ProactiveDeck({
             <ProjectTaskCardsSection
               cards={projectTaskCards}
               onCardOpen={onCardOpen}
+              onEscalateBlocker={onEscalateBlocker}
             />
           )}
 

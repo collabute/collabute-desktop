@@ -115,6 +115,10 @@ import type {
   DailyBriefingResponse,
   MorningBriefingResponse,
   ProactiveDeckResponse,
+  BlockerEscalationPrepareRequest,
+  BlockerEscalationPrepareResponse,
+  BlockerEscalationSlackDraftRequest,
+  BlockerEscalationSlackDraftResponse,
   OrgSettings,
   ActivityLogEntry,
   IntegrationSettings,
@@ -338,6 +342,16 @@ export interface CollabuteAPI {
     get: (options?: {
       refreshReason?: "calendar_check" | "manual";
     }) => Promise<ProactiveDeckResponse | null>;
+  };
+
+  blockerEscalation: {
+    prepare: (
+      body: BlockerEscalationPrepareRequest
+    ) => Promise<BlockerEscalationPrepareResponse>;
+    createSlackDraft: (payload: {
+      sessionId: string;
+      body: BlockerEscalationSlackDraftRequest;
+    }) => Promise<BlockerEscalationSlackDraftResponse>;
   };
 
   tray: {

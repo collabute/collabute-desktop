@@ -117,6 +117,10 @@ import type {
   DailyBriefingResponse,
   MorningBriefingResponse,
   ProactiveDeckResponse,
+  BlockerEscalationPrepareRequest,
+  BlockerEscalationPrepareResponse,
+  BlockerEscalationSlackDraftRequest,
+  BlockerEscalationSlackDraftResponse,
   ReferralInfo,
   ReferralHistoryItem,
   CreditBalance,
@@ -541,6 +545,19 @@ const collabuteAPI = {
       refreshReason?: "calendar_check" | "manual";
     }): Promise<ProactiveDeckResponse | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.PROACTIVE_DECK_GET, options),
+  },
+
+  blockerEscalation: {
+    prepare: (
+      body: BlockerEscalationPrepareRequest
+    ): Promise<BlockerEscalationPrepareResponse> =>
+      ipcRenderer.invoke(IPC_CHANNELS.BLOCKER_ESCALATION_PREPARE, body),
+
+    createSlackDraft: (payload: {
+      sessionId: string;
+      body: BlockerEscalationSlackDraftRequest;
+    }): Promise<BlockerEscalationSlackDraftResponse> =>
+      ipcRenderer.invoke(IPC_CHANNELS.BLOCKER_ESCALATION_SLACK_DRAFT, payload),
   },
 
   taskChat: {

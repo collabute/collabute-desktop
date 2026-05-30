@@ -73,6 +73,10 @@ import type {
   DailyBriefingResponse,
   MorningBriefingResponse,
   ProactiveDeckResponse,
+  BlockerEscalationPrepareRequest,
+  BlockerEscalationPrepareResponse,
+  BlockerEscalationSlackDraftRequest,
+  BlockerEscalationSlackDraftResponse,
   BillingInterval,
   BillingTier,
   BehaviorAdaptationProfile,
@@ -2042,6 +2046,77 @@ export function registerIpcHandlers(
       }
 
       return (await response.json()) as ProactiveDeckResponse;
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.BLOCKER_ESCALATION_PREPARE,
+    async (_, body: BlockerEscalationPrepareRequest) => {
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("BLOCKER_ESCALATION_PREPARE");
+        throw new Error("Offline");
+      }
+
+      const serverUrl = storageService.getResolvedApiUrl();
+      const response = await fetch(
+        `${serverUrl}/api/insights/blocker-escalation/prepare`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(body),
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(await parseApiError(response));
+      }
+
+      return (await response.json()) as BlockerEscalationPrepareResponse;
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.BLOCKER_ESCALATION_SLACK_DRAFT,
+    async (
+      _,
+      payload: { sessionId: string; body: BlockerEscalationSlackDraftRequest }
+    ) => {
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("BLOCKER_ESCALATION_SLACK_DRAFT");
+        throw new Error("Offline");
+      }
+
+      const serverUrl = storageService.getResolvedApiUrl();
+      const response = await fetch(
+        `${serverUrl}/api/insights/blocker-escalation/${payload.sessionId}/slack-draft`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(payload.body),
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(await parseApiError(response));
+      }
+
+      return (await response.json()) as BlockerEscalationSlackDraftResponse;
     }
   );
 

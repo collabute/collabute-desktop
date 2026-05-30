@@ -69,6 +69,10 @@ import {
   type RecentMeetingData,
 } from "../chat/recent-meeting-card";
 import { ProactiveDeck } from "../home/morning-briefing-card";
+import {
+  BlockerEscalationPanel,
+  type BlockerEscalationTarget,
+} from "../home/blocker-escalation-panel";
 import { MeetingCardMinimal } from "../meetings/meeting-card-minimal";
 import { ParticipantAvatarStack } from "../meetings/participant-avatar-stack";
 import { EnhancedChatInput } from "../chat/enhanced-input/enhanced-chat-input";
@@ -164,6 +168,9 @@ export const HomeViewMinimal = memo(
     const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(
       null
     );
+    const [blockerEscalationOpen, setBlockerEscalationOpen] = useState(false);
+    const [blockerEscalationTarget, setBlockerEscalationTarget] =
+      useState<BlockerEscalationTarget | null>(null);
     const scrollRef = useRef<HTMLDivElement>(null);
     const previousMessageCountRef = useRef(messages.length);
     const queryClient = useQueryClient();
@@ -472,6 +479,21 @@ export const HomeViewMinimal = memo(
       ]
     );
 
+    const handleEscalateBlocker = useCallback((card: ProactiveCard) => {
+      const project = card.richContent?.projectTask;
+      const blocker = project?.topBlocker;
+      if (!project || !blocker) return;
+
+      setBlockerEscalationTarget({
+        blockerId: blocker.id,
+        blockerTitle: blocker.title,
+        projectId: project.projectId,
+        provider: project.provider,
+        sourceMeeting: blocker.sourceMeeting,
+      });
+      setBlockerEscalationOpen(true);
+    }, []);
+
     const handleConfirmChatAction = useCallback(
       (
         pendingId: string,
@@ -654,6 +676,7 @@ export const HomeViewMinimal = memo(
                 <ProactiveDeck
                   deck={proactiveDeck}
                   onCardOpen={handleProactiveDeckTarget}
+                  onEscalateBlocker={handleEscalateBlocker}
                   onSuggestionClick={onSendMessage}
                   userName={user?.name ?? undefined}
                   upcomingMeetings={upcomingEvents.length}
@@ -765,6 +788,12 @@ export const HomeViewMinimal = memo(
               // Could open folder by name
             }
           }}
+        />
+        <BlockerEscalationPanel
+          open={blockerEscalationOpen}
+          target={blockerEscalationTarget}
+          onOpenChange={setBlockerEscalationOpen}
+          onConnectIntegration={onConnectIntegration}
         />
       </div>
     );

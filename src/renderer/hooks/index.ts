@@ -122,6 +122,7 @@ export {
 } from "./use-org-memory";
 
 export { proactiveDeckKeys, useProactiveDeck } from "./use-proactive-deck";
+export { useBlockerEscalation } from "./use-blocker-escalation";
 
 // Slack queries
 export {

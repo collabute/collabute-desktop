@@ -351,6 +351,14 @@ export const INTEGRATION_EVENTS = {
   SKIPPED_SETUP: "Integration_Skipped_Setup",
 } as const;
 
+export const BLOCKER_ESCALATION_EVENTS = {
+  STARTED: "Blocker_Escalation_Started",
+  TICKET_CONFIRMED: "Blocker_Escalation_Ticket_Confirmed",
+  SLACK_SENT: "Blocker_Escalation_Slack_Sent",
+  SLACK_SKIPPED: "Blocker_Escalation_Slack_Skipped",
+  FAILED: "Blocker_Escalation_Failed",
+} as const;
+
 export const LINEAR_EVENTS = {
   SYNC_STARTED: "Linear_Sync_Started",
   SYNC_COMPLETED: "Linear_Sync_Completed",
@@ -650,6 +658,7 @@ export type AnalyticsEventName =
   | (typeof MEETING_DETAIL_EVENTS)[keyof typeof MEETING_DETAIL_EVENTS]
   | (typeof INTEGRATION_EVENTS)[keyof typeof INTEGRATION_EVENTS]
   | (typeof LINEAR_EVENTS)[keyof typeof LINEAR_EVENTS]
+  | (typeof BLOCKER_ESCALATION_EVENTS)[keyof typeof BLOCKER_ESCALATION_EVENTS]
   | (typeof SLACK_EVENTS)[keyof typeof SLACK_EVENTS]
   | (typeof NOTIFICATION_EVENTS)[keyof typeof NOTIFICATION_EVENTS]
   | (typeof ANALYTICS_INSIGHT_EVENTS)[keyof typeof ANALYTICS_INSIGHT_EVENTS]

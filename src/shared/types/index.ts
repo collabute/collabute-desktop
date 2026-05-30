@@ -1244,6 +1244,8 @@ export const IPC_CHANNELS = {
   HOME_CHAT_SESSION_MESSAGES: "home-chat:session-messages",
   HOME_CHAT_SESSION_SYNC: "home-chat:session-sync",
   PROACTIVE_DECK_GET: "proactive-deck:get",
+  BLOCKER_ESCALATION_PREPARE: "blocker-escalation:prepare",
+  BLOCKER_ESCALATION_SLACK_DRAFT: "blocker-escalation:slack-draft",
   DAILY_BRIEFING_GET: "daily-briefing:get",
   MORNING_BRIEFING_GET: "morning-briefing:get",
 
@@ -2650,6 +2652,12 @@ export type ProactiveCardKind =
 
 export type ProjectHealthSignal = "on_track" | "at_risk" | "blocked";
 
+export interface ProactiveBlockerSourceMeeting {
+  id: string;
+  title: string;
+  dateLabel?: string;
+}
+
 export interface ProactiveProjectTaskContent {
   projectId: string;
   projectName: string;
@@ -2657,9 +2665,71 @@ export interface ProactiveProjectTaskContent {
   health: ProjectHealthSignal;
   sprintStatus: string;
   sprintDetail?: string;
-  topBlocker?: { id: string; title: string; description?: string };
+  topBlocker?: {
+    id: string;
+    title: string;
+    description?: string;
+    sourceMeeting?: ProactiveBlockerSourceMeeting;
+  };
   overdueCount: number;
   openTaskCount: number;
+}
+
+export type BlockerEscalationIntegrationStatus = "connected" | "missing";
+
+export interface BlockerEscalationPrepareRequest {
+  blockerId: string;
+  projectId: string;
+  provider: "linear" | "jira";
+}
+
+export interface BlockerEscalationMeetingContext {
+  id: string;
+  title: string;
+  dateLabel?: string;
+  snippets: string[];
+}
+
+export interface BlockerEscalationTaskPreview {
+  type: "task_preview";
+  action: "create";
+  pendingId: string;
+  task: {
+    title: string;
+    description?: string;
+    priority?: string;
+    assigneeEmail?: string;
+    assigneeName?: string;
+    dueDate?: string;
+  };
+  requiresConfirmation: boolean;
+  error?: string;
+}
+
+export interface BlockerEscalationPrepareResponse {
+  sessionId: string;
+  integrations: {
+    taskProvider: BlockerEscalationIntegrationStatus;
+    slack: BlockerEscalationIntegrationStatus;
+  };
+  meetingContext?: BlockerEscalationMeetingContext;
+  taskPreview: BlockerEscalationTaskPreview;
+}
+
+export interface BlockerEscalationSlackDraftRequest {
+  ticketKey: string;
+  ticketUrl: string;
+  ticketTitle: string;
+  blockerTitle: string;
+  meetingTitle?: string;
+}
+
+export interface BlockerEscalationSlackDraftResponse {
+  slackSuggestionId: string;
+  recipientName: string;
+  recipientType: "user" | "channel";
+  message: string;
+  whySuggested?: string;
 }
 
 export interface ProactiveCalendarAttendee {
