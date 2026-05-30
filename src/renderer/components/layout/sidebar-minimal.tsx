@@ -239,8 +239,8 @@ export function SidebarMinimal({
     !isSettingsView && !isCompact && Boolean(linearStatus?.connected);
   const shouldFetchTeamOnboardingData =
     !isSettingsView && !isCompact && isOrgUser;
-  const { data: onboardingTasks = [] } = useExternalTasks(
-    { providerType: "LINEAR" },
+  const { data: onboardingTaskPage } = useExternalTasks(
+    { providerType: "LINEAR", limit: 1 },
     shouldFetchOnboardingTaskCount
   );
   const { data: teamInvitations = [] } = useTeamInvitations({
@@ -452,7 +452,7 @@ export function SidebarMinimal({
   const hasConnectedMcp = showOrgIntegrationCards
     ? Boolean(vercelStatus?.connected)
     : true;
-  const hasCreatedFirstTask = onboardingTasks.length > 0;
+  const hasCreatedFirstTask = (onboardingTaskPage?.total ?? 0) > 0;
   const hasInvitedTeammate =
     teamInvitations.length > 0 || teamMembers.length > 1;
 

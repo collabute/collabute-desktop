@@ -76,6 +76,9 @@ import type {
   SuggestionModifyResponse,
   SuggestionModifications,
   ExternalTask,
+  ExternalTasksListResponse,
+  ExternalTaskSyncStatus,
+  ExternalTasksSyncOptions,
   TaskProviderType,
   AssigneeSuggestion,
   IntegrationsStatusSnapshot,
@@ -1216,14 +1219,19 @@ const collabuteAPI = {
     list: (options?: {
       status?: string;
       providerType?: TaskProviderType;
-    }): Promise<ExternalTask[]> =>
+      excludeCompleted?: boolean;
+      limit?: number;
+      offset?: number;
+    }): Promise<ExternalTasksListResponse> =>
       ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_LIST, options),
 
     get: (taskId: string): Promise<ExternalTask | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_GET, taskId),
 
-    sync: (providerType?: string): Promise<{ success: boolean }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_SYNC, providerType),
+    sync: (
+      options?: ExternalTasksSyncOptions
+    ): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_SYNC, options),
 
     autoAssign: (taskId: string): Promise<AssigneeSuggestion[]> =>
       ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_AUTO_ASSIGN, taskId),
@@ -1234,8 +1242,10 @@ const collabuteAPI = {
     ): Promise<ExternalTask | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_UPDATE, taskId, updates),
 
-    getSyncStatus: (): Promise<{ inProgress: boolean }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_SYNC_STATUS),
+    getSyncStatus: (
+      providerType?: TaskProviderType
+    ): Promise<ExternalTaskSyncStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_SYNC_STATUS, providerType),
   },
 
   linear: {

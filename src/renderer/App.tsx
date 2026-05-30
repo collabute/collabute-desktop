@@ -66,6 +66,7 @@ import {
   fetchIntegrationsStatus,
   useIntegrationsStatus,
 } from "./hooks";
+import { ExternalTaskSyncManager } from "./components/tasks/external-task-sync-manager";
 import { identifyUser, resetUser } from "./lib/posthog";
 import { trackEvent } from "./lib/analytics/tracker";
 import {
@@ -680,13 +681,39 @@ export function App() {
                   queryFn: fetchIntegrationsStatus,
                   staleTime: 3 * 60 * 1000,
                 }),
-                // Warm the tasks tab.
-                queryClient.prefetchQuery({
-                  queryKey: externalTaskKeys.list(),
-                  queryFn: () => window.collabute.externalTasks.list(),
-                  staleTime: 2 * 60 * 1000,
-                }),
               ]);
+
+              const integrations = await fetchIntegrationsStatus();
+              const providerType = integrations.linear.connected
+                ? ("LINEAR" as const)
+                : integrations.jira.connected
+                  ? ("JIRA" as const)
+                  : undefined;
+
+              if (providerType) {
+                await Promise.allSettled([
+                  queryClient.prefetchQuery({
+                    queryKey: externalTaskKeys.list({
+                      providerType,
+                      excludeCompleted: true,
+                      limit: 100,
+                    }),
+                    queryFn: () =>
+                      window.collabute.externalTasks.list({
+                        providerType,
+                        excludeCompleted: true,
+                        limit: 100,
+                      }),
+                    staleTime: 2 * 60 * 1000,
+                  }),
+                  queryClient.prefetchQuery({
+                    queryKey: externalTaskKeys.syncStatus(providerType),
+                    queryFn: () =>
+                      window.collabute.externalTasks.getSyncStatus(providerType),
+                    staleTime: 30 * 1000,
+                  }),
+                ]);
+              }
             };
 
             const onboardingRequired =
@@ -2228,6 +2255,14 @@ export function App() {
   return (
     <div className="flex flex-col h-screen min-h-0 bg-transparent text-foreground">
       <ConnectionStatusBanner isOnline={isConnected} />
+      <ExternalTaskSyncManager
+        enabled={integrationsStatus?.linear.connected ?? false}
+        providerType="LINEAR"
+      />
+      <ExternalTaskSyncManager
+        enabled={integrationsStatus?.jira.connected ?? false}
+        providerType="JIRA"
+      />
       <div
         className={cn(
           "flex flex-col min-h-0 flex-1",

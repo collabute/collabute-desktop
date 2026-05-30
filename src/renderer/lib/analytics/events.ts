@@ -365,6 +365,7 @@ export const LINEAR_EVENTS = {
 } as const;
 
 export const JIRA_EVENTS = {
+  SYNC_STARTED: "Jira_Sync_Started",
   SYNC_COMPLETED: "Jira_Sync_Completed",
   SYNC_FAILED: "Jira_Sync_Failed",
   PROJECT_SELECTED: "Jira_Project_Selected",

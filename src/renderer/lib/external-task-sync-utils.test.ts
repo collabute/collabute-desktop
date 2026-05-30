@@ -1,0 +1,82 @@
+import { describe, expect, it } from "bun:test";
+import {
+  EXTERNAL_TASK_STALE_MS,
+  formatLastSyncedLabel,
+  isExternalTaskSyncStale,
+} from "./external-task-sync-utils";
+import { shouldAutoSyncExternalTasks } from "../hooks/use-external-task-queries";
+
+describe("isExternalTaskSyncStale", () => {
+  const now = Date.parse("2026-05-30T12:00:00.000Z");
+
+  it("returns true when lastSyncedAt is null", () => {
+    expect(isExternalTaskSyncStale(null, now)).toBe(true);
+  });
+
+  it("returns true when last sync is older than stale threshold", () => {
+    const staleAt = new Date(now - EXTERNAL_TASK_STALE_MS - 1).toISOString();
+    expect(isExternalTaskSyncStale(staleAt, now)).toBe(true);
+  });
+
+  it("returns false when last sync is within stale threshold", () => {
+    const freshAt = new Date(now - EXTERNAL_TASK_STALE_MS + 60_000).toISOString();
+    expect(isExternalTaskSyncStale(freshAt, now)).toBe(false);
+  });
+});
+
+describe("formatLastSyncedLabel", () => {
+  it("formats recent sync times", () => {
+    const now = Date.now();
+    expect(formatLastSyncedLabel(new Date(now - 30_000).toISOString())).toBe(
+      "Last synced just now"
+    );
+    expect(formatLastSyncedLabel(new Date(now - 5 * 60_000).toISOString())).toBe(
+      "Last synced 5m ago"
+    );
+  });
+});
+
+describe("shouldAutoSyncExternalTasks", () => {
+  const now = Date.parse("2026-05-30T12:00:00.000Z");
+
+  it("skips when sync is disabled or in progress", () => {
+    expect(
+      shouldAutoSyncExternalTasks({
+        enabled: false,
+        inProgress: false,
+        lastSyncedAt: null,
+        nowMs: now,
+      })
+    ).toBe(false);
+
+    expect(
+      shouldAutoSyncExternalTasks({
+        enabled: true,
+        inProgress: true,
+        lastSyncedAt: null,
+        nowMs: now,
+      })
+    ).toBe(false);
+  });
+
+  it("queues incremental sync when stale or never synced", () => {
+    expect(
+      shouldAutoSyncExternalTasks({
+        enabled: true,
+        inProgress: false,
+        lastSyncedAt: null,
+        nowMs: now,
+      })
+    ).toBe(true);
+
+    const staleAt = new Date(now - EXTERNAL_TASK_STALE_MS - 1).toISOString();
+    expect(
+      shouldAutoSyncExternalTasks({
+        enabled: true,
+        inProgress: false,
+        lastSyncedAt: staleAt,
+        nowMs: now,
+      })
+    ).toBe(true);
+  });
+});

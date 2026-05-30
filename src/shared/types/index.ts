@@ -2100,6 +2100,28 @@ export interface ExternalTasksListResponse {
   total: number;
 }
 
+export interface ExternalTasksListOptions {
+  status?: string;
+  providerType?: TaskProviderType;
+  excludeCompleted?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+export interface ExternalTaskSyncStatus {
+  inProgress: boolean;
+  syncStartedAt: string | null;
+  lastSyncedAt: string | null;
+  lastSyncError: string | null;
+  syncEnabled: boolean;
+  providerType: TaskProviderType;
+}
+
+export interface ExternalTasksSyncOptions {
+  providerType?: TaskProviderType;
+  fullSync?: boolean;
+}
+
 export type ExternalTasksErrorCode =
   | "LINEAR_RECONNECT_REQUIRED"
   | "JIRA_RECONNECT_REQUIRED";

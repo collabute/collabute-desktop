@@ -54,6 +54,7 @@ import type {
   SuggestionModifications,
   ExternalTask,
   ExternalTasksListResponse,
+  ExternalTaskSyncStatus,
   ExternalTasksApiError,
   TaskProviderType,
   LinearTeamMember,
@@ -3816,24 +3817,35 @@ export function registerIpcHandlers(
     IPC_CHANNELS.EXTERNAL_TASKS_LIST,
     async (
       _,
-      options?: { status?: string; providerType?: TaskProviderType }
-    ): Promise<ExternalTask[]> => {
+      options?: {
+        status?: string;
+        providerType?: TaskProviderType;
+        excludeCompleted?: boolean;
+        limit?: number;
+        offset?: number;
+      }
+    ): Promise<ExternalTasksListResponse> => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
-        return [];
+        return { tasks: [], total: 0 };
       }
 
       if (isOffline()) {
         warnOffline("EXTERNAL_TASKS_LIST");
-        return [];
+        return { tasks: [], total: 0 };
       }
 
       const params = new URLSearchParams();
       if (options?.status) params.set("status", options.status);
       if (options?.providerType)
         params.set("providerType", options.providerType);
+      if (options?.excludeCompleted) params.set("excludeCompleted", "true");
+      if (options?.limit !== undefined)
+        params.set("limit", String(options.limit));
+      if (options?.offset !== undefined)
+        params.set("offset", String(options.offset));
 
       const url = `${serverUrl}/api/external-tasks?${params.toString()}`;
 
@@ -3850,7 +3862,10 @@ export function registerIpcHandlers(
       }
 
       const data = (await response.json()) as ExternalTasksListResponse;
-      return data.tasks ?? [];
+      return {
+        tasks: data.tasks ?? [],
+        total: data.total ?? data.tasks?.length ?? 0,
+      };
     }
   );
 
@@ -3898,7 +3913,10 @@ export function registerIpcHandlers(
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.EXTERNAL_TASKS_SYNC,
-    async (_, providerType?: string): Promise<{ success: boolean }> => {
+    async (
+      _,
+      options?: { providerType?: string; fullSync?: boolean }
+    ): Promise<{ success: boolean }> => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
@@ -3919,8 +3937,8 @@ export function registerIpcHandlers(
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            fullSync: true,
-            ...(providerType && { providerType }),
+            fullSync: options?.fullSync ?? false,
+            ...(options?.providerType && { providerType: options.providerType }),
           }),
         }
       );
@@ -4033,30 +4051,47 @@ export function registerIpcHandlers(
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.EXTERNAL_TASKS_SYNC_STATUS,
-    async (): Promise<{ inProgress: boolean }> => {
+    async (
+      _,
+      providerType?: TaskProviderType
+    ): Promise<ExternalTaskSyncStatus> => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
+      const emptyStatus = (
+        type: TaskProviderType = "LINEAR"
+      ): ExternalTaskSyncStatus => ({
+        inProgress: false,
+        syncStartedAt: null,
+        lastSyncedAt: null,
+        lastSyncError: null,
+        syncEnabled: false,
+        providerType: type,
+      });
+
       if (!tokens?.accessToken) {
-        return { inProgress: false };
+        return emptyStatus(providerType);
       }
 
       if (isOffline()) {
-        return { inProgress: false };
+        return emptyStatus(providerType);
       }
 
       try {
+        const params = new URLSearchParams();
+        if (providerType) params.set("providerType", providerType);
+        const query = params.toString();
         const response = await fetchWithAuthRetry(
-          `${serverUrl}/api/external-tasks/sync-status`
+          `${serverUrl}/api/external-tasks/sync-status${query ? `?${query}` : ""}`
         );
 
         if (!response.ok) {
-          return { inProgress: false };
+          return emptyStatus(providerType);
         }
 
-        return (await response.json()) as { inProgress: boolean };
+        return (await response.json()) as ExternalTaskSyncStatus;
       } catch {
-        return { inProgress: false };
+        return emptyStatus(providerType);
       }
     }
   );
@@ -4187,12 +4222,15 @@ export function registerIpcHandlers(
             isConnected: boolean;
             defaultTeamId?: string;
             defaultTeamName?: string;
-            installedAt?: string;
+            lastSyncedAt?: string | null;
+            lastSyncError?: string | null;
           };
           linear.connected = linearData.isConnected;
           linear.teamId = linearData.defaultTeamId ?? null;
           linear.teamName = linearData.defaultTeamName ?? null;
-          linear.lastSyncedAt = linearData.installedAt ?? null;
+          linear.lastSyncedAt = linearData.isConnected
+            ? (linearData.lastSyncedAt ?? null)
+            : null;
         }
 
         if (jiraResult.status === "fulfilled" && jiraResult.value.ok) {
@@ -4203,7 +4241,8 @@ export function registerIpcHandlers(
             siteName?: string;
             defaultProjectId?: string;
             defaultProjectName?: string;
-            installedAt?: string;
+            lastSyncedAt?: string | null;
+            lastSyncError?: string | null;
           };
           jira.connected = jiraData.isConnected;
           jira.cloudId = jiraData.cloudId ?? null;
@@ -4211,7 +4250,9 @@ export function registerIpcHandlers(
           jira.siteName = jiraData.siteName ?? null;
           jira.projectId = jiraData.defaultProjectId ?? null;
           jira.projectName = jiraData.defaultProjectName ?? null;
-          jira.lastSyncedAt = jiraData.installedAt ?? null;
+          jira.lastSyncedAt = jiraData.isConnected
+            ? (jiraData.lastSyncedAt ?? null)
+            : null;
         }
 
         if (slackResult.status === "fulfilled" && slackResult.value.ok) {
@@ -4803,14 +4844,14 @@ export function registerIpcHandlers(
         organizationName?: string;
         defaultTeamId?: string;
         defaultTeamName?: string;
-        installedAt?: string;
+        lastSyncedAt?: string | null;
       };
 
       return {
         connected: data.isConnected,
         teamId: data.defaultTeamId ?? null,
         teamName: data.defaultTeamName ?? null,
-        lastSyncedAt: data.installedAt ?? null,
+        lastSyncedAt: data.lastSyncedAt ?? null,
       };
     } catch (error) {
       console.error("[Linear] Error fetching status:", error);
@@ -5223,7 +5264,7 @@ export function registerIpcHandlers(
         siteName?: string;
         defaultProjectId?: string;
         defaultProjectName?: string;
-        installedAt?: string;
+        lastSyncedAt?: string | null;
       };
 
       return {
@@ -5233,7 +5274,7 @@ export function registerIpcHandlers(
         siteName: data.siteName ?? null,
         projectId: data.defaultProjectId ?? null,
         projectName: data.defaultProjectName ?? null,
-        lastSyncedAt: data.installedAt ?? null,
+        lastSyncedAt: data.lastSyncedAt ?? null,
       };
     } catch (error) {
       console.error("[Jira] Error fetching status:", error);

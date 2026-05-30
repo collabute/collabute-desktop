@@ -11,11 +11,12 @@ import { Button } from "../ui/button";
 import { EmptyState } from "../ui/empty-state";
 import { TasksAiBar } from "./tasks-ai-bar";
 import {
-  useExternalTasks,
+  useExternalTasksInfinite,
   useSyncExternalTasks,
   useLinearStatus,
   useExternalTasksSyncStatus,
 } from "../../hooks/use-external-task-queries";
+import { formatLastSyncedLabel } from "../../lib/external-task-sync-utils";
 import { useJiraStatus } from "../../hooks/use-jira-queries";
 import { TasksSyncingSkeleton } from "./task-card-skeleton";
 import type {
@@ -113,21 +114,33 @@ export function TasksView({
       : undefined;
 
   const {
-    data: tasks = [],
+    data: taskPages,
     isLoading: tasksLoading,
     isError: tasksError,
     error: tasksErrorDetail,
     refetch: refetchTasks,
-  } = useExternalTasks(
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useExternalTasksInfinite(
     activeProviderType ? { providerType: activeProviderType } : undefined,
     isTaskProviderConnected
   );
 
+  const tasks = useMemo(
+    () => taskPages?.pages.flatMap((page) => page.tasks) ?? [],
+    [taskPages]
+  );
+  const taskTotal = taskPages?.pages[0]?.total ?? tasks.length;
+
   const syncTasks = useSyncExternalTasks(activeProviderType);
   const { data: syncStatus } = useExternalTasksSyncStatus(
-    isTaskProviderConnected
+    isTaskProviderConnected,
+    activeProviderType
   );
   const isSyncing = syncTasks.isPending || (syncStatus?.inProgress ?? false);
+  const lastSyncedLabel = formatLastSyncedLabel(syncStatus?.lastSyncedAt ?? null);
+  const syncErrorMessage = syncStatus?.lastSyncError ?? null;
 
   // ── Assignee options (merged from both sources) ──────────────
   const taskAssigneeOptions = useMemo(
@@ -246,27 +259,29 @@ export function TasksView({
   };
 
   const handleSync = () => {
-    syncTasks.mutate(undefined, {
-      onSuccess: () => toast.success("Tasks synced"),
-      onError: (err) => {
-        const message = err instanceof Error ? err.message : "Sync failed";
-        if (message.includes(LINEAR_RECONNECT_ERROR_CODE)) {
-          toast.error(LINEAR_RECONNECT_MESSAGE);
-          onSettingsClick?.("integrations");
-          return;
-        }
-        if (message.includes(JIRA_RECONNECT_ERROR_CODE)) {
-          toast.error(JIRA_RECONNECT_MESSAGE);
-          onSettingsClick?.("integrations");
-          return;
-        }
-        toast.error(message);
-      },
-    });
+    syncTasks.mutate(
+      { providerType: activeProviderType, fullSync: false },
+      {
+        onError: (err) => {
+          const message = err instanceof Error ? err.message : "Sync failed";
+          if (message.includes(LINEAR_RECONNECT_ERROR_CODE)) {
+            toast.error(LINEAR_RECONNECT_MESSAGE);
+            onSettingsClick?.("integrations");
+            return;
+          }
+          if (message.includes(JIRA_RECONNECT_ERROR_CODE)) {
+            toast.error(JIRA_RECONNECT_MESSAGE);
+            onSettingsClick?.("integrations");
+            return;
+          }
+          toast.error(message);
+        },
+      }
+    );
   };
 
   // ── Computed flags ───────────────────────────────────────────
-  const countSummary = `${visibleTasks.length} of ${projectScopedTasks.length} tasks`;
+  const countSummary = `Showing ${visibleTasks.length} of ${taskTotal} tasks`;
 
   // ── Determine what to show ───────────────────────────────────
   const showLoadingState = tasksLoading && tasks.length === 0;
@@ -284,20 +299,34 @@ export function TasksView({
           </h2>
 
           {isTaskProviderConnected && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleSync}
-              disabled={isSyncing}
-              className="gap-1.5"
-            >
-              <HugeiconsIcon
-                icon={RotateClockwiseIcon}
-                size={14}
-                className={cn(isSyncing && "animate-spin")}
-              />
-              {isSyncing ? "Syncing..." : "Sync"}
-            </Button>
+            <div className="flex items-center gap-2">
+              {(lastSyncedLabel || syncErrorMessage) && (
+                <span
+                  className={cn(
+                    "hidden text-xs sm:inline",
+                    syncErrorMessage
+                      ? "text-destructive"
+                      : "text-muted-foreground"
+                  )}
+                >
+                  {syncErrorMessage ?? lastSyncedLabel}
+                </span>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleSync}
+                disabled={isSyncing}
+                className="gap-1.5"
+              >
+                <HugeiconsIcon
+                  icon={RotateClockwiseIcon}
+                  size={14}
+                  className={cn(isSyncing && "animate-spin")}
+                />
+                {isSyncing ? "Syncing..." : "Sync"}
+              </Button>
+            </div>
           )}
         </div>
 
@@ -351,13 +380,14 @@ export function TasksView({
               onRetry={() => refetchTasks()}
             />
           ) : tasks.length === 0 ? (
-            isSyncing ? (
+            isSyncing || (!syncStatus?.lastSyncedAt && !syncErrorMessage) ? (
               <TasksSyncingSkeleton />
             ) : (
               <TasksEmptyState
                 icon={CheckListIcon}
                 title="No tasks found"
                 description={
+                  syncErrorMessage ??
                   `Tasks from ${isJiraConnected ? "Jira" : "Linear"} will appear here after syncing`
                 }
               />
@@ -369,13 +399,27 @@ export function TasksView({
               description="Try changing filters or search keywords"
             />
           ) : (
-            <UnifiedTaskList
-              groupedTasks={groupedTasks}
-              collapsedGroups={collapsedGroups}
-              onToggleGroup={toggleGroup}
-              onSelectTask={onSelectTask}
-              onSettingsClick={onSettingsClick}
-            />
+            <>
+              <UnifiedTaskList
+                groupedTasks={groupedTasks}
+                collapsedGroups={collapsedGroups}
+                onToggleGroup={toggleGroup}
+                onSelectTask={onSelectTask}
+                onSettingsClick={onSettingsClick}
+              />
+              {hasNextPage ? (
+                <div className="flex justify-center pt-4">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => fetchNextPage()}
+                    disabled={isFetchingNextPage}
+                  >
+                    {isFetchingNextPage ? "Loading..." : "Load more tasks"}
+                  </Button>
+                </div>
+              ) : null}
+            </>
           )}
         </div>
       </div>

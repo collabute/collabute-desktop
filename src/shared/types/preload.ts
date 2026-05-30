@@ -65,6 +65,9 @@ import type {
   SuggestionModifyResponse,
   SuggestionModifications,
   ExternalTask,
+  ExternalTasksListResponse,
+  ExternalTaskSyncStatus,
+  ExternalTasksSyncOptions,
   TaskProviderType,
   TaskAIInsightResponse,
   TaskChatMessage,
@@ -613,15 +616,23 @@ export interface CollabuteAPI {
     list: (options?: {
       status?: string;
       providerType?: TaskProviderType;
-    }) => Promise<ExternalTask[]>;
+      excludeCompleted?: boolean;
+      limit?: number;
+      offset?: number;
+    }) => Promise<ExternalTasksListResponse>;
     get: (taskId: string) => Promise<ExternalTask | null>;
-    sync: (providerType?: TaskProviderType) => Promise<{ success: boolean }>;
+    sync: (options?: {
+      providerType?: TaskProviderType;
+      fullSync?: boolean;
+    }) => Promise<{ success: boolean }>;
     autoAssign: (taskId: string) => Promise<AssigneeSuggestion[]>;
     update: (
       taskId: string,
       updates: Record<string, unknown>
     ) => Promise<ExternalTask | null>;
-    getSyncStatus: () => Promise<{ inProgress: boolean }>;
+    getSyncStatus: (
+      providerType?: TaskProviderType
+    ) => Promise<ExternalTaskSyncStatus>;
   };
 
   linear: {

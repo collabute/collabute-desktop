@@ -33,6 +33,7 @@ import {
   useLinearTeams,
   useSetLinearDefaultTeam,
   useSyncExternalTasks,
+  useExternalTasksSyncStatus,
 } from "../../hooks/use-external-task-queries";
 import {
   useConnectJira,
@@ -44,6 +45,7 @@ import {
   useConnectVercel,
   useDisconnectVercel,
 } from "../../hooks/use-vercel-queries";
+import { formatLastSyncedLabel } from "../../lib/external-task-sync-utils";
 import { toast } from "../../lib/toast";
 import {
   useConnectSlack,
@@ -630,7 +632,16 @@ export function IntegrationsSettings({
   // Linear integration
   const connectLinear = useConnectLinear();
   const disconnectLinear = useDisconnectLinear();
-  const syncTasks = useSyncExternalTasks();
+  const syncLinearTasks = useSyncExternalTasks("LINEAR");
+  const syncJiraTasks = useSyncExternalTasks("JIRA");
+  const { data: linearSyncStatus } = useExternalTasksSyncStatus(
+    linearConnected,
+    "LINEAR"
+  );
+  const { data: jiraSyncStatus } = useExternalTasksSyncStatus(
+    jiraConnected,
+    "JIRA"
+  );
   const [isConnectingLinear, setIsConnectingLinear] = useState(false);
   const {
     data: linearTeams,
@@ -1016,7 +1027,6 @@ export function IntegrationsSettings({
                   connectLinear.mutate(undefined, {
                     onSuccess: () => {
                       toast.success("Linear connected — syncing your tasks...");
-                      syncTasks.mutate();
                       void invalidateIntegrationsStatus();
                     },
                     onError: (err) =>
@@ -1049,6 +1059,44 @@ export function IntegrationsSettings({
               />
             )}
           </div>
+
+          {linearConnected && (
+            <div className="border-t border-border px-4 py-3 space-y-2">
+              <p className="text-xs text-muted-foreground">
+                {linearSyncStatus?.lastSyncError ??
+                  formatLastSyncedLabel(linearSyncStatus?.lastSyncedAt ?? null) ??
+                  "Not synced yet"}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  size="xs"
+                  type="button"
+                  onClick={() =>
+                    syncLinearTasks.mutate({
+                      providerType: "LINEAR",
+                      fullSync: false,
+                    })
+                  }
+                >
+                  Sync now
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  type="button"
+                  onClick={() =>
+                    syncLinearTasks.mutate({
+                      providerType: "LINEAR",
+                      fullSync: true,
+                    })
+                  }
+                >
+                  Full resync
+                </Button>
+              </div>
+            </div>
+          )}
 
           {/* Team selector - visible when connected; editable only for admins */}
           {linearConnected && (
@@ -1203,7 +1251,6 @@ export function IntegrationsSettings({
                   connectJira.mutate(undefined, {
                     onSuccess: () => {
                       toast.success("Jira connected — syncing your issues...");
-                      syncTasks.mutate();
                       void invalidateIntegrationsStatus();
                     },
                     onError: (err) =>
@@ -1259,6 +1306,44 @@ export function IntegrationsSettings({
               />
             )}
           </div>
+
+          {jiraConnected && (
+            <div className="border-t border-border px-4 py-3 space-y-2">
+              <p className="text-xs text-muted-foreground">
+                {jiraSyncStatus?.lastSyncError ??
+                  formatLastSyncedLabel(jiraSyncStatus?.lastSyncedAt ?? null) ??
+                  "Not synced yet"}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  size="xs"
+                  type="button"
+                  onClick={() =>
+                    syncJiraTasks.mutate({
+                      providerType: "JIRA",
+                      fullSync: false,
+                    })
+                  }
+                >
+                  Sync now
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  type="button"
+                  onClick={() =>
+                    syncJiraTasks.mutate({
+                      providerType: "JIRA",
+                      fullSync: true,
+                    })
+                  }
+                >
+                  Full resync
+                </Button>
+              </div>
+            </div>
+          )}
 
           {/* Project selector - visible when connected; editable only for admins */}
           {jiraConnected && (
