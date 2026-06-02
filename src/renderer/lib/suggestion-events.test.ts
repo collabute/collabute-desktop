@@ -12,7 +12,6 @@ function createSuggestion(id: string): TaskSuggestion {
     status: "PENDING",
     title: `Suggestion ${id}`,
     description: null,
-    confidence: 0.9,
     sourceType: "meeting",
     sourceMeetingId: "meeting-1",
     sourceContext: null,

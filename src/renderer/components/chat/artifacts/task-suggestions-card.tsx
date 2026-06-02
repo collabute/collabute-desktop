@@ -1,5 +1,5 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { CheckListIcon } from "@hugeicons/core-free-icons";
+import { CheckCircle } from "@hugeicons/core-free-icons";
 import { motion } from "framer-motion";
 import type {
   TaskSuggestion,
@@ -51,10 +51,13 @@ export function TaskSuggestionsCard({
         initial={{ opacity: 0, y: 10, scale: 0.95 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.3, ease: "easeOut" }}
-        className="rounded-[20px] border border-border/70 bg-card/95 p-4 shadow-[0_12px_36px_rgba(0,0,0,0.1)]"
+        className="rounded-xl border border-border bg-card p-4"
       >
         <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
-          <HugeiconsIcon icon={CheckListIcon} className="shrink-0 transition-colors" />
+          <HugeiconsIcon
+            icon={CheckCircle}
+            className="shrink-0 transition-colors"
+          />
           <span>Action Items</span>
         </div>
         <p className="text-sm text-muted-foreground">No action items found.</p>
@@ -71,13 +74,16 @@ export function TaskSuggestionsCard({
       initial={{ opacity: 0, y: 10, scale: 0.95 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.3, ease: "easeOut" }}
-      className="rounded-[20px] border border-border/70 bg-card/95 p-4 shadow-[0_12px_36px_rgba(0,0,0,0.1)]"
+      className="rounded-xl border border-border bg-card p-4"
     >
       {/* Header */}
       <div className="mb-4 flex items-center gap-2 text-xs text-muted-foreground">
-        <HugeiconsIcon icon={CheckListIcon} className="shrink-0 transition-colors" />
+        <HugeiconsIcon
+          icon={CheckCircle}
+          className="shrink-0 transition-colors"
+        />
         <span className="truncate font-medium">{headerText}</span>
-        <span className="ml-auto rounded-full border border-border/70 bg-muted/40 px-2 py-0.5 text-[11px] text-muted-foreground shrink-0">
+        <span className="ml-auto h-5 shrink-0 rounded border border-border/70 bg-muted/35 px-2 py-0 text-[10px] font-medium text-muted-foreground">
           {suggestions.length}
         </span>
       </div>

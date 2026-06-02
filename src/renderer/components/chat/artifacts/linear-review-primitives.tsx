@@ -91,7 +91,7 @@ export function LinearMetaChip({
     <Badge
       variant="outline"
       className={cn(
-        "h-6 rounded-full border px-2.5 text-[11px] font-medium",
+        "h-5 rounded border px-2 py-0 text-[10px] font-medium",
         CHIP_TONE_CLASSNAMES[tone],
         className
       )}

@@ -16,7 +16,6 @@ function createSuggestion(
     status: "PENDING",
     title: "Review roadmap",
     description: "Initial description",
-    confidence: 0.88,
     sourceType: "meeting",
     sourceMeetingId: "meeting-1",
     sourceContext: "Meeting context",

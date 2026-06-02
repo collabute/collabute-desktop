@@ -1,11 +1,14 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { StopIcon } from "@hugeicons/core-free-icons";
+import { RecordIcon, StopIcon } from "@hugeicons/core-free-icons";
+import { cn } from "../../lib/utils";
 import { BackButton } from "../ui/back-button";
+import { MemoryPopover } from "../memory";
 import { formatRecordingDuration } from "../../lib/recording-format";
 import type { RecordingState } from "../../../shared/types";
 
 interface MainContentHeaderProps {
   recording?: RecordingState | null;
+  onStartRecording?: () => void;
   onStopRecording?: () => void;
   /** Page title shown on the left (sidebar-sized icon + text) */
   pageTitle?: string;
@@ -32,6 +35,7 @@ function LiveWaveform() {
 
 export function MainContentHeader({
   recording,
+  onStartRecording,
   onStopRecording,
   pageTitle,
   pageIcon,
@@ -67,8 +71,13 @@ export function MainContentHeader({
         )}
       </div>
 
-      {isRecording && onStopRecording && (
-        <div className="flex items-center gap-1 pr-3 no-drag relative">
+      <div
+        className="flex items-center gap-2 pr-3 no-drag relative"
+        style={{ overflow: "visible" }}
+      >
+        <MemoryPopover />
+
+        {isRecording && onStopRecording && (
           <div className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-muted/70 text-xs text-muted-foreground relative">
             <LiveWaveform />
             <span className="tabular-nums text-foreground/90">
@@ -92,8 +101,25 @@ export function MainContentHeader({
               </span>
             </div>
           </div>
-        </div>
-      )}
+        )}
+
+        {!isRecording && onStartRecording && (
+          <button
+            type="button"
+            onClick={onStartRecording}
+            data-tour="capture-first-meeting"
+            title="Start a new meeting"
+            aria-label="Start a new meeting"
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors",
+              "bg-white text-primary-foreground hover:bg-white/90"
+            )}
+          >
+            <HugeiconsIcon icon={RecordIcon} size={14} className="text-recording" />
+            <span>Record</span>
+          </button>
+        )}
+      </div>
     </header>
   );
 }

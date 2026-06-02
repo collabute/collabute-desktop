@@ -44,6 +44,7 @@ import type {
   InboxNotification,
   InboxListResponse,
   InboxUnreadCountResponse,
+  InferredLabel,
   TaskSuggestion,
   SuggestionStatus,
   SuggestionsListResponse,
@@ -59,7 +60,6 @@ import type {
   TaskProviderType,
   LinearTeamMember,
   JiraTeamMember,
-  AutoAssignResponse,
   AssigneeSuggestion,
   VercelIntegrationStatus,
   McpProviderConnectInput,
@@ -87,6 +87,17 @@ import type {
   SettingsTabId,
   UpcomingMeetingContext,
 } from "../../shared/types";
+
+type TaskSuggestionWire = Omit<TaskSuggestion, "inferredLabels"> & {
+  confidence?: unknown;
+  confidenceFactors?: unknown;
+  inferredLabels?: Array<InferredLabel & { confidence?: unknown }> | null;
+};
+
+type AssigneeSuggestionWire = AssigneeSuggestion & {
+  confidence?: unknown;
+};
+
 import type { PermissionsService } from "../services/permissions";
 import type { StorageService } from "../services/storage";
 import type { RecordingService } from "../services/recording";
@@ -3431,20 +3442,25 @@ export function registerIpcHandlers(
     return trimmed;
   };
 
-  const normalizeSuggestion = (suggestion: TaskSuggestion): TaskSuggestion => {
+  const normalizeSuggestion = (suggestion: TaskSuggestionWire): TaskSuggestion => {
+    const {
+      confidence: _confidence,
+      confidenceFactors: _confidenceFactors,
+      ...suggestionWithoutConfidence
+    } = suggestion;
     const inferredLabels =
       suggestion.inferredLabels
         ?.map((label) => {
           const normalizedValue = normalizeDisplayText(label.value);
           if (!normalizedValue) return null;
-          return { ...label, value: normalizedValue };
+          return { type: label.type, value: normalizedValue };
         })
         .filter((label): label is NonNullable<typeof label> =>
           Boolean(label)
         ) ?? undefined;
 
     return {
-      ...suggestion,
+      ...suggestionWithoutConfidence,
       suggestedAssigneeName: normalizeDisplayText(
         suggestion.suggestedAssigneeName
       ),
@@ -3453,21 +3469,21 @@ export function registerIpcHandlers(
   };
 
   const normalizeSuggestions = (
-    suggestions: TaskSuggestion[]
+    suggestions: TaskSuggestionWire[]
   ): TaskSuggestion[] => suggestions.map(normalizeSuggestion);
 
-  const unwrapSuggestionResponse = (data: unknown): TaskSuggestion | null => {
+  const unwrapSuggestionResponse = (data: unknown): TaskSuggestionWire | null => {
     if (!data || typeof data !== "object") {
       return null;
     }
 
     if ("suggestion" in data) {
       return (
-        (data as { suggestion?: TaskSuggestion | null }).suggestion ?? null
+        (data as { suggestion?: TaskSuggestionWire | null }).suggestion ?? null
       );
     }
 
-    return data as TaskSuggestion;
+    return data as TaskSuggestionWire;
   };
 
   ipcHandlerRegistry.registerHandler(
@@ -3508,7 +3524,9 @@ export function registerIpcHandlers(
         }
 
         const data = (await response.json()) as SuggestionsListResponse;
-        return normalizeSuggestions(data.suggestions ?? []);
+        return normalizeSuggestions(
+          (data.suggestions ?? []) as TaskSuggestionWire[]
+        );
       } catch (error) {
         console.error("[Suggestions] Error fetching list:", error);
         return [];
@@ -3644,7 +3662,15 @@ export function registerIpcHandlers(
           return { success: false, error: await parseApiError(response) };
         }
 
-        const suggestion = unwrapSuggestionResponse(await response.json());
+        const payload = (await response.json()) as {
+          suggestion?: unknown;
+          clarification?: {
+            type: 'assignee_not_in_linear';
+            requestedName: string;
+            message: string;
+          };
+        };
+        const suggestion = unwrapSuggestionResponse(payload);
 
         if (!suggestion) {
           return { success: false, error: "No updated suggestion returned" };
@@ -3653,6 +3679,7 @@ export function registerIpcHandlers(
         return {
           success: true,
           suggestion: normalizeSuggestion(suggestion),
+          clarification: payload.clarification,
         };
       } catch (error) {
         console.error("[Suggestions] Error modifying:", error);
@@ -3799,7 +3826,7 @@ export function registerIpcHandlers(
         if (!data?.suggestion) {
           return null;
         }
-        return normalizeSuggestion(data.suggestion as TaskSuggestion);
+        return normalizeSuggestion(data.suggestion as TaskSuggestionWire);
       } catch (error) {
         console.error("[Suggestions] Error transforming:", error);
         return null;
@@ -4074,8 +4101,14 @@ export function registerIpcHandlers(
         throw new Error(message);
       }
 
-      const data = (await response.json()) as AutoAssignResponse;
-      return data.suggestions ?? [];
+      const data = (await response.json()) as {
+        suggestions?: AssigneeSuggestionWire[];
+      };
+      return (data.suggestions ?? []).map((suggestion): AssigneeSuggestion => {
+        const { confidence: _confidence, ...suggestionWithoutConfidence } =
+          suggestion;
+        return suggestionWithoutConfidence;
+      });
     }
   );
 

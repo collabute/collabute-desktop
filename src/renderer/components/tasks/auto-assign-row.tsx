@@ -25,13 +25,6 @@ function getInitials(name: string): string {
     .toUpperCase();
 }
 
-/** Confidence-based ring color */
-function confidenceRingClass(confidence: number): string {
-  if (confidence >= 0.8) return "ring-green-400/60";
-  if (confidence >= 0.6) return "ring-amber-400/60";
-  return "ring-muted-foreground/40";
-}
-
 export function AutoAssignRow({
   suggestions,
   isLoading,
@@ -115,10 +108,7 @@ export function AutoAssignRow({
               >
                 <Avatar
                   size="sm"
-                  className={cn(
-                    "ring-2 shrink-0",
-                    confidenceRingClass(suggestion.confidence)
-                  )}
+                  className="shrink-0 ring-2 ring-muted-foreground/20"
                 >
                   {suggestion.memberAvatarUrl ? (
                     <AvatarImage src={suggestion.memberAvatarUrl} />
@@ -135,9 +125,6 @@ export function AutoAssignRow({
                     {suggestion.reason}
                   </span>
                 </div>
-                <span className="text-[9px] text-muted-foreground/60 tabular-nums shrink-0">
-                  {Math.round(suggestion.confidence * 100)}%
-                </span>
               </motion.button>
             ))}
           </motion.div>

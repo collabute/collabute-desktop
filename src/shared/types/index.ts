@@ -1948,7 +1948,6 @@ export interface TaskSuggestion {
   status: SuggestionStatus;
   title: string;
   description: string | null;
-  confidence: number;
   sourceType: string;
   sourceMeetingId: string | null;
   sourceContext: string | null;
@@ -1969,7 +1968,6 @@ export interface TaskSuggestion {
   createdAt: string;
 
   // Intelligent suggestion fields
-  confidenceFactors?: ConfidenceFactors;
   suggestedAssigneeName?: string;
   suggestedAssigneeLinearId?: string;
   rawDueDateExpression?: string;
@@ -1989,14 +1987,6 @@ export interface TaskSuggestion {
 
 export type TriageTier = "critical" | "should-do" | "nice-to-have";
 
-export interface ConfidenceFactors {
-  explicitAssignment: number;
-  agreementSignals: number;
-  negationSignals: number;
-  actionLanguageStrength: number;
-  specificity: number;
-}
-
 export interface DuplicateIndicator {
   likelyDuplicate: boolean;
   matchingIssueKey?: string;
@@ -2008,7 +1998,6 @@ export interface DuplicateIndicator {
 export interface InferredLabel {
   type: "task_type" | "component" | "area";
   value: string;
-  confidence: number;
 }
 
 export interface SuggestionsListResponse {
@@ -2033,9 +2022,16 @@ export interface SuggestionModifyRequest {
   prompt: string;
 }
 
+export interface AssigneeNotInLinearClarification {
+  type: 'assignee_not_in_linear';
+  requestedName: string;
+  message: string;
+}
+
 export interface SuggestionModifyResponse {
   success: boolean;
   suggestion?: TaskSuggestion | null;
+  clarification?: AssigneeNotInLinearClarification;
   error?: string;
 }
 
@@ -2138,13 +2134,8 @@ export interface AssigneeSuggestion {
   memberName: string;
   memberAvatarUrl: string | null;
   memberEmail: string;
-  confidence: number;
   reason: string;
   signals: string[];
-}
-
-export interface AutoAssignResponse {
-  suggestions: AssigneeSuggestion[];
 }
 
 // Linear Integration Status

@@ -21,9 +21,7 @@ import { getTaskProviderDisplay } from "../../../lib/task-provider-display";
 import { trackTicketAction } from "../../../lib/analytics/helpers";
 import {
   AssigneeChip,
-  DescriptionChip,
   DueDateChip,
-  LinearMetaChip,
   PriorityChip,
   WarningChip,
 } from "./linear-review-primitives";
@@ -174,6 +172,12 @@ export function TaskSuggestionItem({
         throw new Error(result.error || "Failed to update suggestion");
       }
 
+      if (result.clarification) {
+        setError(result.clarification.message);
+        setState("editing");
+        return;
+      }
+
       setCurrentSuggestion({
         ...result.suggestion,
         lastModifiedAt:
@@ -224,10 +228,10 @@ export function TaskSuggestionItem({
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        className="rounded-[18px] border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-3"
+        className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3"
       >
         <div className="flex items-center gap-3">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-emerald-500/25 bg-emerald-500/15 text-emerald-300">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-emerald-500/25 bg-emerald-500/15 text-emerald-300">
             <HugeiconsIcon icon={CheckListIcon} size={16} />
           </span>
           <div className="min-w-0 flex-1">
@@ -243,7 +247,7 @@ export function TaskSuggestionItem({
             <Button
               variant="ghost"
               size="xs"
-              className="rounded-full text-emerald-200"
+              className="rounded-md text-emerald-200"
               onClick={() =>
                 window.collabute.shell.openExternal(
                   approvalResult.externalTaskUrl!
@@ -264,10 +268,10 @@ export function TaskSuggestionItem({
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 0.7 }}
-        className="rounded-[18px] border border-border/60 bg-muted/25 px-3.5 py-3"
+        className="rounded-xl border border-border/60 bg-muted/25 px-4 py-3"
       >
         <div className="flex items-center gap-3">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border/60 bg-background/70 text-muted-foreground">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border/60 bg-background/70 text-muted-foreground">
             <HugeiconsIcon icon={Cancel01Icon} size={16} />
           </span>
           <div className="min-w-0 flex-1">
@@ -286,7 +290,7 @@ export function TaskSuggestionItem({
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        className="rounded-[18px] border border-border/70 bg-card/95 px-3.5 py-3"
+        className="rounded-xl border border-border bg-card px-4 py-3"
       >
         <div className="flex items-center gap-3">
           <HugeiconsIcon icon={LinerIcon} className="animate-spin shrink-0" />
@@ -304,22 +308,19 @@ export function TaskSuggestionItem({
     <motion.div
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
-      className="overflow-hidden rounded-[20px] border border-border/70 bg-card/95 shadow-[0_12px_36px_rgba(0,0,0,0.1)]"
+      className="card-glass-hover overflow-hidden rounded-xl border border-border bg-card"
     >
-      <div className="space-y-3 px-3.5 py-3.5">
+      <div className="space-y-2 px-4 py-3">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground/80">
+            <p className="text-[10px] font-medium uppercase tracking-[0.05em] text-muted-foreground/60">
               {getTaskProviderDisplay(currentSuggestion.providerType).name}{" "}
               suggestion
             </p>
-            <p className="truncate text-sm font-semibold text-foreground">
+            <p className="mt-1 truncate text-sm font-semibold tracking-tight text-foreground">
               {displayedTitle}
             </p>
           </div>
-          <LinearMetaChip tone="accent">
-            {Math.round(currentSuggestion.confidence * 100)}% confidence
-          </LinearMetaChip>
         </div>
 
         {displayedDescription ? (
@@ -328,7 +329,7 @@ export function TaskSuggestionItem({
           </p>
         ) : null}
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-1.5">
           <PriorityChip priority={displayedPriority} />
           <DueDateChip dueDate={toDateValue(displayedDueDate)} />
           <AssigneeChip
@@ -340,15 +341,14 @@ export function TaskSuggestionItem({
             email={displayedAssignee?.email}
             avatarUrl={displayedAssignee?.avatarUrl}
           />
-          <DescriptionChip hasDescription={Boolean(displayedDescription)} />
           {stagedFieldLabels.map((label) => (
             <WarningChip key={label}>{label} staged</WarningChip>
           ))}
         </div>
 
         {currentSuggestion.lastModifiedAt ? (
-          <div className="rounded-[18px] border border-accent/20 bg-accent/5 px-3 py-2.5">
-            <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.12em] text-accent">
+          <div className="rounded-md border border-accent/20 bg-accent/5 px-3 py-2">
+            <div className="flex items-center gap-2 text-[11px] font-medium text-accent">
               <HugeiconsIcon icon={SparklesIcon} size={12} />
               Updated from your prompt
             </div>
@@ -391,7 +391,7 @@ export function TaskSuggestionItem({
         ) : null}
       </div>
 
-      <div className="flex items-center justify-between gap-3 border-t border-border/60 bg-background/70 px-3.5 py-3">
+      <div className="flex items-center justify-between gap-3 border-t border-border/60 bg-muted/10 px-4 py-3">
         <div className="text-[11px] text-muted-foreground">
           {draftModifications
             ? "Manual edits are staged locally. Approval will use this draft."
@@ -401,7 +401,7 @@ export function TaskSuggestionItem({
           <Button
             variant="ghost"
             size="sm"
-            className="rounded-full text-muted-foreground"
+            className="rounded-md text-muted-foreground"
             onClick={handleReject}
           >
             Reject
@@ -409,7 +409,7 @@ export function TaskSuggestionItem({
           <Button
             variant="outline"
             size="sm"
-            className="rounded-full"
+            className="rounded-md"
             onClick={() => {
               setError(null);
               setState((current) =>
@@ -422,7 +422,7 @@ export function TaskSuggestionItem({
           </Button>
           <Button
             size="sm"
-            className="rounded-full"
+            className="rounded-md bg-accent text-accent-foreground hover:bg-accent/90"
             onClick={() => handleApprove(draftModifications)}
           >
             <HugeiconsIcon icon={CheckListIcon} />

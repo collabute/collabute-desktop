@@ -24,7 +24,7 @@ export function DuplicateWarning({
   return (
     <div
       className={cn(
-        "mx-4 mb-3 p-3 rounded-lg",
+        "mt-4 rounded-md p-3",
         "bg-amber-500/10 border border-amber-500/30"
       )}
     >
