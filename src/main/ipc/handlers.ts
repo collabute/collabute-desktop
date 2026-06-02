@@ -3672,13 +3672,15 @@ export function registerIpcHandlers(
         };
         const suggestion = unwrapSuggestionResponse(payload);
 
-        if (!suggestion) {
+        // A clarification (e.g. assignee not in Linear) is a valid success
+        // outcome even when no updated suggestion is returned.
+        if (!suggestion && !payload.clarification) {
           return { success: false, error: "No updated suggestion returned" };
         }
 
         return {
           success: true,
-          suggestion: normalizeSuggestion(suggestion),
+          suggestion: suggestion ? normalizeSuggestion(suggestion) : null,
           clarification: payload.clarification,
         };
       } catch (error) {

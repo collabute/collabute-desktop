@@ -122,7 +122,8 @@ export function MeetingTaskSuggestions({
         throw new Error(result.error || "Failed to update suggestion");
       }
 
-      if (!result.suggestion) {
+      // A clarification is a valid outcome with no updated suggestion.
+      if (!result.clarification && !result.suggestion) {
         throw new Error("Updated suggestion payload missing");
       }
 

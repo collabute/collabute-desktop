@@ -168,7 +168,7 @@ export function TaskSuggestionItem({
 
     try {
       const result = await onModify(currentSuggestion.id, prompt);
-      if (!result.success || !result.suggestion) {
+      if (!result.success) {
         throw new Error(result.error || "Failed to update suggestion");
       }
 
@@ -176,6 +176,10 @@ export function TaskSuggestionItem({
         setError(result.clarification.message);
         setState("editing");
         return;
+      }
+
+      if (!result.suggestion) {
+        throw new Error("Updated suggestion payload missing");
       }
 
       setCurrentSuggestion({
