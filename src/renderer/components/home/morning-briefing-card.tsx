@@ -490,14 +490,10 @@ function HealthPill({ health }: { health: ProjectHealthSignal }) {
 
 function ProjectTaskCard({
   card,
-  isExpanded,
-  onToggle,
   onOpen,
   onEscalateBlocker,
 }: {
   card: ProactiveCard;
-  isExpanded: boolean;
-  onToggle: () => void;
   onOpen: () => void;
   onEscalateBlocker?: (card: ProactiveCard) => void;
 }) {
@@ -506,14 +502,11 @@ function ProjectTaskCard({
 
   const providerType = project.provider === "jira" ? "jira" : "linear";
   const ctaLabel = card.cta?.label ?? "View project";
+  const sprintStatus = cleanSegments(project.sprintStatus);
 
   return (
     <CardShell className="mc-project-task-card" noHover>
-      <button
-        type="button"
-        onClick={onToggle}
-        className="mc-project-task-header flex w-full items-start gap-2 text-left"
-      >
+      <div className="mc-project-task-header flex w-full items-start gap-2 text-left">
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex items-center justify-between gap-2 w-full">
             <div className="flex items-center gap-2 min-w-0">
@@ -530,12 +523,14 @@ function ProjectTaskCard({
           <h3 className="text-[14px] font-semibold leading-tight truncate">
             {project.projectName}
           </h3>
-          <p
-            className="text-[12px] leading-normal"
-            style={{ color: "var(--muted-foreground)" }}
-          >
-            {project.sprintStatus}
-          </p>
+          {sprintStatus ? (
+            <p
+              className="text-[12px] leading-normal"
+              style={{ color: "var(--muted-foreground)" }}
+            >
+              {sprintStatus}
+            </p>
+          ) : null}
           {project.topBlocker ? (
             <p className="text-[12px] leading-normal line-clamp-1">
               <span style={{ color: "var(--muted-foreground)" }}>Blocker: </span>
@@ -543,13 +538,9 @@ function ProjectTaskCard({
             </p>
           ) : null}
         </div>
-        <div className="flex shrink-0 items-center pt-1">
-          <ChevronIcon expanded={isExpanded} />
-        </div>
-      </button>
+      </div>
 
-      {isExpanded ? (
-        <div className="mc-task-expand pt-2">
+      <div className="pt-2">
           {project.sprintDetail ? (
             <p
               className="text-[12px] leading-relaxed mb-2"
@@ -606,7 +597,6 @@ function ProjectTaskCard({
             />
           </div>
         </div>
-      ) : null}
     </CardShell>
   );
 }
@@ -620,18 +610,12 @@ function ProjectTaskCardsSection({
   onCardOpen: (card: ProactiveCard) => void;
   onEscalateBlocker?: (card: ProactiveCard) => void;
 }) {
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-
   return (
     <>
       {cards.map((card) => (
         <ProjectTaskCard
           key={card.id}
           card={card}
-          isExpanded={expandedId === card.id}
-          onToggle={() =>
-            setExpandedId((current) => (current === card.id ? null : card.id))
-          }
           onOpen={() => onCardOpen(card)}
           onEscalateBlocker={onEscalateBlocker}
         />
@@ -1289,6 +1273,21 @@ function compactTitle(value: string): string {
 
 function compactBody(value: string): string {
   return value.replace(/\s+/g, " ").trim();
+}
+
+// Drop empty / "null" / "undefined" segments from " · "-joined status strings
+// (the gateway emits e.g. "null · 6 days left" when a cycle has no name).
+function cleanSegments(value: string): string {
+  return value
+    .split("·")
+    .map((segment) => segment.trim())
+    .filter(
+      (segment) =>
+        segment.length > 0 &&
+        segment.toLowerCase() !== "null" &&
+        segment.toLowerCase() !== "undefined"
+    )
+    .join(" · ");
 }
 
 function extractBullets(body: string): string[] {
