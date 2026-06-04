@@ -1,0 +1,922 @@
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { cn } from "../../lib/utils";
+import {
+  createSpeakerColorMap,
+  formatSpeaker as formatSpeakerLabel,
+  speakerColorToDotClass,
+  type SpeakerColorClass,
+} from "../../lib/speaker-colors";
+import type {
+  MeetingMode,
+  MeetingTranscriptResponse,
+  TranscriptSegment,
+} from "../../../shared/types";
+
+export function resolveSavedSpeakerLabel(input: {
+  speakerId?: string | null;
+  speakerLabel?: string | null;
+  participantLabelsById?: Map<string, string>;
+  selfName?: string;
+  externalCounterpartLabel?: string | null;
+}): string {
+  const matchedParticipantLabel = input.speakerId
+    ? input.participantLabelsById?.get(input.speakerId)
+    : null;
+  if (matchedParticipantLabel) {
+    return matchedParticipantLabel;
+  }
+
+  if (input.speakerLabel === "me" && input.selfName) {
+    return input.selfName;
+  }
+
+  if (
+    input.externalCounterpartLabel &&
+    input.speakerLabel?.startsWith("them-")
+  ) {
+    return input.externalCounterpartLabel;
+  }
+
+  return input.speakerLabel ?? "Speaker";
+}
+
+function formatTimestamp(seconds: number): string {
+  const safeSeconds = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(safeSeconds / 3600);
+  const m = Math.floor((safeSeconds % 3600) / 60);
+  const s = Math.floor(safeSeconds % 60);
+  if (h > 0) {
+    return `${h}:${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
+  }
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+const UNIX_TIMESTAMP_SECONDS_THRESHOLD = 1_000_000_000;
+const MAX_PLAUSIBLE_MEETING_SECONDS = 8 * 60 * 60;
+
+function getMeetingStartUnixSeconds(
+  meetingStartAt?: string | null
+): number | null {
+  if (!meetingStartAt) return null;
+  const parsed = Date.parse(meetingStartAt);
+  if (Number.isNaN(parsed)) return null;
+  return Math.floor(parsed / 1000);
+}
+
+function isSegmentIdLikeTimestamp(raw: string): boolean {
+  return /^\d{5,}:\d{1,2}$/.test(raw.trim());
+}
+
+function parseElapsedSecondsFromBracketRaw(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed || isSegmentIdLikeTimestamp(trimmed)) return null;
+
+  const parts = trimmed.split(":").map((part) => parseInt(part, 10));
+  if (parts.some((part) => Number.isNaN(part))) return null;
+
+  if (parts.length === 3) {
+    const [hours, minutes, seconds] = parts;
+    if (hours > 24 || minutes > 59 || seconds > 59) return null;
+    return hours * 3600 + minutes * 60 + seconds;
+  }
+
+  if (parts.length === 2) {
+    const [minutes, seconds] = parts;
+    if (minutes > 599 || seconds > 59) return null;
+    return minutes * 60 + seconds;
+  }
+
+  return null;
+}
+
+export function normalizeTranscriptOffsetSeconds(
+  rawStartTime: number,
+  options: {
+    meetingStartAt?: string | null;
+    durationSeconds?: number | null;
+  } = {}
+): number {
+  if (!Number.isFinite(rawStartTime) || rawStartTime < 0) return 0;
+
+  const meetingStartUnix = getMeetingStartUnixSeconds(options.meetingStartAt);
+  const durationCap =
+    options.durationSeconds != null && options.durationSeconds > 0
+      ? options.durationSeconds + 120
+      : MAX_PLAUSIBLE_MEETING_SECONDS;
+
+  let offset = rawStartTime;
+
+  if (offset >= UNIX_TIMESTAMP_SECONDS_THRESHOLD) {
+    if (meetingStartUnix != null) {
+      offset = offset - meetingStartUnix;
+    } else {
+      return 0;
+    }
+  }
+
+  if (offset > durationCap * 10) {
+    const millisAsSeconds = Math.floor(offset / 1000);
+    if (millisAsSeconds >= 0 && millisAsSeconds <= durationCap) {
+      offset = millisAsSeconds;
+    }
+  }
+
+  if (offset > durationCap) {
+    offset = Math.min(offset, durationCap);
+  }
+
+  return Math.max(0, Math.floor(offset));
+}
+
+export function formatTranscriptBlockTimestamp(
+  offsetSeconds: number,
+  meetingStartAt?: string | null
+): string {
+  const normalizedOffset = Math.max(0, Math.floor(offsetSeconds));
+  const meetingStartMs = meetingStartAt ? Date.parse(meetingStartAt) : Number.NaN;
+
+  if (!Number.isNaN(meetingStartMs)) {
+    const absoluteDate = new Date(meetingStartMs + normalizedOffset * 1000);
+    const meetingDate = new Date(meetingStartMs);
+    const sameDay =
+      absoluteDate.getFullYear() === meetingDate.getFullYear() &&
+      absoluteDate.getMonth() === meetingDate.getMonth() &&
+      absoluteDate.getDate() === meetingDate.getDate();
+
+    if (sameDay) {
+      return new Intl.DateTimeFormat("en-US", {
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true,
+      }).format(absoluteDate);
+    }
+
+    return new Intl.DateTimeFormat("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    }).format(absoluteDate);
+  }
+
+  return formatTimestamp(normalizedOffset);
+}
+
+export function normalizeTranscriptText(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+function TranscriptBlockBody({ text }: { text: string }) {
+  return <p className="break-words">{normalizeTranscriptText(text)}</p>;
+}
+
+const JUMP_MARKER_CANDIDATES_SECONDS = [5 * 60, 15 * 60, 30 * 60];
+
+function buildJumpMarkers(durationSeconds: number | null | undefined): number[] {
+  if (!durationSeconds || durationSeconds <= 0) {
+    return JUMP_MARKER_CANDIDATES_SECONDS;
+  }
+  return JUMP_MARKER_CANDIDATES_SECONDS.filter(
+    (seconds) => seconds <= durationSeconds
+  );
+}
+
+interface SavedSpeakerBlock {
+  speaker: string;
+  colorClass: SpeakerColorClass;
+  startTime: number;
+  texts: string[];
+  firstSegId: string;
+}
+
+function groupSavedSegments(
+  segments: MeetingTranscriptResponse["segments"],
+  participantLabelsById?: Map<string, string>,
+  selfName?: string,
+  externalCounterpartLabel?: string | null
+): SavedSpeakerBlock[] {
+  const colorMapper = createSpeakerColorMap(selfName);
+  const blocks: SavedSpeakerBlock[] = [];
+
+  for (const seg of segments) {
+    const speaker = resolveSavedSpeakerLabel({
+      speakerId: seg.speakerId,
+      speakerLabel: seg.speakerLabel,
+      participantLabelsById,
+      selfName,
+      externalCounterpartLabel,
+    });
+    const last = blocks.at(-1);
+
+    if (last && last.speaker === speaker) {
+      last.texts.push(seg.text);
+    } else {
+      blocks.push({
+        speaker,
+        colorClass: colorMapper.getColor(speaker),
+        startTime: seg.startTime,
+        texts: [seg.text],
+        firstSegId: seg.id,
+      });
+    }
+  }
+
+  return blocks;
+}
+
+function groupParsedLines(lines: string[]): SavedSpeakerBlock[] {
+  const colorMapper = createSpeakerColorMap();
+  const blocks: SavedSpeakerBlock[] = [];
+
+  for (const line of lines) {
+    const match = line.match(/^\[([^\]]+)\]\s+(\w+(?:\s+\d+)?):\s*(.*)$/);
+    if (!match) continue;
+
+    const [, rawTime, speaker, text] = match;
+    const last = blocks.at(-1);
+    const elapsedSeconds = parseElapsedSecondsFromBracketRaw(rawTime);
+
+    if (last && last.speaker === speaker) {
+      last.texts.push(text);
+    } else {
+      blocks.push({
+        speaker,
+        colorClass: colorMapper.getColor(speaker),
+        startTime: elapsedSeconds ?? 0,
+        texts: [text],
+        firstSegId: `line-${blocks.length}`,
+      });
+    }
+  }
+
+  return blocks;
+}
+
+interface SpeakerBlock {
+  speaker: string;
+  colorClass: SpeakerColorClass;
+  segments: Array<{
+    id: string;
+    text: string;
+    isFinal: boolean;
+    startTime: number;
+  }>;
+}
+
+function groupConsecutiveSegments(
+  segments: TranscriptSegment[],
+  selfName?: string
+): SpeakerBlock[] {
+  const colorMapper = createSpeakerColorMap(selfName);
+  const blocks: SpeakerBlock[] = [];
+
+  for (const seg of segments) {
+    const speaker = formatSpeakerLabel(seg.speaker, seg.source, selfName);
+    const last = blocks.at(-1);
+
+    if (last && last.speaker === speaker) {
+      last.segments.push({
+        id: seg.id,
+        text: seg.text,
+        isFinal: seg.isFinal,
+        startTime: seg.startTime,
+      });
+    } else {
+      blocks.push({
+        speaker,
+        colorClass: colorMapper.getColor(speaker),
+        segments: [
+          {
+            id: seg.id,
+            text: seg.text,
+            isFinal: seg.isFinal,
+            startTime: seg.startTime,
+          },
+        ],
+      });
+    }
+  }
+
+  return blocks;
+}
+
+interface TimelineBlock {
+  id: string;
+  speaker: string;
+  colorClass: SpeakerColorClass;
+  startTime: number;
+  timestampLabel: string;
+  content: ReactNode;
+}
+
+interface TranscriptTimelineViewProps {
+  blocks: TimelineBlock[];
+  durationSeconds?: number | null;
+  meetingStartAt?: string | null;
+  animateEntries?: boolean;
+}
+
+function buildTimelineBlock(input: {
+  id: string;
+  speaker: string;
+  colorClass: SpeakerColorClass;
+  rawStartTime: number;
+  meetingStartAt?: string | null;
+  durationSeconds?: number | null;
+  content: ReactNode;
+}): TimelineBlock {
+  const startTime = normalizeTranscriptOffsetSeconds(input.rawStartTime, {
+    meetingStartAt: input.meetingStartAt,
+    durationSeconds: input.durationSeconds,
+  });
+
+  return {
+    id: input.id,
+    speaker: input.speaker,
+    colorClass: input.colorClass,
+    startTime,
+    timestampLabel: formatTranscriptBlockTimestamp(
+      startTime,
+      input.meetingStartAt
+    ),
+    content: input.content,
+  };
+}
+
+export function formatTranscriptTimestamp(seconds: number): string {
+  return formatTimestamp(seconds);
+}
+
+export interface TranscriptDisplayStats {
+  wordCount: number | null;
+  durationSeconds: number | null;
+  speakerCount: number;
+}
+
+function countTranscriptWords(segments: TranscriptSegment[]): number {
+  return segments
+    .map((segment) => segment.text.trim())
+    .filter(Boolean)
+    .join(" ")
+    .split(/\s+/)
+    .filter(Boolean).length;
+}
+
+function estimateTranscriptDurationSeconds(
+  segments: TranscriptSegment[],
+  meetingStartAt?: string | null
+): number | null {
+  if (segments.length === 0) return null;
+  const offsets = segments.map((segment) =>
+    normalizeTranscriptOffsetSeconds(segment.startTime, { meetingStartAt })
+  );
+  return Math.max(0, Math.ceil(Math.max(...offsets)));
+}
+
+function countLiveSpeakers(
+  segments: TranscriptSegment[],
+  selfName?: string
+): number {
+  const speakers = new Set<string>();
+  for (const segment of segments) {
+    const speaker = formatSpeakerLabel(
+      segment.speaker,
+      segment.source,
+      selfName
+    );
+    if (speaker) {
+      speakers.add(speaker);
+    }
+  }
+  return speakers.size;
+}
+
+export function getTranscriptDisplayStats(input: {
+  transcript?: MeetingTranscriptResponse | null;
+  liveSegments?: TranscriptSegment[];
+  selfName?: string;
+  meetingStartAt?: string | null;
+  participantLabelsById?: Map<string, string>;
+  externalCounterpartLabel?: string | null;
+}): TranscriptDisplayStats | null {
+  if (input.liveSegments && input.liveSegments.length > 0) {
+    return {
+      wordCount: countTranscriptWords(input.liveSegments),
+      durationSeconds:
+        estimateTranscriptDurationSeconds(
+          input.liveSegments,
+          input.meetingStartAt
+        ) ?? null,
+      speakerCount: countLiveSpeakers(input.liveSegments, input.selfName),
+    };
+  }
+
+  if (!input.transcript) return null;
+
+  const speakerCount = input.transcript.segments?.length
+    ? new Set(
+        input.transcript.segments.map(
+          (segment) =>
+            resolveSavedSpeakerLabel({
+              speakerId: segment.speakerId,
+              speakerLabel: segment.speakerLabel,
+              participantLabelsById: input.participantLabelsById,
+              selfName: input.selfName,
+              externalCounterpartLabel: input.externalCounterpartLabel,
+            })
+        )
+      ).size
+    : 0;
+
+  return {
+    wordCount: input.transcript.wordCount,
+    durationSeconds: input.transcript.durationSeconds,
+    speakerCount,
+  };
+}
+
+function SpeakerLegendBar({
+  speakers,
+  activeSpeaker,
+  onToggleSpeaker,
+}: {
+  speakers: Array<{ speaker: string; colorClass: SpeakerColorClass }>;
+  activeSpeaker: string | null;
+  onToggleSpeaker: (speaker: string) => void;
+}) {
+  if (speakers.length === 0) return null;
+
+  return (
+    <div className="sticky top-0 z-20 mb-4 w-full border-b border-border/30 bg-background/95 py-2.5 backdrop-blur-md">
+      <div className="flex items-center gap-3 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <span className="mr-1 shrink-0 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+          Filter speakers
+        </span>
+        <div className="flex shrink-0 items-center gap-2">
+          {speakers.map(({ speaker, colorClass }) => {
+            const isActive = activeSpeaker === speaker;
+            return (
+              <button
+                key={speaker}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => onToggleSpeaker(speaker)}
+                className={cn(
+                  "flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all active:scale-95",
+                  isActive
+                    ? "border-accent/40 bg-muted text-foreground"
+                    : "border-border/80 bg-muted/40 text-foreground hover:border-border hover:bg-muted"
+                )}
+              >
+                <span
+                  className={cn(
+                    "size-2 rounded-full",
+                    speakerColorToDotClass(colorClass)
+                  )}
+                />
+                <span>{speaker}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TranscriptTimelineCard({
+  block,
+  blockRef,
+  animateEntry,
+}: {
+  block: TimelineBlock;
+  blockRef?: (node: HTMLDivElement | null) => void;
+  animateEntry?: boolean;
+}) {
+  const card = (
+    <div
+      ref={blockRef}
+      className="group relative pl-9"
+      data-transcript-block-id={block.id}
+    >
+      <div
+        className={cn(
+          "absolute left-2.5 top-6 z-10 size-1.5 rounded-full ring-[6px] ring-background transition-transform duration-200 group-hover:scale-125",
+          speakerColorToDotClass(block.colorClass)
+        )}
+      />
+      <div className="rounded-xl border border-border bg-card p-4 transition-all duration-200 hover:border-accent/40 hover:bg-muted/10">
+        <div className="mb-3 flex items-center justify-between">
+          <span
+            className={cn(
+              "text-xs font-semibold tracking-wide",
+              block.colorClass
+            )}
+          >
+            {block.speaker}
+          </span>
+          <span className="text-[11px] tabular-nums text-muted-foreground">
+            {block.timestampLabel}
+          </span>
+        </div>
+        <div className="text-sm leading-relaxed text-foreground/90">
+          {block.content}
+        </div>
+      </div>
+    </div>
+  );
+
+  if (!animateEntry) return card;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2, ease: "easeOut" }}
+    >
+      {card}
+    </motion.div>
+  );
+}
+
+function TranscriptJumpSidebar({
+  markers,
+  onJump,
+  meetingStartAt,
+}: {
+  markers: number[];
+  onJump: (seconds: number) => void;
+  meetingStartAt?: string | null;
+}) {
+  if (markers.length === 0) return null;
+
+  return (
+    <aside className="sticky top-6 hidden h-fit border-l border-border/40 pl-6 pt-14 xl:block">
+      <div className="mb-6 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+        Timeline
+      </div>
+      <div className="space-y-6">
+        {markers.map((seconds) => (
+          <button
+            key={seconds}
+            type="button"
+            onClick={() => onJump(seconds)}
+            className="group block w-full text-left"
+          >
+            <div className="font-mono text-[11px] text-muted-foreground transition-colors group-hover:text-accent">
+              {formatTranscriptBlockTimestamp(seconds, meetingStartAt)}
+            </div>
+            <div className="mt-1.5 h-px w-4 bg-border/60 transition-all duration-300 group-hover:w-full group-hover:bg-accent/40" />
+          </button>
+        ))}
+      </div>
+    </aside>
+  );
+}
+
+function TranscriptTimelineView({
+  blocks,
+  durationSeconds,
+  meetingStartAt,
+  animateEntries = false,
+}: TranscriptTimelineViewProps) {
+  const [activeSpeaker, setActiveSpeaker] = useState<string | null>(null);
+  const blockRefs = useRef(new Map<string, HTMLDivElement>());
+
+  const speakers = useMemo(() => {
+    const seen = new Map<string, SpeakerColorClass>();
+    for (const block of blocks) {
+      if (!seen.has(block.speaker)) {
+        seen.set(block.speaker, block.colorClass);
+      }
+    }
+    return Array.from(seen.entries()).map(([speaker, colorClass]) => ({
+      speaker,
+      colorClass,
+    }));
+  }, [blocks]);
+
+  const visibleBlocks = useMemo(
+    () =>
+      activeSpeaker
+        ? blocks.filter((block) => block.speaker === activeSpeaker)
+        : blocks,
+    [activeSpeaker, blocks]
+  );
+
+  const jumpMarkers = buildJumpMarkers(durationSeconds);
+
+  const scrollToTimestamp = (targetSeconds: number) => {
+    const target =
+      visibleBlocks.find((block) => block.startTime >= targetSeconds) ??
+      visibleBlocks.at(-1);
+    if (!target) return;
+    blockRefs.current
+      .get(target.id)
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const setBlockRef = (id: string) => (node: HTMLDivElement | null) => {
+    if (node) {
+      blockRefs.current.set(id, node);
+    } else {
+      blockRefs.current.delete(id);
+    }
+  };
+
+  return (
+    <div className="grid grid-cols-1 gap-8 pb-8 xl:grid-cols-[1fr_120px]">
+      <div className="relative">
+        <SpeakerLegendBar
+          speakers={speakers}
+          activeSpeaker={activeSpeaker}
+          onToggleSpeaker={(speaker) =>
+            setActiveSpeaker((current) =>
+              current === speaker ? null : speaker
+            )
+          }
+        />
+
+        <div className="relative space-y-6">
+          {visibleBlocks.length > 0 && (
+            <div className="absolute bottom-6 left-[13px] top-6 w-px bg-border/40" />
+          )}
+
+          {animateEntries ? (
+            <AnimatePresence initial={false}>
+              {visibleBlocks.map((block) => (
+                <TranscriptTimelineCard
+                  key={block.id}
+                  block={block}
+                  blockRef={setBlockRef(block.id)}
+                  animateEntry
+                />
+              ))}
+            </AnimatePresence>
+          ) : (
+            visibleBlocks.map((block) => (
+              <TranscriptTimelineCard
+                key={block.id}
+                block={block}
+                blockRef={setBlockRef(block.id)}
+              />
+            ))
+          )}
+        </div>
+      </div>
+
+      <TranscriptJumpSidebar
+        markers={jumpMarkers}
+        meetingStartAt={meetingStartAt}
+        onJump={scrollToTimestamp}
+      />
+    </div>
+  );
+}
+
+function MeetingRoomTranscriptBody({ text }: { text: string }) {
+  return (
+    <p className="break-words text-sm leading-relaxed text-foreground">
+      {normalizeTranscriptText(text)}
+    </p>
+  );
+}
+
+export function TranscriptContent({
+  transcript,
+  mode,
+  participantLabelsById,
+  selfName,
+  externalCounterpartLabel,
+  meetingStartAt,
+}: {
+  transcript: MeetingTranscriptResponse;
+  mode?: MeetingMode | null;
+  participantLabelsById?: Map<string, string>;
+  selfName?: string;
+  externalCounterpartLabel?: string | null;
+  meetingStartAt?: string | null;
+}) {
+  const hasSegments = transcript.segments && transcript.segments.length > 0;
+
+  const blocks = useMemo(() => {
+    if (hasSegments) {
+      return groupSavedSegments(
+        transcript.segments,
+        participantLabelsById,
+        selfName,
+        externalCounterpartLabel
+      );
+    }
+    const lines = transcript.fullText.split("\n").filter((l) => l.trim());
+    return groupParsedLines(lines);
+  }, [
+    transcript,
+    hasSegments,
+    participantLabelsById,
+    selfName,
+    externalCounterpartLabel,
+  ]);
+
+  if (mode === "MEETING_ROOM") {
+    const flatText = blocks.map((b) => b.texts.join(" ")).join(" ");
+    return (
+      <div className="w-full min-w-0">
+        <MeetingRoomTranscriptBody text={flatText} />
+      </div>
+    );
+  }
+
+  const durationSeconds = hasSegments ? transcript.durationSeconds : null;
+  const timelineBlocks: TimelineBlock[] = blocks.map((block) =>
+    buildTimelineBlock({
+      id: block.firstSegId,
+      speaker: block.speaker,
+      colorClass: block.colorClass,
+      rawStartTime: block.startTime,
+      meetingStartAt,
+      durationSeconds,
+      content: <TranscriptBlockBody text={block.texts.join(" ")} />,
+    })
+  );
+
+  return (
+    <div className="w-full min-w-0">
+      <TranscriptTimelineView
+        blocks={timelineBlocks}
+        durationSeconds={durationSeconds}
+        meetingStartAt={meetingStartAt}
+      />
+    </div>
+  );
+}
+
+function AnimatedWords({
+  text,
+  className,
+}: {
+  text: string;
+  className?: string;
+}) {
+  const words = text.split(/(\s+)/);
+
+  return (
+    <span className={className}>
+      {words.map((word, i) => (
+        <motion.span
+          key={`${i}-${word}`}
+          initial={{ opacity: 0, filter: "blur(4px)" }}
+          animate={{ opacity: 1, filter: "blur(0px)" }}
+          transition={{
+            duration: 0.25,
+            delay: i * 0.03,
+            ease: "easeOut",
+          }}
+        >
+          {word}
+        </motion.span>
+      ))}
+    </span>
+  );
+}
+
+function LiveWaveformIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+    >
+      <path d="M12 3v18M8 8v8M16 8v8M4 11v2M20 11v2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function estimateDurationSeconds(
+  segments: TranscriptSegment[],
+  meetingStartAt?: string | null
+): number | null {
+  return estimateTranscriptDurationSeconds(segments, meetingStartAt);
+}
+
+export function LiveTranscriptContent({
+  segments,
+  selfName,
+  mode,
+  meetingStartAt,
+}: {
+  segments: TranscriptSegment[];
+  selfName?: string;
+  mode?: MeetingMode | null;
+  meetingStartAt?: string | null;
+}) {
+  const blocks = useMemo(
+    () => groupConsecutiveSegments(segments, selfName),
+    [segments, selfName]
+  );
+
+  if (segments.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center py-16">
+        <div className="relative mb-4">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted/60">
+            <LiveWaveformIcon className="h-6 w-6 text-muted-foreground/60" />
+          </div>
+          <div className="absolute inset-0 animate-ping rounded-full border-2 border-muted-foreground/20" />
+        </div>
+        <p className="text-sm text-muted-foreground">Listening...</p>
+      </div>
+    );
+  }
+
+  if (mode === "MEETING_ROOM") {
+    const lastIdx = segments.length - 1;
+    return (
+      <div className="w-full min-w-0">
+        <p className="break-words text-sm leading-relaxed text-foreground">
+          {segments.map((seg, idx) => {
+            const isLast = idx === lastIdx;
+            if (isLast && !seg.isFinal) {
+              return (
+                <AnimatedWords
+                  key={seg.id}
+                  text={seg.text}
+                  className="text-foreground/50"
+                />
+              );
+            }
+            return (
+              <span
+                key={seg.id}
+                className={cn(!seg.isFinal && "text-foreground/50")}
+              >
+                {seg.text}
+                {idx < lastIdx ? " " : ""}
+              </span>
+            );
+          })}
+        </p>
+      </div>
+    );
+  }
+
+  const lastBlockIdx = blocks.length - 1;
+  const durationSeconds = estimateDurationSeconds(segments, meetingStartAt);
+  const timelineBlocks: TimelineBlock[] = blocks.map((block, blockIdx) => {
+    const isLatestBlock = blockIdx === lastBlockIdx;
+    const rawStartTime = block.segments[0]?.startTime ?? 0;
+
+    return buildTimelineBlock({
+      id: block.segments[0]?.id ?? `block-${blockIdx}`,
+      speaker: block.speaker,
+      colorClass: block.colorClass,
+      rawStartTime,
+      meetingStartAt,
+      durationSeconds,
+      content: (
+        <p className="break-words">
+          {block.segments.map((seg, segIdx) => {
+            const isLastSegInBlock =
+              isLatestBlock && segIdx === block.segments.length - 1;
+
+            if (isLastSegInBlock && !seg.isFinal) {
+              return (
+                <AnimatedWords
+                  key={seg.id}
+                  text={seg.text}
+                  className="text-foreground/50"
+                />
+              );
+            }
+
+            return (
+              <span
+                key={seg.id}
+                className={cn(!seg.isFinal && "text-foreground/50")}
+              >
+                {seg.text}
+                {segIdx < block.segments.length - 1 ? " " : ""}
+              </span>
+            );
+          })}
+        </p>
+      ),
+    });
+  });
+
+  return (
+    <div className="w-full min-w-0">
+      <TranscriptTimelineView
+        blocks={timelineBlocks}
+        durationSeconds={durationSeconds}
+        meetingStartAt={meetingStartAt}
+        animateEntries
+      />
+    </div>
+  );
+}

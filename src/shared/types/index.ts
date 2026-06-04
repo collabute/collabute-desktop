@@ -1762,6 +1762,7 @@ export type ThemeMode = "system" | "light" | "dark";
 
 export interface UiPreferences {
   recordingPillEnabled: boolean;
+  autoStartRecordingEnabled: boolean;
   recordingPillPosition: { x: number; y: number } | null;
   meetingDetailSplitNotesTranscript: boolean;
   hideToTrayOnClose: boolean;

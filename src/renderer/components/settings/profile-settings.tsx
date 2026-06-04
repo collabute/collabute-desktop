@@ -98,6 +98,10 @@ function PermissionItem({
 
 export function ProfileSettings({ user }: ProfileSettingsProps) {
   const [permissions, setPermissions] = useState<PermissionState | null>(null);
+  const [autoStartRecordingEnabled, setAutoStartRecordingEnabled] =
+    useState(false);
+  const [isUpdatingAutoStartPreference, setIsUpdatingAutoStartPreference] =
+    useState(false);
   const [recordingPillEnabled, setRecordingPillEnabled] = useState(true);
   const [isUpdatingPillPreference, setIsUpdatingPillPreference] =
     useState(false);
@@ -138,6 +142,7 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
       .getPreferences()
       .then((preferences) => {
         if (mounted) {
+          setAutoStartRecordingEnabled(preferences.autoStartRecordingEnabled);
           setRecordingPillEnabled(preferences.recordingPillEnabled);
         }
       })
@@ -205,6 +210,22 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
       trackEvent(SETTINGS_EVENTS.CHANGED_THEME_LIGHT, {});
     } else if (nextMode === "dark") {
       trackEvent(SETTINGS_EVENTS.CHANGED_THEME_DARK, {});
+    }
+  };
+
+  const handleAutoStartRecordingToggle = async (enabled: boolean) => {
+    if (isUpdatingAutoStartPreference) return;
+    setAutoStartRecordingEnabled(enabled);
+    setIsUpdatingAutoStartPreference(true);
+    try {
+      const updated = await window.collabute.ui.setPreferences({
+        autoStartRecordingEnabled: enabled,
+      });
+      setAutoStartRecordingEnabled(updated.autoStartRecordingEnabled);
+    } catch {
+      setAutoStartRecordingEnabled((prev) => !prev);
+    } finally {
+      setIsUpdatingAutoStartPreference(false);
     }
   };
 
@@ -434,6 +455,27 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
       {/* Recording */}
       <div className="flex flex-col gap-3">
         <h3 className="text-label">Recording</h3>
+        <Card className="border-border py-0">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex flex-col">
+                <span className="text-sm font-medium text-foreground">
+                  Auto-start recording
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  Start recording automatically when a meeting begins, without
+                  asking.
+                </span>
+              </div>
+              <Switch
+                checked={autoStartRecordingEnabled}
+                onCheckedChange={handleAutoStartRecordingToggle}
+                disabled={isUpdatingAutoStartPreference}
+                aria-label="Toggle auto-start recording"
+              />
+            </div>
+          </CardContent>
+        </Card>
         <Card className="border-border py-0">
           <CardContent className="p-4">
             <div className="flex items-center justify-between gap-4">

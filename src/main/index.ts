@@ -101,6 +101,7 @@ class CollabuteApp {
   private static readonly UI_PREFERENCES_KEY = "ui_preferences";
   private static readonly DEFAULT_UI_PREFERENCES: UiPreferences = {
     recordingPillEnabled: true,
+    autoStartRecordingEnabled: false,
     recordingPillPosition: null,
     meetingDetailSplitNotesTranscript: false,
     hideToTrayOnClose: true,
@@ -1177,6 +1178,11 @@ class CollabuteApp {
       return;
     }
 
+    if (this.uiPreferences.autoStartRecordingEnabled) {
+      void this.startRecordingFromMeetingPrompt(payload);
+      return;
+    }
+
     if (!this.meetingPromptWindow || this.meetingPromptWindow.isDestroyed()) {
       this.pendingMeetingPrompt = payload;
       this.createMeetingPromptWindow();
@@ -1375,6 +1381,9 @@ class CollabuteApp {
         recordingPillEnabled:
           parsed.recordingPillEnabled ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.recordingPillEnabled,
+        autoStartRecordingEnabled:
+          parsed.autoStartRecordingEnabled ??
+          CollabuteApp.DEFAULT_UI_PREFERENCES.autoStartRecordingEnabled,
         recordingPillPosition:
           parsed.recordingPillPosition ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.recordingPillPosition,

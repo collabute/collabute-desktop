@@ -2,8 +2,8 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   Calendar01Icon,
   File01Icon,
-  FourSquareIcon,
   Home01Icon,
+  LayoutGridIcon,
   Refresh01Icon,
   LinerIcon,
   SquareArrowUp01Icon,
@@ -36,7 +36,7 @@ import { MessageResponse, MessageContent } from "../chat/message";
 import { StreamingIndicator } from "../chat/streaming-indicator";
 import { ToolTrace } from "../chat/chain-of-thought";
 import { LlmFeedback } from "../chat/llm-feedback";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { ConnectionPill } from "../memory";
 import { MeetingShareCompact } from "./meeting-share-compact";
 import { ParticipantAvatarStack } from "./participant-avatar-stack";
@@ -106,9 +106,12 @@ import {
   validateRetrievalConfig,
 } from "../../../shared/retrieval-contract";
 import {
-  createSpeakerColorMap,
-  formatSpeaker as formatSpeakerLabel,
-} from "../../lib/speaker-colors";
+  LiveTranscriptContent,
+  TranscriptContent,
+  formatTranscriptTimestamp,
+  getTranscriptDisplayStats,
+  type TranscriptDisplayStats,
+} from "./meeting-transcript-view";
 import { ArtifactRenderer } from "../chat/artifacts";
 import {
   shouldCreateArtifactForTool,
@@ -142,6 +145,7 @@ import {
   shouldShowUpcomingJoinAction,
   type UpcomingMeetingContext,
 } from "../../lib/upcoming-meeting";
+
 function formatMeetingUserLabel(
   user?: {
     name?: string | null;
@@ -179,34 +183,6 @@ export function resolveParticipantEmailLabel(input: {
   }
 
   return input.email?.trim() ?? null;
-}
-
-export function resolveSavedSpeakerLabel(input: {
-  speakerId?: string | null;
-  speakerLabel?: string | null;
-  participantLabelsById?: Map<string, string>;
-  selfName?: string;
-  externalCounterpartLabel?: string | null;
-}): string {
-  const matchedParticipantLabel = input.speakerId
-    ? input.participantLabelsById?.get(input.speakerId)
-    : null;
-  if (matchedParticipantLabel) {
-    return matchedParticipantLabel;
-  }
-
-  if (input.speakerLabel === "me" && input.selfName) {
-    return input.selfName;
-  }
-
-  if (
-    input.externalCounterpartLabel &&
-    input.speakerLabel?.startsWith("them-")
-  ) {
-    return input.externalCounterpartLabel;
-  }
-
-  return input.speakerLabel ?? "Speaker";
 }
 
 const STREAM_CHUNK_BATCH_MS = 32;
@@ -1886,6 +1862,16 @@ export const MeetingDetail = memo(
       meeting.status === "TRANSCRIPT_READY";
     const showAiTab = isUpcomingMeeting || hasTranscriptOrProcessing;
     const panelHeightClass = "h-[calc(100vh-280px)]";
+    const transcriptDisplayStats = hasTranscriptOrProcessing
+      ? getTranscriptDisplayStats({
+          transcript,
+          liveSegments: isLiveRecording ? liveSegments : undefined,
+          selfName: userName?.split(" ")[0] ?? undefined,
+          meetingStartAt,
+          participantLabelsById,
+          externalCounterpartLabel,
+        })
+      : null;
 
     const transcriptPanel = (
       <div className="relative overflow-hidden h-[calc(100vh-320px)]">
@@ -1893,12 +1879,13 @@ export const MeetingDetail = memo(
           ref={liveTranscriptScrollRef}
           className={cn("overflow-y-auto h-full", isLiveRecording && "pb-14")}
         >
-          <div className={cn(MEETING_DETAIL_READING_CLASS, "w-full px-1")}>
+          <div className="w-full min-w-0">
             {isLiveRecording ? (
               <LiveTranscriptContent
                 segments={liveSegments}
                 selfName={userName?.split(" ")[0] ?? undefined}
                 mode={meeting.mode}
+                meetingStartAt={meetingStartAt}
               />
             ) : transcript ? (
               <TranscriptContent
@@ -1907,6 +1894,7 @@ export const MeetingDetail = memo(
                 participantLabelsById={participantLabelsById}
                 selfName={userName?.split(" ")[0] ?? undefined}
                 externalCounterpartLabel={externalCounterpartLabel}
+                meetingStartAt={meetingStartAt}
               />
             ) : meeting.status === "PROCESSING" ||
               meeting.status === "TRANSCRIPT_READY" ||
@@ -2062,69 +2050,6 @@ export const MeetingDetail = memo(
                     </div>
                   </div>
 
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    {formattedDate && (
-                      <Badge
-                        variant="outline"
-                        className="h-7 gap-1.5 rounded-full border-border/80 bg-muted/40 px-3 text-xs text-foreground"
-                      >
-                        <HugeiconsIcon
-                          icon={Calendar01Icon}
-                          weight="fill"
-                          className="size-3.5 text-muted-foreground"
-                          aria-hidden="true"
-                        />
-                        <span>
-                          {formattedDate}
-                          {formattedTime ? ` · ${formattedTime}` : ""}
-                          {duration ? ` · ${duration}` : ""}
-                        </span>
-                      </Badge>
-                    )}
-
-                    {participantCount > 0 && (
-                      <div className="inline-flex h-7 items-center gap-2 rounded-full border border-border/80 bg-muted/40 px-2.5 text-xs text-foreground">
-                        {headerParticipantPreview.length > 0 ? (
-                          <ParticipantAvatarStack
-                            participants={headerParticipantPreview}
-                            totalCount={participantCount}
-                            size="sm"
-                            maxVisible={5}
-                            tooltipPlacement="top"
-                          />
-                        ) : (
-                          <HugeiconsIcon
-                            icon={User02Icon}
-                            weight="fill"
-                            className="size-3.5 text-muted-foreground"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span>
-                          {participantCount} participant
-                          {participantCount === 1 ? "" : "s"}
-                        </span>
-                      </div>
-                    )}
-
-                    {showJoinButton && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={handleJoinMeeting}
-                        className="h-7 rounded-full border-accent/30 bg-accent/5 px-3 text-xs text-accent hover:bg-accent/10 hover:text-accent"
-                      >
-                        <HugeiconsIcon
-                          icon={SquareArrowUp01Icon}
-                          weight="bold"
-                          className="size-3.5"
-                        />
-                        <span>Join meeting</span>
-                      </Button>
-                    )}
-                  </div>
-
                   {(meeting.qualityScore || sharedByLabel) && (
                     <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                       {meeting.qualityScore && (
@@ -2152,11 +2077,12 @@ export const MeetingDetail = memo(
                   anchorRef={folderButtonRef}
                 />
 
-                {/* Tab bar */}
+                {/* Tab bar + inline metadata */}
                 <div className="mb-5">
-                  <div className="flex items-center justify-between gap-2">
-                    <Tabs
-                      tabs={[
+                  <div className="flex min-w-0 items-center gap-2">
+                    <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                      <Tabs
+                        tabs={[
                         ...(!isUpcomingMeeting
                           ? [
                               {
@@ -2164,7 +2090,7 @@ export const MeetingDetail = memo(
                                 label: "Overview",
                                 icon: (
                                   <HugeiconsIcon
-                                    icon={FourSquareIcon}
+                                    icon={LayoutGridIcon}
                                     weight="fill"
                                     className="w-4 h-4"
                                     aria-hidden="true"
@@ -2264,8 +2190,22 @@ export const MeetingDetail = memo(
                         setActiveTab(nextState.activeTab);
                       }}
                       ariaLabel="Meeting sections"
-                      className="min-w-0 flex-1"
+                      className="shrink-0"
                     />
+
+                      <div className="flex shrink-0 items-center gap-1.5 border-l border-border/40 pl-2">
+                        <MeetingDetailTabInlineMeta
+                          formattedDate={formattedDate}
+                          formattedTime={formattedTime}
+                          duration={duration}
+                          participantCount={participantCount}
+                          participantPreview={headerParticipantPreview}
+                          showJoinButton={showJoinButton}
+                          onJoinMeeting={handleJoinMeeting}
+                          transcriptStats={transcriptDisplayStats}
+                        />
+                      </div>
+                    </div>
 
                     <button
                       type="button"
@@ -2320,7 +2260,9 @@ export const MeetingDetail = memo(
                           className={panelHeightClass}
                           onFirstEdit={handleFirstNoteEdit}
                         />
-                        {transcriptPanel}
+                        <div className={MEETING_DETAIL_CONTENT_CLASS}>
+                          {transcriptPanel}
+                        </div>
                       </div>
                     </div>
                   ) : (
@@ -2481,7 +2423,11 @@ export const MeetingDetail = memo(
                         </div>
                       )}
 
-                      {activeTab === "transcript" && transcriptPanel}
+                      {activeTab === "transcript" && (
+                        <div className={MEETING_DETAIL_CONTENT_CLASS}>
+                          {transcriptPanel}
+                        </div>
+                      )}
                     </>
                   )}
               </main>
@@ -2710,7 +2656,7 @@ function MeetingDetailSkeleton({
               <div className="flex border-b border-border/60 mb-5">
                 <div className="flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 -mb-px border-transparent text-muted-foreground">
                   <HugeiconsIcon
-                    icon={FourSquareIcon}
+                    icon={LayoutGridIcon}
                     weight="fill"
                     className="w-4 h-4"
                     aria-hidden="true"
@@ -2755,6 +2701,135 @@ function MeetingDetailSkeleton({
   );
 }
 
+function MeetingDetailTabInlineMeta({
+  formattedDate,
+  formattedTime,
+  duration,
+  participantCount,
+  participantPreview,
+  showJoinButton,
+  onJoinMeeting,
+  transcriptStats,
+}: {
+  formattedDate?: string | null;
+  formattedTime?: string | null;
+  duration?: string | null;
+  participantCount: number;
+  participantPreview: MeetingParticipantPreview[];
+  showJoinButton: boolean;
+  onJoinMeeting: () => void;
+  transcriptStats: TranscriptDisplayStats | null;
+}) {
+  const chipTextClass = "text-[10px] font-medium leading-none";
+  const chipShellClass = cn(
+    "inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full bg-muted/40 px-2",
+    chipTextClass
+  );
+
+  return (
+    <>
+      {formattedDate && (
+        <span
+          className={cn(
+            chipShellClass,
+            "max-w-[10rem] gap-1 text-foreground xl:max-w-[14rem]"
+          )}
+        >
+          <HugeiconsIcon
+            icon={Calendar01Icon}
+            weight="fill"
+            className="size-3 shrink-0 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <span className="truncate">
+            {formattedDate}
+            {formattedTime ? ` · ${formattedTime}` : ""}
+            {duration ? ` · ${duration}` : ""}
+          </span>
+        </span>
+      )}
+
+      {participantCount > 0 && (
+        <span
+          className={cn(chipShellClass, "gap-1.5 text-foreground xl:gap-2")}
+        >
+          {participantPreview.length > 0 ? (
+            <ParticipantAvatarStack
+              participants={participantPreview}
+              totalCount={participantCount}
+              size="sm"
+              maxVisible={3}
+              tooltipPlacement="top"
+            />
+          ) : (
+            <HugeiconsIcon
+              icon={User02Icon}
+              weight="fill"
+              className="size-3 shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
+          )}
+          <span>
+            {participantCount} participant{participantCount === 1 ? "" : "s"}
+          </span>
+        </span>
+      )}
+
+      {showJoinButton && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onJoinMeeting}
+          className={cn(
+            "h-6 shrink-0 rounded-full border-accent/30 bg-accent/5 px-2.5 text-accent hover:bg-accent/10 hover:text-accent",
+            chipTextClass
+          )}
+        >
+          <HugeiconsIcon
+            icon={SquareArrowUp01Icon}
+            weight="bold"
+            className="size-3.5"
+          />
+          <span>Join</span>
+        </Button>
+      )}
+
+      {transcriptStats?.wordCount != null && (
+        <span
+          className={cn(
+            chipShellClass,
+            "border border-border/80 uppercase tracking-wider text-muted-foreground"
+          )}
+        >
+          {transcriptStats.wordCount.toLocaleString()} words
+        </span>
+      )}
+      {transcriptStats?.durationSeconds != null && (
+        <span
+          className={cn(
+            chipShellClass,
+            "border border-border/80 font-mono uppercase tracking-wider tabular-nums text-muted-foreground"
+          )}
+        >
+          {formatTranscriptTimestamp(transcriptStats.durationSeconds)} duration
+        </span>
+      )}
+      {transcriptStats != null && transcriptStats.speakerCount > 0 && (
+        <span
+          className={cn(
+            chipShellClass,
+            "border border-border/80 uppercase tracking-wider text-muted-foreground"
+          )}
+        >
+          {transcriptStats.speakerCount} speaker
+          {transcriptStats.speakerCount === 1 ? "" : "s"}
+        </span>
+      )}
+    </>
+  );
+}
+
 function MeetingQualityIndicator({
   score,
 }: {
@@ -2786,483 +2861,6 @@ function MeetingQualityIndicator({
       />
       {config.label}
     </span>
-  );
-}
-
-/** Formats seconds to MM:SS or H:MM:SS for longer meetings */
-function formatTimestamp(seconds: number): string {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = Math.floor(seconds % 60);
-  if (h > 0) {
-    return `${h}:${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
-  }
-  return `${m}:${s.toString().padStart(2, "0")}`;
-}
-
-/** Parses [HH:MM:SS] or [MM:SS] from fullText and returns clean MM:SS */
-function parseTimestamp(raw: string): string {
-  const parts = raw.split(":").map((p) => parseInt(p, 10));
-  if (parts.length === 3) {
-    const [h, m, s] = parts;
-    if (h > 0)
-      return `${h}:${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
-    return `${m}:${s.toString().padStart(2, "0")}`;
-  }
-  if (parts.length === 2) {
-    const [m, s] = parts;
-    return `${m}:${s.toString().padStart(2, "0")}`;
-  }
-  return raw;
-}
-
-/** Saved transcript block for grouping consecutive same-speaker segments */
-interface SavedSpeakerBlock {
-  speaker: string;
-  colorClass: string;
-  startTime: number;
-  texts: string[];
-  firstSegId: string;
-}
-
-/** Groups consecutive saved-transcript segments by speaker */
-function groupSavedSegments(
-  segments: MeetingTranscriptResponse["segments"],
-  participantLabelsById?: Map<string, string>,
-  selfName?: string,
-  externalCounterpartLabel?: string | null
-): SavedSpeakerBlock[] {
-  const colorMapper = createSpeakerColorMap(selfName);
-  const blocks: SavedSpeakerBlock[] = [];
-
-  for (const seg of segments) {
-    const speaker = resolveSavedSpeakerLabel({
-      speakerId: seg.speakerId,
-      speakerLabel: seg.speakerLabel,
-      participantLabelsById,
-      selfName,
-      externalCounterpartLabel,
-    });
-    const last = blocks.at(-1);
-
-    if (last && last.speaker === speaker) {
-      last.texts.push(seg.text);
-    } else {
-      blocks.push({
-        speaker,
-        colorClass: colorMapper.getColor(speaker),
-        startTime: seg.startTime,
-        texts: [seg.text],
-        firstSegId: seg.id,
-      });
-    }
-  }
-
-  return blocks;
-}
-
-/** Groups consecutive fullText-parsed lines by speaker */
-function groupParsedLines(lines: string[]): SavedSpeakerBlock[] {
-  const colorMapper = createSpeakerColorMap();
-  const blocks: SavedSpeakerBlock[] = [];
-
-  for (const line of lines) {
-    const match = line.match(/^\[([^\]]+)\]\s+(\w+(?:\s+\d+)?):\s*(.*)$/);
-    if (!match) continue;
-
-    const [, rawTime, speaker, text] = match;
-    const last = blocks.at(-1);
-    const parsedTime = parseTimestamp(rawTime);
-
-    if (last && last.speaker === speaker) {
-      last.texts.push(text);
-    } else {
-      // Convert parsed MM:SS back to seconds for startTime
-      const timeParts = parsedTime.split(":").map(Number);
-      const seconds =
-        timeParts.length === 3
-          ? timeParts[0] * 3600 + timeParts[1] * 60 + timeParts[2]
-          : timeParts[0] * 60 + timeParts[1];
-
-      blocks.push({
-        speaker,
-        colorClass: colorMapper.getColor(speaker),
-        startTime: seconds,
-        texts: [text],
-        firstSegId: `line-${blocks.length}`,
-      });
-    }
-  }
-
-  return blocks;
-}
-
-function TranscriptContent({
-  transcript,
-  mode,
-  participantLabelsById,
-  selfName,
-  externalCounterpartLabel,
-}: {
-  transcript: MeetingTranscriptResponse;
-  mode?: MeetingMode | null;
-  participantLabelsById?: Map<string, string>;
-  selfName?: string;
-  externalCounterpartLabel?: string | null;
-}) {
-  const hasSegments = transcript.segments && transcript.segments.length > 0;
-
-  const blocks = useMemo(() => {
-    if (hasSegments) {
-      return groupSavedSegments(
-        transcript.segments,
-        participantLabelsById,
-        selfName,
-        externalCounterpartLabel
-      );
-    }
-    const lines = transcript.fullText.split("\n").filter((l) => l.trim());
-    return groupParsedLines(lines);
-  }, [
-    transcript,
-    hasSegments,
-    participantLabelsById,
-    selfName,
-    externalCounterpartLabel,
-  ]);
-
-  if (mode === "MEETING_ROOM") {
-    // Flatten all blocks into a single unlabeled paragraph.
-    const flatText = blocks.map((b) => b.texts.join(" ")).join(" ");
-    return (
-      <div className="mx-auto w-full max-w-[68rem] space-y-5">
-        {hasSegments &&
-          transcript.wordCount != null &&
-          transcript.durationSeconds != null && (
-            <div className="flex gap-4 text-xs text-muted-foreground mb-4 pb-3 border-b border-border/40">
-              <span>{transcript.wordCount} words</span>
-              <span className="font-mono tabular-nums">
-                {formatTimestamp(transcript.durationSeconds)}
-              </span>
-            </div>
-          )}
-        <div className="space-y-2">
-          {splitIntoSentences(flatText).map((sentence, idx) => (
-            <p
-              key={idx}
-              className="text-sm text-foreground leading-relaxed break-words"
-            >
-              {sentence}
-            </p>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="mx-auto w-full max-w-[68rem] space-y-5">
-      {hasSegments &&
-        transcript.wordCount != null &&
-        transcript.durationSeconds != null && (
-          <div className="flex gap-4 text-xs text-muted-foreground mb-4 pb-3 border-b border-border/40">
-            <span>{transcript.wordCount} words</span>
-            <span className="font-mono tabular-nums">
-              {formatTimestamp(transcript.durationSeconds)}
-            </span>
-          </div>
-        )}
-      <div className="space-y-5">
-        {blocks.map((block) => (
-          <div key={block.firstSegId} className="flex gap-3">
-            {/* Accent bar */}
-            <div
-              className={cn(
-                "w-0.5 shrink-0 rounded-full mt-1",
-                block.colorClass.replace("text-", "bg-")
-              )}
-              style={{ minHeight: 20 }}
-            />
-
-            <div className="flex-1 min-w-0">
-              {/* Speaker label + timestamp */}
-              <div className="flex items-baseline justify-between gap-4 mb-1">
-                <span
-                  className={cn(
-                    "text-xs font-semibold tracking-wide",
-                    block.colorClass
-                  )}
-                >
-                  {block.speaker}
-                </span>
-                <span className="text-xs text-muted-foreground font-mono shrink-0 tabular-nums">
-                  {formatTimestamp(block.startTime)}
-                </span>
-              </div>
-
-              {/* Merged text — sentences split onto their own lines for readability */}
-              <div className="space-y-1.5">
-                {splitIntoSentences(block.texts.join(" ")).map((sentence, idx) => (
-                  <p
-                    key={idx}
-                    className="text-sm text-foreground leading-relaxed break-words"
-                  >
-                    {sentence}
-                  </p>
-                ))}
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/**
- * Splits a paragraph into sentences on `.`/`!`/`?` boundaries so long
- * transcript blocks render as readable lines instead of a wall of text.
- * Falls back to the original string (as a single-element array) if no
- * sentence terminators are found.
- */
-function splitIntoSentences(text: string): string[] {
-  const trimmed = text.trim();
-  if (!trimmed) return [];
-  const matches = trimmed.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g);
-  if (!matches || matches.length === 0) return [trimmed];
-  return matches.map((s) => s.trim()).filter(Boolean);
-}
-
-/** Groups consecutive segments from the same speaker into blocks */
-interface SpeakerBlock {
-  speaker: string;
-  colorClass: string;
-  segments: Array<{
-    id: string;
-    text: string;
-    isFinal: boolean;
-    startTime: number;
-  }>;
-}
-
-function groupConsecutiveSegments(
-  segments: TranscriptSegment[],
-  selfName?: string
-): SpeakerBlock[] {
-  const colorMapper = createSpeakerColorMap(selfName);
-  const blocks: SpeakerBlock[] = [];
-
-  for (const seg of segments) {
-    const speaker = formatSpeakerLabel(seg.speaker, seg.source, selfName);
-    const last = blocks.at(-1);
-
-    if (last && last.speaker === speaker) {
-      // Merge into current block
-      last.segments.push({
-        id: seg.id,
-        text: seg.text,
-        isFinal: seg.isFinal,
-        startTime: seg.startTime,
-      });
-    } else {
-      // New speaker block
-      blocks.push({
-        speaker,
-        colorClass: colorMapper.getColor(speaker),
-        segments: [
-          {
-            id: seg.id,
-            text: seg.text,
-            isFinal: seg.isFinal,
-            startTime: seg.startTime,
-          },
-        ],
-      });
-    }
-  }
-
-  return blocks;
-}
-
-// Live transcript content component for active recordings
-function LiveTranscriptContent({
-  segments,
-  selfName,
-  mode,
-}: {
-  segments: TranscriptSegment[];
-  selfName?: string;
-  mode?: MeetingMode | null;
-}) {
-  const blocks = useMemo(
-    () => groupConsecutiveSegments(segments, selfName),
-    [segments, selfName]
-  );
-
-  if (segments.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center py-16">
-        <div className="relative mb-4">
-          <div className="h-12 w-12 rounded-full bg-muted/60 flex items-center justify-center">
-            <LiveWaveformIcon className="w-6 h-6 text-muted-foreground/60" />
-          </div>
-          <div className="absolute inset-0 rounded-full border-2 border-muted-foreground/20 animate-ping" />
-        </div>
-        <p className="text-sm text-muted-foreground">Listening...</p>
-      </div>
-    );
-  }
-
-  // In meeting-room mode, drop speaker headers/accent bars and render
-  // the conversation as one flowing paragraph. The final segment keeps its
-  // word-by-word animation to signal live progress.
-  if (mode === "MEETING_ROOM") {
-    const flatSegments = segments;
-    const lastIdx = flatSegments.length - 1;
-    return (
-      <div className="mx-auto w-full max-w-[68rem]">
-        <p className="text-sm text-foreground leading-relaxed break-words">
-          {flatSegments.map((seg, idx) => {
-            const isLast = idx === lastIdx;
-            if (isLast && !seg.isFinal) {
-              return (
-                <AnimatedWords
-                  key={seg.id}
-                  text={seg.text}
-                  className="text-foreground/50"
-                />
-              );
-            }
-            return (
-              <span
-                key={seg.id}
-                className={cn(!seg.isFinal && "text-foreground/50")}
-              >
-                {seg.text}
-                {idx < lastIdx ? " " : ""}
-              </span>
-            );
-          })}
-        </p>
-      </div>
-    );
-  }
-
-  const lastBlockIdx = blocks.length - 1;
-
-  return (
-    <div className="mx-auto w-full max-w-[68rem] space-y-5">
-      <AnimatePresence initial={false}>
-        {blocks.map((block, blockIdx) => {
-          const isLatestBlock = blockIdx === lastBlockIdx;
-          const blockKey = block.segments[0].id;
-
-          return (
-            <motion.div
-              key={blockKey}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
-              className="flex gap-3"
-            >
-              {/* Accent bar */}
-              <div
-                className={cn(
-                  "w-0.5 shrink-0 rounded-full mt-1",
-                  block.colorClass.replace("text-", "bg-")
-                )}
-                style={{ minHeight: 20 }}
-              />
-
-              <div className="flex-1 min-w-0">
-                {/* Speaker label */}
-                <span
-                  className={cn(
-                    "text-xs font-semibold tracking-wide inline-block mb-1",
-                    block.colorClass
-                  )}
-                >
-                  {block.speaker}
-                </span>
-
-                {/* Merged text body */}
-                <p className="text-sm text-foreground leading-relaxed break-words">
-                  {block.segments.map((seg, segIdx) => {
-                    const isLastSegInBlock =
-                      isLatestBlock && segIdx === block.segments.length - 1;
-
-                    if (isLastSegInBlock && !seg.isFinal) {
-                      // Animate the latest partial segment word-by-word
-                      return (
-                        <AnimatedWords
-                          key={seg.id}
-                          text={seg.text}
-                          className="text-foreground/50"
-                        />
-                      );
-                    }
-
-                    return (
-                      <span
-                        key={seg.id}
-                        className={cn(!seg.isFinal && "text-foreground/50")}
-                      >
-                        {seg.text}
-                        {segIdx < block.segments.length - 1 ? " " : ""}
-                      </span>
-                    );
-                  })}
-                </p>
-              </div>
-            </motion.div>
-          );
-        })}
-      </AnimatePresence>
-    </div>
-  );
-}
-
-/** Renders text with a staggered word-by-word fade-in */
-function AnimatedWords({
-  text,
-  className,
-}: {
-  text: string;
-  className?: string;
-}) {
-  const words = text.split(/(\s+)/);
-
-  return (
-    <span className={className}>
-      {words.map((word, i) => (
-        <motion.span
-          key={`${i}-${word}`}
-          initial={{ opacity: 0, filter: "blur(4px)" }}
-          animate={{ opacity: 1, filter: "blur(0px)" }}
-          transition={{
-            duration: 0.25,
-            delay: i * 0.03,
-            ease: "easeOut",
-          }}
-        >
-          {word}
-        </motion.span>
-      ))}
-    </span>
-  );
-}
-
-function LiveWaveformIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-    >
-      <path d="M12 3v18M8 8v8M16 8v8M4 11v2M20 11v2" strokeLinecap="round" />
-    </svg>
   );
 }
 

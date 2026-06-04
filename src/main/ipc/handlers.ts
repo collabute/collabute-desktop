@@ -167,6 +167,7 @@ export function registerIpcHandlers(
   const UI_PREFERENCES_KEY = "ui_preferences";
   const DEFAULT_UI_PREFERENCES: UiPreferences = {
     recordingPillEnabled: true,
+    autoStartRecordingEnabled: false,
     recordingPillPosition: null,
     meetingDetailSplitNotesTranscript: false,
     hideToTrayOnClose: true,
@@ -180,6 +181,9 @@ export function registerIpcHandlers(
         recordingPillEnabled:
           parsed.recordingPillEnabled ??
           DEFAULT_UI_PREFERENCES.recordingPillEnabled,
+        autoStartRecordingEnabled:
+          parsed.autoStartRecordingEnabled ??
+          DEFAULT_UI_PREFERENCES.autoStartRecordingEnabled,
         recordingPillPosition:
           parsed.recordingPillPosition ??
           DEFAULT_UI_PREFERENCES.recordingPillPosition,
