@@ -16,6 +16,10 @@ import { flushSync } from "react-dom";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
 import { cn } from "../../lib/utils";
+import {
+  buildTranscriptFocusFromSuggestion,
+  type TranscriptFocus,
+} from "../../lib/transcript-focus";
 import { EmptyState } from "../ui/empty-state";
 import { Tabs } from "../ui/tabs";
 import { Badge } from "../ui/badge";
@@ -78,6 +82,7 @@ import type {
   SuggestionApproveResponse,
   SuggestionModifyResponse,
   SuggestionModifications,
+  TaskSuggestion,
   MeetingInternalShareEntry,
   MeetingShareReadyPayload,
   SlackShareToRecipientInput,
@@ -200,6 +205,12 @@ const MEETING_DETAIL_READING_CLASS =
 interface MeetingDetailProps {
   meetingId: string;
   upcomingContext?: UpcomingMeetingContext | null;
+  transcriptFocus?: TranscriptFocus | null;
+  onTranscriptFocusConsumed?: () => void;
+  onViewMeeting?: (
+    meetingId: string,
+    transcriptFocus?: TranscriptFocus | null
+  ) => void;
   isLiveRecording?: boolean;
   userName?: string | null;
   recording?: RecordingState | null;
@@ -242,6 +253,9 @@ export const MeetingDetail = memo(
   function MeetingDetail({
     meetingId,
     upcomingContext = null,
+    transcriptFocus = null,
+    onTranscriptFocusConsumed,
+    onViewMeeting,
     isLiveRecording = false,
     userName,
     recording,
@@ -430,6 +444,8 @@ export const MeetingDetail = memo(
     const [activeTab, setActiveTab] = useState<MeetingDetailTab>(
       isLiveRecording ? "transcript" : "overview"
     );
+    const [activeTranscriptFocus, setActiveTranscriptFocus] =
+      useState<TranscriptFocus | null>(null);
     const [splitNotesTranscript, setSplitNotesTranscript] = useState(false);
     const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
     const [isChatLoading, setIsChatLoading] = useState(false);
@@ -727,9 +743,48 @@ export const MeetingDetail = memo(
             : "overview"
       );
       setLiveSegments([]);
+      setActiveTranscriptFocus(null);
       notesVisibleRef.current = false;
       notesEditTrackedRef.current = false;
     }, [flushPendingAssistantText, meetingId, isLiveRecording]);
+
+    useEffect(() => {
+      if (!transcriptFocus) return;
+      setActiveTranscriptFocus(transcriptFocus);
+      setActiveTab("transcript");
+      onTranscriptFocusConsumed?.();
+    }, [meetingId, onTranscriptFocusConsumed, transcriptFocus]);
+
+    const handleViewMeetingFromArtifact = useCallback(
+      (targetMeetingId: string, focus?: TranscriptFocus | null) => {
+        if (targetMeetingId === meetingId) {
+          if (focus) {
+            setActiveTranscriptFocus(focus);
+            setActiveTab("transcript");
+          }
+          return;
+        }
+
+        onViewMeeting?.(targetMeetingId, focus ?? null);
+      },
+      [meetingId, onViewMeeting]
+    );
+
+    const handleViewSuggestionInTranscript = useCallback(
+      (suggestion: TaskSuggestion) => {
+        const focus = buildTranscriptFocusFromSuggestion({
+          suggestionId: suggestion.id,
+          sourceSegmentId: suggestion.sourceSegmentId,
+          sourceStartTime: suggestion.sourceStartTime,
+          sourceEndTime: suggestion.sourceEndTime,
+          sourceContext: suggestion.sourceContext,
+        });
+        if (!focus) return;
+        setActiveTranscriptFocus(focus);
+        setActiveTab("transcript");
+      },
+      []
+    );
 
     // Hydrate chat messages from API when available and no in-flight messages
     useEffect(() => {
@@ -1895,6 +1950,7 @@ export const MeetingDetail = memo(
                 selfName={userName?.split(" ")[0] ?? undefined}
                 externalCounterpartLabel={externalCounterpartLabel}
                 meetingStartAt={meetingStartAt}
+                transcriptFocus={activeTranscriptFocus}
               />
             ) : meeting.status === "PROCESSING" ||
               meeting.status === "TRANSCRIPT_READY" ||
@@ -2350,6 +2406,7 @@ export const MeetingDetail = memo(
                               meetingId={meetingId}
                               meetingStatus={meeting.status}
                               teamMembers={linearTeamMembers}
+                              onViewTranscriptFocus={handleViewSuggestionInTranscript}
                             />
                           </div>
                         </div>
@@ -3069,6 +3126,8 @@ function ChatMessagesList({
                             >
                               <ArtifactRenderer
                                 artifact={artifact}
+                                hasVisibleToolTrace={traceSteps.length > 0}
+                                onViewMeeting={handleViewMeetingFromArtifact}
                                 onSuggestionApprove={onSuggestionApprove}
                                 onSuggestionModify={onSuggestionModify}
                                 onSuggestionReject={onSuggestionReject}
@@ -3113,6 +3172,8 @@ function ChatMessagesList({
                           >
                             <ArtifactRenderer
                               artifact={artifact}
+                              hasVisibleToolTrace={traceSteps.length > 0}
+                              onViewMeeting={handleViewMeetingFromArtifact}
                               onSuggestionApprove={onSuggestionApprove}
                               onSuggestionModify={onSuggestionModify}
                               onSuggestionReject={onSuggestionReject}
@@ -3138,6 +3199,8 @@ function ChatMessagesList({
                       >
                         <ArtifactRenderer
                           artifact={artifact}
+                          hasVisibleToolTrace={traceSteps.length > 0}
+                          onViewMeeting={handleViewMeetingFromArtifact}
                           onSuggestionApprove={onSuggestionApprove}
                           onSuggestionModify={onSuggestionModify}
                           onSuggestionReject={onSuggestionReject}

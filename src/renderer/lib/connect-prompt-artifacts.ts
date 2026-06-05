@@ -9,9 +9,22 @@ import {
   normalizeIntegrationProvider,
 } from "./integration-requirements";
 
+function inferProviderFromResume(
+  resume?: IntegrationRequirementResumeContext
+): string | null {
+  const mentioned = resume?.providerContext?.mentionedIntegrations;
+  if (!mentioned?.length) return null;
+
+  const calendarMention = mentioned.find(
+    (provider) =>
+      provider === "google_calendar" || provider === "outlook_calendar"
+  );
+  return calendarMention ?? null;
+}
+
 function inferProviderFromTool(toolName?: string): string | null {
   if (!toolName) return null;
-  if (/calendar/i.test(toolName)) return "google_calendar";
+  if (/calendar/i.test(toolName)) return "outlook_calendar";
   if (/slack/i.test(toolName)) return "slack";
   if (/vercel/i.test(toolName)) return "vercel";
   if (/github/i.test(toolName)) return "github";
@@ -42,7 +55,8 @@ export function normalizeConnectPromptResult(
   const rawProvider =
     typeof record.integrationType === "string"
       ? record.integrationType
-      : inferProviderFromTool(options.toolName);
+      : inferProviderFromResume(options.resume) ??
+        inferProviderFromTool(options.toolName);
   const provider = normalizeIntegrationProvider(rawProvider) ?? rawProvider ?? "TASK_PROVIDER";
   const integrationName =
     typeof record.integrationName === "string" && record.integrationName.trim()

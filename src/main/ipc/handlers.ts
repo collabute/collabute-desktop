@@ -41,6 +41,8 @@ import type {
   GetFolderItemsResponse,
   GoogleCalendarStatus,
   GoogleCalendarConnectResult,
+  OutlookCalendarStatus,
+  OutlookCalendarConnectResult,
   InboxNotification,
   InboxListResponse,
   InboxUnreadCountResponse,
@@ -171,6 +173,29 @@ export function registerIpcHandlers(
     recordingPillPosition: null,
     meetingDetailSplitNotesTranscript: false,
     hideToTrayOnClose: true,
+  };
+  const getResponseErrorMessage = async (
+    response: Response,
+    fallback: string
+  ): Promise<string> => {
+    const body = await response.text();
+    if (!body.trim()) return fallback;
+
+    try {
+      const parsed = JSON.parse(body) as {
+        message?: unknown;
+        error?: unknown;
+      };
+      const message =
+        typeof parsed.message === "string"
+          ? parsed.message
+          : typeof parsed.error === "string"
+            ? parsed.error
+            : null;
+      return message || body;
+    } catch {
+      return body;
+    }
   };
 
   const parseUiPreferences = (raw: string | null): UiPreferences => {
@@ -3079,11 +3104,21 @@ export function registerIpcHandlers(
         );
 
         if (!authUrlResponse.ok) {
+          const errorMessage = await getResponseErrorMessage(
+            authUrlResponse,
+            `Error: ${authUrlResponse.status}`
+          );
           oauthServer.stop();
-          return { success: false, error: `Error: ${authUrlResponse.status}` };
+          return {
+            success: false,
+            error: errorMessage,
+          };
         }
 
-        const authUrlData = (await authUrlResponse.json()) as { url: string };
+        const authUrlData = (await authUrlResponse.json()) as {
+          url: string;
+          state?: string;
+        };
 
         // Open OAuth URL in system browser
         if (!(await safeOpenExternal(authUrlData.url))) {
@@ -3094,6 +3129,16 @@ export function registerIpcHandlers(
         // Wait for callback (with 5 minute timeout)
         const callbackResult = await oauthServer.waitForCallback(5 * 60 * 1000);
         console.log("[GoogleCalendar] Received callback with code");
+
+        // Reject mismatched state to prevent cross-flow code injection on the
+        // loopback port (CSRF). Only enforced when the gateway returned a state.
+        if (
+          authUrlData.state &&
+          callbackResult.state !== authUrlData.state
+        ) {
+          oauthServer.stop();
+          return { success: false, error: "OAuth state mismatch" };
+        }
 
         // Exchange code for tokens via gateway
         const callbackResponse = await fetch(
@@ -3233,6 +3278,208 @@ export function registerIpcHandlers(
         return { success: response.ok };
       } catch (error) {
         console.error("[GoogleCalendar] Error disconnecting:", error);
+        return { success: false };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.OUTLOOK_CALENDAR_CONNECT,
+    async (): Promise<OutlookCalendarConnectResult> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("OUTLOOK_CALENDAR_CONNECT");
+        return { success: false, error: "Offline" };
+      }
+
+      const oauthServer = new OAuthCallbackServer();
+
+      try {
+        const redirectUri = await oauthServer.start();
+        const authUrlResponse = await fetch(
+          `${serverUrl}/api/microsoft-oauth/auth-url`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            body: JSON.stringify({ redirectUri }),
+          }
+        );
+
+        if (!authUrlResponse.ok) {
+          const errorMessage = await getResponseErrorMessage(
+            authUrlResponse,
+            `Error: ${authUrlResponse.status}`
+          );
+          oauthServer.stop();
+          return {
+            success: false,
+            error: errorMessage,
+          };
+        }
+
+        const authUrlData = (await authUrlResponse.json()) as {
+          url: string;
+          state?: string;
+        };
+        if (!(await safeOpenExternal(authUrlData.url))) {
+          oauthServer.stop();
+          return { success: false, error: "Blocked unsafe OAuth URL" };
+        }
+
+        const callbackResult = await oauthServer.waitForCallback(5 * 60 * 1000);
+
+        // Reject mismatched state to prevent cross-flow code injection on the
+        // loopback port (CSRF). Only enforced when the gateway returned a state.
+        if (
+          authUrlData.state &&
+          callbackResult.state !== authUrlData.state
+        ) {
+          oauthServer.stop();
+          return { success: false, error: "OAuth state mismatch" };
+        }
+
+        const callbackResponse = await fetch(
+          `${serverUrl}/api/microsoft-oauth/callback`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            body: JSON.stringify({
+              code: callbackResult.code,
+              redirectUri,
+            }),
+          }
+        );
+
+        if (!callbackResponse.ok) {
+          const errorText = await callbackResponse.text();
+          console.error("[OutlookCalendar] Callback error:", errorText);
+          return { success: false, error: "Failed to exchange code" };
+        }
+
+        const result = (await callbackResponse.json()) as {
+          success: boolean;
+          email?: string;
+          error?: string;
+        };
+
+        const mainWindow = BrowserWindow.getAllWindows()[0];
+        if (mainWindow) {
+          mainWindow.webContents.send(IPC_CHANNELS.OUTLOOK_CALENDAR_CALLBACK, {
+            success: result.success,
+            email: result.email,
+            error: result.error,
+          });
+        }
+
+        if (result.success) {
+          void fetch(`${serverUrl}/api/calendar/sync`, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          }).catch((syncError) => {
+            console.warn(
+              "[OutlookCalendar] Initial sync after connect failed:",
+              syncError
+            );
+          });
+        }
+
+        return result;
+      } catch (error) {
+        oauthServer.stop();
+        const message =
+          error instanceof Error ? error.message : "Unknown error";
+        console.error("[OutlookCalendar] Error during OAuth:", message);
+
+        const mainWindow = BrowserWindow.getAllWindows()[0];
+        if (mainWindow) {
+          mainWindow.webContents.send(IPC_CHANNELS.OUTLOOK_CALENDAR_CALLBACK, {
+            success: false,
+            error: message,
+          });
+        }
+
+        return { success: false, error: message };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.OUTLOOK_CALENDAR_STATUS,
+    async (): Promise<OutlookCalendarStatus> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { connected: false };
+      }
+
+      if (isOffline()) {
+        warnOffline("OUTLOOK_CALENDAR_STATUS");
+        return { connected: false };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/microsoft-oauth/status`, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) {
+          return { connected: false };
+        }
+
+        return (await response.json()) as OutlookCalendarStatus;
+      } catch (error) {
+        console.error("[OutlookCalendar] Error getting status:", error);
+        return { connected: false };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.OUTLOOK_CALENDAR_DISCONNECT,
+    async (): Promise<{ success: boolean }> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false };
+      }
+
+      if (isOffline()) {
+        warnOffline("OUTLOOK_CALENDAR_DISCONNECT");
+        return { success: false };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/microsoft-oauth/disconnect`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          }
+        );
+
+        return { success: response.ok };
+      } catch (error) {
+        console.error("[OutlookCalendar] Error disconnecting:", error);
         return { success: false };
       }
     }
@@ -4222,6 +4469,7 @@ export function registerIpcHandlers(
 
       const disconnectedStatus = {
         google: { connected: false } as GoogleCalendarStatus,
+        outlook: { connected: false } as OutlookCalendarStatus,
         linear: {
           connected: false,
           teamId: null as string | null,
@@ -4300,6 +4548,7 @@ export function registerIpcHandlers(
       try {
         const [
           googleResult,
+          outlookResult,
           linearResult,
           jiraResult,
           slackResult,
@@ -4308,6 +4557,7 @@ export function registerIpcHandlers(
           githubResult,
         ] = await Promise.allSettled([
           fetch(`${serverUrl}/api/google-oauth/status`, { headers }),
+          fetch(`${serverUrl}/api/microsoft-oauth/status`, { headers }),
           fetch(`${serverUrl}/api/linear/status`, { headers }),
           fetch(`${serverUrl}/api/jira/status`, { headers }),
           fetch(`${serverUrl}/api/slack/status`, { headers }),
@@ -4317,6 +4567,7 @@ export function registerIpcHandlers(
         ]);
 
         const google = { ...disconnectedStatus.google };
+        const outlook = { ...disconnectedStatus.outlook };
         const linear = { ...disconnectedStatus.linear };
         const jira = { ...disconnectedStatus.jira };
         const slack = { ...disconnectedStatus.slack };
@@ -4329,6 +4580,14 @@ export function registerIpcHandlers(
             (await googleResult.value.json()) as GoogleCalendarStatus;
           google.connected = googleData.connected;
           google.email = googleData.email;
+        }
+
+        if (outlookResult.status === "fulfilled" && outlookResult.value.ok) {
+          const outlookData =
+            (await outlookResult.value.json()) as OutlookCalendarStatus;
+          outlook.connected = outlookData.connected;
+          outlook.email = outlookData.email;
+          outlook.needsReauth = outlookData.needsReauth;
         }
 
         if (linearResult.status === "fulfilled" && linearResult.value.ok) {
@@ -4426,7 +4685,7 @@ export function registerIpcHandlers(
           Object.assign(github, githubResult.value);
         }
 
-        return { google, linear, jira, slack, vercel, github, posthog };
+        return { google, outlook, linear, jira, slack, vercel, github, posthog };
       } catch (error) {
         console.error("[Integrations] Error fetching all statuses:", error);
         return disconnectedStatus;

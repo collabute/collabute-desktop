@@ -11,6 +11,10 @@ import {
 describe("integration requirement artifacts", () => {
   it("normalizes legacy and canonical provider keys", () => {
     expect(normalizeIntegrationProvider("google")).toBe("google_calendar");
+    expect(normalizeIntegrationProvider("outlook")).toBe("outlook_calendar");
+    expect(normalizeIntegrationProvider("outlook-calendar")).toBe(
+      "outlook_calendar"
+    );
     expect(normalizeIntegrationProvider("google-calendar")).toBe(
       "google_calendar"
     );

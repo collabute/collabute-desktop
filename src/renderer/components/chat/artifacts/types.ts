@@ -9,6 +9,41 @@ import {
 import { createElement, type ComponentType } from "react";
 import type { ArtifactType } from "../types";
 
+const ARTIFACT_TYPES_WITH_TRACE_DEDUP: ArtifactType[] = [
+  "meetings",
+  "meeting_summary",
+  "calendar_events",
+  "task_suggestions",
+];
+
+export function shouldSuppressToolCallHeader(
+  artifactType: ArtifactType,
+  hasVisibleToolTrace: boolean
+): boolean {
+  return (
+    hasVisibleToolTrace &&
+    ARTIFACT_TYPES_WITH_TRACE_DEDUP.includes(artifactType)
+  );
+}
+
+export function shouldDefaultExpandArtifact(
+  artifactType: ArtifactType,
+  options?: {
+    needsConfirmation?: boolean;
+    isHighSignalOpsArtifact?: boolean;
+    isDisambiguationPrompt?: boolean;
+    defaultExpanded?: boolean;
+  }
+): boolean {
+  return (
+    artifactType === "meetings" ||
+    Boolean(options?.needsConfirmation) ||
+    Boolean(options?.isHighSignalOpsArtifact) ||
+    Boolean(options?.isDisambiguationPrompt) ||
+    Boolean(options?.defaultExpanded)
+  );
+}
+
 // Tool name to human-readable label mapping
 export const TOOL_LABELS: Record<string, string> = {
   getUpcomingEvents: "Checking your calendar",

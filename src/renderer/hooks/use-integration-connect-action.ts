@@ -47,6 +47,9 @@ export function useIntegrationConnectAction({
         queryClient.invalidateQueries({ queryKey: ["google"] }),
         queryClient.invalidateQueries({ queryKey: ["google_calendar"] }),
         queryClient.invalidateQueries({ queryKey: ["google-calendar"] }),
+        queryClient.invalidateQueries({ queryKey: ["outlook"] }),
+        queryClient.invalidateQueries({ queryKey: ["outlook_calendar"] }),
+        queryClient.invalidateQueries({ queryKey: ["outlook-calendar"] }),
         queryClient.invalidateQueries({ queryKey: ["linear"] }),
         queryClient.invalidateQueries({ queryKey: ["jira"] }),
         queryClient.invalidateQueries({ queryKey: ["slack"] }),
@@ -84,6 +87,9 @@ export function useIntegrationConnectAction({
         switch (normalizedProvider) {
           case "google_calendar":
             result = await window.collabute.googleCalendar.connect();
+            break;
+          case "outlook_calendar":
+            result = await window.collabute.outlookCalendar.connect();
             break;
           case "linear":
             result = await window.collabute.linear.connect();

@@ -1021,6 +1021,7 @@ export interface ChatStreamEvent {
 
 export type IntegrationMentionProvider =
   | "google_calendar"
+  | "outlook_calendar"
   | "linear"
   | "jira"
   | "slack"
@@ -1332,6 +1333,12 @@ export const IPC_CHANNELS = {
   GOOGLE_CALENDAR_CALLBACK: "google-calendar:callback",
   GOOGLE_CALENDAR_DISCONNECT: "google-calendar:disconnect",
   GOOGLE_CALENDAR_STATUS: "google-calendar:status",
+
+  // Outlook Calendar OAuth
+  OUTLOOK_CALENDAR_CONNECT: "outlook-calendar:connect",
+  OUTLOOK_CALENDAR_CALLBACK: "outlook-calendar:callback",
+  OUTLOOK_CALENDAR_DISCONNECT: "outlook-calendar:disconnect",
+  OUTLOOK_CALENDAR_STATUS: "outlook-calendar:status",
 
   // Inbox (user notifications)
   INBOX_LIST: "inbox:list",
@@ -1709,10 +1716,12 @@ export interface CalendarWatchSyncCompletedEvent {
 
 export interface CalendarEvent {
   id: string;
+  provider?: "google" | "outlook";
   title: string;
   startTime: string;
   endTime: string;
   meetingUrl: string | null;
+  sourceUrl?: string | null;
   attendees: string[];
   attendeeProfiles?: Array<{
     email: string;
@@ -1875,6 +1884,24 @@ export interface GoogleCalendarCallbackResult {
   error?: string;
 }
 
+export interface OutlookCalendarStatus {
+  connected: boolean;
+  email?: string;
+  needsReauth?: boolean;
+}
+
+export interface OutlookCalendarConnectResult {
+  success: boolean;
+  email?: string;
+  error?: string;
+}
+
+export interface OutlookCalendarCallbackResult {
+  success: boolean;
+  email?: string;
+  error?: string;
+}
+
 // Inbox Notification Types (AI-generated content from backend)
 export type InboxNotificationType =
   | "SUGGESTION_CREATED"
@@ -1952,6 +1979,9 @@ export interface TaskSuggestion {
   sourceType: string;
   sourceMeetingId: string | null;
   sourceContext: string | null;
+  sourceSegmentId?: string | null;
+  sourceStartTime?: number | null;
+  sourceEndTime?: number | null;
   suggestedTitle: string | null;
   suggestedDescription: string | null;
   suggestedPriority: NormalizedTaskPriority | null;
@@ -2252,6 +2282,7 @@ export interface PosthogMcpStatus {
 
 export interface IntegrationsStatusSnapshot {
   google: GoogleCalendarStatus;
+  outlook: OutlookCalendarStatus;
   linear: LinearIntegrationStatus;
   jira: JiraIntegrationStatus;
   slack: SlackIntegrationStatus;

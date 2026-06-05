@@ -37,6 +37,12 @@ const INTEGRATION_CONFIG: Record<
     bgColor: "bg-accent/10",
     logoSrc: "/google-calendar-logo.png",
   },
+  outlook_calendar: {
+    icon: CalendarIcon,
+    color: "text-blue-500",
+    bgColor: "bg-blue-500/10",
+    logoSrc: "/Microsoft_Outlook-Logo.wine-4240596842.png",
+  },
   linear: {
     icon: LinkIcon,
     color: "text-accent",

@@ -6,6 +6,7 @@ import type {
   MeetingStatus,
   SuggestionModifications,
   SuggestionModifyResponse,
+  TaskSuggestion,
 } from "../../../shared/types";
 import {
   useApproveSuggestion,
@@ -26,12 +27,14 @@ interface MeetingTaskSuggestionsProps {
   meetingId: string;
   meetingStatus: MeetingStatus;
   teamMembers?: LinearTeamMember[];
+  onViewTranscriptFocus?: (suggestion: TaskSuggestion) => void;
 }
 
 export function MeetingTaskSuggestions({
   meetingId,
   meetingStatus,
   teamMembers,
+  onViewTranscriptFocus,
 }: MeetingTaskSuggestionsProps) {
   const {
     data: suggestions = [],
@@ -223,6 +226,7 @@ export function MeetingTaskSuggestions({
             key={suggestion.id}
             suggestion={suggestion}
             teamMembers={teamMembers}
+            onViewSource={() => onViewTranscriptFocus?.(suggestion)}
             onApprove={handleApprove}
             onModify={handleModify}
             onReject={handleReject}

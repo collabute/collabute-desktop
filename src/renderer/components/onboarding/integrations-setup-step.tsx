@@ -37,6 +37,12 @@ export function IntegrationsSetupStep({
   const [googleState, setGoogleState] = useState<ConnectionState>("loading");
   const [connectedEmail, setConnectedEmail] = useState<string | null>(null);
   const [isConnectingGoogle, setIsConnectingGoogle] = useState(false);
+  const [outlookState, setOutlookState] =
+    useState<ConnectionState>("loading");
+  const [connectedOutlookEmail, setConnectedOutlookEmail] = useState<
+    string | null
+  >(null);
+  const [isConnectingOutlook, setIsConnectingOutlook] = useState(false);
 
   // Linear integration
   const { data: linearStatus, isLoading: linearLoading } = useLinearStatus();
@@ -53,7 +59,7 @@ export function IntegrationsSetupStep({
   const [isConnectingSlack, setIsConnectingSlack] = useState(false);
   const [isConnectingLinear, setIsConnectingLinear] = useState(false);
 
-  // Org integrations — only admins/owners can connect
+  // Org integrations � only admins/owners can connect
   const { data: permissions } = useMyPermissions();
   const canConnectOrgIntegrations =
     permissions?.role === "admin" || permissions?.role === "owner";
@@ -77,8 +83,25 @@ export function IntegrationsSetupStep({
     }
   }, []);
 
+  const checkOutlookStatus = useCallback(async () => {
+    try {
+      const status = await window.collabute.outlookCalendar.getStatus();
+      if (status.connected) {
+        setOutlookState("connected");
+        setConnectedOutlookEmail(status.email ?? null);
+      } else {
+        setOutlookState("disconnected");
+        setConnectedOutlookEmail(null);
+      }
+    } catch (error) {
+      console.error("[Onboarding] Error checking Outlook status:", error);
+      setOutlookState("error");
+    }
+  }, []);
+
   useEffect(() => {
     checkGoogleStatus();
+    checkOutlookStatus();
 
     const unsubscribe = window.collabute.googleCalendar.onCallback((result) => {
       if (result.success) {
@@ -87,22 +110,33 @@ export function IntegrationsSetupStep({
       }
       setIsConnectingGoogle(false);
     });
+    const unsubscribeOutlook = window.collabute.outlookCalendar.onCallback(
+      (result) => {
+        if (result.success) {
+          setOutlookState("connected");
+          setConnectedOutlookEmail(result.email ?? null);
+        }
+        setIsConnectingOutlook(false);
+      }
+    );
 
     return () => {
       unsubscribe();
+      unsubscribeOutlook();
     };
-  }, [checkGoogleStatus]);
+  }, [checkGoogleStatus, checkOutlookStatus]);
 
   useEffect(() => {
     const handleFocus = () => {
       setTimeout(() => {
         checkGoogleStatus();
+        checkOutlookStatus();
       }, 500);
     };
 
     window.addEventListener("focus", handleFocus);
     return () => window.removeEventListener("focus", handleFocus);
-  }, [checkGoogleStatus]);
+  }, [checkGoogleStatus, checkOutlookStatus]);
 
   // Show Slack channels after connecting
   useEffect(() => {
@@ -123,6 +157,21 @@ export function IntegrationsSetupStep({
       console.error("[Onboarding] Error connecting Google:", error);
     } finally {
       setIsConnectingGoogle(false);
+    }
+  };
+
+  const handleConnectOutlook = async () => {
+    setIsConnectingOutlook(true);
+    try {
+      const result = await window.collabute.outlookCalendar.connect();
+      if (result.success) {
+        setOutlookState("connected");
+        setConnectedOutlookEmail(result.email ?? null);
+      }
+    } catch (error) {
+      console.error("[Onboarding] Error connecting Outlook:", error);
+    } finally {
+      setIsConnectingOutlook(false);
     }
   };
 
@@ -195,6 +244,53 @@ export function IntegrationsSetupStep({
         )}
       </div>
 
+      {/* Outlook Calendar - Inline */}
+      <div className="flex items-center gap-3 py-2">
+        <div className="h-8 w-8 rounded-full bg-white flex items-center justify-center shadow-sm shrink-0">
+          <img
+            src="/Microsoft_Outlook-Logo.wine-4240596842.png"
+            alt="Outlook Calendar"
+            className="h-5 w-5 object-contain"
+          />
+        </div>
+        <div className="flex flex-col gap-0.5 flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium">Outlook Calendar</span>
+            {outlookState === "connected" && (
+              <Badge
+                variant="secondary"
+                className="bg-primary/15 text-primary border-0 gap-1 text-xs"
+              >
+                <HugeiconsIcon icon={CheckmarkSquare02Icon} className="h-3.5 w-3.5" />
+                Connected
+              </Badge>
+            )}
+          </div>
+          <span className="text-xs text-muted-foreground truncate">
+            {outlookState === "connected"
+              ? `Calendar connected (${connectedOutlookEmail})`
+              : "Read and write Outlook calendar events"}
+          </span>
+        </div>
+        {outlookState !== "connected" && (
+          <Button
+            onClick={handleConnectOutlook}
+            disabled={isConnectingOutlook || outlookState === "loading"}
+            size="sm"
+            className="shrink-0"
+          >
+            {isConnectingOutlook || outlookState === "loading" ? (
+              <>
+                <HugeiconsIcon icon={LinerIcon} className="animate-spin mr-1.5" />
+                Connecting...
+              </>
+            ) : (
+              "Connect"
+            )}
+          </Button>
+        )}
+      </div>
+
       {/* Linear - Inline */}
       <div className="flex items-center gap-3 py-2">
         <div className="h-8 w-8 rounded-full bg-white flex items-center justify-center shadow-sm shrink-0">
@@ -237,7 +333,7 @@ export function IntegrationsSetupStep({
                 setIsConnectingLinear(true);
                 connectLinear.mutate(undefined, {
                   onSuccess: () => {
-                    toast.success("Linear connected — syncing your tasks...");
+                    toast.success("Linear connected � syncing your tasks...");
                   },
                   onError: (err) =>
                     toast.error(

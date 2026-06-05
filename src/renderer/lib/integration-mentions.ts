@@ -32,6 +32,12 @@ const INTEGRATION_CONFIG: Record<
     iconSrc: "/google-calendar-logo.png",
     keywords: ["calendar", "google", "schedule", "events"],
   },
+  outlook_calendar: {
+    provider: "outlook_calendar",
+    label: "Outlook Calendar",
+    iconSrc: "/Microsoft_Outlook-Logo.wine-4240596842.png",
+    keywords: ["calendar", "outlook", "microsoft", "schedule", "events"],
+  },
   linear: {
     provider: "linear",
     label: "Linear",
@@ -91,6 +97,10 @@ export function buildConnectedIntegrationMentionOptions(
 
   if (snapshot.google.connected) {
     options.push(withSubtitle("google_calendar", snapshot.google.email));
+  }
+
+  if (snapshot.outlook.connected) {
+    options.push(withSubtitle("outlook_calendar", snapshot.outlook.email));
   }
 
   if (snapshot.linear.connected) {

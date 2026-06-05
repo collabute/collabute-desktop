@@ -522,6 +522,23 @@ export interface CollabuteAPI {
     ) => UnsubscribeFn;
   };
 
+  outlookCalendar: {
+    getStatus: () => Promise<{ connected: boolean; email?: string; needsReauth?: boolean }>;
+    connect: () => Promise<{
+      success: boolean;
+      email?: string;
+      error?: string;
+    }>;
+    disconnect: () => Promise<{ success: boolean }>;
+    onCallback: (
+      callback: (result: {
+        success: boolean;
+        email?: string;
+        error?: string;
+      }) => void
+    ) => UnsubscribeFn;
+  };
+
   notifications: {
     getSettings: () => Promise<NotificationSettings>;
     setSettings: (

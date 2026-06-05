@@ -470,6 +470,7 @@ export function IntegrationsSettings({
 }: IntegrationsSettingsProps) {
   type IntegrationType =
     | "google"
+    | "outlook"
     | "linear"
     | "jira"
     | "vercel"
@@ -479,10 +480,14 @@ export function IntegrationsSettings({
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [providerDialog, setProviderDialog] = useState<"github" | null>(null);
-  const [isConnecting, setIsConnecting] = useState(false);
-  const [isDisconnecting, setIsDisconnecting] = useState(false);
+  const [isConnectingGoogle, setIsConnectingGoogle] = useState(false);
+  const [isDisconnectingGoogle, setIsDisconnectingGoogle] = useState(false);
+  const [isConnectingOutlook, setIsConnectingOutlook] = useState(false);
+  const [isDisconnectingOutlook, setIsDisconnectingOutlook] = useState(false);
   const [shouldLoadLinearTeams, setShouldLoadLinearTeams] = useState(false);
   const [optimisticallyConnectedGoogle, setOptimisticallyConnectedGoogle] =
+    useState<{ email?: string } | null>(null);
+  const [optimisticallyConnectedOutlook, setOptimisticallyConnectedOutlook] =
     useState<{ email?: string } | null>(null);
   const [optimisticallyDisconnected, setOptimisticallyDisconnected] = useState<
     Partial<Record<IntegrationType, boolean>>
@@ -500,6 +505,9 @@ export function IntegrationsSettings({
   }, [queryClient]);
 
   const googleStatusFromApi = integrationsStatus?.google ?? {
+    connected: false,
+  };
+  const outlookStatusFromApi = integrationsStatus?.outlook ?? {
     connected: false,
   };
   const linearStatusFromApi = integrationsStatus?.linear ?? {
@@ -564,6 +572,13 @@ export function IntegrationsSettings({
       : optimisticallyConnectedGoogle
         ? { connected: true, email: optimisticallyConnectedGoogle.email }
         : googleStatusFromApi;
+  const outlookStatus = optimisticallyDisconnected.outlook
+    ? { ...outlookStatusFromApi, connected: false, email: undefined }
+    : outlookStatusFromApi.connected
+      ? outlookStatusFromApi
+      : optimisticallyConnectedOutlook
+        ? { connected: true, email: optimisticallyConnectedOutlook.email }
+        : outlookStatusFromApi;
   const linearStatus = optimisticallyDisconnected.linear
     ? { ...linearStatusFromApi, connected: false, teamId: null, teamName: null }
     : linearStatusFromApi;
@@ -728,6 +743,7 @@ export function IntegrationsSettings({
 
   useEffect(() => {
     if (!googleStatusFromApi.connected) clearOptimisticDisconnect("google");
+    if (!outlookStatusFromApi.connected) clearOptimisticDisconnect("outlook");
     if (!linearStatusFromApi.connected) clearOptimisticDisconnect("linear");
     if (!jiraStatusFromApi.connected) clearOptimisticDisconnect("jira");
     if (!vercelStatusFromApi.connected) clearOptimisticDisconnect("vercel");
@@ -737,6 +753,7 @@ export function IntegrationsSettings({
   }, [
     clearOptimisticDisconnect,
     googleStatusFromApi.connected,
+    outlookStatusFromApi.connected,
     githubStatusFromApi.connected,
     jiraStatusFromApi.connected,
     linearStatusFromApi.connected,
@@ -752,6 +769,12 @@ export function IntegrationsSettings({
   }, [googleStatusFromApi.connected]);
 
   useEffect(() => {
+    if (outlookStatusFromApi.connected) {
+      setOptimisticallyConnectedOutlook(null);
+    }
+  }, [outlookStatusFromApi.connected]);
+
+  useEffect(() => {
     const unsubscribe = window.collabute.googleCalendar.onCallback((result) => {
       if (!result.success) {
         setOptimisticallyConnectedGoogle(null);
@@ -760,7 +783,25 @@ export function IntegrationsSettings({
         setOptimisticallyConnectedGoogle({ email: result.email });
         setErrorMessage(null);
       }
-      setIsConnecting(false);
+      setIsConnectingGoogle(false);
+      void invalidateIntegrationsStatus();
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [invalidateIntegrationsStatus]);
+
+  useEffect(() => {
+    const unsubscribe = window.collabute.outlookCalendar.onCallback((result) => {
+      if (!result.success) {
+        setOptimisticallyConnectedOutlook(null);
+        setErrorMessage(result.error ?? "Outlook connection failed");
+      } else {
+        setOptimisticallyConnectedOutlook({ email: result.email });
+        setErrorMessage(null);
+      }
+      setIsConnectingOutlook(false);
       void invalidateIntegrationsStatus();
     });
 
@@ -789,7 +830,7 @@ export function IntegrationsSettings({
   const handleConnect = async () => {
     clearOptimisticDisconnect("google");
     setOptimisticallyConnectedGoogle(null);
-    setIsConnecting(true);
+    setIsConnectingGoogle(true);
     setErrorMessage(null);
     trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
       integrationType: "google_calendar",
@@ -822,7 +863,7 @@ export function IntegrationsSettings({
         errorMessage: error instanceof Error ? error.message : String(error),
       });
     } finally {
-      setIsConnecting(false);
+      setIsConnectingGoogle(false);
       void invalidateIntegrationsStatus();
     }
   };
@@ -830,7 +871,7 @@ export function IntegrationsSettings({
   const handleDisconnect = async () => {
     setOptimisticallyConnectedGoogle(null);
     startOptimisticDisconnect("google");
-    setIsDisconnecting(true);
+    setIsDisconnectingGoogle(true);
     setErrorMessage(null);
 
     try {
@@ -846,7 +887,68 @@ export function IntegrationsSettings({
       console.error("[Integrations] Error disconnecting:", error);
       setErrorMessage("Failed to disconnect");
     } finally {
-      setIsDisconnecting(false);
+      setIsDisconnectingGoogle(false);
+    }
+  };
+
+  const handleConnectOutlook = async () => {
+    clearOptimisticDisconnect("outlook");
+    setOptimisticallyConnectedOutlook(null);
+    setIsConnectingOutlook(true);
+    setErrorMessage(null);
+    trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
+      integrationType: "outlook_calendar",
+    });
+
+    try {
+      const result = await window.collabute.outlookCalendar.connect();
+      if (result.success) {
+        setOptimisticallyConnectedOutlook({ email: result.email });
+        trackEvent(INTEGRATION_EVENTS.COMPLETED_SETUP, {
+          integrationType: "outlook_calendar",
+        });
+      } else {
+        setOptimisticallyConnectedOutlook(null);
+        setErrorMessage(result.error ?? "Failed to connect Outlook");
+        trackEvent(INTEGRATION_EVENTS.FAILED_AUTH, {
+          integrationType: "outlook_calendar",
+          errorMessage: result.error,
+        });
+      }
+    } catch (error) {
+      setOptimisticallyConnectedOutlook(null);
+      console.error("[Integrations] Error connecting Outlook:", error);
+      setErrorMessage("Failed to connect Outlook");
+      trackEvent(INTEGRATION_EVENTS.FAILED_AUTH, {
+        integrationType: "outlook_calendar",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      setIsConnectingOutlook(false);
+      void invalidateIntegrationsStatus();
+    }
+  };
+
+  const handleDisconnectOutlook = async () => {
+    setOptimisticallyConnectedOutlook(null);
+    startOptimisticDisconnect("outlook");
+    setIsDisconnectingOutlook(true);
+    setErrorMessage(null);
+
+    try {
+      const result = await window.collabute.outlookCalendar.disconnect();
+      if (result.success) {
+        void invalidateIntegrationsStatus();
+      } else {
+        clearOptimisticDisconnect("outlook");
+        setErrorMessage("Failed to disconnect Outlook");
+      }
+    } catch (error) {
+      clearOptimisticDisconnect("outlook");
+      console.error("[Integrations] Error disconnecting Outlook:", error);
+      setErrorMessage("Failed to disconnect Outlook");
+    } finally {
+      setIsDisconnectingOutlook(false);
     }
   };
 
@@ -943,16 +1045,65 @@ export function IntegrationsSettings({
               <IntegrationButton
                 isConnected={googleStatus.connected && !googleStatus.needsReauth}
                 isLoading={false}
-                isActionPending={isConnecting || isDisconnecting}
+                isActionPending={isConnectingGoogle || isDisconnectingGoogle}
                 pendingAction={
-                  isDisconnecting
+                  isDisconnectingGoogle
                     ? "disconnect"
-                    : isConnecting
+                    : isConnectingGoogle
                       ? "connect"
                       : undefined
                 }
                 onConnect={handleConnect}
                 onDisconnect={handleDisconnect}
+              />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Outlook Integration Card */}
+      <div>
+        <Card className="border-border py-0">
+          <CardContent className="p-0">
+            <div className="flex items-center justify-between p-4">
+              <div className="flex items-center gap-4">
+                <div className="h-10 w-10 rounded-full bg-neutral-800 dark:bg-white flex items-center justify-center shadow-sm border border-border">
+                  <img
+                    src="/Microsoft_Outlook-Logo.wine-4240596842.png"
+                    alt="Outlook Calendar"
+                    className="h-6 w-6 object-contain"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-sm font-medium text-foreground">
+                    Outlook Calendar
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {outlookStatus.connected
+                      ? outlookStatus.needsReauth
+                        ? "Reconnect to restore Outlook calendar access"
+                        : (outlookStatus.email ?? "")
+                      : "Read and write Outlook calendar events"}
+                  </span>
+                </div>
+              </div>
+
+              <IntegrationButton
+                isConnected={
+                  outlookStatus.connected && !outlookStatus.needsReauth
+                }
+                isLoading={false}
+                isActionPending={isConnectingOutlook || isDisconnectingOutlook}
+                pendingAction={
+                  isDisconnectingOutlook
+                    ? "disconnect"
+                    : isConnectingOutlook
+                      ? "connect"
+                      : undefined
+                }
+                onConnect={handleConnectOutlook}
+                onDisconnect={handleDisconnectOutlook}
               />
             </div>
           </CardContent>

@@ -269,8 +269,11 @@ const errorPage = (errorMessage: string) => {
 };
 
 /**
- * Local HTTP server for receiving OAuth callbacks.
- * Google OAuth for desktop apps requires localhost redirect URIs.
+ * Local HTTP server for receiving desktop OAuth callbacks (Google + Microsoft
+ * calendar). Native apps cannot expose a public redirect endpoint, so both
+ * providers use a loopback redirect URI (RFC 8252). The server binds to a
+ * random port on 127.0.0.1 and resolves once the provider redirects back with
+ * an authorization code.
  */
 export class OAuthCallbackServer {
   private server: Server | null = null;
@@ -289,7 +292,13 @@ export class OAuthCallbackServer {
         reject(error);
       });
 
-      // Listen on port 0 to get a random available port
+      // Listen on port 0 to get a random available port.
+      // Bind to the literal IPv4 loopback (127.0.0.1) — never the "localhost"
+      // hostname — so there is no DNS resolution and no IPv4/IPv6 dual-stack
+      // ambiguity (Node may resolve "localhost" to ::1 first, leaving the
+      // server unreachable for browsers that pick 127.0.0.1).
+      // Microsoft Entra ignores the port for loopback redirect URIs but matches
+      // scheme/host/path literally, so register http://127.0.0.1/callback.
       this.server.listen(0, "127.0.0.1", () => {
         const address = this.server?.address();
         if (typeof address === "object" && address !== null) {

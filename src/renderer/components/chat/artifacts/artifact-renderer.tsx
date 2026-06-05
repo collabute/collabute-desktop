@@ -36,7 +36,12 @@ import { CalendarEventPreviewCard } from "./calendar-event-preview-card";
 import { EmailPreviewCard } from "./email-preview-card";
 import { ConnectPromptCard } from "./connect-prompt-card";
 import { CollapsibleToolCall } from "./collapsible-tool-call";
-import { getToolIcon, getToolLabel } from "./types";
+import {
+  getToolIcon,
+  getToolLabel,
+  shouldDefaultExpandArtifact,
+  shouldSuppressToolCallHeader,
+} from "./types";
 import {
   VercelBillingSummaryCard,
   VercelBuildLogSummaryCard,
@@ -47,10 +52,15 @@ import {
 import { DisambiguationPromptCard } from "./disambiguation-prompt-card";
 import { normalizeConnectPromptData } from "../../../lib/integration-requirements";
 import { parseTaskError } from "../../../lib/task-error-parse";
+import type { TranscriptFocus } from "../../../lib/transcript-focus";
 
 interface ArtifactRendererProps {
   artifact: Artifact;
-  onViewMeeting?: (meetingId: string) => void;
+  hasVisibleToolTrace?: boolean;
+  onViewMeeting?: (
+    meetingId: string,
+    transcriptFocus?: TranscriptFocus | null
+  ) => void;
   onSuggestionApprove?: (
     id: string,
     modifications?: SuggestionModifications
@@ -191,6 +201,7 @@ function getExecutedBulkCount(value: unknown, fallback: number): number {
 
 export function ArtifactRenderer({
   artifact,
+  hasVisibleToolTrace = false,
   onViewMeeting,
   onSuggestionApprove,
   onSuggestionReject,
@@ -255,7 +266,11 @@ export function ArtifactRenderer({
           ? resultData
           : resultData?.meetings || [];
         return (
-          <MeetingsCard meetings={meetings} onViewMeeting={onViewMeeting} />
+          <MeetingsCard
+            meetings={meetings}
+            toolName={artifact.toolName}
+            onViewMeeting={onViewMeeting}
+          />
         );
       }
 
@@ -542,11 +557,16 @@ export function ArtifactRenderer({
     artifact.type === "disambiguation_prompt" ||
     artifact.toolName === "requestDisambiguation" ||
     artifact.toolName === "resolveDisambiguationSelection";
-  const defaultExpanded =
-    needsConfirmation ||
-    isHighSignalOpsArtifact ||
-    isDisambiguationPrompt ||
-    artifact.defaultExpanded;
+  const defaultExpanded = shouldDefaultExpandArtifact(artifact.type, {
+    needsConfirmation,
+    isHighSignalOpsArtifact,
+    isDisambiguationPrompt,
+    defaultExpanded: artifact.defaultExpanded,
+  });
+  const hideHeader = shouldSuppressToolCallHeader(
+    artifact.type,
+    hasVisibleToolTrace
+  );
 
   return (
     <CollapsibleToolCall
@@ -554,6 +574,7 @@ export function ArtifactRenderer({
       icon={toolIcon.icon}
       iconClassName={toolIcon.className}
       defaultExpanded={defaultExpanded}
+      hideHeader={hideHeader}
     >
       {completeContent}
     </CollapsibleToolCall>

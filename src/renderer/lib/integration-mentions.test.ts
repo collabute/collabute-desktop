@@ -17,6 +17,7 @@ function snapshot(
 ): IntegrationsStatusSnapshot {
   return {
     google: { connected: false },
+    outlook: { connected: false },
     linear: { connected: false, teamId: null, teamName: null, lastSyncedAt: null },
     jira: {
       connected: false,

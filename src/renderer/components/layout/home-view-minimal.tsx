@@ -1598,6 +1598,7 @@ function ChatBubble({
                   >
                     <ArtifactRenderer
                       artifact={artifact}
+                      hasVisibleToolTrace={traceSteps.length > 0}
                       onViewMeeting={onViewMeeting}
                       teamMembers={teamMembers}
                       onConnectIntegration={onConnectIntegration}
@@ -1641,6 +1642,7 @@ function ChatBubble({
                 >
                   <ArtifactRenderer
                     artifact={artifact}
+                    hasVisibleToolTrace={traceSteps.length > 0}
                     onViewMeeting={onViewMeeting}
                     teamMembers={teamMembers}
                     onConnectIntegration={onConnectIntegration}
@@ -1667,6 +1669,7 @@ function ChatBubble({
               >
                 <ArtifactRenderer
                   artifact={artifact}
+                  hasVisibleToolTrace={traceSteps.length > 0}
                   onViewMeeting={onViewMeeting}
                   teamMembers={teamMembers}
                   onConnectIntegration={onConnectIntegration}

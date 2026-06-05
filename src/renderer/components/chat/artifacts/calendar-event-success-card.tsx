@@ -8,11 +8,14 @@ interface CalendarEventSuccessCardProps {
   event?: {
     id?: string;
     htmlLink?: string;
+    webLink?: string;
     summary?: string;
+    subject?: string;
     start?: { dateTime?: string; date?: string };
     end?: { dateTime?: string; date?: string };
   };
   action?: "create" | "update";
+  provider?: "google" | "outlook";
 }
 
 function formatEventTime(
@@ -43,6 +46,7 @@ function formatEventTime(
 export function CalendarEventSuccessCard({
   event,
   action = "create",
+  provider = "outlook",
 }: CalendarEventSuccessCardProps) {
   const openCalendar = (url: string) => {
     window.collabute.shell.openExternal(url);
@@ -50,6 +54,9 @@ export function CalendarEventSuccessCard({
 
   const timeStr = formatEventTime(event?.start, event?.end);
   const label = action === "update" ? "Event updated" : "Event created";
+  const calendarUrl = event?.webLink ?? event?.htmlLink;
+  const calendarLabel =
+    provider === "google" ? "View in Google Calendar" : "View in Outlook Calendar";
 
   return (
     <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}>
@@ -62,21 +69,21 @@ export function CalendarEventSuccessCard({
 
           <div className="text-sm">
             <p className="font-medium text-foreground">
-              {event?.summary ?? "Calendar event"}
+              {event?.subject ?? event?.summary ?? "Calendar event"}
             </p>
             {timeStr && (
               <p className="text-xs text-muted-foreground mt-0.5">{timeStr}</p>
             )}
           </div>
 
-          {event?.htmlLink && (
+          {calendarUrl && (
             <Button
               variant="ghost"
               size="xs"
-              onClick={() => openCalendar(event.htmlLink!)}
+              onClick={() => openCalendar(calendarUrl)}
               className="text-success transition-colors hover:text-success/80"
             >
-              View in Google Calendar
+              {calendarLabel}
               <HugeiconsIcon icon={SquareArrowUp01Icon} />
             </Button>
           )}

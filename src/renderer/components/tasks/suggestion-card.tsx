@@ -57,6 +57,7 @@ interface SuggestionCardProps {
   isApproved?: boolean;
   isRejected?: boolean;
   isTransforming?: boolean;
+  onViewSource?: () => void;
 }
 
 const LABEL_ICONS: Record<string, React.ReactNode> = {
@@ -131,6 +132,7 @@ export function SuggestionCard({
   isApproved,
   isRejected,
   isTransforming,
+  onViewSource,
 }: SuggestionCardProps) {
   const [displaySuggestion, setDisplaySuggestion] = useState(suggestion);
   const [expanded, setExpanded] = useState(false);
@@ -671,15 +673,36 @@ export function SuggestionCard({
 
           {currentSuggestion.sourceContext ? (
             <SuggestionSection title="Context from meeting">
-              <div className="border-l-2 border-border pl-3 text-xs italic leading-relaxed text-muted-foreground">
-                "
-                <MemoryTraceText
-                  text={currentSuggestion.sourceContext}
-                  traces={[]}
-                  className="inline"
-                />
-                "
-              </div>
+              {onViewSource &&
+              (currentSuggestion.sourceStartTime != null ||
+                currentSuggestion.sourceSegmentId) ? (
+                <button
+                  type="button"
+                  onClick={onViewSource}
+                  className="w-full border-l-2 border-border pl-3 text-left text-xs italic leading-relaxed text-muted-foreground transition-colors hover:border-accent hover:text-foreground"
+                >
+                  "
+                  <MemoryTraceText
+                    text={currentSuggestion.sourceContext}
+                    traces={[]}
+                    className="inline"
+                  />
+                  "
+                  <span className="mt-1 block text-[10px] font-medium not-italic text-accent">
+                    View in transcript
+                  </span>
+                </button>
+              ) : (
+                <div className="border-l-2 border-border pl-3 text-xs italic leading-relaxed text-muted-foreground">
+                  "
+                  <MemoryTraceText
+                    text={currentSuggestion.sourceContext}
+                    traces={[]}
+                    className="inline"
+                  />
+                  "
+                </div>
+              )}
             </SuggestionSection>
           ) : null}
 

@@ -13,6 +13,9 @@ export function CalendarEventsCard({ events }: CalendarEventsCardProps) {
     window.collabute.shell.openExternal(url);
   };
 
+  const getProviderLabel = (provider?: string): string =>
+    provider === "outlook" ? "Outlook" : provider === "google" ? "Google" : "Calendar";
+
   const formatEventTime = (startTime: string, endTime: string): string => {
     const start = new Date(startTime);
     const end = new Date(endTime);
@@ -98,6 +101,9 @@ export function CalendarEventsCard({ events }: CalendarEventsCardProps) {
               <p className="text-xs text-muted-foreground mt-0.5">
                 {formatEventTime(event.startTime, event.endTime)}
               </p>
+              <div className="mt-1 inline-flex rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                {getProviderLabel(event.provider)}
+              </div>
               {event.attendees?.length > 0 && (
                 <div className="flex items-center gap-1 mt-1 text-xs text-muted-foreground">
                   <HugeiconsIcon icon={User02Icon} className="shrink-0 transition-colors" />

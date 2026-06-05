@@ -10,6 +10,7 @@ interface CollapsibleToolCallProps {
   iconClassName?: string;
   children: ReactNode;
   defaultExpanded?: boolean;
+  hideHeader?: boolean;
   className?: string;
 }
 
@@ -19,10 +20,24 @@ export function CollapsibleToolCall({
   iconClassName,
   children,
   defaultExpanded = false,
+  hideHeader = false,
   className,
 }: CollapsibleToolCallProps) {
-  const [isExpanded, setIsExpanded] = useState(defaultExpanded);
+  const [isExpanded, setIsExpanded] = useState(defaultExpanded || hideHeader);
   const shouldReduceMotion = useReducedMotion();
+
+  if (hideHeader) {
+    return (
+      <motion.div
+        initial={{ opacity: 0, y: 4 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: shouldReduceMotion ? 0 : 0.15 }}
+        className={cn("w-full", className)}
+      >
+        {children}
+      </motion.div>
+    );
+  }
 
   return (
     <motion.div

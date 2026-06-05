@@ -1,6 +1,10 @@
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "../../lib/utils";
+import {
+  findHighlightRange,
+  type TranscriptFocus,
+} from "../../lib/transcript-focus";
 import {
   createSpeakerColorMap,
   formatSpeaker as formatSpeakerLabel,
@@ -169,8 +173,68 @@ export function normalizeTranscriptText(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-function TranscriptBlockBody({ text }: { text: string }) {
-  return <p className="break-words">{normalizeTranscriptText(text)}</p>;
+function TranscriptBlockBody({
+  text,
+  highlightText,
+}: {
+  text: string;
+  highlightText?: string | null;
+}) {
+  const normalizedText = normalizeTranscriptText(text);
+  const highlightRange = findHighlightRange(normalizedText, highlightText);
+
+  if (!highlightRange) {
+    return <p className="break-words">{normalizedText}</p>;
+  }
+
+  return (
+    <p className="break-words">
+      {normalizedText.slice(0, highlightRange.start)}
+      <mark className="rounded bg-accent/20 px-0.5 text-foreground">
+        {normalizedText.slice(highlightRange.start, highlightRange.end)}
+      </mark>
+      {normalizedText.slice(highlightRange.end)}
+    </p>
+  );
+}
+
+function TranscriptContextBanner({
+  focus,
+  onViewFullTranscript,
+}: {
+  focus: TranscriptFocus;
+  onViewFullTranscript: () => void;
+}) {
+  const label =
+    focus.extractedItemType === "action"
+      ? "action item"
+      : focus.extractedItemType === "decision"
+        ? "decision"
+        : "match";
+
+  return (
+    <div className="mb-4 rounded-xl border border-accent/30 bg-accent/5 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <p className="text-sm font-medium text-foreground">
+            Showing 30 seconds of context around this {label}
+          </p>
+          {focus.highlightText ? (
+            <p className="text-xs italic leading-relaxed text-muted-foreground">
+              “{focus.highlightText}”
+            </p>
+          ) : null}
+        </div>
+        <button
+          type="button"
+          onClick={onViewFullTranscript}
+          className="shrink-0 text-xs font-medium text-accent transition-colors hover:text-accent/80"
+        >
+          View full transcript
+        </button>
+      </div>
+    </div>
+  );
 }
 
 const JUMP_MARKER_CANDIDATES_SECONDS = [5 * 60, 15 * 60, 30 * 60];
@@ -317,6 +381,8 @@ interface TranscriptTimelineViewProps {
   durationSeconds?: number | null;
   meetingStartAt?: string | null;
   animateEntries?: boolean;
+  scrollToBlockId?: string | null;
+  highlightedBlockId?: string | null;
 }
 
 function buildTimelineBlock(input: {
@@ -491,15 +557,20 @@ function TranscriptTimelineCard({
   block,
   blockRef,
   animateEntry,
+  isHighlighted,
 }: {
   block: TimelineBlock;
   blockRef?: (node: HTMLDivElement | null) => void;
   animateEntry?: boolean;
+  isHighlighted?: boolean;
 }) {
   const card = (
     <div
       ref={blockRef}
-      className="group relative pl-9"
+      className={cn(
+        "group relative pl-9",
+        isHighlighted && "rounded-xl ring-2 ring-accent/40 ring-offset-2 ring-offset-background"
+      )}
       data-transcript-block-id={block.id}
     >
       <div
@@ -582,9 +653,24 @@ function TranscriptTimelineView({
   durationSeconds,
   meetingStartAt,
   animateEntries = false,
+  scrollToBlockId,
+  highlightedBlockId,
 }: TranscriptTimelineViewProps) {
   const [activeSpeaker, setActiveSpeaker] = useState<string | null>(null);
   const blockRefs = useRef(new Map<string, HTMLDivElement>());
+  const hasScrolledToFocusRef = useRef(false);
+
+  useEffect(() => {
+    hasScrolledToFocusRef.current = false;
+  }, [scrollToBlockId]);
+
+  useEffect(() => {
+    if (!scrollToBlockId || hasScrolledToFocusRef.current) return;
+    const targetNode = blockRefs.current.get(scrollToBlockId);
+    if (!targetNode) return;
+    hasScrolledToFocusRef.current = true;
+    targetNode.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [blocks, scrollToBlockId]);
 
   const speakers = useMemo(() => {
     const seen = new Map<string, SpeakerColorClass>();
@@ -653,6 +739,7 @@ function TranscriptTimelineView({
                   block={block}
                   blockRef={setBlockRef(block.id)}
                   animateEntry
+                  isHighlighted={block.id === highlightedBlockId}
                 />
               ))}
             </AnimatePresence>
@@ -662,6 +749,7 @@ function TranscriptTimelineView({
                 key={block.id}
                 block={block}
                 blockRef={setBlockRef(block.id)}
+                isHighlighted={block.id === highlightedBlockId}
               />
             ))
           )}
@@ -692,6 +780,7 @@ export function TranscriptContent({
   selfName,
   externalCounterpartLabel,
   meetingStartAt,
+  transcriptFocus,
 }: {
   transcript: MeetingTranscriptResponse;
   mode?: MeetingMode | null;
@@ -699,13 +788,50 @@ export function TranscriptContent({
   selfName?: string;
   externalCounterpartLabel?: string | null;
   meetingStartAt?: string | null;
+  transcriptFocus?: TranscriptFocus | null;
 }) {
+  const [showFullTranscript, setShowFullTranscript] = useState(false);
   const hasSegments = transcript.segments && transcript.segments.length > 0;
+  const isContextMode = Boolean(transcriptFocus) && !showFullTranscript;
+
+  useEffect(() => {
+    setShowFullTranscript(false);
+  }, [transcriptFocus]);
+
+  const visibleSegments = useMemo(() => {
+    if (!hasSegments || !transcriptFocus || showFullTranscript) {
+      return transcript.segments;
+    }
+
+    const durationSeconds = transcript.durationSeconds;
+    const windowStart = Math.max(0, transcriptFocus.startTime - 30);
+    const windowEnd =
+      (transcriptFocus.endTime ?? transcriptFocus.startTime) + 30;
+
+    return transcript.segments.filter((segment) => {
+      const start = normalizeTranscriptOffsetSeconds(segment.startTime, {
+        meetingStartAt,
+        durationSeconds,
+      });
+      const end = normalizeTranscriptOffsetSeconds(segment.endTime, {
+        meetingStartAt,
+        durationSeconds,
+      });
+      return end >= windowStart && start <= windowEnd;
+    });
+  }, [
+    hasSegments,
+    meetingStartAt,
+    showFullTranscript,
+    transcript.durationSeconds,
+    transcript.segments,
+    transcriptFocus,
+  ]);
 
   const blocks = useMemo(() => {
     if (hasSegments) {
       return groupSavedSegments(
-        transcript.segments,
+        visibleSegments,
         participantLabelsById,
         selfName,
         externalCounterpartLabel
@@ -714,12 +840,23 @@ export function TranscriptContent({
     const lines = transcript.fullText.split("\n").filter((l) => l.trim());
     return groupParsedLines(lines);
   }, [
-    transcript,
+    visibleSegments,
     hasSegments,
+    transcript.fullText,
     participantLabelsById,
     selfName,
     externalCounterpartLabel,
   ]);
+
+  const highlightedBlockId = useMemo(() => {
+    if (!transcriptFocus) return null;
+    if (transcriptFocus.primarySegmentId) {
+      return transcriptFocus.primarySegmentId;
+    }
+    return blocks[0]?.firstSegId ?? null;
+  }, [blocks, transcriptFocus]);
+
+  const scrollToBlockId = highlightedBlockId;
 
   if (mode === "MEETING_ROOM") {
     const flatText = blocks.map((b) => b.texts.join(" ")).join(" ");
@@ -739,16 +876,33 @@ export function TranscriptContent({
       rawStartTime: block.startTime,
       meetingStartAt,
       durationSeconds,
-      content: <TranscriptBlockBody text={block.texts.join(" ")} />,
+      content: (
+        <TranscriptBlockBody
+          text={block.texts.join(" ")}
+          highlightText={
+            block.firstSegId === highlightedBlockId
+              ? transcriptFocus?.highlightText
+              : null
+          }
+        />
+      ),
     })
   );
 
   return (
     <div className="w-full min-w-0">
+      {isContextMode && transcriptFocus ? (
+        <TranscriptContextBanner
+          focus={transcriptFocus}
+          onViewFullTranscript={() => setShowFullTranscript(true)}
+        />
+      ) : null}
       <TranscriptTimelineView
         blocks={timelineBlocks}
         durationSeconds={durationSeconds}
         meetingStartAt={meetingStartAt}
+        scrollToBlockId={scrollToBlockId}
+        highlightedBlockId={highlightedBlockId}
       />
     </div>
   );

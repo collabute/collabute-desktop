@@ -97,6 +97,7 @@ import { flushSync } from "react-dom";
 import { performanceMetrics } from "./lib/performance/metrics";
 import { ORG_QUERY_KEYS } from "./hooks/use-org-settings";
 import { useActiveTaskProvider } from "./hooks/use-active-task-provider";
+import type { TranscriptFocus } from "./lib/transcript-focus";
 import { cn } from "./lib/utils";
 import { toast } from "./lib/toast";
 import { clearPersistedQueryCache } from "./lib/cache-keys";
@@ -244,6 +245,8 @@ export function App() {
   const [isRestartingRecording, setIsRestartingRecording] = useState(false);
   const [homeInputPrefill, setHomeInputPrefill] = useState<string | null>(null);
   const [homeInputPrefillNonce, setHomeInputPrefillNonce] = useState(0);
+  const [pendingTranscriptFocus, setPendingTranscriptFocus] =
+    useState<TranscriptFocus | null>(null);
   const prevRecordingStatus = useRef<string | null>(null);
   const recordingStateRef = useRef<RecordingState | null>(null);
   const userRef = useRef<AuthUser | null>(null);
@@ -421,11 +424,13 @@ export function App() {
       options?: {
         activateMeetings?: boolean;
         upcomingContext?: UpcomingMeetingContext | null;
+        transcriptFocus?: TranscriptFocus | null;
       }
     ) => {
       startTransition(() => {
         setUpcomingMeetingContext(options?.upcomingContext ?? null);
         setSelectedMeetingId(meetingId);
+        setPendingTranscriptFocus(options?.transcriptFocus ?? null);
         if (options?.activateMeetings) {
           setActiveView("meetings");
         }
@@ -1895,11 +1900,18 @@ export function App() {
 
   // Handler for viewing a meeting from chat artifacts or recent meeting card
   const handleViewMeeting = useCallback(
-    (id: string) => {
-      selectMeeting(id, { activateMeetings: true });
+    (id: string, transcriptFocus?: TranscriptFocus | null) => {
+      selectMeeting(id, {
+        activateMeetings: true,
+        transcriptFocus: transcriptFocus ?? null,
+      });
     },
     [selectMeeting]
   );
+
+  const handleTranscriptFocusConsumed = useCallback(() => {
+    setPendingTranscriptFocus(null);
+  }, []);
 
   const handleViewTask = useCallback((taskId: string) => {
     setTasksProjectFilterId(null);
@@ -2340,6 +2352,9 @@ export function App() {
                       <MeetingDetail
                         meetingId={selectedMeetingId}
                         upcomingContext={upcomingMeetingContext}
+                        transcriptFocus={pendingTranscriptFocus}
+                        onTranscriptFocusConsumed={handleTranscriptFocusConsumed}
+                        onViewMeeting={handleViewMeeting}
                         isLiveRecording={
                           recording?.status === "recording" &&
                           recording?.meetingId === selectedMeetingId
@@ -2409,6 +2424,11 @@ export function App() {
                           <MeetingDetail
                             meetingId={selectedMeetingId}
                             upcomingContext={upcomingMeetingContext}
+                            transcriptFocus={pendingTranscriptFocus}
+                            onTranscriptFocusConsumed={
+                              handleTranscriptFocusConsumed
+                            }
+                            onViewMeeting={handleViewMeeting}
                             isLiveRecording={
                               recording?.status === "recording" &&
                               recording?.meetingId === selectedMeetingId

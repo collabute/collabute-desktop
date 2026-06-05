@@ -68,6 +68,9 @@ import type {
   GoogleCalendarStatus,
   GoogleCalendarConnectResult,
   GoogleCalendarCallbackResult,
+  OutlookCalendarStatus,
+  OutlookCalendarConnectResult,
+  OutlookCalendarCallbackResult,
   InboxNotification,
   SuggestionCreatedEvent,
   SuggestionStatus,
@@ -1125,6 +1128,32 @@ const collabuteAPI = {
       return () =>
         ipcRenderer.removeListener(
           IPC_CHANNELS.GOOGLE_CALENDAR_CALLBACK,
+          handler
+        );
+    },
+  },
+
+  outlookCalendar: {
+    connect: (): Promise<OutlookCalendarConnectResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.OUTLOOK_CALENDAR_CONNECT),
+
+    disconnect: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.OUTLOOK_CALENDAR_DISCONNECT),
+
+    getStatus: (): Promise<OutlookCalendarStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.OUTLOOK_CALENDAR_STATUS),
+
+    onCallback: (
+      callback: (result: OutlookCalendarCallbackResult) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        result: OutlookCalendarCallbackResult
+      ) => callback(result);
+      ipcRenderer.on(IPC_CHANNELS.OUTLOOK_CALENDAR_CALLBACK, handler);
+      return () =>
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.OUTLOOK_CALENDAR_CALLBACK,
           handler
         );
     },
