@@ -6,6 +6,7 @@
       "name": "collabute-desktop",
       "dependencies": {
         "@anthropic-ai/claude-code": "^2.1.123",
+        "@ban-dal/os-bridge": "^1.1.2",
         "@base-ui/react": "^1.4.1",
         "@hugeicons/core-free-icons": "^4.1.1",
         "@hugeicons/react": "^1.1.6",
@@ -151,6 +152,16 @@
     "@babel/traverse": ["@babel/traverse@7.29.7", "", { "dependencies": { "@babel/code-frame": "^7.29.7", "@babel/generator": "^7.29.7", "@babel/helper-globals": "^7.29.7", "@babel/parser": "^7.29.7", "@babel/template": "^7.29.7", "@babel/types": "^7.29.7", "debug": "^4.3.1" } }, "sha512-EhlfNQtZ+NK22w5BM61ciuiq1m58ed33Wr1Xan//ZRTy6hgjnwyCffRYwzsGXdASJSUJ1guZILsErh1eQcl+zw=="],
 
     "@babel/types": ["@babel/types@7.29.7", "", { "dependencies": { "@babel/helper-string-parser": "^7.29.7", "@babel/helper-validator-identifier": "^7.29.7" } }, "sha512-4zBIxpPzowiZpusoFkyGVwakdRJUyuH5PxQ/PrqghfdFWWasvnCdPfQXHrenDai+gyLARulZjZowCOj6fjT4pA=="],
+
+    "@ban-dal/os-bridge": ["@ban-dal/os-bridge@1.1.2", "", { "optionalDependencies": { "@ban-dal/os-bridge-darwin-arm64": "1.1.2", "@ban-dal/os-bridge-darwin-x64": "1.1.2", "@ban-dal/os-bridge-linux-x64-gnu": "1.1.2", "@ban-dal/os-bridge-win32-x64-msvc": "1.1.2" } }, "sha512-7orPudeAUkQkRpW6mVX3/poC/PG+0SkMsGvCq6lt9WGh8Su594g0BVQ8UIoLIYUiAZ2MHy9tIp9LBpHvhRl2Mg=="],
+
+    "@ban-dal/os-bridge-darwin-arm64": ["@ban-dal/os-bridge-darwin-arm64@1.1.2", "", { "os": "darwin", "cpu": "arm64" }, "sha512-Q6VIgOUwwLXnJP0JhWYoY0/UlxgH6okckiEVs3Nf0BTOGgrht5X9QUdni9heGLz3up7ULmRM9UqOS/mBvemM+A=="],
+
+    "@ban-dal/os-bridge-darwin-x64": ["@ban-dal/os-bridge-darwin-x64@1.1.2", "", { "os": "darwin", "cpu": "x64" }, "sha512-lE5w+/uAJQwIQCADhEjPLLXccAj8Z16EeJcMuOMIjpHipd7UxnheS0pJI4lqQOJv4og6IqxLetvEYpt3Up6iWw=="],
+
+    "@ban-dal/os-bridge-linux-x64-gnu": ["@ban-dal/os-bridge-linux-x64-gnu@1.1.2", "", { "os": "linux", "cpu": "x64" }, "sha512-ziTPsHTiOU94SfRA1AWfUCh13BHkyCPAaox3G3TOjkAk88GYITNagVfiSUaSxo70qj3i/HZln/Y5KdUVHXafCw=="],
+
+    "@ban-dal/os-bridge-win32-x64-msvc": ["@ban-dal/os-bridge-win32-x64-msvc@1.1.2", "", { "os": "win32", "cpu": "x64" }, "sha512-vA68JRDb4RDsTeaUnvR8E0ZzaQCu7tLR/DPunuhegfJRwucuylfGGW/varcqR4FMgipA3mA0PghblJgRLbzRvg=="],
 
     "@base-ui/react": ["@base-ui/react@1.5.0", "", { "dependencies": { "@babel/runtime": "^7.29.2", "@base-ui/utils": "0.2.9", "@floating-ui/react-dom": "^2.1.8", "@floating-ui/utils": "^0.2.11", "use-sync-external-store": "^1.6.0" }, "peerDependencies": { "@date-fns/tz": "^1.2.0", "@types/react": "^17 || ^18 || ^19", "date-fns": "^4.0.0", "react": "^17 || ^18 || ^19", "react-dom": "^17 || ^18 || ^19" }, "optionalPeers": ["@date-fns/tz", "@types/react", "date-fns"] }, "sha512-z1gSAlced1yY+iM+mHDEtIkD8UI3Ebs52MuBPxvV6f5hRutk+xvCH/wuB7hDqDzK9JG5FoMz5nhrqtSs1wjt1A=="],
 

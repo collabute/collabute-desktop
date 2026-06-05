@@ -73,6 +73,7 @@
   },
   "dependencies": {
     "@anthropic-ai/claude-code": "^2.1.123",
+    "@ban-dal/os-bridge": "^1.1.2",
     "@base-ui/react": "^1.4.1",
     "@hugeicons/core-free-icons": "^4.1.1",
     "@hugeicons/react": "^1.1.6",

@@ -12,6 +12,7 @@ import type {
 } from "../../shared/types";
 import { IPC_CHANNELS } from "../../shared/types";
 import { AudioBridge } from "./audio/audio-bridge";
+import { readMacNotificationPermissionStatus } from "../lib/get-mac-notification-auth-status";
 
 type MediaAccessType = "microphone" | "camera" | "screen";
 
@@ -123,16 +124,12 @@ export class PermissionsService {
   }
 
   private checkNotifications(): PermissionStatus {
-    // Check if notifications are supported on this platform
     if (!Notification.isSupported()) {
       return "denied";
     }
 
-    // On macOS, we can check the permission status
     if (process.platform === "darwin") {
-      // Notification.isSupported() returns true if the app can show notifications
-      // The actual permission is managed by macOS and will prompt on first notification
-      return "granted";
+      return readMacNotificationPermissionStatus();
     }
 
     return "granted";
@@ -156,17 +153,15 @@ export class PermissionsService {
       });
 
       if (response === 0) {
-        // Show a test notification to trigger macOS permission prompt
         const notification = new Notification({
           title: "Notifications Enabled",
           body: "You'll receive meeting reminders from Collabute",
           silent: true,
         });
         notification.show();
-        return "granted";
       }
 
-      return "denied";
+      return this.checkNotifications();
     }
 
     return "granted";

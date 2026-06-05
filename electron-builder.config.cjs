@@ -33,6 +33,7 @@ module.exports = {
   productName,
   asar: true,
   npmRebuild: false,
+  asarUnpack: ["node_modules/@ban-dal/**"],
   directories: {
     output: "out/release",
   },
