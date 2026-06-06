@@ -896,12 +896,18 @@ export function IntegrationsSettings({
     setOptimisticallyConnectedOutlook(null);
     setIsConnectingOutlook(true);
     setErrorMessage(null);
+    let waitingForCallback = false;
     trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
       integrationType: "outlook_calendar",
     });
 
     try {
       const result = await window.collabute.outlookCalendar.connect();
+      if (result.success && result.pending) {
+        waitingForCallback = true;
+        return;
+      }
+
       if (result.success) {
         setOptimisticallyConnectedOutlook({ email: result.email });
         trackEvent(INTEGRATION_EVENTS.COMPLETED_SETUP, {
@@ -924,8 +930,10 @@ export function IntegrationsSettings({
         errorMessage: error instanceof Error ? error.message : String(error),
       });
     } finally {
-      setIsConnectingOutlook(false);
-      void invalidateIntegrationsStatus();
+      if (!waitingForCallback) {
+        setIsConnectingOutlook(false);
+        void invalidateIntegrationsStatus();
+      }
     }
   };
 

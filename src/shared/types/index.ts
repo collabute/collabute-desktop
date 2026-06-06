@@ -1892,6 +1892,7 @@ export interface OutlookCalendarStatus {
 
 export interface OutlookCalendarConnectResult {
   success: boolean;
+  pending?: boolean;
   email?: string;
   error?: string;
 }

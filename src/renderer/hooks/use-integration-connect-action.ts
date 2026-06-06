@@ -30,6 +30,14 @@ function getConnectionError(result: unknown, fallback: string): string | null {
   return null;
 }
 
+function isPendingConnection(result: unknown): boolean {
+  return Boolean(
+    result &&
+      typeof result === "object" &&
+      (result as Record<string, unknown>).pending === true
+  );
+}
+
 export function useIntegrationConnectAction({
   onOpenSettings,
 }: IntegrationConnectActionOptions = {}) {
@@ -117,6 +125,10 @@ export function useIntegrationConnectAction({
         );
         if (error) {
           throw new Error(error);
+        }
+
+        if (isPendingConnection(result)) {
+          return;
         }
 
         await invalidateIntegrationQueries(normalizedProvider);

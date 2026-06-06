@@ -1719,6 +1719,10 @@ class CollabuteApp {
         void this.handleGoogleOAuthCallback(parsed);
       }
 
+      if (route === "integrations/outlook/complete") {
+        void this.handleOutlookOAuthComplete(parsed);
+      }
+
       // Generic open/focus: collabute://open — used by integration success pages
       if (route === "open") {
         if (this.mainWindow) {
@@ -1811,6 +1815,42 @@ class CollabuteApp {
         );
       }
     }
+  }
+
+  private async handleOutlookOAuthComplete(parsed: URL): Promise<void> {
+    const status = parsed.searchParams.get("status");
+    const error = parsed.searchParams.get("error");
+    const success = status === "success";
+
+    if (this.mainWindow) {
+      this.mainWindow.webContents.send(IPC_CHANNELS.OUTLOOK_CALENDAR_CALLBACK, {
+        success,
+        error: success ? undefined : error ?? "Outlook connection failed",
+      });
+      this.mainWindow.show();
+      this.mainWindow.focus();
+    }
+
+    if (!success) {
+      console.error("[App] Outlook OAuth failed:", error ?? "Unknown error");
+      return;
+    }
+
+    const tokens = this.authService.getTokens();
+    if (!tokens?.accessToken) {
+      console.warn("[App] Outlook OAuth completed, but no session is available for sync");
+      return;
+    }
+
+    const gatewayUrl = this.storageService.getResolvedApiUrl();
+    void fetch(`${gatewayUrl}/api/calendar/sync`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${tokens.accessToken}`,
+      },
+    }).catch((syncError) => {
+      console.warn("[App] Initial Outlook sync after connect failed:", syncError);
+    });
   }
 
   private async handleVercelPendingClaim(parsed: URL): Promise<void> {

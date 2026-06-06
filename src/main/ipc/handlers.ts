@@ -2,6 +2,7 @@ import { app, BrowserWindow, clipboard, Menu } from "electron";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { IPC_CHANNELS } from "../../shared/types";
+import { deepLinkUrl } from "../../shared/deep-link";
 import type {
   PermissionType,
   RecordingStartOptions,
@@ -3298,10 +3299,7 @@ export function registerIpcHandlers(
         return { success: false, error: "Offline" };
       }
 
-      const oauthServer = new OAuthCallbackServer();
-
       try {
-        const redirectUri = await oauthServer.start();
         const authUrlResponse = await fetch(
           `${serverUrl}/api/microsoft-oauth/auth-url`,
           {
@@ -3310,7 +3308,9 @@ export function registerIpcHandlers(
               "Content-Type": "application/json",
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-            body: JSON.stringify({ redirectUri }),
+            body: JSON.stringify({
+              returnUri: deepLinkUrl("integrations/outlook/complete"),
+            }),
           }
         );
 
@@ -3319,7 +3319,6 @@ export function registerIpcHandlers(
             authUrlResponse,
             `Error: ${authUrlResponse.status}`
           );
-          oauthServer.stop();
           return {
             success: false,
             error: errorMessage,
@@ -3331,75 +3330,11 @@ export function registerIpcHandlers(
           state?: string;
         };
         if (!(await safeOpenExternal(authUrlData.url))) {
-          oauthServer.stop();
           return { success: false, error: "Blocked unsafe OAuth URL" };
         }
 
-        const callbackResult = await oauthServer.waitForCallback(5 * 60 * 1000);
-
-        // Reject mismatched state to prevent cross-flow code injection on the
-        // loopback port (CSRF). Only enforced when the gateway returned a state.
-        if (
-          authUrlData.state &&
-          callbackResult.state !== authUrlData.state
-        ) {
-          oauthServer.stop();
-          return { success: false, error: "OAuth state mismatch" };
-        }
-
-        const callbackResponse = await fetch(
-          `${serverUrl}/api/microsoft-oauth/callback`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-            body: JSON.stringify({
-              code: callbackResult.code,
-              redirectUri,
-            }),
-          }
-        );
-
-        if (!callbackResponse.ok) {
-          const errorText = await callbackResponse.text();
-          console.error("[OutlookCalendar] Callback error:", errorText);
-          return { success: false, error: "Failed to exchange code" };
-        }
-
-        const result = (await callbackResponse.json()) as {
-          success: boolean;
-          email?: string;
-          error?: string;
-        };
-
-        const mainWindow = BrowserWindow.getAllWindows()[0];
-        if (mainWindow) {
-          mainWindow.webContents.send(IPC_CHANNELS.OUTLOOK_CALENDAR_CALLBACK, {
-            success: result.success,
-            email: result.email,
-            error: result.error,
-          });
-        }
-
-        if (result.success) {
-          void fetch(`${serverUrl}/api/calendar/sync`, {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          }).catch((syncError) => {
-            console.warn(
-              "[OutlookCalendar] Initial sync after connect failed:",
-              syncError
-            );
-          });
-        }
-
-        return result;
+        return { success: true, pending: true };
       } catch (error) {
-        oauthServer.stop();
         const message =
           error instanceof Error ? error.message : "Unknown error";
         console.error("[OutlookCalendar] Error during OAuth:", message);

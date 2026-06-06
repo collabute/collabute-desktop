@@ -162,8 +162,14 @@ export function IntegrationsSetupStep({
 
   const handleConnectOutlook = async () => {
     setIsConnectingOutlook(true);
+    let waitingForCallback = false;
     try {
       const result = await window.collabute.outlookCalendar.connect();
+      if (result.success && result.pending) {
+        waitingForCallback = true;
+        return;
+      }
+
       if (result.success) {
         setOutlookState("connected");
         setConnectedOutlookEmail(result.email ?? null);
@@ -171,7 +177,9 @@ export function IntegrationsSetupStep({
     } catch (error) {
       console.error("[Onboarding] Error connecting Outlook:", error);
     } finally {
-      setIsConnectingOutlook(false);
+      if (!waitingForCallback) {
+        setIsConnectingOutlook(false);
+      }
     }
   };
 

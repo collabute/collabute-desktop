@@ -95,33 +95,33 @@ export function buildConnectedIntegrationMentionOptions(
 
   const options: IntegrationMentionOption[] = [];
 
-  if (snapshot.google.connected) {
+  if (snapshot.google?.connected) {
     options.push(withSubtitle("google_calendar", snapshot.google.email));
   }
 
-  if (snapshot.outlook.connected) {
+  if (snapshot.outlook?.connected) {
     options.push(withSubtitle("outlook_calendar", snapshot.outlook.email));
   }
 
-  if (snapshot.linear.connected) {
+  if (snapshot.linear?.connected) {
     options.push(withSubtitle("linear", snapshot.linear.teamName));
   }
 
-  if (snapshot.jira.connected) {
+  if (snapshot.jira?.connected) {
     options.push(withSubtitle("jira", snapshot.jira.projectName ?? snapshot.jira.siteName));
   }
 
-  if (snapshot.slack.connected) {
+  if (snapshot.slack?.connected) {
     options.push(withSubtitle("slack", snapshot.slack.workspaceName));
   }
 
-  if (snapshot.vercel.connected) {
+  if (snapshot.vercel?.connected) {
     options.push(
       withSubtitle("vercel", snapshot.vercel.accountName ?? snapshot.vercel.accountEmail)
     );
   }
 
-  if (snapshot.github.connected) {
+  if (snapshot.github?.connected) {
     const resources = [
       ...(snapshot.github.allowedResources.repositories ?? []),
       ...(snapshot.github.allowedResources.owners ?? []),
@@ -134,7 +134,7 @@ export function buildConnectedIntegrationMentionOptions(
     );
   }
 
-  if (snapshot.posthog.connected) {
+  if (snapshot.posthog?.connected) {
     options.push(
       withSubtitle(
         "posthog",

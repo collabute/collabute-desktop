@@ -720,8 +720,8 @@ export const HomeViewMinimal = memo(
                 onViewUpcomingMeeting={onViewUpcomingMeeting}
                 members={members}
               />
-            ) : !lastCompletedMeeting ? (
-              // Empty state (only if no recent meeting card)
+            ) : !showProactiveDeck && !lastCompletedMeeting ? (
+              // Empty state (only when the proactive deck is not already showing its own empty state)
               <EmptyState onSuggestionClick={onSendMessage} />
             ) : null}
           </div>

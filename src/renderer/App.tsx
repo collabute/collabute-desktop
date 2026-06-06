@@ -1339,15 +1339,15 @@ export function App() {
   useEffect(() => {
     if (!shouldRunProductOnboardingTour) return;
     if (
-      integrationsStatus?.linear.connected ||
-      integrationsStatus?.slack.connected
+      integrationsStatus?.linear?.connected ||
+      integrationsStatus?.slack?.connected
     ) {
       completeProductTourStep("connect_integration");
     }
   }, [
     completeProductTourStep,
-    integrationsStatus?.linear.connected,
-    integrationsStatus?.slack.connected,
+    integrationsStatus?.linear?.connected,
+    integrationsStatus?.slack?.connected,
     shouldRunProductOnboardingTour,
   ]);
 
@@ -2268,11 +2268,11 @@ export function App() {
     <div className="flex flex-col h-screen min-h-0 bg-transparent text-foreground">
       <ConnectionStatusBanner isOnline={isConnected} />
       <ExternalTaskSyncManager
-        enabled={integrationsStatus?.linear.connected ?? false}
+        enabled={integrationsStatus?.linear?.connected ?? false}
         providerType="LINEAR"
       />
       <ExternalTaskSyncManager
-        enabled={integrationsStatus?.jira.connected ?? false}
+        enabled={integrationsStatus?.jira?.connected ?? false}
         providerType="JIRA"
       />
       <div
