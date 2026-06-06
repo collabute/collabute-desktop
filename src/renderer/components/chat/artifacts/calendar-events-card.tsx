@@ -5,9 +5,11 @@ import type { CalendarEventArtifactData } from "../types";
 
 interface CalendarEventsCardProps {
   events: CalendarEventArtifactData[];
+  error?: string;
+  message?: string;
 }
 
-export function CalendarEventsCard({ events }: CalendarEventsCardProps) {
+export function CalendarEventsCard({ events, error, message }: CalendarEventsCardProps) {
   const handleJoinMeeting = (url: string) => {
     // Open meeting URL in OS default browser
     window.collabute.shell.openExternal(url);
@@ -50,6 +52,25 @@ export function CalendarEventsCard({ events }: CalendarEventsCardProps) {
 
     return `${dayPrefix} at ${timeStr} - ${endTimeStr}`;
   };
+
+  if (error) {
+    return (
+      <motion.div
+        initial={{ opacity: 0, y: 10, scale: 0.95 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.3, ease: "easeOut" }}
+        className="bg-card rounded-xl p-4 border border-border"
+      >
+        <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
+          <HugeiconsIcon icon={Calendar01Icon} className="shrink-0 transition-colors" />
+          <span>Upcoming Events</span>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          {message ?? "Couldn't load calendar events."}
+        </p>
+      </motion.div>
+    );
+  }
 
   if (events.length === 0) {
     return (

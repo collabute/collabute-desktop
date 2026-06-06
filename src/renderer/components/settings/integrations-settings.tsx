@@ -103,6 +103,14 @@ function formatRelativeTimestamp(timestamp: string | null): string | null {
   return date.toLocaleDateString();
 }
 
+function formatOutlookConnectionError(error?: string): string {
+  if (error === "calendar_not_accessible") {
+    return "This Microsoft account has no accessible Outlook calendar. Reconnect with the account that owns the calendar.";
+  }
+
+  return error ?? "Outlook connection failed";
+}
+
 /** Who can use this integration — shown only to admins when connected */
 function IntegrationAccessControl({
   integrationType,
@@ -796,7 +804,7 @@ export function IntegrationsSettings({
     const unsubscribe = window.collabute.outlookCalendar.onCallback((result) => {
       if (!result.success) {
         setOptimisticallyConnectedOutlook(null);
-        setErrorMessage(result.error ?? "Outlook connection failed");
+        setErrorMessage(formatOutlookConnectionError(result.error));
       } else {
         setOptimisticallyConnectedOutlook({ email: result.email });
         setErrorMessage(null);

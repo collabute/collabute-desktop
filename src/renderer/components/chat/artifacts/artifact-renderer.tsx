@@ -249,12 +249,23 @@ export function ArtifactRenderer({
       case "calendar_events": {
         // Extract events from the result data
         const resultData = artifact.data as
-          | { type?: string; events?: CalendarEventArtifactData[] }
+          | {
+              type?: string;
+              events?: CalendarEventArtifactData[];
+              error?: string;
+              message?: string;
+            }
           | CalendarEventArtifactData[];
         const events = Array.isArray(resultData)
           ? resultData
           : resultData?.events || [];
-        return <CalendarEventsCard events={events} />;
+        return (
+          <CalendarEventsCard
+            events={events}
+            error={Array.isArray(resultData) ? undefined : resultData?.error}
+            message={Array.isArray(resultData) ? undefined : resultData?.message}
+          />
+        );
       }
 
       case "meetings": {
