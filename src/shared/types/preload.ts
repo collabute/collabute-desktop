@@ -526,6 +526,7 @@ export interface CollabuteAPI {
     getStatus: () => Promise<{ connected: boolean; email?: string; needsReauth?: boolean }>;
     connect: () => Promise<{
       success: boolean;
+      pending?: boolean;
       email?: string;
       error?: string;
     }>;

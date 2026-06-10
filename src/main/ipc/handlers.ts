@@ -187,15 +187,26 @@ export function registerIpcHandlers(
         message?: unknown;
         error?: unknown;
       };
-      const message =
-        typeof parsed.message === "string"
-          ? parsed.message
-          : typeof parsed.error === "string"
-            ? parsed.error
-            : null;
-      return message || body;
+      if (
+        parsed.error &&
+        typeof parsed.error === "object" &&
+        "message" in parsed.error &&
+        typeof parsed.error.message === "string"
+      ) {
+        return parsed.error.message;
+      }
+
+      if (typeof parsed.message === "string") {
+        return parsed.message;
+      }
+
+      if (typeof parsed.error === "string") {
+        return parsed.error;
+      }
+
+      return fallback;
     } catch {
-      return body;
+      return body.length <= 200 ? body : fallback;
     }
   };
 

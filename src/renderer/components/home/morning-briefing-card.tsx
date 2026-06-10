@@ -230,9 +230,11 @@ function attendeeDisplayName(attendee: {
 function CalendarCard({
   card,
   onOpen,
+  onCtaClick,
 }: {
   card: ProactiveCard;
   onOpen: () => void;
+  onCtaClick: () => void;
 }) {
   const calendar = card.richContent?.calendar;
   const timeText = calendar?.timeLabel ?? compactBody(card.body).split(" · ")[0] ?? "Today";
@@ -272,7 +274,7 @@ function CalendarCard({
         label={ctaLabel}
         onClick={(e) => {
           e.stopPropagation();
-          onOpen();
+          onCtaClick();
         }}
       />
     </CardShell>
@@ -819,17 +821,29 @@ function BentoCard({
   isFeatured = false,
 }: {
   card: ProactiveCard;
-  onCardOpen: (card: ProactiveCard) => void;
+  onCardOpen: (
+    card: ProactiveCard,
+    target?: ProactiveCard["clickTarget"]
+  ) => void;
   isFeatured?: boolean;
 }) {
   const type = getSourceType(card);
   const onOpen = () => onCardOpen(card);
+  // Only an explicit CTA (or prep-kind card) routes into meeting prep; cards
+  // without one keep the default open-card behavior despite the fallback label.
+  const onCtaClick = () => onCardOpen(card, card.cta ?? card.clickTarget);
 
   // Route by source type
   switch (type) {
     case "calendar":
     case "meeting":
-      return <CalendarCard card={card} onOpen={onOpen} />;
+      return (
+        <CalendarCard
+          card={card}
+          onOpen={onOpen}
+          onCtaClick={onCtaClick}
+        />
+      );
     case "slack":
       return <SlackCard card={card} onOpen={onOpen} />;
     case "memory":
@@ -887,12 +901,49 @@ function GreetingHeader({
 
 // ─── Bento layout ──────────────────────────────────────────
 
-const BENTO_MAX_COLS = 3;
+const BENTO_MAX_COLS = 4;
+const BENTO_DEFAULT_MAX_COLS = 3;
+const BENTO_COLUMN_WIDTH = 214;
+const BENTO_GAP = 8;
+const BENTO_PADDING_X = 14;
+const BENTO_SECTION_PADDING_X = 32;
 
-function getBentoItemSpan(card: ProactiveCard): 1 | 2 | 3 {
+type BentoSpan = 1 | 2;
+
+function getBentoItemSpan(card: ProactiveCard): BentoSpan {
   const type = getSourceType(card);
   if (type === "calendar" || type === "meeting") return 2;
   return 1;
+}
+
+function getOrderedBentoSpans(
+  displayCards: ProactiveCard[],
+  projectTaskCards: ProactiveCard[]
+): BentoSpan[] {
+  return [
+    ...displayCards.map(getBentoItemSpan),
+    ...projectTaskCards.map(() => 1 as const),
+  ];
+}
+
+function getForcedWrapWaste(spans: BentoSpan[], columns: number): number {
+  let waste = 0;
+  let rowWidth = 0;
+
+  for (const span of spans) {
+    if (rowWidth > 0 && rowWidth + span > columns) {
+      waste += columns - rowWidth;
+      rowWidth = span;
+    } else {
+      rowWidth += span;
+    }
+
+    if (rowWidth === columns) {
+      rowWidth = 0;
+    }
+  }
+
+  return waste;
 }
 
 function computeBentoColumnCount(
@@ -900,34 +951,46 @@ function computeBentoColumnCount(
   projectTaskCards: ProactiveCard[],
   legacyTaskCards: ProactiveCard[]
 ): number {
-  const items: { span: 1 | 2 | 3 }[] = displayCards.map((card) => ({
-    span: getBentoItemSpan(card),
-  }));
+  const spans = getOrderedBentoSpans(displayCards, projectTaskCards);
+  const hasLegacyTasks =
+    projectTaskCards.length === 0 && legacyTaskCards.length > 0;
 
-  for (const _ of projectTaskCards) {
-    items.push({ span: 1 });
+  if (spans.length === 0) {
+    return hasLegacyTasks ? BENTO_DEFAULT_MAX_COLS : 1;
   }
 
-  if (projectTaskCards.length === 0 && legacyTaskCards.length > 0) {
-    items.push({ span: 3 });
+  const longCardCount = spans.filter((span) => span === 2).length;
+
+  if (longCardCount === 0) {
+    return Math.min(BENTO_DEFAULT_MAX_COLS, spans.length);
   }
 
-  if (items.length === 0) return 1;
-
-  let maxRowWidth = 0;
-  let currentRow = 0;
-
-  for (const { span } of items) {
-    if (currentRow + span > BENTO_MAX_COLS) {
-      maxRowWidth = Math.max(maxRowWidth, currentRow);
-      currentRow = span;
-    } else {
-      currentRow += span;
-    }
-    maxRowWidth = Math.max(maxRowWidth, currentRow);
+  if (spans.length === 1) {
+    return 2;
   }
 
-  return Math.max(1, Math.min(BENTO_MAX_COLS, maxRowWidth));
+  if (longCardCount === 1) {
+    return BENTO_DEFAULT_MAX_COLS;
+  }
+
+  const candidates = [BENTO_DEFAULT_MAX_COLS, BENTO_MAX_COLS];
+  return candidates.reduce((bestColumns, columns) => {
+    const bestWaste = getForcedWrapWaste(spans, bestColumns);
+    const nextWaste = getForcedWrapWaste(spans, columns);
+
+    if (nextWaste < bestWaste) return columns;
+    if (nextWaste > bestWaste) return bestColumns;
+    return Math.min(bestColumns, columns);
+  }, BENTO_DEFAULT_MAX_COLS);
+}
+
+function getBentoSectionMaxWidth(columns: number): number {
+  return (
+    columns * BENTO_COLUMN_WIDTH +
+    Math.max(0, columns - 1) * BENTO_GAP +
+    BENTO_PADDING_X * 2 +
+    BENTO_SECTION_PADDING_X
+  );
 }
 
 // ─── Main exports ──────────────────────────────────────────
@@ -994,15 +1057,21 @@ export function ProactiveDeck({
     projectTaskCards,
     legacyTaskCards
   );
+  const sectionMaxWidth = getBentoSectionMaxWidth(bentoCols);
 
   return (
-    <section className="mx-auto w-full max-w-[720px] px-4">
+    <section className="mx-auto w-full px-4" style={{ maxWidth: sectionMaxWidth }}>
       <GreetingHeader firstName={firstName} stats={stats} />
 
       {hasCards ? (
         <div
           className="mc-bento"
-          style={{ "--bento-cols": bentoCols } as React.CSSProperties}
+          style={
+            {
+              "--bento-cols": bentoCols,
+              "--bento-column-width": `${BENTO_COLUMN_WIDTH}px`,
+            } as React.CSSProperties
+          }
         >
           {/* Featured card (first non-task) */}
           {displayCards.length > 0 && (
@@ -1085,7 +1154,7 @@ function MorningStyles() {
         width: fit-content !important;
         max-width: 100% !important;
         margin-inline: auto !important;
-        grid-template-columns: repeat(var(--bento-cols, 1), minmax(0, 214px)) !important;
+        grid-template-columns: repeat(var(--bento-cols, 1), minmax(0, var(--bento-column-width, 214px))) !important;
       }
       @media (max-width: 640px) {
         .mc-bento {

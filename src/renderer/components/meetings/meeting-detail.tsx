@@ -37,8 +37,8 @@ import {
 } from "../chat/action-tray";
 import { FolderPicker } from "../folders";
 import { MessageResponse, MessageContent } from "../chat/message";
-import { StreamingIndicator } from "../chat/streaming-indicator";
-import { ToolTrace } from "../chat/chain-of-thought";
+import { ChatStatusLine } from "../chat/chat-status-line";
+import { ToolTraceSummary } from "../chat/tool-trace-summary";
 import { LlmFeedback } from "../chat/llm-feedback";
 import { motion, useReducedMotion } from "framer-motion";
 import { ConnectionPill } from "../memory";
@@ -661,11 +661,33 @@ export const MeetingDetail = memo(
           ? [assistantId]
           : Object.keys(pendingAssistantTextRef.current);
 
+        let didAppend = false;
         for (const id of ids) {
           const pendingChunk = pendingAssistantTextRef.current[id];
           if (!pendingChunk) continue;
           delete pendingAssistantTextRef.current[id];
           appendAssistantText(id, pendingChunk);
+          didAppend = true;
+        }
+
+        // Coalesced autoscroll: pin to bottom once per batched flush (not per raw
+        // chunk), and only while the user hasn't scrolled up.
+        if (
+          didAppend &&
+          autoScrollEnabledRef.current &&
+          !scrollScheduledRef.current
+        ) {
+          scrollScheduledRef.current = true;
+          requestAnimationFrame(() => {
+            scrollScheduledRef.current = false;
+            const scrollEl = aiChatScrollRef.current ?? contentRef.current;
+            if (scrollEl) {
+              scrollEl.scrollTo({
+                top: scrollEl.scrollHeight,
+                behavior: "auto",
+              });
+            }
+          });
         }
       },
       [appendAssistantText]
@@ -1083,25 +1105,8 @@ export const MeetingDetail = memo(
                 pendingAssistantTextRef.current[assistantId] = `${
                   pendingAssistantTextRef.current[assistantId] ?? ""
                 }${event.content}`;
+                // Autoscroll is coalesced into the batched text flush below.
                 schedulePendingAssistantTextFlush();
-                // Throttled scroll to bottom during streaming — only if user hasn't scrolled up
-                if (
-                  autoScrollEnabledRef.current &&
-                  !scrollScheduledRef.current
-                ) {
-                  scrollScheduledRef.current = true;
-                  requestAnimationFrame(() => {
-                    scrollScheduledRef.current = false;
-                    const scrollEl =
-                      aiChatScrollRef.current ?? contentRef.current;
-                    if (scrollEl) {
-                      scrollEl.scrollTo({
-                        top: scrollEl.scrollHeight,
-                        behavior: "auto",
-                      });
-                    }
-                  });
-                }
               }
               break;
             case "retrieval_summary":
@@ -1340,6 +1345,15 @@ export const MeetingDetail = memo(
         }
       },
       [isChatLoading, meeting, meetingId, openAiTab]
+    );
+
+    // Stable ref so the MeetingChatRow memo comparator keeps skipping
+    // re-renders during streaming.
+    const handleRetryFailed = useCallback(
+      (payload: BulkRetryRequest) => {
+        void handleSend(serializeBulkRetryPrompt(payload));
+      },
+      [handleSend]
     );
 
     const handleConnectIntegrationFromChat = useCallback(
@@ -2444,13 +2458,10 @@ export const MeetingDetail = memo(
                                   onSuggestionApprove={onSuggestionApprove}
                                   onSuggestionModify={onSuggestionModify}
                                   onSuggestionReject={onSuggestionReject}
+                                  onViewMeeting={handleViewMeetingFromArtifact}
                                   onConfirmAction={handleConfirmAction}
                                   onConnectIntegration={handleConnectIntegrationFromChat}
-                                  onRetryFailed={(payload) =>
-                                    handleSend(
-                                      serializeBulkRetryPrompt(payload)
-                                    )
-                                  }
+                                  onRetryFailed={handleRetryFailed}
                                 />
                               ) : (
                                 <div className="py-4 text-center">
@@ -2929,6 +2940,7 @@ function ChatMessagesList({
   onSuggestionApprove,
   onSuggestionModify,
   onSuggestionReject,
+  onViewMeeting,
   onConfirmAction,
   onConnectIntegration,
   onRetryFailed,
@@ -2945,6 +2957,10 @@ function ChatMessagesList({
     prompt: string
   ) => Promise<SuggestionModifyResponse>;
   onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
+  onViewMeeting?: (
+    meetingId: string,
+    transcriptFocus?: TranscriptFocus | null
+  ) => void;
   onConfirmAction?: (
     pendingId: string,
     confirmed: boolean,
@@ -2964,11 +2980,86 @@ function ChatMessagesList({
 
   return (
     <div className="space-y-4">
-      {messages.map((msg, index) => {
-        const isAssistant = msg.role === "assistant";
-        const isLastMessage = index === messages.length - 1;
-        const showDivider = isAssistant && !isLastMessage;
-        const visibleArtifacts =
+      {messages.map((msg, index) => (
+        <MeetingChatRow
+          key={msg.id}
+          msg={msg}
+          index={index}
+          isLastMessage={index === messages.length - 1}
+          shouldReduceMotion={shouldReduceMotion}
+          currentUserName={currentUserName}
+          teamMembers={teamMembers}
+          onSuggestionApprove={onSuggestionApprove}
+          onSuggestionModify={onSuggestionModify}
+          onSuggestionReject={onSuggestionReject}
+          onViewMeeting={onViewMeeting}
+          onConfirmAction={onConfirmAction}
+          onConnectIntegration={onConnectIntegration}
+          onRetryFailed={onRetryFailed}
+        />
+      ))}
+    </div>
+  );
+}
+
+interface MeetingChatRowProps {
+  msg: ChatMessage;
+  index: number;
+  isLastMessage: boolean;
+  shouldReduceMotion: boolean | null;
+  currentUserName: string;
+  teamMembers?: LinearTeamMember[];
+  onSuggestionApprove?: (
+    id: string,
+    modifications?: SuggestionModifications
+  ) => Promise<SuggestionApproveResponse>;
+  onSuggestionModify?: (
+    id: string,
+    prompt: string
+  ) => Promise<SuggestionModifyResponse>;
+  onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
+  onViewMeeting?: (
+    meetingId: string,
+    transcriptFocus?: TranscriptFocus | null
+  ) => void;
+  onConfirmAction?: (
+    pendingId: string,
+    confirmed: boolean,
+    modifications?: Record<string, unknown>
+  ) => Promise<{
+    success: boolean;
+    result?: Record<string, unknown>;
+    error?: string;
+  }>;
+  onConnectIntegration?: (
+    integrationType: string,
+    data?: ConnectPromptArtifactData
+  ) => Promise<void> | void;
+  onRetryFailed?: (payload: BulkRetryRequest) => void;
+}
+
+// Memoized per-message row: re-renders only when its own message (or a
+// lightweight display prop) changes, so streaming one message doesn't re-parse
+// the markdown of every other bubble in the thread.
+const MeetingChatRow = memo(
+  function MeetingChatRow({
+    msg,
+    index,
+    isLastMessage,
+    shouldReduceMotion,
+    currentUserName,
+    teamMembers = [],
+    onSuggestionApprove,
+    onSuggestionModify,
+    onSuggestionReject,
+    onViewMeeting,
+    onConfirmAction,
+    onConnectIntegration,
+    onRetryFailed,
+  }: MeetingChatRowProps) {
+    const isAssistant = msg.role === "assistant";
+    const showDivider = isAssistant && !isLastMessage;
+    const visibleArtifacts =
           msg.artifacts?.filter((artifact) => {
             if (!shouldRenderInlineArtifactWithTrace(artifact)) {
               return false;
@@ -3000,13 +3091,16 @@ function ChatMessagesList({
         const timelineArtifacts = visibleArtifacts.filter(
           (artifact) => artifact.type !== "connect_prompt"
         );
-        const traceSteps = normalizeAssistantToolTrace({
-          traceSteps: msg.traceSteps,
-          assistantParts: msg.assistantParts,
-          artifacts: msg.artifacts,
-          isStreaming: Boolean(msg.isStreaming),
-        });
-
+        // Post-turn only: the inline status line owns the in-flight state, but
+        // a collapsed summary keeps the tool history inspectable afterwards.
+        const completedTraceSteps = msg.isStreaming
+          ? []
+          : normalizeAssistantToolTrace({
+              traceSteps: msg.traceSteps,
+              assistantParts: msg.assistantParts,
+              artifacts: msg.artifacts,
+              isStreaming: false,
+            });
         return (
           <div key={msg.id}>
             <motion.div
@@ -3065,82 +3159,93 @@ function ChatMessagesList({
                   </MessageContent>
                 ) : (
                   <div className="space-y-2">
-                    {traceSteps.length > 0 && (
-                      <ToolTrace steps={traceSteps} className="mb-5" />
-                    )}
                     {msg.assistantParts && msg.assistantParts.length > 0 ? (
-                      msg.assistantParts.map((part, partIndex, parts) => {
-                        if (part.type === "text_chunk") {
-                          return (
-                            <MessageContent
-                              key={part.id}
-                              from="assistant"
+                      <>
+                        {msg.isStreaming && !msg.content ? (
+                          <MessageContent
+                            from="assistant"
+                            isStreaming={msg.isStreaming}
+                            className="text-[13px] leading-5"
+                          >
+                            <ChatStatusLine
+                              traceSteps={msg.traceSteps}
+                              assistantParts={msg.assistantParts}
                               isStreaming={msg.isStreaming}
-                              className="text-[13px] leading-5"
-                            >
-                              {part.text ? (
+                            />
+                          </MessageContent>
+                        ) : null}
+                        {msg.assistantParts.map((part, partIndex, parts) => {
+                          if (part.type === "text_chunk") {
+                            // Empty chunks render nothing — the dedicated
+                            // status block above already covers the
+                            // "streaming, no text yet" state.
+                            if (!part.text) return null;
+                            return (
+                              <MessageContent
+                                key={part.id}
+                                from="assistant"
+                                isStreaming={msg.isStreaming}
+                                className="text-[13px] leading-5"
+                              >
                                 <MessageResponse isStreaming={msg.isStreaming}>
                                   {part.text}
                                 </MessageResponse>
-                              ) : (
-                                <StreamingIndicator />
-                              )}
-                            </MessageContent>
-                          );
-                        }
+                              </MessageContent>
+                            );
+                          }
 
-                        if (part.type === "retrieval_summary") {
-                          return (
-                            <MeetingRetrievalEvidence
-                              key={part.id}
-                              summary={msg.retrievalSummary}
-                            />
-                          );
-                        }
-
-                        if (
-                          part.type === "tool_call" ||
-                          part.type === "tool_result"
-                        ) {
-                          const firstPartIndex = parts.findIndex(
-                            (candidate) =>
-                              (candidate.type === "tool_call" ||
-                                candidate.type === "tool_result") &&
-                              candidate.toolCallId === part.toolCallId
-                          );
-                          if (firstPartIndex !== partIndex) return null;
-                          const artifact = timelineArtifacts.find(
-                            (entry) => entry.id === part.toolCallId
-                          );
-                          if (!artifact) return null;
-                          return (
-                            <motion.div
-                              key={part.id}
-                              initial={{ opacity: 0 }}
-                              animate={{ opacity: 1 }}
-                              transition={{
-                                duration: 0.15,
-                                delay: partIndex * 0.02,
-                              }}
-                              className="my-3"
-                            >
-                              <ArtifactRenderer
-                                artifact={artifact}
-                                hasVisibleToolTrace={traceSteps.length > 0}
-                                onViewMeeting={handleViewMeetingFromArtifact}
-                                onSuggestionApprove={onSuggestionApprove}
-                                onSuggestionModify={onSuggestionModify}
-                                onSuggestionReject={onSuggestionReject}
-                                teamMembers={teamMembers}
-                                onConfirmAction={onConfirmAction}
-                                onConnectIntegration={onConnectIntegration}
-                                onRetryFailed={onRetryFailed}
+                          if (part.type === "retrieval_summary") {
+                            return (
+                              <MeetingRetrievalEvidence
+                                key={part.id}
+                                summary={msg.retrievalSummary}
                               />
-                            </motion.div>
-                          );
-                        }
-                        return null;
-                      })
+                            );
+                          }
+
+                          if (
+                            part.type === "tool_call" ||
+                            part.type === "tool_result"
+                          ) {
+                            const firstPartIndex = parts.findIndex(
+                              (candidate) =>
+                                (candidate.type === "tool_call" ||
+                                  candidate.type === "tool_result") &&
+                                candidate.toolCallId === part.toolCallId
+                            );
+                            if (firstPartIndex !== partIndex) return null;
+                            const artifact = timelineArtifacts.find(
+                              (entry) => entry.id === part.toolCallId
+                            );
+                            if (!artifact) return null;
+                            return (
+                              <motion.div
+                                key={part.id}
+                                initial={{ opacity: 0 }}
+                                animate={{ opacity: 1 }}
+                                transition={{
+                                  duration: 0.15,
+                                  delay: partIndex * 0.02,
+                                }}
+                                className="my-3"
+                              >
+                                <ArtifactRenderer
+                                  artifact={artifact}
+                                  onViewMeeting={onViewMeeting}
+                                  onSuggestionApprove={onSuggestionApprove}
+                                  onSuggestionModify={onSuggestionModify}
+                                  onSuggestionReject={onSuggestionReject}
+                                  teamMembers={teamMembers}
+                                  onConfirmAction={onConfirmAction}
+                                  onConnectIntegration={onConnectIntegration}
+                                  onRetryFailed={onRetryFailed}
+                                />
+                              </motion.div>
+                            );
+                          }
+                          return null;
+                        })}
+                      </>
                     ) : (
                       <>
                         <MessageContent
@@ -3153,7 +3258,11 @@ function ChatMessagesList({
                               {msg.content}
                             </MessageResponse>
                           ) : msg.isStreaming ? (
-                            <StreamingIndicator />
+                            <ChatStatusLine
+                              traceSteps={msg.traceSteps}
+                              assistantParts={msg.assistantParts}
+                              isStreaming={msg.isStreaming}
+                            />
                           ) : null}
                         </MessageContent>
                         <MeetingRetrievalEvidence
@@ -3172,8 +3281,7 @@ function ChatMessagesList({
                           >
                             <ArtifactRenderer
                               artifact={artifact}
-                              hasVisibleToolTrace={traceSteps.length > 0}
-                              onViewMeeting={handleViewMeetingFromArtifact}
+                              onViewMeeting={onViewMeeting}
                               onSuggestionApprove={onSuggestionApprove}
                               onSuggestionModify={onSuggestionModify}
                               onSuggestionReject={onSuggestionReject}
@@ -3199,8 +3307,7 @@ function ChatMessagesList({
                       >
                         <ArtifactRenderer
                           artifact={artifact}
-                          hasVisibleToolTrace={traceSteps.length > 0}
-                          onViewMeeting={handleViewMeetingFromArtifact}
+                          onViewMeeting={onViewMeeting}
                           onSuggestionApprove={onSuggestionApprove}
                           onSuggestionModify={onSuggestionModify}
                           onSuggestionReject={onSuggestionReject}
@@ -3211,6 +3318,12 @@ function ChatMessagesList({
                         />
                       </motion.div>
                     ))}
+                    {completedTraceSteps.length > 0 && (
+                      <ToolTraceSummary
+                        steps={completedTraceSteps}
+                        className="mt-2"
+                      />
+                    )}
                     {msg.error && (
                       <motion.div
                         initial={{ opacity: 0, y: -4 }}
@@ -3237,10 +3350,26 @@ function ChatMessagesList({
             )}
           </div>
         );
-      })}
-    </div>
-  );
-}
+  },
+  // Callbacks are compared too — parents pass stable useCallback refs, so this
+  // stays cheap while never trapping a row on stale handlers.
+  (prev, next) =>
+    prev.msg === next.msg &&
+    prev.index === next.index &&
+    prev.isLastMessage === next.isLastMessage &&
+    prev.shouldReduceMotion === next.shouldReduceMotion &&
+    prev.currentUserName === next.currentUserName &&
+    prev.teamMembers === next.teamMembers &&
+    prev.onSuggestionApprove === next.onSuggestionApprove &&
+    prev.onSuggestionModify === next.onSuggestionModify &&
+    prev.onSuggestionReject === next.onSuggestionReject &&
+    prev.onViewMeeting === next.onViewMeeting &&
+    prev.onConfirmAction === next.onConfirmAction &&
+    prev.onConnectIntegration === next.onConnectIntegration &&
+    prev.onRetryFailed === next.onRetryFailed
+);
+
+MeetingChatRow.displayName = "MeetingChatRow";
 
 function MeetingRetrievalEvidence({
   summary,

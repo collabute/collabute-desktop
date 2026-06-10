@@ -1,14 +1,16 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import {
-  Cancel01Icon,
-  CheckmarkSquare02Icon,
-  LinerIcon,
-} from "@hugeicons/core-free-icons";
+import { Cancel01Icon, LinerIcon } from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "../../lib/utils";
-import { Card, CardContent } from "../ui/card";
 import { Badge } from "../ui/badge";
+import {
+  IntegrationManageDialog,
+  IntegrationProviderLogo,
+  IntegrationsBentoView,
+  type IntegrationCategoryConfig,
+} from "../integrations";
+import type { IntegrationTileStatus } from "../integrations/types";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
@@ -151,8 +153,8 @@ function IntegrationAccessControl({
   };
 
   return (
-    <div className="border-t border-border px-4 py-3">
-      <label className="text-xs font-medium text-muted-foreground mb-2 block">
+    <div className="py-1">
+      <label className="mb-2 block text-xs font-medium text-muted-foreground">
         Who can use
       </label>
       <div className="flex flex-wrap gap-4">
@@ -174,188 +176,14 @@ function IntegrationAccessControl({
   );
 }
 
-type IntegrationButtonProps = {
-  isConnected: boolean;
-  isLoading: boolean;
-  isActionPending: boolean;
-  pendingAction?: "connect" | "disconnect";
-  onConnect: () => void;
-  onDisconnect: () => void;
-  /** When true, Connect is disabled and reason is shown (e.g. members for org integrations) */
-  connectDisabled?: boolean;
-  connectDisabledReason?: string;
-  /** When true, Disconnect is hidden (e.g. members cannot disconnect org integrations) */
-  disconnectDisabled?: boolean;
-  /** Render a disabled connect button (instead of plain text) when connectDisabled is true */
-  showDisabledConnectButton?: boolean;
-  /** Optional badge label rendered next to disabled connect button */
-  disabledBadgeLabel?: string;
-  /** Tooltip/title shown for disabled connect affordance */
-  disabledTooltip?: string;
-  upgradeLabel?: string;
-  onUpgrade?: () => void;
-  connectLabel?: string;
-};
-
-/** Single button that shows Connect / Connected (green) / Disconnect? (red on hover) */
-function IntegrationButton({
-  isConnected,
-  isLoading,
-  isActionPending,
-  pendingAction,
-  onConnect,
-  onDisconnect,
-  connectDisabled,
-  connectDisabledReason,
-  disconnectDisabled,
-  showDisabledConnectButton,
-  disabledBadgeLabel,
-  disabledTooltip,
-  upgradeLabel,
-  onUpgrade,
-  connectLabel = "Connect",
-}: IntegrationButtonProps) {
-  const [isHovered, setIsHovered] = useState(false);
-  const isDisconnecting = isActionPending && pendingAction === "disconnect";
-
-  if (isLoading) {
-    return (
-      <HugeiconsIcon
-        icon={LinerIcon}
-        className="animate-spin text-muted-foreground"
-      />
-    );
-  }
-
-  if (!isConnected) {
-    if (isDisconnecting) {
-      return (
-        <Button
-          variant="outline"
-          size="sm"
-          disabled
-          className="min-w-[120px] justify-center"
-        >
-          <HugeiconsIcon icon={LinerIcon} className="animate-spin mr-1.5" />
-          Disconnecting
-        </Button>
-      );
-    }
-
-    if (connectDisabled && connectDisabledReason) {
-      if (onUpgrade && upgradeLabel) {
-        return (
-          <div
-            className="flex items-center gap-2"
-            title={disabledTooltip ?? connectDisabledReason}
-          >
-            <Button
-              variant="default"
-              size="sm"
-              disabled
-              className="min-w-[120px]"
-            >
-              {connectLabel}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={onUpgrade}
-              className="min-w-[96px] border-border/70 bg-background/50 hover:bg-accent"
-            >
-              {upgradeLabel}
-            </Button>
-          </div>
-        );
-      }
-
-      if (showDisabledConnectButton) {
-        return (
-          <div
-            className="flex items-center gap-2"
-            title={disabledTooltip ?? connectDisabledReason}
-          >
-            <Button variant="default" size="sm" disabled>
-              {connectLabel}
-            </Button>
-            {disabledBadgeLabel ? (
-              <Badge variant="outline" className="text-[10px]">
-                {disabledBadgeLabel}
-              </Badge>
-            ) : null}
-          </div>
-        );
-      }
-      return (
-        <span className="text-xs text-muted-foreground">
-          {connectDisabledReason}
-        </span>
-      );
-    }
-    return (
-      <Button
-        variant="default"
-        size="sm"
-        onClick={onConnect}
-        disabled={isActionPending}
-      >
-        {isActionPending ? (
-          <>
-            <HugeiconsIcon icon={LinerIcon} className="animate-spin mr-1.5" />
-            Connecting
-          </>
-        ) : (
-          connectLabel
-        )}
-      </Button>
-    );
-  }
-
-  if (disconnectDisabled) {
-    return (
-      <span className="flex items-center gap-1.5 text-xs text-success">
-        <HugeiconsIcon icon={CheckmarkSquare02Icon} className="h-3.5 w-3.5" />
-        Connected
-      </span>
-    );
-  }
-
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-      onClick={onDisconnect}
-      disabled={isActionPending}
-      aria-label={isHovered ? "Disconnect integration" : "Connected"}
-      className={cn(
-        "min-w-[120px] justify-center transition-colors",
-        isActionPending
-          ? ""
-          : isHovered
-            ? "border-destructive/50 bg-destructive/10 text-destructive"
-            : "border-success/30 bg-success/10 text-success"
-      )}
-    >
-      {isActionPending ? (
-        <>
-          <HugeiconsIcon icon={LinerIcon} className="animate-spin mr-1.5" />
-          Disconnecting
-        </>
-      ) : isHovered ? (
-        <>
-          <HugeiconsIcon icon={Cancel01Icon} />
-          Disconnect?
-        </>
-      ) : (
-        <>
-          <HugeiconsIcon icon={CheckmarkSquare02Icon} className="h-4 w-4" />
-          Connected
-        </>
-      )}
-    </Button>
-  );
+function pendingTileStatus(
+  isConnecting: boolean,
+  isDisconnecting: boolean
+): IntegrationTileStatus {
+  return {
+    kind: "pending",
+    action: isDisconnecting ? "disconnect" : "connect",
+  };
 }
 
 function ProviderConnectDialog({
@@ -488,6 +316,9 @@ export function IntegrationsSettings({
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [providerDialog, setProviderDialog] = useState<"github" | null>(null);
+  const [manageDialog, setManageDialog] = useState<IntegrationType | null>(
+    null
+  );
   const [isConnectingGoogle, setIsConnectingGoogle] = useState(false);
   const [isDisconnectingGoogle, setIsDisconnectingGoogle] = useState(false);
   const [isConnectingOutlook, setIsConnectingOutlook] = useState(false);
@@ -990,6 +821,927 @@ export function IntegrationsSettings({
     });
   };
 
+  const handleConnectLinear = () => {
+    clearOptimisticDisconnect("linear");
+    trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
+      integrationType: "linear",
+    });
+    trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
+      integrationType: "linear",
+    });
+    setIsConnectingLinear(true);
+    connectLinear.mutate(undefined, {
+      onSuccess: () => {
+        toast.success("Linear connected — syncing your tasks...");
+        void invalidateIntegrationsStatus();
+        setManageDialog("linear");
+      },
+      onError: (err) =>
+        toast.error(
+          err instanceof Error ? err.message : "Failed to connect Linear"
+        ),
+    });
+    setTimeout(() => setIsConnectingLinear(false), 2500);
+  };
+
+  const handleDisconnectLinear = () => {
+    startOptimisticDisconnect("linear");
+    disconnectLinear.mutate(undefined, {
+      onSuccess: () => {
+        setManageDialog(null);
+        void invalidateIntegrationsStatus();
+      },
+      onError: () => {
+        clearOptimisticDisconnect("linear");
+      },
+    });
+  };
+
+  const handleConnectJira = () => {
+    clearOptimisticDisconnect("jira");
+    trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
+      integrationType: "jira",
+    });
+    trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
+      integrationType: "jira",
+    });
+    setIsConnectingJira(true);
+    connectJira.mutate(undefined, {
+      onSuccess: () => {
+        toast.success("Jira connected — syncing your issues...");
+        void invalidateIntegrationsStatus();
+        setManageDialog("jira");
+      },
+      onError: (err) =>
+        toast.error(
+          err instanceof Error ? err.message : "Failed to connect Jira"
+        ),
+    });
+    setTimeout(() => setIsConnectingJira(false), 2500);
+  };
+
+  const handleDisconnectJira = () => {
+    startOptimisticDisconnect("jira");
+    disconnectJira.mutate(undefined, {
+      onSuccess: () => {
+        setManageDialog(null);
+        void invalidateIntegrationsStatus();
+      },
+      onError: () => {
+        clearOptimisticDisconnect("jira");
+      },
+    });
+  };
+
+  const handleConnectVercel = () => {
+    clearOptimisticDisconnect("vercel");
+    trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
+      integrationType: "vercel",
+    });
+    trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
+      integrationType: "vercel",
+    });
+    setIsConnectingVercel(true);
+    connectVercel.mutate(undefined, {
+      onSuccess: (result) => {
+        if (result.success) {
+          toast.success("Vercel connected");
+          void invalidateIntegrationsStatus();
+        } else {
+          toast.error(result.error ?? "Failed to connect Vercel");
+        }
+      },
+      onError: (err) =>
+        toast.error(
+          err instanceof Error ? err.message : "Failed to connect Vercel"
+        ),
+      onSettled: () => setIsConnectingVercel(false),
+    });
+  };
+
+  const handleDisconnectVercel = () => {
+    startOptimisticDisconnect("vercel");
+    disconnectVercel.mutate(undefined, {
+      onSuccess: () => {
+        setManageDialog(null);
+        void invalidateIntegrationsStatus();
+      },
+      onError: () => {
+        clearOptimisticDisconnect("vercel");
+      },
+    });
+  };
+
+  const handleConnectSlack = () => {
+    clearOptimisticDisconnect("slack");
+    trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
+      integrationType: "slack",
+    });
+    trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
+      integrationType: "slack",
+    });
+    setIsConnectingSlack(true);
+    connectSlack.mutate(undefined, {
+      onSuccess: () => {
+        void invalidateIntegrationsStatus();
+      },
+      onError: (err) =>
+        toast.error(
+          err instanceof Error ? err.message : "Failed to connect Slack"
+        ),
+    });
+    setTimeout(() => setIsConnectingSlack(false), 2500);
+  };
+
+  const handleDisconnectSlack = () => {
+    startOptimisticDisconnect("slack");
+    trackEvent(SLACK_EVENTS.DISCONNECTED, {});
+    disconnectSlack.mutate(undefined, {
+      onSuccess: () => {
+        setManageDialog(null);
+        void invalidateIntegrationsStatus();
+      },
+      onError: () => {
+        clearOptimisticDisconnect("slack");
+      },
+    });
+  };
+
+  const handleConnectPosthog = () => {
+    clearOptimisticDisconnect("posthog");
+    connectPosthogMcp.mutate(undefined, {
+      onSuccess: (result) => {
+        if (result.success) {
+          toast.success("PostHog connected");
+          void invalidateIntegrationsStatus();
+        } else {
+          toast.error(result.error ?? "Failed to connect PostHog");
+        }
+      },
+      onError: (error) =>
+        toast.error(
+          error instanceof Error ? error.message : "Failed to connect PostHog"
+        ),
+    });
+  };
+
+  const handleDisconnectPosthog = () => {
+    startOptimisticDisconnect("posthog");
+    disconnectPosthogMcp.mutate(undefined, {
+      onSuccess: () => {
+        setManageDialog(null);
+        void invalidateIntegrationsStatus();
+      },
+      onError: () => clearOptimisticDisconnect("posthog"),
+    });
+  };
+
+  const googleTileStatus = (): IntegrationTileStatus => {
+    if (isConnectingGoogle || isDisconnectingGoogle) {
+      return pendingTileStatus(isConnectingGoogle, isDisconnectingGoogle);
+    }
+    if (googleStatus.needsReauth) return { kind: "needs_reauth" };
+    if (googleStatus.connected) return { kind: "connected" };
+    return { kind: "disconnected" };
+  };
+
+  const outlookTileStatus = (): IntegrationTileStatus => {
+    if (isConnectingOutlook || isDisconnectingOutlook) {
+      return pendingTileStatus(isConnectingOutlook, isDisconnectingOutlook);
+    }
+    if (outlookStatus.needsReauth) return { kind: "needs_reauth" };
+    if (outlookStatus.connected) return { kind: "connected" };
+    return { kind: "disconnected" };
+  };
+
+  const linearTileStatus = (): IntegrationTileStatus => {
+    if (isConnectingLinear || disconnectLinear.isPending) {
+      return pendingTileStatus(
+        isConnectingLinear,
+        disconnectLinear.isPending && Boolean(optimisticallyDisconnected.linear)
+      );
+    }
+    if (jiraConnected) {
+      return { kind: "disabled", reason: "Disconnect Jira first to use Linear" };
+    }
+    if (!canConnectOrgIntegrations) {
+      return { kind: "disabled", reason: "Ask your admin to connect" };
+    }
+    if (linearConnected && needsLinearTeamSelection) {
+      return { kind: "needs_setup" };
+    }
+    if (linearConnected) return { kind: "connected" };
+    return { kind: "disconnected" };
+  };
+
+  const jiraTileStatus = (): IntegrationTileStatus => {
+    if (isConnectingJira || disconnectJira.isPending) {
+      return pendingTileStatus(
+        isConnectingJira,
+        disconnectJira.isPending && Boolean(optimisticallyDisconnected.jira)
+      );
+    }
+    if (linearConnected) {
+      return { kind: "disabled", reason: "Disconnect Linear first to use Jira" };
+    }
+    if (!canUsePremiumIntegrations) {
+      return { kind: "disabled", reason: premiumDisabledReason };
+    }
+    if (!canConnectOrgIntegrations) {
+      return { kind: "disabled", reason: "Ask your admin to connect" };
+    }
+    if (jiraConnected && needsJiraProjectSelection) {
+      return { kind: "needs_setup" };
+    }
+    if (jiraConnected) return { kind: "connected" };
+    return { kind: "disconnected" };
+  };
+
+  const vercelTileStatus = (): IntegrationTileStatus => {
+    if (isConnectingVercel || disconnectVercel.isPending) {
+      return pendingTileStatus(
+        isConnectingVercel,
+        disconnectVercel.isPending && Boolean(optimisticallyDisconnected.vercel)
+      );
+    }
+    if (!canUsePremiumIntegrations) {
+      return { kind: "disabled", reason: premiumDisabledReason };
+    }
+    if (!canConnectOrgIntegrations) {
+      return { kind: "disabled", reason: "Ask your admin to connect" };
+    }
+    if (vercelStatus.connected) return { kind: "connected" };
+    return { kind: "disconnected" };
+  };
+
+  const slackTileStatus = (): IntegrationTileStatus => {
+    if (isConnectingSlack || disconnectSlack.isPending) {
+      return pendingTileStatus(
+        isConnectingSlack,
+        disconnectSlack.isPending && Boolean(optimisticallyDisconnected.slack)
+      );
+    }
+    if (!canUsePremiumIntegrations) {
+      return { kind: "disabled", reason: premiumDisabledReason };
+    }
+    if (!canConnectOrgIntegrations) {
+      return { kind: "disabled", reason: "Ask your admin to connect" };
+    }
+    if (slackStatus.connected) return { kind: "connected" };
+    return { kind: "disconnected" };
+  };
+
+  const posthogTileStatus = (): IntegrationTileStatus => {
+    if (connectPosthogMcp.isPending || disconnectPosthogMcp.isPending) {
+      return pendingTileStatus(
+        connectPosthogMcp.isPending,
+        disconnectPosthogMcp.isPending &&
+          Boolean(optimisticallyDisconnected.posthog)
+      );
+    }
+    if (!canConnectOrgIntegrations) {
+      return { kind: "disabled", reason: posthogConnectDisabledReason };
+    }
+    if (posthogStatus.connected) return { kind: "connected" };
+    return { kind: "disconnected" };
+  };
+
+  const integrationCategories: IntegrationCategoryConfig[] = [
+    {
+      id: "calendars",
+      title: "Calendars",
+      providers: [
+        {
+          id: "google",
+          name: "Google Calendar",
+          description: "Read upcoming calendar events for reminders",
+          subtitle: googleStatus.email ?? undefined,
+          logo: (
+            <IntegrationProviderLogo
+              src="/google-calendar-logo.png"
+              alt="Google Calendar"
+            />
+          ),
+          status: googleTileStatus(),
+          onConnect: handleConnect,
+          onManage: () => setManageDialog("google"),
+          onReconnect: handleConnect,
+        },
+        {
+          id: "outlook",
+          name: "Outlook Calendar",
+          description: "Read and write Outlook calendar events",
+          subtitle: outlookStatus.email ?? undefined,
+          logo: (
+            <IntegrationProviderLogo
+              src="/Microsoft_Outlook-Logo.wine-4240596842.png"
+              alt="Outlook Calendar"
+            />
+          ),
+          status: outlookTileStatus(),
+          onConnect: handleConnectOutlook,
+          onManage: () => setManageDialog("outlook"),
+          onReconnect: handleConnectOutlook,
+        },
+      ],
+    },
+    {
+      id: "task-management",
+      title: "Task Management",
+      providers: [
+        {
+          id: "linear",
+          name: "Linear",
+          description: "Sync tasks and create issues from meetings",
+          subtitle: linearStatus.teamName ?? undefined,
+          logo: (
+            <IntegrationProviderLogo
+              src="/linear-dark.webp"
+              darkSrc="/linear-icon.png"
+              alt="Linear"
+            />
+          ),
+          status: linearTileStatus(),
+          onConnect: handleConnectLinear,
+          onManage: () => setManageDialog("linear"),
+          onSetup: () => setManageDialog("linear"),
+        },
+        {
+          id: "jira",
+          name: "Jira",
+          description: "Sync Jira issues and track tasks from meetings",
+          subtitle: jiraStatus.projectName ?? jiraStatus.siteName ?? undefined,
+          logo: (
+            <IntegrationProviderLogo src="/jira-logo.png" alt="Jira" />
+          ),
+          status: jiraTileStatus(),
+          onConnect: handleConnectJira,
+          onManage: () => setManageDialog("jira"),
+          onSetup: () => setManageDialog("jira"),
+        },
+      ],
+    },
+    {
+      id: "infrastructure",
+      title: "Infrastructure",
+      providers: [
+        {
+          id: "vercel",
+          name: "Vercel",
+          description: "Deployments, build logs, and runtime incidents",
+          subtitle: vercelStatus.accountEmail ?? undefined,
+          logo: (
+            <IntegrationProviderLogo src="/vercel-logo.svg" alt="Vercel" />
+          ),
+          status: vercelTileStatus(),
+          onConnect: handleConnectVercel,
+          onManage: () => setManageDialog("vercel"),
+        },
+      ],
+    },
+    {
+      id: "communication",
+      title: "Communication",
+      providers: [
+        {
+          id: "slack",
+          name: "Slack",
+          description: "Share meeting insights and monitor channels",
+          subtitle: slackStatus.workspaceName ?? undefined,
+          logo: (
+            <IntegrationProviderLogo src="/slack-logo.png" alt="Slack" />
+          ),
+          status: slackTileStatus(),
+          onConnect: handleConnectSlack,
+          onManage: () => setManageDialog("slack"),
+        },
+      ],
+    },
+    {
+      id: "analytics",
+      title: "Analytics",
+      providers: [
+        {
+          id: "posthog",
+          name: "PostHog",
+          description: "Dashboards, insights, and analytics for AI chat",
+          subtitle: posthogStatus.projectName ?? undefined,
+          logo: (
+            <IntegrationProviderLogo
+              src="/posthog-logo-stacked.png"
+              alt="PostHog"
+            />
+          ),
+          status: posthogTileStatus(),
+          onConnect: handleConnectPosthog,
+          onManage: () => setManageDialog("posthog"),
+        },
+      ],
+    },
+  ];
+
+  const renderManageDialog = () => {
+    if (!manageDialog) return null;
+
+    const disconnectSection = (
+      onDisconnect: () => void,
+      isPending: boolean,
+      disabled: boolean
+    ) => (
+      <div className="flex items-center justify-between gap-3 pt-2">
+        <span className="text-xs font-medium text-muted-foreground">
+          Danger zone
+        </span>
+        <Button
+          variant="destructive"
+          size="sm"
+          onClick={onDisconnect}
+          disabled={disabled || isPending}
+          className="shrink-0 border border-destructive bg-destructive text-destructive-foreground hover:bg-destructive/90"
+        >
+          {isPending ? "Disconnecting…" : "Disconnect"}
+        </Button>
+      </div>
+    );
+
+    switch (manageDialog) {
+      case "google":
+        return (
+          <IntegrationManageDialog
+            open
+            onOpenChange={(open) => !open && setManageDialog(null)}
+            title="Google Calendar"
+            logo={
+              <IntegrationProviderLogo
+                src="/google-calendar-logo.png"
+                alt="Google Calendar"
+                className="mb-0 mt-0 h-8 w-8"
+              />
+            }
+          >
+            <div className="space-y-4">
+              {googleStatus.email ? (
+                <p className="text-xs text-muted-foreground">
+                  Connected as {googleStatus.email}
+                </p>
+              ) : null}
+              {disconnectSection(handleDisconnect, isDisconnectingGoogle, false)}
+            </div>
+          </IntegrationManageDialog>
+        );
+
+      case "outlook":
+        return (
+          <IntegrationManageDialog
+            open
+            onOpenChange={(open) => !open && setManageDialog(null)}
+            title="Outlook Calendar"
+            logo={
+              <IntegrationProviderLogo
+                src="/Microsoft_Outlook-Logo.wine-4240596842.png"
+                alt="Outlook Calendar"
+                className="mb-0 mt-0 h-8 w-8"
+              />
+            }
+          >
+            <div className="space-y-4">
+              {outlookStatus.email ? (
+                <p className="text-xs text-muted-foreground">
+                  Connected as {outlookStatus.email}
+                </p>
+              ) : null}
+              {disconnectSection(
+                handleDisconnectOutlook,
+                isDisconnectingOutlook,
+                false
+              )}
+            </div>
+          </IntegrationManageDialog>
+        );
+
+      case "linear":
+        return (
+          <IntegrationManageDialog
+            open
+            onOpenChange={(open) => !open && setManageDialog(null)}
+            title="Linear"
+            logo={
+              <IntegrationProviderLogo
+                src="/linear-dark.webp"
+                darkSrc="/linear-icon.png"
+                alt="Linear"
+                className="mb-0 mt-0 h-8 w-8"
+              />
+            }
+          >
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <p className="text-xs text-muted-foreground">
+                  {linearSyncStatus?.lastSyncError ??
+                    formatLastSyncedLabel(
+                      linearSyncStatus?.lastSyncedAt ?? null
+                    ) ??
+                    "Not synced yet"}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    type="button"
+                    onClick={() =>
+                      syncLinearTasks.mutate({
+                        providerType: "LINEAR",
+                        fullSync: false,
+                      })
+                    }
+                  >
+                    Sync now
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    type="button"
+                    onClick={() =>
+                      syncLinearTasks.mutate({
+                        providerType: "LINEAR",
+                        fullSync: true,
+                      })
+                    }
+                  >
+                    Full resync
+                  </Button>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-2 block text-xs font-medium text-muted-foreground">
+                  Default team
+                </label>
+                {!canConfigureOrgIntegrations && linearStatus.teamId ? (
+                  <span className="text-xs text-muted-foreground">
+                    {linearStatus.teamName ?? "Selected team"}
+                  </span>
+                ) : !shouldLoadLinearTeams && linearStatus.teamId ? (
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="text-muted-foreground">
+                      {linearStatus.teamName ?? "Selected team"}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      type="button"
+                      onClick={() => setShouldLoadLinearTeams(true)}
+                    >
+                      Change
+                    </Button>
+                  </div>
+                ) : teamsLoading ? (
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <HugeiconsIcon icon={LinerIcon} className="animate-spin" />
+                    Loading teams…
+                  </div>
+                ) : teamsError ? (
+                  <div className="flex items-center gap-2 text-xs text-destructive">
+                    <HugeiconsIcon icon={Cancel01Icon} className="h-3.5 w-3.5" />
+                    <span>{linearTeamsErrorText}</span>
+                    <button
+                      type="button"
+                      onClick={() => refetchTeams()}
+                      className="underline hover:no-underline"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : canConfigureOrgIntegrations &&
+                  linearTeams &&
+                  linearTeams.length > 0 ? (
+                  <Select
+                    value={linearStatus.teamId ?? undefined}
+                    onOpenChange={(open) => {
+                      if (open) setShouldLoadLinearTeams(true);
+                    }}
+                    onValueChange={(teamId) => {
+                      const team = linearTeams.find((t) => t.id === teamId);
+                      trackEvent(LINEAR_EVENTS.TEAM_SELECTED, {
+                        teamId,
+                        teamName: team?.name,
+                      });
+                      setDefaultTeam.mutate(teamId, {
+                        onSuccess: () => void invalidateIntegrationsStatus(),
+                      });
+                    }}
+                    disabled={setDefaultTeam.isPending}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder="Select a team…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {linearTeams.map((team) => (
+                        <SelectItem key={team.id} value={team.id}>
+                          {team.name} ({team.key})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <span className="text-xs text-muted-foreground">
+                    {!canConfigureOrgIntegrations
+                      ? "Ask your admin to select a default team"
+                      : "No teams found in your Linear workspace"}
+                  </span>
+                )}
+              </div>
+
+              <IntegrationAccessControl
+                integrationType="linear"
+                isConnected={linearConnected}
+                canConfigure={canConfigureOrgIntegrations}
+              />
+
+              {disconnectSection(
+                handleDisconnectLinear,
+                disconnectLinear.isPending,
+                !canConnectOrgIntegrations
+              )}
+            </div>
+          </IntegrationManageDialog>
+        );
+
+      case "jira":
+        return (
+          <IntegrationManageDialog
+            open
+            onOpenChange={(open) => !open && setManageDialog(null)}
+            title="Jira"
+            logo={
+              <IntegrationProviderLogo
+                src="/jira-logo.png"
+                alt="Jira"
+                className="mb-0 mt-0 h-8 w-8"
+              />
+            }
+          >
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <p className="text-xs text-muted-foreground">
+                  {jiraSyncStatus?.lastSyncError ??
+                    formatLastSyncedLabel(jiraSyncStatus?.lastSyncedAt ?? null) ??
+                    "Not synced yet"}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    type="button"
+                    onClick={() =>
+                      syncJiraTasks.mutate({
+                        providerType: "JIRA",
+                        fullSync: false,
+                      })
+                    }
+                  >
+                    Sync now
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    type="button"
+                    onClick={() =>
+                      syncJiraTasks.mutate({
+                        providerType: "JIRA",
+                        fullSync: true,
+                      })
+                    }
+                  >
+                    Full resync
+                  </Button>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-2 block text-xs font-medium text-muted-foreground">
+                  Default project
+                </label>
+                {!canConfigureOrgIntegrations && jiraStatus.projectId ? (
+                  <span className="text-xs text-muted-foreground">
+                    {jiraStatus.projectName ?? "Selected project"}
+                  </span>
+                ) : !shouldLoadJiraProjects && jiraStatus.projectId ? (
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="text-muted-foreground">
+                      {jiraStatus.projectName ?? "Selected project"}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      type="button"
+                      onClick={() => setShouldLoadJiraProjects(true)}
+                    >
+                      Change
+                    </Button>
+                  </div>
+                ) : jiraProjectsLoading ? (
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <HugeiconsIcon icon={LinerIcon} className="animate-spin" />
+                    Loading projects…
+                  </div>
+                ) : jiraProjectsError ? (
+                  <div className="flex items-center gap-2 text-xs text-destructive">
+                    <HugeiconsIcon icon={Cancel01Icon} className="h-3.5 w-3.5" />
+                    <span>Failed to load projects</span>
+                    <button
+                      type="button"
+                      onClick={() => refetchJiraProjects()}
+                      className="underline hover:no-underline"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : canConfigureOrgIntegrations &&
+                  jiraProjects &&
+                  jiraProjects.length > 0 ? (
+                  <Select
+                    value={jiraStatus.projectId ?? undefined}
+                    onOpenChange={(open) => {
+                      if (open) setShouldLoadJiraProjects(true);
+                    }}
+                    onValueChange={(projectId) => {
+                      const project = jiraProjects.find(
+                        (p) => p.id === projectId
+                      );
+                      trackEvent(JIRA_EVENTS.PROJECT_SELECTED, {
+                        projectId,
+                        projectName: project?.name,
+                      });
+                      setDefaultJiraProject.mutate(projectId, {
+                        onSuccess: () => void invalidateIntegrationsStatus(),
+                      });
+                    }}
+                    disabled={setDefaultJiraProject.isPending}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder="Select a project…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {jiraProjects.map((project) => (
+                        <SelectItem key={project.id} value={project.id}>
+                          {project.name} ({project.key})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <span className="text-xs text-muted-foreground">
+                    {!canConfigureOrgIntegrations
+                      ? "Ask your admin to select a default project"
+                      : "No projects found in your Jira site"}
+                  </span>
+                )}
+              </div>
+
+              <IntegrationAccessControl
+                integrationType="jira"
+                isConnected={jiraConnected}
+                canConfigure={canConfigureOrgIntegrations}
+              />
+
+              {disconnectSection(
+                handleDisconnectJira,
+                disconnectJira.isPending,
+                !canConnectOrgIntegrations
+              )}
+            </div>
+          </IntegrationManageDialog>
+        );
+
+      case "vercel":
+        return (
+          <IntegrationManageDialog
+            open
+            onOpenChange={(open) => !open && setManageDialog(null)}
+            title="Vercel"
+            logo={
+              <IntegrationProviderLogo
+                src="/vercel-logo.svg"
+                alt="Vercel"
+                className="mb-0 mt-0 h-8 w-8"
+              />
+            }
+          >
+            <div className="space-y-4">
+              {vercelStatus.accountEmail ? (
+                <p className="text-xs text-muted-foreground">
+                  Connected as {vercelStatus.accountEmail}
+                </p>
+              ) : null}
+              {vercelExpiresAgo ? (
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    "text-[10px]",
+                    vercelStatus.expiresAt &&
+                      new Date(vercelStatus.expiresAt).getTime() <
+                        Date.now() + 1000 * 60 * 60 * 24
+                      ? "border-warning/40 text-warning"
+                      : ""
+                  )}
+                >
+                  Expires {vercelExpiresAgo}
+                </Badge>
+              ) : null}
+              <IntegrationAccessControl
+                integrationType="vercel"
+                isConnected={vercelStatus.connected}
+                canConfigure={canConfigureOrgIntegrations}
+              />
+              {disconnectSection(
+                handleDisconnectVercel,
+                disconnectVercel.isPending,
+                !canConnectOrgIntegrations
+              )}
+            </div>
+          </IntegrationManageDialog>
+        );
+
+      case "slack":
+        return (
+          <IntegrationManageDialog
+            open
+            onOpenChange={(open) => !open && setManageDialog(null)}
+            title="Slack"
+            logo={
+              <IntegrationProviderLogo
+                src="/slack-logo.png"
+                alt="Slack"
+                className="mb-0 mt-0 h-8 w-8"
+              />
+            }
+          >
+            <div className="space-y-4">
+              {slackStatus.workspaceName ? (
+                <p className="text-xs text-muted-foreground">
+                  Workspace: {slackStatus.workspaceName}
+                </p>
+              ) : null}
+              <div>
+                <label className="mb-2 block text-xs font-medium text-muted-foreground">
+                  Monitored channels
+                </label>
+                <SlackChannelPicker compact />
+              </div>
+              <IntegrationAccessControl
+                integrationType="slack"
+                isConnected={slackStatus.connected}
+                canConfigure={canConfigureOrgIntegrations}
+              />
+              {disconnectSection(
+                handleDisconnectSlack,
+                disconnectSlack.isPending,
+                !canConnectOrgIntegrations
+              )}
+            </div>
+          </IntegrationManageDialog>
+        );
+
+      case "posthog":
+        return (
+          <IntegrationManageDialog
+            open
+            onOpenChange={(open) => !open && setManageDialog(null)}
+            title="PostHog"
+            logo={
+              <IntegrationProviderLogo
+                src="/posthog-logo-stacked.png"
+                alt="PostHog"
+                className="mb-0 mt-0 h-8 w-8"
+              />
+            }
+          >
+            <div className="space-y-4">
+              {posthogStatus.lastValidationError ? (
+                <p className="text-xs text-destructive">
+                  {posthogStatus.lastValidationError}
+                </p>
+              ) : null}
+              <IntegrationAccessControl
+                integrationType="posthog"
+                isConnected={posthogStatus.connected}
+                canConfigure={canConfigureOrgIntegrations}
+              />
+              {disconnectSection(
+                handleDisconnectPosthog,
+                disconnectPosthogMcp.isPending,
+                !canConnectOrgIntegrations
+              )}
+            </div>
+          </IntegrationManageDialog>
+        );
+
+      default:
+        return null;
+    }
+  };
+
   if (integrationsLoading) {
     return (
       <div className="flex flex-col gap-6">
@@ -1002,1013 +1754,20 @@ export function IntegrationsSettings({
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      {/* Section Header */}
-      <div className="flex items-center justify-between">
-        <h3 className="text-label">Integrations</h3>
-      </div>
-
-      {/* Error Message */}
-      {errorMessage && (
-        <div className="flex items-center gap-2 px-3 py-2 text-sm text-destructive bg-destructive/10 rounded-lg border border-destructive/20">
-          <HugeiconsIcon
-            icon={Cancel01Icon}
-            weight="regular"
-            className="h-4 w-4 shrink-0"
+    <IntegrationsBentoView
+      errorMessage={errorMessage}
+      categories={integrationCategories}
+      manageDialog={renderManageDialog()}
+      providerDialog={
+        SHOW_GITHUB_INTEGRATION ? (
+          <ProviderConnectDialog
+            open={providerDialog === "github"}
+            onOpenChange={(open) => setProviderDialog(open ? "github" : null)}
+            onSubmit={(input) => handleConnectMcpProvider("github", input)}
+            isPending={connectGithubMcp.isPending}
           />
-          {errorMessage}
-        </div>
-      )}
-
-      {SHOW_GITHUB_INTEGRATION ? (
-        <ProviderConnectDialog
-          open={providerDialog === "github"}
-          onOpenChange={(open) => setProviderDialog(open ? "github" : null)}
-          onSubmit={(input) => handleConnectMcpProvider("github", input)}
-          isPending={connectGithubMcp.isPending}
-        />
-      ) : null}
-      {/* Google Integration Card */}
-      <div>
-        <Card className="border-border py-0">
-          <CardContent className="p-0">
-            <div className="flex items-center justify-between p-4">
-              <div className="flex items-center gap-4">
-                {/* Logo - white bg in dark mode, dark bg in light mode for contrast */}
-                <div className="h-10 w-10 rounded-full bg-neutral-800 dark:bg-white flex items-center justify-center shadow-sm border border-border">
-                  <img
-                    src="/google-calendar-logo.png"
-                    alt="Google Calendar"
-                    className="h-6 w-6 object-contain"
-                  />
-                </div>
-
-                {/* Info */}
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-sm font-medium text-foreground">
-                    Google Calendar
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {googleStatus.connected
-                      ? googleStatus.needsReauth
-                        ? "Reconnect to restore contact avatars and calendar access"
-                        : (googleStatus.email ?? "")
-                      : "Read upcoming calendar events for reminders"}
-                  </span>
-                </div>
-              </div>
-
-              <IntegrationButton
-                isConnected={googleStatus.connected && !googleStatus.needsReauth}
-                isLoading={false}
-                isActionPending={isConnectingGoogle || isDisconnectingGoogle}
-                pendingAction={
-                  isDisconnectingGoogle
-                    ? "disconnect"
-                    : isConnectingGoogle
-                      ? "connect"
-                      : undefined
-                }
-                onConnect={handleConnect}
-                onDisconnect={handleDisconnect}
-              />
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Outlook Integration Card */}
-      <div>
-        <Card className="border-border py-0">
-          <CardContent className="p-0">
-            <div className="flex items-center justify-between p-4">
-              <div className="flex items-center gap-4">
-                <div className="h-10 w-10 rounded-full bg-neutral-800 dark:bg-white flex items-center justify-center shadow-sm border border-border">
-                  <img
-                    src="/Microsoft_Outlook-Logo.wine-4240596842.png"
-                    alt="Outlook Calendar"
-                    className="h-6 w-6 object-contain"
-                  />
-                </div>
-
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-sm font-medium text-foreground">
-                    Outlook Calendar
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {outlookStatus.connected
-                      ? outlookStatus.needsReauth
-                        ? "Reconnect to restore Outlook calendar access"
-                        : (outlookStatus.email ?? "")
-                      : "Read and write Outlook calendar events"}
-                  </span>
-                </div>
-              </div>
-
-              <IntegrationButton
-                isConnected={
-                  outlookStatus.connected && !outlookStatus.needsReauth
-                }
-                isLoading={false}
-                isActionPending={isConnectingOutlook || isDisconnectingOutlook}
-                pendingAction={
-                  isDisconnectingOutlook
-                    ? "disconnect"
-                    : isConnectingOutlook
-                      ? "connect"
-                      : undefined
-                }
-                onConnect={handleConnectOutlook}
-                onDisconnect={handleDisconnectOutlook}
-              />
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Linear Integration Card */}
-      <Card
-        className="relative z-10 overflow-visible border-border py-0"
-        data-tour="connect-first-integration"
-      >
-        <CardContent className="overflow-visible p-0">
-          <div className="flex items-center justify-between p-4">
-            <div className="flex items-center gap-4">
-              {/* Linear Logo */}
-              <div className="h-10 w-10 rounded-full bg-neutral-800 dark:bg-white flex items-center justify-center shadow-sm border border-border">
-                <img
-                  src="/linear-dark.webp"
-                  alt="Linear"
-                  className="h-6 w-6 object-contain block dark:hidden"
-                />
-                <img
-                  src="/linear-icon.png"
-                  alt="Linear"
-                  className="h-6 w-6 object-contain hidden dark:block"
-                />
-              </div>
-
-              {/* Info */}
-              <div className="flex flex-col gap-0.5">
-                <span className="text-sm font-medium text-foreground">
-                  Linear
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {linearStatus?.connected && linearStatus.teamName
-                    ? `Team: ${linearStatus.teamName}`
-                    : linearStatus?.connected
-                      ? "Select a team to sync tasks"
-                      : "Sync tasks and create issues from meetings"}
-                </span>
-              </div>
-            </div>
-
-            {needsLinearTeamSelection ? (
-              <span className="text-xs font-medium text-warning bg-warning/10 border border-warning/30 px-3 py-1.5 rounded-md">
-                Select team below
-              </span>
-            ) : (
-              <IntegrationButton
-                isConnected={linearConnected}
-                isLoading={false}
-                isActionPending={
-                  isConnectingLinear || disconnectLinear.isPending
-                }
-                pendingAction={
-                  disconnectLinear.isPending &&
-                  optimisticallyDisconnected.linear
-                    ? "disconnect"
-                    : isConnectingLinear
-                      ? "connect"
-                      : undefined
-                }
-                onConnect={() => {
-                  clearOptimisticDisconnect("linear");
-                  trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
-                    integrationType: "linear",
-                  });
-                  trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
-                    integrationType: "linear",
-                  });
-                  setIsConnectingLinear(true);
-                  connectLinear.mutate(undefined, {
-                    onSuccess: () => {
-                      toast.success("Linear connected — syncing your tasks...");
-                      void invalidateIntegrationsStatus();
-                    },
-                    onError: (err) =>
-                      toast.error(
-                        err instanceof Error
-                          ? err.message
-                          : "Failed to connect Linear"
-                      ),
-                  });
-                  setTimeout(() => setIsConnectingLinear(false), 2500);
-                }}
-                onDisconnect={() => {
-                  startOptimisticDisconnect("linear");
-                  disconnectLinear.mutate(undefined, {
-                    onSuccess: () => {
-                      void invalidateIntegrationsStatus();
-                    },
-                    onError: () => {
-                      clearOptimisticDisconnect("linear");
-                    },
-                  });
-                }}
-                connectDisabledReason={
-                  jiraConnected
-                    ? "Disconnect Jira first to use Linear"
-                    : "Ask your admin to connect"
-                }
-                disconnectDisabled={!canConnectOrgIntegrations}
-                connectDisabled={!canConnectOrgIntegrations || jiraConnected}
-              />
-            )}
-          </div>
-
-          {linearConnected && (
-            <div className="border-t border-border px-4 py-3 space-y-2">
-              <p className="text-xs text-muted-foreground">
-                {linearSyncStatus?.lastSyncError ??
-                  formatLastSyncedLabel(linearSyncStatus?.lastSyncedAt ?? null) ??
-                  "Not synced yet"}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="outline"
-                  size="xs"
-                  type="button"
-                  onClick={() =>
-                    syncLinearTasks.mutate({
-                      providerType: "LINEAR",
-                      fullSync: false,
-                    })
-                  }
-                >
-                  Sync now
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  type="button"
-                  onClick={() =>
-                    syncLinearTasks.mutate({
-                      providerType: "LINEAR",
-                      fullSync: true,
-                    })
-                  }
-                >
-                  Full resync
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {/* Team selector - visible when connected; editable only for admins */}
-          {linearConnected && (
-            <div className="border-t border-border px-4 py-3">
-              <label className="text-xs font-medium text-muted-foreground mb-2 block">
-                Default team
-              </label>
-              {!canConfigureOrgIntegrations && linearStatus.teamId ? (
-                <span className="text-xs text-muted-foreground">
-                  {linearStatus.teamName ?? "Selected team"}
-                </span>
-              ) : !shouldLoadLinearTeams && linearStatus.teamId ? (
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="text-muted-foreground">
-                    Current: {linearStatus.teamName ?? "Selected team"}
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    type="button"
-                    onClick={() => setShouldLoadLinearTeams(true)}
-                    className="h-6 px-2"
-                  >
-                    Change
-                  </Button>
-                </div>
-              ) : teamsLoading ? (
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <HugeiconsIcon icon={LinerIcon} className="animate-spin" />
-                  Loading teams...
-                </div>
-              ) : teamsError ? (
-                <div className="flex items-center gap-2 text-xs text-destructive">
-                  <HugeiconsIcon icon={Cancel01Icon} className="h-3.5 w-3.5" />
-                  <span>{linearTeamsErrorText}</span>
-                  <button
-                    type="button"
-                    onClick={() => refetchTeams()}
-                    className="underline hover:no-underline"
-                  >
-                    Retry
-                  </button>
-                </div>
-              ) : canConfigureOrgIntegrations &&
-                linearTeams &&
-                linearTeams.length > 0 ? (
-                <Select
-                  value={linearStatus?.teamId ?? undefined}
-                  onOpenChange={(open) => {
-                    if (open) {
-                      setShouldLoadLinearTeams(true);
-                    }
-                  }}
-                  onValueChange={(teamId) => {
-                    const team = linearTeams.find((t) => t.id === teamId);
-                    trackEvent(LINEAR_EVENTS.TEAM_SELECTED, {
-                      teamId,
-                      teamName: team?.name,
-                    });
-                    setDefaultTeam.mutate(teamId, {
-                      onSuccess: () => {
-                        void invalidateIntegrationsStatus();
-                      },
-                    });
-                  }}
-                  disabled={setDefaultTeam.isPending}
-                >
-                  <SelectTrigger className="w-full max-w-xs">
-                    <SelectValue placeholder="Select a team..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {linearTeams.map((team) => (
-                      <SelectItem key={team.id} value={team.id}>
-                        {team.name} ({team.key})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : !canConfigureOrgIntegrations && !linearStatus.teamId ? (
-                <span className="text-xs text-muted-foreground">
-                  Ask your admin to select a default team
-                </span>
-              ) : (
-                <span className="text-xs text-muted-foreground">
-                  No teams found in your Linear workspace
-                </span>
-              )}
-            </div>
-          )}
-          <IntegrationAccessControl
-            integrationType="linear"
-            isConnected={linearConnected}
-            canConfigure={canConfigureOrgIntegrations}
-          />
-        </CardContent>
-      </Card>
-
-      {/* Jira Integration Card */}
-      <Card className="relative z-10 overflow-visible border-border py-0">
-        <CardContent className="overflow-visible p-0">
-          <div className="flex items-center justify-between p-4">
-            <div className="flex items-center gap-4">
-              {/* Jira Logo */}
-              <div className="h-10 w-10 rounded-full bg-white flex items-center justify-center shadow-sm border border-border">
-                <img
-                  src="/jira-logo.png"
-                  alt="Jira"
-                  className="h-6 w-6 object-contain"
-                />
-              </div>
-
-              {/* Info */}
-              <div className="flex flex-col gap-0.5">
-                <span className="text-sm font-medium text-foreground">
-                  Jira
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {jiraStatus?.connected && jiraStatus.projectName
-                    ? `Project: ${jiraStatus.projectName}`
-                    : jiraStatus?.connected && jiraStatus.siteName
-                      ? `Site: ${jiraStatus.siteName} — select a project`
-                      : "Sync Jira issues and track tasks from meetings"}
-                </span>
-              </div>
-            </div>
-
-            {needsJiraProjectSelection ? (
-              <span className="text-xs font-medium text-warning bg-warning/10 border border-warning/30 px-3 py-1.5 rounded-md">
-                Select project below
-              </span>
-            ) : (
-              <IntegrationButton
-                isConnected={jiraConnected}
-                isLoading={false}
-                isActionPending={isConnectingJira || disconnectJira.isPending}
-                pendingAction={
-                  disconnectJira.isPending && optimisticallyDisconnected.jira
-                    ? "disconnect"
-                    : isConnectingJira
-                      ? "connect"
-                      : undefined
-                }
-                onConnect={() => {
-                  clearOptimisticDisconnect("jira");
-                  trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
-                    integrationType: "jira",
-                  });
-                  trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
-                    integrationType: "jira",
-                  });
-                  setIsConnectingJira(true);
-                  connectJira.mutate(undefined, {
-                    onSuccess: () => {
-                      toast.success("Jira connected — syncing your issues...");
-                      void invalidateIntegrationsStatus();
-                    },
-                    onError: (err) =>
-                      toast.error(
-                        err instanceof Error
-                          ? err.message
-                          : "Failed to connect Jira"
-                      ),
-                  });
-                  setTimeout(() => setIsConnectingJira(false), 2500);
-                }}
-                onDisconnect={() => {
-                  startOptimisticDisconnect("jira");
-                  disconnectJira.mutate(undefined, {
-                    onSuccess: () => {
-                      void invalidateIntegrationsStatus();
-                    },
-                    onError: () => {
-                      clearOptimisticDisconnect("jira");
-                    },
-                  });
-                }}
-                connectDisabledReason={
-                  linearConnected
-                    ? "Disconnect Linear first to use Jira"
-                    : !canUsePremiumIntegrations
-                      ? premiumDisabledReason
-                      : "Ask your admin to connect"
-                }
-                showDisabledConnectButton={!canUsePremiumIntegrations}
-                disabledBadgeLabel={
-                  !canUsePremiumIntegrations
-                    ? requiredIntegrationTierLabel
-                    : undefined
-                }
-                disabledTooltip={
-                  !canUsePremiumIntegrations
-                    ? `Upgrade to ${requiredIntegrationTierLabel}`
-                    : undefined
-                }
-                upgradeLabel={
-                  !canUsePremiumIntegrations ? "Upgrade" : undefined
-                }
-                onUpgrade={
-                  !canUsePremiumIntegrations ? onOpenBilling : undefined
-                }
-                disconnectDisabled={!canConnectOrgIntegrations}
-                connectDisabled={
-                  !canUsePremiumIntegrations ||
-                  !canConnectOrgIntegrations ||
-                  linearConnected
-                }
-              />
-            )}
-          </div>
-
-          {jiraConnected && (
-            <div className="border-t border-border px-4 py-3 space-y-2">
-              <p className="text-xs text-muted-foreground">
-                {jiraSyncStatus?.lastSyncError ??
-                  formatLastSyncedLabel(jiraSyncStatus?.lastSyncedAt ?? null) ??
-                  "Not synced yet"}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="outline"
-                  size="xs"
-                  type="button"
-                  onClick={() =>
-                    syncJiraTasks.mutate({
-                      providerType: "JIRA",
-                      fullSync: false,
-                    })
-                  }
-                >
-                  Sync now
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  type="button"
-                  onClick={() =>
-                    syncJiraTasks.mutate({
-                      providerType: "JIRA",
-                      fullSync: true,
-                    })
-                  }
-                >
-                  Full resync
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {/* Project selector - visible when connected; editable only for admins */}
-          {jiraConnected && (
-            <div className="border-t border-border px-4 py-3">
-              <label className="text-xs font-medium text-muted-foreground mb-2 block">
-                Default project
-              </label>
-              {!canConfigureOrgIntegrations && jiraStatus.projectId ? (
-                <span className="text-xs text-muted-foreground">
-                  {jiraStatus.projectName ?? "Selected project"}
-                </span>
-              ) : !shouldLoadJiraProjects && jiraStatus.projectId ? (
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="text-muted-foreground">
-                    Current: {jiraStatus.projectName ?? "Selected project"}
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    type="button"
-                    onClick={() => setShouldLoadJiraProjects(true)}
-                    className="h-6 px-2"
-                  >
-                    Change
-                  </Button>
-                </div>
-              ) : jiraProjectsLoading ? (
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <HugeiconsIcon icon={LinerIcon} className="animate-spin" />
-                  Loading projects...
-                </div>
-              ) : jiraProjectsError ? (
-                <div className="flex items-center gap-2 text-xs text-destructive">
-                  <HugeiconsIcon icon={Cancel01Icon} className="h-3.5 w-3.5" />
-                  <span>Failed to load projects</span>
-                  <button
-                    type="button"
-                    onClick={() => refetchJiraProjects()}
-                    className="underline hover:no-underline"
-                  >
-                    Retry
-                  </button>
-                </div>
-              ) : canConfigureOrgIntegrations &&
-                jiraProjects &&
-                jiraProjects.length > 0 ? (
-                <Select
-                  value={jiraStatus?.projectId ?? undefined}
-                  onOpenChange={(open) => {
-                    if (open) {
-                      setShouldLoadJiraProjects(true);
-                    }
-                  }}
-                  onValueChange={(projectId) => {
-                    const project = jiraProjects.find(
-                      (p) => p.id === projectId
-                    );
-                    trackEvent(JIRA_EVENTS.PROJECT_SELECTED, {
-                      projectId,
-                      projectName: project?.name,
-                    });
-                    setDefaultJiraProject.mutate(projectId, {
-                      onSuccess: () => {
-                        void invalidateIntegrationsStatus();
-                      },
-                    });
-                  }}
-                  disabled={setDefaultJiraProject.isPending}
-                >
-                  <SelectTrigger className="w-full max-w-xs">
-                    <SelectValue placeholder="Select a project..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {jiraProjects.map((project) => (
-                      <SelectItem key={project.id} value={project.id}>
-                        {project.name} ({project.key})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : !canConfigureOrgIntegrations && !jiraStatus.projectId ? (
-                <span className="text-xs text-muted-foreground">
-                  Ask your admin to select a default project
-                </span>
-              ) : (
-                <span className="text-xs text-muted-foreground">
-                  No projects found in your Jira site
-                </span>
-              )}
-            </div>
-          )}
-          <IntegrationAccessControl
-            integrationType="jira"
-            isConnected={jiraConnected}
-            canConfigure={canConfigureOrgIntegrations}
-          />
-        </CardContent>
-      </Card>
-
-      {/* Vercel Integration Card */}
-      <Card className="border-border py-0">
-        <CardContent className="p-0">
-          <div className="flex items-center justify-between p-4">
-            <div className="flex items-center gap-4">
-              <div className="h-10 w-10 rounded-full bg-white flex items-center justify-center shadow-sm border border-border">
-                <img
-                  src="/vercel-logo.svg"
-                  alt="Vercel"
-                  className="h-7 w-7 object-contain"
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <span className="text-sm font-medium text-foreground">
-                  Vercel
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {vercelStatus.connected
-                    ? `Connected${vercelStatus.accountEmail ? ` (${vercelStatus.accountEmail})` : ""}`
-                    : "Deployments, build logs, and runtime incidents"}
-                </span>
-                {vercelStatus.connected ? (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {vercelExpiresAgo ? (
-                      <Badge
-                        variant="outline"
-                        className={cn(
-                          "text-[10px]",
-                          vercelStatus.expiresAt &&
-                            new Date(vercelStatus.expiresAt).getTime() <
-                              Date.now() + 1000 * 60 * 60 * 24
-                            ? "border-warning/40 text-warning"
-                            : ""
-                        )}
-                      >
-                        Expires {vercelExpiresAgo}
-                      </Badge>
-                    ) : null}
-                    {Array.isArray(vercelStatus.scope) &&
-                    vercelStatus.scope.length > 0 ? (
-                      <Badge variant="outline" className="text-[10px]">
-                        {vercelStatus.scope.length} scope
-                        {vercelStatus.scope.length === 1 ? "" : "s"}
-                      </Badge>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-            </div>
-
-            <IntegrationButton
-              isConnected={vercelStatus.connected}
-              isLoading={false}
-              isActionPending={isConnectingVercel || disconnectVercel.isPending}
-              pendingAction={
-                disconnectVercel.isPending && optimisticallyDisconnected.vercel
-                  ? "disconnect"
-                  : isConnectingVercel
-                    ? "connect"
-                    : undefined
-              }
-              onConnect={() => {
-                clearOptimisticDisconnect("vercel");
-                trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
-                  integrationType: "vercel",
-                });
-                trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
-                  integrationType: "vercel",
-                });
-                setIsConnectingVercel(true);
-                connectVercel.mutate(undefined, {
-                  onSuccess: (result) => {
-                    if (result.success) {
-                      toast.success("Vercel connected");
-                      void invalidateIntegrationsStatus();
-                    } else {
-                      toast.error(result.error ?? "Failed to connect Vercel");
-                    }
-                  },
-                  onError: (err) =>
-                    toast.error(
-                      err instanceof Error
-                        ? err.message
-                        : "Failed to connect Vercel"
-                    ),
-                  onSettled: () => setIsConnectingVercel(false),
-                });
-              }}
-              onDisconnect={() => {
-                startOptimisticDisconnect("vercel");
-                disconnectVercel.mutate(undefined, {
-                  onSuccess: () => {
-                    void invalidateIntegrationsStatus();
-                  },
-                  onError: () => {
-                    clearOptimisticDisconnect("vercel");
-                  },
-                });
-              }}
-              connectDisabledReason={
-                !canUsePremiumIntegrations
-                  ? premiumDisabledReason
-                  : "Ask your admin to connect"
-              }
-              upgradeLabel={!canUsePremiumIntegrations ? "Upgrade" : undefined}
-              onUpgrade={!canUsePremiumIntegrations ? onOpenBilling : undefined}
-              disconnectDisabled={!canConnectOrgIntegrations}
-              connectDisabled={
-                !canUsePremiumIntegrations || !canConnectOrgIntegrations
-              }
-            />
-          </div>
-
-          <IntegrationAccessControl
-            integrationType="vercel"
-            isConnected={vercelStatus.connected}
-            canConfigure={canConfigureOrgIntegrations}
-          />
-        </CardContent>
-      </Card>
-
-      {SHOW_GITHUB_INTEGRATION ? (
-        <>
-          {/* GitHub MCP Integration Card */}
-          <Card className="border-border py-0">
-            <CardContent className="p-0">
-              <div className="flex items-center justify-between p-4">
-                <div className="flex items-center gap-4">
-                  <div className="h-10 w-10 rounded-full bg-white flex items-center justify-center shadow-sm border border-border">
-                    <img
-                      src="/github-invertocat-black.png"
-                      alt="GitHub"
-                      className="h-7 w-7 object-contain"
-                    />
-                  </div>
-                  <div className="flex flex-col gap-0.5">
-                    <span className="text-sm font-medium text-foreground">
-                      GitHub
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {githubStatus.connected
-                        ? githubStatus.displayName
-                          ? `Connected: ${githubStatus.displayName}`
-                          : "Connected for repository MCP tools"
-                        : "Issues, pull requests, files, and Actions for AI chat"}
-                    </span>
-                    {githubStatus.lastValidationError ? (
-                      <span className="text-[11px] text-destructive">
-                        {githubStatus.lastValidationError}
-                      </span>
-                    ) : null}
-                  </div>
-                </div>
-                <IntegrationButton
-                  isConnected={githubStatus.connected}
-                  isLoading={false}
-                  isActionPending={
-                    connectGithubMcp.isPending || disconnectGithubMcp.isPending
-                  }
-                  pendingAction={
-                    disconnectGithubMcp.isPending &&
-                    optimisticallyDisconnected.github
-                      ? "disconnect"
-                      : connectGithubMcp.isPending
-                        ? "connect"
-                        : undefined
-                  }
-                  onConnect={() => setProviderDialog("github")}
-                  onDisconnect={() => {
-                    startOptimisticDisconnect("github");
-                    disconnectGithubMcp.mutate(undefined, {
-                      onSuccess: () => void invalidateIntegrationsStatus(),
-                      onError: () => clearOptimisticDisconnect("github"),
-                    });
-                  }}
-                  connectDisabledReason="Ask your admin to connect"
-                  disconnectDisabled={!canConnectOrgIntegrations}
-                  connectDisabled={!canConnectOrgIntegrations}
-                />
-              </div>
-              {githubStatus.connected ? (
-                <div className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
-                  {[
-                    ...(githubStatus.allowedResources.repositories ?? []),
-                    ...(githubStatus.allowedResources.owners ?? []).map(
-                      (owner) => `${owner}/*`
-                    ),
-                  ].length > 0
-                    ? `Allowed: ${[
-                        ...(githubStatus.allowedResources.repositories ?? []),
-                        ...(githubStatus.allowedResources.owners ?? []).map(
-                          (owner) => `${owner}/*`
-                        ),
-                      ].join(", ")}`
-                    : "Allowed repositories are unrestricted for this token."}
-                </div>
-              ) : null}
-              <IntegrationAccessControl
-                integrationType="github"
-                isConnected={githubStatus.connected}
-                canConfigure={canConfigureOrgIntegrations}
-              />
-            </CardContent>
-          </Card>
-        </>
-      ) : null}
-
-      {/* PostHog MCP Integration Card */}
-      <Card className="relative z-10 overflow-visible border-border py-0">
-        <CardContent className="overflow-visible p-0">
-          <div className="flex items-center justify-between p-4">
-            <div className="flex items-center gap-4">
-              <div className="h-10 w-10 rounded-full bg-white flex items-center justify-center shadow-sm border border-border">
-                <img
-                  src="/posthog-logo-stacked.png"
-                  alt="PostHog"
-                  className="h-[22px] w-[22px] object-contain"
-                />
-              </div>
-              <div className="flex flex-col gap-0.5">
-                <span className="text-sm font-medium text-foreground">
-                  PostHog
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {posthogStatus.connected
-                    ? "Connected for AI chat analytics"
-                    : "Dashboards, insights, errors, and analytics for AI chat"}
-                </span>
-                {posthogStatus.lastValidationError ? (
-                  <span className="text-[11px] text-destructive">
-                    {posthogStatus.lastValidationError}
-                  </span>
-                ) : null}
-              </div>
-            </div>
-            <IntegrationButton
-              isConnected={posthogStatus.connected}
-              isLoading={false}
-              isActionPending={
-                connectPosthogMcp.isPending || disconnectPosthogMcp.isPending
-              }
-              pendingAction={
-                disconnectPosthogMcp.isPending &&
-                optimisticallyDisconnected.posthog
-                  ? "disconnect"
-                  : connectPosthogMcp.isPending
-                    ? "connect"
-                    : undefined
-              }
-              onConnect={() => {
-                clearOptimisticDisconnect("posthog");
-                connectPosthogMcp.mutate(undefined, {
-                  onSuccess: (result) => {
-                    if (result.success) {
-                      toast.success("PostHog connected");
-                      void invalidateIntegrationsStatus();
-                    } else {
-                      toast.error(result.error ?? "Failed to connect PostHog");
-                    }
-                  },
-                  onError: (error) =>
-                    toast.error(
-                      error instanceof Error
-                        ? error.message
-                        : "Failed to connect PostHog"
-                    ),
-                });
-              }}
-              connectLabel="Connect"
-              onDisconnect={() => {
-                startOptimisticDisconnect("posthog");
-                disconnectPosthogMcp.mutate(undefined, {
-                  onSuccess: () => void invalidateIntegrationsStatus(),
-                  onError: () => clearOptimisticDisconnect("posthog"),
-                });
-              }}
-              connectDisabledReason={posthogConnectDisabledReason}
-              disconnectDisabled={!canConnectOrgIntegrations}
-              connectDisabled={!canConnectOrgIntegrations}
-              disabledTooltip={posthogConnectDisabledReason}
-            />
-          </div>
-          <IntegrationAccessControl
-            integrationType="posthog"
-            isConnected={posthogStatus.connected}
-            canConfigure={canConfigureOrgIntegrations}
-          />
-        </CardContent>
-      </Card>
-
-      <Card
-        className="border-border py-0"
-        data-tour="connect-first-integration"
-      >
-        <CardContent className="p-0">
-          <div className="flex items-center justify-between p-4">
-            <div className="flex items-center gap-4">
-              <div className="h-10 w-10 rounded-full bg-neutral-800 dark:bg-white flex items-center justify-center shadow-sm border border-border">
-                <img
-                  src="/slack-logo.png"
-                  alt="Slack"
-                  className="h-6 w-6 object-contain"
-                />
-              </div>
-              <div className="flex flex-col gap-0.5">
-                <span className="text-sm font-medium text-foreground">
-                  Slack
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {slackStatus?.connected && slackStatus.workspaceName
-                    ? `Workspace: ${slackStatus.workspaceName}`
-                    : "Share meeting insights and get AI-powered suggestions"}
-                </span>
-              </div>
-            </div>
-            <IntegrationButton
-              isConnected={slackStatus?.connected ?? false}
-              isLoading={false}
-              isActionPending={isConnectingSlack || disconnectSlack.isPending}
-              pendingAction={
-                disconnectSlack.isPending && optimisticallyDisconnected.slack
-                  ? "disconnect"
-                  : isConnectingSlack
-                    ? "connect"
-                    : undefined
-              }
-              onConnect={() => {
-                clearOptimisticDisconnect("slack");
-                trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
-                  integrationType: "slack",
-                });
-                trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
-                  integrationType: "slack",
-                });
-                setIsConnectingSlack(true);
-                connectSlack.mutate(undefined, {
-                  onSuccess: () => {
-                    void invalidateIntegrationsStatus();
-                  },
-                  onError: (err) =>
-                    toast.error(
-                      err instanceof Error
-                        ? err.message
-                        : "Failed to connect Slack"
-                    ),
-                });
-                setTimeout(() => setIsConnectingSlack(false), 2500);
-              }}
-              onDisconnect={() => {
-                startOptimisticDisconnect("slack");
-                trackEvent(SLACK_EVENTS.DISCONNECTED, {});
-                disconnectSlack.mutate(undefined, {
-                  onSuccess: () => {
-                    void invalidateIntegrationsStatus();
-                  },
-                  onError: () => {
-                    clearOptimisticDisconnect("slack");
-                  },
-                });
-              }}
-              connectDisabledReason={
-                !canUsePremiumIntegrations
-                  ? premiumDisabledReason
-                  : "Ask your admin to connect"
-              }
-              showDisabledConnectButton={!canUsePremiumIntegrations}
-              disabledBadgeLabel={
-                !canUsePremiumIntegrations
-                  ? requiredIntegrationTierLabel
-                  : undefined
-              }
-              disabledTooltip={
-                !canUsePremiumIntegrations
-                  ? `Upgrade to ${requiredIntegrationTierLabel}`
-                  : undefined
-              }
-              upgradeLabel={!canUsePremiumIntegrations ? "Upgrade" : undefined}
-              onUpgrade={!canUsePremiumIntegrations ? onOpenBilling : undefined}
-              disconnectDisabled={!canConnectOrgIntegrations}
-              connectDisabled={
-                !canUsePremiumIntegrations || !canConnectOrgIntegrations
-              }
-            />
-          </div>
-          {slackStatus?.connected && (
-            <div className="border-t border-border px-4 py-3">
-              <label className="text-xs font-medium text-muted-foreground mb-2 block">
-                Monitored channels
-              </label>
-              <SlackChannelPicker compact />
-            </div>
-          )}
-          <IntegrationAccessControl
-            integrationType="slack"
-            isConnected={slackStatus?.connected ?? false}
-            canConfigure={canConfigureOrgIntegrations}
-          />
-        </CardContent>
-      </Card>
-    </div>
+        ) : null
+      }
+    />
   );
 }

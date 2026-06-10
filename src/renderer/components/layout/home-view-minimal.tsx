@@ -11,9 +11,9 @@ import { useState, useEffect, useRef, useCallback, useMemo, memo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { cn } from "../../lib/utils";
-import { StreamingIndicator } from "../chat/streaming-indicator";
+import { ChatStatusLine } from "../chat/chat-status-line";
+import { ToolTraceSummary } from "../chat/tool-trace-summary";
 import { Message, MessageContent, MessageResponse } from "../chat/message";
-import { ToolTrace } from "../chat/chain-of-thought";
 import { LlmFeedback } from "../chat/llm-feedback";
 import { Button } from "../ui/button";
 import {
@@ -133,6 +133,130 @@ interface HomeViewMinimalProps {
   prefillMessage?: string;
   prefillNonce?: number;
   onPrefillApplied?: () => void;
+}
+
+interface MeetingPrepPrompt {
+  message: string;
+  assistantHint: string;
+}
+
+function normalizeBriefingText(value: string | null | undefined): string | null {
+  const normalized = value?.replace(/\s+/g, " ").trim();
+  return normalized ? normalized : null;
+}
+
+function getMeetingPrepTime(
+  card: ProactiveCard,
+  event?: CalendarEvent
+): string | null {
+  const calendar = card.richContent?.calendar;
+  const dateLabel = normalizeBriefingText(calendar?.dateLabel);
+  const timeLabel = normalizeBriefingText(calendar?.timeLabel);
+
+  if (dateLabel && timeLabel) return `${dateLabel} at ${timeLabel}`;
+  if (timeLabel) return timeLabel;
+
+  if (!event?.startTime) return null;
+
+  return new Date(event.startTime).toLocaleString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function getMeetingPrepAttendees(
+  card: ProactiveCard,
+  event?: CalendarEvent
+): string | null {
+  const calendarAttendees = card.richContent?.calendar?.attendees ?? [];
+  const attendees =
+    calendarAttendees.length > 0
+      ? calendarAttendees.map(
+          (attendee) =>
+            normalizeBriefingText(attendee.displayName) ?? attendee.email
+        )
+      : (event?.attendeeProfiles?.map(
+          (attendee) =>
+            normalizeBriefingText(attendee.displayName) ?? attendee.email
+        ) ?? event?.attendees);
+
+  if (!attendees || attendees.length === 0) return null;
+
+  const visible = attendees.slice(0, 6).join(", ");
+  const remaining = attendees.length - 6;
+  return remaining > 0 ? `${visible}, +${remaining} more` : visible;
+}
+
+function isMeetingPrepTarget(
+  card: ProactiveCard,
+  target: ProactiveCardTarget,
+  isCtaClick: boolean
+): boolean {
+  if (!isCtaClick) return false;
+
+  const isMeetingCard =
+    card.sourceTypes.includes("calendar") ||
+    card.sourceTypes.includes("meeting") ||
+    Boolean(card.richContent?.calendar) ||
+    target.targetType === "calendar" ||
+    target.targetType === "meeting";
+
+  if (!isMeetingCard) return false;
+
+  // Only the card kind or an EXPLICIT backend-provided CTA label routes to
+  // prep — UI fallback labels must not change navigation behavior.
+  const ctaLabel = normalizeBriefingText(card.cta?.label);
+  return (
+    card.kind === "meeting_prep" ||
+    /\bprep(?:are|aring)?\b/i.test(ctaLabel ?? "")
+  );
+}
+
+function buildMeetingPrepPrompt(
+  card: ProactiveCard,
+  event?: CalendarEvent
+): MeetingPrepPrompt {
+  const calendar = card.richContent?.calendar;
+  const title =
+    normalizeBriefingText(calendar?.title) ??
+    normalizeBriefingText(event?.title) ??
+    normalizeBriefingText(card.title) ??
+    "this meeting";
+  const time = getMeetingPrepTime(card, event);
+  const attendees = getMeetingPrepAttendees(card, event);
+  const body = normalizeBriefingText(card.body);
+  const sourceIds = [
+    calendar?.eventId ? `Calendar event ID: ${calendar.eventId}` : null,
+    event?.id && event.id !== calendar?.eventId
+      ? `Calendar event ID: ${event.id}`
+      : null,
+    card.clickTarget.targetId
+      ? `Target ID: ${card.clickTarget.targetId}`
+      : null,
+  ].filter((sourceId): sourceId is string => Boolean(sourceId));
+
+  const message = time
+    ? `Prep me for "${title}" (${time}).`
+    : `Prep me for "${title}".`;
+
+  const assistantHint = [
+    "Meeting prep mode:",
+    "Prepare the user for this upcoming meeting using the calendar event, relevant meeting history, tasks, decisions, blockers, and broader organization context.",
+    `Meeting title: ${title}`,
+    time ? `Meeting time: ${time}` : null,
+    attendees ? `Attendees: ${attendees}` : null,
+    body ? `Briefing card context: ${body}` : null,
+    sourceIds.length > 0 ? sourceIds.join("\n") : null,
+    "Return a concise prep brief with context, likely agenda, important background, open questions, risks/blockers, suggested talking points, and recommended next actions.",
+    "Do not open meeting details, create notes, or modify external tools unless the user asks.",
+  ]
+    .filter((line): line is string => Boolean(line))
+    .join("\n");
+
+  return { message, assistantHint };
 }
 
 export const HomeViewMinimal = memo(
@@ -371,6 +495,7 @@ export const HomeViewMinimal = memo(
     const handleProactiveDeckTarget = useCallback(
       async (card: ProactiveCard, target?: ProactiveCardTarget) => {
         const resolvedTarget = target ?? card.clickTarget;
+        const isCtaClick = Boolean(target);
         void window.collabute.behavior.recordEvents([
           {
             eventType: target ? "cta_clicked" : "card_opened",
@@ -386,6 +511,18 @@ export const HomeViewMinimal = memo(
             },
           },
         ]);
+
+        if (isMeetingPrepTarget(card, resolvedTarget, isCtaClick)) {
+          const event =
+            resolvedTarget.targetType === "calendar" && resolvedTarget.targetId
+              ? upcomingEvents.find((item) => item.id === resolvedTarget.targetId)
+              : undefined;
+          const prepPrompt = buildMeetingPrepPrompt(card, event);
+          onSendMessage(prepPrompt.message, undefined, {
+            assistantHint: prepPrompt.assistantHint,
+          });
+          return;
+        }
 
         if (resolvedTarget.targetType === "meeting" && resolvedTarget.targetId) {
           onViewMeeting?.(resolvedTarget.targetId);
@@ -609,7 +746,7 @@ export const HomeViewMinimal = memo(
                 <ChatView
                   messages={messages}
                   currentUserName={currentUserProfile.displayName}
-                  onSuggestionClick={(q) => onSendMessage(q)}
+                  onSuggestionClick={onSendMessage}
                   onDisambiguationSelect={onSubmitSelection}
                   onConfirmAction={onConfirmAction}
                   onViewMeeting={onViewMeeting}
@@ -701,7 +838,7 @@ export const HomeViewMinimal = memo(
               <ChatView
                 messages={messages}
                 currentUserName={currentUserProfile.displayName}
-                onSuggestionClick={(q) => onSendMessage(q)}
+                onSuggestionClick={onSendMessage}
                 onConfirmAction={onConfirmAction}
                 onViewMeeting={onViewMeeting}
                 teamMembers={teamMembers}
@@ -1170,6 +1307,20 @@ function ChatView({
     optionId: string
   ) => Promise<void>;
 }) {
+  // Hooks must run unconditionally — keep them above the empty-state return.
+  const shouldReduceMotion = useReducedMotion();
+  // Stable refs so the ChatBubble memo comparator (which checks callbacks)
+  // keeps skipping re-renders during streaming.
+  const fallbackConnectIntegration = useCallback(() => {
+    onOpenSettings?.();
+  }, [onOpenSettings]);
+  const handleRetryFailed = useCallback(
+    (payload: BulkRetryRequest) => {
+      onSuggestionClick(serializeBulkRetryPrompt(payload));
+    },
+    [onSuggestionClick]
+  );
+
   if (messages.length === 0) {
     return (
       <ChatEmptyState
@@ -1178,8 +1329,6 @@ function ChatView({
       />
     );
   }
-
-  const shouldReduceMotion = useReducedMotion();
 
   return (
     <div className="space-y-7">
@@ -1201,16 +1350,10 @@ function ChatView({
             teamMembers={teamMembers}
             onConnectIntegration={
               onConnectIntegration ??
-              (onOpenSettings
-                ? () => {
-                    onOpenSettings();
-                  }
-                : undefined)
+              (onOpenSettings ? fallbackConnectIntegration : undefined)
             }
             onConfirmAction={onConfirmAction}
-            onRetryFailed={(payload) =>
-              onSuggestionClick(serializeBulkRetryPrompt(payload))
-            }
+            onRetryFailed={handleRetryFailed}
             onDisambiguationSelect={onDisambiguationSelect}
           />
         </motion.div>
@@ -1409,8 +1552,12 @@ function FilePartBubble({
   );
 }
 
-// Chat bubble with artifacts support
-function ChatBubble({
+// Chat bubble with artifacts support.
+// Memoized so streaming a single message doesn't re-render (and re-parse the
+// markdown of) every historical bubble in the list. The comparator intentionally
+// ignores callback props — only the message identity and lightweight display
+// props determine the rendered output.
+const ChatBubble = memo(function ChatBubble({
   message,
   currentUserName,
   onViewMeeting,
@@ -1521,13 +1668,16 @@ function ChatBubble({
   const timelineArtifacts = visibleArtifacts.filter(
     (artifact) => artifact.type !== "connect_prompt"
   );
-  const traceSteps = normalizeAssistantToolTrace({
-    traceSteps: message.traceSteps,
-    assistantParts: message.assistantParts,
-    artifacts: message.artifacts,
-    isStreaming: Boolean(message.isStreaming),
-  });
-
+  // Post-turn only: the inline status line owns the in-flight state, but a
+  // collapsed summary keeps the tool history inspectable once the turn ends.
+  const completedTraceSteps = message.isStreaming
+    ? []
+    : normalizeAssistantToolTrace({
+        traceSteps: message.traceSteps,
+        assistantParts: message.assistantParts,
+        artifacts: message.artifacts,
+        isStreaming: false,
+      });
   // Assistant message - render in timeline order if assistantParts exist
   return (
     <Message from="assistant">
@@ -1542,14 +1692,28 @@ function ChatBubble({
             </span>
           )}
         </div>
-        {traceSteps.length > 0 && (
-          <ToolTrace steps={traceSteps} className="!my-3" />
-        )}
-
         {message.assistantParts && message.assistantParts.length > 0 ? (
           <AnimatePresence initial={false}>
+            {message.isStreaming && !message.content ? (
+              <MessageContent
+                key="active-status"
+                from="assistant"
+                isStreaming={message.isStreaming}
+                className="text-[13px] leading-5"
+              >
+                <ChatStatusLine
+                  traceSteps={message.traceSteps}
+                  assistantParts={message.assistantParts}
+                  isStreaming={message.isStreaming}
+                />
+              </MessageContent>
+            ) : null}
             {message.assistantParts.map((part, index, parts) => {
               if (part.type === "text_chunk") {
+                // Empty chunks render nothing — the dedicated status block
+                // above already covers the "streaming, no text yet" state, so
+                // rendering a second ChatStatusLine here would duplicate it.
+                if (!part.text) return null;
                 return (
                   <MessageContent
                     key={part.id}
@@ -1557,13 +1721,9 @@ function ChatBubble({
                     isStreaming={message.isStreaming}
                     className="text-[13px] leading-5"
                   >
-                    {part.text ? (
-                      <MessageResponse isStreaming={message.isStreaming}>
-                        {part.text}
-                      </MessageResponse>
-                    ) : (
-                      <StreamingIndicator />
-                    )}
+                    <MessageResponse isStreaming={message.isStreaming}>
+                      {part.text}
+                    </MessageResponse>
                   </MessageContent>
                 );
               }
@@ -1598,7 +1758,6 @@ function ChatBubble({
                   >
                     <ArtifactRenderer
                       artifact={artifact}
-                      hasVisibleToolTrace={traceSteps.length > 0}
                       onViewMeeting={onViewMeeting}
                       teamMembers={teamMembers}
                       onConnectIntegration={onConnectIntegration}
@@ -1625,7 +1784,11 @@ function ChatBubble({
                     {message.content}
                   </MessageResponse>
                 ) : (
-                  <StreamingIndicator />
+                  <ChatStatusLine
+                    traceSteps={message.traceSteps}
+                    assistantParts={message.assistantParts}
+                    isStreaming={message.isStreaming}
+                  />
                 )}
               </MessageContent>
             )}
@@ -1642,7 +1805,6 @@ function ChatBubble({
                 >
                   <ArtifactRenderer
                     artifact={artifact}
-                    hasVisibleToolTrace={traceSteps.length > 0}
                     onViewMeeting={onViewMeeting}
                     teamMembers={teamMembers}
                     onConnectIntegration={onConnectIntegration}
@@ -1669,7 +1831,6 @@ function ChatBubble({
               >
                 <ArtifactRenderer
                   artifact={artifact}
-                  hasVisibleToolTrace={traceSteps.length > 0}
                   onViewMeeting={onViewMeeting}
                   teamMembers={teamMembers}
                   onConnectIntegration={onConnectIntegration}
@@ -1681,6 +1842,10 @@ function ChatBubble({
             ))}
           </AnimatePresence>
         ) : null}
+
+        {completedTraceSteps.length > 0 && (
+          <ToolTraceSummary steps={completedTraceSteps} className="!mt-2" />
+        )}
 
         {message.error && (
           <motion.div
@@ -1697,7 +1862,20 @@ function ChatBubble({
       </div>
     </Message>
   );
-}
+},
+// Callbacks are compared too — parents pass stable useCallback refs, so this
+// stays cheap while never trapping a bubble on stale handlers.
+(prev, next) =>
+  prev.message === next.message &&
+  prev.currentUserName === next.currentUserName &&
+  prev.teamMembers === next.teamMembers &&
+  prev.onViewMeeting === next.onViewMeeting &&
+  prev.onConnectIntegration === next.onConnectIntegration &&
+  prev.onConfirmAction === next.onConfirmAction &&
+  prev.onRetryFailed === next.onRetryFailed &&
+  prev.onDisambiguationSelect === next.onDisambiguationSelect);
+
+ChatBubble.displayName = "ChatBubble";
 
 function RetrievalEvidence({ summary }: { summary?: RetrievalSummaryPayload }) {
   if (!summary) return null;

@@ -3,6 +3,9 @@ import { Calendar01Icon, SquareArrowUp01Icon, User02Icon } from "@hugeicons/core
 import { motion } from "framer-motion";
 import type { CalendarEventArtifactData } from "../types";
 
+const CARD_CLASS =
+  "rounded-2xl border border-border/60 bg-card/90 p-4 shadow-sm shadow-black/5";
+
 interface CalendarEventsCardProps {
   events: CalendarEventArtifactData[];
   error?: string;
@@ -59,7 +62,7 @@ export function CalendarEventsCard({ events, error, message }: CalendarEventsCar
         initial={{ opacity: 0, y: 10, scale: 0.95 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.3, ease: "easeOut" }}
-        className="bg-card rounded-xl p-4 border border-border"
+        className={CARD_CLASS}
       >
         <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
           <HugeiconsIcon icon={Calendar01Icon} className="shrink-0 transition-colors" />
@@ -78,7 +81,7 @@ export function CalendarEventsCard({ events, error, message }: CalendarEventsCar
         initial={{ opacity: 0, y: 10, scale: 0.95 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.3, ease: "easeOut" }}
-        className="bg-card rounded-xl p-4 border border-border"
+        className={CARD_CLASS}
       >
         <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
           <HugeiconsIcon icon={Calendar01Icon} className="shrink-0 transition-colors" />
@@ -96,7 +99,7 @@ export function CalendarEventsCard({ events, error, message }: CalendarEventsCar
       initial={{ opacity: 0, y: 10, scale: 0.95 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.3, ease: "easeOut" }}
-      className="bg-card rounded-xl p-4 border border-border mb-2"
+      className={`${CARD_CLASS} mb-2`}
     >
       <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
         <HugeiconsIcon icon={Calendar01Icon} className="shrink-0 transition-colors" />
@@ -113,7 +116,7 @@ export function CalendarEventsCard({ events, error, message }: CalendarEventsCar
             initial={{ opacity: 0, x: -10 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.2, delay: index * 0.05 }}
-            className="flex items-start justify-between gap-3 p-2 rounded-lg hover:bg-muted/60 transition-colors"
+            className="flex items-start justify-between gap-3 rounded-xl border border-transparent p-2 transition-colors hover:border-border/50 hover:bg-muted/45"
           >
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-foreground truncate">
@@ -140,7 +143,7 @@ export function CalendarEventsCard({ events, error, message }: CalendarEventsCar
               <button
                 type="button"
                 onClick={() => handleJoinMeeting(event.meetingUrl!)}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-accent hover:bg-accent/90 rounded-lg text-xs font-medium text-white transition-colors shrink-0"
+                className="flex shrink-0 items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white shadow-sm transition-colors hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
               >
                 <HugeiconsIcon icon={SquareArrowUp01Icon} className="shrink-0 transition-colors" />
                 Join

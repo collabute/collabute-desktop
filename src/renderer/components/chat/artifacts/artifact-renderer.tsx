@@ -23,7 +23,6 @@ import type {
   SuggestionModifyResponse,
   LinearTeamMember,
 } from "../../../../shared/types";
-import { LoadingArtifact } from "./loading-artifact";
 import { CalendarEventsCard } from "./calendar-events-card";
 import { MeetingsCard } from "./meetings-card";
 import { MeetingSummaryCard } from "./meeting-summary-card";
@@ -35,13 +34,6 @@ import { TaskErrorCard } from "./task-error-card";
 import { CalendarEventPreviewCard } from "./calendar-event-preview-card";
 import { EmailPreviewCard } from "./email-preview-card";
 import { ConnectPromptCard } from "./connect-prompt-card";
-import { CollapsibleToolCall } from "./collapsible-tool-call";
-import {
-  getToolIcon,
-  getToolLabel,
-  shouldDefaultExpandArtifact,
-  shouldSuppressToolCallHeader,
-} from "./types";
 import {
   VercelBillingSummaryCard,
   VercelBuildLogSummaryCard,
@@ -50,13 +42,13 @@ import {
   VercelRuntimeIncidentSummaryCard,
 } from "./vercel-artifact-cards";
 import { DisambiguationPromptCard } from "./disambiguation-prompt-card";
+import { getToolLabel } from "./types";
 import { normalizeConnectPromptData } from "../../../lib/integration-requirements";
 import { parseTaskError } from "../../../lib/task-error-parse";
 import type { TranscriptFocus } from "../../../lib/transcript-focus";
 
 interface ArtifactRendererProps {
   artifact: Artifact;
-  hasVisibleToolTrace?: boolean;
   onViewMeeting?: (
     meetingId: string,
     transcriptFocus?: TranscriptFocus | null
@@ -201,7 +193,6 @@ function getExecutedBulkCount(value: unknown, fallback: number): number {
 
 export function ArtifactRenderer({
   artifact,
-  hasVisibleToolTrace = false,
   onViewMeeting,
   onSuggestionApprove,
   onSuggestionReject,
@@ -212,34 +203,23 @@ export function ArtifactRenderer({
   onRetryFailed,
   onDisambiguationSelect,
 }: ArtifactRendererProps) {
-  const toolLabel = getToolLabel(
-    artifact.toolName,
-    artifact.status === "complete"
-      ? "complete"
-      : artifact.status === "error"
-        ? "error"
-        : "active"
-  );
-  const toolIcon = getToolIcon(artifact.toolName);
-
-  // Loading state
+  // Loading renders no chrome — the inline chat status line carries that state.
   if (artifact.status === "loading") {
-    return <LoadingArtifact toolName={artifact.toolName} status="loading" />;
+    return null;
   }
 
-  // Error state
+  // Errors must stay visible after the turn completes, otherwise a failed
+  // tool call leaves no trace in the conversation.
   if (artifact.status === "error") {
     return (
-      <CollapsibleToolCall
-        label={`${toolLabel} (failed)`}
-        icon={toolIcon.icon}
-        iconClassName={toolIcon.className}
-        defaultExpanded={artifact.defaultExpanded}
-      >
-        <div className="rounded-lg border border-border bg-red-900/20 px-3 py-2 text-xs text-red-400">
-          Failed to load: {artifact.error || "Unknown error"}
-        </div>
-      </CollapsibleToolCall>
+      <div className="rounded-xl border border-destructive/20 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+        <span className="font-medium">
+          {getToolLabel(artifact.toolName, "error")}
+        </span>
+        {artifact.error ? (
+          <span className="text-destructive/80"> — {artifact.error}</span>
+        ) : null}
+      </div>
     );
   }
 
@@ -297,7 +277,7 @@ export function ArtifactRenderer({
 
         if (!meeting || !meeting.id) {
           return (
-            <div className="text-xs text-muted-foreground bg-muted/60 rounded-lg px-3 py-2">
+            <div className="text-xs text-muted-foreground bg-muted/60 rounded-xl px-3 py-2">
               No meeting found.
             </div>
           );
@@ -532,7 +512,7 @@ export function ArtifactRenderer({
       case "provider_result": {
         if (!artifact.data) return null;
         return (
-          <div className="rounded-lg border border-border bg-card px-3 py-2 text-xs">
+          <div className="rounded-xl border border-border bg-card px-3 py-2 text-xs">
             <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words text-muted-foreground">
               {JSON.stringify(artifact.data, null, 2)}
             </pre>
@@ -549,45 +529,6 @@ export function ArtifactRenderer({
 
   if (!completeContent) return null;
 
-  if (artifact.type === "connect_prompt") {
-    return completeContent;
-  }
-
-  // Preview artifacts (task, calendar, email) need Confirm/Cancel visible — always expand
-  const needsConfirmation =
-    artifact.type === "task_preview" ||
-    artifact.type === "bulk_task_preview" ||
-    artifact.type === "calendar_event_preview" ||
-    artifact.type === "email_preview";
-  const isHighSignalOpsArtifact =
-    artifact.type === "vercel_deployment_status" ||
-    artifact.type === "vercel_build_log_summary" ||
-    artifact.type === "vercel_runtime_incident_summary" ||
-    artifact.type === "vercel_billing_summary";
-  const isDisambiguationPrompt =
-    artifact.type === "disambiguation_prompt" ||
-    artifact.toolName === "requestDisambiguation" ||
-    artifact.toolName === "resolveDisambiguationSelection";
-  const defaultExpanded = shouldDefaultExpandArtifact(artifact.type, {
-    needsConfirmation,
-    isHighSignalOpsArtifact,
-    isDisambiguationPrompt,
-    defaultExpanded: artifact.defaultExpanded,
-  });
-  const hideHeader = shouldSuppressToolCallHeader(
-    artifact.type,
-    hasVisibleToolTrace
-  );
-
-  return (
-    <CollapsibleToolCall
-      label={toolLabel}
-      icon={toolIcon.icon}
-      iconClassName={toolIcon.className}
-      defaultExpanded={defaultExpanded}
-      hideHeader={hideHeader}
-    >
-      {completeContent}
-    </CollapsibleToolCall>
-  );
+  // Render the result card directly, without any tool-call header chrome.
+  return completeContent;
 }

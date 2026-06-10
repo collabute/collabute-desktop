@@ -17,6 +17,7 @@ import { useTaskInsight } from "../../hooks/use-task-insight";
 import { useTaskChat } from "../../hooks/use-task-chat";
 import { cn } from "../../lib/utils";
 import { StreamingIndicator } from "../chat/streaming-indicator";
+import { ChatStatusLine } from "../chat/chat-status-line";
 import {
   IntegrationMentionChipGroup,
   IntegrationMentionInlineOverlay,
@@ -195,7 +196,12 @@ export const TaskAIStrip = memo(function TaskAIStrip({
                       )}
                     </div>
                   ) : isStreaming ? (
-                    <StreamingIndicator className="py-2" />
+                    <ChatStatusLine
+                      traceSteps={msg.traceSteps}
+                      assistantParts={msg.assistantParts}
+                      isStreaming={isStreaming}
+                      className="py-2"
+                    />
                   ) : null}
                   {msg.error && (
                     <p className="text-xs text-destructive">{msg.error}</p>

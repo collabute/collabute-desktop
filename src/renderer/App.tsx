@@ -3,7 +3,6 @@ import { LoadingCubes } from "./components/loading";
 import {
   CheckListIcon,
   Folder01Icon,
-  GearsIcon,
   Home01Icon,
   InboxIcon,
   Video02Icon,
@@ -2082,11 +2081,10 @@ export function App() {
           onBack: undefined,
         };
       case "settings":
+        // No title/icon chrome, but keep a visible way back to the app.
         return {
-          title: "Settings",
-          icon: (
-            <HugeiconsIcon icon={GearsIcon} size={iconSize} weight="regular" />
-          ),
+          title: undefined,
+          icon: undefined,
           onBack: handleHeaderBack,
         };
       default:

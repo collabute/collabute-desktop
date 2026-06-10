@@ -435,6 +435,31 @@ export function useChat({
     [isJiraConnected, isLinearConnected, providerType, withTimeout]
   );
 
+  /**
+   * Synchronous, ~0ms cache-only read of the Linear member directory context.
+   *
+   * Kept off the critical path so the chat request can leave the renderer
+   * immediately (the async {@link getLinearMemberDirectoryContext} can block up
+   * to 2.5s on a cold cache). When the cache is warm we still attach the
+   * context; on a cold cache we skip it for this turn and warm the cache in the
+   * background for the next one.
+   */
+  const getCachedLinearMemberDirectoryContext = useCallback(
+    (query: string): string => {
+      if (!shouldAttachLinearMemberContext(query)) {
+        return "";
+      }
+
+      const cached = linearTeamMembersCacheRef.current;
+      if (cached && Date.now() - cached.fetchedAt < 5 * 60 * 1000) {
+        return buildLinearMemberDirectoryContext(cached.members);
+      }
+
+      return "";
+    },
+    []
+  );
+
   // Sync conversation context when meetingId changes
   useEffect(() => {
     const contextKey = getConversationContextKey(meetingId);
@@ -874,9 +899,18 @@ export function useChat({
       const meetingQueryEnhancements =
         getMeetingQueryEnhancements(trimmedQuestion);
       const meetingHistoryHint = meetingQueryEnhancements.hint;
-      const augmentedMessageForApi = meetingHistoryHint
-        ? `${messageForApi}\n\n[assistant_hint]\n${meetingHistoryHint}\n[/assistant_hint]`
-        : messageForApi;
+      const assistantHint = options?.assistantHint?.trim();
+      const augmentedMessageForApi = [
+        messageForApi,
+        meetingHistoryHint
+          ? `[assistant_hint]\n${meetingHistoryHint}\n[/assistant_hint]`
+          : "",
+        assistantHint
+          ? `[assistant_hint]\n${assistantHint}\n[/assistant_hint]`
+          : "",
+      ]
+        .filter(Boolean)
+        .join("\n\n");
 
       // Convert binary files to data URLs for API, text files to data URLs for UI display only
       const [fileParts, textFileParts] = await Promise.all([
@@ -967,13 +1001,18 @@ export function useChat({
           requestParts.push({ type: "text", text: attachmentContext });
         }
 
+        // Attach member context only when it's already cached (~0ms), so a cold
+        // fetch never delays the stream start. Warm the cache in the background
+        // for subsequent turns without blocking this request.
         const linearMemberDirectoryContext =
-          await getLinearMemberDirectoryContext(trimmedQuestion);
+          getCachedLinearMemberDirectoryContext(trimmedQuestion);
         if (linearMemberDirectoryContext) {
           requestParts.push({
             type: "text",
             text: linearMemberDirectoryContext,
           });
+        } else {
+          void getLinearMemberDirectoryContext(trimmedQuestion);
         }
 
         if (
@@ -1083,6 +1122,7 @@ export function useChat({
     },
     [
       flushPendingAssistantText,
+      getCachedLinearMemberDirectoryContext,
       getLinearMemberDirectoryContext,
       isLoading,
       meetingId,

@@ -365,6 +365,43 @@
     will-change: opacity, transform, box-shadow;
   }
 
+  /* Animated sweeping highlight for the inline chat status label. */
+  .chat-status-label {
+    background-image: linear-gradient(
+      100deg,
+      color-mix(in srgb, var(--muted-foreground) 78%, transparent) 0%,
+      color-mix(in srgb, var(--muted-foreground) 78%, transparent) 38%,
+      var(--foreground) 50%,
+      color-mix(in srgb, var(--muted-foreground) 78%, transparent) 62%,
+      color-mix(in srgb, var(--muted-foreground) 78%, transparent) 100%
+    );
+    background-size: 220% 100%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    animation: chatStatusShimmer 2.4s linear infinite;
+    will-change: background-position;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chat-status-label {
+      animation: none;
+      background: none;
+      color: var(--muted-foreground);
+      -webkit-text-fill-color: var(--muted-foreground);
+    }
+  }
+
+  @keyframes chatStatusShimmer {
+    0% {
+      background-position: 180% 0;
+    }
+    100% {
+      background-position: -80% 0;
+    }
+  }
+
   .ai-assigned-key-gradient {
     background-image:
       radial-gradient(

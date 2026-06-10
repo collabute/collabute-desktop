@@ -16,10 +16,9 @@ import {
   isPDFType,
   getFileTypeDisplayName,
 } from "../../lib/file-utils";
-import { StreamingIndicator } from "./streaming-indicator";
+import { ChatStatusLine } from "./chat-status-line";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { AI_CHAT_EVENTS } from "../../lib/analytics/events";
-import { useTheme } from "../../lib/theme/theme-provider";
 import { IntegrationMentionChipGroup } from "./integration-mentions";
 
 const MESSAGE_LAYOUT_TRANSITION = {
@@ -27,6 +26,18 @@ const MESSAGE_LAYOUT_TRANSITION = {
   bounce: 0.16,
   duration: 0.34,
 };
+
+// Hoisted so Streamdown receives a stable reference every render (a fresh
+// `{ code }` object on the streaming hot path defeats its internal memoization).
+const STREAMDOWN_PLUGINS = { code };
+
+const STREAMDOWN_LINK_SAFETY = { enabled: true } as const;
+
+const STREAMDOWN_ANIMATION = {
+  animation: "blurIn",
+  duration: 250,
+  easing: "ease-out",
+} as const;
 
 // Message container
 interface MessageProps extends Omit<HTMLMotionProps<"div">, "from"> {
@@ -79,7 +90,7 @@ export function MessageContent({
       className={cn(
         "flex w-fit max-w-full min-w-0 flex-col gap-2 overflow-hidden text-sm",
         from === "user"
-          ? "rounded-[var(--radius)] bg-accent px-4 py-3 text-white"
+          ? "rounded-2xl rounded-br-md bg-accent px-4 py-3 text-white shadow-sm"
           : "text-foreground",
         className
       )}
@@ -100,31 +111,25 @@ interface MessageResponseProps {
 export const MessageResponse = memo(
   ({ children, className, isStreaming }: MessageResponseProps) => {
     const shouldReduceMotion = useReducedMotion();
-    const { resolvedTheme } = useTheme();
 
     return (
       <div
         className={cn(
-          "relative prose prose-sm max-w-none",
-          resolvedTheme === "dark" && "prose-invert",
+          // `dark:` maps to [data-theme="dark"] (tailwind.config), so prose
+          // theming is pure CSS — no useTheme() call on the streaming hot path.
+          "relative prose prose-sm max-w-none dark:prose-invert",
           className
         )}
       >
         <Streamdown
           animated={
-            shouldReduceMotion || isStreaming
-              ? undefined
-              : {
-                  animation: "blurIn",
-                  duration: 250,
-                  easing: "ease-out",
-                }
+            shouldReduceMotion || isStreaming ? undefined : STREAMDOWN_ANIMATION
           }
           parseIncompleteMarkdown={isStreaming}
-          plugins={{ code }}
+          plugins={STREAMDOWN_PLUGINS}
           caret="block"
           isAnimating={isStreaming}
-          linkSafety={{ enabled: true }}
+          linkSafety={STREAMDOWN_LINK_SAFETY}
         >
           {children}
         </Streamdown>
@@ -133,6 +138,7 @@ export const MessageResponse = memo(
   },
   (prevProps, nextProps) =>
     prevProps.children === nextProps.children &&
+    prevProps.className === nextProps.className &&
     prevProps.isStreaming === nextProps.isStreaming
 );
 
@@ -196,7 +202,7 @@ export function MessageAction({
       whileHover={{ scale: 1.05 }}
       whileTap={{ scale: 0.95 }}
       className={cn(
-        "flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+        "flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30",
         className
       )}
       title={label}
@@ -290,7 +296,11 @@ export function ChatMessage({ message, onCopy, onRetry }: ChatMessageProps) {
                 {message.content}
               </MessageResponse>
             ) : isStreaming ? (
-              <StreamingIndicator />
+              <ChatStatusLine
+                traceSteps={message.traceSteps}
+                assistantParts={message.assistantParts}
+                isStreaming={isStreaming}
+              />
             ) : null}
             {hasError && (
               <motion.div
