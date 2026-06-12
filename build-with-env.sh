@@ -256,6 +256,12 @@ show_release_summary() {
   echo "Upload with: bun run upload-release ${ENVIRONMENT}"
 }
 
+is_azure_windows_signing_configured() {
+  [ -n "${AZURE_ARTIFACT_SIGNING_ENDPOINT:-}" ] &&
+    [ -n "${AZURE_ARTIFACT_SIGNING_ACCOUNT_NAME:-}" ] &&
+    [ -n "${AZURE_ARTIFACT_SIGNING_CERT_PROFILE_NAME:-}" ]
+}
+
 apply_platform_signing_env() {
   case "$TARGET_PLATFORM" in
     darwin)
@@ -276,6 +282,10 @@ apply_platform_signing_env() {
       fi
       ;;
     win32)
+      if is_azure_windows_signing_configured; then
+        export CSC_IDENTITY_AUTO_DISCOVERY="${CSC_IDENTITY_AUTO_DISCOVERY:-false}"
+      fi
+
       if [ -z "${CSC_LINK:-}" ] && [ -n "${WIN_CSC_LINK:-}" ]; then
         export CSC_LINK="$WIN_CSC_LINK"
       fi
@@ -425,6 +435,10 @@ echo "Cleaning previous build output..."
 rm -rf .vite app-build dist out
 
 if [ "$TARGET_PLATFORM" = "darwin" ] && [ -z "${CSC_LINK:-}" ] && [ -z "${CSC_NAME:-}" ]; then
+  export CSC_IDENTITY_AUTO_DISCOVERY="${CSC_IDENTITY_AUTO_DISCOVERY:-false}"
+fi
+
+if [ "$TARGET_PLATFORM" = "win32" ] && is_azure_windows_signing_configured && [ -z "${CSC_LINK:-}" ]; then
   export CSC_IDENTITY_AUTO_DISCOVERY="${CSC_IDENTITY_AUTO_DISCOVERY:-false}"
 fi
 

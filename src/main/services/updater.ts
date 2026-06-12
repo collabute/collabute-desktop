@@ -44,9 +44,7 @@ export class UpdaterService extends EventEmitter {
     // Don't auto-download - let user decide
     autoUpdater.autoDownload = false;
     autoUpdater.autoInstallOnAppQuit = true;
-    // Windows artifacts are externally re-signed in CI, so avoid blockmap-based
-    // differential downloads until the release pipeline guarantees matching metadata.
-    autoUpdater.disableDifferentialDownload = process.platform === "win32";
+    autoUpdater.disableDifferentialDownload = false;
 
     // Logging for debugging
     autoUpdater.logger = {

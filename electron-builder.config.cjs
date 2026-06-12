@@ -26,6 +26,27 @@ const protocolLabel =
 const updaterCacheDirName =
   process.env.COLLABUTE_UPDATER_CACHE_DIR || "Collabute-updater";
 
+function resolveAzureArtifactSigningConfig() {
+  const endpoint = process.env.AZURE_ARTIFACT_SIGNING_ENDPOINT?.trim();
+  const codeSigningAccountName =
+    process.env.AZURE_ARTIFACT_SIGNING_ACCOUNT_NAME?.trim();
+  const certificateProfileName =
+    process.env.AZURE_ARTIFACT_SIGNING_CERT_PROFILE_NAME?.trim();
+
+  if (!endpoint || !codeSigningAccountName || !certificateProfileName) {
+    return null;
+  }
+
+  return {
+    endpoint,
+    codeSigningAccountName,
+    certificateProfileName,
+    publisherName:
+      process.env.AZURE_ARTIFACT_SIGNING_PUBLISHER_NAME?.trim() || "Collabute",
+  };
+}
+
+const azureArtifactSigning = resolveAzureArtifactSigningConfig();
 
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
@@ -49,6 +70,8 @@ module.exports = {
     "!out{,/**/*}",
     "!resources/bin{,/**/*}",
     "!scripts{,/**/*}",
+    "!node_modules/@anthropic-ai/**",
+    "!node_modules/opencode-ai/**",
     "!src{,/**/*}",
     "!**/*.md",
     "!**/*.map",
@@ -106,6 +129,16 @@ module.exports = {
     icon: "assets/icons/app-icon.ico",
     artifactName: "Collabute-windows-${arch}-${version}.${ext}",
     target: ["nsis"],
+    ...(azureArtifactSigning
+      ? {
+          publisherName: azureArtifactSigning.publisherName,
+          signtoolOptions: {
+            publisherName: azureArtifactSigning.publisherName,
+            signingHashAlgorithms: ["sha256"],
+            sign: path.join(__dirname, "scripts", "windows-azure-trusted-sign.cjs"),
+          },
+        }
+      : {}),
   },
   nsis: {
     artifactName: "Collabute-windows-${arch}-${version}-Setup.${ext}",
