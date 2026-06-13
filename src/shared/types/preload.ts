@@ -100,6 +100,17 @@ import type {
   SlackProactiveRunInput,
   SlackShareToRecipientInput,
   SlackShareToRecipientResult,
+  TeamsIntegrationStatus,
+  TeamsConnectResult,
+  TeamsTeamInfo,
+  TeamsChannelInfo,
+  TeamsChannelMonitor,
+  TeamsSuggestion,
+  TeamsSuggestionReadyPayload,
+  TeamsProactiveConfig,
+  TeamsProactiveRunInput,
+  TeamsShareToRecipientInput,
+  TeamsShareToRecipientResult,
   MeetingShareReadyPayload,
   ShareLinkInfo,
   MeetingInternalShareEntry,
@@ -806,6 +817,9 @@ export interface CollabuteAPI {
     shareToSlack: (
       input: string | SlackShareToRecipientInput
     ) => Promise<SlackShareToRecipientResult>;
+    shareToTeams: (
+      input: string | TeamsShareToRecipientInput
+    ) => Promise<TeamsShareToRecipientResult>;
     dismiss: (meetingId: string) => Promise<void>;
     getShareLink: (meetingId: string) => Promise<ShareLinkInfo | null>;
     createShareLink: (
@@ -996,6 +1010,91 @@ export interface CollabuteAPI {
         slackUserId: string | null;
         slackUserName: string | null;
         slackAvatarUrl: string | null;
+        matchConfidence: "high" | "medium" | "low" | "none";
+      }>;
+      error?: string;
+    }>;
+  };
+
+  teams: {
+    getStatus: () => Promise<TeamsIntegrationStatus>;
+    connect: () => Promise<TeamsConnectResult>;
+    disconnect: () => Promise<{ success: boolean }>;
+    getTeams: () => Promise<TeamsTeamInfo[]>;
+    getChannels: (teamId?: string) => Promise<TeamsChannelInfo[]>;
+    onCallback: (
+      callback: (result: {
+        success: boolean;
+        tenantName?: string;
+        error?: string;
+      }) => void
+    ) => UnsubscribeFn;
+    monitors: {
+      list: () => Promise<TeamsChannelMonitor[]>;
+      create: (input: {
+        teamId: string;
+        teamName?: string;
+        channelId: string;
+        channelName?: string;
+        filterKeywords?: string[];
+      }) => Promise<{
+        success: boolean;
+        monitor?: TeamsChannelMonitor;
+        error?: string;
+      }>;
+      update: (
+        id: string,
+        input: {
+          isActive?: boolean;
+          filterKeywords?: string[];
+          monitorThreads?: boolean;
+        }
+      ) => Promise<{
+        success: boolean;
+        monitor?: TeamsChannelMonitor;
+        error?: string;
+      }>;
+      delete: (id: string) => Promise<{ success: boolean }>;
+    };
+    suggestions: {
+      list: (options?: {
+        status?: string;
+        limit?: number;
+      }) => Promise<TeamsSuggestion[]>;
+      send: (
+        suggestionId: string,
+        messageOverride?: string
+      ) => Promise<{
+        success: boolean;
+        messageId?: string;
+        error?: string;
+      }>;
+      dismiss: (suggestionId: string) => Promise<{ success: boolean }>;
+      getPendingCount: () => Promise<number>;
+      onSuggestionReady: (
+        callback: (payload: TeamsSuggestionReadyPayload) => void
+      ) => UnsubscribeFn;
+    };
+    proactive: {
+      getConfig: () => Promise<TeamsProactiveConfig>;
+      updateConfig: (
+        updates: Partial<TeamsProactiveConfig>
+      ) => Promise<TeamsProactiveConfig>;
+      run: (
+        input: TeamsProactiveRunInput
+      ) => Promise<{ success: boolean; createdSuggestionIds?: string[] }>;
+    };
+    matchParticipants: (
+      meetingId: string,
+      participantEmails: string[]
+    ) => Promise<{
+      success: boolean;
+      matches?: Array<{
+        participantEmail: string;
+        participantName: string;
+        aadUserId: string | null;
+        teamsUserName: string | null;
+        teamsAvatarUrl: string | null;
         matchConfidence: "high" | "medium" | "low" | "none";
       }>;
       error?: string;

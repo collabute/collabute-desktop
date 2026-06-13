@@ -34,6 +34,12 @@ function snapshot(
       workspaceId: null,
       installedAt: null,
     },
+    teams: {
+      connected: false,
+      tenantName: null,
+      tenantId: null,
+      installedAt: null,
+    },
     vercel: {
       connected: false,
       accountName: null,

@@ -4,7 +4,6 @@ import type {
   MorningBriefingAction,
   ProactiveCard,
   ProactiveDeckResponse,
-  ProactiveCardSourceType,
   ProjectHealthSignal,
 } from "../../../shared/types";
 
@@ -1362,7 +1361,7 @@ function cleanSegments(value: string): string {
 function extractBullets(body: string): string[] {
   const clean = compactBody(body);
   // Try to split on bullet chars, newlines, or numbered items
-  const split = clean.split(/[\n\r]|\s+[\-\u2022\u2013]\s+|\s+\d+\.\s+/);
+  const split = clean.split(/[\n\r]|\s+[-\u2022\u2013]\s+|\s+\d+\.\s+/);
   return split
     .map((s) => s.trim())
     .filter((s) => s.length > 5 && s.length < 200);

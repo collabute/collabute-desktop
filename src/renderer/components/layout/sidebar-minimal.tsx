@@ -46,6 +46,7 @@ import {
 } from "../../hooks/use-external-task-queries";
 import { useVercelStatus } from "../../hooks/use-vercel-queries";
 import { useSlackStatus } from "../../hooks/use-slack-queries";
+import { useTeamsStatus } from "../../hooks/use-teams-queries";
 import {
   useTeamInvitations,
   useTeamMembers,
@@ -201,6 +202,7 @@ export function SidebarMinimal({
   const { data: linearStatus } = useLinearStatus();
   const { data: vercelStatus } = useVercelStatus();
   const { data: slackStatus } = useSlackStatus();
+  const { data: teamsStatus } = useTeamsStatus();
   const { data: permissions } = useMyPermissions();
   const { data: integrationSettings = [] } = useIntegrationSettings();
   const { data: entitlement } = useBillingEntitlement();
@@ -407,6 +409,12 @@ export function SidebarMinimal({
       const slackEnabledForOrg = isOrgUser
         ? (slackIntegrationSetting?.enabled ?? true)
         : false;
+      const teamsIntegrationSetting = integrationSettings.find(
+        (setting) => setting.integrationType === "microsoft_teams"
+      );
+      const teamsEnabledForOrg = isOrgUser
+        ? (teamsIntegrationSetting?.enabled ?? true)
+        : false;
 
       items.push({
         name: "Linear",
@@ -419,6 +427,12 @@ export function SidebarMinimal({
         logo: "/slack-logo.png",
         connected: Boolean(slackStatus?.connected),
         requiredForStep: slackEnabledForOrg && canManageOrgIntegrations,
+      });
+      items.push({
+        name: "Microsoft Teams",
+        logo: "/teams-logo.png",
+        connected: Boolean(teamsStatus?.connected),
+        requiredForStep: teamsEnabledForOrg && canManageOrgIntegrations,
       });
       items.push({
         name: "Vercel",
@@ -434,6 +448,7 @@ export function SidebarMinimal({
     showOrgIntegrationCards,
     linearStatus?.connected,
     slackStatus?.connected,
+    teamsStatus?.connected,
     isOrgUser,
     canManageOrgIntegrations,
     integrationSettings,

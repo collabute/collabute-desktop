@@ -73,6 +73,12 @@ const INTEGRATION_CONFIG: Record<
     bgColor: "bg-accent/10",
     logoSrc: "/slack-logo.png",
   },
+  microsoft_teams: {
+    icon: ChatIcon,
+    color: "text-accent",
+    bgColor: "bg-accent/10",
+    logoSrc: "/teams-logo.png",
+  },
   vercel: {
     icon: CloudIcon,
     color: "text-white dark:text-black",

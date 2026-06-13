@@ -54,6 +54,10 @@ import {
   useDisconnectSlack,
 } from "../../hooks/use-slack-queries";
 import {
+  useConnectTeams,
+  useDisconnectTeams,
+} from "../../hooks/use-teams-queries";
+import {
   useConnectGithubMcp,
   useConnectPosthogMcp,
   useDisconnectGithubMcp,
@@ -71,12 +75,14 @@ import {
 import { useBillingEntitlement } from "../../hooks/use-billing-queries";
 import { Switch } from "../ui/switch";
 import { SlackChannelPicker } from "../slack/slack-channel-picker";
+import { TeamsChannelPicker } from "../teams/teams-channel-picker";
 import { trackEvent } from "../../lib/analytics/tracker";
 import {
   INTEGRATION_EVENTS,
   LINEAR_EVENTS,
   JIRA_EVENTS,
   SLACK_EVENTS,
+  TEAMS_EVENTS,
 } from "../../lib/analytics/events";
 import {
   getBillingTierLabel,
@@ -123,6 +129,7 @@ function IntegrationAccessControl({
     | "linear"
     | "jira"
     | "slack"
+    | "microsoft_teams"
     | "vercel"
     | "github"
     | "posthog";
@@ -311,6 +318,7 @@ export function IntegrationsSettings({
     | "jira"
     | "vercel"
     | "slack"
+    | "teams"
     | "github"
     | "posthog";
 
@@ -367,6 +375,12 @@ export function IntegrationsSettings({
     connected: false,
     workspaceName: null,
     workspaceId: null,
+    installedAt: null,
+  };
+  const teamsStatusFromApi = integrationsStatus?.teams ?? {
+    connected: false,
+    tenantName: null,
+    tenantId: null,
     installedAt: null,
   };
   const githubStatusFromApi = integrationsStatus?.github ?? {
@@ -437,6 +451,14 @@ export function IntegrationsSettings({
         workspaceId: null,
       }
     : slackStatusFromApi;
+  const teamsStatus = optimisticallyDisconnected.teams
+    ? {
+        ...teamsStatusFromApi,
+        connected: false,
+        tenantName: null,
+        tenantId: null,
+      }
+    : teamsStatusFromApi;
   const githubStatus = optimisticallyDisconnected.github
     ? { ...githubStatusFromApi, connected: false }
     : githubStatusFromApi;
@@ -529,6 +551,11 @@ export function IntegrationsSettings({
   const disconnectSlack = useDisconnectSlack();
   const [isConnectingSlack, setIsConnectingSlack] = useState(false);
 
+  // Microsoft Teams integration
+  const connectTeams = useConnectTeams();
+  const disconnectTeams = useDisconnectTeams();
+  const [isConnectingTeams, setIsConnectingTeams] = useState(false);
+
   const connectGithubMcp = useConnectGithubMcp();
   const disconnectGithubMcp = useDisconnectGithubMcp();
   const connectPosthogMcp = useConnectPosthogMcp();
@@ -587,6 +614,7 @@ export function IntegrationsSettings({
     if (!jiraStatusFromApi.connected) clearOptimisticDisconnect("jira");
     if (!vercelStatusFromApi.connected) clearOptimisticDisconnect("vercel");
     if (!slackStatusFromApi.connected) clearOptimisticDisconnect("slack");
+    if (!teamsStatusFromApi.connected) clearOptimisticDisconnect("teams");
     if (!githubStatusFromApi.connected) clearOptimisticDisconnect("github");
     if (!posthogStatusFromApi.connected) clearOptimisticDisconnect("posthog");
   }, [
@@ -598,6 +626,7 @@ export function IntegrationsSettings({
     linearStatusFromApi.connected,
     posthogStatusFromApi.connected,
     slackStatusFromApi.connected,
+    teamsStatusFromApi.connected,
     vercelStatusFromApi.connected,
   ]);
 
@@ -641,6 +670,22 @@ export function IntegrationsSettings({
         setErrorMessage(null);
       }
       setIsConnectingOutlook(false);
+      void invalidateIntegrationsStatus();
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [invalidateIntegrationsStatus]);
+
+  useEffect(() => {
+    const unsubscribe = window.collabute.teams.onCallback((result) => {
+      if (!result.success) {
+        setErrorMessage(result.error ?? "Microsoft Teams connection failed");
+      } else {
+        setErrorMessage(null);
+      }
+      setIsConnectingTeams(false);
       void invalidateIntegrationsStatus();
     });
 
@@ -967,6 +1012,43 @@ export function IntegrationsSettings({
     });
   };
 
+  const handleConnectTeams = () => {
+    clearOptimisticDisconnect("teams");
+    trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
+      integrationType: "microsoft_teams",
+    });
+    trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
+      integrationType: "microsoft_teams",
+    });
+    setIsConnectingTeams(true);
+    connectTeams.mutate(undefined, {
+      onSuccess: () => {
+        void invalidateIntegrationsStatus();
+      },
+      onError: (err) =>
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : "Failed to connect Microsoft Teams"
+        ),
+      onSettled: () => setIsConnectingTeams(false),
+    });
+  };
+
+  const handleDisconnectTeams = () => {
+    startOptimisticDisconnect("teams");
+    trackEvent(TEAMS_EVENTS.DISCONNECTED, {});
+    disconnectTeams.mutate(undefined, {
+      onSuccess: () => {
+        setManageDialog(null);
+        void invalidateIntegrationsStatus();
+      },
+      onError: () => {
+        clearOptimisticDisconnect("teams");
+      },
+    });
+  };
+
   const handleConnectPosthog = () => {
     clearOptimisticDisconnect("posthog");
     connectPosthogMcp.mutate(undefined, {
@@ -1088,6 +1170,23 @@ export function IntegrationsSettings({
       return { kind: "disabled", reason: "Ask your admin to connect" };
     }
     if (slackStatus.connected) return { kind: "connected" };
+    return { kind: "disconnected" };
+  };
+
+  const teamsTileStatus = (): IntegrationTileStatus => {
+    if (isConnectingTeams || disconnectTeams.isPending) {
+      return pendingTileStatus(
+        isConnectingTeams,
+        disconnectTeams.isPending && Boolean(optimisticallyDisconnected.teams)
+      );
+    }
+    if (!canUsePremiumIntegrations) {
+      return { kind: "disabled", reason: premiumDisabledReason };
+    }
+    if (!canConnectOrgIntegrations) {
+      return { kind: "disabled", reason: "Ask your admin to connect" };
+    }
+    if (teamsStatus.connected) return { kind: "connected" };
     return { kind: "disconnected" };
   };
 
@@ -1214,6 +1313,21 @@ export function IntegrationsSettings({
           status: slackTileStatus(),
           onConnect: handleConnectSlack,
           onManage: () => setManageDialog("slack"),
+        },
+        {
+          id: "teams",
+          name: "Microsoft Teams",
+          description: "Share meeting insights and monitor channels",
+          subtitle: teamsStatus.tenantName ?? undefined,
+          logo: (
+            <IntegrationProviderLogo
+              src="/teams-logo.png"
+              alt="Microsoft Teams"
+            />
+          ),
+          status: teamsTileStatus(),
+          onConnect: handleConnectTeams,
+          onManage: () => setManageDialog("teams"),
         },
       ],
     },
@@ -1697,6 +1811,46 @@ export function IntegrationsSettings({
               {disconnectSection(
                 handleDisconnectSlack,
                 disconnectSlack.isPending,
+                !canConnectOrgIntegrations
+              )}
+            </div>
+          </IntegrationManageDialog>
+        );
+
+      case "teams":
+        return (
+          <IntegrationManageDialog
+            open
+            onOpenChange={(open) => !open && setManageDialog(null)}
+            title="Microsoft Teams"
+            logo={
+              <IntegrationProviderLogo
+                src="/teams-logo.png"
+                alt="Microsoft Teams"
+                className="mb-0 mt-0 h-8 w-8"
+              />
+            }
+          >
+            <div className="space-y-4">
+              {teamsStatus.tenantName ? (
+                <p className="text-xs text-muted-foreground">
+                  Tenant: {teamsStatus.tenantName}
+                </p>
+              ) : null}
+              <div>
+                <label className="mb-2 block text-xs font-medium text-muted-foreground">
+                  Monitored channels
+                </label>
+                <TeamsChannelPicker compact />
+              </div>
+              <IntegrationAccessControl
+                integrationType="microsoft_teams"
+                isConnected={teamsStatus.connected}
+                canConfigure={canConfigureOrgIntegrations}
+              />
+              {disconnectSection(
+                handleDisconnectTeams,
+                disconnectTeams.isPending,
                 !canConnectOrgIntegrations
               )}
             </div>

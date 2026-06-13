@@ -107,6 +107,17 @@ import type {
   SlackProactiveRunInput,
   SlackShareToRecipientInput,
   SlackShareToRecipientResult,
+  TeamsIntegrationStatus,
+  TeamsConnectResult,
+  TeamsTeamInfo,
+  TeamsChannelInfo,
+  TeamsChannelMonitor,
+  TeamsSuggestion,
+  TeamsSuggestionReadyPayload,
+  TeamsProactiveConfig,
+  TeamsProactiveRunInput,
+  TeamsShareToRecipientInput,
+  TeamsShareToRecipientResult,
   MeetingShareReadyPayload,
   ShareLinkInfo,
   MeetingInternalShareEntry,
@@ -1554,6 +1565,155 @@ const collabuteAPI = {
       ),
   },
 
+  teams: {
+    getStatus: (): Promise<TeamsIntegrationStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEAMS_STATUS),
+
+    connect: (): Promise<TeamsConnectResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEAMS_CONNECT),
+
+    disconnect: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEAMS_DISCONNECT),
+
+    getTeams: (): Promise<TeamsTeamInfo[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEAMS_TEAMS_LIST),
+
+    getChannels: (teamId?: string): Promise<TeamsChannelInfo[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TEAMS_CHANNELS, teamId),
+
+    onCallback: (
+      callback: (result: {
+        success: boolean;
+        tenantName?: string;
+        error?: string;
+      }) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        result: { success: boolean; tenantName?: string; error?: string }
+      ) => callback(result);
+      ipcRenderer.on(IPC_CHANNELS.TEAMS_CALLBACK, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.TEAMS_CALLBACK, handler);
+    },
+
+    // Channel Monitors API
+    monitors: {
+      list: (): Promise<TeamsChannelMonitor[]> =>
+        ipcRenderer.invoke(IPC_CHANNELS.TEAMS_MONITORS_LIST),
+
+      create: (input: {
+        teamId: string;
+        teamName?: string;
+        channelId: string;
+        channelName?: string;
+        filterKeywords?: string[];
+      }): Promise<{
+        success: boolean;
+        monitor?: TeamsChannelMonitor;
+        error?: string;
+      }> => ipcRenderer.invoke(IPC_CHANNELS.TEAMS_MONITORS_CREATE, input),
+
+      update: (
+        id: string,
+        input: {
+          isActive?: boolean;
+          filterKeywords?: string[];
+          monitorThreads?: boolean;
+        }
+      ): Promise<{
+        success: boolean;
+        monitor?: TeamsChannelMonitor;
+        error?: string;
+      }> => ipcRenderer.invoke(IPC_CHANNELS.TEAMS_MONITORS_UPDATE, id, input),
+
+      delete: (id: string): Promise<{ success: boolean }> =>
+        ipcRenderer.invoke(IPC_CHANNELS.TEAMS_MONITORS_DELETE, id),
+    },
+
+    // Suggestions API
+    suggestions: {
+      list: (options?: {
+        status?: string;
+        limit?: number;
+      }): Promise<TeamsSuggestion[]> =>
+        ipcRenderer.invoke(IPC_CHANNELS.TEAMS_SUGGESTIONS_LIST, options),
+
+      send: (
+        suggestionId: string,
+        messageOverride?: string
+      ): Promise<{
+        success: boolean;
+        messageId?: string;
+        error?: string;
+      }> =>
+        ipcRenderer.invoke(
+          IPC_CHANNELS.TEAMS_SUGGESTIONS_SEND,
+          suggestionId,
+          messageOverride
+        ),
+
+      dismiss: (suggestionId: string): Promise<{ success: boolean }> =>
+        ipcRenderer.invoke(
+          IPC_CHANNELS.TEAMS_SUGGESTIONS_DISMISS,
+          suggestionId
+        ),
+
+      getPendingCount: (): Promise<number> =>
+        ipcRenderer.invoke(IPC_CHANNELS.TEAMS_SUGGESTIONS_PENDING_COUNT),
+
+      onSuggestionReady: (
+        callback: (payload: TeamsSuggestionReadyPayload) => void
+      ): UnsubscribeFn => {
+        const handler = (
+          _: Electron.IpcRendererEvent,
+          payload: TeamsSuggestionReadyPayload
+        ) => callback(payload);
+        ipcRenderer.on(IPC_CHANNELS.TEAMS_SUGGESTION_READY, handler);
+        return () =>
+          ipcRenderer.removeListener(
+            IPC_CHANNELS.TEAMS_SUGGESTION_READY,
+            handler
+          );
+      },
+    },
+
+    proactive: {
+      getConfig: (): Promise<TeamsProactiveConfig> =>
+        ipcRenderer.invoke(IPC_CHANNELS.TEAMS_PROACTIVE_CONFIG_GET),
+      updateConfig: (
+        updates: Partial<TeamsProactiveConfig>
+      ): Promise<TeamsProactiveConfig> =>
+        ipcRenderer.invoke(IPC_CHANNELS.TEAMS_PROACTIVE_CONFIG_UPDATE, updates),
+      run: (
+        input: TeamsProactiveRunInput
+      ): Promise<{ success: boolean; createdSuggestionIds?: string[] }> =>
+        ipcRenderer.invoke(IPC_CHANNELS.TEAMS_PROACTIVE_RUN, input),
+    },
+
+    // Participant matching
+    matchParticipants: (
+      meetingId: string,
+      participantEmails: string[]
+    ): Promise<{
+      success: boolean;
+      matches?: Array<{
+        participantEmail: string;
+        participantName: string;
+        aadUserId: string | null;
+        teamsUserName: string | null;
+        teamsAvatarUrl: string | null;
+        matchConfidence: "high" | "medium" | "low" | "none";
+      }>;
+      error?: string;
+    }> =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.TEAMS_MATCH_PARTICIPANTS,
+        meetingId,
+        participantEmails
+      ),
+  },
+
   shell: {
     openExternal: (url: string): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.SHELL_OPEN_EXTERNAL, url),
@@ -1759,6 +1919,10 @@ const collabuteAPI = {
       input: string | SlackShareToRecipientInput
     ): Promise<SlackShareToRecipientResult> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_SHARE_TO_SLACK, input),
+    shareToTeams: (
+      input: TeamsShareToRecipientInput
+    ): Promise<TeamsShareToRecipientResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_SHARE_TO_TEAMS, input),
     dismiss: (meetingId: string): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_SHARE_DISMISS, meetingId),
     getShareLink: (meetingId: string): Promise<ShareLinkInfo | null> =>

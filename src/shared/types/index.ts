@@ -1025,6 +1025,7 @@ export type IntegrationMentionProvider =
   | "linear"
   | "jira"
   | "slack"
+  | "microsoft_teams"
   | "vercel"
   | "github"
   | "posthog";
@@ -1443,6 +1444,35 @@ export const IPC_CHANNELS = {
   SLACK_PROACTIVE_CONFIG_UPDATE: "slack:proactive:config:update",
   SLACK_PROACTIVE_RUN: "slack:proactive:run",
 
+  // Microsoft Teams Integration
+  TEAMS_STATUS: "teams:status",
+  TEAMS_CONNECT: "teams:connect",
+  TEAMS_DISCONNECT: "teams:disconnect",
+  TEAMS_CALLBACK: "teams:callback",
+  TEAMS_TEAMS_LIST: "teams:teams:list",
+  TEAMS_CHANNELS: "teams:channels",
+
+  // Teams Channel Monitors
+  TEAMS_MONITORS_LIST: "teams:monitors:list",
+  TEAMS_MONITORS_CREATE: "teams:monitors:create",
+  TEAMS_MONITORS_UPDATE: "teams:monitors:update",
+  TEAMS_MONITORS_DELETE: "teams:monitors:delete",
+
+  // Teams Suggestions
+  TEAMS_SUGGESTIONS_LIST: "teams:suggestions:list",
+  TEAMS_SUGGESTIONS_SEND: "teams:suggestions:send",
+  TEAMS_SUGGESTIONS_DISMISS: "teams:suggestions:dismiss",
+  TEAMS_SUGGESTIONS_PENDING_COUNT: "teams:suggestions:pending-count",
+  TEAMS_SUGGESTION_READY: "teams:suggestion:ready",
+
+  // Teams Participant Matching
+  TEAMS_MATCH_PARTICIPANTS: "teams:match-participants",
+
+  // Teams Proactive
+  TEAMS_PROACTIVE_CONFIG_GET: "teams:proactive:config:get",
+  TEAMS_PROACTIVE_CONFIG_UPDATE: "teams:proactive:config:update",
+  TEAMS_PROACTIVE_RUN: "teams:proactive:run",
+
   // Shell
   SHELL_OPEN_EXTERNAL: "shell:open-external",
 
@@ -1486,6 +1516,7 @@ export const IPC_CHANNELS = {
   // Meeting Share (post-meeting auto-share)
   MEETING_SHARE_READY: "meeting:share-ready",
   MEETING_SHARE_TO_SLACK: "meeting:share-to-slack",
+  MEETING_SHARE_TO_TEAMS: "meeting:share-to-teams",
   MEETING_SHARE_DISMISS: "meeting:share-dismiss",
 
   // Share Link (copyable URL)
@@ -1564,6 +1595,8 @@ export const WS_EVENTS = {
     TASK_UPDATED: "task:updated",
     // Slack suggestions (from communication-service via meeting-service)
     SLACK_SUGGESTION_READY: "slack:suggestion-ready",
+    // Teams suggestions (from communication-service via meeting-service)
+    TEAMS_SUGGESTION_READY: "teams:suggestion-ready",
     // Post-meeting share content ready
     MEETING_SHARE_READY: "meeting:share-ready",
   },
@@ -2281,12 +2314,23 @@ export interface PosthogMcpStatus {
   availableProjects: PosthogProjectOption[];
 }
 
+// Microsoft Teams Integration Status
+export interface TeamsIntegrationStatus {
+  connected: boolean;
+  tenantName: string | null;
+  tenantId: string | null;
+  installedAt: string | null;
+  botInstalled?: boolean;
+  warnings?: string[];
+}
+
 export interface IntegrationsStatusSnapshot {
   google: GoogleCalendarStatus;
   outlook: OutlookCalendarStatus;
   linear: LinearIntegrationStatus;
   jira: JiraIntegrationStatus;
   slack: SlackIntegrationStatus;
+  teams: TeamsIntegrationStatus;
   vercel: VercelIntegrationStatus;
   github: McpProviderIntegrationStatus;
   posthog: PosthogMcpStatus;
@@ -2483,6 +2527,129 @@ export interface ShareLinkInfo {
 
 // WebSocket notification payload (from meeting-service)
 export interface SlackSuggestionReadyPayload {
+  id: string;
+  contextType: string;
+  contextId: string;
+  preview: string;
+}
+
+// ─── Microsoft Teams Integration ────────────────────────────
+
+export interface TeamsTeamInfo {
+  id: string;
+  name: string;
+  description?: string;
+}
+
+export interface TeamsChannelInfo {
+  id: string;
+  teamId: string;
+  teamName?: string;
+  name: string;
+  channelType: "standard" | "private" | "shared";
+  appInstalled: boolean;
+}
+
+export interface TeamsConnectResult {
+  success: boolean;
+  tenantName?: string;
+  error?: string;
+}
+
+export interface TeamsChannelMonitor {
+  id: string;
+  organizationId: string;
+  teamId: string;
+  teamName: string | null;
+  channelId: string;
+  channelName: string | null;
+  isActive: boolean;
+  filterKeywords: string[] | null;
+  monitorThreads: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TeamsSuggestion {
+  id: string;
+  trigger: string;
+  contextType: string;
+  contextId: string;
+  suggestionType: string;
+  recipientId: string;
+  recipientName: string;
+  recipientType: string;
+  message: string;
+  status: string;
+  relevanceScore: number;
+  aiReasoning: string | null;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export type TeamsProactiveType =
+  | "post_meeting_auto_draft"
+  | "owner_nudge_reminder"
+  | "blocker_escalation_alert"
+  | "decision_broadcast_suggestion"
+  | "no_response_follow_up";
+
+export interface TeamsProactiveFeatureToggles {
+  postMeetingAutoDraft: boolean;
+  ownerNudgeReminders: boolean;
+  blockerEscalationAlerts: boolean;
+  decisionBroadcastSuggestions: boolean;
+  noResponseFollowUp: boolean;
+}
+
+export interface TeamsProactiveConfig {
+  enabled: boolean;
+  approvalRequired: boolean;
+  quietHoursStart: string;
+  quietHoursEnd: string;
+  timezone: string;
+  confidenceThreshold: number;
+  features: TeamsProactiveFeatureToggles;
+}
+
+export interface TeamsProactiveRunInput {
+  proactiveType: TeamsProactiveType;
+  meetingId?: string;
+  taskId?: string;
+  contextId?: string;
+  recipientId?: string;
+  recipientType?: "user" | "channel";
+  dryRun?: boolean;
+}
+
+export interface TeamsShareToRecipientInput {
+  meetingId: string;
+  recipientType: "user" | "channel";
+  recipientId: string;
+  teamId?: string;
+  messageOverride?: string;
+  source?: "manual" | "proactive";
+}
+
+export interface TeamsShareToRecipientResult {
+  success: boolean;
+  messageId?: string;
+  errorCode?: string;
+  errorMessage?: string;
+}
+
+// Teams recipient match (from participant matching)
+export interface TeamsRecipientMatch {
+  participantEmail: string;
+  participantName: string;
+  aadUserId: string | null;
+  teamsUserName: string | null;
+  teamsAvatarUrl: string | null;
+  matchConfidence: "high" | "medium" | "low" | "none";
+}
+
+// WebSocket notification payload (from meeting-service)
+export interface TeamsSuggestionReadyPayload {
   id: string;
   contextType: string;
   contextId: string;

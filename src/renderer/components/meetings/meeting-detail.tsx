@@ -62,6 +62,8 @@ import {
   useRevokeMeetingInternalShare,
   useMeetingConnections,
   useSlackParticipantMatch,
+  useTeamsParticipantMatch,
+  useTeamsStatus,
   useLinearTeamMembers,
   useLinearStatus,
   useTeamMembers,
@@ -86,6 +88,7 @@ import type {
   MeetingInternalShareEntry,
   MeetingShareReadyPayload,
   SlackShareToRecipientInput,
+  TeamsShareToRecipientInput,
   MeetingMode,
 } from "../../../shared/types";
 import { createDefaultMeetingViewerAccess } from "../../../shared/types";
@@ -348,6 +351,20 @@ export const MeetingDetail = memo(
 
       return buildFallbackSlackRecipients(slackShareParticipantCandidates);
     }, [slackMatches, slackShareParticipantCandidates]);
+
+    // Fetch Microsoft Teams matches for participants (only when connected)
+    const { data: teamsStatus } = useTeamsStatus();
+    const teamsConnected = teamsStatus?.connected ?? false;
+    const {
+      data: teamsMatches = [],
+      error: teamsParticipantMatchError,
+    } = useTeamsParticipantMatch(
+      meetingId,
+      participantEmails,
+      teamsConnected &&
+        meetingForSlackShare?.status === "COMPLETED" &&
+        participantEmails.length > 0
+    );
     const participantPreview = useMemo<MeetingParticipantPreview[]>(() => {
       const merged = new Map<string, MeetingParticipantPreview>();
 
@@ -1701,6 +1718,41 @@ export const MeetingDetail = memo(
       [meetingId, meeting?.title]
     );
 
+    // Share to Microsoft Teams with recipient
+    const handleShareToTeams = useCallback(
+      async (input: {
+        recipientType: TeamsShareToRecipientInput["recipientType"];
+        recipientId: string;
+        messageOverride?: string;
+      }) => {
+        try {
+          const result = await window.collabute.meetingShare.shareToTeams({
+            meetingId,
+            recipientType: input.recipientType,
+            recipientId: input.recipientId,
+            messageOverride: input.messageOverride,
+            source: "manual",
+          });
+          if (!result.success) {
+            throw new Error(
+              result.errorMessage ?? "Failed to share meeting to Teams"
+            );
+          }
+          trackEvent("Meeting_Shared", {
+            meetingId,
+            meetingName: meeting?.title,
+            recipientId: input.recipientId,
+            recipientType: input.recipientType,
+            method: "share_card_teams",
+          });
+        } catch (error) {
+          console.error("[MeetingDetail] Error sharing to Teams:", error);
+          throw error;
+        }
+      },
+      [meetingId, meeting?.title]
+    );
+
     // Generate follow-up email using Gmail
     const handleGenerateEmail = useCallback(
       (recipientEmail: string, actionItems: string[]) => {
@@ -1767,7 +1819,11 @@ export const MeetingDetail = memo(
           });
         } catch (error) {
           console.error("[MeetingDetail] Error copying share link:", error);
-          toast.error("Failed to copy share link. Please try again.");
+          toast.error(
+            error instanceof Error
+              ? error.message
+              : "Failed to copy share link. Please try again."
+          );
         }
       },
       [meetingId, meeting?.title, createShareLink]
@@ -2066,6 +2122,13 @@ export const MeetingDetail = memo(
                               : "No participants found"
                           }
                           onShareToSlack={handleShare}
+                          teamsRecipients={teamsMatches}
+                          teamsRecipientError={
+                            teamsParticipantMatchError?.message ?? null
+                          }
+                          onShareToTeams={
+                            teamsConnected ? handleShareToTeams : undefined
+                          }
                           onShareToEmail={handleGenerateEmail}
                           organizationMembers={eligibleOrgMembers}
                           internalShares={internalShares}

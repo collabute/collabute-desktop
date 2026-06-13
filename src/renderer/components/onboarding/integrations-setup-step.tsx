@@ -14,9 +14,11 @@ import {
   useSetLinearDefaultTeam,
 } from "../../hooks/use-external-task-queries";
 import { useSlackStatus, useConnectSlack } from "../../hooks/use-slack-queries";
+import { useTeamsStatus, useConnectTeams } from "../../hooks/use-teams-queries";
 import { toast } from "../../lib/toast";
 import { useMyPermissions } from "../../hooks/use-org-settings";
 import { SlackChannelPicker } from "../slack/slack-channel-picker";
+import { TeamsChannelPicker } from "../teams/teams-channel-picker";
 
 type ConnectionState = "loading" | "connected" | "disconnected" | "error";
 
@@ -57,6 +59,17 @@ export function IntegrationsSetupStep({
   const connectSlack = useConnectSlack();
   const [showSlackChannels, setShowSlackChannels] = useState(false);
   const [isConnectingSlack, setIsConnectingSlack] = useState(false);
+
+  // Microsoft Teams integration
+  const {
+    data: teamsStatus,
+    isLoading: teamsIntegrationLoading,
+    refetch: refetchTeamsStatus,
+  } = useTeamsStatus();
+  const connectTeams = useConnectTeams();
+  const [showTeamsChannels, setShowTeamsChannels] = useState(false);
+  const [isConnectingTeams, setIsConnectingTeams] = useState(false);
+
   const [isConnectingLinear, setIsConnectingLinear] = useState(false);
 
   // Org integrations � only admins/owners can connect
@@ -119,12 +132,22 @@ export function IntegrationsSetupStep({
         setIsConnectingOutlook(false);
       }
     );
+    const unsubscribeTeams = window.collabute.teams.onCallback((result) => {
+      if (result.success) {
+        toast.success("Microsoft Teams connected");
+      } else {
+        toast.error(result.error ?? "Microsoft Teams connection failed");
+      }
+      setIsConnectingTeams(false);
+      void refetchTeamsStatus();
+    });
 
     return () => {
       unsubscribe();
       unsubscribeOutlook();
+      unsubscribeTeams();
     };
-  }, [checkGoogleStatus, checkOutlookStatus]);
+  }, [checkGoogleStatus, checkOutlookStatus, refetchTeamsStatus]);
 
   useEffect(() => {
     const handleFocus = () => {
@@ -144,6 +167,13 @@ export function IntegrationsSetupStep({
       setShowSlackChannels(true);
     }
   }, [slackStatus?.connected, showSlackChannels]);
+
+  // Show Teams channels after connecting
+  useEffect(() => {
+    if (teamsStatus?.connected && !showTeamsChannels) {
+      setShowTeamsChannels(true);
+    }
+  }, [teamsStatus?.connected, showTeamsChannels]);
 
   const handleConnectGoogle = async () => {
     setIsConnectingGoogle(true);
@@ -194,6 +224,22 @@ export function IntegrationsSetupStep({
           err instanceof Error ? err.message : "Failed to connect Slack"
         ),
       onSettled: () => setIsConnectingSlack(false),
+    });
+  };
+
+  const handleConnectTeams = () => {
+    setIsConnectingTeams(true);
+    connectTeams.mutate(undefined, {
+      onSuccess: () => {
+        toast.success("Microsoft Teams connected");
+      },
+      onError: (err) =>
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : "Failed to connect Microsoft Teams"
+        ),
+      onSettled: () => setIsConnectingTeams(false),
     });
   };
 
@@ -474,6 +520,71 @@ export function IntegrationsSetupStep({
         </div>
       )}
 
+      <div className="flex items-center gap-3 py-2">
+        <div className="h-8 w-8 rounded-full bg-white flex items-center justify-center shadow-sm shrink-0">
+          <img
+            src="/teams-logo.png"
+            alt="Microsoft Teams"
+            className="h-5 w-5 object-contain"
+          />
+        </div>
+        <div className="flex flex-col gap-0.5 flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium">Microsoft Teams</span>
+            {teamsStatus?.connected && (
+              <Badge
+                variant="secondary"
+                className="bg-primary/15 text-primary border-0 gap-1 text-xs"
+              >
+                <HugeiconsIcon icon={CheckmarkSquare02Icon} className="h-3.5 w-3.5" />
+                Connected
+              </Badge>
+            )}
+          </div>
+          <span className="text-xs text-muted-foreground truncate">
+            {teamsStatus?.connected && teamsStatus.tenantName
+              ? `Tenant: ${teamsStatus.tenantName}`
+              : "Share meeting insights and get AI-powered suggestions"}
+          </span>
+        </div>
+        {!teamsStatus?.connected &&
+          (canConnectOrgIntegrations ? (
+            <Button
+              onClick={handleConnectTeams}
+              disabled={isConnectingTeams || teamsIntegrationLoading}
+              size="sm"
+              className="shrink-0"
+            >
+              {isConnectingTeams || teamsIntegrationLoading ? (
+                <>
+                  <HugeiconsIcon icon={LinerIcon} className="animate-spin mr-1.5" />
+                  Connecting...
+                </>
+              ) : (
+                "Connect"
+              )}
+            </Button>
+          ) : (
+            <span className="text-xs text-muted-foreground">
+              Ask your admin to connect
+            </span>
+          ))}
+      </div>
+
+      {showTeamsChannels && teamsStatus?.connected && (
+        <div className="ml-11 pt-2 pb-1">
+          <label className="text-xs font-medium text-muted-foreground mb-2 block">
+            Choose channels to monitor{" "}
+            <span className="text-muted-foreground/60">(optional)</span>
+          </label>
+          <p className="text-xs text-muted-foreground mb-2">
+            Collabute will watch these channels for tasks, decisions, and action
+            items. You can skip this and set it up later.
+          </p>
+          <TeamsChannelPicker />
+        </div>
+      )}
+
       {/* What Collabute does with integrations */}
       <div className="flex flex-col gap-1.5 text-xs text-muted-foreground pt-1">
         <p className="font-medium text-foreground text-xs">
@@ -481,7 +592,7 @@ export function IntegrationsSetupStep({
         </p>
         <ul className="list-disc pl-4 space-y-0.5">
           <li>Syncs calendar events for meeting context</li>
-          <li>Monitors Slack channels for task-related messages</li>
+          <li>Monitors Slack and Teams channels for task-related messages</li>
           <li>Creates Linear issues from meeting decisions</li>
           <li>Never modifies your Google Calendar events</li>
         </ul>

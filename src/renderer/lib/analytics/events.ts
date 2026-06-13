@@ -343,6 +343,7 @@ export const INTEGRATION_EVENTS = {
   CONNECTED_LINEAR: "Integration_Connected_Linear",
   CONNECTED_JIRA: "Integration_Connected_Jira",
   CONNECTED_SLACK: "Integration_Connected_Slack",
+  CONNECTED_TEAMS: "Integration_Connected_Teams",
   CONNECTED_GOOGLE_CALENDAR: "Integration_Connected_GoogleCalendar",
   SELECTED_WORKSPACE: "Integration_Selected_Workspace",
   SELECTED_TEAM: "Integration_Selected_Team",
@@ -387,6 +388,13 @@ export const SLACK_EVENTS = {
   MESSAGE_POSTED: "Slack_Message_Posted",
   NOTIFICATION_SENT: "Slack_Notification_Sent",
   SUMMARY_POSTED: "Slack_Summary_Posted",
+} as const;
+
+export const TEAMS_EVENTS = {
+  CONNECTED: "Teams_Connected",
+  DISCONNECTED: "Teams_Disconnected",
+  MESSAGE_POSTED: "Teams_Message_Posted",
+  SUMMARY_POSTED: "Teams_Summary_Posted",
 } as const;
 
 // Notifications
@@ -660,6 +668,7 @@ export type AnalyticsEventName =
   | (typeof LINEAR_EVENTS)[keyof typeof LINEAR_EVENTS]
   | (typeof BLOCKER_ESCALATION_EVENTS)[keyof typeof BLOCKER_ESCALATION_EVENTS]
   | (typeof SLACK_EVENTS)[keyof typeof SLACK_EVENTS]
+  | (typeof TEAMS_EVENTS)[keyof typeof TEAMS_EVENTS]
   | (typeof NOTIFICATION_EVENTS)[keyof typeof NOTIFICATION_EVENTS]
   | (typeof ANALYTICS_INSIGHT_EVENTS)[keyof typeof ANALYTICS_INSIGHT_EVENTS]
   | (typeof BEHAVIORAL_EVENTS)[keyof typeof BEHAVIORAL_EVENTS]

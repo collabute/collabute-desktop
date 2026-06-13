@@ -12,6 +12,7 @@ export const CANONICAL_INTEGRATION_PROVIDERS = [
   "linear",
   "jira",
   "slack",
+  "microsoft_teams",
   "vercel",
   "github",
   "posthog",
@@ -26,6 +27,7 @@ const PROVIDER_LABELS: Record<CanonicalIntegrationProvider, string> = {
   linear: "Linear",
   jira: "Jira",
   slack: "Slack",
+  microsoft_teams: "Microsoft Teams",
   vercel: "Vercel",
   github: "GitHub",
   posthog: "PostHog",
@@ -46,6 +48,10 @@ export function normalizeIntegrationProvider(
     case "linear":
     case "jira":
     case "slack":
+      return "slack";
+    case "microsoft_teams":
+    case "teams":
+      return "microsoft_teams";
     case "vercel":
     case "github":
     case "posthog":

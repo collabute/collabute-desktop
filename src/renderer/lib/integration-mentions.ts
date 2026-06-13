@@ -56,6 +56,12 @@ const INTEGRATION_CONFIG: Record<
     iconSrc: "/slack-logo.png",
     keywords: ["slack", "messages", "channels"],
   },
+  microsoft_teams: {
+    provider: "microsoft_teams",
+    label: "Microsoft Teams",
+    iconSrc: "/teams-logo.png",
+    keywords: ["teams", "microsoft teams", "messages", "channels"],
+  },
   vercel: {
     provider: "vercel",
     label: "Vercel",
@@ -113,6 +119,10 @@ export function buildConnectedIntegrationMentionOptions(
 
   if (snapshot.slack?.connected) {
     options.push(withSubtitle("slack", snapshot.slack.workspaceName));
+  }
+
+  if (snapshot.teams?.connected) {
+    options.push(withSubtitle("microsoft_teams", snapshot.teams.tenantName));
   }
 
   if (snapshot.vercel?.connected) {

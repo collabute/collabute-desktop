@@ -2,10 +2,11 @@
  * ANIMATION STORYBOARD
  *
  *  Idle    single Share button (icon + text)
- *  Hover   expand to reveal Link + Gmail + Slack logo buttons
+ *  Hover   expand to reveal Link + Gmail + Slack + Teams logo buttons
  *          Link slides in (stagger 0ms)
  *          Gmail slides in (stagger 40ms)
  *          Slack slides in (stagger 80ms)
+ *          Teams slides in (stagger 120ms)
  *  Spring  stiffness 400, damping 28 — snappy, natural
  * ───────────────────────────────────────────────────────── */
 
@@ -19,6 +20,8 @@ import type {
   MeetingInternalShareEntry,
   SlackRecipientMatch,
   SlackShareToRecipientInput,
+  TeamsRecipientMatch,
+  TeamsShareToRecipientInput,
   TeamMember,
 } from "../../../shared/types";
 
@@ -37,6 +40,13 @@ interface MeetingShareCompactProps {
   internalShares?: MeetingInternalShareEntry[];
   onShareToSlack: (input: {
     recipientType: SlackShareToRecipientInput["recipientType"];
+    recipientId: string;
+    messageOverride?: string;
+  }) => Promise<void>;
+  teamsRecipients?: TeamsRecipientMatch[];
+  teamsRecipientError?: string | null;
+  onShareToTeams?: (input: {
+    recipientType: TeamsShareToRecipientInput["recipientType"];
     recipientId: string;
     messageOverride?: string;
   }) => Promise<void>;
@@ -59,6 +69,9 @@ export function MeetingShareCompact({
   organizationMembers = [],
   internalShares = [],
   onShareToSlack,
+  teamsRecipients = [],
+  teamsRecipientError,
+  onShareToTeams,
   onShareToEmail,
   onShareWithOrgMembers,
   onShareWithOrganization,
@@ -71,6 +84,7 @@ export function MeetingShareCompact({
 }: MeetingShareCompactProps) {
   const [isHovered, setIsHovered] = useState(false);
   const [slackOpen, setSlackOpen] = useState(false);
+  const [teamsOpen, setTeamsOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const [teamOpen, setTeamOpen] = useState(false);
@@ -88,11 +102,18 @@ export function MeetingShareCompact({
   const [isSharing, setIsSharing] = useState(false);
   const [isShared, setIsShared] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
+  const [selectedTeamsRecipientEmail, setSelectedTeamsRecipientEmail] =
+    useState<string | null>(teamsRecipients[0]?.participantEmail ?? null);
+  const [isSharingTeams, setIsSharingTeams] = useState(false);
+  const [isSharedTeams, setIsSharedTeams] = useState(false);
+  const [teamsShareError, setTeamsShareError] = useState<string | null>(null);
   const slackButtonRef = useRef<HTMLButtonElement>(null);
+  const teamsButtonRef = useRef<HTMLButtonElement>(null);
   const emailButtonRef = useRef<HTMLButtonElement>(null);
   const linkButtonRef = useRef<HTMLButtonElement>(null);
   const teamButtonRef = useRef<HTMLButtonElement>(null);
   const slackPopoverRef = useRef<HTMLDivElement>(null);
+  const teamsPopoverRef = useRef<HTMLDivElement>(null);
   const emailPopoverRef = useRef<HTMLDivElement>(null);
   const linkPopoverRef = useRef<HTMLDivElement>(null);
   const teamPopoverRef = useRef<HTMLDivElement>(null);
@@ -100,6 +121,9 @@ export function MeetingShareCompact({
 
   const selectedRecipient = recipients.find(
     (r) => r.participantEmail === selectedRecipientEmail
+  );
+  const selectedTeamsRecipient = teamsRecipients.find(
+    (r) => r.participantEmail === selectedTeamsRecipientEmail
   );
 
   useEffect(() => {
@@ -110,6 +134,17 @@ export function MeetingShareCompact({
       setSelectedRecipientEmail(recipients[0].participantEmail);
     }
   }, [recipients, selectedRecipientEmail]);
+
+  useEffect(() => {
+    if (
+      teamsRecipients.length > 0 &&
+      !teamsRecipients.some(
+        (r) => r.participantEmail === selectedTeamsRecipientEmail
+      )
+    ) {
+      setSelectedTeamsRecipientEmail(teamsRecipients[0].participantEmail);
+    }
+  }, [teamsRecipients, selectedTeamsRecipientEmail]);
 
   useEffect(() => {
     if (!openSlackComposerNonce) return;
@@ -134,6 +169,15 @@ export function MeetingShareCompact({
         !slackButtonRef.current.contains(e.target as Node)
       ) {
         setSlackOpen(false);
+      }
+      if (
+        teamsOpen &&
+        teamsPopoverRef.current &&
+        !teamsPopoverRef.current.contains(e.target as Node) &&
+        teamsButtonRef.current &&
+        !teamsButtonRef.current.contains(e.target as Node)
+      ) {
+        setTeamsOpen(false);
       }
       if (
         emailOpen &&
@@ -165,12 +209,13 @@ export function MeetingShareCompact({
     };
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [slackOpen, emailOpen, linkOpen, teamOpen]);
+  }, [slackOpen, teamsOpen, emailOpen, linkOpen, teamOpen]);
 
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setSlackOpen(false);
+        setTeamsOpen(false);
         setEmailOpen(false);
         setLinkOpen(false);
         setTeamOpen(false);
@@ -204,6 +249,40 @@ export function MeetingShareCompact({
     isShared,
     selectedRecipient,
     onShareToSlack,
+    defaultSlackMessage,
+  ]);
+
+  const handleTeamsShare = useCallback(async () => {
+    if (
+      isSharingTeams ||
+      isSharedTeams ||
+      !onShareToTeams ||
+      !selectedTeamsRecipient?.aadUserId
+    ) {
+      return;
+    }
+    setTeamsShareError(null);
+    setIsSharingTeams(true);
+    try {
+      await onShareToTeams({
+        recipientType: "user",
+        recipientId: selectedTeamsRecipient.aadUserId,
+        messageOverride: defaultSlackMessage,
+      });
+      setIsSharingTeams(false);
+      setIsSharedTeams(true);
+      setTeamsOpen(false);
+    } catch (error) {
+      setTeamsShareError(
+        error instanceof Error ? error.message : "Failed to send to Teams"
+      );
+      setIsSharingTeams(false);
+    }
+  }, [
+    isSharingTeams,
+    isSharedTeams,
+    selectedTeamsRecipient,
+    onShareToTeams,
     defaultSlackMessage,
   ]);
 
@@ -248,11 +327,16 @@ export function MeetingShareCompact({
   const showTeamShare =
     Boolean(onShareWithOrgMembers || onShareWithOrganization) ||
     internalShares.length > 0;
+  const showTeamsButton = Boolean(onShareToTeams);
   const buttonCount =
-    (onCopyShareLink ? 1 : 0) + 1 + 1 + (showTeamShare ? 1 : 0);
+    (onCopyShareLink ? 1 : 0) +
+    1 +
+    1 +
+    (showTeamsButton ? 1 : 0) +
+    (showTeamShare ? 1 : 0);
   const expandedWidth = 8 + buttonCount * 32 + Math.max(0, buttonCount - 1) * 2;
   const showExpanded =
-    isHovered || slackOpen || emailOpen || linkOpen || teamOpen;
+    isHovered || slackOpen || teamsOpen || emailOpen || linkOpen || teamOpen;
 
   return (
     <div
@@ -632,6 +716,157 @@ export function MeetingShareCompact({
                   )}
                 </div>
 
+                {/* Microsoft Teams */}
+                {showTeamsButton && (
+                  <div className="relative">
+                    <motion.button
+                      ref={teamsButtonRef}
+                      type="button"
+                      onClick={() => setTeamsOpen((o) => !o)}
+                      initial={{ scale: 0.8, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      transition={{
+                        ...ANIMATION.iconSpring,
+                        delay: ANIMATION.iconStagger * 3,
+                      }}
+                      className={cn(
+                        "flex items-center justify-center size-7 shrink-0 rounded-lg",
+                        "hover:bg-muted/80 transition-colors",
+                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+                      )}
+                      aria-label="Share via Microsoft Teams"
+                    >
+                      <img
+                        src="/teams-logo.png"
+                        alt=""
+                        className="w-4 h-4 object-contain"
+                        aria-hidden
+                      />
+                    </motion.button>
+
+                    {teamsOpen && (
+                      <div
+                        ref={teamsPopoverRef}
+                        className="fixed z-50 w-72 bg-popover border border-border rounded-lg shadow-xl py-2 max-h-64 overflow-hidden flex flex-col"
+                        style={{
+                          top:
+                            (teamsButtonRef.current?.getBoundingClientRect()
+                              .bottom ?? 0) + 6,
+                          left: Math.min(
+                            teamsButtonRef.current?.getBoundingClientRect()
+                              .left ?? 0,
+                            window.innerWidth - 300
+                          ),
+                        }}
+                      >
+                        <div className="px-3 py-2 text-xs text-muted-foreground border-b border-border/60 mb-2">
+                          Share with
+                        </div>
+                        <div className="overflow-y-auto flex-1 px-2">
+                          {teamsRecipientError && (
+                            <p className="px-2 pb-2 text-xs text-destructive">
+                              {teamsRecipientError}
+                            </p>
+                          )}
+                          {teamsRecipients.length === 0 ? (
+                            <p className="px-2 py-3 text-sm text-muted-foreground">
+                              {emptyStateMessage}
+                            </p>
+                          ) : (
+                            <div className="space-y-1">
+                              {teamsRecipients.map((r) => (
+                                <button
+                                  key={r.participantEmail}
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedTeamsRecipientEmail(
+                                      r.participantEmail
+                                    );
+                                    setTeamsShareError(null);
+                                  }}
+                                  className={cn(
+                                    "w-full flex items-center gap-3 p-2.5 rounded-lg text-left transition-colors",
+                                    r.participantEmail ===
+                                      selectedTeamsRecipientEmail
+                                      ? "bg-accent/10 border border-accent/30"
+                                      : "hover:bg-muted/60 border border-transparent"
+                                  )}
+                                >
+                                  {r.teamsAvatarUrl ? (
+                                    <img
+                                      src={r.teamsAvatarUrl}
+                                      alt=""
+                                      className="w-8 h-8 rounded-full object-cover shrink-0"
+                                    />
+                                  ) : (
+                                    <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center shrink-0">
+                                      <span className="text-xs font-medium text-foreground">
+                                        {r.participantName
+                                          .charAt(0)
+                                          .toUpperCase()}
+                                      </span>
+                                    </div>
+                                  )}
+                                  <div className="flex-1 min-w-0">
+                                    <p className="text-sm font-medium truncate">
+                                      {r.teamsUserName || r.participantName}
+                                    </p>
+                                    <p className="text-xs text-muted-foreground truncate">
+                                      {r.participantEmail}
+                                    </p>
+                                  </div>
+                                  {r.aadUserId ? (
+                                    <img
+                                      src="/teams-logo.png"
+                                      alt=""
+                                      className="w-4 h-4 shrink-0 object-contain opacity-60"
+                                      aria-hidden
+                                    />
+                                  ) : (
+                                    <span className="text-[10px] text-muted-foreground shrink-0">
+                                      Not on Teams
+                                    </span>
+                                  )}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        <div className="px-3 pt-2 border-t border-border/60">
+                          {teamsShareError && (
+                            <p className="mb-2 text-xs text-destructive">
+                              {teamsShareError}
+                            </p>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => void handleTeamsShare()}
+                            disabled={
+                              isSharingTeams ||
+                              isSharedTeams ||
+                              !selectedTeamsRecipient?.aadUserId ||
+                              teamsRecipients.length === 0
+                            }
+                            className={cn(
+                              "w-full py-2 rounded-lg text-sm font-medium transition-colors",
+                              "disabled:opacity-50 disabled:cursor-not-allowed",
+                              isSharedTeams
+                                ? "bg-emerald-500/20 text-emerald-400"
+                                : "bg-accent/15 hover:bg-accent/25 text-accent"
+                            )}
+                          >
+                            {isSharedTeams
+                              ? "Sent"
+                              : isSharingTeams
+                                ? "Sending..."
+                                : "Send to Teams"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {showTeamShare && (
                   <div className="relative">
                     <motion.button
@@ -642,7 +877,7 @@ export function MeetingShareCompact({
                       animate={{ scale: 1, opacity: 1 }}
                       transition={{
                         ...ANIMATION.iconSpring,
-                        delay: ANIMATION.iconStagger * 3,
+                        delay: ANIMATION.iconStagger * (showTeamsButton ? 4 : 3),
                       }}
                       className={cn(
                         "flex items-center justify-center size-7 shrink-0 rounded-lg",

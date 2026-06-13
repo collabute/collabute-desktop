@@ -60,6 +60,7 @@ import {
   calendarKeys,
   inboxKeys,
   slackKeys,
+  teamsKeys,
   externalTaskKeys,
   integrationsStatusKeys,
   fetchIntegrationsStatus,
@@ -1071,6 +1072,18 @@ export function App() {
         queryClient.invalidateQueries({ queryKey: inboxKeys.unreadCount() });
       });
 
+    const unsubTeamsSuggestionReady =
+      window.collabute.teams.suggestions.onSuggestionReady(() => {
+        queryClient.invalidateQueries({
+          queryKey: teamsKeys.suggestions.all(),
+        });
+        queryClient.invalidateQueries({
+          queryKey: teamsKeys.suggestions.pendingCount(),
+        });
+        queryClient.invalidateQueries({ queryKey: inboxKeys.all });
+        queryClient.invalidateQueries({ queryKey: inboxKeys.unreadCount() });
+      });
+
     // Listen for notification clicks to navigate
     const unsubNotificationClick = window.collabute.notifications.onClicked(
       (data) => {
@@ -1257,6 +1270,7 @@ export function App() {
       unsubShareReady();
       unsubCalendarWatchSyncCompleted();
       unsubSlackSuggestionReady();
+      unsubTeamsSuggestionReady();
       unsubNotificationClick();
       unsubNotificationEvent();
       unsubTrayEvent();

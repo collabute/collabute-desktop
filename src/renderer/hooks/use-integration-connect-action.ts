@@ -61,6 +61,7 @@ export function useIntegrationConnectAction({
         queryClient.invalidateQueries({ queryKey: ["linear"] }),
         queryClient.invalidateQueries({ queryKey: ["jira"] }),
         queryClient.invalidateQueries({ queryKey: ["slack"] }),
+        queryClient.invalidateQueries({ queryKey: ["teams"] }),
         queryClient.invalidateQueries({ queryKey: ["vercel"] }),
         queryClient.invalidateQueries({ queryKey: ["github"] }),
         queryClient.invalidateQueries({ queryKey: ["posthog"] }),
@@ -107,6 +108,9 @@ export function useIntegrationConnectAction({
             break;
           case "slack":
             result = await window.collabute.slack.connect();
+            break;
+          case "microsoft_teams":
+            result = await window.collabute.teams.connect();
             break;
           case "vercel":
             result = await window.collabute.vercel.connect();

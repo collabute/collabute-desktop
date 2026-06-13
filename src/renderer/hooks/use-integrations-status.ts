@@ -33,6 +33,12 @@ export function normalizeIntegrationsStatusSnapshot(
       workspaceId: null,
       installedAt: null,
     },
+    teams: snapshot?.teams ?? {
+      connected: false,
+      tenantName: null,
+      tenantId: null,
+      installedAt: null,
+    },
     vercel: snapshot?.vercel ?? {
       connected: false,
       accountName: null,

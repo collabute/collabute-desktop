@@ -316,6 +316,16 @@ class CollabuteApp {
       }
     });
 
+    // Handle Teams suggestion ready events
+    this.userNotificationClient.on("teamsSuggestionReady", (event) => {
+      if (this.mainWindow) {
+        this.mainWindow.webContents.send(
+          IPC_CHANNELS.TEAMS_SUGGESTION_READY,
+          event
+        );
+      }
+    });
+
     // Handle post-meeting share ready events
     this.userNotificationClient.on("meetingShareReady", (event) => {
       if (this.mainWindow) {
@@ -1725,6 +1735,11 @@ class CollabuteApp {
 
       // Generic open/focus: collabute://open — used by integration success pages
       if (route === "open") {
+        if (parsed.searchParams.get("integration") === "teams") {
+          this.handleTeamsOAuthComplete(parsed);
+          return;
+        }
+
         if (this.mainWindow) {
           this.mainWindow.show();
           this.mainWindow.focus();
@@ -1851,6 +1866,25 @@ class CollabuteApp {
     }).catch((syncError) => {
       console.warn("[App] Initial Outlook sync after connect failed:", syncError);
     });
+  }
+
+  private handleTeamsOAuthComplete(parsed: URL): void {
+    const status = parsed.searchParams.get("status");
+    const error = parsed.searchParams.get("error");
+    const success = status === "connected" || status === "success";
+
+    if (this.mainWindow) {
+      this.mainWindow.webContents.send(IPC_CHANNELS.TEAMS_CALLBACK, {
+        success,
+        error: success ? undefined : error ?? "Microsoft Teams connection failed",
+      });
+      this.mainWindow.show();
+      this.mainWindow.focus();
+    }
+
+    if (!success) {
+      console.error("[App] Teams OAuth failed:", error ?? "Unknown error");
+    }
   }
 
   private async handleVercelPendingClaim(parsed: URL): Promise<void> {

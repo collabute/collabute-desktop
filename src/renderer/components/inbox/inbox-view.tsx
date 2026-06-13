@@ -27,6 +27,10 @@ import {
   useSkipSlackSuggestion,
   useEditSlackSuggestion,
   useSnoozeSlackSuggestion,
+  useTeamsSuggestions,
+  useTeamsSuggestionsPendingCount,
+  useSendTeamsSuggestion,
+  useDismissTeamsSuggestion,
 } from "../../hooks";
 import {
   getNotificationAnalyticsProperties,
@@ -59,7 +63,7 @@ const LAYOUT = {
   iconBoxSize: "w-8 h-8",
 } as const;
 
-type InboxFilter = "all" | "unread" | "slack";
+type InboxFilter = "all" | "unread" | "slack" | "teams";
 
 type DateGroup = "today" | "yesterday" | "this_week" | "older";
 
@@ -323,6 +327,9 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
   const [hiddenSlackSuggestionIds, setHiddenSlackSuggestionIds] = useState<
     Set<string>
   >(new Set());
+  const [hiddenTeamsSuggestionIds, setHiddenTeamsSuggestionIds] = useState<
+    Set<string>
+  >(new Set());
   const [editingSuggestionId, setEditingSuggestionId] = useState<string | null>(
     null
   );
@@ -342,6 +349,14 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
   const skipSlackSuggestion = useSkipSlackSuggestion();
   const editSlackSuggestion = useEditSlackSuggestion();
   const snoozeSlackSuggestion = useSnoozeSlackSuggestion();
+  const { data: teamsPendingCount = 0 } = useTeamsSuggestionsPendingCount();
+  const { data: teamsSuggestionsData, isLoading: isTeamsLoading } =
+    useTeamsSuggestions({
+      status: "pending",
+      limit: 50,
+    });
+  const sendTeamsSuggestion = useSendTeamsSuggestion();
+  const dismissTeamsSuggestion = useDismissTeamsSuggestion();
   const markAllAsRead = useMarkAllNotificationsRead();
 
   useInboxNewNotificationListener();
@@ -375,12 +390,27 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
             : slackPendingCount
           : undefined,
     },
+    {
+      id: "teams",
+      label: "Teams Suggestions",
+      badge:
+        teamsPendingCount > 0
+          ? teamsPendingCount > 99
+            ? "99+"
+            : teamsPendingCount
+          : undefined,
+    },
   ];
 
   const slackSuggestions = useMemo(() => {
     const suggestions = slackSuggestionsResponse?.suggestions ?? [];
     return suggestions.filter((s) => !hiddenSlackSuggestionIds.has(s.id));
   }, [slackSuggestionsResponse?.suggestions, hiddenSlackSuggestionIds]);
+
+  const teamsSuggestions = useMemo(() => {
+    const suggestions = teamsSuggestionsData ?? [];
+    return suggestions.filter((s) => !hiddenTeamsSuggestionIds.has(s.id));
+  }, [teamsSuggestionsData, hiddenTeamsSuggestionIds]);
 
   const groupedNotifications = useMemo(() => {
     const groups = new Map<DateGroup, InboxNotification[]>();
@@ -411,7 +441,7 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
             onChange={setFilter}
             ariaLabel="Filter notifications"
           />
-          {filter !== "slack" && unreadCount > 0 && (
+          {filter !== "slack" && filter !== "teams" && unreadCount > 0 && (
             <button
               type="button"
               onClick={handleMarkAllRead}
@@ -635,6 +665,122 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                     </article>
                   );
                 })}
+              </div>
+            </section>
+          )
+        ) : filter === "teams" ? (
+          isTeamsLoading ? (
+            <div className="flex flex-col items-center justify-center py-16">
+              <HugeiconsIcon
+                icon={LinerIcon}
+                className="w-8 h-8 animate-spin text-muted-foreground"
+              />
+              <p className="mt-3 text-sm text-muted-foreground">
+                Loading Teams suggestions...
+              </p>
+            </div>
+          ) : teamsSuggestions.length === 0 ? (
+            <EmptyState
+              icon={TramIcon}
+              title="No Teams suggestions"
+              description="New draft suggestions will appear here for review."
+            />
+          ) : (
+            <section>
+              <h2 className="text-label mb-3">Pending Suggestions</h2>
+              <div className="space-y-3">
+                {teamsSuggestions.map((suggestion) => (
+                  <article
+                    key={suggestion.id}
+                    className="rounded-lg border border-border/70 p-3 bg-card"
+                  >
+                    <div className="flex items-center justify-between gap-3 mb-2">
+                      <p className="text-xs text-muted-foreground">
+                        To{" "}
+                        <span className="text-foreground font-medium">
+                          {suggestion.recipientType === "channel"
+                            ? `#${suggestion.recipientName}`
+                            : suggestion.recipientName}
+                        </span>
+                      </p>
+                      {suggestion.suggestionType && (
+                        <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                          {suggestion.suggestionType.replaceAll("_", " ")}
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="text-sm text-foreground whitespace-pre-wrap">
+                      {suggestion.message}
+                    </p>
+
+                    {suggestion.aiReasoning && (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        Why suggested: {suggestion.aiReasoning}
+                      </p>
+                    )}
+
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setHiddenTeamsSuggestionIds((prev) =>
+                            new Set(prev).add(suggestion.id)
+                          );
+                          try {
+                            await sendTeamsSuggestion.mutateAsync({
+                              suggestionId: suggestion.id,
+                            });
+                            toast.success("Suggestion sent to Teams");
+                          } catch (error) {
+                            setHiddenTeamsSuggestionIds((prev) => {
+                              const next = new Set(prev);
+                              next.delete(suggestion.id);
+                              return next;
+                            });
+                            toast.error(
+                              error instanceof Error
+                                ? error.message
+                                : "Failed to send suggestion"
+                            );
+                          }
+                        }}
+                        className="px-2.5 py-1.5 text-xs rounded-md bg-accent/15 text-accent hover:bg-accent/25"
+                      >
+                        Send
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setHiddenTeamsSuggestionIds((prev) =>
+                            new Set(prev).add(suggestion.id)
+                          );
+                          try {
+                            await dismissTeamsSuggestion.mutateAsync(
+                              suggestion.id
+                            );
+                            toast.success("Suggestion dismissed");
+                          } catch (error) {
+                            setHiddenTeamsSuggestionIds((prev) => {
+                              const next = new Set(prev);
+                              next.delete(suggestion.id);
+                              return next;
+                            });
+                            toast.error(
+                              error instanceof Error
+                                ? error.message
+                                : "Failed to dismiss suggestion"
+                            );
+                          }
+                        }}
+                        className="px-2.5 py-1.5 text-xs rounded-md border border-border hover:bg-muted"
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  </article>
+                ))}
               </div>
             </section>
           )

@@ -10,6 +10,7 @@ import type {
   SuggestionCreatedEvent,
   TaskUpdatedEvent,
   SlackSuggestionReadyPayload,
+  TeamsSuggestionReadyPayload,
   MeetingShareReadyPayload,
   MeetingOverviewStartedEvent,
   MeetingOverviewDeltaEvent,
@@ -40,6 +41,8 @@ type UserNotificationEvents = {
   taskUpdated: [TaskUpdatedEvent];
   // Slack suggestion events
   slackSuggestionReady: [SlackSuggestionReadyPayload];
+  // Teams suggestion events
+  teamsSuggestionReady: [TeamsSuggestionReadyPayload];
   // Post-meeting share events
   meetingShareReady: [MeetingShareReadyPayload];
   meetingOverviewStarted: [MeetingOverviewStartedEvent];
@@ -353,6 +356,19 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
           preview: event.preview,
         });
         this.emit("slackSuggestionReady", event);
+      }
+    );
+
+    // Handle Teams suggestion ready events (from communication-service via meeting-service)
+    this.socket.on(
+      WS_EVENTS.SERVER.TEAMS_SUGGESTION_READY,
+      (event: TeamsSuggestionReadyPayload) => {
+        console.log("[UserNotificationClient] Teams suggestion ready:", {
+          suggestionId: event.id,
+          contextType: event.contextType,
+          preview: event.preview,
+        });
+        this.emit("teamsSuggestionReady", event);
       }
     );
 
