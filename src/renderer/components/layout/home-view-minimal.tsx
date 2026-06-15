@@ -1355,6 +1355,7 @@ function ChatView({
             onConfirmAction={onConfirmAction}
             onRetryFailed={handleRetryFailed}
             onDisambiguationSelect={onDisambiguationSelect}
+            onSuggestionSelect={onSuggestionClick}
           />
         </motion.div>
       ))}
@@ -1566,6 +1567,7 @@ const ChatBubble = memo(function ChatBubble({
   onConfirmAction,
   onRetryFailed,
   onDisambiguationSelect,
+  onSuggestionSelect,
 }: {
   message: ChatMessage;
   currentUserName: string;
@@ -1589,6 +1591,7 @@ const ChatBubble = memo(function ChatBubble({
     pendingId: string,
     optionId: string
   ) => Promise<void>;
+  onSuggestionSelect?: (text: string) => void;
 }) {
   const isUser = message.role === "user";
 
@@ -1721,7 +1724,10 @@ const ChatBubble = memo(function ChatBubble({
                     isStreaming={message.isStreaming}
                     className="text-[13px] leading-5"
                   >
-                    <MessageResponse isStreaming={message.isStreaming}>
+                    <MessageResponse
+                      isStreaming={message.isStreaming}
+                      onSuggestionSelect={onSuggestionSelect}
+                    >
                       {part.text}
                     </MessageResponse>
                   </MessageContent>
@@ -1780,7 +1786,10 @@ const ChatBubble = memo(function ChatBubble({
                 className="text-[13px] leading-5"
               >
                 {message.content ? (
-                  <MessageResponse isStreaming={message.isStreaming}>
+                  <MessageResponse
+                    isStreaming={message.isStreaming}
+                    onSuggestionSelect={onSuggestionSelect}
+                  >
                     {message.content}
                   </MessageResponse>
                 ) : (
@@ -1873,7 +1882,8 @@ const ChatBubble = memo(function ChatBubble({
   prev.onConnectIntegration === next.onConnectIntegration &&
   prev.onConfirmAction === next.onConfirmAction &&
   prev.onRetryFailed === next.onRetryFailed &&
-  prev.onDisambiguationSelect === next.onDisambiguationSelect);
+  prev.onDisambiguationSelect === next.onDisambiguationSelect &&
+  prev.onSuggestionSelect === next.onSuggestionSelect);
 
 ChatBubble.displayName = "ChatBubble";
 
