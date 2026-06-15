@@ -173,7 +173,7 @@ export function MeetingsCard({
                 ease: [0.16, 1, 0.3, 1],
               }}
               onClick={() => handleOpenMeeting(meeting)}
-              className="group flex w-full items-start gap-4 rounded-lg px-2 py-4 text-left transition-colors hover:bg-foreground/[0.03]"
+              className="group flex w-full items-start gap-4 px-2 py-4 text-left transition-colors hover:bg-foreground/[0.03]"
             >
               <div className="flex h-11 w-10 shrink-0 flex-col items-center justify-center rounded-md border border-border bg-muted text-[10px] font-bold uppercase leading-tight">
                 <span className="text-muted-foreground">{month}</span>
