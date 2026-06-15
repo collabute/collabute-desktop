@@ -124,6 +124,14 @@ module.exports = {
   },
   dmg: {
     icon: "assets/icons/app-icon.icns",
+    title: "Collabute",
+    background: "assets/dmg/dmg-background.png",
+    window: { width: 600, height: 420 },
+    iconSize: 96,
+    contents: [
+      { x: 150, y: 205, type: "file" },
+      { x: 450, y: 205, type: "link", path: "/Applications" },
+    ],
   },
   win: {
     icon: "assets/icons/app-icon.ico",

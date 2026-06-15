@@ -80,6 +80,15 @@ const config: ForgeConfig = {
     new MakerDMG(
       {
         icon: "./assets/icons/app-icon.icns",
+        background: "./assets/dmg/dmg-background.tiff",
+        iconSize: 96,
+        additionalDMGOptions: {
+          window: { size: { width: 600, height: 420 } },
+        },
+        contents: (opts) => [
+          { x: 150, y: 205, type: "file", path: opts.appPath },
+          { x: 450, y: 205, type: "link", path: "/Applications" },
+        ],
       },
       ["darwin"]
     ),
