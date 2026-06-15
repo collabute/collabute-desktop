@@ -135,4 +135,35 @@ Let me know which one.`;
 2. do the second thing.`;
     expect(parseSuggestedActions(md)).toBeNull();
   });
+
+  it("keeps body prose in preText when the offer paragraph also carries it", () => {
+    const md = `I checked everything for you. If you want, I can next:
+
+1. do the first thing,
+2. do the second thing.`;
+    const result = parseSuggestedActions(md);
+    expect(result).not.toBeNull();
+    // The mixed prose+offer paragraph stays in the rendered body, not the label.
+    expect(result!.leadIn).toBe("");
+    expect(result!.preText).toContain("I checked everything for you.");
+    expect(result!.preText).toContain("If you want, I can next:");
+    expect(result!.actions).toEqual([
+      "do the first thing,",
+      "do the second thing.",
+    ]);
+  });
+
+  it("collapses soft-wrapped item text to a single line", () => {
+    const md = `If you want, I can:
+
+1. do the first thing
+   that wraps to a second line,
+2. restart the service.`;
+    const result = parseSuggestedActions(md);
+    expect(result).not.toBeNull();
+    expect(result!.actions).toEqual([
+      "do the first thing that wraps to a second line,",
+      "restart the service.",
+    ]);
+  });
 });

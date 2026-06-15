@@ -40,11 +40,20 @@ const MAX_ITEM_CHARS = 160;
 // A sentence boundary followed by more words signals prose, not a crisp action.
 const MID_SENTENCE = /[.!?]\s+[A-Za-z]/;
 const BARE_URL = /https?:\/\//i;
+// The lead-in renders as a compact muted label, so only a short single-sentence
+// offer is lifted into it; longer prose stays in the message body.
+const LABEL_MAX_CHARS = 120;
 
 function toText(node: MdNode): string {
   if (typeof node.value === "string") return node.value;
   if (node.children) return node.children.map(toText).join("");
   return "";
+}
+
+// Collapse soft wraps / runs of whitespace so an item never carries an embedded
+// newline into the label or the sent message.
+function normalizeWhitespace(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
 }
 
 function hasDisqualifyingInline(node: MdNode): boolean {
@@ -99,13 +108,27 @@ export function parseSuggestedActions(
 
   let leadIn = "";
   let accepted = false;
+  // Where the rendered prose ends. Defaults to before the offer node; widened to
+  // the list itself when the offer paragraph also carries body prose to keep.
+  let preCutoffOffset = before.position.start.offset;
   if (before.type === "html" && MARKER_RE.test(before.value ?? "")) {
     accepted = true;
   } else if (before.type === "paragraph") {
-    const text = toText(before).trim();
+    const text = normalizeWhitespace(toText(before));
     if (OFFER_CUES.some((re) => re.test(text))) {
       accepted = true;
-      leadIn = text;
+      const labelLike =
+        text.length <= LABEL_MAX_CHARS && !MID_SENTENCE.test(text);
+      if (labelLike) {
+        // A pure offer sentence → lift it into the muted label.
+        leadIn = text;
+      } else if (list.position != null) {
+        // Paragraph mixes body prose with the offer → keep it as rendered prose
+        // (no label) so nothing is lost into the tiny label.
+        preCutoffOffset = list.position.start.offset;
+      } else {
+        return null;
+      }
     }
   }
   if (!accepted) return null;
@@ -123,13 +146,14 @@ export function parseSuggestedActions(
     const para = children[0];
     if (!para || para.type !== "paragraph") return null;
     if (hasDisqualifyingInline(para)) return null;
-    const text = toText(para).trim();
+    const text = normalizeWhitespace(toText(para));
     if (!isActionShaped(text)) return null;
     actions.push(text);
   }
 
-  // 4. preText is everything before the lead-in/marker node.
-  const preText = markdown.slice(0, before.position.start.offset).trimEnd();
+  // 4. preText is the rendered prose before the offer (or the list, when the
+  //    offer paragraph also carries body prose).
+  const preText = markdown.slice(0, preCutoffOffset).trimEnd();
 
   return { preText, leadIn, actions };
 }
