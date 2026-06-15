@@ -28,7 +28,7 @@ describe("SuggestedActions", () => {
       <SuggestedActions leadIn="" actions={actions} onSelect={() => {}} />
     );
     expect(html.match(/<button/g)?.length).toBe(2);
-    // No empty label paragraph rendered.
-    expect(html).not.toContain('class="text-[11px]');
+    // No label paragraph rendered when leadIn is empty.
+    expect(html.match(/<p[ >]/g)).toBeNull();
   });
 });
