@@ -91,4 +91,48 @@ Let me know which one.`;
       "roll back instead.",
     ]);
   });
+
+  it("does NOT fire when an item contains a bare URL", () => {
+    const md = `I can next:
+
+1. visit https://example.com/dashboard now,
+2. restart the service.`;
+    expect(parseSuggestedActions(md)).toBeNull();
+  });
+
+  it("fires on an unordered (bulleted) offer list (intentional)", () => {
+    const md = `Want me to:
+
+- restart the service,
+- clear the cache?`;
+    const result = parseSuggestedActions(md);
+    expect(result).not.toBeNull();
+    expect(result!.actions).toEqual([
+      "restart the service,",
+      "clear the cache?",
+    ]);
+  });
+
+  it("fires on a loose list (blank lines between items)", () => {
+    const md = `If you want, I can:
+
+1. do the first thing,
+
+2. do the second thing.`;
+    const result = parseSuggestedActions(md);
+    expect(result).not.toBeNull();
+    expect(result!.actions).toEqual([
+      "do the first thing,",
+      "do the second thing.",
+    ]);
+  });
+
+  it("does NOT fire when an item has a nested sublist", () => {
+    const md = `I can next:
+
+1. do the first thing
+   - with a sub-detail
+2. do the second thing.`;
+    expect(parseSuggestedActions(md)).toBeNull();
+  });
 });

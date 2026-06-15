@@ -39,6 +39,7 @@ const MARKER_RE = /suggested[-\s]?actions/i;
 const MAX_ITEM_CHARS = 160;
 // A sentence boundary followed by more words signals prose, not a crisp action.
 const MID_SENTENCE = /[.!?]\s+[A-Za-z]/;
+const BARE_URL = /https?:\/\//i;
 
 function toText(node: MdNode): string {
   if (typeof node.value === "string") return node.value;
@@ -63,6 +64,7 @@ function isActionShaped(text: string): boolean {
   if (!text) return false;
   if (text.length > MAX_ITEM_CHARS) return false;
   if (MID_SENTENCE.test(text)) return false;
+  if (BARE_URL.test(text)) return false;
   return true;
 }
 
@@ -99,7 +101,6 @@ export function parseSuggestedActions(
   let accepted = false;
   if (before.type === "html" && MARKER_RE.test(before.value ?? "")) {
     accepted = true;
-    leadIn = "";
   } else if (before.type === "paragraph") {
     const text = toText(before).trim();
     if (OFFER_CUES.some((re) => re.test(text))) {
