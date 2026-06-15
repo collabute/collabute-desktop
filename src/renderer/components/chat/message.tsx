@@ -20,6 +20,8 @@ import { ChatStatusLine } from "./chat-status-line";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { AI_CHAT_EVENTS } from "../../lib/analytics/events";
 import { IntegrationMentionChipGroup } from "./integration-mentions";
+import { parseSuggestedActions } from "./parse-suggested-actions";
+import { SuggestedActions } from "./suggested-actions";
 
 const MESSAGE_LAYOUT_TRANSITION = {
   type: "spring" as const,
@@ -106,11 +108,28 @@ interface MessageResponseProps {
   children: string;
   className?: string;
   isStreaming?: boolean;
+  /**
+   * When provided and the message is not streaming, a trailing suggestion list
+   * is rendered as clickable chips that call this with the chosen action text.
+   */
+  onSuggestionSelect?: (text: string) => void;
 }
 
 export const MessageResponse = memo(
-  ({ children, className, isStreaming }: MessageResponseProps) => {
+  ({
+    children,
+    className,
+    isStreaming,
+    onSuggestionSelect,
+  }: MessageResponseProps) => {
     const shouldReduceMotion = useReducedMotion();
+
+    // Only convert completed messages — never parse a partial stream.
+    const suggestions =
+      !isStreaming && onSuggestionSelect
+        ? parseSuggestedActions(children)
+        : null;
+    const markdown = suggestions ? suggestions.preText : children;
 
     return (
       <div
@@ -121,25 +140,37 @@ export const MessageResponse = memo(
           className
         )}
       >
-        <Streamdown
-          animated={
-            shouldReduceMotion || isStreaming ? undefined : STREAMDOWN_ANIMATION
-          }
-          parseIncompleteMarkdown={isStreaming}
-          plugins={STREAMDOWN_PLUGINS}
-          caret="block"
-          isAnimating={isStreaming}
-          linkSafety={STREAMDOWN_LINK_SAFETY}
-        >
-          {children}
-        </Streamdown>
+        {markdown ? (
+          <Streamdown
+            animated={
+              shouldReduceMotion || isStreaming
+                ? undefined
+                : STREAMDOWN_ANIMATION
+            }
+            parseIncompleteMarkdown={isStreaming}
+            plugins={STREAMDOWN_PLUGINS}
+            caret="block"
+            isAnimating={isStreaming}
+            linkSafety={STREAMDOWN_LINK_SAFETY}
+          >
+            {markdown}
+          </Streamdown>
+        ) : null}
+        {suggestions && onSuggestionSelect ? (
+          <SuggestedActions
+            leadIn={suggestions.leadIn}
+            actions={suggestions.actions}
+            onSelect={onSuggestionSelect}
+          />
+        ) : null}
       </div>
     );
   },
   (prevProps, nextProps) =>
     prevProps.children === nextProps.children &&
     prevProps.className === nextProps.className &&
-    prevProps.isStreaming === nextProps.isStreaming
+    prevProps.isStreaming === nextProps.isStreaming &&
+    prevProps.onSuggestionSelect === nextProps.onSuggestionSelect
 );
 
 MessageResponse.displayName = "MessageResponse";

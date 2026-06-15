@@ -1,7 +1,7 @@
 {
   "name": "collabute-desktop",
   "productName": "Collabute",
-  "version": "2026.24.0",
+  "version": "2026.25.0",
   "description": "AI-powered meeting transcription and task extraction for desktop",
   "main": ".vite/build/index.js",
   "scripts": {
@@ -95,6 +95,7 @@
     "date-fns": "^4.1.0",
     "electron-updater": "^6.8.3",
     "framer-motion": "^12.38.0",
+    "mdast-util-from-markdown": "^2.0.3",
     "opencode-ai": "^1.14.29",
     "posthog-js": "^1.372.3",
     "react": "^18.3.1",
