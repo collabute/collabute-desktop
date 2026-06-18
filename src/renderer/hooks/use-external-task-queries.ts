@@ -101,6 +101,9 @@ export function useExternalTasksInfinite(
       }),
     initialPageParam: 0,
     getNextPageParam: (lastPage, _pages, lastPageParam) => {
+      // Stop paginating on empty filtered pages so we don't refetch the same
+      // offset in a loop when the total still exceeds the accumulated count.
+      if (lastPage.tasks.length === 0) return undefined;
       const nextOffset = lastPageParam + lastPage.tasks.length;
       return nextOffset < lastPage.total ? nextOffset : undefined;
     },

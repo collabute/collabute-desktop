@@ -305,10 +305,17 @@ export function useChat({
 
   const persistHomeChatSessionToServer = useCallback(
     async (sessionId: string, activeAssistantId?: string | null) => {
+      // Snapshot pending text BEFORE flushing: flushPendingAssistantText clears
+      // the ref and schedules an async setMessages, so neither messagesRef nor
+      // the ref reflects the final chunk(s) yet. Merging the snapshot ensures
+      // the persisted session includes the final streamed assistant text.
+      const pendingAssistantTextSnapshot = {
+        ...pendingAssistantTextRef.current,
+      };
       flushPendingAssistantText(activeAssistantId);
       const persistableMessages = buildPersistableHomeChatMessages(
         messagesRef.current,
-        pendingAssistantTextRef.current,
+        pendingAssistantTextSnapshot,
         activeAssistantId
       );
 

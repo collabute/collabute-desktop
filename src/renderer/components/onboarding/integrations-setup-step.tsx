@@ -72,7 +72,7 @@ export function IntegrationsSetupStep({
 
   const [isConnectingLinear, setIsConnectingLinear] = useState(false);
 
-  // Org integrations � only admins/owners can connect
+  // Org integrations — only admins/owners can connect
   const { data: permissions } = useMyPermissions();
   const canConnectOrgIntegrations =
     permissions?.role === "admin" || permissions?.role === "owner";

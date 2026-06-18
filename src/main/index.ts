@@ -41,6 +41,7 @@ import { ipcHandlerRegistry } from "./utils/ipc-handler-registry";
 import { timerRegistry } from "./utils/timer-registry";
 import { ipcBroadcaster } from "./utils/ipc-broadcaster";
 import { mainProcessMonitor } from "./utils/performance-monitor";
+import { consumeOAuthState } from "./utils/oauth-state-store";
 import { posthogLogger } from "./services/posthog-logger";
 import {
   isSafeExternalUrl,
@@ -1833,6 +1834,23 @@ class CollabuteApp {
   }
 
   private async handleOutlookOAuthComplete(parsed: URL): Promise<void> {
+    // Reject completion deep links whose `state` does not match the nonce we
+    // generated when launching the flow, to prevent cross-flow code injection
+    // (CSRF). Mirrors the Google loopback flow's state check.
+    if (!consumeOAuthState("outlook", parsed.searchParams.get("state"))) {
+      console.error("[App] Outlook OAuth completion rejected: state mismatch");
+      if (this.mainWindow) {
+        this.mainWindow.webContents.send(
+          IPC_CHANNELS.OUTLOOK_CALENDAR_CALLBACK,
+          {
+            success: false,
+            error: "OAuth state mismatch",
+          }
+        );
+      }
+      return;
+    }
+
     const status = parsed.searchParams.get("status");
     const error = parsed.searchParams.get("error");
     const success = status === "success";
@@ -1869,6 +1887,24 @@ class CollabuteApp {
   }
 
   private handleTeamsOAuthComplete(parsed: URL): void {
+    const returnedState = parsed.searchParams.get("state");
+    const stateValid = consumeOAuthState("teams", returnedState);
+
+    // Reject the completion deep link when the gateway round-tripped a `state`
+    // that does not match the nonce we generated when launching the flow
+    // (CSRF). When no state is returned, the integration still connects via the
+    // status-polling loop in TEAMS_CONNECT, so we do not hard-fail here.
+    if (returnedState && !stateValid) {
+      console.error("[App] Teams OAuth completion rejected: state mismatch");
+      if (this.mainWindow) {
+        this.mainWindow.webContents.send(IPC_CHANNELS.TEAMS_CALLBACK, {
+          success: false,
+          error: "OAuth state mismatch",
+        });
+      }
+      return;
+    }
+
     const status = parsed.searchParams.get("status");
     const error = parsed.searchParams.get("error");
     const success = status === "connected" || status === "success";

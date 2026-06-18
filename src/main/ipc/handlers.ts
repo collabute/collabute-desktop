@@ -128,6 +128,7 @@ import { TaskListChatClient } from "../services/api/task-list-chat-client";
 import { OAuthCallbackServer } from "../services/oauth-callback-server";
 import { ipcHandlerRegistry } from "../utils/ipc-handler-registry";
 import { safeOpenExternal } from "../utils/safe-open-external";
+import { createOAuthState } from "../utils/oauth-state-store";
 import { updaterService } from "../services/updater";
 import { posthogLogger } from "../services/posthog-logger";
 import {
@@ -3311,6 +3312,13 @@ export function registerIpcHandlers(
       }
 
       try {
+        // Generate a state nonce and embed it in the completion deep link so it
+        // round-trips back to handleOutlookOAuthComplete for CSRF validation.
+        const state = createOAuthState("outlook");
+        const returnUri = `${deepLinkUrl(
+          "integrations/outlook/complete"
+        )}?state=${encodeURIComponent(state)}`;
+
         const authUrlResponse = await fetch(
           `${serverUrl}/api/microsoft-oauth/auth-url`,
           {
@@ -3320,7 +3328,7 @@ export function registerIpcHandlers(
               Authorization: `Bearer ${tokens.accessToken}`,
             },
             body: JSON.stringify({
-              returnUri: deepLinkUrl("integrations/outlook/complete"),
+              returnUri,
             }),
           }
         );
@@ -6842,10 +6850,17 @@ export function registerIpcHandlers(
     }
 
     try {
+      // Generate a state nonce and pass it to the gateway so it can round-trip
+      // back on the completion deep link (collabute://open?integration=teams)
+      // for CSRF validation in handleTeamsOAuthComplete.
+      const state = createOAuthState("teams");
+
       // Get admin-consent install URL from gateway (routes to communication-service)
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 30_000);
-      const response = await fetch(`${serverUrl}/api/teams/oauth/install-url`, {
+      const installUrl = new URL(`${serverUrl}/api/teams/oauth/install-url`);
+      installUrl.searchParams.set("state", state);
+      const response = await fetch(installUrl.toString(), {
         headers: {
           Authorization: `Bearer ${tokens.accessToken}`,
         },
