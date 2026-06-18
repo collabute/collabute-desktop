@@ -10,9 +10,17 @@ Let organizations and individual users connect arbitrary **remote** MCP servers 
 rich curated catalog or a custom URL — so the in-app AI chat agent can use those servers'
 tools during conversations. This matches what Stilla and Claude Desktop do: a small set of
 deep native integrations plus an open "connect any MCP server" door. Collabute already has
-the native integrations and a working MCP client (`vercel-mcp.client.ts`); this feature
-generalizes that into a multi-server, user-connectable capability and wires the discovered
-tools through the existing agent tool pipeline.
+the native integrations and a working MCP-over-JSON-RPC client
+(`mcp-tool-bridge.client.ts`, used for PostHog); this feature generalizes that into a
+multi-server, user-connectable capability and wires the discovered tools through the
+existing agent tool pipeline.
+
+**Credential ownership (important):** meeting-service stores **no** secrets — every
+integration's credentials live in `collabute-gateway`, and meeting-service mints
+short-lived tokens per-request over internal HTTP (`API_GATEWAY_URL` +
+`INTERNAL_SERVICE_KEY`), exactly as `mcp-tool-bridge.client.ts` does today via
+`/internal/mcp/token`. Therefore `McpServerConfig` + OAuth flows + encrypted secrets live
+in the **gateway**; meeting-service only ever sees non-secret config plus a minted token.
 
 **Not in scope (deliberately):** local/stdio MCP servers running on the user's machine
 (the Claude-Desktop-extension model). The agent is server-side, so remote HTTP/SSE servers
@@ -52,8 +60,15 @@ are the natural fit. Local-server support is a clean future add-on (see Future W
   `ORG_UPDATE_INTEGRATION_SETTINGS` with `allowedRoles[]`, reused for org-scoped servers.
 
 **Meeting-service (`collabute-meeting-service`) — the brain:**
-- `src/common/clients/vercel-mcp.client.ts` (1,252 lines) — working remote MCP client;
-  generalized into a multi-server `McpClientManager`.
+- `src/common/clients/mcp-tool-bridge.client.ts` — working MCP-over-JSON-RPC client
+  (PostHog): POSTs `tools/list` and `tools/call` to the gateway, mints tokens via
+  `/internal/mcp/token`, and exposes `buildPosthogTools(...)` that returns
+  `Record<string, ToolDefinition>` merged into the agent's tool dict. This is the real
+  template — generalized into a multi-server `McpClientManager`.
+- `src/common/clients/vercel-mcp.client.ts` — despite the name this is a REST client, not
+  MCP; not the template, but a reference for the gateway-token + allow-list pattern.
+- Persistence is **Drizzle ORM + Postgres** (`src/database/schema/*.ts`); but no secrets
+  are stored here (see Credential ownership above).
 - `src/chat/tool-registry.ts` — builds a searchable registry from the authorized tool
   dict; powers `search_tools` / `load_tools` dynamic tool loading (keeps context small).
 - `src/chat/tool-authorization.ts` — `filterAuthorizedTools()` gates tools by
@@ -79,11 +94,17 @@ are the natural fit. Local-server support is a clean future add-on (see Future W
 │  Proxies /mcp-servers/* CRUD to meeting-service            │
 └───────────────────────────────────────────────────────────┘
                           │
-┌─ MEETING-SERVICE (the brain) ─────────────────────────────┐
+┌─ GATEWAY (collabute-gateway) — owns config + secrets ─────┐
 │  McpServerConfig store (org + user scoped, encrypted creds)│
-│  McpClientManager  ← generalized from vercel-mcp.client.ts │
-│    • connect (Streamable HTTP/SSE) · OAuth + header auth    │
-│    • discover tools · health/validation · OAuth refresh     │
+│  OAuth flows · /internal/mcp/* token mint + active-list     │
+│  External CRUD API for desktop (/mcp-servers/*)             │
+└───────────────────────────────────────────────────────────┘
+                          │ internal HTTP (mint token, list active servers)
+┌─ MEETING-SERVICE (the brain) — holds no secrets ──────────┐
+│  McpClientManager ← generalized from mcp-tool-bridge.client│
+│    • per-request: fetch active servers + minted tokens      │
+│    • connect (JSON-RPC over HTTP) · discover tools           │
+│  buildExternalMcpTools(...) → Record<string, ToolDefinition>│
 │  Tool pipeline: registry → authorization → risk → ratelimit│
 │    • external MCP tools = new "untrusted" trust tier        │
 │  Chat agent (chat.service): dict → search/load → prepare/   │
@@ -93,8 +114,11 @@ are the natural fit. Local-server support is a clean future add-on (see Future W
 
 ## Data model
 
-New entity `McpServerConfig`, stored in meeting-service. Mirrors the shape of the existing
-`McpProviderIntegrationStatus` so desktop types change minimally.
+New entity `McpServerConfig`, stored in the **gateway** (alongside other integration
+credentials). Meeting-service never persists it — at runtime it fetches a **non-secret
+projection** (everything except `encryptedCredentials`) plus a freshly minted token via the
+internal endpoint. The shape mirrors the existing `McpProviderIntegrationStatus` so desktop
+types change minimally.
 
 ```ts
 McpServerConfig {
@@ -130,10 +154,11 @@ McpServerConfig {
   `org configs (enabled, role-permitted)` ∪ `this user's configs`, all `status='active'`.
 
 **Credentials:**
-- Secrets (OAuth tokens, header values) are encrypted at rest in meeting-service and
+- Secrets (OAuth tokens, header values) are encrypted at rest in the **gateway** and
   **never** returned to the desktop client — status responses carry booleans/metadata only
   (matching current `McpProviderIntegrationStatus`, which has no token field).
-- OAuth refresh handled server-side by `McpClientManager`.
+- OAuth flows + refresh handled by the gateway. Meeting-service requests a short-lived
+  token per chat request via `/internal/mcp/*`, mirroring `mcp-tool-bridge.client.ts`.
 
 **Trust tier:**
 - `verified` — catalog entries vetted by Collabute → normal gating.
@@ -142,16 +167,24 @@ McpServerConfig {
 
 ## Backend: `McpClientManager`
 
-Generalize `vercel-mcp.client.ts` → `src/common/clients/mcp-client.service.ts`:
+Generalize `mcp-tool-bridge.client.ts` → `src/common/clients/mcp-client.service.ts`. It is a
+multi-server MCP-over-JSON-RPC client that talks through the gateway (it holds no secrets):
 
-- `connect(config)` — Streamable HTTP / SSE; OAuth bearer or custom-header injection.
-- `discoverTools(config)` — list tools; cache into `discoveredTools`; namespace each as
-  `mcp__<configId>__<toolName>` to prevent collisions; classify read vs write.
-- `executeTool(configId, toolName, args)` — with timeout + normalized errors.
-- `validate(config)` / health checks → update `status`, `lastValidationError`.
-- `refreshOAuth(config)` — server-side token refresh.
+- `listActiveServers(ctx)` — internal HTTP to gateway → active `McpServerConfig`
+  projections (non-secret) for this org + user.
+- `mintToken(ctx, configId)` — internal HTTP to gateway → short-lived token (mirrors the
+  existing `mintToken()` to `/internal/mcp/token`).
+- `discoverTools(ctx, config)` — JSON-RPC `tools/list`; cache into `discoveredTools`;
+  namespace each as `mcp__<configId>__<toolName>`; classify read vs write (from MCP tool
+  annotations when present, else heuristic + override).
+- `executeTool(ctx, configId, toolName, args)` — JSON-RPC `tools/call`; timeout +
+  normalized errors.
+- `buildExternalMcpTools(ctx)` — returns `Record<string, ToolDefinition>` (the
+  `{ description, inputSchema, execute }` shape) for all active servers, to be merged into
+  `buildTools(...)` exactly like `mcpToolBridge.buildPosthogTools(...)` is today.
 
-Per-config connection pooling/caching mirrors the existing Vercel client lifecycle.
+Validation/health and OAuth refresh are the gateway's responsibility; meeting-service
+reflects `status`/`lastValidationError` from the projection it fetches.
 
 ## Agent runtime consumption (what makes them usable in chat)
 
@@ -220,21 +253,40 @@ catalog needs to change without a release.
 
 ## Testing
 
-- Unit: `McpClientManager` against a mock MCP server (connect, discover, execute, error,
-  OAuth refresh).
-- Unit: `filterAuthorizedTools` external cases (org role-permitted, user-owned, inactive).
+Meeting-service uses **Jest** (`pnpm test`, config inlined in `package.json`); the dominant
+pattern is direct instantiation + hand-rolled `jest.fn()` mocks (see
+`home-chat-history.service.spec.ts`, `tool-authorization.spec.ts`).
+
+**Blocker — the test runner is currently broken** (verified 2026-06-17): a version skew
+(`jest-runtime@30.4.2` vs `jest-mock`/`@jest/*@30.4.1`) makes *every* suite fail to run with
+`this._moduleMocker.clearMocksOnScope is not a function`. **Phase 1 Task 1 fixes this** via
+a `pnpm.overrides` entry aligning the jest packages to `30.4.2`, so the rest of the TDD plan
+can actually run its tests. Until then, validation falls back to `npx tsc --noEmit` +
+`pnpm build`.
+
+- Unit: `McpClientManager` against a mocked gateway HTTP client (list active servers, mint
+  token, discover, execute, error normalization).
+- Unit: `filterAuthorizedTools` / `authorizeToolAccess` external cases (org role-permitted,
+  user-owned, inactive/disconnected).
 - Unit: trust-tier → risk mapping; read-vs-write classification → prepare/confirm routing.
-- Unit: `injection-guard` on poisoned tool descriptions and results.
-- Integration: one e2e connect → discover → invoke (read) and one prepare → confirm →
-  execute (write) happy path.
+- Unit: `injection-guard` (`checkForInjection`) on poisoned tool descriptions and results.
+- Integration: one connect → discover → invoke (read) and one prepare → confirm → execute
+  (write) happy path.
 
-## Rollout
+## Rollout (phase plans)
 
-1. Backend first: `McpServerConfig` store + `McpClientManager` + pipeline wiring + tests.
-2. Gateway proxy routes.
-3. Desktop: types, IPC, hooks, settings UI, catalog.
-4. Chat wiring: mentions + connect-prompt artifacts.
-5. Ship custom-URL + header auth path; enable OAuth; then populate the rich catalog.
+1. **Phase 1 — meeting-service:** `McpClientManager` (against a mocked gateway client) +
+   `buildExternalMcpTools` + authorization/risk/ratelimit wiring + `prepareExternalMcpCall`
+   / `confirmAction` branch + injection-guarding + tests. Defines the internal gateway
+   contract it depends on.
+2. **Phase 2 — gateway:** `McpServerConfig` store (Drizzle/whatever gateway uses) +
+   encrypted credentials + OAuth flows + `/internal/mcp/*` (mint token, list active) +
+   external `/mcp-servers/*` CRUD. Implements the contract Phase 1 mocked.
+3. **Phase 3 — desktop:** types, IPC, hooks, settings UI, catalog.
+4. **Phase 4 — chat wiring:** mentions + connect-prompt artifacts.
+
+Within the slices: ship custom-URL + header auth first; enable OAuth; then populate the
+rich catalog.
 
 ## Future Work
 
@@ -246,7 +298,9 @@ catalog needs to change without a release.
 
 ## Open decisions deferred to implementation
 
-- Exact encryption mechanism for `encryptedCredentials` (reuse whatever
-  meeting-service uses for existing integration tokens).
+- Exact encryption mechanism for `encryptedCredentials` (reuse whatever the **gateway**
+  uses for existing integration tokens — Phase 2 decision).
+- Exact internal contract shape for `/internal/mcp/*` (list-active + mint-token) — pinned
+  in Phase 1 as the mocked interface, implemented in Phase 2.
 - Whether read-vs-write classification comes from MCP tool annotations (if the server
   provides them) or a heuristic + per-tool override.
