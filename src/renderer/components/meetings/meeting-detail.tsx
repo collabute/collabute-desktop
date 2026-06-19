@@ -1799,6 +1799,24 @@ export const MeetingDetail = memo(
     const handleCopyShareLink = useCallback(
       async (accessMode: "public" | "private") => {
         try {
+          // Fast path: the meeting already carries a cached public link (generated server-side
+          // when it finished processing) — copy it instantly with no API round-trip.
+          const cachedShareUrl = meeting?.shareUrl;
+          if (cachedShareUrl) {
+            await window.collabute.clipboard.writeText(cachedShareUrl);
+            setIsLinkCopied(true);
+            setTimeout(() => setIsLinkCopied(false), 2000);
+            toast.success("Link copied");
+            trackEvent("Meeting_Shared", {
+              meetingId,
+              meetingName: meeting?.title,
+              method: "copy_link",
+              accessMode,
+            });
+            return;
+          }
+
+          // Fallback: no cached link yet (e.g. just-processed meeting) — create one on the fly.
           const result = await createShareLink.mutateAsync({
             meetingId,
             accessMode,
@@ -1826,7 +1844,7 @@ export const MeetingDetail = memo(
           );
         }
       },
-      [meetingId, meeting?.title, createShareLink]
+      [meetingId, meeting?.title, meeting?.shareUrl, createShareLink]
     );
 
     // Show spinner when: no data and loading, OR we have partial data (no brief) and are fetching full detail

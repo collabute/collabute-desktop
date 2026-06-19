@@ -527,6 +527,8 @@ export interface MeetingDetail extends MeetingListItem {
   qualityScore: "productive" | "moderate" | "needs-attention" | null;
   qualitySignals: QualitySignal[] | null;
   topics?: MeetingTopic[];
+  // Cached public share link (null until the meeting is processed and a token is generated).
+  shareUrl?: string | null;
 }
 
 export interface MeetingInternalDirectShareEntry {
