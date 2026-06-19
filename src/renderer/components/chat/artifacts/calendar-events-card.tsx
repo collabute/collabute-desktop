@@ -1,10 +1,8 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { Calendar01Icon, SquareArrowUp01Icon, User02Icon } from "@hugeicons/core-free-icons";
+import { Link02Icon, User02Icon } from "@hugeicons/core-free-icons";
 import { motion } from "framer-motion";
 import type { CalendarEventArtifactData } from "../types";
-
-const CARD_CLASS =
-  "rounded-2xl border border-border/60 bg-card/90 p-4 shadow-sm shadow-black/5";
+import { cn } from "../../../lib/utils";
 
 interface CalendarEventsCardProps {
   events: CalendarEventArtifactData[];
@@ -12,146 +10,168 @@ interface CalendarEventsCardProps {
   message?: string;
 }
 
-export function CalendarEventsCard({ events, error, message }: CalendarEventsCardProps) {
+const ROW_MOTION = {
+  initial: { opacity: 0, y: 8, scale: 0.985 },
+  animate: { opacity: 1, y: 0, scale: 1 },
+  transition: { duration: 0.35, ease: [0.16, 1, 0.3, 1] as const },
+};
+
+export function CalendarEventsCard({
+  events,
+  error,
+  message,
+}: CalendarEventsCardProps) {
   const handleJoinMeeting = (url: string) => {
-    // Open meeting URL in OS default browser
-    window.collabute.shell.openExternal(url);
-  };
-
-  const getProviderLabel = (provider?: string): string =>
-    provider === "outlook" ? "Outlook" : provider === "google" ? "Google" : "Calendar";
-
-  const formatEventTime = (startTime: string, endTime: string): string => {
-    const start = new Date(startTime);
-    const end = new Date(endTime);
-    const now = new Date();
-
-    const isToday = start.toDateString() === now.toDateString();
-    const tomorrow = new Date(now);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const isTomorrow = start.toDateString() === tomorrow.toDateString();
-
-    const timeStr = start.toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    });
-
-    const endTimeStr = end.toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    });
-
-    const dayPrefix = isToday
-      ? "Today"
-      : isTomorrow
-        ? "Tomorrow"
-        : start.toLocaleDateString("en-US", {
-            weekday: "short",
-            month: "short",
-            day: "numeric",
-          });
-
-    return `${dayPrefix} at ${timeStr} - ${endTimeStr}`;
+    void window.collabute.shell.openExternal(url);
   };
 
   if (error) {
     return (
-      <motion.div
-        initial={{ opacity: 0, y: 10, scale: 0.95 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.3, ease: "easeOut" }}
-        className={CARD_CLASS}
-      >
-        <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
-          <HugeiconsIcon icon={Calendar01Icon} className="shrink-0 transition-colors" />
-          <span>Upcoming Events</span>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          {message ?? "Couldn't load calendar events."}
-        </p>
-      </motion.div>
+      <p className="px-2 text-[12px] text-muted-foreground">
+        {message ?? "Couldn't load calendar events."}
+      </p>
     );
   }
 
   if (events.length === 0) {
     return (
-      <motion.div
-        initial={{ opacity: 0, y: 10, scale: 0.95 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.3, ease: "easeOut" }}
-        className={CARD_CLASS}
-      >
-        <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
-          <HugeiconsIcon icon={Calendar01Icon} className="shrink-0 transition-colors" />
-          <span>Upcoming Events</span>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          No upcoming events found.
-        </p>
-      </motion.div>
+      <p className="px-2 text-[12px] text-muted-foreground">
+        No upcoming events found.
+      </p>
     );
   }
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 10, scale: 0.95 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ duration: 0.3, ease: "easeOut" }}
-      className={`${CARD_CLASS} mb-2`}
+      initial={ROW_MOTION.initial}
+      animate={ROW_MOTION.animate}
+      transition={ROW_MOTION.transition}
+      className="w-full px-1"
     >
-      <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
-        <HugeiconsIcon icon={Calendar01Icon} className="shrink-0 transition-colors" />
-        <span>Upcoming Events</span>
-        <span className="ml-auto bg-muted px-1.5 py-0.5 rounded text-muted-foreground">
-          {events.length}
-        </span>
+      <div className="mb-3 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        {events.length} upcoming {events.length === 1 ? "event" : "events"}
       </div>
 
-      <div className="space-y-3">
-        {events.map((event, index) => (
-          <motion.div
-            key={event.id}
-            initial={{ opacity: 0, x: -10 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.2, delay: index * 0.05 }}
-            className="flex items-start justify-between gap-3 rounded-xl border border-transparent p-2 transition-colors hover:border-border/50 hover:bg-muted/45"
-          >
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-foreground truncate">
-                {event.title}
-              </p>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {formatEventTime(event.startTime, event.endTime)}
-              </p>
-              <div className="mt-1 inline-flex rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                {getProviderLabel(event.provider)}
-              </div>
-              {event.attendees?.length > 0 && (
-                <div className="flex items-center gap-1 mt-1 text-xs text-muted-foreground">
-                  <HugeiconsIcon icon={User02Icon} className="shrink-0 transition-colors" />
-                  <span>
-                    {event.attendees.length} attendee
-                    {event.attendees.length !== 1 ? "s" : ""}
-                  </span>
-                </div>
-              )}
-            </div>
+      <div className="w-full space-y-0 px-1">
+        {events.map((event, index) => {
+          const isLast = index === events.length - 1;
+          const startTimeLabel = formatStartTime(event.startTime);
+          const durationLabel = formatDuration(event.startTime, event.endTime);
+          const attendeeCount = event.attendees?.length ?? 0;
 
-            {event.meetingUrl && (
-              <button
-                type="button"
-                onClick={() => handleJoinMeeting(event.meetingUrl!)}
-                className="flex shrink-0 items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white shadow-sm transition-colors hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
+          return (
+            <motion.div
+              key={event.id}
+              initial={ROW_MOTION.initial}
+              animate={ROW_MOTION.animate}
+              transition={{
+                ...ROW_MOTION.transition,
+                delay: index * 0.05,
+              }}
+              className="group relative flex items-start gap-4 py-2"
+            >
+              <div className="relative z-10 mt-1.5">
+                <div
+                  className="flex h-[22px] w-[22px] items-center justify-center rounded-full border border-border bg-muted"
+                >
+                  <div
+                    className={cn(
+                      "h-2 w-2 rounded-full",
+                      index === 0 ? "bg-accent" : "bg-muted-foreground/50"
+                    )}
+                  />
+                </div>
+                {!isLast ? (
+                  <div
+                    className="absolute left-[11px] top-6 bottom-[-12px] w-px bg-border"
+                    aria-hidden
+                  />
+                ) : null}
+              </div>
+
+              <div className="flex w-16 shrink-0 flex-col pt-1.5">
+                <span className="text-[12px] font-semibold leading-none text-foreground">
+                  {startTimeLabel}
+                </span>
+                {durationLabel ? (
+                  <span className="mt-1 text-[10px] uppercase text-muted-foreground">
+                    {durationLabel}
+                  </span>
+                ) : null}
+              </div>
+
+              <div
+                className={cn(
+                  "flex min-w-0 flex-1 items-center justify-between pt-1.5",
+                  !isLast && "border-b border-border/30 pb-3",
+                  !isLast && "group-hover:border-border/80 transition-colors"
+                )}
               >
-                <HugeiconsIcon icon={SquareArrowUp01Icon} className="shrink-0 transition-colors" />
-                Join
-              </button>
-            )}
-          </motion.div>
-        ))}
+                <div className="min-w-0 pr-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="truncate text-[13.5px] font-medium text-foreground">
+                      {event.title}
+                    </h4>
+                    <span
+                      className="inline-flex rounded border border-border bg-muted px-1.5 py-0 text-[9px] font-medium uppercase tracking-tight text-muted-foreground"
+                    >
+                      {getProviderLabel(event.provider)}
+                    </span>
+                  </div>
+
+                  {attendeeCount > 0 ? (
+                    <div className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground">
+                      <HugeiconsIcon icon={User02Icon} size={12} />
+                      <span>
+                        {attendeeCount} attendee{attendeeCount !== 1 ? "s" : ""}
+                      </span>
+                    </div>
+                  ) : null}
+                </div>
+
+                {event.meetingUrl ? (
+                  <button
+                    type="button"
+                    onClick={() => handleJoinMeeting(event.meetingUrl!)}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-muted text-muted-foreground transition-all hover:scale-105 hover:border-accent hover:bg-accent hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
+                    aria-label={`Join ${event.title}`}
+                  >
+                    <HugeiconsIcon icon={Link02Icon} size={16} />
+                  </button>
+                ) : null}
+              </div>
+            </motion.div>
+          );
+        })}
       </div>
     </motion.div>
   );
+}
+
+function getProviderLabel(provider?: string): string {
+  if (provider === "outlook") return "Outlook";
+  if (provider === "google") return "Google";
+  return "Calendar";
+}
+
+function formatStartTime(startTime: string): string {
+  return new Date(startTime).toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
+function formatDuration(startTime: string, endTime: string): string | null {
+  const start = new Date(startTime);
+  const end = new Date(endTime);
+  const diffMins = Math.round((end.getTime() - start.getTime()) / 60000);
+
+  if (diffMins <= 0) return null;
+  if (diffMins < 60) return `${diffMins} min`;
+
+  const hours = Math.floor(diffMins / 60);
+  const mins = diffMins % 60;
+  if (mins === 0) return `${hours} hr`;
+  return `${hours} hr ${mins} min`;
 }

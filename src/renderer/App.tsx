@@ -1405,7 +1405,15 @@ export function App() {
       | "twoAttendeeSpeakerAttribution"
     >
   ) => {
-    if (entitlement && !entitlement.gates.canRecord) {
+    // Only gate recording on a genuine plan limit from a valid entitlement.
+    // When the entitlement is unavailable (auth/offline/error fallback, e.g. a
+    // 401 from /api/billing/entitlement), its canRecord defaults to false — do
+    // not redirect to billing in that case. Mirrors the canUseAI gate below.
+    if (
+      entitlement &&
+      !isBillingEntitlementUnavailable(entitlement) &&
+      !entitlement.gates.canRecord
+    ) {
       showSubscriptionGate(entitlement.gates.reason, entitlement.requiredTier);
       return false;
     }

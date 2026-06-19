@@ -1,7 +1,7 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   ArrowRight01Icon,
-  BeltIcon,
+  Notification02Icon,
   Video02Icon,
   CheckmarkSquare02Icon,
   FullScreenIcon,
@@ -273,7 +273,7 @@ export function PermissionsSetupStep({
         <PermissionRow
           icon={
             <HugeiconsIcon
-              icon={BeltIcon}
+              icon={Notification02Icon}
               className="h-5 w-5"
               weight="duotone"
             />

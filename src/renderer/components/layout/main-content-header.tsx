@@ -106,7 +106,7 @@ export function MainContentHeader({
         {!isRecording && onStartRecording && (
           <button
             type="button"
-            onClick={onStartRecording}
+            onClick={() => onStartRecording()}
             data-tour="capture-first-meeting"
             title="Start a new meeting"
             aria-label="Start a new meeting"
