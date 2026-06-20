@@ -2,7 +2,6 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { RecordIcon, StopIcon } from "@hugeicons/core-free-icons";
 import { cn } from "../../lib/utils";
 import { BackButton } from "../ui/back-button";
-import { MemoryPopover } from "../memory";
 import { formatRecordingDuration } from "../../lib/recording-format";
 import type { RecordingState } from "../../../shared/types";
 
@@ -75,8 +74,6 @@ export function MainContentHeader({
         className="flex items-center gap-2 pr-3 no-drag relative"
         style={{ overflow: "visible" }}
       >
-        <MemoryPopover />
-
         {isRecording && onStopRecording && (
           <div className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-muted/70 text-xs text-muted-foreground relative">
             <LiveWaveform />

@@ -117,7 +117,6 @@ export {
 // Memory queries
 export {
   memoryKeys,
-  useOrgMemory,
   useMeetingConnections,
 } from "./use-org-memory";
 
