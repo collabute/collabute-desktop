@@ -139,7 +139,6 @@ module.exports = {
     target: ["nsis"],
     ...(azureArtifactSigning
       ? {
-          publisherName: azureArtifactSigning.publisherName,
           signtoolOptions: {
             publisherName: azureArtifactSigning.publisherName,
             signingHashAlgorithms: ["sha256"],
