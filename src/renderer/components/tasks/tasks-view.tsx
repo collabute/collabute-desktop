@@ -131,7 +131,11 @@ export function TasksView({
     () => taskPages?.pages.flatMap((page) => page.tasks) ?? [],
     [taskPages]
   );
-  const taskTotal = taskPages?.pages[0]?.total ?? tasks.length;
+  const taskTotal =
+    taskPages?.pages.at(-1)?.total ??
+    taskPages?.pages[0]?.total ??
+    tasks.length;
+  const hasMoreTasksToLoad = hasNextPage && tasks.length < taskTotal;
 
   const syncTasks = useSyncExternalTasks(activeProviderType);
   const { data: syncStatus } = useExternalTasksSyncStatus(
@@ -407,7 +411,7 @@ export function TasksView({
                 onSelectTask={onSelectTask}
                 onSettingsClick={onSettingsClick}
               />
-              {hasNextPage ? (
+              {hasMoreTasksToLoad ? (
                 <div className="flex justify-center pt-4">
                   <Button
                     variant="outline"

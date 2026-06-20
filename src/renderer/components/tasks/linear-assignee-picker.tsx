@@ -1,5 +1,5 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { CheckListIcon, User02Icon } from "@hugeicons/core-free-icons";
+import { User02Icon, ValidationIcon } from "@hugeicons/core-free-icons";
 import {
   useDeferredValue,
   useEffect,
@@ -150,11 +150,11 @@ export function LinearAssigneePicker({
         sideOffset={8}
         collisionPadding={12}
         className={cn(
-          "w-[360px] max-w-[calc(100vw-1rem)] p-0",
+          "w-[360px] max-w-[calc(100vw-1rem)] bg-popover p-0 backdrop-blur-none",
           contentClassName
         )}
       >
-        <Command shouldFilter={false} className="rounded-[18px] bg-transparent">
+        <Command shouldFilter={false} className="rounded-[18px] bg-popover">
           <CommandInput
             ref={inputRef}
             value={searchQuery}
@@ -239,7 +239,7 @@ export function LinearAssigneePicker({
 function SelectionGutter({ active }: { active: boolean }) {
   return (
     <span className="mr-2 flex h-8 w-4 shrink-0 items-center justify-center text-foreground">
-      {active ? <HugeiconsIcon icon={CheckListIcon} size={14} weight="bold" /> : null}
+      {active ? <HugeiconsIcon icon={ValidationIcon} size={14} weight="bold" /> : null}
     </span>
   );
 }

@@ -15,6 +15,7 @@ import {
 import { integrationsStatusKeys } from "./use-integrations-status";
 import {
   EXTERNAL_TASK_PAGE_SIZE,
+  getExternalTasksNextPageParam,
   isExternalTaskSyncStale,
 } from "../lib/external-task-sync-utils";
 
@@ -100,13 +101,8 @@ export function useExternalTasksInfinite(
         ...options,
       }),
     initialPageParam: 0,
-    getNextPageParam: (lastPage, _pages, lastPageParam) => {
-      // Stop paginating on empty filtered pages so we don't refetch the same
-      // offset in a loop when the total still exceeds the accumulated count.
-      if (lastPage.tasks.length === 0) return undefined;
-      const nextOffset = lastPageParam + lastPage.tasks.length;
-      return nextOffset < lastPage.total ? nextOffset : undefined;
-    },
+    getNextPageParam: (lastPage, allPages, lastPageParam) =>
+      getExternalTasksNextPageParam(lastPage, allPages, lastPageParam),
     enabled,
     retry: 2,
     staleTime: 2 * 60 * 1000,

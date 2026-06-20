@@ -1,7 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import {
+  EXTERNAL_TASK_PAGE_SIZE,
   EXTERNAL_TASK_STALE_MS,
   formatLastSyncedLabel,
+  getExternalTasksNextPageParam,
   isExternalTaskSyncStale,
 } from "./external-task-sync-utils";
 import { shouldAutoSyncExternalTasks } from "../hooks/use-external-task-queries";
@@ -33,6 +35,44 @@ describe("formatLastSyncedLabel", () => {
     expect(formatLastSyncedLabel(new Date(now - 5 * 60_000).toISOString())).toBe(
       "Last synced 5m ago"
     );
+  });
+});
+
+describe("getExternalTasksNextPageParam", () => {
+  const page = (tasks: number, total: number) => ({
+    tasks: Array.from({ length: tasks }),
+    total,
+  });
+
+  it("returns the next offset while full pages remain", () => {
+    const lastPage = page(EXTERNAL_TASK_PAGE_SIZE, 250);
+    expect(
+      getExternalTasksNextPageParam(lastPage, [lastPage], 0)
+    ).toBe(EXTERNAL_TASK_PAGE_SIZE);
+  });
+
+  it("stops when all tasks have been loaded", () => {
+    const firstPage = page(EXTERNAL_TASK_PAGE_SIZE, 200);
+    const secondPage = page(EXTERNAL_TASK_PAGE_SIZE, 200);
+    expect(
+      getExternalTasksNextPageParam(secondPage, [firstPage, secondPage], 100)
+    ).toBeUndefined();
+  });
+
+  it("stops on a short final page", () => {
+    const firstPage = page(EXTERNAL_TASK_PAGE_SIZE, 150);
+    const secondPage = page(50, 150);
+    expect(
+      getExternalTasksNextPageParam(secondPage, [firstPage, secondPage], 100)
+    ).toBeUndefined();
+  });
+
+  it("stops on empty pages", () => {
+    const firstPage = page(EXTERNAL_TASK_PAGE_SIZE, 250);
+    const emptyPage = page(0, 250);
+    expect(
+      getExternalTasksNextPageParam(emptyPage, [firstPage, emptyPage], 100)
+    ).toBeUndefined();
   });
 });
 

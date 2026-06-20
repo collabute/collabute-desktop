@@ -2,6 +2,30 @@ export const EXTERNAL_TASK_STALE_MS = 15 * 60 * 1000;
 export const EXTERNAL_TASK_AUTO_SYNC_THROTTLE_MS = 10 * 60 * 1000;
 export const EXTERNAL_TASK_PAGE_SIZE = 100;
 
+type ExternalTasksPageSlice = {
+  tasks: unknown[];
+  total: number;
+};
+
+export function getExternalTasksNextPageParam(
+  lastPage: ExternalTasksPageSlice,
+  allPages: ExternalTasksPageSlice[],
+  lastPageParam: number,
+  pageSize: number = EXTERNAL_TASK_PAGE_SIZE
+): number | undefined {
+  if (lastPage.tasks.length === 0) return undefined;
+
+  const loadedCount = allPages.reduce(
+    (sum, page) => sum + page.tasks.length,
+    0
+  );
+  if (loadedCount >= lastPage.total) return undefined;
+
+  if (lastPage.tasks.length < pageSize) return undefined;
+
+  return lastPageParam + lastPage.tasks.length;
+}
+
 export function isExternalTaskSyncStale(
   lastSyncedAt: string | null | undefined,
   nowMs: number = Date.now()
