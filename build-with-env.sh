@@ -152,8 +152,22 @@ releaseDate: $(date -u +"%Y-%m-%dT%H:%M:%S.000Z")
 EOF
 }
 
+apply_release_identity() {
+  export COLLABUTE_PRODUCT_NAME="${COLLABUTE_PRODUCT_NAME:-Collabute}"
+  export COLLABUTE_APP_BUNDLE_ID="${COLLABUTE_APP_BUNDLE_ID:-com.collabute.desktop}"
+  export COLLABUTE_PROTOCOL_SCHEME="${COLLABUTE_PROTOCOL_SCHEME:-collabute}"
+  export COLLABUTE_SPEECH_HELPER_BUNDLE_ID="${COLLABUTE_SPEECH_HELPER_BUNDLE_ID:-com.collabute.desktop.speech-helper}"
+  export COLLABUTE_UPDATER_CACHE_DIR="${COLLABUTE_UPDATER_CACHE_DIR:-Collabute-updater}"
+  export COLLABUTE_AUTH_CLIENT="${COLLABUTE_AUTH_CLIENT:-desktop}"
+}
+
 package_macos_with_forge() {
   local app_path dmg_name zip_name dmg_file zip_file zip_path version
+  local product_name packaged_dir packaged_app
+
+  product_name="${COLLABUTE_PRODUCT_NAME:-Collabute}"
+  packaged_dir="out/${product_name}-darwin-arm64"
+  packaged_app="${packaged_dir}/${product_name}.app"
 
   echo "Building native macOS audio binary..."
   ./native/build.sh
@@ -180,7 +194,7 @@ package_macos_with_forge() {
     echo "Packaging macOS app with Electron Forge..."
     bun run package
 
-    app_path="out/Collabute-darwin-arm64/Collabute.app"
+    app_path="$packaged_app"
     if [ ! -d "$app_path" ]; then
       echo "Expected packaged app not found at $app_path" >&2
       exit 1
@@ -202,7 +216,7 @@ package_macos_with_forge() {
     ln -s /Applications out/dmg-staging/Applications
 
     hdiutil create \
-      -volname "Collabute" \
+      -volname "$product_name" \
       -srcfolder "out/dmg-staging" \
       -ov \
       -format UDZO \
@@ -211,8 +225,8 @@ package_macos_with_forge() {
     rm -rf out/dmg-staging
 
     (
-      cd out/Collabute-darwin-arm64
-      zip -r -y "../make/zip/darwin/arm64/${zip_name}" "Collabute.app" >/dev/null
+      cd "$packaged_dir"
+      zip -r -y "../make/zip/darwin/arm64/${zip_name}" "${product_name}.app" >/dev/null
     )
     zip_path="out/make/zip/darwin/arm64/${zip_name}"
   fi
@@ -242,6 +256,12 @@ show_release_summary() {
   echo "Upload with: bun run upload-release ${ENVIRONMENT}"
 }
 
+is_azure_windows_signing_configured() {
+  [ -n "${AZURE_ARTIFACT_SIGNING_ENDPOINT:-}" ] &&
+    [ -n "${AZURE_ARTIFACT_SIGNING_ACCOUNT_NAME:-}" ] &&
+    [ -n "${AZURE_ARTIFACT_SIGNING_CERT_PROFILE_NAME:-}" ]
+}
+
 apply_platform_signing_env() {
   case "$TARGET_PLATFORM" in
     darwin)
@@ -256,8 +276,16 @@ apply_platform_signing_env() {
       if [ -z "${CSC_KEY_PASSWORD:-}" ] && [ -n "${MAC_CSC_KEY_PASSWORD:-}" ]; then
         export CSC_KEY_PASSWORD="$MAC_CSC_KEY_PASSWORD"
       fi
+
+      if [ -z "${CSC_KEY_PASSWORD:-}" ] && [ -n "${MAC_CSC_PASSWORD:-}" ]; then
+        export CSC_KEY_PASSWORD="$MAC_CSC_PASSWORD"
+      fi
       ;;
     win32)
+      if is_azure_windows_signing_configured; then
+        export CSC_IDENTITY_AUTO_DISCOVERY="${CSC_IDENTITY_AUTO_DISCOVERY:-false}"
+      fi
+
       if [ -z "${CSC_LINK:-}" ] && [ -n "${WIN_CSC_LINK:-}" ]; then
         export CSC_LINK="$WIN_CSC_LINK"
       fi
@@ -287,6 +315,12 @@ case "$ENVIRONMENT" in
     export COLLABUTE_WS_URL="https://collabute-gateway-dev.up.railway.app"
     export COLLABUTE_RELEASE_ENV="dev"
     BUILD_SUFFIX="Dev"
+    export COLLABUTE_PRODUCT_NAME="Collabute Dev"
+    export COLLABUTE_APP_BUNDLE_ID="com.collabute.desktop.dev"
+    export COLLABUTE_PROTOCOL_SCHEME="collabute-dev"
+    export COLLABUTE_SPEECH_HELPER_BUNDLE_ID="com.collabute.desktop.dev.speech-helper"
+    export COLLABUTE_UPDATER_CACHE_DIR="Collabute-Dev-updater"
+    export COLLABUTE_AUTH_CLIENT="desktop-dev"
     ;;
   uat)
     export COLLABUTE_API_URL="https://collabute-gateway-uat.up.railway.app"
@@ -312,6 +346,8 @@ case "$ENVIRONMENT" in
     exit 1
     ;;
 esac
+
+apply_release_identity
 
 UPDATE_BASE_URL="$(resolve_update_base_url)"
 if [ -n "$UPDATE_BASE_URL" ]; then
@@ -377,6 +413,9 @@ echo "  Version: $(bun -e 'console.log(require("./package.json").version)')"
 echo "  API URL: $COLLABUTE_API_URL"
 echo "  WS URL: $COLLABUTE_WS_URL"
 echo "  Release env: $COLLABUTE_RELEASE_ENV"
+echo "  Product name: $COLLABUTE_PRODUCT_NAME"
+echo "  Bundle ID: $COLLABUTE_APP_BUNDLE_ID"
+echo "  Protocol scheme: $COLLABUTE_PROTOCOL_SCHEME"
 echo "  Update URL: ${COLLABUTE_UPDATE_URL:-not configured}"
 echo "  PostHog host: ${VITE_POSTHOG_HOST}"
 echo ""
@@ -396,6 +435,10 @@ echo "Cleaning previous build output..."
 rm -rf .vite app-build dist out
 
 if [ "$TARGET_PLATFORM" = "darwin" ] && [ -z "${CSC_LINK:-}" ] && [ -z "${CSC_NAME:-}" ]; then
+  export CSC_IDENTITY_AUTO_DISCOVERY="${CSC_IDENTITY_AUTO_DISCOVERY:-false}"
+fi
+
+if [ "$TARGET_PLATFORM" = "win32" ] && is_azure_windows_signing_configured && [ -z "${CSC_LINK:-}" ]; then
   export CSC_IDENTITY_AUTO_DISCOVERY="${CSC_IDENTITY_AUTO_DISCOVERY:-false}"
 fi
 

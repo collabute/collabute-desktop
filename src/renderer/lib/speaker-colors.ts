@@ -1,18 +1,49 @@
 /** Shared speaker color palette and utilities for transcript views */
 
-const SPEAKER_COLORS = [
-  "text-sky-400",
-  "text-emerald-400",
-  "text-violet-400",
-  "text-rose-400",
-  "text-cyan-400",
-  "text-orange-400",
+const SPEAKER_IDENTIFIER_COLORS = [
+  { text: "text-sky-400", dot: "bg-sky-400" },
+  { text: "text-emerald-400", dot: "bg-emerald-400" },
+  { text: "text-violet-400", dot: "bg-violet-400" },
+  { text: "text-rose-400", dot: "bg-rose-400" },
+  { text: "text-cyan-400", dot: "bg-cyan-400" },
+  { text: "text-orange-400", dot: "bg-orange-400" },
+  { text: "text-fuchsia-400", dot: "bg-fuchsia-400" },
+  { text: "text-lime-400", dot: "bg-lime-400" },
+  { text: "text-indigo-400", dot: "bg-indigo-400" },
+  { text: "text-pink-400", dot: "bg-pink-400" },
 ] as const;
 
-/** Color for the current user ("You" / "me") */
-const SELF_COLOR = "text-amber-400" as const;
+const SPEAKER_COLORS = SPEAKER_IDENTIFIER_COLORS.map((entry) => entry.text);
 
-type SpeakerColorClass = (typeof SPEAKER_COLORS)[number] | typeof SELF_COLOR;
+/** Color for the current user ("You" / "me") */
+const SELF_IDENTIFIER = {
+  text: "text-amber-400",
+  dot: "bg-amber-400",
+} as const;
+
+const SELF_COLOR = SELF_IDENTIFIER.text;
+
+type SpeakerColorClass =
+  | (typeof SPEAKER_IDENTIFIER_COLORS)[number]["text"]
+  | typeof SELF_COLOR;
+
+const SPEAKER_DOT_BY_TEXT: Record<SpeakerColorClass, string> = {
+  [SELF_IDENTIFIER.text]: SELF_IDENTIFIER.dot,
+  ...Object.fromEntries(
+    SPEAKER_IDENTIFIER_COLORS.map((entry) => [entry.text, entry.dot])
+  ) as Record<(typeof SPEAKER_IDENTIFIER_COLORS)[number]["text"], string>,
+};
+
+const DEFAULT_SPEAKER_COLOR = SPEAKER_IDENTIFIER_COLORS[0].text;
+const DEFAULT_SPEAKER_DOT = SPEAKER_IDENTIFIER_COLORS[0].dot;
+
+/**
+ * Maps a speaker text color class to its dot background class.
+ * Uses explicit literals so Tailwind includes every bg-* utility.
+ */
+function speakerColorToDotClass(colorClass: SpeakerColorClass): string {
+  return SPEAKER_DOT_BY_TEXT[colorClass] ?? DEFAULT_SPEAKER_DOT;
+}
 
 /**
  * Factory for incrementally assigning distinct colors to speakers.
@@ -62,20 +93,20 @@ function formatSpeaker(
   source?: "system" | "microphone",
   selfName?: string
 ): string {
-  // MEETING_ROOM mode emits `speaker: "room"` — collapse to empty so grouping
+  // MEETING_ROOM mode may emit `speaker: "room"` — collapse to empty so grouping
   // code merges all consecutive segments into a single unlabeled block.
   if (speaker === "room") return "";
+
+  if (speaker.startsWith("them-")) {
+    const num = parseInt(speaker.replace("them-", ""), 10);
+    return Number.isNaN(num) ? "Speaker" : `Speaker ${num + 1}`;
+  }
 
   const self = selfName ?? "You";
   if (source === "microphone") return self;
 
   if (speaker === "me" || speaker === "0" || speaker === "speaker_0") {
     return self;
-  }
-
-  if (speaker.startsWith("them-")) {
-    const num = parseInt(speaker.replace("them-", ""), 10);
-    return `Speaker ${num + 1}`;
   }
 
   if (speaker.startsWith("speaker_")) {
@@ -104,5 +135,6 @@ export {
   createSpeakerColorMap,
   getSpeakerColor,
   formatSpeaker,
+  speakerColorToDotClass,
 };
 export type { SpeakerColorClass };

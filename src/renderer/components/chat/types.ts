@@ -93,10 +93,12 @@ export type IntegrationType =
 
 export interface CalendarEventArtifactData {
   id: string;
+  provider?: "google" | "outlook";
   title: string;
   startTime: string;
   endTime: string;
   meetingUrl: string | null;
+  sourceUrl?: string | null;
   attendees: string[];
 }
 
@@ -109,6 +111,17 @@ export interface MeetingArtifactData {
   createdAt: string;
   participantCount: number;
   hasTranscription: boolean;
+  snippet?: string | null;
+  matchType?: string | null;
+  score?: number | null;
+  startTime?: number | null;
+  endTime?: number | null;
+  speakerLabel?: string | null;
+  primarySegmentId?: string | null;
+  segmentIds?: string[] | null;
+  extractedItemType?: "decision" | "action" | null;
+  extractedItemId?: string | null;
+  highlightText?: string | null;
 }
 
 export interface MeetingSummaryArtifactData {
@@ -255,6 +268,7 @@ export interface BulkRetryRequest {
 export interface CalendarEventPreviewArtifactData {
   type: "calendar_event_preview";
   action?: "create" | "update";
+  provider?: "google" | "outlook";
   pendingId: string;
   notConnected?: boolean;
   event?: {

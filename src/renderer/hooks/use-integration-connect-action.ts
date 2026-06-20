@@ -30,6 +30,14 @@ function getConnectionError(result: unknown, fallback: string): string | null {
   return null;
 }
 
+function isPendingConnection(result: unknown): boolean {
+  return Boolean(
+    result &&
+      typeof result === "object" &&
+      (result as Record<string, unknown>).pending === true
+  );
+}
+
 export function useIntegrationConnectAction({
   onOpenSettings,
 }: IntegrationConnectActionOptions = {}) {
@@ -47,9 +55,13 @@ export function useIntegrationConnectAction({
         queryClient.invalidateQueries({ queryKey: ["google"] }),
         queryClient.invalidateQueries({ queryKey: ["google_calendar"] }),
         queryClient.invalidateQueries({ queryKey: ["google-calendar"] }),
+        queryClient.invalidateQueries({ queryKey: ["outlook"] }),
+        queryClient.invalidateQueries({ queryKey: ["outlook_calendar"] }),
+        queryClient.invalidateQueries({ queryKey: ["outlook-calendar"] }),
         queryClient.invalidateQueries({ queryKey: ["linear"] }),
         queryClient.invalidateQueries({ queryKey: ["jira"] }),
         queryClient.invalidateQueries({ queryKey: ["slack"] }),
+        queryClient.invalidateQueries({ queryKey: ["teams"] }),
         queryClient.invalidateQueries({ queryKey: ["vercel"] }),
         queryClient.invalidateQueries({ queryKey: ["github"] }),
         queryClient.invalidateQueries({ queryKey: ["posthog"] }),
@@ -85,6 +97,9 @@ export function useIntegrationConnectAction({
           case "google_calendar":
             result = await window.collabute.googleCalendar.connect();
             break;
+          case "outlook_calendar":
+            result = await window.collabute.outlookCalendar.connect();
+            break;
           case "linear":
             result = await window.collabute.linear.connect();
             break;
@@ -93,6 +108,9 @@ export function useIntegrationConnectAction({
             break;
           case "slack":
             result = await window.collabute.slack.connect();
+            break;
+          case "microsoft_teams":
+            result = await window.collabute.teams.connect();
             break;
           case "vercel":
             result = await window.collabute.vercel.connect();
@@ -111,6 +129,10 @@ export function useIntegrationConnectAction({
         );
         if (error) {
           throw new Error(error);
+        }
+
+        if (isPendingConnection(result)) {
+          return;
         }
 
         await invalidateIntegrationQueries(normalizedProvider);

@@ -27,6 +27,9 @@ import type {
   QAStreamEvent,
   ChatRequest,
   ChatStreamEvent,
+  HomeChatSessionSummary,
+  HomeChatSessionMessagesResponse,
+  HomeChatSyncMessage,
   AudioDevice,
   IntegrationProvider,
   IntegrationStatus,
@@ -62,6 +65,9 @@ import type {
   SuggestionModifyResponse,
   SuggestionModifications,
   ExternalTask,
+  ExternalTasksListResponse,
+  ExternalTaskSyncStatus,
+  ExternalTasksSyncOptions,
   TaskProviderType,
   TaskAIInsightResponse,
   TaskChatMessage,
@@ -94,6 +100,17 @@ import type {
   SlackProactiveRunInput,
   SlackShareToRecipientInput,
   SlackShareToRecipientResult,
+  TeamsIntegrationStatus,
+  TeamsConnectResult,
+  TeamsTeamInfo,
+  TeamsChannelInfo,
+  TeamsChannelMonitor,
+  TeamsSuggestion,
+  TeamsSuggestionReadyPayload,
+  TeamsProactiveConfig,
+  TeamsProactiveRunInput,
+  TeamsShareToRecipientInput,
+  TeamsShareToRecipientResult,
   MeetingShareReadyPayload,
   ShareLinkInfo,
   MeetingInternalShareEntry,
@@ -106,6 +123,13 @@ import type {
   MemorySearchRequest,
   MemorySearchResponse,
   MeetingConnectionsResponse,
+  DailyBriefingResponse,
+  MorningBriefingResponse,
+  ProactiveDeckResponse,
+  BlockerEscalationPrepareRequest,
+  BlockerEscalationPrepareResponse,
+  BlockerEscalationSlackDraftRequest,
+  BlockerEscalationSlackDraftResponse,
   OrgSettings,
   ActivityLogEntry,
   IntegrationSettings,
@@ -152,6 +176,7 @@ export interface CollabuteAPI {
     onLogin: (
       callback: (data: { user: AuthUser; tokens: AuthTokens }) => void
     ) => UnsubscribeFn;
+    onUserUpdated: (callback: (data: { user: AuthUser }) => void) => UnsubscribeFn;
     onLogout: (callback: () => void) => UnsubscribeFn;
     onError: (
       callback: (error: { error: string; message: string }) => void
@@ -264,6 +289,14 @@ export interface CollabuteAPI {
       result?: Record<string, unknown>;
       error?: string;
     }>;
+    listHomeSessions: () => Promise<HomeChatSessionSummary[]>;
+    getHomeSessionMessages: (
+      sessionId: string
+    ) => Promise<HomeChatSessionMessagesResponse>;
+    syncHomeSession: (
+      sessionId: string,
+      messages: HomeChatSyncMessage[]
+    ) => Promise<void>;
   };
 
   taskChat: {
@@ -306,6 +339,30 @@ export interface CollabuteAPI {
       result?: Record<string, unknown>;
       error?: string;
     }>;
+  };
+
+  morningBriefing: {
+    get: () => Promise<MorningBriefingResponse | null>;
+  };
+
+  dailyBriefing: {
+    get: () => Promise<DailyBriefingResponse | null>;
+  };
+
+  proactiveDeck: {
+    get: (options?: {
+      refreshReason?: "calendar_check" | "manual";
+    }) => Promise<ProactiveDeckResponse | null>;
+  };
+
+  blockerEscalation: {
+    prepare: (
+      body: BlockerEscalationPrepareRequest
+    ) => Promise<BlockerEscalationPrepareResponse>;
+    createSlackDraft: (payload: {
+      sessionId: string;
+      body: BlockerEscalationSlackDraftRequest;
+    }) => Promise<BlockerEscalationSlackDraftResponse>;
   };
 
   tray: {
@@ -476,6 +533,24 @@ export interface CollabuteAPI {
     ) => UnsubscribeFn;
   };
 
+  outlookCalendar: {
+    getStatus: () => Promise<{ connected: boolean; email?: string; needsReauth?: boolean }>;
+    connect: () => Promise<{
+      success: boolean;
+      pending?: boolean;
+      email?: string;
+      error?: string;
+    }>;
+    disconnect: () => Promise<{ success: boolean }>;
+    onCallback: (
+      callback: (result: {
+        success: boolean;
+        email?: string;
+        error?: string;
+      }) => void
+    ) => UnsubscribeFn;
+  };
+
   notifications: {
     getSettings: () => Promise<NotificationSettings>;
     setSettings: (
@@ -584,15 +659,23 @@ export interface CollabuteAPI {
     list: (options?: {
       status?: string;
       providerType?: TaskProviderType;
-    }) => Promise<ExternalTask[]>;
+      excludeCompleted?: boolean;
+      limit?: number;
+      offset?: number;
+    }) => Promise<ExternalTasksListResponse>;
     get: (taskId: string) => Promise<ExternalTask | null>;
-    sync: (providerType?: TaskProviderType) => Promise<{ success: boolean }>;
+    sync: (options?: {
+      providerType?: TaskProviderType;
+      fullSync?: boolean;
+    }) => Promise<{ success: boolean }>;
     autoAssign: (taskId: string) => Promise<AssigneeSuggestion[]>;
     update: (
       taskId: string,
       updates: Record<string, unknown>
     ) => Promise<ExternalTask | null>;
-    getSyncStatus: () => Promise<{ inProgress: boolean }>;
+    getSyncStatus: (
+      providerType?: TaskProviderType
+    ) => Promise<ExternalTaskSyncStatus>;
   };
 
   linear: {
@@ -734,6 +817,9 @@ export interface CollabuteAPI {
     shareToSlack: (
       input: string | SlackShareToRecipientInput
     ) => Promise<SlackShareToRecipientResult>;
+    shareToTeams: (
+      input: string | TeamsShareToRecipientInput
+    ) => Promise<TeamsShareToRecipientResult>;
     dismiss: (meetingId: string) => Promise<void>;
     getShareLink: (meetingId: string) => Promise<ShareLinkInfo | null>;
     createShareLink: (
@@ -924,6 +1010,91 @@ export interface CollabuteAPI {
         slackUserId: string | null;
         slackUserName: string | null;
         slackAvatarUrl: string | null;
+        matchConfidence: "high" | "medium" | "low" | "none";
+      }>;
+      error?: string;
+    }>;
+  };
+
+  teams: {
+    getStatus: () => Promise<TeamsIntegrationStatus>;
+    connect: () => Promise<TeamsConnectResult>;
+    disconnect: () => Promise<{ success: boolean }>;
+    getTeams: () => Promise<TeamsTeamInfo[]>;
+    getChannels: (teamId?: string) => Promise<TeamsChannelInfo[]>;
+    onCallback: (
+      callback: (result: {
+        success: boolean;
+        tenantName?: string;
+        error?: string;
+      }) => void
+    ) => UnsubscribeFn;
+    monitors: {
+      list: () => Promise<TeamsChannelMonitor[]>;
+      create: (input: {
+        teamId: string;
+        teamName?: string;
+        channelId: string;
+        channelName?: string;
+        filterKeywords?: string[];
+      }) => Promise<{
+        success: boolean;
+        monitor?: TeamsChannelMonitor;
+        error?: string;
+      }>;
+      update: (
+        id: string,
+        input: {
+          isActive?: boolean;
+          filterKeywords?: string[];
+          monitorThreads?: boolean;
+        }
+      ) => Promise<{
+        success: boolean;
+        monitor?: TeamsChannelMonitor;
+        error?: string;
+      }>;
+      delete: (id: string) => Promise<{ success: boolean }>;
+    };
+    suggestions: {
+      list: (options?: {
+        status?: string;
+        limit?: number;
+      }) => Promise<TeamsSuggestion[]>;
+      send: (
+        suggestionId: string,
+        messageOverride?: string
+      ) => Promise<{
+        success: boolean;
+        messageId?: string;
+        error?: string;
+      }>;
+      dismiss: (suggestionId: string) => Promise<{ success: boolean }>;
+      getPendingCount: () => Promise<number>;
+      onSuggestionReady: (
+        callback: (payload: TeamsSuggestionReadyPayload) => void
+      ) => UnsubscribeFn;
+    };
+    proactive: {
+      getConfig: () => Promise<TeamsProactiveConfig>;
+      updateConfig: (
+        updates: Partial<TeamsProactiveConfig>
+      ) => Promise<TeamsProactiveConfig>;
+      run: (
+        input: TeamsProactiveRunInput
+      ) => Promise<{ success: boolean; createdSuggestionIds?: string[] }>;
+    };
+    matchParticipants: (
+      meetingId: string,
+      participantEmails: string[]
+    ) => Promise<{
+      success: boolean;
+      matches?: Array<{
+        participantEmail: string;
+        participantName: string;
+        aadUserId: string | null;
+        teamsUserName: string | null;
+        teamsAvatarUrl: string | null;
         matchConfidence: "high" | "medium" | "low" | "none";
       }>;
       error?: string;

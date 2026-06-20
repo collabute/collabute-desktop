@@ -23,6 +23,7 @@ import {
   getDefaultPaidTier,
 } from "../../../shared/lib/billing";
 import { useBillingIntervalPreference } from "../../hooks/use-billing-interval-preference";
+import { deepLinkUrl } from "@shared/deep-link";
 import { waitForBillingUpgradeClear } from "../../lib/billing-upgrade";
 
 interface SubscriptionSetupStepProps {
@@ -188,7 +189,7 @@ export function SubscriptionSetupStep({
     }
     try {
       const { url } = await createPortal.mutateAsync({
-        returnUrl: "collabute://billing/success",
+        returnUrl: deepLinkUrl("billing/success"),
         targetTier: requiresPlanUpgrade ? targetTier : undefined,
         billingInterval,
       });

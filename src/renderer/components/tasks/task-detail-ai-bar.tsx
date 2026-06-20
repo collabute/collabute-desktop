@@ -11,6 +11,7 @@ import type { TaskProviderType } from "../../../shared/types";
 import { useTaskChat } from "../../hooks/use-task-chat";
 import { cn } from "../../lib/utils";
 import { StreamingIndicator } from "../chat/streaming-indicator";
+import { ChatStatusLine } from "../chat/chat-status-line";
 import { ArtifactRenderer } from "../chat/artifacts/artifact-renderer";
 import {
   IntegrationMentionChipGroup,
@@ -276,7 +277,12 @@ export const TaskDetailAiBar = memo(function TaskDetailAiBar({
                             )}
                           </div>
                         ) : isStreaming ? (
-                          <StreamingIndicator className="py-2" />
+                          <ChatStatusLine
+                            traceSteps={msg.traceSteps}
+                            assistantParts={msg.assistantParts}
+                            isStreaming={isStreaming}
+                            className="py-2"
+                          />
                         ) : null}
                         {msg.artifacts?.map((artifact) => (
                           <ArtifactRenderer

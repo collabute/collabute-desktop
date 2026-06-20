@@ -12,12 +12,13 @@ import {
   useConnectLinear,
   useLinearTeams,
   useSetLinearDefaultTeam,
-  useSyncExternalTasks,
 } from "../../hooks/use-external-task-queries";
 import { useSlackStatus, useConnectSlack } from "../../hooks/use-slack-queries";
+import { useTeamsStatus, useConnectTeams } from "../../hooks/use-teams-queries";
 import { toast } from "../../lib/toast";
 import { useMyPermissions } from "../../hooks/use-org-settings";
 import { SlackChannelPicker } from "../slack/slack-channel-picker";
+import { TeamsChannelPicker } from "../teams/teams-channel-picker";
 
 type ConnectionState = "loading" | "connected" | "disconnected" | "error";
 
@@ -38,11 +39,16 @@ export function IntegrationsSetupStep({
   const [googleState, setGoogleState] = useState<ConnectionState>("loading");
   const [connectedEmail, setConnectedEmail] = useState<string | null>(null);
   const [isConnectingGoogle, setIsConnectingGoogle] = useState(false);
+  const [outlookState, setOutlookState] =
+    useState<ConnectionState>("loading");
+  const [connectedOutlookEmail, setConnectedOutlookEmail] = useState<
+    string | null
+  >(null);
+  const [isConnectingOutlook, setIsConnectingOutlook] = useState(false);
 
   // Linear integration
   const { data: linearStatus, isLoading: linearLoading } = useLinearStatus();
   const connectLinear = useConnectLinear();
-  const syncTasks = useSyncExternalTasks();
   const { data: linearTeams, isLoading: teamsLoading } = useLinearTeams(
     linearStatus?.connected ?? false
   );
@@ -53,6 +59,17 @@ export function IntegrationsSetupStep({
   const connectSlack = useConnectSlack();
   const [showSlackChannels, setShowSlackChannels] = useState(false);
   const [isConnectingSlack, setIsConnectingSlack] = useState(false);
+
+  // Microsoft Teams integration
+  const {
+    data: teamsStatus,
+    isLoading: teamsIntegrationLoading,
+    refetch: refetchTeamsStatus,
+  } = useTeamsStatus();
+  const connectTeams = useConnectTeams();
+  const [showTeamsChannels, setShowTeamsChannels] = useState(false);
+  const [isConnectingTeams, setIsConnectingTeams] = useState(false);
+
   const [isConnectingLinear, setIsConnectingLinear] = useState(false);
 
   // Org integrations — only admins/owners can connect
@@ -79,8 +96,25 @@ export function IntegrationsSetupStep({
     }
   }, []);
 
+  const checkOutlookStatus = useCallback(async () => {
+    try {
+      const status = await window.collabute.outlookCalendar.getStatus();
+      if (status.connected) {
+        setOutlookState("connected");
+        setConnectedOutlookEmail(status.email ?? null);
+      } else {
+        setOutlookState("disconnected");
+        setConnectedOutlookEmail(null);
+      }
+    } catch (error) {
+      console.error("[Onboarding] Error checking Outlook status:", error);
+      setOutlookState("error");
+    }
+  }, []);
+
   useEffect(() => {
     checkGoogleStatus();
+    checkOutlookStatus();
 
     const unsubscribe = window.collabute.googleCalendar.onCallback((result) => {
       if (result.success) {
@@ -89,22 +123,43 @@ export function IntegrationsSetupStep({
       }
       setIsConnectingGoogle(false);
     });
+    const unsubscribeOutlook = window.collabute.outlookCalendar.onCallback(
+      (result) => {
+        if (result.success) {
+          setOutlookState("connected");
+          setConnectedOutlookEmail(result.email ?? null);
+        }
+        setIsConnectingOutlook(false);
+      }
+    );
+    const unsubscribeTeams = window.collabute.teams.onCallback((result) => {
+      if (result.success) {
+        toast.success("Microsoft Teams connected");
+      } else {
+        toast.error(result.error ?? "Microsoft Teams connection failed");
+      }
+      setIsConnectingTeams(false);
+      void refetchTeamsStatus();
+    });
 
     return () => {
       unsubscribe();
+      unsubscribeOutlook();
+      unsubscribeTeams();
     };
-  }, [checkGoogleStatus]);
+  }, [checkGoogleStatus, checkOutlookStatus, refetchTeamsStatus]);
 
   useEffect(() => {
     const handleFocus = () => {
       setTimeout(() => {
         checkGoogleStatus();
+        checkOutlookStatus();
       }, 500);
     };
 
     window.addEventListener("focus", handleFocus);
     return () => window.removeEventListener("focus", handleFocus);
-  }, [checkGoogleStatus]);
+  }, [checkGoogleStatus, checkOutlookStatus]);
 
   // Show Slack channels after connecting
   useEffect(() => {
@@ -112,6 +167,13 @@ export function IntegrationsSetupStep({
       setShowSlackChannels(true);
     }
   }, [slackStatus?.connected, showSlackChannels]);
+
+  // Show Teams channels after connecting
+  useEffect(() => {
+    if (teamsStatus?.connected && !showTeamsChannels) {
+      setShowTeamsChannels(true);
+    }
+  }, [teamsStatus?.connected, showTeamsChannels]);
 
   const handleConnectGoogle = async () => {
     setIsConnectingGoogle(true);
@@ -128,6 +190,29 @@ export function IntegrationsSetupStep({
     }
   };
 
+  const handleConnectOutlook = async () => {
+    setIsConnectingOutlook(true);
+    let waitingForCallback = false;
+    try {
+      const result = await window.collabute.outlookCalendar.connect();
+      if (result.success && result.pending) {
+        waitingForCallback = true;
+        return;
+      }
+
+      if (result.success) {
+        setOutlookState("connected");
+        setConnectedOutlookEmail(result.email ?? null);
+      }
+    } catch (error) {
+      console.error("[Onboarding] Error connecting Outlook:", error);
+    } finally {
+      if (!waitingForCallback) {
+        setIsConnectingOutlook(false);
+      }
+    }
+  };
+
   const handleConnectSlack = () => {
     setIsConnectingSlack(true);
     connectSlack.mutate(undefined, {
@@ -139,6 +224,22 @@ export function IntegrationsSetupStep({
           err instanceof Error ? err.message : "Failed to connect Slack"
         ),
       onSettled: () => setIsConnectingSlack(false),
+    });
+  };
+
+  const handleConnectTeams = () => {
+    setIsConnectingTeams(true);
+    connectTeams.mutate(undefined, {
+      onSuccess: () => {
+        toast.success("Microsoft Teams connected");
+      },
+      onError: (err) =>
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : "Failed to connect Microsoft Teams"
+        ),
+      onSettled: () => setIsConnectingTeams(false),
     });
   };
 
@@ -197,6 +298,53 @@ export function IntegrationsSetupStep({
         )}
       </div>
 
+      {/* Outlook Calendar - Inline */}
+      <div className="flex items-center gap-3 py-2">
+        <div className="h-8 w-8 rounded-full bg-white flex items-center justify-center shadow-sm shrink-0">
+          <img
+            src="/Microsoft_Outlook-Logo.wine-4240596842.png"
+            alt="Outlook Calendar"
+            className="h-5 w-5 object-contain"
+          />
+        </div>
+        <div className="flex flex-col gap-0.5 flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium">Outlook Calendar</span>
+            {outlookState === "connected" && (
+              <Badge
+                variant="secondary"
+                className="bg-primary/15 text-primary border-0 gap-1 text-xs"
+              >
+                <HugeiconsIcon icon={CheckmarkSquare02Icon} className="h-3.5 w-3.5" />
+                Connected
+              </Badge>
+            )}
+          </div>
+          <span className="text-xs text-muted-foreground truncate">
+            {outlookState === "connected"
+              ? `Calendar connected (${connectedOutlookEmail})`
+              : "Read and write Outlook calendar events"}
+          </span>
+        </div>
+        {outlookState !== "connected" && (
+          <Button
+            onClick={handleConnectOutlook}
+            disabled={isConnectingOutlook || outlookState === "loading"}
+            size="sm"
+            className="shrink-0"
+          >
+            {isConnectingOutlook || outlookState === "loading" ? (
+              <>
+                <HugeiconsIcon icon={LinerIcon} className="animate-spin mr-1.5" />
+                Connecting...
+              </>
+            ) : (
+              "Connect"
+            )}
+          </Button>
+        )}
+      </div>
+
       {/* Linear - Inline */}
       <div className="flex items-center gap-3 py-2">
         <div className="h-8 w-8 rounded-full bg-white flex items-center justify-center shadow-sm shrink-0">
@@ -239,8 +387,7 @@ export function IntegrationsSetupStep({
                 setIsConnectingLinear(true);
                 connectLinear.mutate(undefined, {
                   onSuccess: () => {
-                    toast.success("Linear connected — syncing your tasks...");
-                    syncTasks.mutate();
+                    toast.success("Linear connected � syncing your tasks...");
                   },
                   onError: (err) =>
                     toast.error(
@@ -373,6 +520,71 @@ export function IntegrationsSetupStep({
         </div>
       )}
 
+      <div className="flex items-center gap-3 py-2">
+        <div className="h-8 w-8 rounded-full bg-white flex items-center justify-center shadow-sm shrink-0">
+          <img
+            src="/teams-logo.png"
+            alt="Microsoft Teams"
+            className="h-5 w-5 object-contain"
+          />
+        </div>
+        <div className="flex flex-col gap-0.5 flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium">Microsoft Teams</span>
+            {teamsStatus?.connected && (
+              <Badge
+                variant="secondary"
+                className="bg-primary/15 text-primary border-0 gap-1 text-xs"
+              >
+                <HugeiconsIcon icon={CheckmarkSquare02Icon} className="h-3.5 w-3.5" />
+                Connected
+              </Badge>
+            )}
+          </div>
+          <span className="text-xs text-muted-foreground truncate">
+            {teamsStatus?.connected && teamsStatus.tenantName
+              ? `Tenant: ${teamsStatus.tenantName}`
+              : "Share meeting insights and get AI-powered suggestions"}
+          </span>
+        </div>
+        {!teamsStatus?.connected &&
+          (canConnectOrgIntegrations ? (
+            <Button
+              onClick={handleConnectTeams}
+              disabled={isConnectingTeams || teamsIntegrationLoading}
+              size="sm"
+              className="shrink-0"
+            >
+              {isConnectingTeams || teamsIntegrationLoading ? (
+                <>
+                  <HugeiconsIcon icon={LinerIcon} className="animate-spin mr-1.5" />
+                  Connecting...
+                </>
+              ) : (
+                "Connect"
+              )}
+            </Button>
+          ) : (
+            <span className="text-xs text-muted-foreground">
+              Ask your admin to connect
+            </span>
+          ))}
+      </div>
+
+      {showTeamsChannels && teamsStatus?.connected && (
+        <div className="ml-11 pt-2 pb-1">
+          <label className="text-xs font-medium text-muted-foreground mb-2 block">
+            Choose channels to monitor{" "}
+            <span className="text-muted-foreground/60">(optional)</span>
+          </label>
+          <p className="text-xs text-muted-foreground mb-2">
+            Collabute will watch these channels for tasks, decisions, and action
+            items. You can skip this and set it up later.
+          </p>
+          <TeamsChannelPicker />
+        </div>
+      )}
+
       {/* What Collabute does with integrations */}
       <div className="flex flex-col gap-1.5 text-xs text-muted-foreground pt-1">
         <p className="font-medium text-foreground text-xs">
@@ -380,7 +592,7 @@ export function IntegrationsSetupStep({
         </p>
         <ul className="list-disc pl-4 space-y-0.5">
           <li>Syncs calendar events for meeting context</li>
-          <li>Monitors Slack channels for task-related messages</li>
+          <li>Monitors Slack and Teams channels for task-related messages</li>
           <li>Creates Linear issues from meeting decisions</li>
           <li>Never modifies your Google Calendar events</li>
         </ul>

@@ -3,7 +3,6 @@ import { LoadingCubes } from "./components/loading";
 import {
   CheckListIcon,
   Folder01Icon,
-  GearsIcon,
   Home01Icon,
   InboxIcon,
   Video02Icon,
@@ -23,6 +22,7 @@ import type {
   PermissionState,
   RecordingState,
   RecordingStartResponse,
+  RecordingStartOptions,
   AuthUser,
   Folder,
   MeetingShareReadyPayload,
@@ -50,6 +50,7 @@ import { OnboardingView, PermissionsSetupStep } from "./components/onboarding";
 import { ProductOnboardingTour } from "./components/onboarding/product-onboarding-tour";
 import {
   useChat,
+  useInvalidateHomeChatSessions,
   useMeetingInvalidation,
   useMeetingModeSync,
   usePostHogPageview,
@@ -59,11 +60,13 @@ import {
   calendarKeys,
   inboxKeys,
   slackKeys,
+  teamsKeys,
   externalTaskKeys,
   integrationsStatusKeys,
   fetchIntegrationsStatus,
   useIntegrationsStatus,
 } from "./hooks";
+import { ExternalTaskSyncManager } from "./components/tasks/external-task-sync-manager";
 import { identifyUser, resetUser } from "./lib/posthog";
 import { trackEvent } from "./lib/analytics/tracker";
 import {
@@ -94,6 +97,7 @@ import { flushSync } from "react-dom";
 import { performanceMetrics } from "./lib/performance/metrics";
 import { ORG_QUERY_KEYS } from "./hooks/use-org-settings";
 import { useActiveTaskProvider } from "./hooks/use-active-task-provider";
+import type { TranscriptFocus } from "./lib/transcript-focus";
 import { cn } from "./lib/utils";
 import { toast } from "./lib/toast";
 import { clearPersistedQueryCache } from "./lib/cache-keys";
@@ -212,6 +216,9 @@ export function App() {
   const [upcomingMeetingContext, setUpcomingMeetingContext] =
     useState<UpcomingMeetingContext | null>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [tasksProjectFilterId, setTasksProjectFilterId] = useState<string | null>(
+    null
+  );
   const [isCreateFolderOpen, setIsCreateFolderOpen] = useState(false);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [needsPersonalOnboarding, setNeedsPersonalOnboarding] = useState(false);
@@ -238,6 +245,8 @@ export function App() {
   const [isRestartingRecording, setIsRestartingRecording] = useState(false);
   const [homeInputPrefill, setHomeInputPrefill] = useState<string | null>(null);
   const [homeInputPrefillNonce, setHomeInputPrefillNonce] = useState(0);
+  const [pendingTranscriptFocus, setPendingTranscriptFocus] =
+    useState<TranscriptFocus | null>(null);
   const prevRecordingStatus = useRef<string | null>(null);
   const recordingStateRef = useRef<RecordingState | null>(null);
   const userRef = useRef<AuthUser | null>(null);
@@ -415,11 +424,13 @@ export function App() {
       options?: {
         activateMeetings?: boolean;
         upcomingContext?: UpcomingMeetingContext | null;
+        transcriptFocus?: TranscriptFocus | null;
       }
     ) => {
       startTransition(() => {
         setUpcomingMeetingContext(options?.upcomingContext ?? null);
         setSelectedMeetingId(meetingId);
+        setPendingTranscriptFocus(options?.transcriptFocus ?? null);
         if (options?.activateMeetings) {
           setActiveView("meetings");
         }
@@ -466,8 +477,22 @@ export function App() {
     []
   );
 
-  // Use chatMeetingId if set (for "Ask AI" on recent meeting), otherwise use active recording
-  const meetingId = chatMeetingId ?? recording?.meetingId ?? null;
+  // Homepage chat should not inherit an active recording's meetingId.
+  const meetingIdForChat = useMemo(() => {
+    if (activeView === "home") {
+      return chatMeetingId;
+    }
+    if (activeView === "meetings" && selectedMeetingId) {
+      return selectedMeetingId;
+    }
+    return chatMeetingId ?? recording?.meetingId ?? null;
+  }, [
+    activeView,
+    chatMeetingId,
+    selectedMeetingId,
+    recording?.meetingId,
+  ]);
+
   const {
     messages,
     isLoading: isChatLoading,
@@ -476,7 +501,10 @@ export function App() {
     submitSelection,
     clearMessages,
     resetSessionState,
-  } = useChat({ meetingId, providerType: activeProviderType ?? null });
+    loadHomeSession,
+    finalizeHomeChatSession,
+  } = useChat({ meetingId: meetingIdForChat, providerType: activeProviderType ?? null });
+  const invalidateHomeChatSessions = useInvalidateHomeChatSessions();
 
   const { isConnected } = useConnectivity();
 
@@ -658,13 +686,39 @@ export function App() {
                   queryFn: fetchIntegrationsStatus,
                   staleTime: 3 * 60 * 1000,
                 }),
-                // Warm the tasks tab.
-                queryClient.prefetchQuery({
-                  queryKey: externalTaskKeys.list(),
-                  queryFn: () => window.collabute.externalTasks.list(),
-                  staleTime: 2 * 60 * 1000,
-                }),
               ]);
+
+              const integrations = await fetchIntegrationsStatus();
+              const providerType = integrations.linear.connected
+                ? ("LINEAR" as const)
+                : integrations.jira.connected
+                  ? ("JIRA" as const)
+                  : undefined;
+
+              if (providerType) {
+                await Promise.allSettled([
+                  queryClient.prefetchQuery({
+                    queryKey: externalTaskKeys.list({
+                      providerType,
+                      excludeCompleted: true,
+                      limit: 100,
+                    }),
+                    queryFn: () =>
+                      window.collabute.externalTasks.list({
+                        providerType,
+                        excludeCompleted: true,
+                        limit: 100,
+                      }),
+                    staleTime: 2 * 60 * 1000,
+                  }),
+                  queryClient.prefetchQuery({
+                    queryKey: externalTaskKeys.syncStatus(providerType),
+                    queryFn: () =>
+                      window.collabute.externalTasks.getSyncStatus(providerType),
+                    staleTime: 30 * 1000,
+                  }),
+                ]);
+              }
             };
 
             const onboardingRequired =
@@ -1018,6 +1072,18 @@ export function App() {
         queryClient.invalidateQueries({ queryKey: inboxKeys.unreadCount() });
       });
 
+    const unsubTeamsSuggestionReady =
+      window.collabute.teams.suggestions.onSuggestionReady(() => {
+        queryClient.invalidateQueries({
+          queryKey: teamsKeys.suggestions.all(),
+        });
+        queryClient.invalidateQueries({
+          queryKey: teamsKeys.suggestions.pendingCount(),
+        });
+        queryClient.invalidateQueries({ queryKey: inboxKeys.all });
+        queryClient.invalidateQueries({ queryKey: inboxKeys.unreadCount() });
+      });
+
     // Listen for notification clicks to navigate
     const unsubNotificationClick = window.collabute.notifications.onClicked(
       (data) => {
@@ -1160,6 +1226,19 @@ export function App() {
       }
     );
 
+    const unsubUserUpdated = window.collabute.auth.onUserUpdated(
+      ({ user: authUser }) => {
+        setUser(authUser);
+        setIsAuthenticated(true);
+        setNeedsOnboarding(authUser?.needsOnboarding ?? false);
+        setNeedsPersonalOnboarding(authUser?.needsPersonalOnboarding ?? false);
+        if (authUser?.needsOnboarding || authUser?.needsPersonalOnboarding) {
+          markOnboardingChecklistEligible(authUser.id);
+        }
+        setShowOnboardingChecklist(isOnboardingChecklistEligible(authUser.id));
+      }
+    );
+
     const unsubLogout = window.collabute.auth.onLogout(() => {
       // Use ref to get current user ID (avoids stale closure and dependency issues)
       const userId = userRef.current?.id;
@@ -1191,10 +1270,12 @@ export function App() {
       unsubShareReady();
       unsubCalendarWatchSyncCompleted();
       unsubSlackSuggestionReady();
+      unsubTeamsSuggestionReady();
       unsubNotificationClick();
       unsubNotificationEvent();
       unsubTrayEvent();
       unsubLogin();
+      unsubUserUpdated();
       unsubLogout();
       unsubAuthError();
       unsubPermissions();
@@ -1271,15 +1352,15 @@ export function App() {
   useEffect(() => {
     if (!shouldRunProductOnboardingTour) return;
     if (
-      integrationsStatus?.linear.connected ||
-      integrationsStatus?.slack.connected
+      integrationsStatus?.linear?.connected ||
+      integrationsStatus?.slack?.connected
     ) {
       completeProductTourStep("connect_integration");
     }
   }, [
     completeProductTourStep,
-    integrationsStatus?.linear.connected,
-    integrationsStatus?.slack.connected,
+    integrationsStatus?.linear?.connected,
+    integrationsStatus?.slack?.connected,
     shouldRunProductOnboardingTour,
   ]);
 
@@ -1312,8 +1393,27 @@ export function App() {
     };
   }, [hydrateRecordingState]);
 
-  const startRecordingIntent = useCallback(async () => {
-    if (entitlement && !entitlement.gates.canRecord) {
+  const startRecordingIntent = useCallback(async (
+    recordingOptions?: Pick<
+      RecordingStartOptions,
+      | "title"
+      | "calendarEventId"
+      | "meetingUrl"
+      | "calendarAttendees"
+      | "calendarAttendeeDetails"
+      | "calendarCounterpartEmail"
+      | "twoAttendeeSpeakerAttribution"
+    >
+  ) => {
+    // Only gate recording on a genuine plan limit from a valid entitlement.
+    // When the entitlement is unavailable (auth/offline/error fallback, e.g. a
+    // 401 from /api/billing/entitlement), its canRecord defaults to false — do
+    // not redirect to billing in that case. Mirrors the canUseAI gate below.
+    if (
+      entitlement &&
+      !isBillingEntitlementUnavailable(entitlement) &&
+      !entitlement.gates.canRecord
+    ) {
       showSubscriptionGate(entitlement.gates.reason, entitlement.requiredTier);
       return false;
     }
@@ -1336,6 +1436,7 @@ export function App() {
 
     const startTime = Date.now();
     const result = await window.collabute.recording.start({
+      ...recordingOptions,
       enableStreaming: true,
       captureConfig: {
         captureSystemAudio: true,
@@ -1356,6 +1457,8 @@ export function App() {
       trackRecordingAction("STARTED_MANUAL", {
         meetingId: result.meetingId,
         audioSource: "both",
+        calendarEventId: recordingOptions?.calendarEventId,
+        meetingUrl: recordingOptions?.meetingUrl,
         captureConfig: {
           captureSystemAudio: true,
           captureMicrophone: true,
@@ -1616,7 +1719,8 @@ export function App() {
     setIsRestartingRecording(false);
   }, [isRestartingRecording, startRecordingIntent, stopRecordingIntent]);
 
-  const handleNewChat = useCallback(() => {
+  const handleNewChat = useCallback(async () => {
+    await finalizeHomeChatSession();
     setActiveView("home");
     setSelectedFolder(null);
     setSelectedMeetingId(null);
@@ -1624,7 +1728,26 @@ export function App() {
     setSelectedTaskId(null);
     setChatMeetingId(null);
     clearMessages();
-  }, [clearMessages]);
+    invalidateHomeChatSessions();
+  }, [
+    clearMessages,
+    finalizeHomeChatSession,
+    invalidateHomeChatSessions,
+  ]);
+
+  const handleOpenHomeChatSession = useCallback(
+    async (sessionId: string) => {
+      await finalizeHomeChatSession();
+      setActiveView("home");
+      setSelectedFolder(null);
+      setSelectedMeetingId(null);
+      setUpcomingMeetingContext(null);
+      setSelectedTaskId(null);
+      setChatMeetingId(null);
+      await loadHomeSession(sessionId);
+    },
+    [finalizeHomeChatSession, loadHomeSession]
+  );
 
   const handleSelectMeeting = useCallback(
     (id: string) => {
@@ -1636,21 +1759,28 @@ export function App() {
     [selectMeeting]
   );
 
-  const handleViewChange = useCallback((view: ActiveView) => {
-    setActiveView(view);
-    setSelectedFolder(null);
-    setSelectedMeetingId(null);
-    setUpcomingMeetingContext(null);
-    setSelectedTaskId(null);
-    if (view !== "home") {
-      setHomeInputPrefill(null);
-    }
-    // Track dashboard view change
-    trackEvent(DASHBOARD_EVENTS.VIEWED, {
-      view,
-      contextType: "dashboard",
-    });
-  }, []);
+  const handleViewChange = useCallback(
+    async (view: ActiveView) => {
+      if (activeView === "home" && view !== "home") {
+        await finalizeHomeChatSession();
+        invalidateHomeChatSessions();
+      }
+
+      setActiveView(view);
+      setSelectedFolder(null);
+      setSelectedMeetingId(null);
+      setUpcomingMeetingContext(null);
+      setSelectedTaskId(null);
+      if (view !== "home") {
+        setHomeInputPrefill(null);
+      }
+      trackEvent(DASHBOARD_EVENTS.VIEWED, {
+        view,
+        contextType: "dashboard",
+      });
+    },
+    [activeView, finalizeHomeChatSession, invalidateHomeChatSessions]
+  );
 
   const handleSendMessage = useCallback(
     (message: string, attachments?: File[], options?: ChatSendOptions) => {
@@ -1791,11 +1921,36 @@ export function App() {
 
   // Handler for viewing a meeting from chat artifacts or recent meeting card
   const handleViewMeeting = useCallback(
-    (id: string) => {
-      selectMeeting(id, { activateMeetings: true });
+    (id: string, transcriptFocus?: TranscriptFocus | null) => {
+      selectMeeting(id, {
+        activateMeetings: true,
+        transcriptFocus: transcriptFocus ?? null,
+      });
     },
     [selectMeeting]
   );
+
+  const handleTranscriptFocusConsumed = useCallback(() => {
+    setPendingTranscriptFocus(null);
+  }, []);
+
+  const handleViewTask = useCallback((taskId: string) => {
+    setTasksProjectFilterId(null);
+    setSelectedTaskId(taskId);
+    setSelectedMeetingId(null);
+    setUpcomingMeetingContext(null);
+    setSelectedFolder(null);
+    setActiveView("tasks");
+  }, []);
+
+  const handleViewProjectTasks = useCallback((projectId: string) => {
+    setTasksProjectFilterId(projectId);
+    setSelectedTaskId(null);
+    setSelectedMeetingId(null);
+    setUpcomingMeetingContext(null);
+    setSelectedFolder(null);
+    setActiveView("tasks");
+  }, []);
 
   const handleViewUpcomingMeeting = useCallback(
     (context: UpcomingMeetingContext) => {
@@ -1948,11 +2103,10 @@ export function App() {
           onBack: undefined,
         };
       case "settings":
+        // No title/icon chrome, but keep a visible way back to the app.
         return {
-          title: "Settings",
-          icon: (
-            <HugeiconsIcon icon={GearsIcon} size={iconSize} weight="regular" />
-          ),
+          title: undefined,
+          icon: undefined,
           onBack: handleHeaderBack,
         };
       default:
@@ -2133,6 +2287,14 @@ export function App() {
   return (
     <div className="flex flex-col h-screen min-h-0 bg-transparent text-foreground">
       <ConnectionStatusBanner isOnline={isConnected} />
+      <ExternalTaskSyncManager
+        enabled={integrationsStatus?.linear?.connected ?? false}
+        providerType="LINEAR"
+      />
+      <ExternalTaskSyncManager
+        enabled={integrationsStatus?.jira?.connected ?? false}
+        providerType="JIRA"
+      />
       <div
         className={cn(
           "flex flex-col min-h-0 flex-1",
@@ -2155,6 +2317,7 @@ export function App() {
             }}
             onInviteClick={() => setIsInviteModalOpen(true)}
             onNewChat={handleNewChat}
+            onOpenHomeChatSession={handleOpenHomeChatSession}
             onCreateFolder={() => setIsCreateFolderOpen(true)}
             onSelectFolder={handleSelectFolder}
             selectedFolderId={selectedFolder?.id}
@@ -2183,7 +2346,6 @@ export function App() {
                   : undefined
               }
               onStopRecording={stopRecordingIntent}
-              onNewConversation={handleNewChat}
               pageTitle={pageHeader.title}
               pageIcon={pageHeader.icon}
               onBack={pageHeader.onBack}
@@ -2210,6 +2372,9 @@ export function App() {
                       <MeetingDetail
                         meetingId={selectedMeetingId}
                         upcomingContext={upcomingMeetingContext}
+                        transcriptFocus={pendingTranscriptFocus}
+                        onTranscriptFocusConsumed={handleTranscriptFocusConsumed}
+                        onViewMeeting={handleViewMeeting}
                         isLiveRecording={
                           recording?.status === "recording" &&
                           recording?.meetingId === selectedMeetingId
@@ -2250,12 +2415,18 @@ export function App() {
                         onStopRecording={stopRecordingIntent}
                         lastCompletedMeeting={lastCompletedMeeting}
                         onViewMeeting={handleViewMeeting}
+                        onViewTask={handleViewTask}
+                        onViewProjectTasks={handleViewProjectTasks}
                         onViewUpcomingMeeting={handleViewUpcomingMeeting}
                         onAskAboutMeeting={handleAskAboutMeeting}
                         onDismissLastMeeting={handleDismissLastMeeting}
                         onOpenSettings={() => setActiveView("settings")}
                         onConnectIntegration={() => {
                           setSettingsTab("integrations");
+                          setActiveView("settings");
+                        }}
+                        onOpenMcpSettings={() => {
+                          setSettingsTab("mcp");
                           setActiveView("settings");
                         }}
                         prefillMessage={homeInputPrefill ?? undefined}
@@ -2273,6 +2444,11 @@ export function App() {
                           <MeetingDetail
                             meetingId={selectedMeetingId}
                             upcomingContext={upcomingMeetingContext}
+                            transcriptFocus={pendingTranscriptFocus}
+                            onTranscriptFocusConsumed={
+                              handleTranscriptFocusConsumed
+                            }
+                            onViewMeeting={handleViewMeeting}
                             isLiveRecording={
                               recording?.status === "recording" &&
                               recording?.meetingId === selectedMeetingId
@@ -2325,6 +2501,8 @@ export function App() {
                               setActiveView("settings");
                             }}
                             onSelectTask={(taskId) => setSelectedTaskId(taskId)}
+                            projectFilterId={tasksProjectFilterId}
+                            onClearProjectFilter={() => setTasksProjectFilterId(null)}
                           />
                         )}
                       </Suspense>

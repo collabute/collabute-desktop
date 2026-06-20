@@ -231,17 +231,7 @@ export function MeetingCardMinimal({
         )}
 
         {(shouldShowParticipantAvatars || showFolderControl) && (
-          <div className="flex shrink-0 items-center gap-3 self-center">
-            {shouldShowParticipantAvatars && (
-              <ParticipantAvatarStack
-                participants={participantPreview}
-                totalCount={meeting.participantCount}
-                size="sm"
-                maxVisible={5}
-                tooltipPlacement="right"
-              />
-            )}
-
+          <div className="flex shrink-0 items-center justify-end gap-3 self-center">
             {showFolderControl && (
               <button
                 ref={folderButtonRef}
@@ -269,6 +259,16 @@ export function MeetingCardMinimal({
                   <span className="whitespace-nowrap">Add to folder</span>
                 )}
               </button>
+            )}
+
+            {shouldShowParticipantAvatars && (
+              <ParticipantAvatarStack
+                participants={participantPreview}
+                totalCount={meeting.participantCount}
+                size="sm"
+                maxVisible={5}
+                tooltipPlacement="right"
+              />
             )}
           </div>
         )}

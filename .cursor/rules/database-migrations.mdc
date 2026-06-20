@@ -1,0 +1,20 @@
+---
+description: Collabute has no local DB migrations — gateway Railway preDeploy applies all schema changes
+alwaysApply: true
+---
+
+# Database migrations (desktop app)
+
+This app has **no database** and **no migrations**.
+
+Schema changes belong in `collabute-gateway` only. Railway applies them automatically on gateway deploy (`preDeployCommand`: `bun run migrate:deploy`).
+
+**Agents must not:**
+
+- Instruct manual `migrate:prod` / SQL on DEV or PROD
+- Add migration steps to desktop PR checklists
+- Create drizzle migrations in this repo
+
+If a feature needs new columns/tables, change gateway schema + migration files, deploy gateway, then update shared types/API usage here.
+
+See `collabute-gateway/AGENTS.md` for the full workflow.

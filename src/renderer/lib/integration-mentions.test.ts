@@ -17,6 +17,7 @@ function snapshot(
 ): IntegrationsStatusSnapshot {
   return {
     google: { connected: false },
+    outlook: { connected: false },
     linear: { connected: false, teamId: null, teamName: null, lastSyncedAt: null },
     jira: {
       connected: false,
@@ -31,6 +32,12 @@ function snapshot(
       connected: false,
       workspaceName: null,
       workspaceId: null,
+      installedAt: null,
+    },
+    teams: {
+      connected: false,
+      tenantName: null,
+      tenantId: null,
       installedAt: null,
     },
     vercel: {

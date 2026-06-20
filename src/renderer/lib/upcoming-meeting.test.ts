@@ -3,8 +3,10 @@ import type { MeetingParticipantPreview, TeamMember } from "../../shared/types";
 import {
   buildMeetingHeaderParticipants,
   buildUpcomingParticipantPreviews,
+  enrichMeetingListItemWithTeamAvatars,
   shouldShowUpcomingJoinAction,
 } from "./upcoming-meeting";
+import { createDefaultMeetingViewerAccess, type MeetingListItem } from "../../shared/types";
 
 const TEAM_MEMBER: TeamMember = {
   id: "member-1",
@@ -112,5 +114,76 @@ describe("upcoming-meeting", () => {
     ).toBe(true);
     expect(shouldShowUpcomingJoinAction({ meetingUrl: "   " })).toBe(false);
     expect(shouldShowUpcomingJoinAction(null)).toBe(false);
+  });
+
+  it("fills missing meeting list avatars from org team members", () => {
+    const meeting: MeetingListItem = {
+      id: "meeting-1",
+      title: "Weekly sync",
+      source: "GOOGLE_MEET",
+      status: "COMPLETED",
+      scheduledStart: null,
+      actualStart: "2026-02-25T10:00:00.000Z",
+      actualEnd: "2026-02-25T10:30:00.000Z",
+      createdAt: "2026-02-25T09:55:00.000Z",
+      participantCount: 1,
+      taskCount: 0,
+      hasTranscription: true,
+      mode: "STANDARD",
+      viewerAccess: createDefaultMeetingViewerAccess(),
+      participantsPreview: [
+        {
+          ...MEETING_PARTICIPANT,
+          avatarUrl: null,
+          avatarSource: "fallback",
+        },
+      ],
+    };
+
+    const enriched = enrichMeetingListItemWithTeamAvatars(meeting, [TEAM_MEMBER]);
+
+    expect(enriched.participantsPreview).toEqual([
+      {
+        email: "alice@example.com",
+        displayName: "Alice From Meeting",
+        avatarUrl: "https://example.com/alice.png",
+        avatarSource: "profile",
+      },
+    ]);
+  });
+
+  it("does not add unrelated team members to meeting participant previews", () => {
+    const meeting: MeetingListItem = {
+      id: "meeting-2",
+      title: "Planning",
+      source: "GOOGLE_MEET",
+      status: "COMPLETED",
+      scheduledStart: null,
+      actualStart: "2026-02-25T10:00:00.000Z",
+      actualEnd: "2026-02-25T10:30:00.000Z",
+      createdAt: "2026-02-25T09:55:00.000Z",
+      participantCount: 1,
+      taskCount: 0,
+      hasTranscription: true,
+      mode: "STANDARD",
+      viewerAccess: createDefaultMeetingViewerAccess(),
+      participantsPreview: [MEETING_PARTICIPANT],
+    };
+
+    const unrelatedMember: TeamMember = {
+      ...TEAM_MEMBER,
+      id: "member-2",
+      email: "bob@example.com",
+      name: "Bob",
+      image: "https://example.com/bob.png",
+    };
+
+    const enriched = enrichMeetingListItemWithTeamAvatars(meeting, [
+      TEAM_MEMBER,
+      unrelatedMember,
+    ]);
+
+    expect(enriched.participantsPreview).toHaveLength(1);
+    expect(enriched.participantsPreview[0]?.email).toBe("alice@example.com");
   });
 });

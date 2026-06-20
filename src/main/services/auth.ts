@@ -7,6 +7,20 @@ import type { StorageService } from "./storage";
 import { timerRegistry } from "../utils/timer-registry";
 import { safeOpenExternal } from "../utils/safe-open-external";
 
+const DEFAULT_PROTOCOL_SCHEME = "collabute";
+const DEFAULT_AUTH_CLIENT = "desktop";
+
+function getProtocolScheme(): string {
+  return process.env.COLLABUTE_PROTOCOL_SCHEME ?? DEFAULT_PROTOCOL_SCHEME;
+}
+
+function getAuthLoginPath(): string {
+  const client = process.env.COLLABUTE_AUTH_CLIENT ?? DEFAULT_AUTH_CLIENT;
+  return client === "desktop-dev"
+    ? "/api/auth/desktop-dev/login"
+    : "/api/auth/desktop/login";
+}
+
 /** Parse JWT payload to extract expiry time */
 function parseJwtExpiry(token: string): number | null {
   try {
@@ -29,7 +43,8 @@ type AuthEvents = {
   authenticated: [{ user: AuthUser; googleConnected?: boolean }];
   logout: [];
   authError: [{ error: string; message: string }];
-  sessionRefreshed: [{ tokens: AuthTokens }];
+  sessionRefreshed: [{ tokens: AuthTokens; user?: AuthUser }];
+  userUpdated: [{ user: AuthUser }];
 };
 
 interface SessionResponse {
@@ -87,7 +102,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
     const codeChallenge = createHash("sha256")
       .update(this.pendingCodeVerifier)
       .digest("base64url");
-    const loginUrl = new URL(`${this.config.apiUrl}/api/auth/desktop/login`);
+    const loginUrl = new URL(`${this.config.apiUrl}${getAuthLoginPath()}`);
     loginUrl.searchParams.set("state", this.pendingAuthState);
     loginUrl.searchParams.set("code_challenge", codeChallenge);
     loginUrl.searchParams.set("code_challenge_method", "S256");
@@ -98,8 +113,10 @@ export class AuthService extends EventEmitter<AuthEvents> {
     try {
       const parsed = new URL(url);
 
+      const protocolScheme = getProtocolScheme();
+
       if (
-        parsed.protocol !== "collabute:" ||
+        parsed.protocol !== `${protocolScheme}:` ||
         parsed.host !== "auth" ||
         parsed.pathname !== "/callback"
       ) {
@@ -166,6 +183,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
       }
 
       this.storageService.setUser(user);
+      void this.syncUserTimezone(token);
       this.persistBaseUrls();
       this.emit("authenticated", { user, googleConnected });
       this.broadcastAuthSuccess(user, googleConnected);
@@ -358,6 +376,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
       // validateSession -> broadcast AUTH_LOGIN -> onLogin sets user ->
       // useEffect re-runs -> initialize() -> validateSession again
       this.storageService.setUser(data.user);
+      void this.syncUserTimezone(tokens.accessToken);
       this.persistBaseUrls();
       this.emit("authenticated", { user: data.user });
       this.startRefreshTimer();
@@ -430,8 +449,13 @@ export class AuthService extends EventEmitter<AuthEvents> {
 
       const data = (await response.json()) as SessionResponse;
       if (data.user) {
-        this.storageService.setUser(data.user);
+        const existingUser = this.storageService.getUser();
+        const updatedUser = { ...existingUser, ...data.user };
+        this.storageService.setUser(updatedUser);
+        this.emit("userUpdated", { user: updatedUser });
+        this.broadcastAuthUserUpdated(updatedUser);
       }
+      void this.syncUserTimezone(tokens.accessToken);
       this.persistBaseUrls();
       this.markAuthSuccess();
       return true;
@@ -503,12 +527,18 @@ export class AuthService extends EventEmitter<AuthEvents> {
       };
       this.storageService.setTokens(newTokens);
 
+      let updatedUser: AuthUser | undefined;
       if (data.user) {
-        this.storageService.setUser(data.user);
+        const existingUser = this.storageService.getUser();
+        updatedUser = { ...existingUser, ...data.user };
+        this.storageService.setUser(updatedUser);
+        this.emit("userUpdated", { user: updatedUser });
+        this.broadcastAuthUserUpdated(updatedUser);
       }
+      void this.syncUserTimezone(data.token);
 
       this.persistBaseUrls();
-      this.emit("sessionRefreshed", { tokens: newTokens });
+      this.emit("sessionRefreshed", { tokens: newTokens, user: updatedUser });
       this.markAuthSuccess();
       console.log(
         "[Auth] Token refreshed successfully — next expiry in %ds",
@@ -572,6 +602,45 @@ export class AuthService extends EventEmitter<AuthEvents> {
 
   updateUser(user: AuthUser): void {
     this.storageService.setUser(user);
+  }
+
+  private getDeviceTimezone(): string | null {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async syncUserTimezone(accessToken: string): Promise<void> {
+    const timezone = this.getDeviceTimezone();
+    if (!timezone) return;
+
+    const existingUser = this.storageService.getUser();
+    if (existingUser?.timezone === timezone) return;
+
+    try {
+      const apiUrl = this.storageService.getResolvedApiUrl();
+      const response = await fetch(`${apiUrl}/api/auth/timezone`, {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ timezone }),
+      });
+
+      if (!response.ok) {
+        console.warn("[Auth] Failed to sync user timezone:", response.status);
+        return;
+      }
+
+      if (existingUser) {
+        this.storageService.setUser({ ...existingUser, timezone });
+      }
+    } catch (error) {
+      console.warn("[Auth] Failed to sync user timezone:", error);
+    }
   }
 
   getTokens(): AuthTokens | null {
@@ -735,6 +804,13 @@ export class AuthService extends EventEmitter<AuthEvents> {
         user,
         googleConnected,
       });
+    });
+  }
+
+  private broadcastAuthUserUpdated(user: AuthUser): void {
+    const windows = BrowserWindow.getAllWindows();
+    windows.forEach((win) => {
+      win.webContents.send(IPC_CHANNELS.AUTH_USER_UPDATED, { user });
     });
   }
 

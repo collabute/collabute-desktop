@@ -12,6 +12,8 @@ import type {
 } from "../../shared/types";
 import { IPC_CHANNELS } from "../../shared/types";
 import { AudioBridge } from "./audio/audio-bridge";
+import { readMacNotificationPermissionStatus } from "../lib/get-mac-notification-auth-status";
+import { requestMacNotificationPermission } from "../lib/request-mac-notification-permission";
 
 type MediaAccessType = "microphone" | "camera" | "screen";
 
@@ -123,16 +125,12 @@ export class PermissionsService {
   }
 
   private checkNotifications(): PermissionStatus {
-    // Check if notifications are supported on this platform
     if (!Notification.isSupported()) {
       return "denied";
     }
 
-    // On macOS, we can check the permission status
     if (process.platform === "darwin") {
-      // Notification.isSupported() returns true if the app can show notifications
-      // The actual permission is managed by macOS and will prompt on first notification
-      return "granted";
+      return readMacNotificationPermissionStatus();
     }
 
     return "granted";
@@ -143,30 +141,20 @@ export class PermissionsService {
       return "denied";
     }
 
-    // On macOS, showing a notification will trigger the permission prompt if needed
-    // We'll show a test notification to trigger the permission
     if (process.platform === "darwin") {
-      const { response } = await dialog.showMessageBox({
-        type: "info",
-        title: "Enable Notifications",
-        message: "Collabute would like to send you notifications",
-        detail:
-          "You'll receive reminders before your meetings start. You can change this in System Preferences.",
-        buttons: ["Enable", "Not Now"],
-      });
+      // Ask macOS for real authorization. The OS shows its own prompt when the
+      // status is still not-determined and returns the user's resolved choice.
+      const status = requestMacNotificationPermission();
 
-      if (response === 0) {
-        // Show a test notification to trigger macOS permission prompt
-        const notification = new Notification({
-          title: "Notifications Enabled",
-          body: "You'll receive meeting reminders from Collabute",
-          silent: true,
-        });
-        notification.show();
-        return "granted";
+      // Once denied, macOS won't prompt again — point the user to the right
+      // Settings pane so they can flip it on manually.
+      if (status === "denied") {
+        void shell.openExternal(
+          "x-apple.systempreferences:com.apple.preference.notifications"
+        );
       }
 
-      return "denied";
+      return status;
     }
 
     return "granted";

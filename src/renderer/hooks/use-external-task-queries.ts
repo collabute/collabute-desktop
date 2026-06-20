@@ -1,5 +1,11 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import type { ExternalTask, TaskProviderType } from "../../shared/types";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type {
+  ExternalTask,
+  ExternalTasksListOptions,
+  ExternalTasksSyncOptions,
+  ExternalTaskSyncStatus,
+  TaskProviderType,
+} from "../../shared/types";
 import { trackEvent } from "../lib/analytics/tracker";
 import {
   INTEGRATION_EVENTS,
@@ -7,16 +13,23 @@ import {
   LINEAR_EVENTS,
 } from "../lib/analytics/events";
 import { integrationsStatusKeys } from "./use-integrations-status";
+import {
+  EXTERNAL_TASK_PAGE_SIZE,
+  getExternalTasksNextPageParam,
+  isExternalTaskSyncStale,
+} from "../lib/external-task-sync-utils";
 
-// Query keys
 export const externalTaskKeys = {
   all: ["external-tasks"] as const,
-  list: (filters?: { status?: string; providerType?: TaskProviderType }) =>
+  list: (filters?: ExternalTasksListOptions) =>
     [...externalTaskKeys.all, "list", filters] as const,
+  infinite: (filters?: ExternalTasksListOptions) =>
+    [...externalTaskKeys.all, "infinite", filters] as const,
   detail: (id: string) => [...externalTaskKeys.all, "detail", id] as const,
   autoAssign: (taskId: string) =>
     [...externalTaskKeys.all, "auto-assign", taskId] as const,
-  syncStatus: () => [...externalTaskKeys.all, "sync-status"] as const,
+  syncStatus: (providerType?: TaskProviderType) =>
+    [...externalTaskKeys.all, "sync-status", providerType] as const,
 };
 
 export const linearKeys = {
@@ -32,34 +45,73 @@ const extractErrorCode = (error: unknown): string | null => {
   return match?.[1] ?? null;
 };
 
-/** Fetch external tasks with optional filters
- * Seeds individual detail caches from list items so task detail page renders instantly
- */
+function seedTaskDetailCache(
+  queryClient: ReturnType<typeof useQueryClient>,
+  tasks: ExternalTask[]
+) {
+  for (const task of tasks) {
+    queryClient.setQueryData<ExternalTask | null>(
+      externalTaskKeys.detail(task.id),
+      (existing) => existing ?? task
+    );
+  }
+}
+
+/** Lightweight list fetch — first page + total (sidebar counts, prefetch) */
 export function useExternalTasks(
-  options?: {
-    status?: string;
-    providerType?: TaskProviderType;
-  },
+  options?: ExternalTasksListOptions,
   enabled = true
 ) {
   const queryClient = useQueryClient();
 
   return useQuery({
     queryKey: externalTaskKeys.list(options),
-    queryFn: () => window.collabute.externalTasks.list(options),
+    queryFn: () =>
+      window.collabute.externalTasks.list({
+        excludeCompleted: true,
+        limit: options?.limit ?? EXTERNAL_TASK_PAGE_SIZE,
+        offset: options?.offset ?? 0,
+        ...options,
+      }),
     enabled,
     retry: 2,
-    staleTime: 2 * 60 * 1000, // 2 minutes — sync events invalidate on change
+    staleTime: 2 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
-    select: (tasks: ExternalTask[]) => {
-      // Seed individual detail caches from list items — task detail page renders instantly
-      for (const task of tasks) {
-        queryClient.setQueryData<ExternalTask | null>(
-          externalTaskKeys.detail(task.id),
-          (existing) => existing ?? task
-        );
+    select: (page) => {
+      seedTaskDetailCache(queryClient, page.tasks);
+      return page;
+    },
+  });
+}
+
+/** Paginated task list for Tasks tab */
+export function useExternalTasksInfinite(
+  options?: Omit<ExternalTasksListOptions, "limit" | "offset">,
+  enabled = true
+) {
+  const queryClient = useQueryClient();
+
+  return useInfiniteQuery({
+    queryKey: externalTaskKeys.infinite(options),
+    queryFn: ({ pageParam = 0 }) =>
+      window.collabute.externalTasks.list({
+        excludeCompleted: true,
+        limit: EXTERNAL_TASK_PAGE_SIZE,
+        offset: pageParam,
+        ...options,
+      }),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, allPages, lastPageParam) =>
+      getExternalTasksNextPageParam(lastPage, allPages, lastPageParam),
+    enabled,
+    retry: 2,
+    staleTime: 2 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
+    select: (data) => {
+      for (const page of data.pages) {
+        seedTaskDetailCache(queryClient, page.tasks);
       }
-      return tasks;
+      return data;
     },
   });
 }
@@ -70,29 +122,70 @@ export function useExternalTask(taskId: string) {
     queryKey: externalTaskKeys.detail(taskId),
     queryFn: () => window.collabute.externalTasks.get(taskId),
     enabled: Boolean(taskId),
-    staleTime: 60 * 1000, // 1 minute
+    staleTime: 60 * 1000,
     gcTime: 10 * 60 * 1000,
     retry: 1,
   });
 }
 
-/** Sync external tasks */
-export function useSyncExternalTasks(providerType?: "LINEAR" | "JIRA") {
-  const queryClient = useQueryClient();
-
+/** Queue external task sync (does not invalidate until sync completes) */
+export function useSyncExternalTasks(providerType?: TaskProviderType) {
   return useMutation({
-    mutationFn: () => window.collabute.externalTasks.sync(providerType),
-    onSuccess: () => {
-      const events = providerType === "JIRA" ? JIRA_EVENTS : LINEAR_EVENTS;
-      trackEvent(events.SYNC_COMPLETED, {});
-      queryClient.invalidateQueries({ queryKey: externalTaskKeys.all });
+    mutationFn: (options?: ExternalTasksSyncOptions) =>
+      window.collabute.externalTasks.sync({
+        providerType: options?.providerType ?? providerType,
+        fullSync: options?.fullSync ?? false,
+      }),
+    onSuccess: (_data, variables) => {
+      const resolvedProvider =
+        variables?.providerType ?? providerType ?? "LINEAR";
+      const events =
+        resolvedProvider === "JIRA" ? JIRA_EVENTS : LINEAR_EVENTS;
+      trackEvent(events.SYNC_STARTED, {
+        fullSync: variables?.fullSync ?? false,
+      });
     },
-    onError: (error) => {
-      const events = providerType === "JIRA" ? JIRA_EVENTS : LINEAR_EVENTS;
+    onError: (error, variables) => {
+      const resolvedProvider =
+        variables?.providerType ?? providerType ?? "LINEAR";
+      const events =
+        resolvedProvider === "JIRA" ? JIRA_EVENTS : LINEAR_EVENTS;
       trackEvent(events.SYNC_FAILED, {
         errorMessage: error instanceof Error ? error.message : String(error),
         errorCode: extractErrorCode(error) ?? undefined,
       });
+    },
+  });
+}
+
+/** Poll sync status — invalidates tasks when sync completes */
+export function useExternalTasksSyncStatus(
+  enabled = true,
+  providerType?: TaskProviderType
+) {
+  const queryClient = useQueryClient();
+
+  return useQuery({
+    queryKey: externalTaskKeys.syncStatus(providerType),
+    queryFn: () => window.collabute.externalTasks.getSyncStatus(providerType),
+    enabled: enabled && Boolean(providerType),
+    refetchInterval: (query) => {
+      const inProgress = query.state.data?.inProgress;
+      return inProgress ? 5_000 : 30_000;
+    },
+    structuralSharing: (prev, next) => {
+      const wasInProgress = (prev as ExternalTaskSyncStatus | undefined)
+        ?.inProgress;
+      const isNowDone = !(next as ExternalTaskSyncStatus).inProgress;
+
+      if (wasInProgress && isNowDone) {
+        queryClient.invalidateQueries({ queryKey: externalTaskKeys.all });
+        queryClient.invalidateQueries({
+          queryKey: integrationsStatusKeys.snapshot(),
+        });
+      }
+
+      return next;
     },
   });
 }
@@ -102,7 +195,7 @@ export function useLinearStatus() {
   return useQuery({
     queryKey: linearKeys.status(),
     queryFn: () => window.collabute.linear.getStatus(),
-    staleTime: 3 * 60 * 1000, // 3 minutes
+    staleTime: 3 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
     refetchOnWindowFocus: true,
   });
@@ -119,7 +212,6 @@ export function useConnectLinear() {
       trackEvent(INTEGRATION_EVENTS.COMPLETED_SETUP, {
         integrationType: "linear",
       });
-      // Refresh Linear status + integrations snapshot
       queryClient.invalidateQueries({ queryKey: linearKeys.status() });
       queryClient.invalidateQueries({
         queryKey: integrationsStatusKeys.snapshot(),
@@ -142,7 +234,6 @@ export function useDisconnectLinear() {
     mutationFn: () => window.collabute.linear.disconnect(),
     onSuccess: () => {
       trackEvent(LINEAR_EVENTS.DISCONNECTED, {});
-      // Reset status, clear tasks, and refresh integrations snapshot
       queryClient.invalidateQueries({ queryKey: linearKeys.status() });
       queryClient.invalidateQueries({ queryKey: linearKeys.teams() });
       queryClient.removeQueries({ queryKey: externalTaskKeys.all });
@@ -168,7 +259,7 @@ export function useLinearTeams(isConnected: boolean) {
       }
       return failureCount < 2;
     },
-    staleTime: 10 * 60 * 1000, // 10 minutes — teams rarely change
+    staleTime: 10 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
   });
 }
@@ -181,7 +272,6 @@ export function useSetLinearDefaultTeam() {
     mutationFn: (teamId: string) =>
       window.collabute.linear.setDefaultTeam(teamId),
     onSuccess: () => {
-      // Refresh both Linear status and integrations snapshot so sidebar + settings update
       queryClient.invalidateQueries({ queryKey: linearKeys.status() });
       queryClient.invalidateQueries({
         queryKey: integrationsStatusKeys.snapshot(),
@@ -196,7 +286,7 @@ export function useLinearTeamMembers(enabled = true) {
     queryKey: linearKeys.teamMembers(),
     queryFn: () => window.collabute.linear.getTeamMembers(),
     enabled,
-    staleTime: 5 * 60 * 1000, // 5 minutes
+    staleTime: 5 * 60 * 1000,
   });
 }
 
@@ -205,9 +295,9 @@ export function useAutoAssignSuggestions(taskId: string) {
   return useQuery({
     queryKey: externalTaskKeys.autoAssign(taskId),
     queryFn: () => window.collabute.externalTasks.autoAssign(taskId),
-    enabled: false, // Only fetch on refetch()
-    staleTime: 10 * 60 * 1000, // 10 minutes — survives tab switches
-    gcTime: 30 * 60 * 1000, // 30 minutes
+    enabled: false,
+    staleTime: 10 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
   });
 }
 
@@ -250,9 +340,6 @@ export function useUpdateExternalTask() {
         return;
       }
 
-      // Provider PATCH may not echo back all fields — merge sent updates
-      // so values like description aren't lost from the cache.
-      // If we sent a non-null value but the API echoed null, keep what we sent.
       const merged: ExternalTask = { ...task };
       if (
         "description" in updates &&
@@ -264,42 +351,30 @@ export function useUpdateExternalTask() {
 
       queryClient.setQueryData(externalTaskKeys.detail(taskId), merged);
       queryClient.setQueriesData(
-        { queryKey: ["external-tasks", "list"] },
-        (existing: ExternalTask[] | undefined) =>
-          existing?.map((item) => (item.id === taskId ? merged : item))
+        { queryKey: ["external-tasks", "infinite"] },
+        (existing: { pages: Array<{ tasks: ExternalTask[] }> } | undefined) => {
+          if (!existing) return existing;
+          return {
+            ...existing,
+            pages: existing.pages.map((page) => ({
+              ...page,
+              tasks: page.tasks.map((item) =>
+                item.id === taskId ? merged : item
+              ),
+            })),
+          };
+        }
       );
     },
   });
 }
 
-/** Poll sync status — refetches tasks when sync completes */
-export function useExternalTasksSyncStatus(enabled = true) {
-  const queryClient = useQueryClient();
-
-  return useQuery({
-    queryKey: externalTaskKeys.syncStatus(),
-    queryFn: () => window.collabute.externalTasks.getSyncStatus(),
-    enabled,
-    refetchInterval: (query) => {
-      // Poll every 5s while sync is in progress, otherwise every 30s
-      const inProgress = query.state.data?.inProgress;
-      return inProgress ? 5_000 : 30_000;
-    },
-    select: (data) => {
-      // When sync transitions from in-progress to done, refetch tasks
-      return data;
-    },
-    structuralSharing: (prev, next) => {
-      const wasInProgress = (prev as { inProgress: boolean } | undefined)
-        ?.inProgress;
-      const isNowDone = !(next as { inProgress: boolean }).inProgress;
-
-      if (wasInProgress && isNowDone) {
-        // Sync just completed — invalidate all task queries including details
-        queryClient.invalidateQueries({ queryKey: externalTaskKeys.all });
-      }
-
-      return next;
-    },
-  });
+export function shouldAutoSyncExternalTasks(input: {
+  enabled: boolean;
+  inProgress: boolean;
+  lastSyncedAt: string | null;
+  nowMs?: number;
+}): boolean {
+  if (!input.enabled || input.inProgress) return false;
+  return isExternalTaskSyncStale(input.lastSyncedAt, input.nowMs);
 }

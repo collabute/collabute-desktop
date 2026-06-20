@@ -574,8 +574,12 @@ export function EnhancedChatInput({
           </div>
         )}
         <motion.div
-          className="relative flex flex-col rounded-lg border border-border bg-card shadow-sm"
-          whileFocus={{ scale: 1.001 }}
+          className={cn(
+            "relative flex flex-col rounded-xl border border-border bg-card shadow-sm",
+            "transition-[border-color,box-shadow] duration-150",
+            "focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/15",
+            isDragActive && showAttachments && "border-accent/60"
+          )}
           transition={{ duration: 0.15 }}
         >
           {/* Command Palette - positioned above input */}

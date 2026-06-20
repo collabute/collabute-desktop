@@ -29,6 +29,7 @@ interface SuggestionEditorPanelProps {
   aiPrompt?: string;
   onAiPromptChange?: (value: string) => void;
   aiError?: string | null;
+  aiClarification?: string | null;
   isAiSubmitting?: boolean;
 }
 
@@ -40,6 +41,21 @@ const PRIORITY_OPTIONS: NormalizedTaskPriority[] = [
   "URGENT",
 ];
 
+const EDITOR_LABEL_CLASS =
+  "mb-1.5 block text-[10px] font-medium uppercase tracking-[0.05em] text-muted-foreground/60";
+
+const EDITOR_FIELD_CLASS =
+  "w-full rounded-md border border-transparent bg-background/70 px-3 py-2 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-accent/40";
+
+function editorModeButtonClass(isActive: boolean): string {
+  return cn(
+    "inline-flex h-6 items-center gap-1 rounded border px-2 text-[10px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50",
+    isActive
+      ? "border-accent/30 bg-accent/5 text-accent"
+      : "border-border/60 bg-muted/20 text-muted-foreground hover:bg-muted/40 hover:text-foreground"
+  );
+}
+
 export function SuggestionEditorPanel({
   suggestion,
   teamMembers,
@@ -50,6 +66,7 @@ export function SuggestionEditorPanel({
   aiPrompt,
   onAiPromptChange,
   aiError,
+  aiClarification,
   isAiSubmitting = false,
 }: SuggestionEditorPanelProps) {
   const [mode, setMode] = useState<EditorMode>(defaultMode);
@@ -113,7 +130,7 @@ export function SuggestionEditorPanel({
           : "Failed to update suggestion"
       );
     } finally {
-    setIsSubmitting(false);
+      setIsSubmitting(false);
     }
   };
 
@@ -158,42 +175,50 @@ export function SuggestionEditorPanel({
   };
 
   return (
-    <div className="mt-3 rounded-lg bg-muted/30 p-3">
-      <div className="mb-3 flex items-center gap-2">
-        <Button
-          type="button"
-          variant={mode === "ai" ? "default" : "outline"}
-          size="xs"
-          onClick={() => {
-            setMode("ai");
-            if (!isAiControlled) {
+    <div className="rounded-xl bg-muted/15 p-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-[10px] font-medium uppercase tracking-[0.05em] text-muted-foreground/60">
+            Edit suggestion
+          </p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Adjust the draft before creating the task.
+          </p>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setMode("ai");
+              if (!isAiControlled) {
+                setError(null);
+              }
+            }}
+            disabled={editorDisabled}
+            className={editorModeButtonClass(mode === "ai")}
+          >
+            <HugeiconsIcon icon={SparklesIcon} size={10} weight="fill" />
+            AI edit
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMode("manual");
               setError(null);
-            }
-          }}
-          disabled={editorDisabled}
-        >
-          <HugeiconsIcon icon={SparklesIcon} weight="fill" />
-          AI edit
-        </Button>
-        <Button
-          type="button"
-          variant={mode === "manual" ? "default" : "outline"}
-          size="xs"
-          onClick={() => {
-            setMode("manual");
-            setError(null);
-          }}
-          disabled={editorDisabled}
-        >
-          <HugeiconsIcon icon={PencilIcon} />
-          Edit fields
-        </Button>
+            }}
+            disabled={editorDisabled}
+            className={editorModeButtonClass(mode === "manual")}
+          >
+            <HugeiconsIcon icon={PencilIcon} size={10} />
+            Edit fields
+          </button>
+        </div>
       </div>
 
       {mode === "ai" ? (
         <div className="space-y-3">
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-foreground">
+            <label className={EDITOR_LABEL_CLASS}>
               Tell AI what to change
             </label>
             <textarea
@@ -209,25 +234,33 @@ export function SuggestionEditorPanel({
               rows={1}
               placeholder="Shorten the title, remove the due date, and assign it to me."
               className={cn(
-                "min-h-[44px] w-full resize-none rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition-colors",
-                "focus:border-ring"
+                EDITOR_FIELD_CLASS,
+                "min-h-[76px] resize-none leading-5"
               )}
             />
-            <p className="mt-1 text-[11px] text-muted-foreground">
+            <p className="mt-1.5 text-[11px] text-muted-foreground">
               The suggestion stays pending. You can review it again before
               approving.
             </p>
           </div>
-          {promptError ? (
-            <p className="text-xs text-destructive">{promptError}</p>
+          {aiClarification ? (
+            <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-600 dark:text-amber-400">
+              {aiClarification}
+            </p>
           ) : null}
-          <div className="flex items-center justify-end gap-2">
+          {promptError ? (
+            <p className="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              {promptError}
+            </p>
+          ) : null}
+          <div className="flex items-center justify-end gap-1.5 pt-1">
             <Button
               type="button"
               variant="ghost"
               size="sm"
               onClick={onClose}
               disabled={editorDisabled}
+              className="h-7 rounded-md px-2.5 text-muted-foreground"
             >
               Cancel
             </Button>
@@ -236,6 +269,7 @@ export function SuggestionEditorPanel({
               size="sm"
               onClick={handleModify}
               disabled={editorDisabled || !promptValue.trim()}
+              className="h-7 rounded-md bg-accent px-3 text-accent-foreground hover:bg-accent/90"
             >
               {aiSubmitting ? (
                 <HugeiconsIcon icon={LinerIcon} className="animate-spin" />
@@ -249,32 +283,32 @@ export function SuggestionEditorPanel({
       ) : (
         <div className="space-y-3">
           <div>
-            <label className="mb-1 block text-[11px] text-muted-foreground">
+            <label className={EDITOR_LABEL_CLASS}>
               Title
             </label>
             <input
               type="text"
               value={editTitle}
               onChange={(event) => setEditTitle(event.target.value)}
-              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition-colors focus:border-ring"
+              className={EDITOR_FIELD_CLASS}
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-[11px] text-muted-foreground">
+            <label className={EDITOR_LABEL_CLASS}>
               Description
             </label>
             <textarea
               value={editDescription}
               onChange={(event) => setEditDescription(event.target.value)}
               rows={3}
-              className="w-full resize-none rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition-colors focus:border-ring"
+              className={cn(EDITOR_FIELD_CLASS, "resize-none leading-5")}
             />
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-[11px] text-muted-foreground">
+              <label className={EDITOR_LABEL_CLASS}>
                 Priority
               </label>
               <select
@@ -282,7 +316,7 @@ export function SuggestionEditorPanel({
                 onChange={(event) =>
                   setEditPriority(event.target.value as NormalizedTaskPriority)
                 }
-                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition-colors focus:border-ring"
+                className={EDITOR_FIELD_CLASS}
               >
                 {PRIORITY_OPTIONS.map((priority) => (
                   <option key={priority} value={priority}>
@@ -292,7 +326,7 @@ export function SuggestionEditorPanel({
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[11px] text-muted-foreground">
+              <label className={EDITOR_LABEL_CLASS}>
                 Due date
               </label>
               <DatePicker
@@ -301,13 +335,14 @@ export function SuggestionEditorPanel({
                   setEditDueDate(value ? `${value}T00:00:00Z` : "")
                 }
                 placeholder="mm/dd/yyyy"
+                className="h-9 rounded-md border-transparent bg-background/70 px-3 text-sm focus-visible:ring-accent/40"
               />
             </div>
           </div>
 
           {teamMembers && teamMembers.length > 0 ? (
             <div>
-              <label className="mb-1 block text-[11px] text-muted-foreground">
+              <label className={EDITOR_LABEL_CLASS}>
                 Assignee
               </label>
               <select
@@ -315,7 +350,7 @@ export function SuggestionEditorPanel({
                 onChange={(event) =>
                   setEditAssigneeId(event.target.value || null)
                 }
-                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition-colors focus:border-ring"
+                className={EDITOR_FIELD_CLASS}
               >
                 <option value="">Unassigned</option>
                 {teamMembers
@@ -332,14 +367,19 @@ export function SuggestionEditorPanel({
             </div>
           ) : null}
 
-          {error ? <p className="text-xs text-destructive">{error}</p> : null}
-          <div className="flex items-center justify-end gap-2">
+          {error ? (
+            <p className="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              {error}
+            </p>
+          ) : null}
+          <div className="flex items-center justify-end gap-1.5 pt-1">
             <Button
               type="button"
               variant="ghost"
               size="sm"
               onClick={onClose}
               disabled={editorDisabled}
+              className="h-7 rounded-md px-2.5 text-muted-foreground"
             >
               Cancel
             </Button>
@@ -348,6 +388,7 @@ export function SuggestionEditorPanel({
               size="sm"
               onClick={handleManualApprove}
               disabled={editorDisabled}
+              className="h-7 rounded-md bg-accent px-3 text-accent-foreground hover:bg-accent/90"
             >
               {isSubmitting ? (
                 <HugeiconsIcon icon={LinerIcon} className="animate-spin" />

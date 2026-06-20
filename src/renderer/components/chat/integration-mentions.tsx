@@ -28,6 +28,7 @@ import type { IntegrationMention } from "./types";
 export interface ChatSendOptions {
   integrationMentions?: IntegrationMention[];
   providerContext?: ChatProviderContext;
+  assistantHint?: string;
 }
 
 interface UseIntegrationMentionComposerOptions {

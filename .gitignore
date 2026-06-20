@@ -138,3 +138,6 @@ resources/helpers/CollabuteSpeechHelper.app/Contents/MacOS/collabute-audio
 
 # Local agent session state (not meant for version control)
 .agentopen/
+
+# Local Cursor workspace settings
+.cursor/settings.json

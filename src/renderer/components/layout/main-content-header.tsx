@@ -1,8 +1,7 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { PlusSignIcon, RecordIcon, StopIcon } from "@hugeicons/core-free-icons";
+import { RecordIcon, StopIcon } from "@hugeicons/core-free-icons";
 import { cn } from "../../lib/utils";
 import { BackButton } from "../ui/back-button";
-import { MemoryPopover } from "../memory";
 import { formatRecordingDuration } from "../../lib/recording-format";
 import type { RecordingState } from "../../../shared/types";
 
@@ -10,7 +9,6 @@ interface MainContentHeaderProps {
   recording?: RecordingState | null;
   onStartRecording?: () => void;
   onStopRecording?: () => void;
-  onNewConversation?: () => void;
   /** Page title shown on the left (sidebar-sized icon + text) */
   pageTitle?: string;
   pageIcon?: React.ReactNode;
@@ -38,7 +36,6 @@ export function MainContentHeader({
   recording,
   onStartRecording,
   onStopRecording,
-  onNewConversation,
   pageTitle,
   pageIcon,
   onBack,
@@ -73,85 +70,51 @@ export function MainContentHeader({
         )}
       </div>
 
-      {/* Right - Actions (outline icons, no color) */}
       <div
-        className="flex items-center gap-1 pr-3 no-drag relative"
+        className="flex items-center gap-2 pr-3 no-drag relative"
         style={{ overflow: "visible" }}
       >
-        <MemoryPopover />
-
-        {isRecording && (
+        {isRecording && onStopRecording && (
           <div className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-muted/70 text-xs text-muted-foreground relative">
             <LiveWaveform />
             <span className="tabular-nums text-foreground/90">
               {recordingDuration}
             </span>
-            {onStopRecording && (
-              <div className="relative group/tooltip" style={{ zIndex: 1000 }}>
-                <button
-                  type="button"
-                  onClick={onStopRecording}
-                  title="Stop recording"
-                  aria-label="Stop recording"
-                  className="p-1 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-                >
-                  <HugeiconsIcon icon={StopIcon} size={12} />
-                </button>
-                <span
-                  className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 text-[10px] font-medium text-popover-foreground bg-popover border border-border rounded shadow-lg whitespace-nowrap opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity"
-                  style={{ zIndex: 1001 }}
-                >
-                  Stop recording
-                </span>
-              </div>
-            )}
+            <div className="relative group/tooltip" style={{ zIndex: 1000 }}>
+              <button
+                type="button"
+                onClick={onStopRecording}
+                title="Stop recording"
+                aria-label="Stop recording"
+                className="p-1 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+              >
+                <HugeiconsIcon icon={StopIcon} size={12} />
+              </button>
+              <span
+                className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 text-[10px] font-medium text-popover-foreground bg-popover border border-border rounded shadow-lg whitespace-nowrap opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity"
+                style={{ zIndex: 1001 }}
+              >
+                Stop recording
+              </span>
+            </div>
           </div>
         )}
 
-        {onNewConversation && (
-          <div className="relative group/tooltip">
-            <button
-              type="button"
-              onClick={onNewConversation}
-              title="Start a new chat"
-              aria-label="Start a new chat"
-              className="p-1.5 rounded transition-colors text-muted-foreground hover:text-foreground hover:bg-muted"
-            >
-              <HugeiconsIcon icon={PlusSignIcon} size={16} />
-            </button>
-            <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 text-[10px] font-medium text-popover-foreground bg-popover border border-border rounded shadow-lg whitespace-nowrap opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity z-50">
-              Start a new chat
-            </span>
-          </div>
-        )}
-        {onStartRecording && (
-          <div
-            className="relative group/tooltip"
+        {!isRecording && onStartRecording && (
+          <button
+            type="button"
+            onClick={() => onStartRecording()}
             data-tour="capture-first-meeting"
-            style={{ zIndex: 1000 }}
+            title="Start a new meeting"
+            aria-label="Start a new meeting"
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors",
+              "bg-white text-primary-foreground hover:bg-white/90"
+            )}
           >
-            <button
-              type="button"
-              onClick={onStartRecording}
-              disabled={isRecording}
-              title="Start a new meeting"
-              aria-label="Start a new meeting"
-              className={cn(
-                "p-1.5 rounded transition-colors",
-                isRecording
-                  ? "text-muted-foreground cursor-not-allowed"
-                  : "text-muted-foreground hover:text-foreground hover:bg-muted"
-              )}
-            >
-              <HugeiconsIcon icon={RecordIcon} size={16} />
-            </button>
-            <span
-              className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 text-[10px] font-medium text-popover-foreground bg-popover border border-border rounded shadow-lg whitespace-nowrap opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity"
-              style={{ zIndex: 1001 }}
-            >
-              Start a new meeting
-            </span>
-          </div>
+            <HugeiconsIcon icon={RecordIcon} size={14} className="text-recording" />
+            <span>Record</span>
+          </button>
         )}
       </div>
     </header>

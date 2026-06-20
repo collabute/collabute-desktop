@@ -30,6 +30,21 @@ export default defineConfig(({ mode }) => {
     "process.env.COLLABUTE_RELEASE_ENV": JSON.stringify(
       env.COLLABUTE_RELEASE_ENV ?? process.env.COLLABUTE_RELEASE_ENV
     ),
+    "process.env.COLLABUTE_PRODUCT_NAME": JSON.stringify(
+      env.COLLABUTE_PRODUCT_NAME ?? process.env.COLLABUTE_PRODUCT_NAME
+    ),
+    "process.env.COLLABUTE_APP_BUNDLE_ID": JSON.stringify(
+      env.COLLABUTE_APP_BUNDLE_ID ?? process.env.COLLABUTE_APP_BUNDLE_ID
+    ),
+    "process.env.COLLABUTE_PROTOCOL_SCHEME": JSON.stringify(
+      env.COLLABUTE_PROTOCOL_SCHEME ?? process.env.COLLABUTE_PROTOCOL_SCHEME
+    ),
+    "process.env.COLLABUTE_AUTH_CLIENT": JSON.stringify(
+      env.COLLABUTE_AUTH_CLIENT ?? process.env.COLLABUTE_AUTH_CLIENT
+    ),
+    "process.env.COLLABUTE_UPDATER_CACHE_DIR": JSON.stringify(
+      env.COLLABUTE_UPDATER_CACHE_DIR ?? process.env.COLLABUTE_UPDATER_CACHE_DIR
+    ),
     // PostHog for main process logging
     "process.env.POSTHOG_API_KEY": JSON.stringify(
       env.POSTHOG_API_KEY ?? process.env.POSTHOG_API_KEY
@@ -66,14 +81,19 @@ export default defineConfig(({ mode }) => {
       // Forge's Vite packaging path is producing an app without node_modules,
       // so the main bundle must carry its runtime deps itself.
       noExternal: true,
-      external: ["electron"],
+      external: ["electron", "@ban-dal/os-bridge"],
     },
     build: {
       ssr: path.resolve(__dirname, "src/main/index.ts"),
       outDir: path.resolve(__dirname, bundleDir, "build"),
       emptyOutDir: false,
       rollupOptions: {
-        external: ["electron", "bufferutil", "utf-8-validate"],
+        external: [
+          "electron",
+          "bufferutil",
+          "utf-8-validate",
+          "@ban-dal/os-bridge",
+        ],
         output: {
           entryFileNames: "index.js",
           format: "cjs",
@@ -81,7 +101,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     optimizeDeps: {
-      exclude: ["electron", "bufferutil", "utf-8-validate"],
+      exclude: ["electron", "bufferutil", "utf-8-validate", "@ban-dal/os-bridge"],
     },
   };
 });

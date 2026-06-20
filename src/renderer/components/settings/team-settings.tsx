@@ -10,6 +10,7 @@ import {
   User02Icon,
 } from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { deepLinkUrl } from "@shared/deep-link";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import {
@@ -280,7 +281,7 @@ export function TeamSettings() {
             billingInterval,
           })
         : createPortal.mutateAsync({
-            returnUrl: "collabute://billing/success",
+            returnUrl: deepLinkUrl("billing/success"),
             targetTier: requiredTier,
             billingInterval,
           });
@@ -606,6 +607,7 @@ export function TeamSettings() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="member">Member</SelectItem>
+                      <SelectItem value="pm">PM</SelectItem>
                       <SelectItem value="admin">Admin</SelectItem>
                     </SelectContent>
                   </Select>

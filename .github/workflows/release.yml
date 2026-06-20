@@ -234,6 +234,9 @@ jobs:
       AZURE_ARTIFACT_SIGNING_ENDPOINT: ${{ vars.AZURE_ARTIFACT_SIGNING_ENDPOINT }}
       AZURE_ARTIFACT_SIGNING_ACCOUNT_NAME: ${{ vars.AZURE_ARTIFACT_SIGNING_ACCOUNT_NAME }}
       AZURE_ARTIFACT_SIGNING_CERT_PROFILE_NAME: ${{ vars.AZURE_ARTIFACT_SIGNING_CERT_PROFILE_NAME }}
+      AZURE_ARTIFACT_SIGNING_PUBLISHER_NAME: ${{ vars.AZURE_ARTIFACT_SIGNING_PUBLISHER_NAME }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -250,31 +253,16 @@ jobs:
       - name: Prepare scripts
         run: chmod +x build-with-env.sh scripts/upload-release.sh
 
-      - name: Build Windows release
-        run: ./build-with-env.sh "${{ needs.prepare-release.outputs.release_environment }}" skip
-
       - name: Azure login
         uses: azure/login@v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          enable-AzPSSession: true
 
-      - name: Sign staged Windows installer
-        uses: azure/artifact-signing-action@v1
-        with:
-          endpoint: ${{ env.AZURE_ARTIFACT_SIGNING_ENDPOINT }}
-          signing-account-name: ${{ env.AZURE_ARTIFACT_SIGNING_ACCOUNT_NAME }}
-          certificate-profile-name: ${{ env.AZURE_ARTIFACT_SIGNING_CERT_PROFILE_NAME }}
-          files-folder: ${{ github.workspace }}\out\make\${{ needs.prepare-release.outputs.release_environment }}
-          files-folder-filter: "*.exe"
-          files-folder-recurse: false
-          file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
-          timestamp-digest: SHA256
-
-      - name: Refresh Windows updater manifest
-        run: bun run scripts/refresh-windows-manifest.ts "${{ needs.prepare-release.outputs.release_environment }}"
+      - name: Build and sign Windows release
+        run: ./build-with-env.sh "${{ needs.prepare-release.outputs.release_environment }}" skip
 
       - name: Publish Windows release artifacts
         run: ./scripts/upload-release.sh "${{ needs.prepare-release.outputs.release_environment }}"

@@ -4,6 +4,7 @@ import type {
   RecordingControlResponse,
   TranscriptSegment,
   Meeting,
+  MeetingSource,
 } from "../../shared/types";
 import { IPC_CHANNELS } from "../../shared/types";
 import { AudioBridge } from "./audio/audio-bridge";
@@ -11,17 +12,15 @@ import { WindowsAudioBridge } from "./audio/windows-audio-bridge";
 import type { AudioChunkWithData, CaptureConfig } from "./audio/types";
 import { DEFAULT_CAPTURE_CONFIG } from "./audio/types";
 import { AudioStreamClient } from "./websocket/audio-stream-client";
+import type { SocketGetToken } from "./websocket/socket-auth";
 import { MeetingApiClient, MeetingApiError } from "./api/meeting-api-client";
 import { MeetingRoomDetector } from "./meeting-room-detector";
 import { timerRegistry } from "../utils/timer-registry";
 import { ipcBroadcaster } from "../utils/ipc-broadcaster";
 
 export type ChunkHandler = (chunk: AudioChunkWithData) => void;
-type TokenProvider = () =>
-  | string
-  | null
-  | undefined
-  | Promise<string | null | undefined>;
+
+type TokenProvider = SocketGetToken;
 
 export interface RecordingOptions {
   title?: string;
@@ -41,6 +40,20 @@ export interface RecordingOptions {
   }>;
   calendarCounterpartEmail?: string | null;
   twoAttendeeSpeakerAttribution?: boolean;
+}
+
+function inferMeetingSourceFromUrl(meetingUrl?: string | null): MeetingSource {
+  if (!meetingUrl) return "MANUAL";
+
+  try {
+    const host = new URL(meetingUrl).hostname.toLowerCase();
+    if (host.includes("meet.google.com")) return "GOOGLE_MEET";
+    if (host.includes("zoom.us")) return "ZOOM";
+  } catch {
+    return "MANUAL";
+  }
+
+  return "MANUAL";
 }
 
 export class RecordingService {
@@ -130,6 +143,7 @@ export class RecordingService {
     } = options;
     this.tokenProvider = options.getToken ?? null;
     const token = await this.resolveAccessToken(options.token);
+    const meetingSource = inferMeetingSourceFromUrl(meetingUrl);
 
     if (enableStreaming && (!serverUrl || !token)) {
       return {
@@ -194,7 +208,7 @@ export class RecordingService {
           this.setupAudioBridgeHandlers();
           meeting = await this.apiClient.quickStart({
             title,
-            source: "MANUAL",
+            source: meetingSource,
             calendarEventId,
             meetingUrl,
             calendarAttendees,
@@ -209,7 +223,7 @@ export class RecordingService {
           const [m] = await Promise.all([
             this.apiClient.quickStart({
               title,
-              source: "MANUAL",
+              source: meetingSource,
               calendarEventId,
               meetingUrl,
               calendarAttendees,
@@ -860,7 +874,7 @@ export class RecordingService {
     }
 
     try {
-      return (await this.tokenProvider()) ?? fallback;
+      return (await this.tokenProvider({ reason: "connect" })) ?? fallback;
     } catch (error) {
       console.warn("[RecordingService] Failed to refresh auth token:", error);
       return fallback;

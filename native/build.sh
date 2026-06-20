@@ -10,6 +10,7 @@ HELPER_APP_DIR="$SCRIPT_DIR/../resources/helpers/CollabuteSpeechHelper.app"
 HELPER_CONTENTS_DIR="$HELPER_APP_DIR/Contents"
 HELPER_MACOS_DIR="$HELPER_CONTENTS_DIR/MacOS"
 HELPER_RESOURCES_DIR="$HELPER_CONTENTS_DIR/Resources/models"
+SPEECH_HELPER_BUNDLE_ID="${COLLABUTE_SPEECH_HELPER_BUNDLE_ID:-com.collabute.desktop.speech-helper}"
 
 mkdir -p "$OUTPUT_DIR"
 mkdir -p "$MODELS_DIR"
@@ -58,7 +59,7 @@ if [ -f "$MODELS_DIR/ggml-metal.metal" ]; then
     cp "$MODELS_DIR/ggml-metal.metal" "$HELPER_RESOURCES_DIR/ggml-metal.metal"
 fi
 
-cat > "$HELPER_CONTENTS_DIR/Info.plist" <<'EOF'
+cat > "$HELPER_CONTENTS_DIR/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -68,7 +69,7 @@ cat > "$HELPER_CONTENTS_DIR/Info.plist" <<'EOF'
   <key>CFBundleExecutable</key>
   <string>collabute-audio</string>
   <key>CFBundleIdentifier</key>
-  <string>com.collabute.desktop.speech-helper</string>
+  <string>${SPEECH_HELPER_BUNDLE_ID}</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>

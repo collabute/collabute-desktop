@@ -32,6 +32,12 @@ const INTEGRATION_CONFIG: Record<
     iconSrc: "/google-calendar-logo.png",
     keywords: ["calendar", "google", "schedule", "events"],
   },
+  outlook_calendar: {
+    provider: "outlook_calendar",
+    label: "Outlook Calendar",
+    iconSrc: "/Microsoft_Outlook-Logo.wine-4240596842.png",
+    keywords: ["calendar", "outlook", "microsoft", "schedule", "events"],
+  },
   linear: {
     provider: "linear",
     label: "Linear",
@@ -49,6 +55,12 @@ const INTEGRATION_CONFIG: Record<
     label: "Slack",
     iconSrc: "/slack-logo.png",
     keywords: ["slack", "messages", "channels"],
+  },
+  microsoft_teams: {
+    provider: "microsoft_teams",
+    label: "Microsoft Teams",
+    iconSrc: "/teams-logo.png",
+    keywords: ["teams", "microsoft teams", "messages", "channels"],
   },
   vercel: {
     provider: "vercel",
@@ -89,29 +101,37 @@ export function buildConnectedIntegrationMentionOptions(
 
   const options: IntegrationMentionOption[] = [];
 
-  if (snapshot.google.connected) {
+  if (snapshot.google?.connected) {
     options.push(withSubtitle("google_calendar", snapshot.google.email));
   }
 
-  if (snapshot.linear.connected) {
+  if (snapshot.outlook?.connected) {
+    options.push(withSubtitle("outlook_calendar", snapshot.outlook.email));
+  }
+
+  if (snapshot.linear?.connected) {
     options.push(withSubtitle("linear", snapshot.linear.teamName));
   }
 
-  if (snapshot.jira.connected) {
+  if (snapshot.jira?.connected) {
     options.push(withSubtitle("jira", snapshot.jira.projectName ?? snapshot.jira.siteName));
   }
 
-  if (snapshot.slack.connected) {
+  if (snapshot.slack?.connected) {
     options.push(withSubtitle("slack", snapshot.slack.workspaceName));
   }
 
-  if (snapshot.vercel.connected) {
+  if (snapshot.teams?.connected) {
+    options.push(withSubtitle("microsoft_teams", snapshot.teams.tenantName));
+  }
+
+  if (snapshot.vercel?.connected) {
     options.push(
       withSubtitle("vercel", snapshot.vercel.accountName ?? snapshot.vercel.accountEmail)
     );
   }
 
-  if (snapshot.github.connected) {
+  if (snapshot.github?.connected) {
     const resources = [
       ...(snapshot.github.allowedResources.repositories ?? []),
       ...(snapshot.github.allowedResources.owners ?? []),
@@ -124,7 +144,7 @@ export function buildConnectedIntegrationMentionOptions(
     );
   }
 
-  if (snapshot.posthog.connected) {
+  if (snapshot.posthog?.connected) {
     options.push(
       withSubtitle(
         "posthog",

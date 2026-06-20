@@ -2,6 +2,7 @@ import { app, BrowserWindow, clipboard, Menu } from "electron";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { IPC_CHANNELS } from "../../shared/types";
+import { deepLinkUrl } from "../../shared/deep-link";
 import type {
   PermissionType,
   RecordingStartOptions,
@@ -41,9 +42,12 @@ import type {
   GetFolderItemsResponse,
   GoogleCalendarStatus,
   GoogleCalendarConnectResult,
+  OutlookCalendarStatus,
+  OutlookCalendarConnectResult,
   InboxNotification,
   InboxListResponse,
   InboxUnreadCountResponse,
+  InferredLabel,
   TaskSuggestion,
   SuggestionStatus,
   SuggestionsListResponse,
@@ -54,11 +58,11 @@ import type {
   SuggestionModifications,
   ExternalTask,
   ExternalTasksListResponse,
+  ExternalTaskSyncStatus,
   ExternalTasksApiError,
   TaskProviderType,
   LinearTeamMember,
   JiraTeamMember,
-  AutoAssignResponse,
   AssigneeSuggestion,
   VercelIntegrationStatus,
   McpProviderConnectInput,
@@ -69,6 +73,13 @@ import type {
   MemorySearchRequest,
   MemorySearchResponse,
   MeetingConnectionsResponse,
+  DailyBriefingResponse,
+  MorningBriefingResponse,
+  ProactiveDeckResponse,
+  BlockerEscalationPrepareRequest,
+  BlockerEscalationPrepareResponse,
+  BlockerEscalationSlackDraftRequest,
+  BlockerEscalationSlackDraftResponse,
   BillingInterval,
   BillingTier,
   BehaviorAdaptationProfile,
@@ -79,6 +90,17 @@ import type {
   SettingsTabId,
   UpcomingMeetingContext,
 } from "../../shared/types";
+
+type TaskSuggestionWire = Omit<TaskSuggestion, "inferredLabels"> & {
+  confidence?: unknown;
+  confidenceFactors?: unknown;
+  inferredLabels?: Array<InferredLabel & { confidence?: unknown }> | null;
+};
+
+type AssigneeSuggestionWire = AssigneeSuggestion & {
+  confidence?: unknown;
+};
+
 import type { PermissionsService } from "../services/permissions";
 import type { StorageService } from "../services/storage";
 import type { RecordingService } from "../services/recording";
@@ -106,6 +128,7 @@ import { TaskListChatClient } from "../services/api/task-list-chat-client";
 import { OAuthCallbackServer } from "../services/oauth-callback-server";
 import { ipcHandlerRegistry } from "../utils/ipc-handler-registry";
 import { safeOpenExternal } from "../utils/safe-open-external";
+import { createOAuthState } from "../utils/oauth-state-store";
 import { updaterService } from "../services/updater";
 import { posthogLogger } from "../services/posthog-logger";
 import {
@@ -148,9 +171,44 @@ export function registerIpcHandlers(
   const UI_PREFERENCES_KEY = "ui_preferences";
   const DEFAULT_UI_PREFERENCES: UiPreferences = {
     recordingPillEnabled: true,
+    autoStartRecordingEnabled: false,
     recordingPillPosition: null,
     meetingDetailSplitNotesTranscript: false,
     hideToTrayOnClose: true,
+  };
+  const getResponseErrorMessage = async (
+    response: Response,
+    fallback: string
+  ): Promise<string> => {
+    const body = await response.text();
+    if (!body.trim()) return fallback;
+
+    try {
+      const parsed = JSON.parse(body) as {
+        message?: unknown;
+        error?: unknown;
+      };
+      if (
+        parsed.error &&
+        typeof parsed.error === "object" &&
+        "message" in parsed.error &&
+        typeof parsed.error.message === "string"
+      ) {
+        return parsed.error.message;
+      }
+
+      if (typeof parsed.message === "string") {
+        return parsed.message;
+      }
+
+      if (typeof parsed.error === "string") {
+        return parsed.error;
+      }
+
+      return fallback;
+    } catch {
+      return body.length <= 200 ? body : fallback;
+    }
   };
 
   const parseUiPreferences = (raw: string | null): UiPreferences => {
@@ -161,6 +219,9 @@ export function registerIpcHandlers(
         recordingPillEnabled:
           parsed.recordingPillEnabled ??
           DEFAULT_UI_PREFERENCES.recordingPillEnabled,
+        autoStartRecordingEnabled:
+          parsed.autoStartRecordingEnabled ??
+          DEFAULT_UI_PREFERENCES.autoStartRecordingEnabled,
         recordingPillPosition:
           parsed.recordingPillPosition ??
           DEFAULT_UI_PREFERENCES.recordingPillPosition,
@@ -772,8 +833,15 @@ export function registerIpcHandlers(
         token,
         getToken: options?.token
           ? undefined
-          : () => authService.getFreshAccessToken(),
+          : ({ forceRefresh }) =>
+              authService.getFreshAccessToken({ forceRefresh }),
         enableStreaming,
+        calendarEventId: options?.calendarEventId,
+        meetingUrl: options?.meetingUrl,
+        calendarAttendees: options?.calendarAttendees,
+        calendarAttendeeDetails: options?.calendarAttendeeDetails,
+        calendarCounterpartEmail: options?.calendarCounterpartEmail,
+        twoAttendeeSpeakerAttribution: options?.twoAttendeeSpeakerAttribution,
       });
     }
   );
@@ -1877,6 +1945,272 @@ export function registerIpcHandlers(
     }
   );
 
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.HOME_CHAT_SESSIONS_LIST,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("HOME_CHAT_SESSIONS_LIST");
+        return [];
+      }
+
+      const chatClient = new ChatClient({
+        baseUrl: serverUrl,
+        token: tokens.accessToken,
+      });
+
+      return await chatClient.listHomeSessions();
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.HOME_CHAT_SESSION_MESSAGES,
+    async (_, sessionId: string) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("HOME_CHAT_SESSION_MESSAGES");
+        return { sessionId, messages: [] };
+      }
+
+      const chatClient = new ChatClient({
+        baseUrl: serverUrl,
+        token: tokens.accessToken,
+      });
+
+      return await chatClient.getHomeSessionMessages(sessionId);
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.HOME_CHAT_SESSION_SYNC,
+    async (
+      _,
+      sessionId: string,
+      messages: Array<{ role: "user" | "assistant"; content: string }>
+    ) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("HOME_CHAT_SESSION_SYNC");
+        return;
+      }
+
+      const chatClient = new ChatClient({
+        baseUrl: serverUrl,
+        token: tokens.accessToken,
+      });
+
+      await chatClient.syncHomeSession(sessionId, messages);
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.DAILY_BRIEFING_GET,
+    async (): Promise<DailyBriefingResponse | null> => {
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken) {
+        return null;
+      }
+
+      if (isOffline()) {
+        warnOffline("DAILY_BRIEFING_GET");
+        return null;
+      }
+
+      const serverUrl = storageService.getResolvedApiUrl();
+      const response = await fetch(`${serverUrl}/api/insights/daily-briefing`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+          "X-Collabute-Timezone":
+            Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+          "X-Collabute-UI-Layout": "bento-grid",
+        },
+      });
+
+      if (response.status === 204 || response.status === 403) {
+        return null;
+      }
+
+      if (!response.ok) {
+        throw new Error(await parseApiError(response));
+      }
+
+      return (await response.json()) as DailyBriefingResponse;
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.PROACTIVE_DECK_GET,
+    async (
+      _,
+      options?: { refreshReason?: "calendar_check" | "manual" }
+    ): Promise<ProactiveDeckResponse | null> => {
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken) {
+        return null;
+      }
+
+      if (isOffline()) {
+        warnOffline("PROACTIVE_DECK_GET");
+        return null;
+      }
+
+      const serverUrl = storageService.getResolvedApiUrl();
+      const params = new URLSearchParams();
+      if (options?.refreshReason) {
+        params.set("refreshReason", options.refreshReason);
+      }
+      const query = params.toString();
+      const response = await fetch(
+        `${serverUrl}/api/insights/proactive-deck${query ? `?${query}` : ""}`,
+        {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+            "X-Collabute-Timezone":
+              Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+            "X-Collabute-UI-Layout": "bento-grid",
+          },
+        }
+      );
+
+      if (response.status === 204 || response.status === 403) {
+        return null;
+      }
+
+      if (!response.ok) {
+        throw new Error(await parseApiError(response));
+      }
+
+      return (await response.json()) as ProactiveDeckResponse;
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.BLOCKER_ESCALATION_PREPARE,
+    async (_, body: BlockerEscalationPrepareRequest) => {
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("BLOCKER_ESCALATION_PREPARE");
+        throw new Error("Offline");
+      }
+
+      const serverUrl = storageService.getResolvedApiUrl();
+      const response = await fetch(
+        `${serverUrl}/api/insights/blocker-escalation/prepare`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(body),
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(await parseApiError(response));
+      }
+
+      return (await response.json()) as BlockerEscalationPrepareResponse;
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.BLOCKER_ESCALATION_SLACK_DRAFT,
+    async (
+      _,
+      payload: { sessionId: string; body: BlockerEscalationSlackDraftRequest }
+    ) => {
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("BLOCKER_ESCALATION_SLACK_DRAFT");
+        throw new Error("Offline");
+      }
+
+      const serverUrl = storageService.getResolvedApiUrl();
+      const response = await fetch(
+        `${serverUrl}/api/insights/blocker-escalation/${payload.sessionId}/slack-draft`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(payload.body),
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(await parseApiError(response));
+      }
+
+      return (await response.json()) as BlockerEscalationSlackDraftResponse;
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MORNING_BRIEFING_GET,
+    async (): Promise<MorningBriefingResponse | null> => {
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken) {
+        return null;
+      }
+
+      if (isOffline()) {
+        warnOffline("MORNING_BRIEFING_GET");
+        return null;
+      }
+
+      const serverUrl = storageService.getResolvedApiUrl();
+      const response = await fetch(
+        `${serverUrl}/api/insights/morning-briefing`,
+        {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+            "X-Collabute-Timezone":
+              Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+            "X-Collabute-UI-Layout": "bento-grid",
+          },
+        }
+      );
+
+      if (response.status === 403) {
+        return null;
+      }
+
+      if (!response.ok) {
+        throw new Error(await parseApiError(response));
+      }
+
+      return (await response.json()) as MorningBriefingResponse;
+    }
+  );
+
   // Task AI Insight handler
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.TASK_CHAT_INSIGHT,
@@ -2783,11 +3117,21 @@ export function registerIpcHandlers(
         );
 
         if (!authUrlResponse.ok) {
+          const errorMessage = await getResponseErrorMessage(
+            authUrlResponse,
+            `Error: ${authUrlResponse.status}`
+          );
           oauthServer.stop();
-          return { success: false, error: `Error: ${authUrlResponse.status}` };
+          return {
+            success: false,
+            error: errorMessage,
+          };
         }
 
-        const authUrlData = (await authUrlResponse.json()) as { url: string };
+        const authUrlData = (await authUrlResponse.json()) as {
+          url: string;
+          state?: string;
+        };
 
         // Open OAuth URL in system browser
         if (!(await safeOpenExternal(authUrlData.url))) {
@@ -2798,6 +3142,16 @@ export function registerIpcHandlers(
         // Wait for callback (with 5 minute timeout)
         const callbackResult = await oauthServer.waitForCallback(5 * 60 * 1000);
         console.log("[GoogleCalendar] Received callback with code");
+
+        // Reject mismatched state to prevent cross-flow code injection on the
+        // loopback port (CSRF). Only enforced when the gateway returned a state.
+        if (
+          authUrlData.state &&
+          callbackResult.state !== authUrlData.state
+        ) {
+          oauthServer.stop();
+          return { success: false, error: "OAuth state mismatch" };
+        }
 
         // Exchange code for tokens via gateway
         const callbackResponse = await fetch(
@@ -2937,6 +3291,149 @@ export function registerIpcHandlers(
         return { success: response.ok };
       } catch (error) {
         console.error("[GoogleCalendar] Error disconnecting:", error);
+        return { success: false };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.OUTLOOK_CALENDAR_CONNECT,
+    async (): Promise<OutlookCalendarConnectResult> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("OUTLOOK_CALENDAR_CONNECT");
+        return { success: false, error: "Offline" };
+      }
+
+      try {
+        // Generate a state nonce and embed it in the completion deep link so it
+        // round-trips back to handleOutlookOAuthComplete for CSRF validation.
+        const state = createOAuthState("outlook");
+        const returnUri = `${deepLinkUrl(
+          "integrations/outlook/complete"
+        )}?state=${encodeURIComponent(state)}`;
+
+        const authUrlResponse = await fetch(
+          `${serverUrl}/api/microsoft-oauth/auth-url`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            body: JSON.stringify({
+              returnUri,
+            }),
+          }
+        );
+
+        if (!authUrlResponse.ok) {
+          const errorMessage = await getResponseErrorMessage(
+            authUrlResponse,
+            `Error: ${authUrlResponse.status}`
+          );
+          return {
+            success: false,
+            error: errorMessage,
+          };
+        }
+
+        const authUrlData = (await authUrlResponse.json()) as {
+          url: string;
+          state?: string;
+        };
+        if (!(await safeOpenExternal(authUrlData.url))) {
+          return { success: false, error: "Blocked unsafe OAuth URL" };
+        }
+
+        return { success: true, pending: true };
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Unknown error";
+        console.error("[OutlookCalendar] Error during OAuth:", message);
+
+        const mainWindow = BrowserWindow.getAllWindows()[0];
+        if (mainWindow) {
+          mainWindow.webContents.send(IPC_CHANNELS.OUTLOOK_CALENDAR_CALLBACK, {
+            success: false,
+            error: message,
+          });
+        }
+
+        return { success: false, error: message };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.OUTLOOK_CALENDAR_STATUS,
+    async (): Promise<OutlookCalendarStatus> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { connected: false };
+      }
+
+      if (isOffline()) {
+        warnOffline("OUTLOOK_CALENDAR_STATUS");
+        return { connected: false };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/microsoft-oauth/status`, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) {
+          return { connected: false };
+        }
+
+        return (await response.json()) as OutlookCalendarStatus;
+      } catch (error) {
+        console.error("[OutlookCalendar] Error getting status:", error);
+        return { connected: false };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.OUTLOOK_CALENDAR_DISCONNECT,
+    async (): Promise<{ success: boolean }> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false };
+      }
+
+      if (isOffline()) {
+        warnOffline("OUTLOOK_CALENDAR_DISCONNECT");
+        return { success: false };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/microsoft-oauth/disconnect`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          }
+        );
+
+        return { success: response.ok };
+      } catch (error) {
+        console.error("[OutlookCalendar] Error disconnecting:", error);
         return { success: false };
       }
     }
@@ -3150,20 +3647,25 @@ export function registerIpcHandlers(
     return trimmed;
   };
 
-  const normalizeSuggestion = (suggestion: TaskSuggestion): TaskSuggestion => {
+  const normalizeSuggestion = (suggestion: TaskSuggestionWire): TaskSuggestion => {
+    const {
+      confidence: _confidence,
+      confidenceFactors: _confidenceFactors,
+      ...suggestionWithoutConfidence
+    } = suggestion;
     const inferredLabels =
       suggestion.inferredLabels
         ?.map((label) => {
           const normalizedValue = normalizeDisplayText(label.value);
           if (!normalizedValue) return null;
-          return { ...label, value: normalizedValue };
+          return { type: label.type, value: normalizedValue };
         })
         .filter((label): label is NonNullable<typeof label> =>
           Boolean(label)
         ) ?? undefined;
 
     return {
-      ...suggestion,
+      ...suggestionWithoutConfidence,
       suggestedAssigneeName: normalizeDisplayText(
         suggestion.suggestedAssigneeName
       ),
@@ -3172,21 +3674,21 @@ export function registerIpcHandlers(
   };
 
   const normalizeSuggestions = (
-    suggestions: TaskSuggestion[]
+    suggestions: TaskSuggestionWire[]
   ): TaskSuggestion[] => suggestions.map(normalizeSuggestion);
 
-  const unwrapSuggestionResponse = (data: unknown): TaskSuggestion | null => {
+  const unwrapSuggestionResponse = (data: unknown): TaskSuggestionWire | null => {
     if (!data || typeof data !== "object") {
       return null;
     }
 
     if ("suggestion" in data) {
       return (
-        (data as { suggestion?: TaskSuggestion | null }).suggestion ?? null
+        (data as { suggestion?: TaskSuggestionWire | null }).suggestion ?? null
       );
     }
 
-    return data as TaskSuggestion;
+    return data as TaskSuggestionWire;
   };
 
   ipcHandlerRegistry.registerHandler(
@@ -3227,7 +3729,9 @@ export function registerIpcHandlers(
         }
 
         const data = (await response.json()) as SuggestionsListResponse;
-        return normalizeSuggestions(data.suggestions ?? []);
+        return normalizeSuggestions(
+          (data.suggestions ?? []) as TaskSuggestionWire[]
+        );
       } catch (error) {
         console.error("[Suggestions] Error fetching list:", error);
         return [];
@@ -3306,13 +3810,10 @@ export function registerIpcHandlers(
         );
 
         if (!response.ok) {
-          const errorData = (await response.json().catch(() => ({}))) as {
-            message?: string;
-          };
           return {
             result: {
               success: false,
-              error: errorData.message ?? `Error: ${response.status}`,
+              error: await parseApiError(response),
             },
           };
         }
@@ -3363,30 +3864,29 @@ export function registerIpcHandlers(
         );
 
         if (!response.ok) {
-          const errorText = await response.text();
-          let errorMessage = errorText || `Error: ${response.status}`;
-
-          if (errorText) {
-            try {
-              const errorData = JSON.parse(errorText) as { message?: string };
-              errorMessage = errorData.message ?? errorMessage;
-            } catch {
-              // Keep raw non-JSON error body.
-            }
-          }
-
-          return { success: false, error: errorMessage };
+          return { success: false, error: await parseApiError(response) };
         }
 
-        const suggestion = unwrapSuggestionResponse(await response.json());
+        const payload = (await response.json()) as {
+          suggestion?: unknown;
+          clarification?: {
+            type: 'assignee_not_in_linear';
+            requestedName: string;
+            message: string;
+          };
+        };
+        const suggestion = unwrapSuggestionResponse(payload);
 
-        if (!suggestion) {
+        // A clarification (e.g. assignee not in Linear) is a valid success
+        // outcome even when no updated suggestion is returned.
+        if (!suggestion && !payload.clarification) {
           return { success: false, error: "No updated suggestion returned" };
         }
 
         return {
           success: true,
-          suggestion: normalizeSuggestion(suggestion),
+          suggestion: suggestion ? normalizeSuggestion(suggestion) : null,
+          clarification: payload.clarification,
         };
       } catch (error) {
         console.error("[Suggestions] Error modifying:", error);
@@ -3431,21 +3931,9 @@ export function registerIpcHandlers(
         );
 
         if (!response.ok) {
-          const errorText = await response.text();
-          let errorMessage = errorText || `Error: ${response.status}`;
-
-          if (errorText) {
-            try {
-              const errorData = JSON.parse(errorText) as { message?: string };
-              errorMessage = errorData.message ?? errorMessage;
-            } catch {
-              // Keep raw non-JSON error body.
-            }
-          }
-
           return {
             success: false,
-            error: errorMessage,
+            error: await parseApiError(response),
           };
         }
 
@@ -3545,7 +4033,7 @@ export function registerIpcHandlers(
         if (!data?.suggestion) {
           return null;
         }
-        return normalizeSuggestion(data.suggestion as TaskSuggestion);
+        return normalizeSuggestion(data.suggestion as TaskSuggestionWire);
       } catch (error) {
         console.error("[Suggestions] Error transforming:", error);
         return null;
@@ -3638,24 +4126,35 @@ export function registerIpcHandlers(
     IPC_CHANNELS.EXTERNAL_TASKS_LIST,
     async (
       _,
-      options?: { status?: string; providerType?: TaskProviderType }
-    ): Promise<ExternalTask[]> => {
+      options?: {
+        status?: string;
+        providerType?: TaskProviderType;
+        excludeCompleted?: boolean;
+        limit?: number;
+        offset?: number;
+      }
+    ): Promise<ExternalTasksListResponse> => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
-        return [];
+        return { tasks: [], total: 0 };
       }
 
       if (isOffline()) {
         warnOffline("EXTERNAL_TASKS_LIST");
-        return [];
+        return { tasks: [], total: 0 };
       }
 
       const params = new URLSearchParams();
       if (options?.status) params.set("status", options.status);
       if (options?.providerType)
         params.set("providerType", options.providerType);
+      if (options?.excludeCompleted) params.set("excludeCompleted", "true");
+      if (options?.limit !== undefined)
+        params.set("limit", String(options.limit));
+      if (options?.offset !== undefined)
+        params.set("offset", String(options.offset));
 
       const url = `${serverUrl}/api/external-tasks?${params.toString()}`;
 
@@ -3672,7 +4171,10 @@ export function registerIpcHandlers(
       }
 
       const data = (await response.json()) as ExternalTasksListResponse;
-      return data.tasks ?? [];
+      return {
+        tasks: data.tasks ?? [],
+        total: data.total ?? data.tasks?.length ?? 0,
+      };
     }
   );
 
@@ -3720,7 +4222,10 @@ export function registerIpcHandlers(
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.EXTERNAL_TASKS_SYNC,
-    async (_, providerType?: string): Promise<{ success: boolean }> => {
+    async (
+      _,
+      options?: { providerType?: string; fullSync?: boolean }
+    ): Promise<{ success: boolean }> => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
@@ -3741,8 +4246,8 @@ export function registerIpcHandlers(
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            fullSync: true,
-            ...(providerType && { providerType }),
+            fullSync: options?.fullSync ?? false,
+            ...(options?.providerType && { providerType: options.providerType }),
           }),
         }
       );
@@ -3803,8 +4308,14 @@ export function registerIpcHandlers(
         throw new Error(message);
       }
 
-      const data = (await response.json()) as AutoAssignResponse;
-      return data.suggestions ?? [];
+      const data = (await response.json()) as {
+        suggestions?: AssigneeSuggestionWire[];
+      };
+      return (data.suggestions ?? []).map((suggestion): AssigneeSuggestion => {
+        const { confidence: _confidence, ...suggestionWithoutConfidence } =
+          suggestion;
+        return suggestionWithoutConfidence;
+      });
     }
   );
 
@@ -3855,30 +4366,47 @@ export function registerIpcHandlers(
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.EXTERNAL_TASKS_SYNC_STATUS,
-    async (): Promise<{ inProgress: boolean }> => {
+    async (
+      _,
+      providerType?: TaskProviderType
+    ): Promise<ExternalTaskSyncStatus> => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 
+      const emptyStatus = (
+        type: TaskProviderType = "LINEAR"
+      ): ExternalTaskSyncStatus => ({
+        inProgress: false,
+        syncStartedAt: null,
+        lastSyncedAt: null,
+        lastSyncError: null,
+        syncEnabled: false,
+        providerType: type,
+      });
+
       if (!tokens?.accessToken) {
-        return { inProgress: false };
+        return emptyStatus(providerType);
       }
 
       if (isOffline()) {
-        return { inProgress: false };
+        return emptyStatus(providerType);
       }
 
       try {
+        const params = new URLSearchParams();
+        if (providerType) params.set("providerType", providerType);
+        const query = params.toString();
         const response = await fetchWithAuthRetry(
-          `${serverUrl}/api/external-tasks/sync-status`
+          `${serverUrl}/api/external-tasks/sync-status${query ? `?${query}` : ""}`
         );
 
         if (!response.ok) {
-          return { inProgress: false };
+          return emptyStatus(providerType);
         }
 
-        return (await response.json()) as { inProgress: boolean };
+        return (await response.json()) as ExternalTaskSyncStatus;
       } catch {
-        return { inProgress: false };
+        return emptyStatus(providerType);
       }
     }
   );
@@ -3895,6 +4423,7 @@ export function registerIpcHandlers(
 
       const disconnectedStatus = {
         google: { connected: false } as GoogleCalendarStatus,
+        outlook: { connected: false } as OutlookCalendarStatus,
         linear: {
           connected: false,
           teamId: null as string | null,
@@ -3914,6 +4443,12 @@ export function registerIpcHandlers(
           connected: false,
           workspaceName: null as string | null,
           workspaceId: null as string | null,
+          installedAt: null as string | null,
+        },
+        teams: {
+          connected: false,
+          tenantName: null as string | null,
+          tenantId: null as string | null,
           installedAt: null as string | null,
         },
         vercel: {
@@ -3973,26 +4508,32 @@ export function registerIpcHandlers(
       try {
         const [
           googleResult,
+          outlookResult,
           linearResult,
           jiraResult,
           slackResult,
+          teamsResult,
           vercelResult,
           posthogResult,
           githubResult,
         ] = await Promise.allSettled([
           fetch(`${serverUrl}/api/google-oauth/status`, { headers }),
+          fetch(`${serverUrl}/api/microsoft-oauth/status`, { headers }),
           fetch(`${serverUrl}/api/linear/status`, { headers }),
           fetch(`${serverUrl}/api/jira/status`, { headers }),
           fetch(`${serverUrl}/api/slack/status`, { headers }),
+          fetch(`${serverUrl}/api/teams/status`, { headers }),
           fetch(`${serverUrl}/api/vercel/status`, { headers }),
           fetch(`${serverUrl}/api/posthog/status`, { headers }),
           getMcpProviderStatus("github"),
         ]);
 
         const google = { ...disconnectedStatus.google };
+        const outlook = { ...disconnectedStatus.outlook };
         const linear = { ...disconnectedStatus.linear };
         const jira = { ...disconnectedStatus.jira };
         const slack = { ...disconnectedStatus.slack };
+        const teams = { ...disconnectedStatus.teams };
         const vercel = { ...disconnectedStatus.vercel };
         const github = { ...disconnectedStatus.github };
         const posthog = { ...disconnectedStatus.posthog };
@@ -4004,17 +4545,28 @@ export function registerIpcHandlers(
           google.email = googleData.email;
         }
 
+        if (outlookResult.status === "fulfilled" && outlookResult.value.ok) {
+          const outlookData =
+            (await outlookResult.value.json()) as OutlookCalendarStatus;
+          outlook.connected = outlookData.connected;
+          outlook.email = outlookData.email;
+          outlook.needsReauth = outlookData.needsReauth;
+        }
+
         if (linearResult.status === "fulfilled" && linearResult.value.ok) {
           const linearData = (await linearResult.value.json()) as {
             isConnected: boolean;
             defaultTeamId?: string;
             defaultTeamName?: string;
-            installedAt?: string;
+            lastSyncedAt?: string | null;
+            lastSyncError?: string | null;
           };
           linear.connected = linearData.isConnected;
           linear.teamId = linearData.defaultTeamId ?? null;
           linear.teamName = linearData.defaultTeamName ?? null;
-          linear.lastSyncedAt = linearData.installedAt ?? null;
+          linear.lastSyncedAt = linearData.isConnected
+            ? (linearData.lastSyncedAt ?? null)
+            : null;
         }
 
         if (jiraResult.status === "fulfilled" && jiraResult.value.ok) {
@@ -4025,7 +4577,8 @@ export function registerIpcHandlers(
             siteName?: string;
             defaultProjectId?: string;
             defaultProjectName?: string;
-            installedAt?: string;
+            lastSyncedAt?: string | null;
+            lastSyncError?: string | null;
           };
           jira.connected = jiraData.isConnected;
           jira.cloudId = jiraData.cloudId ?? null;
@@ -4033,7 +4586,9 @@ export function registerIpcHandlers(
           jira.siteName = jiraData.siteName ?? null;
           jira.projectId = jiraData.defaultProjectId ?? null;
           jira.projectName = jiraData.defaultProjectName ?? null;
-          jira.lastSyncedAt = jiraData.installedAt ?? null;
+          jira.lastSyncedAt = jiraData.isConnected
+            ? (jiraData.lastSyncedAt ?? null)
+            : null;
         }
 
         if (slackResult.status === "fulfilled" && slackResult.value.ok) {
@@ -4047,6 +4602,19 @@ export function registerIpcHandlers(
           slack.workspaceName = slackData.workspaceName ?? null;
           slack.workspaceId = slackData.workspaceId ?? null;
           slack.installedAt = slackData.installedAt ?? null;
+        }
+
+        if (teamsResult.status === "fulfilled" && teamsResult.value.ok) {
+          const teamsData = (await teamsResult.value.json()) as {
+            connected: boolean;
+            tenantName?: string | null;
+            tenantId?: string | null;
+            installedAt?: string | null;
+          };
+          teams.connected = teamsData.connected ?? false;
+          teams.tenantName = teamsData.tenantName ?? null;
+          teams.tenantId = teamsData.tenantId ?? null;
+          teams.installedAt = teamsData.installedAt ?? null;
         }
 
         if (vercelResult.status === "fulfilled" && vercelResult.value.ok) {
@@ -4093,7 +4661,17 @@ export function registerIpcHandlers(
           Object.assign(github, githubResult.value);
         }
 
-        return { google, linear, jira, slack, vercel, github, posthog };
+        return {
+          google,
+          outlook,
+          linear,
+          jira,
+          slack,
+          teams,
+          vercel,
+          github,
+          posthog,
+        };
       } catch (error) {
         console.error("[Integrations] Error fetching all statuses:", error);
         return disconnectedStatus;
@@ -4625,14 +5203,14 @@ export function registerIpcHandlers(
         organizationName?: string;
         defaultTeamId?: string;
         defaultTeamName?: string;
-        installedAt?: string;
+        lastSyncedAt?: string | null;
       };
 
       return {
         connected: data.isConnected,
         teamId: data.defaultTeamId ?? null,
         teamName: data.defaultTeamName ?? null,
-        lastSyncedAt: data.installedAt ?? null,
+        lastSyncedAt: data.lastSyncedAt ?? null,
       };
     } catch (error) {
       console.error("[Linear] Error fetching status:", error);
@@ -5045,7 +5623,7 @@ export function registerIpcHandlers(
         siteName?: string;
         defaultProjectId?: string;
         defaultProjectName?: string;
-        installedAt?: string;
+        lastSyncedAt?: string | null;
       };
 
       return {
@@ -5055,7 +5633,7 @@ export function registerIpcHandlers(
         siteName: data.siteName ?? null,
         projectId: data.defaultProjectId ?? null,
         projectName: data.defaultProjectName ?? null,
-        lastSyncedAt: data.installedAt ?? null,
+        lastSyncedAt: data.lastSyncedAt ?? null,
       };
     } catch (error) {
       console.error("[Jira] Error fetching status:", error);
@@ -6192,6 +6770,824 @@ export function registerIpcHandlers(
         return { success: true, matches: data.matches };
       } catch (error) {
         console.error("[Slack] Error matching participants:", error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
+      }
+    }
+  );
+
+  // ============================================
+  // Microsoft Teams Integration handlers
+  // ============================================
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.TEAMS_STATUS, async () => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+
+    const disconnected = {
+      connected: false,
+      tenantName: null,
+      tenantId: null,
+      installedAt: null,
+    };
+
+    if (!tokens?.accessToken) {
+      return disconnected;
+    }
+
+    if (isOffline()) {
+      warnOffline("TEAMS_STATUS");
+      return disconnected;
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}/api/teams/status`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (!response.ok) {
+        return disconnected;
+      }
+
+      const data = (await response.json()) as {
+        connected: boolean;
+        tenantName?: string | null;
+        tenantId?: string | null;
+        installedAt?: string | null;
+        botInstalled?: boolean;
+        warnings?: string[];
+      };
+
+      return {
+        connected: data.connected ?? false,
+        tenantName: data.tenantName ?? null,
+        tenantId: data.tenantId ?? null,
+        installedAt: data.installedAt ?? null,
+        botInstalled: data.botInstalled,
+        warnings: data.warnings,
+      };
+    } catch (error) {
+      console.error("[Teams] Error fetching status:", error);
+      return disconnected;
+    }
+  });
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.TEAMS_CONNECT, async () => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      throw new Error("Not authenticated");
+    }
+
+    if (isOffline()) {
+      warnOffline("TEAMS_CONNECT");
+      throw new Error("Offline");
+    }
+
+    try {
+      // Generate a state nonce and pass it to the gateway so it can round-trip
+      // back on the completion deep link (collabute://open?integration=teams)
+      // for CSRF validation in handleTeamsOAuthComplete.
+      const state = createOAuthState("teams");
+
+      // Get admin-consent install URL from gateway (routes to communication-service)
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30_000);
+      const installUrl = new URL(`${serverUrl}/api/teams/oauth/install-url`);
+      installUrl.searchParams.set("state", state);
+      const response = await fetch(installUrl.toString(), {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+
+      if (!response.ok) {
+        const text = await response.text();
+        console.error("[Teams] Install URL error:", text);
+        throw new Error(`Error: ${response.status}`);
+      }
+
+      const data = (await response.json()) as { url: string };
+
+      if (!data.url) {
+        throw new Error("No install URL received");
+      }
+
+      // Open browser for admin consent
+      if (!(await safeOpenExternal(data.url))) {
+        throw new Error("Blocked unsafe install URL");
+      }
+
+      // Poll for connection status (admin completing consent in browser)
+      const maxAttempts = 120; // 2 minutes timeout
+      const pollInterval = 1000; // 1 second
+
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, pollInterval));
+
+        try {
+          const pollController = new AbortController();
+          const pollTimeoutId = setTimeout(() => pollController.abort(), 5_000);
+          const statusResponse = await fetch(`${serverUrl}/api/teams/status`, {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            signal: pollController.signal,
+          });
+          clearTimeout(pollTimeoutId);
+
+          if (statusResponse.ok) {
+            const status = (await statusResponse.json()) as {
+              connected?: boolean;
+              tenantName?: string | null;
+            };
+            if (status.connected) {
+              console.log("[Teams] Admin consent completed successfully");
+
+              // Notify renderer
+              const mainWindow = BrowserWindow.getAllWindows()[0];
+              if (mainWindow) {
+                mainWindow.webContents.send(IPC_CHANNELS.TEAMS_CALLBACK, {
+                  success: true,
+                  tenantName: status.tenantName ?? undefined,
+                });
+              }
+
+              return {
+                success: true,
+                tenantName: status.tenantName ?? undefined,
+              };
+            }
+          }
+        } catch {
+          // Continue polling
+        }
+      }
+
+      throw new Error("Connection timed out");
+    } catch (error) {
+      console.error("[Teams] Error during connect:", error);
+      if (error instanceof Error && error.name === "AbortError") {
+        throw new Error("Request timed out");
+      }
+      throw error instanceof Error ? error : new Error("Unknown error");
+    }
+  });
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TEAMS_DISCONNECT,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false };
+      }
+
+      if (isOffline()) {
+        warnOffline("TEAMS_DISCONNECT");
+        return { success: false };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/teams/disconnect`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        return { success: response.ok };
+      } catch (error) {
+        console.error("[Teams] Error disconnecting:", error);
+        return { success: false };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TEAMS_TEAMS_LIST,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return [];
+      }
+
+      if (isOffline()) {
+        warnOffline("TEAMS_TEAMS_LIST");
+        return [];
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/teams/teams`, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) {
+          return [];
+        }
+
+        return await response.json();
+      } catch (error) {
+        console.error("[Teams] Error fetching teams:", error);
+        return [];
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TEAMS_CHANNELS,
+    async (_, teamId?: string) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return [];
+      }
+
+      if (isOffline()) {
+        warnOffline("TEAMS_CHANNELS");
+        return [];
+      }
+
+      try {
+        const params = new URLSearchParams();
+        if (teamId) params.set("teamId", teamId);
+        const query = params.toString();
+        const response = await fetch(
+          `${serverUrl}/api/teams/channels${query ? `?${query}` : ""}`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          }
+        );
+
+        if (!response.ok) {
+          return [];
+        }
+
+        return await response.json();
+      } catch (error) {
+        console.error("[Teams] Error fetching channels:", error);
+        return [];
+      }
+    }
+  );
+
+  // ============================================
+  // Teams Channel Monitor handlers
+  // ============================================
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TEAMS_MONITORS_LIST,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return [];
+      }
+
+      if (isOffline()) {
+        warnOffline("TEAMS_MONITORS_LIST");
+        return [];
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/teams/channel-monitors`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          }
+        );
+
+        if (!response.ok) return [];
+        return await response.json();
+      } catch (error) {
+        console.error("[Teams] Error fetching monitors:", error);
+        return [];
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TEAMS_MONITORS_CREATE,
+    async (
+      _,
+      input: {
+        teamId: string;
+        teamName?: string;
+        channelId: string;
+        channelName?: string;
+        filterKeywords?: string[];
+      }
+    ) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("TEAMS_MONITORS_CREATE");
+        return { success: false, error: "Offline" };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/teams/channel-monitors`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(input),
+          }
+        );
+
+        if (!response.ok) {
+          return { success: false, error: `Error: ${response.status}` };
+        }
+
+        return { success: true, monitor: await response.json() };
+      } catch (error) {
+        console.error("[Teams] Error creating monitor:", error);
+        return { success: false, error: "Failed to create channel monitor" };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TEAMS_MONITORS_UPDATE,
+    async (
+      _,
+      id: string,
+      input: {
+        isActive?: boolean;
+        filterKeywords?: string[];
+        monitorThreads?: boolean;
+      }
+    ) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("TEAMS_MONITORS_UPDATE");
+        return { success: false, error: "Offline" };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/teams/channel-monitors/${id}`,
+          {
+            method: "PATCH",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(input),
+          }
+        );
+
+        if (!response.ok) {
+          return { success: false, error: `Error: ${response.status}` };
+        }
+
+        return { success: true, monitor: await response.json() };
+      } catch (error) {
+        console.error("[Teams] Error updating monitor:", error);
+        return { success: false, error: "Failed to update channel monitor" };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TEAMS_MONITORS_DELETE,
+    async (_, id: string) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false };
+      }
+
+      if (isOffline()) {
+        warnOffline("TEAMS_MONITORS_DELETE");
+        return { success: false };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/teams/channel-monitors/${id}`,
+          {
+            method: "DELETE",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          }
+        );
+
+        return { success: response.ok };
+      } catch (error) {
+        console.error("[Teams] Error deleting monitor:", error);
+        return { success: false };
+      }
+    }
+  );
+
+  // ============================================
+  // Teams Suggestions handlers
+  // ============================================
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TEAMS_SUGGESTIONS_LIST,
+    async (
+      _,
+      options?: {
+        status?: string;
+        limit?: number;
+      }
+    ) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return [];
+      }
+
+      if (isOffline()) {
+        warnOffline("TEAMS_SUGGESTIONS_LIST");
+        return [];
+      }
+
+      try {
+        const params = new URLSearchParams();
+        if (options?.status) params.set("status", options.status);
+        if (options?.limit) params.set("limit", options.limit.toString());
+        const query = params.toString();
+
+        const response = await fetch(
+          `${serverUrl}/api/teams/suggestions${query ? `?${query}` : ""}`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          }
+        );
+
+        if (!response.ok) {
+          return [];
+        }
+
+        return await response.json();
+      } catch (error) {
+        console.error("[Teams] Error fetching suggestions:", error);
+        return [];
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TEAMS_SUGGESTIONS_SEND,
+    async (_, suggestionId: string, messageOverride?: string) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("TEAMS_SUGGESTIONS_SEND");
+        return { success: false, error: "Offline" };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/teams/suggestions/${suggestionId}/send`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            body: JSON.stringify(messageOverride ? { messageOverride } : {}),
+          }
+        );
+
+        if (!response.ok) {
+          const errorData = (await response.json().catch(() => ({}))) as {
+            message?: string;
+          };
+          return {
+            success: false,
+            error: errorData.message ?? `Error: ${response.status}`,
+          };
+        }
+
+        return (await response.json()) as {
+          success: boolean;
+          messageId?: string;
+          error?: string;
+        };
+      } catch (error) {
+        console.error("[Teams] Error sending suggestion:", error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TEAMS_SUGGESTIONS_DISMISS,
+    async (_, suggestionId: string) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("TEAMS_SUGGESTIONS_DISMISS");
+        return { success: false, error: "Offline" };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/teams/suggestions/${suggestionId}/dismiss`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          }
+        );
+
+        if (!response.ok) {
+          const errorData = (await response.json().catch(() => ({}))) as {
+            message?: string;
+          };
+          return {
+            success: false,
+            error: errorData.message ?? `Error: ${response.status}`,
+          };
+        }
+
+        return (await response.json()) as { success: boolean };
+      } catch (error) {
+        console.error("[Teams] Error dismissing suggestion:", error);
+        return { success: false };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TEAMS_SUGGESTIONS_PENDING_COUNT,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return 0;
+      }
+
+      if (isOffline()) {
+        warnOffline("TEAMS_SUGGESTIONS_PENDING_COUNT");
+        return 0;
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/teams/suggestions?status=pending&limit=100`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          }
+        );
+
+        if (!response.ok) {
+          return 0;
+        }
+
+        const data = (await response.json()) as unknown[];
+        return Array.isArray(data) ? data.length : 0;
+      } catch (error) {
+        console.error("[Teams] Error fetching pending count:", error);
+        return 0;
+      }
+    }
+  );
+
+  // ============================================
+  // Teams Proactive handlers
+  // ============================================
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TEAMS_PROACTIVE_CONFIG_GET,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("TEAMS_PROACTIVE_CONFIG_GET");
+        throw new Error("Offline");
+      }
+
+      const response = await fetch(`${serverUrl}/api/teams/proactive/config`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error(await parseApiError(response));
+      }
+
+      return response.json();
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TEAMS_PROACTIVE_CONFIG_UPDATE,
+    async (_, updates: Record<string, unknown>) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("TEAMS_PROACTIVE_CONFIG_UPDATE");
+        throw new Error("Offline");
+      }
+
+      const response = await fetch(`${serverUrl}/api/teams/proactive/config`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+        body: JSON.stringify(updates),
+      });
+
+      if (!response.ok) {
+        throw new Error(await parseApiError(response));
+      }
+
+      return response.json();
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TEAMS_PROACTIVE_RUN,
+    async (_, input: Record<string, unknown>) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("TEAMS_PROACTIVE_RUN");
+        return { success: false, error: "Offline" };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/teams/proactive/run`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+          body: JSON.stringify(input),
+        });
+
+        if (!response.ok) {
+          const error = await parseApiError(response);
+          return { success: false, error };
+        }
+
+        return response.json();
+      } catch (error) {
+        console.error("[Teams] Error running proactive flow:", error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
+      }
+    }
+  );
+
+  // ============================================
+  // Teams Participant Matching handlers
+  // ============================================
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TEAMS_MATCH_PARTICIPANTS,
+    async (
+      _,
+      meetingId: string,
+      participantEmails: string[]
+    ): Promise<{
+      success: boolean;
+      matches?: Array<{
+        participantEmail: string;
+        participantName: string;
+        aadUserId: string | null;
+        teamsUserName: string | null;
+        teamsAvatarUrl: string | null;
+        matchConfidence: "high" | "medium" | "low" | "none";
+      }>;
+      error?: string;
+    }> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("TEAMS_MATCH_PARTICIPANTS");
+        return { success: false, error: "Offline" };
+      }
+
+      try {
+        console.info("[Teams] Matching participants for meeting", {
+          meetingId,
+          participantEmailCount: participantEmails.length,
+        });
+
+        const response = await fetch(
+          `${serverUrl}/api/teams/match-participants`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            body: JSON.stringify({ meetingId, participantEmails }),
+          }
+        );
+
+        if (!response.ok) {
+          const errorData = (await response.json()) as { message?: string };
+          console.error("[Teams] Match participants request failed", {
+            meetingId,
+            participantEmailCount: participantEmails.length,
+            status: response.status,
+            message: errorData.message ?? null,
+          });
+          return {
+            success: false,
+            error: errorData.message ?? `Error: ${response.status}`,
+          };
+        }
+
+        const data = (await response.json()) as {
+          matches: Array<{
+            participantEmail: string;
+            participantName: string;
+            aadUserId: string | null;
+            teamsUserName: string | null;
+            teamsAvatarUrl: string | null;
+            matchConfidence: "high" | "medium" | "low" | "none";
+          }>;
+        };
+
+        return { success: true, matches: data.matches };
+      } catch (error) {
+        console.error("[Teams] Error matching participants:", error);
         return {
           success: false,
           error: error instanceof Error ? error.message : "Unknown error",
@@ -7367,6 +8763,94 @@ export function registerIpcHandlers(
   );
 
   ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_SHARE_TO_TEAMS,
+    async (
+      _,
+      input: {
+        meetingId: string;
+        recipientType: "user" | "channel";
+        recipientId: string;
+        teamId?: string;
+        messageOverride?: string;
+        source?: "manual" | "proactive";
+      }
+    ): Promise<{
+      success: boolean;
+      messageId?: string;
+      errorCode?: string;
+      errorMessage?: string;
+    }> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return {
+          success: false,
+          errorCode: "NOT_AUTHENTICATED",
+          errorMessage: "Not authenticated",
+        };
+      }
+
+      if (isOffline()) {
+        warnOffline("MEETING_SHARE_TO_TEAMS");
+        return {
+          success: false,
+          errorCode: "OFFLINE",
+          errorMessage: "Offline",
+        };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/teams/share-meeting`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+          body: JSON.stringify(input),
+        });
+
+        if (!response.ok) {
+          const parsed = (await response.json().catch(() => ({}))) as {
+            errorCode?: string;
+            message?: string;
+            error?: { message?: string };
+          };
+          return {
+            success: false,
+            errorCode: parsed.errorCode ?? `HTTP_${response.status}`,
+            errorMessage:
+              parsed.error?.message ??
+              parsed.message ??
+              "Failed to share meeting to Teams",
+          };
+        }
+
+        const data = (await response.json().catch(() => ({}))) as {
+          success?: boolean;
+          messageId?: string;
+          errorCode?: string;
+          errorMessage?: string;
+        };
+        return {
+          success: data.success !== false,
+          messageId: data.messageId,
+          errorCode: data.errorCode,
+          errorMessage: data.errorMessage,
+        };
+      } catch (error) {
+        console.error("[MeetingShare] Error sharing to Teams:", error);
+        return {
+          success: false,
+          errorCode: "NETWORK_ERROR",
+          errorMessage:
+            error instanceof Error ? error.message : "Unknown network error",
+        };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.MEETING_SHARE_DISMISS,
     async (_, meetingId: string): Promise<void> => {
       // Dismiss is client-side only — no API call needed
@@ -7455,12 +8939,9 @@ export function registerIpcHandlers(
         );
 
         if (!response.ok) {
-          console.error(
-            "[ShareLink] Create failed:",
-            response.status,
-            await response.text().catch(() => "")
-          );
-          return null;
+          const errorMessage = await parseApiError(response);
+          console.error("[ShareLink] Create failed:", response.status, errorMessage);
+          throw new Error(errorMessage);
         }
         return await response.json();
       } catch (error) {

@@ -11,7 +11,6 @@ import {
   RotateClockwiseIcon,
   SparklesIcon,
   SquareArrowUp01Icon,
-  User02Icon,
   Wrench01Icon,
 } from "@hugeicons/core-free-icons";
 import { useEffect, useRef, useState } from "react";
@@ -19,18 +18,23 @@ import type {
   InferredLabel,
   LinearTeamMember,
   SuggestionModifications,
+  SuggestionModifyResponse,
   TaskSuggestion,
 } from "../../../shared/types";
 import { cn } from "../../lib/utils";
 import { trackTicketAction } from "../../lib/analytics/helpers";
 import { getProviderLogo as getProviderLogoFromType } from "../../lib/task-provider-display";
 import { toast } from "../../lib/toast";
-import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { MemoryTraceText } from "../memory";
-import { ConfidenceBreakdown } from "./confidence-breakdown";
 import { DuplicateWarning } from "./duplicate-warning";
 import { SuggestionEditorPanel } from "./suggestion-editor-panel";
+import {
+  getSuggestionLabelTone,
+  getSuggestionPriorityTone,
+  SuggestionBadge,
+  SuggestionSection,
+} from "./suggestion-card-design";
 import {
   getUpdatedSuggestionFields,
   hasSuggestionExpandedContent,
@@ -41,7 +45,7 @@ interface SuggestionCardProps {
   suggestion: TaskSuggestion;
   teamMembers?: LinearTeamMember[];
   onApprove: (id: string, modifications?: SuggestionModifications) => void;
-  onModify: (id: string, prompt: string) => Promise<TaskSuggestion>;
+  onModify: (id: string, prompt: string) => Promise<SuggestionModifyResponse>;
   onReject: (id: string) => void;
   onTransformToUpdate?: (
     suggestionId: string,
@@ -53,27 +57,13 @@ interface SuggestionCardProps {
   isApproved?: boolean;
   isRejected?: boolean;
   isTransforming?: boolean;
+  onViewSource?: () => void;
 }
 
 const LABEL_ICONS: Record<string, React.ReactNode> = {
   bug: <HugeiconsIcon icon={Bug01Icon} size={10} weight="fill" />,
   feature: <HugeiconsIcon icon={Plug01Icon} size={10} weight="bold" />,
   refactor: <HugeiconsIcon icon={Wrench01Icon} size={10} />,
-};
-
-const LABEL_COLORS: Record<string, string> = {
-  bug: "text-red-400 bg-red-400/10",
-  feature: "text-blue-400 bg-blue-400/10",
-  refactor: "text-purple-400 bg-purple-400/10",
-  default: "text-muted-foreground bg-muted/60",
-};
-
-const PRIORITY_COLORS: Record<string, string> = {
-  URGENT: "text-red-400 bg-red-400/10",
-  HIGH: "text-orange-400 bg-orange-400/10",
-  MEDIUM: "text-amber-400 bg-amber-400/10",
-  LOW: "text-green-400 bg-green-400/10",
-  NONE: "text-muted-foreground bg-muted/60",
 };
 
 const PLACEHOLDER_TEXT_VALUES = new Set(["<unknown>", "unknown", "n/a"]);
@@ -85,10 +75,6 @@ const CARD_STATE_TRANSITION = {
   damping: 28,
   mass: 0.9,
 } as const;
-
-function getLabelStyle(label: InferredLabel): string {
-  return LABEL_COLORS[label.value?.toLowerCase()] || LABEL_COLORS.default;
-}
 
 function normalizeDisplayText(
   value: string | null | undefined
@@ -146,6 +132,7 @@ export function SuggestionCard({
   isApproved,
   isRejected,
   isTransforming,
+  onViewSource,
 }: SuggestionCardProps) {
   const [displaySuggestion, setDisplaySuggestion] = useState(suggestion);
   const [expanded, setExpanded] = useState(false);
@@ -154,6 +141,9 @@ export function SuggestionCard({
   const [isLocallyUpdating, setIsLocallyUpdating] = useState(false);
   const [aiPrompt, setAiPrompt] = useState("");
   const [modifyError, setModifyError] = useState<string | null>(null);
+  const [modifyClarification, setModifyClarification] = useState<string | null>(
+    null
+  );
   const [updatedFields, setUpdatedFields] = useState<SuggestionUpdatedField[]>(
     []
   );
@@ -195,9 +185,6 @@ export function SuggestionCard({
   ]);
 
   const providerLogo = getProviderLogo(currentSuggestion.providerType);
-  const priorityClass = currentSuggestion.suggestedPriority
-    ? PRIORITY_COLORS[currentSuggestion.suggestedPriority]
-    : PRIORITY_COLORS.NONE;
   const showDuplicateWarning =
     currentSuggestion.duplicateIndicator?.likelyDuplicate &&
     !dismissedDuplicate &&
@@ -210,8 +197,20 @@ export function SuggestionCard({
         return { ...label, value: normalizedValue };
       })
       .filter((label): label is InferredLabel => Boolean(label)) ?? [];
+  const coloredLabels = displayLabels.filter(
+    (label) => getSuggestionLabelTone(label.value) !== "muted"
+  );
+  const neutralLabels = displayLabels.filter(
+    (label) => getSuggestionLabelTone(label.value) === "muted"
+  );
   const displayAssigneeName = normalizeDisplayText(
     currentSuggestion.suggestedAssigneeName
+  );
+  const hasIdentityMeta = Boolean(providerLogo || displayAssigneeName);
+  const hasBadgeMeta = Boolean(
+    displayLabels.length > 0 ||
+    currentSuggestion.suggestedPriority ||
+    currentSuggestion.suggestedAssigneeLinearId
   );
   const revisionPrompt = normalizeDisplayText(
     currentSuggestion.lastModificationPrompt
@@ -266,6 +265,7 @@ export function SuggestionCard({
   const handleModify = async (prompt: string) => {
     setAiPrompt(prompt);
     setModifyError(null);
+    setModifyClarification(null);
     setShowEditor(false);
     setIsLocallyUpdating(true);
 
@@ -277,7 +277,18 @@ export function SuggestionCard({
     });
 
     try {
-      const updatedSuggestion = await onModify(currentSuggestion.id, prompt);
+      const result = await onModify(currentSuggestion.id, prompt);
+      if (result.clarification) {
+        setShowEditor(true);
+        setModifyClarification(result.clarification.message);
+        return;
+      }
+
+      const updatedSuggestion = result.suggestion;
+      if (!updatedSuggestion) {
+        throw new Error("Updated suggestion payload missing");
+      }
+
       const nextSuggestion: TaskSuggestion = {
         ...updatedSuggestion,
         lastModifiedAt:
@@ -324,259 +335,244 @@ export function SuggestionCard({
       }}
       transition={CARD_STATE_TRANSITION}
       className={cn(
-        "relative overflow-hidden rounded-lg border border-border bg-card card-glass-hover",
+        "card-glass-hover relative overflow-hidden rounded-xl border border-border bg-card p-4",
         isUpdating &&
           "pointer-events-none cursor-progress border-primary/30 shadow-[0_0_0_1px_rgba(59,130,246,0.12)]"
       )}
     >
-      <div className="p-4">
-        <div className="min-w-0">
+      <div className="min-w-0 space-y-2">
+        <button
+          type="button"
+          disabled={summaryDisabled}
+          onClick={() => setExpanded((current) => !current)}
+          aria-expanded={hasExpandedContent ? expanded : undefined}
+          className={cn("w-full text-left", summaryDisabledClassName)}
+        >
+          <h3
+            className={cn(
+              "text-sm font-semibold tracking-tight text-foreground",
+              fieldHighlightClass("title", updatedFieldSet, "px-1 -mx-1")
+            )}
+          >
+            {currentSuggestion.suggestedTitle || currentSuggestion.title}
+          </h3>
+
+          <div className="mt-2 flex flex-wrap items-center gap-2.5">
+            {hasIdentityMeta && (
+              <div className="flex min-w-0 items-center gap-1.5">
+                {providerLogo ? (
+                  <img
+                    src={providerLogo}
+                    alt={currentSuggestion.providerType ?? "Provider"}
+                    className="h-3.5 w-3.5 shrink-0 object-contain opacity-70"
+                  />
+                ) : null}
+                {displayAssigneeName ? (
+                  <span
+                    className={cn(
+                      "truncate text-[11px] text-muted-foreground",
+                      fieldHighlightClass(
+                        "assignee",
+                        updatedFieldSet,
+                        "px-1 -mx-1"
+                      )
+                    )}
+                  >
+                    {displayAssigneeName}
+                  </span>
+                ) : null}
+              </div>
+            )}
+
+            {hasIdentityMeta && hasBadgeMeta ? (
+              <div className="h-3 w-px bg-border" />
+            ) : null}
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {coloredLabels.map((label, index) => (
+                <SuggestionBadge
+                  key={`${label.value}-${index}`}
+                  tone={getSuggestionLabelTone(label.value)}
+                >
+                  {LABEL_ICONS[label.value?.toLowerCase()]}
+                  {label.value}
+                </SuggestionBadge>
+              ))}
+              {currentSuggestion.suggestedPriority ? (
+                <SuggestionBadge
+                  tone={getSuggestionPriorityTone(
+                    currentSuggestion.suggestedPriority
+                  )}
+                  className={fieldHighlightClass("priority", updatedFieldSet)}
+                >
+                  {currentSuggestion.suggestedPriority}
+                </SuggestionBadge>
+              ) : null}
+              {currentSuggestion.suggestedAssigneeLinearId ? (
+                <SuggestionBadge
+                  tone="accent"
+                  className={fieldHighlightClass("assignee", updatedFieldSet)}
+                >
+                  <HugeiconsIcon icon={SparklesIcon} size={10} weight="fill" />
+                  Auto Assign
+                </SuggestionBadge>
+              ) : null}
+              {neutralLabels.map((label, index) => (
+                <SuggestionBadge
+                  key={`${label.value}-${index}`}
+                  tone={getSuggestionLabelTone(label.value)}
+                >
+                  {LABEL_ICONS[label.value?.toLowerCase()]}
+                  {label.value}
+                </SuggestionBadge>
+              ))}
+            </div>
+          </div>
+
+          {currentSuggestion.suggestedDescription ? (
+            <p
+              className={cn(
+                "mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground",
+                fieldHighlightClass(
+                  "description",
+                  updatedFieldSet,
+                  "px-1 -mx-1"
+                )
+              )}
+            >
+              {currentSuggestion.suggestedDescription}
+            </p>
+          ) : null}
+        </button>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
           <button
             type="button"
             disabled={summaryDisabled}
             onClick={() => setExpanded((current) => !current)}
             aria-expanded={hasExpandedContent ? expanded : undefined}
-            className={cn("w-full text-left", summaryDisabledClassName)}
+            className={cn(
+              "flex min-w-0 flex-wrap items-center gap-3 text-left text-[11px] text-muted-foreground",
+              summaryDisabledClassName
+            )}
           >
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/10">
-                <HugeiconsIcon
-                  icon={SparklesIcon}
-                  size={12}
-                  weight="fill"
-                  className="text-primary"
-                />
-              </div>
-              {providerLogo ? (
-                <img
-                  src={providerLogo}
-                  alt={currentSuggestion.providerType ?? "Provider"}
-                  className="h-5 w-5 shrink-0 object-contain"
-                />
-              ) : null}
-              {displayLabels.map((label, index) => (
-                <Badge
-                  key={`${label.value}-${index}`}
-                  variant="outline"
-                  className={cn("gap-1 text-[10px]", getLabelStyle(label))}
-                >
-                  {LABEL_ICONS[label.value?.toLowerCase()]}
-                  {label.value}
-                </Badge>
-              ))}
-              {currentSuggestion.suggestedPriority ? (
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    "text-[10px]",
-                    priorityClass,
-                    fieldHighlightClass("priority", updatedFieldSet)
-                  )}
-                >
-                  {currentSuggestion.suggestedPriority}
-                </Badge>
-              ) : null}
-              {currentSuggestion.suggestedAssigneeLinearId ? (
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    "gap-1 border-primary/20 bg-primary/10 text-[10px] text-primary",
-                    fieldHighlightClass("assignee", updatedFieldSet)
-                  )}
-                >
-                  <HugeiconsIcon icon={SparklesIcon} size={10} weight="fill" />
-                  Auto Assign
-                </Badge>
-              ) : null}
-              <ConfidenceBreakdown
-                confidence={currentSuggestion.confidence}
-                factors={currentSuggestion.confidenceFactors}
-              />
-            </div>
-
-            <h3
-              className={cn(
-                "mt-2 font-medium text-sm text-foreground",
-                fieldHighlightClass("title", updatedFieldSet, "px-1 -mx-1")
-              )}
-            >
-              {currentSuggestion.suggestedTitle || currentSuggestion.title}
-            </h3>
-
-            {currentSuggestion.suggestedDescription ? (
-              <p
+            {currentSuggestion.suggestedDueDate ? (
+              <span
                 className={cn(
-                  "mt-1 line-clamp-2 text-xs text-muted-foreground",
-                  fieldHighlightClass(
-                    "description",
-                    updatedFieldSet,
-                    "px-1 -mx-1"
-                  )
+                  "flex items-center gap-1",
+                  fieldHighlightClass("dueDate", updatedFieldSet, "px-1 -mx-1")
                 )}
               >
-                {currentSuggestion.suggestedDescription}
-              </p>
+                <HugeiconsIcon
+                  icon={Calendar01Icon}
+                  size={11}
+                  className="text-muted-foreground"
+                />
+                {currentSuggestion.rawDueDateExpression ? (
+                  <span className="text-muted-foreground">
+                    {currentSuggestion.rawDueDateExpression} →
+                  </span>
+                ) : null}
+                {new Date(
+                  currentSuggestion.suggestedDueDate
+                ).toLocaleDateString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                })}
+              </span>
             ) : null}
+            {currentSuggestion.lastModifiedAt ? (
+              <span
+                className={cn(
+                  "rounded border border-accent/20 bg-accent/5 px-2 py-0.5 text-[10px] font-medium text-accent",
+                  fieldHighlightClass("revision", updatedFieldSet)
+                )}
+              >
+                Updated {formatRelativeTime(revisionTimestamp)}
+              </span>
+            ) : null}
+            <span>{formatRelativeTime(currentSuggestion.createdAt)}</span>
           </button>
 
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-            <button
-              type="button"
-              disabled={summaryDisabled}
-              onClick={() => setExpanded((current) => !current)}
-              aria-expanded={hasExpandedContent ? expanded : undefined}
-              className={cn(
-                "flex min-w-0 flex-wrap items-center gap-3 text-left",
-                summaryDisabledClassName
-              )}
-            >
-              {displayAssigneeName ? (
-                <span
-                  className={cn(
-                    "flex items-center gap-1 text-[11px] text-muted-foreground",
-                    fieldHighlightClass(
-                      "assignee",
-                      updatedFieldSet,
-                      "px-1 -mx-1"
-                    )
-                  )}
-                >
-                  <HugeiconsIcon
-                    icon={User02Icon}
-                    size={11}
-                    className="text-muted-foreground"
-                  />
-                  {displayAssigneeName}
-                </span>
-              ) : null}
-              {currentSuggestion.suggestedDueDate ? (
-                <span
-                  className={cn(
-                    "flex items-center gap-1 text-[11px] text-muted-foreground",
-                    fieldHighlightClass(
-                      "dueDate",
-                      updatedFieldSet,
-                      "px-1 -mx-1"
-                    )
-                  )}
-                >
-                  <HugeiconsIcon
-                    icon={Calendar01Icon}
-                    size={11}
-                    className="text-muted-foreground"
-                  />
-                  {currentSuggestion.rawDueDateExpression ? (
-                    <span className="text-muted-foreground">
-                      {currentSuggestion.rawDueDateExpression} →
-                    </span>
-                  ) : null}
-                  {new Date(
-                    currentSuggestion.suggestedDueDate
-                  ).toLocaleDateString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                  })}
-                </span>
-              ) : null}
-              {currentSuggestion.lastModifiedAt ? (
-                <span
-                  className={cn(
-                    "rounded-full border border-primary/20 bg-primary/5 px-2 py-0.5 text-[10px] font-medium text-primary",
-                    fieldHighlightClass("revision", updatedFieldSet)
-                  )}
-                >
-                  Updated {formatRelativeTime(revisionTimestamp)}
-                </span>
-              ) : null}
-              <span className="text-[11px] text-muted-foreground">
-                {formatRelativeTime(currentSuggestion.createdAt)}
+          <div className="flex shrink-0 items-center gap-1">
+            {isSuccess ? (
+              <span
+                className={cn(
+                  "inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-[11px] font-medium",
+                  "bg-emerald-500 text-white"
+                )}
+              >
+                <HugeiconsIcon
+                  icon={CheckmarkCircle01Icon}
+                  size={12}
+                  weight="fill"
+                />
+                {isApproved ? "Created" : "Dismissed"}
               </span>
-            </button>
-
-            <div className="flex shrink-0 items-center gap-1.5">
-              {isSuccess ? (
-                <span
-                  className={cn(
-                    "inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-[11px] font-medium",
-                    "bg-emerald-500 text-white"
-                  )}
+            ) : (
+              <>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setModifyError(null);
+                    setShowEditor((current) => !current);
+                  }}
+                  disabled={isLoading}
+                  className="h-7 px-2.5 text-muted-foreground hover:text-foreground"
                 >
-                  <HugeiconsIcon
-                    icon={CheckmarkCircle01Icon}
-                    size={12}
-                    weight="fill"
-                  />
-                  {isApproved ? "Created" : "Dismissed"}
-                </span>
-              ) : (
-                <>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      setModifyError(null);
-                      setShowEditor((current) => !current);
-                    }}
-                    disabled={isLoading}
-                    className="h-7 px-2 text-muted-foreground hover:text-foreground"
-                  >
+                  <HugeiconsIcon icon={SparklesIcon} size={12} weight="fill" />
+                  <span className="text-[11px]">Edit</span>
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    handleReject();
+                  }}
+                  disabled={isLoading}
+                  className="h-7 px-2.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                >
+                  {isRejecting ? (
                     <HugeiconsIcon
-                      icon={SparklesIcon}
+                      icon={RotateClockwiseIcon}
+                      size={12}
+                      className="animate-spin"
+                    />
+                  ) : (
+                    <HugeiconsIcon icon={CircleIcon} size={12} />
+                  )}
+                  <span className="text-[11px]">Dismiss</span>
+                </Button>
+                <Button
+                  variant="default"
+                  size="sm"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    handleApprove();
+                  }}
+                  disabled={isLoading}
+                  className="ml-1 h-7 gap-1 rounded-md bg-accent px-3 text-accent-foreground hover:bg-accent/90"
+                >
+                  {isApproving ? (
+                    <HugeiconsIcon
+                      icon={RotateClockwiseIcon}
+                      size={12}
+                      className="animate-spin"
+                    />
+                  ) : (
+                    <HugeiconsIcon
+                      icon={CheckmarkCircle01Icon}
                       size={12}
                       weight="fill"
                     />
-                    <span className="text-[11px]">Edit</span>
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      handleReject();
-                    }}
-                    disabled={isLoading}
-                    className="h-7 px-2 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                  >
-                    {isRejecting ? (
-                      <HugeiconsIcon
-                        icon={RotateClockwiseIcon}
-                        size={12}
-                        className="animate-spin"
-                      />
-                    ) : (
-                      <HugeiconsIcon icon={CircleIcon} size={12} />
-                    )}
-                    <span className="text-[11px]">Dismiss</span>
-                  </Button>
-                  <Button
-                    variant="default"
-                    size="sm"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      handleApprove();
-                    }}
-                    disabled={isLoading}
-                    className="h-7 gap-1 px-2.5"
-                  >
-                    {isApproving ? (
-                      <HugeiconsIcon
-                        icon={RotateClockwiseIcon}
-                        size={12}
-                        className="animate-spin"
-                      />
-                    ) : (
-                      <HugeiconsIcon
-                        icon={CheckmarkCircle01Icon}
-                        size={12}
-                        weight="fill"
-                      />
-                    )}
-                    <span className="text-[11px]">Approve</span>
-                  </Button>
-                </>
-              )}
-            </div>
+                  )}
+                  <span className="text-[11px]">Approve Task</span>
+                </Button>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -589,7 +585,7 @@ export function SuggestionCard({
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
             transition={CARD_STATE_TRANSITION}
-            className="border-t border-border px-4 pb-4"
+            className="mt-4 border-t border-border pt-4"
           >
             <SuggestionEditorPanel
               suggestion={currentSuggestion}
@@ -602,6 +598,7 @@ export function SuggestionCard({
                 }
               }}
               aiError={modifyError}
+              aiClarification={modifyClarification}
               isAiSubmitting={isUpdating}
               onModify={handleModify}
               onManualApprove={async (modifications) => {
@@ -621,7 +618,7 @@ export function SuggestionCard({
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
             transition={CARD_STATE_TRANSITION}
-            className="border-t border-primary/20 bg-primary/5 px-4 py-3"
+            className="mt-4 rounded-md border border-accent/20 bg-accent/5 px-3 py-3"
           >
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-sm font-medium text-primary">
@@ -651,15 +648,15 @@ export function SuggestionCard({
       </AnimatePresence>
 
       {expanded && hasExpandedContent ? (
-        <div className="border-t border-border px-4 pb-3 pt-0">
+        <div className="mt-4 space-y-4 border-t border-border pt-4">
           {currentSuggestion.lastModifiedAt ? (
             <div
               className={cn(
-                "mt-3 rounded-md border border-primary/20 bg-primary/5 px-3 py-2",
+                "rounded-md border border-accent/20 bg-accent/5 px-3 py-2",
                 fieldHighlightClass("revision", updatedFieldSet)
               )}
             >
-              <div className="flex items-center gap-2 text-[11px] font-medium text-primary">
+              <div className="flex items-center gap-2 text-[11px] font-medium text-accent">
                 <HugeiconsIcon icon={SparklesIcon} size={12} weight="fill" />
                 Updated from your prompt
                 <span className="text-muted-foreground">
@@ -675,54 +672,68 @@ export function SuggestionCard({
           ) : null}
 
           {currentSuggestion.sourceContext ? (
-            <div className="mt-3">
-              <p className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">
-                Context from meeting
-              </p>
-              <div className="rounded bg-muted/60 p-2 text-xs italic text-foreground">
-                "
-                <MemoryTraceText
-                  text={currentSuggestion.sourceContext}
-                  traces={[]}
-                  className="inline"
-                />
-                "
-              </div>
-            </div>
+            <SuggestionSection title="Context from meeting">
+              {onViewSource &&
+              (currentSuggestion.sourceStartTime != null ||
+                currentSuggestion.sourceSegmentId) ? (
+                <button
+                  type="button"
+                  onClick={onViewSource}
+                  className="w-full border-l-2 border-border pl-3 text-left text-xs italic leading-relaxed text-muted-foreground transition-colors hover:border-accent hover:text-foreground"
+                >
+                  "
+                  <MemoryTraceText
+                    text={currentSuggestion.sourceContext}
+                    traces={[]}
+                    className="inline"
+                  />
+                  "
+                  <span className="mt-1 block text-[10px] font-medium not-italic text-accent">
+                    View in transcript
+                  </span>
+                </button>
+              ) : (
+                <div className="border-l-2 border-border pl-3 text-xs italic leading-relaxed text-muted-foreground">
+                  "
+                  <MemoryTraceText
+                    text={currentSuggestion.sourceContext}
+                    traces={[]}
+                    className="inline"
+                  />
+                  "
+                </div>
+              )}
+            </SuggestionSection>
           ) : null}
 
           {currentSuggestion.proposedChanges &&
           currentSuggestion.proposedChanges.length > 0 ? (
-            <div className="mt-3">
-              <p className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">
-                Proposed changes
-              </p>
-              <div className="space-y-1">
+            <SuggestionSection title="Proposed changes">
+              <div className="space-y-1.5">
                 {currentSuggestion.proposedChanges.map((change, index) => (
                   <div
                     key={index}
-                    className="flex items-center gap-2 text-xs text-muted-foreground"
+                    className="flex flex-wrap items-center gap-2 text-xs"
                   >
-                    <span className="font-medium">{change.field}:</span>
+                    <span className="w-20 shrink-0 text-muted-foreground">
+                      {change.field}
+                    </span>
                     <span className="text-muted-foreground line-through">
                       {String(change.oldValue || "—")}
                     </span>
                     <span className="text-foreground">→</span>
-                    <span className="text-primary">
+                    <span className="font-medium text-foreground">
                       {String(change.newValue || "—")}
                     </span>
                   </div>
                 ))}
               </div>
-            </div>
+            </SuggestionSection>
           ) : null}
 
           {currentSuggestion.relatedExternalTaskKeys &&
           currentSuggestion.relatedExternalTaskKeys.length > 0 ? (
-            <div className="mt-3">
-              <p className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">
-                Related issues
-              </p>
+            <SuggestionSection title="Related items">
               <div className="flex flex-wrap items-center gap-2">
                 {currentSuggestion.relatedExternalTaskKeys.map((key) => (
                   <button
@@ -731,13 +742,14 @@ export function SuggestionCard({
                     onClick={(event) => {
                       event.stopPropagation();
                       const baseUrl =
-                        currentSuggestion.providerType?.toUpperCase() === "LINEAR"
+                        currentSuggestion.providerType?.toUpperCase() ===
+                        "LINEAR"
                           ? `https://linear.app/issue/${key}`
                           : undefined;
                       if (baseUrl) window.open(baseUrl, "_blank");
                     }}
                     className={cn(
-                      "flex items-center gap-1 rounded bg-muted px-2 py-0.5 text-[11px] text-foreground transition-colors",
+                      "flex items-center gap-1 rounded border border-border/70 bg-muted/35 px-2 py-1 text-[11px] text-muted-foreground transition-colors",
                       "hover:bg-muted/80 hover:text-foreground"
                     )}
                   >
@@ -751,11 +763,11 @@ export function SuggestionCard({
                   </button>
                 ))}
               </div>
-            </div>
+            </SuggestionSection>
           ) : null}
 
           {currentSuggestion.providerType ? (
-            <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <HugeiconsIcon icon={SquareArrowUp01Icon} size={12} />
               Will create in {currentSuggestion.providerType}
             </div>

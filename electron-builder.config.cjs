@@ -18,14 +18,43 @@ function resolvePublishUrl() {
 }
 
 const publishUrl = resolvePublishUrl();
+const productName = process.env.COLLABUTE_PRODUCT_NAME || "Collabute";
+const appId = process.env.COLLABUTE_APP_BUNDLE_ID || "com.collabute.desktop";
+const protocolScheme = process.env.COLLABUTE_PROTOCOL_SCHEME || "collabute";
+const protocolLabel =
+  protocolScheme === "collabute" ? "Collabute" : productName;
+const updaterCacheDirName =
+  process.env.COLLABUTE_UPDATER_CACHE_DIR || "Collabute-updater";
 
+function resolveAzureArtifactSigningConfig() {
+  const endpoint = process.env.AZURE_ARTIFACT_SIGNING_ENDPOINT?.trim();
+  const codeSigningAccountName =
+    process.env.AZURE_ARTIFACT_SIGNING_ACCOUNT_NAME?.trim();
+  const certificateProfileName =
+    process.env.AZURE_ARTIFACT_SIGNING_CERT_PROFILE_NAME?.trim();
+
+  if (!endpoint || !codeSigningAccountName || !certificateProfileName) {
+    return null;
+  }
+
+  return {
+    endpoint,
+    codeSigningAccountName,
+    certificateProfileName,
+    publisherName:
+      process.env.AZURE_ARTIFACT_SIGNING_PUBLISHER_NAME?.trim() || "Collabute",
+  };
+}
+
+const azureArtifactSigning = resolveAzureArtifactSigningConfig();
 
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
-  appId: "com.collabute.desktop",
-  productName: "Collabute",
+  appId,
+  productName,
   asar: true,
   npmRebuild: false,
+  asarUnpack: ["node_modules/@ban-dal/**"],
   directories: {
     output: "out/release",
   },
@@ -41,6 +70,8 @@ module.exports = {
     "!out{,/**/*}",
     "!resources/bin{,/**/*}",
     "!scripts{,/**/*}",
+    "!node_modules/@anthropic-ai/**",
+    "!node_modules/opencode-ai/**",
     "!src{,/**/*}",
     "!**/*.md",
     "!**/*.map",
@@ -52,8 +83,8 @@ module.exports = {
   },
   protocols: [
     {
-      name: "Collabute",
-      schemes: ["collabute"],
+      name: protocolLabel,
+      schemes: [protocolScheme],
     },
   ],
   publish: publishUrl
@@ -74,8 +105,8 @@ module.exports = {
     entitlementsInherit: "entitlements.mac.plist",
     gatekeeperAssess: false,
     extendInfo: {
-      CFBundleName: "Collabute",
-      CFBundleDisplayName: "Collabute",
+      CFBundleName: productName,
+      CFBundleDisplayName: productName,
       NSMicrophoneUsageDescription:
         "Collabute needs microphone access to record your voice during meetings.",
       NSScreenCaptureUsageDescription:
@@ -93,11 +124,29 @@ module.exports = {
   },
   dmg: {
     icon: "assets/icons/app-icon.icns",
+    title: "Collabute",
+    background: "assets/dmg/dmg-background.png",
+    window: { width: 600, height: 420 },
+    iconSize: 96,
+    contents: [
+      { x: 150, y: 205, type: "file" },
+      { x: 450, y: 205, type: "link", path: "/Applications" },
+    ],
   },
   win: {
     icon: "assets/icons/app-icon.ico",
     artifactName: "Collabute-windows-${arch}-${version}.${ext}",
     target: ["nsis"],
+    ...(azureArtifactSigning
+      ? {
+          publisherName: azureArtifactSigning.publisherName,
+          signtoolOptions: {
+            publisherName: azureArtifactSigning.publisherName,
+            signingHashAlgorithms: ["sha256"],
+            sign: path.join(__dirname, "scripts", "windows-azure-trusted-sign.cjs"),
+          },
+        }
+      : {}),
   },
   nsis: {
     artifactName: "Collabute-windows-${arch}-${version}-Setup.${ext}",

@@ -2,13 +2,12 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   Calendar01Icon,
   File01Icon,
-  FourSquareIcon,
   Home01Icon,
+  LayoutGridIcon,
   Refresh01Icon,
   LinerIcon,
   SquareArrowUp01Icon,
   SparklesIcon,
-  PanelRightIcon,
   User02Icon,
 } from "@hugeicons/core-free-icons";
 import { useEffect, useState, useCallback, useRef, useMemo, memo } from "react";
@@ -16,6 +15,10 @@ import { flushSync } from "react-dom";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
 import { cn } from "../../lib/utils";
+import {
+  buildTranscriptFocusFromSuggestion,
+  type TranscriptFocus,
+} from "../../lib/transcript-focus";
 import { EmptyState } from "../ui/empty-state";
 import { Tabs } from "../ui/tabs";
 import { Badge } from "../ui/badge";
@@ -31,12 +34,12 @@ import {
   shouldSuppressInlineChatActionArtifact,
   type ChatActionSubmission,
 } from "../chat/action-tray";
-import { FolderPicker } from "../folders";
+import { CreateFolderModal, FolderPicker } from "../folders";
 import { MessageResponse, MessageContent } from "../chat/message";
-import { StreamingIndicator } from "../chat/streaming-indicator";
-import { ToolTrace } from "../chat/chain-of-thought";
+import { ChatStatusLine } from "../chat/chat-status-line";
+import { ToolTraceSummary } from "../chat/tool-trace-summary";
 import { LlmFeedback } from "../chat/llm-feedback";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { ConnectionPill } from "../memory";
 import { MeetingShareCompact } from "./meeting-share-compact";
 import { ParticipantAvatarStack } from "./participant-avatar-stack";
@@ -58,6 +61,8 @@ import {
   useRevokeMeetingInternalShare,
   useMeetingConnections,
   useSlackParticipantMatch,
+  useTeamsParticipantMatch,
+  useTeamsStatus,
   useLinearTeamMembers,
   useLinearStatus,
   useTeamMembers,
@@ -73,13 +78,16 @@ import type {
   MeetingTranscriptResponse,
   TranscriptSegment,
   RecordingState,
+  RecordingStartOptions,
   LinearTeamMember,
   SuggestionApproveResponse,
   SuggestionModifyResponse,
   SuggestionModifications,
+  TaskSuggestion,
   MeetingInternalShareEntry,
   MeetingShareReadyPayload,
   SlackShareToRecipientInput,
+  TeamsShareToRecipientInput,
   MeetingMode,
 } from "../../../shared/types";
 import { createDefaultMeetingViewerAccess } from "../../../shared/types";
@@ -105,9 +113,12 @@ import {
   validateRetrievalConfig,
 } from "../../../shared/retrieval-contract";
 import {
-  createSpeakerColorMap,
-  formatSpeaker as formatSpeakerLabel,
-} from "../../lib/speaker-colors";
+  LiveTranscriptContent,
+  TranscriptContent,
+  formatTranscriptTimestamp,
+  getTranscriptDisplayStats,
+  type TranscriptDisplayStats,
+} from "./meeting-transcript-view";
 import { ArtifactRenderer } from "../chat/artifacts";
 import {
   shouldCreateArtifactForTool,
@@ -141,6 +152,7 @@ import {
   shouldShowUpcomingJoinAction,
   type UpcomingMeetingContext,
 } from "../../lib/upcoming-meeting";
+
 function formatMeetingUserLabel(
   user?: {
     name?: string | null;
@@ -180,34 +192,6 @@ export function resolveParticipantEmailLabel(input: {
   return input.email?.trim() ?? null;
 }
 
-export function resolveSavedSpeakerLabel(input: {
-  speakerId?: string | null;
-  speakerLabel?: string | null;
-  participantLabelsById?: Map<string, string>;
-  selfName?: string;
-  externalCounterpartLabel?: string | null;
-}): string {
-  const matchedParticipantLabel = input.speakerId
-    ? input.participantLabelsById?.get(input.speakerId)
-    : null;
-  if (matchedParticipantLabel) {
-    return matchedParticipantLabel;
-  }
-
-  if (input.speakerLabel === "me" && input.selfName) {
-    return input.selfName;
-  }
-
-  if (
-    input.externalCounterpartLabel &&
-    input.speakerLabel?.startsWith("them-")
-  ) {
-    return input.externalCounterpartLabel;
-  }
-
-  return input.speakerLabel ?? "Speaker";
-}
-
 const STREAM_CHUNK_BATCH_MS = 32;
 const MEETING_DETAIL_VIEWPORT_CLASS =
   "flex h-full min-h-0 flex-col bg-background px-3 md:px-4 xl:px-5";
@@ -223,10 +207,21 @@ const MEETING_DETAIL_READING_CLASS =
 interface MeetingDetailProps {
   meetingId: string;
   upcomingContext?: UpcomingMeetingContext | null;
+  transcriptFocus?: TranscriptFocus | null;
+  onTranscriptFocusConsumed?: () => void;
+  onViewMeeting?: (
+    meetingId: string,
+    transcriptFocus?: TranscriptFocus | null
+  ) => void;
   isLiveRecording?: boolean;
   userName?: string | null;
   recording?: RecordingState | null;
-  onStartRecording?: () => void;
+  onStartRecording?: (
+    options?: Pick<
+      RecordingStartOptions,
+      "title" | "calendarEventId" | "meetingUrl" | "calendarAttendees"
+    >
+  ) => void;
   onStopRecording?: () => void;
   onSuggestionApprove?: (
     id: string,
@@ -260,6 +255,9 @@ export const MeetingDetail = memo(
   function MeetingDetail({
     meetingId,
     upcomingContext = null,
+    transcriptFocus = null,
+    onTranscriptFocusConsumed,
+    onViewMeeting,
     isLiveRecording = false,
     userName,
     recording,
@@ -352,6 +350,20 @@ export const MeetingDetail = memo(
 
       return buildFallbackSlackRecipients(slackShareParticipantCandidates);
     }, [slackMatches, slackShareParticipantCandidates]);
+
+    // Fetch Microsoft Teams matches for participants (only when connected)
+    const { data: teamsStatus } = useTeamsStatus();
+    const teamsConnected = teamsStatus?.connected ?? false;
+    const {
+      data: teamsMatches = [],
+      error: teamsParticipantMatchError,
+    } = useTeamsParticipantMatch(
+      meetingId,
+      participantEmails,
+      teamsConnected &&
+        meetingForSlackShare?.status === "COMPLETED" &&
+        participantEmails.length > 0
+    );
     const participantPreview = useMemo<MeetingParticipantPreview[]>(() => {
       const merged = new Map<string, MeetingParticipantPreview>();
 
@@ -445,9 +457,12 @@ export const MeetingDetail = memo(
 
     // Local UI state
     const [showFolderPicker, setShowFolderPicker] = useState(false);
+    const [showCreateFolderModal, setShowCreateFolderModal] = useState(false);
     const [activeTab, setActiveTab] = useState<MeetingDetailTab>(
       isLiveRecording ? "transcript" : "overview"
     );
+    const [activeTranscriptFocus, setActiveTranscriptFocus] =
+      useState<TranscriptFocus | null>(null);
     const [splitNotesTranscript, setSplitNotesTranscript] = useState(false);
     const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
     const [isChatLoading, setIsChatLoading] = useState(false);
@@ -486,32 +501,6 @@ export const MeetingDetail = memo(
       splitNotesTranscriptRef.current = splitNotesTranscript;
     }, [splitNotesTranscript]);
 
-    useEffect(() => {
-      let cancelled = false;
-
-      const loadSplitPreference = async () => {
-        try {
-          const preferences = await window.collabute.ui.getPreferences();
-          if (cancelled) return;
-          if (preferences.meetingDetailSplitNotesTranscript) {
-            setSplitNotesTranscript(true);
-            setActiveTab("notes");
-          }
-        } catch (error) {
-          console.error(
-            "[MeetingDetail] Failed to load UI preferences:",
-            error
-          );
-        }
-      };
-
-      void loadSplitPreference();
-
-      return () => {
-        cancelled = true;
-      };
-    }, []);
-
     const persistSplitPreference = useCallback(async (enabled: boolean) => {
       try {
         await window.collabute.ui.setPreferences({
@@ -524,26 +513,6 @@ export const MeetingDetail = memo(
         );
       }
     }, []);
-
-    const handleToggleSplitMode = useCallback(() => {
-      const next = !splitNotesTranscriptRef.current;
-      splitNotesTranscriptRef.current = next;
-      setSplitNotesTranscript(next);
-      void persistSplitPreference(next);
-
-      if (next) {
-        setActiveTab("notes");
-        trackEvent(MEETING_DETAIL_EVENTS.SPLIT_TOGGLED_ON, {
-          meetingId,
-          contextType: "meeting",
-        });
-      } else {
-        trackEvent(MEETING_DETAIL_EVENTS.SPLIT_TOGGLED_OFF, {
-          meetingId,
-          contextType: "meeting",
-        });
-      }
-    }, [meetingId, persistSplitPreference]);
 
     const handleFirstNoteEdit = useCallback(() => {
       if (notesEditTrackedRef.current) return;
@@ -663,11 +632,33 @@ export const MeetingDetail = memo(
           ? [assistantId]
           : Object.keys(pendingAssistantTextRef.current);
 
+        let didAppend = false;
         for (const id of ids) {
           const pendingChunk = pendingAssistantTextRef.current[id];
           if (!pendingChunk) continue;
           delete pendingAssistantTextRef.current[id];
           appendAssistantText(id, pendingChunk);
+          didAppend = true;
+        }
+
+        // Coalesced autoscroll: pin to bottom once per batched flush (not per raw
+        // chunk), and only while the user hasn't scrolled up.
+        if (
+          didAppend &&
+          autoScrollEnabledRef.current &&
+          !scrollScheduledRef.current
+        ) {
+          scrollScheduledRef.current = true;
+          requestAnimationFrame(() => {
+            scrollScheduledRef.current = false;
+            const scrollEl = aiChatScrollRef.current ?? contentRef.current;
+            if (scrollEl) {
+              scrollEl.scrollTo({
+                top: scrollEl.scrollHeight,
+                behavior: "auto",
+              });
+            }
+          });
         }
       },
       [appendAssistantText]
@@ -745,9 +736,48 @@ export const MeetingDetail = memo(
             : "overview"
       );
       setLiveSegments([]);
+      setActiveTranscriptFocus(null);
       notesVisibleRef.current = false;
       notesEditTrackedRef.current = false;
     }, [flushPendingAssistantText, meetingId, isLiveRecording]);
+
+    useEffect(() => {
+      if (!transcriptFocus) return;
+      setActiveTranscriptFocus(transcriptFocus);
+      setActiveTab("transcript");
+      onTranscriptFocusConsumed?.();
+    }, [meetingId, onTranscriptFocusConsumed, transcriptFocus]);
+
+    const handleViewMeetingFromArtifact = useCallback(
+      (targetMeetingId: string, focus?: TranscriptFocus | null) => {
+        if (targetMeetingId === meetingId) {
+          if (focus) {
+            setActiveTranscriptFocus(focus);
+            setActiveTab("transcript");
+          }
+          return;
+        }
+
+        onViewMeeting?.(targetMeetingId, focus ?? null);
+      },
+      [meetingId, onViewMeeting]
+    );
+
+    const handleViewSuggestionInTranscript = useCallback(
+      (suggestion: TaskSuggestion) => {
+        const focus = buildTranscriptFocusFromSuggestion({
+          suggestionId: suggestion.id,
+          sourceSegmentId: suggestion.sourceSegmentId,
+          sourceStartTime: suggestion.sourceStartTime,
+          sourceEndTime: suggestion.sourceEndTime,
+          sourceContext: suggestion.sourceContext,
+        });
+        if (!focus) return;
+        setActiveTranscriptFocus(focus);
+        setActiveTab("transcript");
+      },
+      []
+    );
 
     // Hydrate chat messages from API when available and no in-flight messages
     useEffect(() => {
@@ -1046,25 +1076,8 @@ export const MeetingDetail = memo(
                 pendingAssistantTextRef.current[assistantId] = `${
                   pendingAssistantTextRef.current[assistantId] ?? ""
                 }${event.content}`;
+                // Autoscroll is coalesced into the batched text flush below.
                 schedulePendingAssistantTextFlush();
-                // Throttled scroll to bottom during streaming — only if user hasn't scrolled up
-                if (
-                  autoScrollEnabledRef.current &&
-                  !scrollScheduledRef.current
-                ) {
-                  scrollScheduledRef.current = true;
-                  requestAnimationFrame(() => {
-                    scrollScheduledRef.current = false;
-                    const scrollEl =
-                      aiChatScrollRef.current ?? contentRef.current;
-                    if (scrollEl) {
-                      scrollEl.scrollTo({
-                        top: scrollEl.scrollHeight,
-                        behavior: "auto",
-                      });
-                    }
-                  });
-                }
               }
               break;
             case "retrieval_summary":
@@ -1303,6 +1316,15 @@ export const MeetingDetail = memo(
         }
       },
       [isChatLoading, meeting, meetingId, openAiTab]
+    );
+
+    // Stable ref so the MeetingChatRow memo comparator keeps skipping
+    // re-renders during streaming.
+    const handleRetryFailed = useCallback(
+      (payload: BulkRetryRequest) => {
+        void handleSend(serializeBulkRetryPrompt(payload));
+      },
+      [handleSend]
     );
 
     const handleConnectIntegrationFromChat = useCallback(
@@ -1650,6 +1672,41 @@ export const MeetingDetail = memo(
       [meetingId, meeting?.title]
     );
 
+    // Share to Microsoft Teams with recipient
+    const handleShareToTeams = useCallback(
+      async (input: {
+        recipientType: TeamsShareToRecipientInput["recipientType"];
+        recipientId: string;
+        messageOverride?: string;
+      }) => {
+        try {
+          const result = await window.collabute.meetingShare.shareToTeams({
+            meetingId,
+            recipientType: input.recipientType,
+            recipientId: input.recipientId,
+            messageOverride: input.messageOverride,
+            source: "manual",
+          });
+          if (!result.success) {
+            throw new Error(
+              result.errorMessage ?? "Failed to share meeting to Teams"
+            );
+          }
+          trackEvent("Meeting_Shared", {
+            meetingId,
+            meetingName: meeting?.title,
+            recipientId: input.recipientId,
+            recipientType: input.recipientType,
+            method: "share_card_teams",
+          });
+        } catch (error) {
+          console.error("[MeetingDetail] Error sharing to Teams:", error);
+          throw error;
+        }
+      },
+      [meetingId, meeting?.title]
+    );
+
     // Generate follow-up email using Gmail
     const handleGenerateEmail = useCallback(
       (recipientEmail: string, actionItems: string[]) => {
@@ -1696,6 +1753,24 @@ export const MeetingDetail = memo(
     const handleCopyShareLink = useCallback(
       async (accessMode: "public" | "private") => {
         try {
+          // Fast path: the meeting already carries a cached public link (generated server-side
+          // when it finished processing) — copy it instantly with no API round-trip.
+          const cachedShareUrl = meeting?.shareUrl;
+          if (cachedShareUrl) {
+            await window.collabute.clipboard.writeText(cachedShareUrl);
+            setIsLinkCopied(true);
+            setTimeout(() => setIsLinkCopied(false), 2000);
+            toast.success("Link copied");
+            trackEvent("Meeting_Shared", {
+              meetingId,
+              meetingName: meeting?.title,
+              method: "copy_link",
+              accessMode,
+            });
+            return;
+          }
+
+          // Fallback: no cached link yet (e.g. just-processed meeting) — create one on the fly.
           const result = await createShareLink.mutateAsync({
             meetingId,
             accessMode,
@@ -1716,10 +1791,14 @@ export const MeetingDetail = memo(
           });
         } catch (error) {
           console.error("[MeetingDetail] Error copying share link:", error);
-          toast.error("Failed to copy share link. Please try again.");
+          toast.error(
+            error instanceof Error
+              ? error.message
+              : "Failed to copy share link. Please try again."
+          );
         }
       },
-      [meetingId, meeting?.title, createShareLink]
+      [meetingId, meeting?.title, meeting?.shareUrl, createShareLink]
     );
 
     // Show spinner when: no data and loading, OR we have partial data (no brief) and are fetching full detail
@@ -1817,6 +1896,12 @@ export const MeetingDetail = memo(
     const handleJoinMeeting = () => {
       if (!upcomingMeetingUrl) return;
       void window.collabute.shell.openExternal(upcomingMeetingUrl);
+      onStartRecording?.({
+        title: meeting.title?.trim() || undefined,
+        calendarEventId: activeUpcomingContext?.calendarEventId,
+        meetingUrl: upcomingMeetingUrl,
+        calendarAttendees: activeUpcomingContext?.calendarAttendees,
+      });
     };
     const participantPreviewByEmail = new Map(
       participantPreview
@@ -1874,6 +1959,16 @@ export const MeetingDetail = memo(
       meeting.status === "TRANSCRIPT_READY";
     const showAiTab = isUpcomingMeeting || hasTranscriptOrProcessing;
     const panelHeightClass = "h-[calc(100vh-280px)]";
+    const transcriptDisplayStats = hasTranscriptOrProcessing
+      ? getTranscriptDisplayStats({
+          transcript,
+          liveSegments: isLiveRecording ? liveSegments : undefined,
+          selfName: userName?.split(" ")[0] ?? undefined,
+          meetingStartAt,
+          participantLabelsById,
+          externalCounterpartLabel,
+        })
+      : null;
 
     const transcriptPanel = (
       <div className="relative overflow-hidden h-[calc(100vh-320px)]">
@@ -1881,12 +1976,13 @@ export const MeetingDetail = memo(
           ref={liveTranscriptScrollRef}
           className={cn("overflow-y-auto h-full", isLiveRecording && "pb-14")}
         >
-          <div className={cn(MEETING_DETAIL_READING_CLASS, "w-full px-1")}>
+          <div className="w-full min-w-0">
             {isLiveRecording ? (
               <LiveTranscriptContent
                 segments={liveSegments}
                 selfName={userName?.split(" ")[0] ?? undefined}
                 mode={meeting.mode}
+                meetingStartAt={meetingStartAt}
               />
             ) : transcript ? (
               <TranscriptContent
@@ -1895,6 +1991,8 @@ export const MeetingDetail = memo(
                 participantLabelsById={participantLabelsById}
                 selfName={userName?.split(" ")[0] ?? undefined}
                 externalCounterpartLabel={externalCounterpartLabel}
+                meetingStartAt={meetingStartAt}
+                transcriptFocus={activeTranscriptFocus}
               />
             ) : meeting.status === "PROCESSING" ||
               meeting.status === "TRANSCRIPT_READY" ||
@@ -1996,6 +2094,13 @@ export const MeetingDetail = memo(
                               : "No participants found"
                           }
                           onShareToSlack={handleShare}
+                          teamsRecipients={teamsMatches}
+                          teamsRecipientError={
+                            teamsParticipantMatchError?.message ?? null
+                          }
+                          onShareToTeams={
+                            teamsConnected ? handleShareToTeams : undefined
+                          }
                           onShareToEmail={handleGenerateEmail}
                           organizationMembers={eligibleOrgMembers}
                           internalShares={internalShares}
@@ -2050,69 +2155,6 @@ export const MeetingDetail = memo(
                     </div>
                   </div>
 
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    {formattedDate && (
-                      <Badge
-                        variant="outline"
-                        className="h-7 gap-1.5 rounded-full border-border/80 bg-muted/40 px-3 text-xs text-foreground"
-                      >
-                        <HugeiconsIcon
-                          icon={Calendar01Icon}
-                          weight="fill"
-                          className="size-3.5 text-muted-foreground"
-                          aria-hidden="true"
-                        />
-                        <span>
-                          {formattedDate}
-                          {formattedTime ? ` · ${formattedTime}` : ""}
-                          {duration ? ` · ${duration}` : ""}
-                        </span>
-                      </Badge>
-                    )}
-
-                    {participantCount > 0 && (
-                      <div className="inline-flex h-7 items-center gap-2 rounded-full border border-border/80 bg-muted/40 px-2.5 text-xs text-foreground">
-                        {headerParticipantPreview.length > 0 ? (
-                          <ParticipantAvatarStack
-                            participants={headerParticipantPreview}
-                            totalCount={participantCount}
-                            size="sm"
-                            maxVisible={5}
-                            tooltipPlacement="top"
-                          />
-                        ) : (
-                          <HugeiconsIcon
-                            icon={User02Icon}
-                            weight="fill"
-                            className="size-3.5 text-muted-foreground"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span>
-                          {participantCount} participant
-                          {participantCount === 1 ? "" : "s"}
-                        </span>
-                      </div>
-                    )}
-
-                    {showJoinButton && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={handleJoinMeeting}
-                        className="h-7 rounded-full border-accent/30 bg-accent/5 px-3 text-xs text-accent hover:bg-accent/10 hover:text-accent"
-                      >
-                        <HugeiconsIcon
-                          icon={SquareArrowUp01Icon}
-                          weight="bold"
-                          className="size-3.5"
-                        />
-                        <span>Join meeting</span>
-                      </Button>
-                    )}
-                  </div>
-
                   {(meeting.qualityScore || sharedByLabel) && (
                     <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                       {meeting.qualityScore && (
@@ -2135,16 +2177,23 @@ export const MeetingDetail = memo(
                   folders={folders}
                   selectedFolderIds={meetingFolderIds}
                   onToggleFolder={handleToggleFolder}
+                  onCreateFolder={() => setShowCreateFolderModal(true)}
                   isOpen={showFolderPicker}
                   onClose={() => setShowFolderPicker(false)}
                   anchorRef={folderButtonRef}
                 />
 
-                {/* Tab bar */}
+                <CreateFolderModal
+                  isOpen={showCreateFolderModal}
+                  onClose={() => setShowCreateFolderModal(false)}
+                />
+
+                {/* Tab bar + inline metadata */}
                 <div className="mb-5">
-                  <div className="flex items-center justify-between gap-2">
-                    <Tabs
-                      tabs={[
+                  <div className="flex min-w-0 items-center gap-2">
+                    <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                      <Tabs
+                        tabs={[
                         ...(!isUpcomingMeeting
                           ? [
                               {
@@ -2152,7 +2201,7 @@ export const MeetingDetail = memo(
                                 label: "Overview",
                                 icon: (
                                   <HugeiconsIcon
-                                    icon={FourSquareIcon}
+                                    icon={LayoutGridIcon}
                                     weight="fill"
                                     className="w-4 h-4"
                                     aria-hidden="true"
@@ -2252,30 +2301,23 @@ export const MeetingDetail = memo(
                         setActiveTab(nextState.activeTab);
                       }}
                       ariaLabel="Meeting sections"
-                      className="min-w-0 flex-1"
+                      className="shrink-0"
                     />
 
-                    <button
-                      type="button"
-                      onClick={handleToggleSplitMode}
-                      aria-pressed={splitNotesTranscript}
-                      aria-label="Toggle notes and transcript split view"
-                      title="Toggle notes and transcript split view"
-                      className={cn(
-                        "inline-flex h-7 w-7 items-center justify-center rounded-md border border-border/60 transition-colors",
-                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-                        splitNotesTranscript
-                          ? "bg-muted text-foreground"
-                          : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
-                      )}
-                    >
-                      <HugeiconsIcon
-                        icon={PanelRightIcon}
-                        className="h-3.5 w-3.5"
-                        weight="regular"
-                        aria-hidden="true"
-                      />
-                    </button>
+                      <div className="flex shrink-0 items-center gap-1.5 border-l border-border/40 pl-2">
+                        <MeetingDetailTabInlineMeta
+                          formattedDate={formattedDate}
+                          formattedTime={formattedTime}
+                          duration={duration}
+                          participantCount={participantCount}
+                          participantPreview={headerParticipantPreview}
+                          showJoinButton={showJoinButton}
+                          onJoinMeeting={handleJoinMeeting}
+                          transcriptStats={transcriptDisplayStats}
+                        />
+                      </div>
+                    </div>
+
                   </div>
 
                   {/* Processing progress bar */}
@@ -2308,7 +2350,9 @@ export const MeetingDetail = memo(
                           className={panelHeightClass}
                           onFirstEdit={handleFirstNoteEdit}
                         />
-                        {transcriptPanel}
+                        <div className={MEETING_DETAIL_CONTENT_CLASS}>
+                          {transcriptPanel}
+                        </div>
                       </div>
                     </div>
                   ) : (
@@ -2396,6 +2440,7 @@ export const MeetingDetail = memo(
                               meetingId={meetingId}
                               meetingStatus={meeting.status}
                               teamMembers={linearTeamMembers}
+                              onViewTranscriptFocus={handleViewSuggestionInTranscript}
                             />
                           </div>
                         </div>
@@ -2433,13 +2478,10 @@ export const MeetingDetail = memo(
                                   onSuggestionApprove={onSuggestionApprove}
                                   onSuggestionModify={onSuggestionModify}
                                   onSuggestionReject={onSuggestionReject}
+                                  onViewMeeting={handleViewMeetingFromArtifact}
                                   onConfirmAction={handleConfirmAction}
                                   onConnectIntegration={handleConnectIntegrationFromChat}
-                                  onRetryFailed={(payload) =>
-                                    handleSend(
-                                      serializeBulkRetryPrompt(payload)
-                                    )
-                                  }
+                                  onRetryFailed={handleRetryFailed}
                                 />
                               ) : (
                                 <div className="py-4 text-center">
@@ -2469,7 +2511,11 @@ export const MeetingDetail = memo(
                         </div>
                       )}
 
-                      {activeTab === "transcript" && transcriptPanel}
+                      {activeTab === "transcript" && (
+                        <div className={MEETING_DETAIL_CONTENT_CLASS}>
+                          {transcriptPanel}
+                        </div>
+                      )}
                     </>
                   )}
               </main>
@@ -2698,7 +2744,7 @@ function MeetingDetailSkeleton({
               <div className="flex border-b border-border/60 mb-5">
                 <div className="flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 -mb-px border-transparent text-muted-foreground">
                   <HugeiconsIcon
-                    icon={FourSquareIcon}
+                    icon={LayoutGridIcon}
                     weight="fill"
                     className="w-4 h-4"
                     aria-hidden="true"
@@ -2743,6 +2789,135 @@ function MeetingDetailSkeleton({
   );
 }
 
+function MeetingDetailTabInlineMeta({
+  formattedDate,
+  formattedTime,
+  duration,
+  participantCount,
+  participantPreview,
+  showJoinButton,
+  onJoinMeeting,
+  transcriptStats,
+}: {
+  formattedDate?: string | null;
+  formattedTime?: string | null;
+  duration?: string | null;
+  participantCount: number;
+  participantPreview: MeetingParticipantPreview[];
+  showJoinButton: boolean;
+  onJoinMeeting: () => void;
+  transcriptStats: TranscriptDisplayStats | null;
+}) {
+  const chipTextClass = "text-[10px] font-medium leading-none";
+  const chipShellClass = cn(
+    "inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full bg-muted/40 px-2",
+    chipTextClass
+  );
+
+  return (
+    <>
+      {formattedDate && (
+        <span
+          className={cn(
+            chipShellClass,
+            "max-w-[10rem] gap-1 text-foreground xl:max-w-[14rem]"
+          )}
+        >
+          <HugeiconsIcon
+            icon={Calendar01Icon}
+            weight="fill"
+            className="size-3 shrink-0 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <span className="truncate">
+            {formattedDate}
+            {formattedTime ? ` · ${formattedTime}` : ""}
+            {duration ? ` · ${duration}` : ""}
+          </span>
+        </span>
+      )}
+
+      {participantCount > 0 && (
+        <span
+          className={cn(chipShellClass, "gap-1.5 text-foreground xl:gap-2")}
+        >
+          {participantPreview.length > 0 ? (
+            <ParticipantAvatarStack
+              participants={participantPreview}
+              totalCount={participantCount}
+              size="sm"
+              maxVisible={3}
+              tooltipPlacement="top"
+            />
+          ) : (
+            <HugeiconsIcon
+              icon={User02Icon}
+              weight="fill"
+              className="size-3 shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
+          )}
+          <span>
+            {participantCount} participant{participantCount === 1 ? "" : "s"}
+          </span>
+        </span>
+      )}
+
+      {showJoinButton && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onJoinMeeting}
+          className={cn(
+            "h-6 shrink-0 rounded-full border-accent/30 bg-accent/5 px-2.5 text-accent hover:bg-accent/10 hover:text-accent",
+            chipTextClass
+          )}
+        >
+          <HugeiconsIcon
+            icon={SquareArrowUp01Icon}
+            weight="bold"
+            className="size-3.5"
+          />
+          <span>Join</span>
+        </Button>
+      )}
+
+      {transcriptStats?.wordCount != null && (
+        <span
+          className={cn(
+            chipShellClass,
+            "border border-border/80 uppercase tracking-wider text-muted-foreground"
+          )}
+        >
+          {transcriptStats.wordCount.toLocaleString()} words
+        </span>
+      )}
+      {transcriptStats?.durationSeconds != null && (
+        <span
+          className={cn(
+            chipShellClass,
+            "border border-border/80 font-mono uppercase tracking-wider tabular-nums text-muted-foreground"
+          )}
+        >
+          {formatTranscriptTimestamp(transcriptStats.durationSeconds)} duration
+        </span>
+      )}
+      {transcriptStats != null && transcriptStats.speakerCount > 0 && (
+        <span
+          className={cn(
+            chipShellClass,
+            "border border-border/80 uppercase tracking-wider text-muted-foreground"
+          )}
+        >
+          {transcriptStats.speakerCount} speaker
+          {transcriptStats.speakerCount === 1 ? "" : "s"}
+        </span>
+      )}
+    </>
+  );
+}
+
 function MeetingQualityIndicator({
   score,
 }: {
@@ -2777,483 +2952,6 @@ function MeetingQualityIndicator({
   );
 }
 
-/** Formats seconds to MM:SS or H:MM:SS for longer meetings */
-function formatTimestamp(seconds: number): string {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = Math.floor(seconds % 60);
-  if (h > 0) {
-    return `${h}:${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
-  }
-  return `${m}:${s.toString().padStart(2, "0")}`;
-}
-
-/** Parses [HH:MM:SS] or [MM:SS] from fullText and returns clean MM:SS */
-function parseTimestamp(raw: string): string {
-  const parts = raw.split(":").map((p) => parseInt(p, 10));
-  if (parts.length === 3) {
-    const [h, m, s] = parts;
-    if (h > 0)
-      return `${h}:${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
-    return `${m}:${s.toString().padStart(2, "0")}`;
-  }
-  if (parts.length === 2) {
-    const [m, s] = parts;
-    return `${m}:${s.toString().padStart(2, "0")}`;
-  }
-  return raw;
-}
-
-/** Saved transcript block for grouping consecutive same-speaker segments */
-interface SavedSpeakerBlock {
-  speaker: string;
-  colorClass: string;
-  startTime: number;
-  texts: string[];
-  firstSegId: string;
-}
-
-/** Groups consecutive saved-transcript segments by speaker */
-function groupSavedSegments(
-  segments: MeetingTranscriptResponse["segments"],
-  participantLabelsById?: Map<string, string>,
-  selfName?: string,
-  externalCounterpartLabel?: string | null
-): SavedSpeakerBlock[] {
-  const colorMapper = createSpeakerColorMap(selfName);
-  const blocks: SavedSpeakerBlock[] = [];
-
-  for (const seg of segments) {
-    const speaker = resolveSavedSpeakerLabel({
-      speakerId: seg.speakerId,
-      speakerLabel: seg.speakerLabel,
-      participantLabelsById,
-      selfName,
-      externalCounterpartLabel,
-    });
-    const last = blocks.at(-1);
-
-    if (last && last.speaker === speaker) {
-      last.texts.push(seg.text);
-    } else {
-      blocks.push({
-        speaker,
-        colorClass: colorMapper.getColor(speaker),
-        startTime: seg.startTime,
-        texts: [seg.text],
-        firstSegId: seg.id,
-      });
-    }
-  }
-
-  return blocks;
-}
-
-/** Groups consecutive fullText-parsed lines by speaker */
-function groupParsedLines(lines: string[]): SavedSpeakerBlock[] {
-  const colorMapper = createSpeakerColorMap();
-  const blocks: SavedSpeakerBlock[] = [];
-
-  for (const line of lines) {
-    const match = line.match(/^\[([^\]]+)\]\s+(\w+(?:\s+\d+)?):\s*(.*)$/);
-    if (!match) continue;
-
-    const [, rawTime, speaker, text] = match;
-    const last = blocks.at(-1);
-    const parsedTime = parseTimestamp(rawTime);
-
-    if (last && last.speaker === speaker) {
-      last.texts.push(text);
-    } else {
-      // Convert parsed MM:SS back to seconds for startTime
-      const timeParts = parsedTime.split(":").map(Number);
-      const seconds =
-        timeParts.length === 3
-          ? timeParts[0] * 3600 + timeParts[1] * 60 + timeParts[2]
-          : timeParts[0] * 60 + timeParts[1];
-
-      blocks.push({
-        speaker,
-        colorClass: colorMapper.getColor(speaker),
-        startTime: seconds,
-        texts: [text],
-        firstSegId: `line-${blocks.length}`,
-      });
-    }
-  }
-
-  return blocks;
-}
-
-function TranscriptContent({
-  transcript,
-  mode,
-  participantLabelsById,
-  selfName,
-  externalCounterpartLabel,
-}: {
-  transcript: MeetingTranscriptResponse;
-  mode?: MeetingMode | null;
-  participantLabelsById?: Map<string, string>;
-  selfName?: string;
-  externalCounterpartLabel?: string | null;
-}) {
-  const hasSegments = transcript.segments && transcript.segments.length > 0;
-
-  const blocks = useMemo(() => {
-    if (hasSegments) {
-      return groupSavedSegments(
-        transcript.segments,
-        participantLabelsById,
-        selfName,
-        externalCounterpartLabel
-      );
-    }
-    const lines = transcript.fullText.split("\n").filter((l) => l.trim());
-    return groupParsedLines(lines);
-  }, [
-    transcript,
-    hasSegments,
-    participantLabelsById,
-    selfName,
-    externalCounterpartLabel,
-  ]);
-
-  if (mode === "MEETING_ROOM") {
-    // Flatten all blocks into a single unlabeled paragraph.
-    const flatText = blocks.map((b) => b.texts.join(" ")).join(" ");
-    return (
-      <div className="mx-auto w-full max-w-[68rem] space-y-5">
-        {hasSegments &&
-          transcript.wordCount != null &&
-          transcript.durationSeconds != null && (
-            <div className="flex gap-4 text-xs text-muted-foreground mb-4 pb-3 border-b border-border/40">
-              <span>{transcript.wordCount} words</span>
-              <span className="font-mono tabular-nums">
-                {formatTimestamp(transcript.durationSeconds)}
-              </span>
-            </div>
-          )}
-        <div className="space-y-2">
-          {splitIntoSentences(flatText).map((sentence, idx) => (
-            <p
-              key={idx}
-              className="text-sm text-foreground leading-relaxed break-words"
-            >
-              {sentence}
-            </p>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="mx-auto w-full max-w-[68rem] space-y-5">
-      {hasSegments &&
-        transcript.wordCount != null &&
-        transcript.durationSeconds != null && (
-          <div className="flex gap-4 text-xs text-muted-foreground mb-4 pb-3 border-b border-border/40">
-            <span>{transcript.wordCount} words</span>
-            <span className="font-mono tabular-nums">
-              {formatTimestamp(transcript.durationSeconds)}
-            </span>
-          </div>
-        )}
-      <div className="space-y-5">
-        {blocks.map((block) => (
-          <div key={block.firstSegId} className="flex gap-3">
-            {/* Accent bar */}
-            <div
-              className={cn(
-                "w-0.5 shrink-0 rounded-full mt-1",
-                block.colorClass.replace("text-", "bg-")
-              )}
-              style={{ minHeight: 20 }}
-            />
-
-            <div className="flex-1 min-w-0">
-              {/* Speaker label + timestamp */}
-              <div className="flex items-baseline justify-between gap-4 mb-1">
-                <span
-                  className={cn(
-                    "text-xs font-semibold tracking-wide",
-                    block.colorClass
-                  )}
-                >
-                  {block.speaker}
-                </span>
-                <span className="text-xs text-muted-foreground font-mono shrink-0 tabular-nums">
-                  {formatTimestamp(block.startTime)}
-                </span>
-              </div>
-
-              {/* Merged text — sentences split onto their own lines for readability */}
-              <div className="space-y-1.5">
-                {splitIntoSentences(block.texts.join(" ")).map((sentence, idx) => (
-                  <p
-                    key={idx}
-                    className="text-sm text-foreground leading-relaxed break-words"
-                  >
-                    {sentence}
-                  </p>
-                ))}
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/**
- * Splits a paragraph into sentences on `.`/`!`/`?` boundaries so long
- * transcript blocks render as readable lines instead of a wall of text.
- * Falls back to the original string (as a single-element array) if no
- * sentence terminators are found.
- */
-function splitIntoSentences(text: string): string[] {
-  const trimmed = text.trim();
-  if (!trimmed) return [];
-  const matches = trimmed.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g);
-  if (!matches || matches.length === 0) return [trimmed];
-  return matches.map((s) => s.trim()).filter(Boolean);
-}
-
-/** Groups consecutive segments from the same speaker into blocks */
-interface SpeakerBlock {
-  speaker: string;
-  colorClass: string;
-  segments: Array<{
-    id: string;
-    text: string;
-    isFinal: boolean;
-    startTime: number;
-  }>;
-}
-
-function groupConsecutiveSegments(
-  segments: TranscriptSegment[],
-  selfName?: string
-): SpeakerBlock[] {
-  const colorMapper = createSpeakerColorMap(selfName);
-  const blocks: SpeakerBlock[] = [];
-
-  for (const seg of segments) {
-    const speaker = formatSpeakerLabel(seg.speaker, seg.source, selfName);
-    const last = blocks.at(-1);
-
-    if (last && last.speaker === speaker) {
-      // Merge into current block
-      last.segments.push({
-        id: seg.id,
-        text: seg.text,
-        isFinal: seg.isFinal,
-        startTime: seg.startTime,
-      });
-    } else {
-      // New speaker block
-      blocks.push({
-        speaker,
-        colorClass: colorMapper.getColor(speaker),
-        segments: [
-          {
-            id: seg.id,
-            text: seg.text,
-            isFinal: seg.isFinal,
-            startTime: seg.startTime,
-          },
-        ],
-      });
-    }
-  }
-
-  return blocks;
-}
-
-// Live transcript content component for active recordings
-function LiveTranscriptContent({
-  segments,
-  selfName,
-  mode,
-}: {
-  segments: TranscriptSegment[];
-  selfName?: string;
-  mode?: MeetingMode | null;
-}) {
-  const blocks = useMemo(
-    () => groupConsecutiveSegments(segments, selfName),
-    [segments, selfName]
-  );
-
-  if (segments.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center py-16">
-        <div className="relative mb-4">
-          <div className="h-12 w-12 rounded-full bg-muted/60 flex items-center justify-center">
-            <LiveWaveformIcon className="w-6 h-6 text-muted-foreground/60" />
-          </div>
-          <div className="absolute inset-0 rounded-full border-2 border-muted-foreground/20 animate-ping" />
-        </div>
-        <p className="text-sm text-muted-foreground">Listening...</p>
-      </div>
-    );
-  }
-
-  // In meeting-room mode, drop speaker headers/accent bars and render
-  // the conversation as one flowing paragraph. The final segment keeps its
-  // word-by-word animation to signal live progress.
-  if (mode === "MEETING_ROOM") {
-    const flatSegments = segments;
-    const lastIdx = flatSegments.length - 1;
-    return (
-      <div className="mx-auto w-full max-w-[68rem]">
-        <p className="text-sm text-foreground leading-relaxed break-words">
-          {flatSegments.map((seg, idx) => {
-            const isLast = idx === lastIdx;
-            if (isLast && !seg.isFinal) {
-              return (
-                <AnimatedWords
-                  key={seg.id}
-                  text={seg.text}
-                  className="text-foreground/50"
-                />
-              );
-            }
-            return (
-              <span
-                key={seg.id}
-                className={cn(!seg.isFinal && "text-foreground/50")}
-              >
-                {seg.text}
-                {idx < lastIdx ? " " : ""}
-              </span>
-            );
-          })}
-        </p>
-      </div>
-    );
-  }
-
-  const lastBlockIdx = blocks.length - 1;
-
-  return (
-    <div className="mx-auto w-full max-w-[68rem] space-y-5">
-      <AnimatePresence initial={false}>
-        {blocks.map((block, blockIdx) => {
-          const isLatestBlock = blockIdx === lastBlockIdx;
-          const blockKey = block.segments[0].id;
-
-          return (
-            <motion.div
-              key={blockKey}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
-              className="flex gap-3"
-            >
-              {/* Accent bar */}
-              <div
-                className={cn(
-                  "w-0.5 shrink-0 rounded-full mt-1",
-                  block.colorClass.replace("text-", "bg-")
-                )}
-                style={{ minHeight: 20 }}
-              />
-
-              <div className="flex-1 min-w-0">
-                {/* Speaker label */}
-                <span
-                  className={cn(
-                    "text-xs font-semibold tracking-wide inline-block mb-1",
-                    block.colorClass
-                  )}
-                >
-                  {block.speaker}
-                </span>
-
-                {/* Merged text body */}
-                <p className="text-sm text-foreground leading-relaxed break-words">
-                  {block.segments.map((seg, segIdx) => {
-                    const isLastSegInBlock =
-                      isLatestBlock && segIdx === block.segments.length - 1;
-
-                    if (isLastSegInBlock && !seg.isFinal) {
-                      // Animate the latest partial segment word-by-word
-                      return (
-                        <AnimatedWords
-                          key={seg.id}
-                          text={seg.text}
-                          className="text-foreground/50"
-                        />
-                      );
-                    }
-
-                    return (
-                      <span
-                        key={seg.id}
-                        className={cn(!seg.isFinal && "text-foreground/50")}
-                      >
-                        {seg.text}
-                        {segIdx < block.segments.length - 1 ? " " : ""}
-                      </span>
-                    );
-                  })}
-                </p>
-              </div>
-            </motion.div>
-          );
-        })}
-      </AnimatePresence>
-    </div>
-  );
-}
-
-/** Renders text with a staggered word-by-word fade-in */
-function AnimatedWords({
-  text,
-  className,
-}: {
-  text: string;
-  className?: string;
-}) {
-  const words = text.split(/(\s+)/);
-
-  return (
-    <span className={className}>
-      {words.map((word, i) => (
-        <motion.span
-          key={`${i}-${word}`}
-          initial={{ opacity: 0, filter: "blur(4px)" }}
-          animate={{ opacity: 1, filter: "blur(0px)" }}
-          transition={{
-            duration: 0.25,
-            delay: i * 0.03,
-            ease: "easeOut",
-          }}
-        >
-          {word}
-        </motion.span>
-      ))}
-    </span>
-  );
-}
-
-function LiveWaveformIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-    >
-      <path d="M12 3v18M8 8v8M16 8v8M4 11v2M20 11v2" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 // Chat messages list component
 function ChatMessagesList({
   messages,
@@ -3262,6 +2960,7 @@ function ChatMessagesList({
   onSuggestionApprove,
   onSuggestionModify,
   onSuggestionReject,
+  onViewMeeting,
   onConfirmAction,
   onConnectIntegration,
   onRetryFailed,
@@ -3278,6 +2977,10 @@ function ChatMessagesList({
     prompt: string
   ) => Promise<SuggestionModifyResponse>;
   onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
+  onViewMeeting?: (
+    meetingId: string,
+    transcriptFocus?: TranscriptFocus | null
+  ) => void;
   onConfirmAction?: (
     pendingId: string,
     confirmed: boolean,
@@ -3297,11 +3000,86 @@ function ChatMessagesList({
 
   return (
     <div className="space-y-4">
-      {messages.map((msg, index) => {
-        const isAssistant = msg.role === "assistant";
-        const isLastMessage = index === messages.length - 1;
-        const showDivider = isAssistant && !isLastMessage;
-        const visibleArtifacts =
+      {messages.map((msg, index) => (
+        <MeetingChatRow
+          key={msg.id}
+          msg={msg}
+          index={index}
+          isLastMessage={index === messages.length - 1}
+          shouldReduceMotion={shouldReduceMotion}
+          currentUserName={currentUserName}
+          teamMembers={teamMembers}
+          onSuggestionApprove={onSuggestionApprove}
+          onSuggestionModify={onSuggestionModify}
+          onSuggestionReject={onSuggestionReject}
+          onViewMeeting={onViewMeeting}
+          onConfirmAction={onConfirmAction}
+          onConnectIntegration={onConnectIntegration}
+          onRetryFailed={onRetryFailed}
+        />
+      ))}
+    </div>
+  );
+}
+
+interface MeetingChatRowProps {
+  msg: ChatMessage;
+  index: number;
+  isLastMessage: boolean;
+  shouldReduceMotion: boolean | null;
+  currentUserName: string;
+  teamMembers?: LinearTeamMember[];
+  onSuggestionApprove?: (
+    id: string,
+    modifications?: SuggestionModifications
+  ) => Promise<SuggestionApproveResponse>;
+  onSuggestionModify?: (
+    id: string,
+    prompt: string
+  ) => Promise<SuggestionModifyResponse>;
+  onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
+  onViewMeeting?: (
+    meetingId: string,
+    transcriptFocus?: TranscriptFocus | null
+  ) => void;
+  onConfirmAction?: (
+    pendingId: string,
+    confirmed: boolean,
+    modifications?: Record<string, unknown>
+  ) => Promise<{
+    success: boolean;
+    result?: Record<string, unknown>;
+    error?: string;
+  }>;
+  onConnectIntegration?: (
+    integrationType: string,
+    data?: ConnectPromptArtifactData
+  ) => Promise<void> | void;
+  onRetryFailed?: (payload: BulkRetryRequest) => void;
+}
+
+// Memoized per-message row: re-renders only when its own message (or a
+// lightweight display prop) changes, so streaming one message doesn't re-parse
+// the markdown of every other bubble in the thread.
+const MeetingChatRow = memo(
+  function MeetingChatRow({
+    msg,
+    index,
+    isLastMessage,
+    shouldReduceMotion,
+    currentUserName,
+    teamMembers = [],
+    onSuggestionApprove,
+    onSuggestionModify,
+    onSuggestionReject,
+    onViewMeeting,
+    onConfirmAction,
+    onConnectIntegration,
+    onRetryFailed,
+  }: MeetingChatRowProps) {
+    const isAssistant = msg.role === "assistant";
+    const showDivider = isAssistant && !isLastMessage;
+    const visibleArtifacts =
           msg.artifacts?.filter((artifact) => {
             if (!shouldRenderInlineArtifactWithTrace(artifact)) {
               return false;
@@ -3333,13 +3111,16 @@ function ChatMessagesList({
         const timelineArtifacts = visibleArtifacts.filter(
           (artifact) => artifact.type !== "connect_prompt"
         );
-        const traceSteps = normalizeAssistantToolTrace({
-          traceSteps: msg.traceSteps,
-          assistantParts: msg.assistantParts,
-          artifacts: msg.artifacts,
-          isStreaming: Boolean(msg.isStreaming),
-        });
-
+        // Post-turn only: the inline status line owns the in-flight state, but
+        // a collapsed summary keeps the tool history inspectable afterwards.
+        const completedTraceSteps = msg.isStreaming
+          ? []
+          : normalizeAssistantToolTrace({
+              traceSteps: msg.traceSteps,
+              assistantParts: msg.assistantParts,
+              artifacts: msg.artifacts,
+              isStreaming: false,
+            });
         return (
           <div key={msg.id}>
             <motion.div
@@ -3398,80 +3179,93 @@ function ChatMessagesList({
                   </MessageContent>
                 ) : (
                   <div className="space-y-2">
-                    {traceSteps.length > 0 && (
-                      <ToolTrace steps={traceSteps} className="mb-5" />
-                    )}
                     {msg.assistantParts && msg.assistantParts.length > 0 ? (
-                      msg.assistantParts.map((part, partIndex, parts) => {
-                        if (part.type === "text_chunk") {
-                          return (
-                            <MessageContent
-                              key={part.id}
-                              from="assistant"
+                      <>
+                        {msg.isStreaming && !msg.content ? (
+                          <MessageContent
+                            from="assistant"
+                            isStreaming={msg.isStreaming}
+                            className="text-[13px] leading-5"
+                          >
+                            <ChatStatusLine
+                              traceSteps={msg.traceSteps}
+                              assistantParts={msg.assistantParts}
                               isStreaming={msg.isStreaming}
-                              className="text-[13px] leading-5"
-                            >
-                              {part.text ? (
+                            />
+                          </MessageContent>
+                        ) : null}
+                        {msg.assistantParts.map((part, partIndex, parts) => {
+                          if (part.type === "text_chunk") {
+                            // Empty chunks render nothing — the dedicated
+                            // status block above already covers the
+                            // "streaming, no text yet" state.
+                            if (!part.text) return null;
+                            return (
+                              <MessageContent
+                                key={part.id}
+                                from="assistant"
+                                isStreaming={msg.isStreaming}
+                                className="text-[13px] leading-5"
+                              >
                                 <MessageResponse isStreaming={msg.isStreaming}>
                                   {part.text}
                                 </MessageResponse>
-                              ) : (
-                                <StreamingIndicator />
-                              )}
-                            </MessageContent>
-                          );
-                        }
+                              </MessageContent>
+                            );
+                          }
 
-                        if (part.type === "retrieval_summary") {
-                          return (
-                            <MeetingRetrievalEvidence
-                              key={part.id}
-                              summary={msg.retrievalSummary}
-                            />
-                          );
-                        }
-
-                        if (
-                          part.type === "tool_call" ||
-                          part.type === "tool_result"
-                        ) {
-                          const firstPartIndex = parts.findIndex(
-                            (candidate) =>
-                              (candidate.type === "tool_call" ||
-                                candidate.type === "tool_result") &&
-                              candidate.toolCallId === part.toolCallId
-                          );
-                          if (firstPartIndex !== partIndex) return null;
-                          const artifact = timelineArtifacts.find(
-                            (entry) => entry.id === part.toolCallId
-                          );
-                          if (!artifact) return null;
-                          return (
-                            <motion.div
-                              key={part.id}
-                              initial={{ opacity: 0 }}
-                              animate={{ opacity: 1 }}
-                              transition={{
-                                duration: 0.15,
-                                delay: partIndex * 0.02,
-                              }}
-                              className="my-3"
-                            >
-                              <ArtifactRenderer
-                                artifact={artifact}
-                                onSuggestionApprove={onSuggestionApprove}
-                                onSuggestionModify={onSuggestionModify}
-                                onSuggestionReject={onSuggestionReject}
-                                teamMembers={teamMembers}
-                                onConfirmAction={onConfirmAction}
-                                onConnectIntegration={onConnectIntegration}
-                                onRetryFailed={onRetryFailed}
+                          if (part.type === "retrieval_summary") {
+                            return (
+                              <MeetingRetrievalEvidence
+                                key={part.id}
+                                summary={msg.retrievalSummary}
                               />
-                            </motion.div>
-                          );
-                        }
-                        return null;
-                      })
+                            );
+                          }
+
+                          if (
+                            part.type === "tool_call" ||
+                            part.type === "tool_result"
+                          ) {
+                            const firstPartIndex = parts.findIndex(
+                              (candidate) =>
+                                (candidate.type === "tool_call" ||
+                                  candidate.type === "tool_result") &&
+                                candidate.toolCallId === part.toolCallId
+                            );
+                            if (firstPartIndex !== partIndex) return null;
+                            const artifact = timelineArtifacts.find(
+                              (entry) => entry.id === part.toolCallId
+                            );
+                            if (!artifact) return null;
+                            return (
+                              <motion.div
+                                key={part.id}
+                                initial={{ opacity: 0 }}
+                                animate={{ opacity: 1 }}
+                                transition={{
+                                  duration: 0.15,
+                                  delay: partIndex * 0.02,
+                                }}
+                                className="my-3"
+                              >
+                                <ArtifactRenderer
+                                  artifact={artifact}
+                                  onViewMeeting={onViewMeeting}
+                                  onSuggestionApprove={onSuggestionApprove}
+                                  onSuggestionModify={onSuggestionModify}
+                                  onSuggestionReject={onSuggestionReject}
+                                  teamMembers={teamMembers}
+                                  onConfirmAction={onConfirmAction}
+                                  onConnectIntegration={onConnectIntegration}
+                                  onRetryFailed={onRetryFailed}
+                                />
+                              </motion.div>
+                            );
+                          }
+                          return null;
+                        })}
+                      </>
                     ) : (
                       <>
                         <MessageContent
@@ -3484,7 +3278,11 @@ function ChatMessagesList({
                               {msg.content}
                             </MessageResponse>
                           ) : msg.isStreaming ? (
-                            <StreamingIndicator />
+                            <ChatStatusLine
+                              traceSteps={msg.traceSteps}
+                              assistantParts={msg.assistantParts}
+                              isStreaming={msg.isStreaming}
+                            />
                           ) : null}
                         </MessageContent>
                         <MeetingRetrievalEvidence
@@ -3503,6 +3301,7 @@ function ChatMessagesList({
                           >
                             <ArtifactRenderer
                               artifact={artifact}
+                              onViewMeeting={onViewMeeting}
                               onSuggestionApprove={onSuggestionApprove}
                               onSuggestionModify={onSuggestionModify}
                               onSuggestionReject={onSuggestionReject}
@@ -3528,6 +3327,7 @@ function ChatMessagesList({
                       >
                         <ArtifactRenderer
                           artifact={artifact}
+                          onViewMeeting={onViewMeeting}
                           onSuggestionApprove={onSuggestionApprove}
                           onSuggestionModify={onSuggestionModify}
                           onSuggestionReject={onSuggestionReject}
@@ -3538,6 +3338,12 @@ function ChatMessagesList({
                         />
                       </motion.div>
                     ))}
+                    {completedTraceSteps.length > 0 && (
+                      <ToolTraceSummary
+                        steps={completedTraceSteps}
+                        className="mt-2"
+                      />
+                    )}
                     {msg.error && (
                       <motion.div
                         initial={{ opacity: 0, y: -4 }}
@@ -3564,10 +3370,26 @@ function ChatMessagesList({
             )}
           </div>
         );
-      })}
-    </div>
-  );
-}
+  },
+  // Callbacks are compared too — parents pass stable useCallback refs, so this
+  // stays cheap while never trapping a row on stale handlers.
+  (prev, next) =>
+    prev.msg === next.msg &&
+    prev.index === next.index &&
+    prev.isLastMessage === next.isLastMessage &&
+    prev.shouldReduceMotion === next.shouldReduceMotion &&
+    prev.currentUserName === next.currentUserName &&
+    prev.teamMembers === next.teamMembers &&
+    prev.onSuggestionApprove === next.onSuggestionApprove &&
+    prev.onSuggestionModify === next.onSuggestionModify &&
+    prev.onSuggestionReject === next.onSuggestionReject &&
+    prev.onViewMeeting === next.onViewMeeting &&
+    prev.onConfirmAction === next.onConfirmAction &&
+    prev.onConnectIntegration === next.onConnectIntegration &&
+    prev.onRetryFailed === next.onRetryFailed
+);
+
+MeetingChatRow.displayName = "MeetingChatRow";
 
 function MeetingRetrievalEvidence({
   summary,

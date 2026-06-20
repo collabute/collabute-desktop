@@ -76,6 +76,8 @@ export function CalendarEventPreviewCard({
   );
   const state = data.confirmationState ?? "pending";
   const result = data.confirmationResult ?? null;
+  const providerLabel =
+    data.provider === "google" ? "Google Calendar" : "Outlook Calendar";
   const error =
     (typeof data.confirmationError === "string"
       ? data.confirmationError
@@ -171,15 +173,15 @@ export function CalendarEventPreviewCard({
   if (data.notConnected) {
     return (
       <ConnectPromptCard
-        integrationType="google"
-        integrationName="Google Calendar"
+        integrationType="outlook_calendar"
+        integrationName="Outlook Calendar"
         message={
           (data as unknown as { message?: string }).message ??
-          "You don't have Google Calendar connected yet."
+          "You don't have Outlook Calendar connected yet."
         }
         onConnect={
           onConnectIntegration
-            ? () => onConnectIntegration("google")
+            ? () => onConnectIntegration("outlook_calendar")
             : undefined
         }
       />
@@ -201,7 +203,9 @@ export function CalendarEventPreviewCard({
     const ev = result.event as {
       id?: string;
       htmlLink?: string;
+      webLink?: string;
       summary?: string;
+      subject?: string;
       start?: { dateTime?: string; date?: string };
       end?: { dateTime?: string; date?: string };
     };
@@ -209,7 +213,7 @@ export function CalendarEventPreviewCard({
       | "create"
       | "update"
       | undefined;
-    return <CalendarEventSuccessCard event={ev} action={action} />;
+    return <CalendarEventSuccessCard event={ev} action={action} provider={data.provider} />;
   }
 
   if (state === "cancelled") {
@@ -221,6 +225,9 @@ export function CalendarEventPreviewCard({
       <Card className="border-border py-0 overflow-hidden">
         <CardContent className="p-4 space-y-3">
           <div className="space-y-2">
+            <div className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+              {providerLabel}
+            </div>
             <div>
               <label className="text-xs font-medium text-muted-foreground mb-1 block">
                 Title

@@ -1,10 +1,11 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { CheckListIcon } from "@hugeicons/core-free-icons";
+import { CheckmarkCircle01Icon } from "@hugeicons/core-free-icons";
 import { useEffect, useState } from "react";
 import type {
   LinearTeamMember,
   MeetingStatus,
   SuggestionModifications,
+  SuggestionModifyResponse,
   TaskSuggestion,
 } from "../../../shared/types";
 import {
@@ -26,12 +27,14 @@ interface MeetingTaskSuggestionsProps {
   meetingId: string;
   meetingStatus: MeetingStatus;
   teamMembers?: LinearTeamMember[];
+  onViewTranscriptFocus?: (suggestion: TaskSuggestion) => void;
 }
 
 export function MeetingTaskSuggestions({
   meetingId,
   meetingStatus,
   teamMembers,
+  onViewTranscriptFocus,
 }: MeetingTaskSuggestionsProps) {
   const {
     data: suggestions = [],
@@ -45,8 +48,7 @@ export function MeetingTaskSuggestions({
     },
     {
       enabled:
-        meetingStatus === "COMPLETED" ||
-        meetingStatus === "TRANSCRIPT_READY",
+        meetingStatus === "COMPLETED" || meetingStatus === "TRANSCRIPT_READY",
     }
   );
   const approveMutation = useApproveSuggestion();
@@ -109,7 +111,10 @@ export function MeetingTaskSuggestions({
     }
   };
 
-  const handleModify = async (id: string, prompt: string): Promise<TaskSuggestion> => {
+  const handleModify = async (
+    id: string,
+    prompt: string
+  ): Promise<SuggestionModifyResponse> => {
     setModifyingId(id);
     try {
       const result = await modifyMutation.mutateAsync({
@@ -120,11 +125,12 @@ export function MeetingTaskSuggestions({
         throw new Error(result.error || "Failed to update suggestion");
       }
 
-      if (!result.suggestion) {
+      // A clarification is a valid outcome with no updated suggestion.
+      if (!result.clarification && !result.suggestion) {
         throw new Error("Updated suggestion payload missing");
       }
 
-      return result.suggestion;
+      return result;
     } finally {
       setModifyingId(null);
     }
@@ -160,8 +166,7 @@ export function MeetingTaskSuggestions({
   };
 
   if (
-    (meetingStatus === "COMPLETED" ||
-      meetingStatus === "TRANSCRIPT_READY") &&
+    (meetingStatus === "COMPLETED" || meetingStatus === "TRANSCRIPT_READY") &&
     suggestionsError &&
     suggestions.length === 0
   ) {
@@ -197,7 +202,7 @@ export function MeetingTaskSuggestions({
     <section className="space-y-3 border-t border-border/60 pt-5">
       <div className="flex items-center gap-2">
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <HugeiconsIcon icon={CheckListIcon} size={16} weight="fill" />
+          <HugeiconsIcon icon={CheckmarkCircle01Icon} size={24} weight="fill" />
         </div>
         <div className="min-w-0">
           <h3 className="text-sm font-medium text-foreground">
@@ -207,7 +212,10 @@ export function MeetingTaskSuggestions({
             Action items extracted from this meeting.
           </p>
         </div>
-        <Badge variant="outline" className="ml-auto shrink-0 text-xs">
+        <Badge
+          variant="outline"
+          className="ml-auto h-5 shrink-0 rounded border-border/70 bg-muted/35 px-2 py-0 text-[10px] font-medium text-muted-foreground"
+        >
           {suggestions.length}
         </Badge>
       </div>
@@ -218,6 +226,7 @@ export function MeetingTaskSuggestions({
             key={suggestion.id}
             suggestion={suggestion}
             teamMembers={teamMembers}
+            onViewSource={() => onViewTranscriptFocus?.(suggestion)}
             onApprove={handleApprove}
             onModify={handleModify}
             onReject={handleReject}

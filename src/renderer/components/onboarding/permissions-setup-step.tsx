@@ -1,10 +1,10 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   ArrowRight01Icon,
-  BeltIcon,
+  Notification02Icon,
   Video02Icon,
   CheckmarkSquare02Icon,
-  FullscreenIcon,
+  FullScreenIcon,
   GearsIcon,
 } from "@hugeicons/core-free-icons";
 import { useState, useEffect, useCallback } from "react";
@@ -249,7 +249,7 @@ export function PermissionsSetupStep({
         <PermissionRow
           icon={
             <HugeiconsIcon
-              icon={FullscreenIcon}
+              icon={FullScreenIcon}
               className="h-5 w-5"
               weight="duotone"
             />
@@ -273,7 +273,7 @@ export function PermissionsSetupStep({
         <PermissionRow
           icon={
             <HugeiconsIcon
-              icon={BeltIcon}
+              icon={Notification02Icon}
               className="h-5 w-5"
               weight="duotone"
             />

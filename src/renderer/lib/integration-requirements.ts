@@ -8,9 +8,11 @@ import type { IntegrationMentionProvider } from "../../shared/types";
 
 export const CANONICAL_INTEGRATION_PROVIDERS = [
   "google_calendar",
+  "outlook_calendar",
   "linear",
   "jira",
   "slack",
+  "microsoft_teams",
   "vercel",
   "github",
   "posthog",
@@ -21,9 +23,11 @@ export type CanonicalIntegrationProvider =
 
 const PROVIDER_LABELS: Record<CanonicalIntegrationProvider, string> = {
   google_calendar: "Google Calendar",
+  outlook_calendar: "Outlook Calendar",
   linear: "Linear",
   jira: "Jira",
   slack: "Slack",
+  microsoft_teams: "Microsoft Teams",
   vercel: "Vercel",
   github: "GitHub",
   posthog: "PostHog",
@@ -37,9 +41,17 @@ export function normalizeIntegrationProvider(
     case "google-calendar":
     case "google_calendar":
       return "google_calendar";
+    case "outlook":
+    case "outlook-calendar":
+    case "outlook_calendar":
+      return "outlook_calendar";
     case "linear":
     case "jira":
     case "slack":
+      return "slack";
+    case "microsoft_teams":
+    case "teams":
+      return "microsoft_teams";
     case "vercel":
     case "github":
     case "posthog":

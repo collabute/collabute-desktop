@@ -249,7 +249,7 @@ export function useModifySuggestion() {
     }): Promise<SuggestionModifyResponse> =>
       window.collabute.suggestions.modify(suggestionId, prompt),
     onSuccess: (result: SuggestionModifyResponse) => {
-      if (!result.success || !result.suggestion) {
+      if (!result.success || !result.suggestion || result.clarification) {
         return;
       }
 

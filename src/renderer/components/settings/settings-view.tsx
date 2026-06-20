@@ -81,7 +81,11 @@ export function SettingsView({
         id={`settings-panel-${activeTab}`}
         aria-labelledby={`settings-tab-${activeTab}`}
       >
-        <div className="max-w-2xl p-6">
+        <div
+          className={
+            activeTab === "integrations" ? "max-w-4xl p-8" : "max-w-2xl p-6"
+          }
+        >
           {activeTab === "profile" && <ProfileSettings user={user} />}
           {activeTab === "ai-behavior" && <AiBehaviorSettings user={user} />}
           {activeTab === "notifications" && <NotificationsSettings />}

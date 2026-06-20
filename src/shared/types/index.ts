@@ -446,14 +446,14 @@ export interface MeetingParticipant {
   joinedAt: string | null;
   leftAt: string | null;
   avatarUrl?: string | null;
-  avatarSource?: "google" | "fallback";
+  avatarSource?: "google" | "profile" | "fallback";
 }
 
 export interface MeetingParticipantPreview {
   email: string | null;
   displayName: string | null;
   avatarUrl: string | null;
-  avatarSource: "google" | "fallback";
+  avatarSource: "google" | "profile" | "fallback";
 }
 
 export interface MeetingUserSummary {
@@ -527,6 +527,8 @@ export interface MeetingDetail extends MeetingListItem {
   qualityScore: "productive" | "moderate" | "needs-attention" | null;
   qualitySignals: QualitySignal[] | null;
   topics?: MeetingTopic[];
+  // Cached public share link (null until the meeting is processed and a token is generated).
+  shareUrl?: string | null;
 }
 
 export interface MeetingInternalDirectShareEntry {
@@ -626,9 +628,11 @@ export interface EnsureMeetingFromCalendarEventResponse {
 
 export interface UpcomingMeetingContext {
   meetingId: string;
+  calendarEventId?: string;
   meetingUrl: string | null;
   startTime: string;
   endTime: string;
+  calendarAttendees?: string[];
   participantCount: number;
   participantsPreview: MeetingParticipantPreview[];
 }
@@ -689,6 +693,12 @@ export interface AuthUser {
   needsPersonalOnboarding?: boolean;
   /** User role in the organization */
   role?: string;
+  /** Job title selected during onboarding */
+  jobTitle?: string | null;
+  /** Role-specific briefing profile derived by gateway from jobTitle/org role */
+  briefingProfile?: BriefingProfile | null;
+  /** IANA timezone captured from the user's device, e.g. America/New_York */
+  timezone?: string | null;
   /** Effective permissions for the user */
   permissions?: string[];
 }
@@ -1013,9 +1023,11 @@ export interface ChatStreamEvent {
 
 export type IntegrationMentionProvider =
   | "google_calendar"
+  | "outlook_calendar"
   | "linear"
   | "jira"
   | "slack"
+  | "microsoft_teams"
   | "vercel"
   | "github"
   | "posthog";
@@ -1045,6 +1057,30 @@ export interface ChatRequest {
     optionId: string;
   };
   retrieval: RetrievalConfig;
+}
+
+export interface HomeChatSessionSummary {
+  id: string;
+  title: string;
+  preview: string;
+  updatedAt: string;
+}
+
+export interface HomeChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  createdAt: string;
+}
+
+export interface HomeChatSessionMessagesResponse {
+  sessionId: string;
+  messages: HomeChatMessage[];
+}
+
+export interface HomeChatSyncMessage {
+  role: "user" | "assistant";
+  content: string;
 }
 
 export type ChatMessagePart =
@@ -1208,9 +1244,18 @@ export const IPC_CHANNELS = {
   CHAT_SEND_WITH_FILES: "chat:send-with-files",
   CHAT_STREAM: "chat:stream",
   CHAT_CONFIRM_ACTION: "chat:confirm-action",
+  HOME_CHAT_SESSIONS_LIST: "home-chat:sessions-list",
+  HOME_CHAT_SESSION_MESSAGES: "home-chat:session-messages",
+  HOME_CHAT_SESSION_SYNC: "home-chat:session-sync",
+  PROACTIVE_DECK_GET: "proactive-deck:get",
+  BLOCKER_ESCALATION_PREPARE: "blocker-escalation:prepare",
+  BLOCKER_ESCALATION_SLACK_DRAFT: "blocker-escalation:slack-draft",
+  DAILY_BRIEFING_GET: "daily-briefing:get",
+  MORNING_BRIEFING_GET: "morning-briefing:get",
 
   // Auth
   AUTH_LOGIN: "auth:login",
+  AUTH_USER_UPDATED: "auth:user-updated",
   AUTH_LOGIN_START: "auth:login-start",
   AUTH_LOGOUT: "auth:logout",
   AUTH_GET_TOKEN: "auth:get-token",
@@ -1291,6 +1336,12 @@ export const IPC_CHANNELS = {
   GOOGLE_CALENDAR_CALLBACK: "google-calendar:callback",
   GOOGLE_CALENDAR_DISCONNECT: "google-calendar:disconnect",
   GOOGLE_CALENDAR_STATUS: "google-calendar:status",
+
+  // Outlook Calendar OAuth
+  OUTLOOK_CALENDAR_CONNECT: "outlook-calendar:connect",
+  OUTLOOK_CALENDAR_CALLBACK: "outlook-calendar:callback",
+  OUTLOOK_CALENDAR_DISCONNECT: "outlook-calendar:disconnect",
+  OUTLOOK_CALENDAR_STATUS: "outlook-calendar:status",
 
   // Inbox (user notifications)
   INBOX_LIST: "inbox:list",
@@ -1395,6 +1446,35 @@ export const IPC_CHANNELS = {
   SLACK_PROACTIVE_CONFIG_UPDATE: "slack:proactive:config:update",
   SLACK_PROACTIVE_RUN: "slack:proactive:run",
 
+  // Microsoft Teams Integration
+  TEAMS_STATUS: "teams:status",
+  TEAMS_CONNECT: "teams:connect",
+  TEAMS_DISCONNECT: "teams:disconnect",
+  TEAMS_CALLBACK: "teams:callback",
+  TEAMS_TEAMS_LIST: "teams:teams:list",
+  TEAMS_CHANNELS: "teams:channels",
+
+  // Teams Channel Monitors
+  TEAMS_MONITORS_LIST: "teams:monitors:list",
+  TEAMS_MONITORS_CREATE: "teams:monitors:create",
+  TEAMS_MONITORS_UPDATE: "teams:monitors:update",
+  TEAMS_MONITORS_DELETE: "teams:monitors:delete",
+
+  // Teams Suggestions
+  TEAMS_SUGGESTIONS_LIST: "teams:suggestions:list",
+  TEAMS_SUGGESTIONS_SEND: "teams:suggestions:send",
+  TEAMS_SUGGESTIONS_DISMISS: "teams:suggestions:dismiss",
+  TEAMS_SUGGESTIONS_PENDING_COUNT: "teams:suggestions:pending-count",
+  TEAMS_SUGGESTION_READY: "teams:suggestion:ready",
+
+  // Teams Participant Matching
+  TEAMS_MATCH_PARTICIPANTS: "teams:match-participants",
+
+  // Teams Proactive
+  TEAMS_PROACTIVE_CONFIG_GET: "teams:proactive:config:get",
+  TEAMS_PROACTIVE_CONFIG_UPDATE: "teams:proactive:config:update",
+  TEAMS_PROACTIVE_RUN: "teams:proactive:run",
+
   // Shell
   SHELL_OPEN_EXTERNAL: "shell:open-external",
 
@@ -1438,6 +1518,7 @@ export const IPC_CHANNELS = {
   // Meeting Share (post-meeting auto-share)
   MEETING_SHARE_READY: "meeting:share-ready",
   MEETING_SHARE_TO_SLACK: "meeting:share-to-slack",
+  MEETING_SHARE_TO_TEAMS: "meeting:share-to-teams",
   MEETING_SHARE_DISMISS: "meeting:share-dismiss",
 
   // Share Link (copyable URL)
@@ -1491,7 +1572,6 @@ export const WS_EVENTS = {
     SPEECH_INPUT_START: "speech-input:start",
     SPEECH_INPUT_CHUNK: "speech-input:chunk",
     SPEECH_INPUT_STOP: "speech-input:stop",
-    USER_SUBSCRIBE: "user:subscribe",
   },
   SERVER: {
     MEETING_JOINED: "meeting:joined",
@@ -1517,6 +1597,8 @@ export const WS_EVENTS = {
     TASK_UPDATED: "task:updated",
     // Slack suggestions (from communication-service via meeting-service)
     SLACK_SUGGESTION_READY: "slack:suggestion-ready",
+    // Teams suggestions (from communication-service via meeting-service)
+    TEAMS_SUGGESTION_READY: "teams:suggestion-ready",
     // Post-meeting share content ready
     MEETING_SHARE_READY: "meeting:share-ready",
   },
@@ -1669,10 +1751,12 @@ export interface CalendarWatchSyncCompletedEvent {
 
 export interface CalendarEvent {
   id: string;
+  provider?: "google" | "outlook";
   title: string;
   startTime: string;
   endTime: string;
   meetingUrl: string | null;
+  sourceUrl?: string | null;
   attendees: string[];
   attendeeProfiles?: Array<{
     email: string;
@@ -1722,6 +1806,7 @@ export type ThemeMode = "system" | "light" | "dark";
 
 export interface UiPreferences {
   recordingPillEnabled: boolean;
+  autoStartRecordingEnabled: boolean;
   recordingPillPosition: { x: number; y: number } | null;
   meetingDetailSplitNotesTranscript: boolean;
   hideToTrayOnClose: boolean;
@@ -1819,6 +1904,7 @@ export interface GetFolderItemsResponse {
 export interface GoogleCalendarStatus {
   connected: boolean;
   email?: string;
+  needsReauth?: boolean;
 }
 
 export interface GoogleCalendarConnectResult {
@@ -1828,6 +1914,25 @@ export interface GoogleCalendarConnectResult {
 }
 
 export interface GoogleCalendarCallbackResult {
+  success: boolean;
+  email?: string;
+  error?: string;
+}
+
+export interface OutlookCalendarStatus {
+  connected: boolean;
+  email?: string;
+  needsReauth?: boolean;
+}
+
+export interface OutlookCalendarConnectResult {
+  success: boolean;
+  pending?: boolean;
+  email?: string;
+  error?: string;
+}
+
+export interface OutlookCalendarCallbackResult {
   success: boolean;
   email?: string;
   error?: string;
@@ -1907,10 +2012,12 @@ export interface TaskSuggestion {
   status: SuggestionStatus;
   title: string;
   description: string | null;
-  confidence: number;
   sourceType: string;
   sourceMeetingId: string | null;
   sourceContext: string | null;
+  sourceSegmentId?: string | null;
+  sourceStartTime?: number | null;
+  sourceEndTime?: number | null;
   suggestedTitle: string | null;
   suggestedDescription: string | null;
   suggestedPriority: NormalizedTaskPriority | null;
@@ -1928,7 +2035,6 @@ export interface TaskSuggestion {
   createdAt: string;
 
   // Intelligent suggestion fields
-  confidenceFactors?: ConfidenceFactors;
   suggestedAssigneeName?: string;
   suggestedAssigneeLinearId?: string;
   rawDueDateExpression?: string;
@@ -1948,14 +2054,6 @@ export interface TaskSuggestion {
 
 export type TriageTier = "critical" | "should-do" | "nice-to-have";
 
-export interface ConfidenceFactors {
-  explicitAssignment: number;
-  agreementSignals: number;
-  negationSignals: number;
-  actionLanguageStrength: number;
-  specificity: number;
-}
-
 export interface DuplicateIndicator {
   likelyDuplicate: boolean;
   matchingIssueKey?: string;
@@ -1967,7 +2065,6 @@ export interface DuplicateIndicator {
 export interface InferredLabel {
   type: "task_type" | "component" | "area";
   value: string;
-  confidence: number;
 }
 
 export interface SuggestionsListResponse {
@@ -1992,9 +2089,16 @@ export interface SuggestionModifyRequest {
   prompt: string;
 }
 
+export interface AssigneeNotInLinearClarification {
+  type: 'assignee_not_in_linear';
+  requestedName: string;
+  message: string;
+}
+
 export interface SuggestionModifyResponse {
   success: boolean;
   suggestion?: TaskSuggestion | null;
+  clarification?: AssigneeNotInLinearClarification;
   error?: string;
 }
 
@@ -2050,6 +2154,8 @@ export interface ExternalTask {
   assigneeName: string | null;
   assigneeAvatarUrl: string | null;
   dueDate: string | null;
+  projectId: string | null;
+  projectName: string | null;
   lastSyncedAt: string;
   createdAt: string;
 }
@@ -2057,6 +2163,28 @@ export interface ExternalTask {
 export interface ExternalTasksListResponse {
   tasks: ExternalTask[];
   total: number;
+}
+
+export interface ExternalTasksListOptions {
+  status?: string;
+  providerType?: TaskProviderType;
+  excludeCompleted?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+export interface ExternalTaskSyncStatus {
+  inProgress: boolean;
+  syncStartedAt: string | null;
+  lastSyncedAt: string | null;
+  lastSyncError: string | null;
+  syncEnabled: boolean;
+  providerType: TaskProviderType;
+}
+
+export interface ExternalTasksSyncOptions {
+  providerType?: TaskProviderType;
+  fullSync?: boolean;
 }
 
 export type ExternalTasksErrorCode =
@@ -2073,13 +2201,8 @@ export interface AssigneeSuggestion {
   memberName: string;
   memberAvatarUrl: string | null;
   memberEmail: string;
-  confidence: number;
   reason: string;
   signals: string[];
-}
-
-export interface AutoAssignResponse {
-  suggestions: AssigneeSuggestion[];
 }
 
 // Linear Integration Status
@@ -2193,11 +2316,23 @@ export interface PosthogMcpStatus {
   availableProjects: PosthogProjectOption[];
 }
 
+// Microsoft Teams Integration Status
+export interface TeamsIntegrationStatus {
+  connected: boolean;
+  tenantName: string | null;
+  tenantId: string | null;
+  installedAt: string | null;
+  botInstalled?: boolean;
+  warnings?: string[];
+}
+
 export interface IntegrationsStatusSnapshot {
   google: GoogleCalendarStatus;
+  outlook: OutlookCalendarStatus;
   linear: LinearIntegrationStatus;
   jira: JiraIntegrationStatus;
   slack: SlackIntegrationStatus;
+  teams: TeamsIntegrationStatus;
   vercel: VercelIntegrationStatus;
   github: McpProviderIntegrationStatus;
   posthog: PosthogMcpStatus;
@@ -2400,6 +2535,129 @@ export interface SlackSuggestionReadyPayload {
   preview: string;
 }
 
+// ─── Microsoft Teams Integration ────────────────────────────
+
+export interface TeamsTeamInfo {
+  id: string;
+  name: string;
+  description?: string;
+}
+
+export interface TeamsChannelInfo {
+  id: string;
+  teamId: string;
+  teamName?: string;
+  name: string;
+  channelType: "standard" | "private" | "shared";
+  appInstalled: boolean;
+}
+
+export interface TeamsConnectResult {
+  success: boolean;
+  tenantName?: string;
+  error?: string;
+}
+
+export interface TeamsChannelMonitor {
+  id: string;
+  organizationId: string;
+  teamId: string;
+  teamName: string | null;
+  channelId: string;
+  channelName: string | null;
+  isActive: boolean;
+  filterKeywords: string[] | null;
+  monitorThreads: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TeamsSuggestion {
+  id: string;
+  trigger: string;
+  contextType: string;
+  contextId: string;
+  suggestionType: string;
+  recipientId: string;
+  recipientName: string;
+  recipientType: string;
+  message: string;
+  status: string;
+  relevanceScore: number;
+  aiReasoning: string | null;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export type TeamsProactiveType =
+  | "post_meeting_auto_draft"
+  | "owner_nudge_reminder"
+  | "blocker_escalation_alert"
+  | "decision_broadcast_suggestion"
+  | "no_response_follow_up";
+
+export interface TeamsProactiveFeatureToggles {
+  postMeetingAutoDraft: boolean;
+  ownerNudgeReminders: boolean;
+  blockerEscalationAlerts: boolean;
+  decisionBroadcastSuggestions: boolean;
+  noResponseFollowUp: boolean;
+}
+
+export interface TeamsProactiveConfig {
+  enabled: boolean;
+  approvalRequired: boolean;
+  quietHoursStart: string;
+  quietHoursEnd: string;
+  timezone: string;
+  confidenceThreshold: number;
+  features: TeamsProactiveFeatureToggles;
+}
+
+export interface TeamsProactiveRunInput {
+  proactiveType: TeamsProactiveType;
+  meetingId?: string;
+  taskId?: string;
+  contextId?: string;
+  recipientId?: string;
+  recipientType?: "user" | "channel";
+  dryRun?: boolean;
+}
+
+export interface TeamsShareToRecipientInput {
+  meetingId: string;
+  recipientType: "user" | "channel";
+  recipientId: string;
+  teamId?: string;
+  messageOverride?: string;
+  source?: "manual" | "proactive";
+}
+
+export interface TeamsShareToRecipientResult {
+  success: boolean;
+  messageId?: string;
+  errorCode?: string;
+  errorMessage?: string;
+}
+
+// Teams recipient match (from participant matching)
+export interface TeamsRecipientMatch {
+  participantEmail: string;
+  participantName: string;
+  aadUserId: string | null;
+  teamsUserName: string | null;
+  teamsAvatarUrl: string | null;
+  matchConfidence: "high" | "medium" | "low" | "none";
+}
+
+// WebSocket notification payload (from meeting-service)
+export interface TeamsSuggestionReadyPayload {
+  id: string;
+  contextType: string;
+  contextId: string;
+  preview: string;
+}
+
 // ─── Memory Traces ──────────────────────────────────────────
 
 export interface MemoryTrace {
@@ -2515,6 +2773,243 @@ export interface MeetingConnectionsResponse {
   edges: MeetingConnectionsEdge[];
   paths: MeetingConnectionsPath[];
   summary: MeetingConnectionsSummary;
+}
+
+export type MorningBriefingFreshness = "cached" | "generated" | "stale";
+export type BriefingProfile = "pm" | "cto" | "ceo" | "founder";
+
+export interface MorningBriefingSource {
+  type: "task" | "meeting" | "decision" | "blocker" | "topic";
+  id: string;
+  title: string;
+  url?: string;
+}
+
+export interface MorningBriefingAction {
+  id: string;
+  title: string;
+  reason: string;
+  priority: "urgent" | "high" | "medium";
+  actionType:
+    | "review_blocker"
+    | "respond_decision"
+    | "prioritize_task"
+    | "follow_up"
+    | "schedule_discussion";
+  cta: {
+    label: string;
+    targetType: "task" | "meeting" | "decision" | "chat";
+    targetId?: string;
+    prompt?: string;
+  };
+  sources: MorningBriefingSource[];
+  confidence: number;
+}
+
+export interface MorningBriefingPendingDecision {
+  id: string;
+  title: string;
+  question: string;
+  requestedByName: string | null;
+  sourceMeetingId: string | null;
+  sources: Array<{ type: "meeting" | "decision"; id: string; title: string }>;
+}
+
+export interface MorningBriefingResponse {
+  id: string;
+  localDate: string;
+  timezone: string;
+  generatedAt: string;
+  freshness: MorningBriefingFreshness;
+  actions: MorningBriefingAction[];
+  activeBlockerCount: number;
+  pendingDecision: MorningBriefingPendingDecision | null;
+}
+
+export interface DailyBriefingResponse extends MorningBriefingResponse {
+  profile: BriefingProfile;
+  profileLabel: "Product Manager" | "CTO" | "CEO" | "Founder";
+  title: string;
+}
+
+export type ProactiveDeckSlot = "morning" | "afternoon" | "night";
+
+export type ProactiveCardKind =
+  | "info"
+  | "action"
+  | "decision"
+  | "command"
+  | "meeting_prep"
+  | "continuation"
+  | "project_task";
+
+export type ProjectHealthSignal = "on_track" | "at_risk" | "blocked";
+
+export interface ProactiveBlockerSourceMeeting {
+  id: string;
+  title: string;
+  dateLabel?: string;
+}
+
+export interface ProactiveProjectTaskContent {
+  projectId: string;
+  projectName: string;
+  provider: "linear" | "jira";
+  health: ProjectHealthSignal;
+  sprintStatus: string;
+  sprintDetail?: string;
+  topBlocker?: {
+    id: string;
+    title: string;
+    description?: string;
+    sourceMeeting?: ProactiveBlockerSourceMeeting;
+  };
+  overdueCount: number;
+  openTaskCount: number;
+}
+
+export type BlockerEscalationIntegrationStatus = "connected" | "missing";
+
+export interface BlockerEscalationPrepareRequest {
+  blockerId: string;
+  projectId: string;
+  provider: "linear" | "jira";
+}
+
+export interface BlockerEscalationMeetingContext {
+  id: string;
+  title: string;
+  dateLabel?: string;
+  snippets: string[];
+}
+
+export interface BlockerEscalationTaskPreview {
+  type: "task_preview";
+  action: "create";
+  pendingId: string;
+  task: {
+    title: string;
+    description?: string;
+    priority?: string;
+    assigneeEmail?: string;
+    assigneeName?: string;
+    dueDate?: string;
+  };
+  requiresConfirmation: boolean;
+  error?: string;
+}
+
+export interface BlockerEscalationPrepareResponse {
+  sessionId: string;
+  integrations: {
+    taskProvider: BlockerEscalationIntegrationStatus;
+    slack: BlockerEscalationIntegrationStatus;
+  };
+  meetingContext?: BlockerEscalationMeetingContext;
+  taskPreview: BlockerEscalationTaskPreview;
+}
+
+export interface BlockerEscalationSlackDraftRequest {
+  ticketKey: string;
+  ticketUrl: string;
+  ticketTitle: string;
+  blockerTitle: string;
+  meetingTitle?: string;
+}
+
+export interface BlockerEscalationSlackDraftResponse {
+  slackSuggestionId: string;
+  recipientName: string;
+  recipientType: "user" | "channel";
+  message: string;
+  whySuggested?: string;
+}
+
+export interface ProactiveCalendarAttendee {
+  email: string;
+  displayName: string | null;
+  avatarUrl: string | null;
+}
+
+export interface ProactiveCalendarEventContent {
+  eventId: string;
+  title: string;
+  startTime: string;
+  endTime: string;
+  location?: string | null;
+  meetingUrl?: string | null;
+  attendees: ProactiveCalendarAttendee[];
+  attendeeCount: number;
+  timeLabel: string;
+  dateLabel: string;
+}
+
+export interface ProactiveCardRichContent {
+  projectTask?: ProactiveProjectTaskContent;
+  calendar?: ProactiveCalendarEventContent;
+}
+
+export type ProactiveCardPriority = "critical" | "high" | "normal" | "low";
+
+export type ProactiveCardSourceType =
+  | "meeting"
+  | "calendar"
+  | "slack"
+  | "linear"
+  | "jira"
+  | "integration"
+  | "mcp"
+  | "chat"
+  | "memory";
+
+export interface ProactiveCardSource {
+  type: string;
+  id: string;
+  title: string;
+  url?: string;
+}
+
+export interface ProactiveCardTarget {
+  label?: string;
+  targetType:
+    | "task"
+    | "meeting"
+    | "calendar"
+    | "integration_settings"
+    | "chat"
+    | "mcp_setup"
+    | "url";
+  targetId?: string;
+  prompt?: string;
+  url?: string;
+}
+
+export interface ProactiveCard {
+  id: string;
+  kind: ProactiveCardKind;
+  title: string;
+  body: string;
+  priority: ProactiveCardPriority;
+  confidence: number;
+  sourceTypes: ProactiveCardSourceType[];
+  sources: ProactiveCardSource[];
+  cta?: ProactiveCardTarget;
+  clickTarget: ProactiveCardTarget;
+  richContent?: ProactiveCardRichContent;
+}
+
+export interface ProactiveDeckResponse {
+  id: string;
+  profile: BriefingProfile;
+  profileLabel: "Product Manager" | "CTO" | "CEO" | "Founder";
+  localDate: string;
+  timezone: string;
+  slot: ProactiveDeckSlot;
+  generatedAt: string;
+  freshness: MorningBriefingFreshness;
+  featuredCard: ProactiveCard | null;
+  cards: ProactiveCard[];
+  projectTaskCards: ProactiveCard[];
 }
 
 // ─── Referral System ──────────────────────────────────────────

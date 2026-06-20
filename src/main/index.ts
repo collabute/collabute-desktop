@@ -41,6 +41,7 @@ import { ipcHandlerRegistry } from "./utils/ipc-handler-registry";
 import { timerRegistry } from "./utils/timer-registry";
 import { ipcBroadcaster } from "./utils/ipc-broadcaster";
 import { mainProcessMonitor } from "./utils/performance-monitor";
+import { consumeOAuthState } from "./utils/oauth-state-store";
 import { posthogLogger } from "./services/posthog-logger";
 import {
   isSafeExternalUrl,
@@ -66,11 +67,17 @@ if (debugElectron) {
   app.commandLine.appendSwitch("enable-logging");
 }
 
+const PRODUCT_NAME = process.env.COLLABUTE_PRODUCT_NAME ?? "Collabute";
+const APP_BUNDLE_ID =
+  process.env.COLLABUTE_APP_BUNDLE_ID ?? "com.collabute.desktop";
+const PROTOCOL_SCHEME = process.env.COLLABUTE_PROTOCOL_SCHEME ?? "collabute";
+const PROTOCOL_PREFIX = `${PROTOCOL_SCHEME}://`;
+
 if (process.platform === "win32") {
-  app.setAppUserModelId("com.collabute.desktop");
+  app.setAppUserModelId(APP_BUNDLE_ID);
 }
 
-app.setName("Collabute");
+app.setName(PRODUCT_NAME);
 
 // Register custom protocol BEFORE app.ready so the renderer can load via a proper
 // origin instead of file:// (which breaks ES module scripts in packaged Electron apps).
@@ -95,6 +102,7 @@ class CollabuteApp {
   private static readonly UI_PREFERENCES_KEY = "ui_preferences";
   private static readonly DEFAULT_UI_PREFERENCES: UiPreferences = {
     recordingPillEnabled: true,
+    autoStartRecordingEnabled: false,
     recordingPillPosition: null,
     meetingDetailSplitNotesTranscript: false,
     hideToTrayOnClose: true,
@@ -304,6 +312,16 @@ class CollabuteApp {
       if (this.mainWindow) {
         this.mainWindow.webContents.send(
           IPC_CHANNELS.SLACK_SUGGESTION_READY,
+          event
+        );
+      }
+    });
+
+    // Handle Teams suggestion ready events
+    this.userNotificationClient.on("teamsSuggestionReady", (event) => {
+      if (this.mainWindow) {
+        this.mainWindow.webContents.send(
+          IPC_CHANNELS.TEAMS_SUGGESTION_READY,
           event
         );
       }
@@ -971,7 +989,7 @@ class CollabuteApp {
   private normalizeProtocolArg(value?: string | null): string | null {
     if (!value) return null;
     const normalized = value.trim().replace(/^"+|"+$/g, "");
-    return normalized.startsWith("collabute://") ? normalized : null;
+    return normalized.startsWith(PROTOCOL_PREFIX) ? normalized : null;
   }
 
   private getDeepLinkRoute(parsed: URL): string {
@@ -1171,6 +1189,11 @@ class CollabuteApp {
       return;
     }
 
+    if (this.uiPreferences.autoStartRecordingEnabled) {
+      void this.startRecordingFromMeetingPrompt(payload);
+      return;
+    }
+
     if (!this.meetingPromptWindow || this.meetingPromptWindow.isDestroyed()) {
       this.pendingMeetingPrompt = payload;
       this.createMeetingPromptWindow();
@@ -1332,7 +1355,8 @@ class CollabuteApp {
       serverUrl: this.storageService.getResolvedApiUrl(),
       wsUrl: this.storageService.getResolvedWsUrl(),
       token,
-      getToken: () => this.authService.getFreshAccessToken(),
+      getToken: ({ forceRefresh }) =>
+        this.authService.getFreshAccessToken({ forceRefresh }),
       enableStreaming: true,
       calendarEventId: calendarContext.calendarEventId,
       meetingUrl: calendarContext.meetingUrl ?? input?.meetingUrl ?? null,
@@ -1368,6 +1392,9 @@ class CollabuteApp {
         recordingPillEnabled:
           parsed.recordingPillEnabled ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.recordingPillEnabled,
+        autoStartRecordingEnabled:
+          parsed.autoStartRecordingEnabled ??
+          CollabuteApp.DEFAULT_UI_PREFERENCES.autoStartRecordingEnabled,
         recordingPillPosition:
           parsed.recordingPillPosition ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.recordingPillPosition,
@@ -1640,12 +1667,12 @@ class CollabuteApp {
   async initialize(): Promise<void> {
     if (process.defaultApp) {
       if (process.argv.length >= 2) {
-        app.setAsDefaultProtocolClient("collabute", process.execPath, [
+        app.setAsDefaultProtocolClient(PROTOCOL_SCHEME, process.execPath, [
           path.resolve(process.argv[1]),
         ]);
       }
     } else {
-      app.setAsDefaultProtocolClient("collabute");
+      app.setAsDefaultProtocolClient(PROTOCOL_SCHEME);
     }
 
     app.on("open-url", (event, url) => {
@@ -1703,8 +1730,17 @@ class CollabuteApp {
         void this.handleGoogleOAuthCallback(parsed);
       }
 
+      if (route === "integrations/outlook/complete") {
+        void this.handleOutlookOAuthComplete(parsed);
+      }
+
       // Generic open/focus: collabute://open — used by integration success pages
       if (route === "open") {
+        if (parsed.searchParams.get("integration") === "teams") {
+          this.handleTeamsOAuthComplete(parsed);
+          return;
+        }
+
         if (this.mainWindow) {
           this.mainWindow.show();
           this.mainWindow.focus();
@@ -1794,6 +1830,96 @@ class CollabuteApp {
           }
         );
       }
+    }
+  }
+
+  private async handleOutlookOAuthComplete(parsed: URL): Promise<void> {
+    // Reject completion deep links whose `state` does not match the nonce we
+    // generated when launching the flow, to prevent cross-flow code injection
+    // (CSRF). Mirrors the Google loopback flow's state check.
+    if (!consumeOAuthState("outlook", parsed.searchParams.get("state"))) {
+      console.error("[App] Outlook OAuth completion rejected: state mismatch");
+      if (this.mainWindow) {
+        this.mainWindow.webContents.send(
+          IPC_CHANNELS.OUTLOOK_CALENDAR_CALLBACK,
+          {
+            success: false,
+            error: "OAuth state mismatch",
+          }
+        );
+      }
+      return;
+    }
+
+    const status = parsed.searchParams.get("status");
+    const error = parsed.searchParams.get("error");
+    const success = status === "success";
+
+    if (this.mainWindow) {
+      this.mainWindow.webContents.send(IPC_CHANNELS.OUTLOOK_CALENDAR_CALLBACK, {
+        success,
+        error: success ? undefined : error ?? "Outlook connection failed",
+      });
+      this.mainWindow.show();
+      this.mainWindow.focus();
+    }
+
+    if (!success) {
+      console.error("[App] Outlook OAuth failed:", error ?? "Unknown error");
+      return;
+    }
+
+    const tokens = this.authService.getTokens();
+    if (!tokens?.accessToken) {
+      console.warn("[App] Outlook OAuth completed, but no session is available for sync");
+      return;
+    }
+
+    const gatewayUrl = this.storageService.getResolvedApiUrl();
+    void fetch(`${gatewayUrl}/api/calendar/sync`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${tokens.accessToken}`,
+      },
+    }).catch((syncError) => {
+      console.warn("[App] Initial Outlook sync after connect failed:", syncError);
+    });
+  }
+
+  private handleTeamsOAuthComplete(parsed: URL): void {
+    const returnedState = parsed.searchParams.get("state");
+    const stateValid = consumeOAuthState("teams", returnedState);
+
+    // Reject the completion deep link when the gateway round-tripped a `state`
+    // that does not match the nonce we generated when launching the flow
+    // (CSRF). When no state is returned, the integration still connects via the
+    // status-polling loop in TEAMS_CONNECT, so we do not hard-fail here.
+    if (returnedState && !stateValid) {
+      console.error("[App] Teams OAuth completion rejected: state mismatch");
+      if (this.mainWindow) {
+        this.mainWindow.webContents.send(IPC_CHANNELS.TEAMS_CALLBACK, {
+          success: false,
+          error: "OAuth state mismatch",
+        });
+      }
+      return;
+    }
+
+    const status = parsed.searchParams.get("status");
+    const error = parsed.searchParams.get("error");
+    const success = status === "connected" || status === "success";
+
+    if (this.mainWindow) {
+      this.mainWindow.webContents.send(IPC_CHANNELS.TEAMS_CALLBACK, {
+        success,
+        error: success ? undefined : error ?? "Microsoft Teams connection failed",
+      });
+      this.mainWindow.show();
+      this.mainWindow.focus();
+    }
+
+    if (!success) {
+      console.error("[App] Teams OAuth failed:", error ?? "Unknown error");
     }
   }
 
@@ -2180,7 +2306,10 @@ class CollabuteApp {
     } else {
       // Use custom protocol instead of loadFile so ES module scripts work.
       // file:// has a null origin which breaks <script type="module"> in Chromium.
-      this.mainWindow.loadURL("collabute-app://./index.html");
+      // Keep a real host so third-party APIs that validate the Origin hostname
+      // can allow the packaged Electron app while the protocol still serves
+      // local bundled files.
+      this.mainWindow.loadURL("collabute-app://collabute.ai/index.html");
     }
 
     this.mainWindow.once("ready-to-show", () => {

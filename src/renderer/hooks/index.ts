@@ -43,6 +43,11 @@ export {
 
 // Chat hook
 export { useChat } from "./use-chat";
+export {
+  homeChatSessionKeys,
+  useHomeChatSessions,
+  useInvalidateHomeChatSessions,
+} from "./use-home-chat-sessions";
 
 // AI behavior preferences
 export {
@@ -87,8 +92,10 @@ export {
   externalTaskKeys,
   linearKeys,
   useExternalTasks,
+  useExternalTasksInfinite,
   useExternalTask,
   useSyncExternalTasks,
+  shouldAutoSyncExternalTasks,
   useLinearStatus,
   useConnectLinear,
   useDisconnectLinear,
@@ -110,9 +117,11 @@ export {
 // Memory queries
 export {
   memoryKeys,
-  useOrgMemory,
   useMeetingConnections,
 } from "./use-org-memory";
+
+export { proactiveDeckKeys, useProactiveDeck } from "./use-proactive-deck";
+export { useBlockerEscalation } from "./use-blocker-escalation";
 
 // Slack queries
 export {
@@ -151,6 +160,30 @@ export {
 
 // Slack participant matching
 export { useSlackParticipantMatch } from "./use-slack-participant-match";
+
+// Microsoft Teams participant matching
+export { useTeamsParticipantMatch } from "./use-teams-participant-match";
+
+// Microsoft Teams queries
+export {
+  teamsKeys,
+  useTeamsStatus,
+  useConnectTeams,
+  useDisconnectTeams,
+  useTeamsTeams,
+  useTeamsChannels,
+  useTeamsMonitors,
+  useCreateTeamsMonitor,
+  useUpdateTeamsMonitor,
+  useDeleteTeamsMonitor,
+  useTeamsSuggestions,
+  useTeamsSuggestionsPendingCount,
+  useSendTeamsSuggestion,
+  useDismissTeamsSuggestion,
+  useTeamsProactiveConfig,
+  useUpdateTeamsProactiveConfig,
+  useRunTeamsProactive,
+} from "./use-teams-queries";
 
 // Feedback queries
 export {

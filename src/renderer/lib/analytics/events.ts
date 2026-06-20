@@ -343,12 +343,21 @@ export const INTEGRATION_EVENTS = {
   CONNECTED_LINEAR: "Integration_Connected_Linear",
   CONNECTED_JIRA: "Integration_Connected_Jira",
   CONNECTED_SLACK: "Integration_Connected_Slack",
+  CONNECTED_TEAMS: "Integration_Connected_Teams",
   CONNECTED_GOOGLE_CALENDAR: "Integration_Connected_GoogleCalendar",
   SELECTED_WORKSPACE: "Integration_Selected_Workspace",
   SELECTED_TEAM: "Integration_Selected_Team",
   CONFIGURED_SETTINGS: "Integration_Configured_Settings",
   COMPLETED_SETUP: "Integration_Completed_Setup",
   SKIPPED_SETUP: "Integration_Skipped_Setup",
+} as const;
+
+export const BLOCKER_ESCALATION_EVENTS = {
+  STARTED: "Blocker_Escalation_Started",
+  TICKET_CONFIRMED: "Blocker_Escalation_Ticket_Confirmed",
+  SLACK_SENT: "Blocker_Escalation_Slack_Sent",
+  SLACK_SKIPPED: "Blocker_Escalation_Slack_Skipped",
+  FAILED: "Blocker_Escalation_Failed",
 } as const;
 
 export const LINEAR_EVENTS = {
@@ -365,6 +374,7 @@ export const LINEAR_EVENTS = {
 } as const;
 
 export const JIRA_EVENTS = {
+  SYNC_STARTED: "Jira_Sync_Started",
   SYNC_COMPLETED: "Jira_Sync_Completed",
   SYNC_FAILED: "Jira_Sync_Failed",
   PROJECT_SELECTED: "Jira_Project_Selected",
@@ -378,6 +388,13 @@ export const SLACK_EVENTS = {
   MESSAGE_POSTED: "Slack_Message_Posted",
   NOTIFICATION_SENT: "Slack_Notification_Sent",
   SUMMARY_POSTED: "Slack_Summary_Posted",
+} as const;
+
+export const TEAMS_EVENTS = {
+  CONNECTED: "Teams_Connected",
+  DISCONNECTED: "Teams_Disconnected",
+  MESSAGE_POSTED: "Teams_Message_Posted",
+  SUMMARY_POSTED: "Teams_Summary_Posted",
 } as const;
 
 // Notifications
@@ -649,7 +666,9 @@ export type AnalyticsEventName =
   | (typeof MEETING_DETAIL_EVENTS)[keyof typeof MEETING_DETAIL_EVENTS]
   | (typeof INTEGRATION_EVENTS)[keyof typeof INTEGRATION_EVENTS]
   | (typeof LINEAR_EVENTS)[keyof typeof LINEAR_EVENTS]
+  | (typeof BLOCKER_ESCALATION_EVENTS)[keyof typeof BLOCKER_ESCALATION_EVENTS]
   | (typeof SLACK_EVENTS)[keyof typeof SLACK_EVENTS]
+  | (typeof TEAMS_EVENTS)[keyof typeof TEAMS_EVENTS]
   | (typeof NOTIFICATION_EVENTS)[keyof typeof NOTIFICATION_EVENTS]
   | (typeof ANALYTICS_INSIGHT_EVENTS)[keyof typeof ANALYTICS_INSIGHT_EVENTS]
   | (typeof BEHAVIORAL_EVENTS)[keyof typeof BEHAVIORAL_EVENTS]

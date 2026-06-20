@@ -1,23 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import * as meetingDetailModule from "./meeting-detail";
+import { resolveSavedSpeakerLabel } from "./meeting-transcript-view";
 
 describe("meeting-detail transcript labeling", () => {
   it("falls back to the single known external counterpart display name", () => {
-    const resolveSpeakerLabel = (meetingDetailModule as Record<string, unknown>)
-      .resolveSavedSpeakerLabel as
-      | ((
-          input: {
-            speakerId?: string | null;
-            speakerLabel?: string | null;
-            participantLabelsById?: Map<string, string>;
-            selfName?: string;
-            externalCounterpartLabel?: string | null;
-          }
-        ) => string)
-      | undefined;
-
     expect(
-      resolveSpeakerLabel?.({
+      resolveSavedSpeakerLabel({
         speakerId: null,
         speakerLabel: "them-0",
         participantLabelsById: new Map(),

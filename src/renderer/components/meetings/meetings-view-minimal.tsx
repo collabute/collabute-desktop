@@ -1,10 +1,12 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { Calendar01Icon, LinerIcon } from "@hugeicons/core-free-icons";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { EmptyState } from "../ui/empty-state";
 import { useMeetings } from "../../hooks";
+import { useTeamMembers } from "../../hooks/use-team-queries";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { MEETING_LIBRARY_EVENTS } from "../../lib/analytics/events";
+import { enrichMeetingListItemWithTeamAvatars } from "../../lib/upcoming-meeting";
 import { MeetingCardMinimal } from "./meeting-card-minimal";
 import {
   MeetingsActiveFilterPills,
@@ -19,6 +21,7 @@ import {
   type MeetingSortOption,
   type MeetingTaskFilter,
 } from "./meetings-listing";
+import type { MeetingListItem } from "../../../shared/types";
 
 interface MeetingsViewMinimalProps {
   onSelectMeeting: (meetingId: string) => void;
@@ -65,7 +68,14 @@ export function MeetingsViewMinimal({
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const { data, isLoading } = useMeetings();
+  const { data: teamMembers = [] } = useTeamMembers();
   const allMeetings = data?.meetings ?? [];
+
+  const enrichMeeting = useCallback(
+    (meeting: MeetingListItem) =>
+      enrichMeetingListItemWithTeamAvatars(meeting, teamMembers),
+    [teamMembers]
+  );
 
   const combinedSearchQuery = useMemo(() => {
     const tokens = [searchQuery.trim(), localSearch.trim()].filter(Boolean);
@@ -241,7 +251,7 @@ export function MeetingsViewMinimal({
                   {visibleUpcoming.map((meeting) => (
                     <MeetingCardMinimal
                       key={meeting.id}
-                      meeting={meeting}
+                      meeting={enrichMeeting(meeting)}
                       onClick={() => {
                         trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {
                           meetingId: meeting.id,
@@ -282,7 +292,7 @@ export function MeetingsViewMinimal({
                   {visibleRecent.map((meeting) => (
                     <MeetingCardMinimal
                       key={meeting.id}
-                      meeting={meeting}
+                      meeting={enrichMeeting(meeting)}
                       className="border-none"
                       onClick={() => {
                         trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {
@@ -327,7 +337,7 @@ export function MeetingsViewMinimal({
               {visibleFlat.map((meeting) => (
                 <MeetingCardMinimal
                   key={meeting.id}
-                  meeting={meeting}
+                  meeting={enrichMeeting(meeting)}
                   className="border-none"
                   onClick={() => {
                     trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {

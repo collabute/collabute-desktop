@@ -16,17 +16,30 @@ import {
   isPDFType,
   getFileTypeDisplayName,
 } from "../../lib/file-utils";
-import { StreamingIndicator } from "./streaming-indicator";
+import { ChatStatusLine } from "./chat-status-line";
 import { trackEvent } from "../../lib/analytics/tracker";
 import { AI_CHAT_EVENTS } from "../../lib/analytics/events";
-import { useTheme } from "../../lib/theme/theme-provider";
 import { IntegrationMentionChipGroup } from "./integration-mentions";
+import { parseSuggestedActions } from "./parse-suggested-actions";
+import { SuggestedActions } from "./suggested-actions";
 
 const MESSAGE_LAYOUT_TRANSITION = {
   type: "spring" as const,
   bounce: 0.16,
   duration: 0.34,
 };
+
+// Hoisted so Streamdown receives a stable reference every render (a fresh
+// `{ code }` object on the streaming hot path defeats its internal memoization).
+const STREAMDOWN_PLUGINS = { code };
+
+const STREAMDOWN_LINK_SAFETY = { enabled: true } as const;
+
+const STREAMDOWN_ANIMATION = {
+  animation: "blurIn",
+  duration: 250,
+  easing: "ease-out",
+} as const;
 
 // Message container
 interface MessageProps extends Omit<HTMLMotionProps<"div">, "from"> {
@@ -79,7 +92,7 @@ export function MessageContent({
       className={cn(
         "flex w-fit max-w-full min-w-0 flex-col gap-2 overflow-hidden text-sm",
         from === "user"
-          ? "rounded-[var(--radius)] bg-accent px-4 py-3 text-white"
+          ? "rounded-2xl rounded-br-md bg-accent px-4 py-3 text-white shadow-sm"
           : "text-foreground",
         className
       )}
@@ -95,45 +108,69 @@ interface MessageResponseProps {
   children: string;
   className?: string;
   isStreaming?: boolean;
+  /**
+   * When provided and the message is not streaming, a trailing suggestion list
+   * is rendered as clickable chips that call this with the chosen action text.
+   */
+  onSuggestionSelect?: (text: string) => void;
 }
 
 export const MessageResponse = memo(
-  ({ children, className, isStreaming }: MessageResponseProps) => {
+  ({
+    children,
+    className,
+    isStreaming,
+    onSuggestionSelect,
+  }: MessageResponseProps) => {
     const shouldReduceMotion = useReducedMotion();
-    const { resolvedTheme } = useTheme();
+
+    // Only convert completed messages — never parse a partial stream.
+    const suggestions =
+      !isStreaming && onSuggestionSelect
+        ? parseSuggestedActions(children)
+        : null;
+    const markdown = suggestions ? suggestions.preText : children;
 
     return (
       <div
         className={cn(
-          "relative prose prose-sm max-w-none",
-          resolvedTheme === "dark" && "prose-invert",
+          // `dark:` maps to [data-theme="dark"] (tailwind.config), so prose
+          // theming is pure CSS — no useTheme() call on the streaming hot path.
+          "relative prose prose-sm max-w-none dark:prose-invert",
           className
         )}
       >
-        <Streamdown
-          animated={
-            shouldReduceMotion || isStreaming
-              ? undefined
-              : {
-                  animation: "blurIn",
-                  duration: 250,
-                  easing: "ease-out",
-                }
-          }
-          parseIncompleteMarkdown={isStreaming}
-          plugins={{ code }}
-          caret="block"
-          isAnimating={isStreaming}
-          linkSafety={{ enabled: true }}
-        >
-          {children}
-        </Streamdown>
+        {markdown ? (
+          <Streamdown
+            animated={
+              shouldReduceMotion || isStreaming
+                ? undefined
+                : STREAMDOWN_ANIMATION
+            }
+            parseIncompleteMarkdown={isStreaming}
+            plugins={STREAMDOWN_PLUGINS}
+            caret="block"
+            isAnimating={isStreaming}
+            linkSafety={STREAMDOWN_LINK_SAFETY}
+          >
+            {markdown}
+          </Streamdown>
+        ) : null}
+        {suggestions && onSuggestionSelect ? (
+          <SuggestedActions
+            leadIn={suggestions.leadIn}
+            actions={suggestions.actions}
+            onSelect={onSuggestionSelect}
+          />
+        ) : null}
       </div>
     );
   },
   (prevProps, nextProps) =>
     prevProps.children === nextProps.children &&
-    prevProps.isStreaming === nextProps.isStreaming
+    prevProps.className === nextProps.className &&
+    prevProps.isStreaming === nextProps.isStreaming &&
+    prevProps.onSuggestionSelect === nextProps.onSuggestionSelect
 );
 
 MessageResponse.displayName = "MessageResponse";
@@ -196,7 +233,7 @@ export function MessageAction({
       whileHover={{ scale: 1.05 }}
       whileTap={{ scale: 0.95 }}
       className={cn(
-        "flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+        "flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30",
         className
       )}
       title={label}
@@ -290,7 +327,11 @@ export function ChatMessage({ message, onCopy, onRetry }: ChatMessageProps) {
                 {message.content}
               </MessageResponse>
             ) : isStreaming ? (
-              <StreamingIndicator />
+              <ChatStatusLine
+                traceSteps={message.traceSteps}
+                assistantParts={message.assistantParts}
+                isStreaming={isStreaming}
+              />
             ) : null}
             {hasError && (
               <motion.div

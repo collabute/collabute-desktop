@@ -1,8 +1,22 @@
-# Agent Instructions
+# Collabute Desktop
 
-- Always use `bun` for package and script operations.
-- Do not use `pnpm` or `npm`.
-- Preferred patterns:
-  - `bun install`
-  - `bun run <script>`
-  - `bun x <binary>`
+macOS Electron app for meeting recording, transcription display, and calendar reminders.
+
+## Backend
+
+- REST via **collabute-gateway**
+- Real-time events via **collabute-meeting-service**
+
+## Database
+
+This app does not own PostgreSQL schema. Migrations are generated and applied automatically from **collabute-gateway** on deploy.
+
+Canonical rules: [`../collabute-gateway/AGENTS.md`](../collabute-gateway/AGENTS.md)
+
+## Commands
+
+```bash
+bun install
+bun run dev
+bun run build:mac
+```

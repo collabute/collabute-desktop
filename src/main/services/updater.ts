@@ -11,7 +11,8 @@ const BUILD_TIME_ENV = {
   COLLABUTE_RELEASE_ENV: process.env.COLLABUTE_RELEASE_ENV,
 } as const;
 
-const UPDATER_CACHE_DIR_NAME = "Collabute-updater";
+const UPDATER_CACHE_DIR_NAME =
+  process.env.COLLABUTE_UPDATER_CACHE_DIR ?? "Collabute-updater";
 
 /**
  * Service for managing application updates via electron-updater.
@@ -43,9 +44,7 @@ export class UpdaterService extends EventEmitter {
     // Don't auto-download - let user decide
     autoUpdater.autoDownload = false;
     autoUpdater.autoInstallOnAppQuit = true;
-    // Windows artifacts are externally re-signed in CI, so avoid blockmap-based
-    // differential downloads until the release pipeline guarantees matching metadata.
-    autoUpdater.disableDifferentialDownload = process.platform === "win32";
+    autoUpdater.disableDifferentialDownload = false;
 
     // Logging for debugging
     autoUpdater.logger = {

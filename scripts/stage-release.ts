@@ -36,8 +36,8 @@ const platformMatchers: Record<string, ((name: string) => boolean)[]> = {
   ],
   win32: [
     (name) => name === "latest.yml",
-    (name) => name.endsWith(".exe"),
-    (name) => name.endsWith(".exe.blockmap"),
+    (name) => /^Collabute-windows-.*-Setup\.exe$/i.test(name),
+    (name) => /^Collabute-windows-.*-Setup\.exe\.blockmap$/i.test(name),
   ],
 };
 
@@ -78,8 +78,18 @@ function walk(dir: string): string[] {
   return files;
 }
 
+function collectReleaseFiles(sourceDir: string): string[] {
+  if (platform === "win32") {
+    return readdirSync(sourceDir, { withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(sourceDir, entry.name));
+  }
+
+  return walk(sourceDir);
+}
+
 const stagedFiles = sourceDirs
-  .flatMap((sourceDir) => walk(sourceDir))
+  .flatMap((sourceDir) => collectReleaseFiles(sourceDir))
   .filter((filePath) => {
     const name = basename(filePath);
     return platformMatchers[platform].some((matcher) => matcher(name));
@@ -104,8 +114,8 @@ if (existsSync(outputDir)) {
           entry.endsWith(".zip") ||
           entry.endsWith(".blockmap")
         : entry === "latest.yml" ||
-          entry.endsWith(".exe") ||
-          entry.endsWith(".exe.blockmap");
+          /^Collabute-windows-.*-Setup\.exe$/i.test(entry) ||
+          /^Collabute-windows-.*-Setup\.exe\.blockmap$/i.test(entry);
 
     if (isExistingFile && isPlatformOwned) {
       rmSync(fullPath, { force: true });

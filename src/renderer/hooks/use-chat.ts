@@ -36,6 +36,7 @@ import {
   isRetrievalContractErrorMessage,
   validateRetrievalConfig,
 } from "../../shared/retrieval-contract";
+import { formatStreamErrorMessage } from "../../shared/lib/stream-error";
 import { trackEvent } from "../lib/analytics/tracker";
 import { CHAT_EVENTS, AI_CHAT_EVENTS } from "../lib/analytics/events";
 import {
@@ -64,6 +65,39 @@ import { buildChatRequestHistory } from "../lib/chat-history";
 import { resolveArtifactTypeForResult } from "../lib/artifact-type-resolver";
 import { useLinearStatus } from "./use-external-task-queries";
 import { useJiraStatus } from "./use-jira-queries";
+import { useInvalidateHomeChatSessions } from "./use-home-chat-sessions";
+
+function buildPersistableHomeChatMessages(
+  messages: ChatMessage[],
+  pendingAssistantText: Record<string, string>,
+  activeAssistantId?: string | null
+): Array<{ role: "user" | "assistant"; content: string }> {
+  return messages
+    .map((message) => {
+      if (
+        message.role === "assistant" &&
+        activeAssistantId &&
+        message.id === activeAssistantId &&
+        pendingAssistantText[message.id]
+      ) {
+        return {
+          ...message,
+          content: `${message.content}${pendingAssistantText[message.id]}`,
+          isStreaming: false,
+        };
+      }
+      return message;
+    })
+    .filter(
+      (message) =>
+        (message.role === "user" || message.role === "assistant") &&
+        message.content.trim().length > 0
+    )
+    .map((message) => ({
+      role: message.role as "user" | "assistant",
+      content: message.content.trim(),
+    }));
+}
 
 interface UseChatOptions {
   meetingId: string | null;
@@ -95,42 +129,13 @@ interface UseChatReturn {
   ) => Promise<void>;
   clearMessages: () => void;
   resetSessionState: () => void;
+  loadHomeSession: (sessionId: string) => Promise<void>;
+  finalizeHomeChatSession: () => Promise<void>;
   clearError: () => void;
 }
 
 function getStreamErrorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message;
-  }
-
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (error && typeof error === "object") {
-    const record = error as Record<string, unknown>;
-    const message =
-      typeof record.message === "string"
-        ? record.message
-        : typeof record.error === "string"
-          ? record.error
-          : undefined;
-    const code =
-      typeof record.code === "string" || typeof record.code === "number"
-        ? String(record.code)
-        : undefined;
-
-    if (message && code) return `${code}: ${message}`;
-    if (message) return message;
-
-    try {
-      return JSON.stringify(error);
-    } catch {
-      return "Unknown stream error";
-    }
-  }
-
-  return "Unknown stream error";
+  return formatStreamErrorMessage(error);
 }
 
 export function useChat({
@@ -142,6 +147,7 @@ export function useChat({
   const { data: jiraStatus } = useJiraStatus();
   const isLinearConnected = linearStatus?.connected ?? false;
   const isJiraConnected = jiraStatus?.connected ?? false;
+  const invalidateHomeChatSessions = useInvalidateHomeChatSessions();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -150,6 +156,7 @@ export function useChat({
   const currentSessionIdRef = useRef<string | null>(null);
   const conversationIdRef = useRef<string | null>(null);
   const lastConversationIdRef = useRef<string | null>(null);
+  const homeActiveSessionIdRef = useRef<string | null>(null);
   const conversationIdByContextRef = useRef<ConversationContextMap>(
     resetConversationContext()
   );
@@ -296,6 +303,35 @@ export function useChat({
     [appendAssistantText]
   );
 
+  const persistHomeChatSessionToServer = useCallback(
+    async (sessionId: string, activeAssistantId?: string | null) => {
+      // Snapshot pending text BEFORE flushing: flushPendingAssistantText clears
+      // the ref and schedules an async setMessages, so neither messagesRef nor
+      // the ref reflects the final chunk(s) yet. Merging the snapshot ensures
+      // the persisted session includes the final streamed assistant text.
+      const pendingAssistantTextSnapshot = {
+        ...pendingAssistantTextRef.current,
+      };
+      flushPendingAssistantText(activeAssistantId);
+      const persistableMessages = buildPersistableHomeChatMessages(
+        messagesRef.current,
+        pendingAssistantTextSnapshot,
+        activeAssistantId
+      );
+
+      if (persistableMessages.length === 0) {
+        return;
+      }
+
+      await window.collabute.chat.syncHomeSession(
+        sessionId,
+        persistableMessages
+      );
+      homeActiveSessionIdRef.current = sessionId;
+    },
+    [flushPendingAssistantText]
+  );
+
   const schedulePendingAssistantTextFlush = useCallback(() => {
     if (pendingAssistantTextFlushTimerRef.current !== null) return;
 
@@ -406,6 +442,31 @@ export function useChat({
     [isJiraConnected, isLinearConnected, providerType, withTimeout]
   );
 
+  /**
+   * Synchronous, ~0ms cache-only read of the Linear member directory context.
+   *
+   * Kept off the critical path so the chat request can leave the renderer
+   * immediately (the async {@link getLinearMemberDirectoryContext} can block up
+   * to 2.5s on a cold cache). When the cache is warm we still attach the
+   * context; on a cold cache we skip it for this turn and warm the cache in the
+   * background for the next one.
+   */
+  const getCachedLinearMemberDirectoryContext = useCallback(
+    (query: string): string => {
+      if (!shouldAttachLinearMemberContext(query)) {
+        return "";
+      }
+
+      const cached = linearTeamMembersCacheRef.current;
+      if (cached && Date.now() - cached.fetchedAt < 5 * 60 * 1000) {
+        return buildLinearMemberDirectoryContext(cached.members);
+      }
+
+      return "";
+    },
+    []
+  );
+
   // Sync conversation context when meetingId changes
   useEffect(() => {
     const contextKey = getConversationContextKey(meetingId);
@@ -458,6 +519,9 @@ export function useChat({
           }
         }
         lastConversationIdRef.current = event.conversationId ?? null;
+        if (!meetingId && event.conversationId) {
+          homeActiveSessionIdRef.current = event.conversationId;
+        }
         return;
       }
 
@@ -485,6 +549,9 @@ export function useChat({
         }
         if (doneConversationId) {
           lastConversationIdRef.current = doneConversationId;
+          if (!meetingId) {
+            homeActiveSessionIdRef.current = doneConversationId;
+          }
         }
 
         const assistantId = currentAssistantIdRef.current;
@@ -508,6 +575,32 @@ export function useChat({
         currentAssistantIdRef.current = null;
         currentSessionIdRef.current = null;
         activeConversationContextRef.current = null;
+        if (!meetingId) {
+          const sessionId =
+            doneConversationId ??
+            homeActiveSessionIdRef.current ??
+            getConversationIdForContext(
+              conversationIdByContextRef.current,
+              getConversationContextKey(null)
+            ) ??
+            lastConversationIdRef.current;
+
+          if (sessionId) {
+            void persistHomeChatSessionToServer(sessionId, assistantId)
+              .then(() => {
+                invalidateHomeChatSessions();
+              })
+              .catch((syncError) => {
+                console.warn(
+                  "[useChat] Failed to persist home chat session:",
+                  syncError
+                );
+                invalidateHomeChatSessions();
+              });
+          } else {
+            invalidateHomeChatSessions();
+          }
+        }
         return;
       }
 
@@ -737,7 +830,9 @@ export function useChat({
     [
       appendAssistantPart,
       flushPendingAssistantText,
+      invalidateHomeChatSessions,
       meetingId,
+      persistHomeChatSessionToServer,
       schedulePendingAssistantTextFlush,
       upsertTraceStep,
     ]
@@ -811,9 +906,18 @@ export function useChat({
       const meetingQueryEnhancements =
         getMeetingQueryEnhancements(trimmedQuestion);
       const meetingHistoryHint = meetingQueryEnhancements.hint;
-      const augmentedMessageForApi = meetingHistoryHint
-        ? `${messageForApi}\n\n[assistant_hint]\n${meetingHistoryHint}\n[/assistant_hint]`
-        : messageForApi;
+      const assistantHint = options?.assistantHint?.trim();
+      const augmentedMessageForApi = [
+        messageForApi,
+        meetingHistoryHint
+          ? `[assistant_hint]\n${meetingHistoryHint}\n[/assistant_hint]`
+          : "",
+        assistantHint
+          ? `[assistant_hint]\n${assistantHint}\n[/assistant_hint]`
+          : "",
+      ]
+        .filter(Boolean)
+        .join("\n\n");
 
       // Convert binary files to data URLs for API, text files to data URLs for UI display only
       const [fileParts, textFileParts] = await Promise.all([
@@ -904,13 +1008,18 @@ export function useChat({
           requestParts.push({ type: "text", text: attachmentContext });
         }
 
+        // Attach member context only when it's already cached (~0ms), so a cold
+        // fetch never delays the stream start. Warm the cache in the background
+        // for subsequent turns without blocking this request.
         const linearMemberDirectoryContext =
-          await getLinearMemberDirectoryContext(trimmedQuestion);
+          getCachedLinearMemberDirectoryContext(trimmedQuestion);
         if (linearMemberDirectoryContext) {
           requestParts.push({
             type: "text",
             text: linearMemberDirectoryContext,
           });
+        } else {
+          void getLinearMemberDirectoryContext(trimmedQuestion);
         }
 
         if (
@@ -1020,6 +1129,7 @@ export function useChat({
     },
     [
       flushPendingAssistantText,
+      getCachedLinearMemberDirectoryContext,
       getLinearMemberDirectoryContext,
       isLoading,
       meetingId,
@@ -1041,6 +1151,9 @@ export function useChat({
     currentSessionIdRef.current = null;
     conversationIdRef.current = null;
     lastConversationIdRef.current = null;
+    if (!meetingId) {
+      homeActiveSessionIdRef.current = null;
+    }
   }, [meetingId]);
 
   const clearError = useCallback(() => {
@@ -1061,6 +1174,64 @@ export function useChat({
     conversationIdByContextRef.current = resetConversationContext();
     currentContextKeyRef.current = getConversationContextKey(meetingId);
   }, [flushPendingAssistantText, meetingId]);
+
+  const loadHomeSession = useCallback(
+    async (sessionId: string) => {
+      const result =
+        await window.collabute.chat.getHomeSessionMessages(sessionId);
+      const loadedMessages: ChatMessage[] = result.messages.map((message) => ({
+        id: `${message.role}-${message.id}`,
+        role: message.role,
+        content: message.content,
+        timestamp: new Date(message.createdAt).getTime(),
+      }));
+
+      const contextKey = getConversationContextKey(null);
+      conversationIdByContextRef.current = {
+        ...conversationIdByContextRef.current,
+        [contextKey]: sessionId,
+      };
+      conversationIdRef.current = sessionId;
+      lastConversationIdRef.current = sessionId;
+      homeActiveSessionIdRef.current = sessionId;
+      currentContextKeyRef.current = contextKey;
+      activeConversationContextRef.current = contextKey;
+
+      flushPendingAssistantText();
+      currentAssistantIdRef.current = null;
+      currentSessionIdRef.current = null;
+      messagesRef.current = loadedMessages;
+      setMessages(loadedMessages);
+      setError(null);
+      setIsLoading(false);
+    },
+    [flushPendingAssistantText]
+  );
+
+  const finalizeHomeChatSession = useCallback(async () => {
+    if (meetingId) {
+      return;
+    }
+
+    const sessionId =
+      homeActiveSessionIdRef.current ??
+      getConversationIdForContext(
+        conversationIdByContextRef.current,
+        getConversationContextKey(null)
+      ) ??
+      conversationIdRef.current ??
+      lastConversationIdRef.current;
+
+    if (!sessionId) {
+      return;
+    }
+
+    try {
+      await persistHomeChatSessionToServer(sessionId);
+    } catch (syncError) {
+      console.warn("[useChat] Failed to finalize home chat session:", syncError);
+    }
+  }, [meetingId, persistHomeChatSessionToServer]);
 
   const confirmAction = useCallback(
     async (
@@ -1201,6 +1372,8 @@ export function useChat({
     },
     clearMessages,
     resetSessionState,
+    loadHomeSession,
+    finalizeHomeChatSession,
     clearError,
   };
 }

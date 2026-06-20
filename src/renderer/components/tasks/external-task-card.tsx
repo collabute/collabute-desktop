@@ -17,12 +17,12 @@ import type { ExternalTask, AssigneeSuggestion } from "../../../shared/types";
 /* ─────────────────────────────────────────────────────────
  * TASK CARD LAYOUT – single horizontal row, full width
  *
- * [Key] [Title........] [Status] [Priority] [Assignee] [Due] [Assign]
+ * [Key] [Title ~30%] [Priority] [Assignee] [Due] [Assign]
  * ───────────────────────────────────────────────────────── */
 
 const LAYOUT = {
   rowPadding: "px-3 py-2.5",
-  grid: "grid w-full items-center gap-x-4 [grid-template-columns:72px_minmax(0,2fr)_minmax(60px,1fr)_minmax(120px,1.5fr)_minmax(80px,1fr)]",
+  grid: "grid w-full items-center gap-x-4 [grid-template-columns:72px_minmax(0,30%)_minmax(60px,1fr)_minmax(120px,1.5fr)_minmax(72px,1fr)]",
 } as const;
 
 interface ExternalTaskCardProps {

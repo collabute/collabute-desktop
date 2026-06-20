@@ -11,11 +11,12 @@ import { Button } from "../ui/button";
 import { EmptyState } from "../ui/empty-state";
 import { TasksAiBar } from "./tasks-ai-bar";
 import {
-  useExternalTasks,
+  useExternalTasksInfinite,
   useSyncExternalTasks,
   useLinearStatus,
   useExternalTasksSyncStatus,
 } from "../../hooks/use-external-task-queries";
+import { formatLastSyncedLabel } from "../../lib/external-task-sync-utils";
 import { useJiraStatus } from "../../hooks/use-jira-queries";
 import { TasksSyncingSkeleton } from "./task-card-skeleton";
 import type {
@@ -67,9 +68,16 @@ type TasksViewProps = {
       | "about"
   ) => void;
   onSelectTask?: (taskId: string) => void;
+  projectFilterId?: string | null;
+  onClearProjectFilter?: () => void;
 };
 
-export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
+export function TasksView({
+  onSettingsClick,
+  onSelectTask,
+  projectFilterId,
+  onClearProjectFilter,
+}: TasksViewProps) {
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   // ── Unified filter state ─────────────────────────────────────
@@ -106,21 +114,37 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
       : undefined;
 
   const {
-    data: tasks = [],
+    data: taskPages,
     isLoading: tasksLoading,
     isError: tasksError,
     error: tasksErrorDetail,
     refetch: refetchTasks,
-  } = useExternalTasks(
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useExternalTasksInfinite(
     activeProviderType ? { providerType: activeProviderType } : undefined,
     isTaskProviderConnected
   );
 
+  const tasks = useMemo(
+    () => taskPages?.pages.flatMap((page) => page.tasks) ?? [],
+    [taskPages]
+  );
+  const taskTotal =
+    taskPages?.pages.at(-1)?.total ??
+    taskPages?.pages[0]?.total ??
+    tasks.length;
+  const hasMoreTasksToLoad = hasNextPage && tasks.length < taskTotal;
+
   const syncTasks = useSyncExternalTasks(activeProviderType);
   const { data: syncStatus } = useExternalTasksSyncStatus(
-    isTaskProviderConnected
+    isTaskProviderConnected,
+    activeProviderType
   );
   const isSyncing = syncTasks.isPending || (syncStatus?.inProgress ?? false);
+  const lastSyncedLabel = formatLastSyncedLabel(syncStatus?.lastSyncedAt ?? null);
+  const syncErrorMessage = syncStatus?.lastSyncError ?? null;
 
   // ── Assignee options (merged from both sources) ──────────────
   const taskAssigneeOptions = useMemo(
@@ -129,10 +153,21 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
   );
 
 
+  const projectScopedTasks = useMemo(() => {
+    if (!projectFilterId) return tasks;
+    return tasks.filter((task) => task.projectId === projectFilterId);
+  }, [tasks, projectFilterId]);
+
+  const projectFilterLabel = useMemo(() => {
+    if (!projectFilterId) return null;
+    const match = tasks.find((task) => task.projectId === projectFilterId);
+    return match?.projectName ?? "Project";
+  }, [tasks, projectFilterId]);
+
   // ── Filtered + sorted results ────────────────────────────────
   const visibleTasks = useMemo(
     () =>
-      applyTaskFiltersAndSort(tasks, {
+      applyTaskFiltersAndSort(projectScopedTasks, {
         sort,
         todayOnly,
         searchQuery: deferredSearch,
@@ -141,7 +176,14 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
           assignees: filters.assignees,
         },
       }),
-    [tasks, sort, todayOnly, deferredSearch, filters.priorities, filters.assignees]
+    [
+      projectScopedTasks,
+      sort,
+      todayOnly,
+      deferredSearch,
+      filters.priorities,
+      filters.assignees,
+    ]
   );
 
   const groupedTasks = useMemo(() => {
@@ -174,6 +216,15 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
   // ── Active filter pills ──────────────────────────────────────
   const activePills = useMemo<ActiveFilterPill[]>(
     () => [
+      ...(projectFilterId && projectFilterLabel
+        ? [
+            {
+              key: `project-${projectFilterId}`,
+              label: `Project: ${projectFilterLabel}`,
+              onRemove: () => onClearProjectFilter?.(),
+            },
+          ]
+        : []),
       ...(todayOnly
         ? [
             {
@@ -202,36 +253,39 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
           })),
       })),
     ],
-    [todayOnly, filters, assigneeLabelMap]
+    [todayOnly, filters, assigneeLabelMap, projectFilterId, projectFilterLabel, onClearProjectFilter]
   );
 
   const clearAllFilters = () => {
+    onClearProjectFilter?.();
     setTodayOnly(false);
     setFilters(EMPTY_UNIFIED_FILTERS);
   };
 
   const handleSync = () => {
-    syncTasks.mutate(undefined, {
-      onSuccess: () => toast.success("Tasks synced"),
-      onError: (err) => {
-        const message = err instanceof Error ? err.message : "Sync failed";
-        if (message.includes(LINEAR_RECONNECT_ERROR_CODE)) {
-          toast.error(LINEAR_RECONNECT_MESSAGE);
-          onSettingsClick?.("integrations");
-          return;
-        }
-        if (message.includes(JIRA_RECONNECT_ERROR_CODE)) {
-          toast.error(JIRA_RECONNECT_MESSAGE);
-          onSettingsClick?.("integrations");
-          return;
-        }
-        toast.error(message);
-      },
-    });
+    syncTasks.mutate(
+      { providerType: activeProviderType, fullSync: false },
+      {
+        onError: (err) => {
+          const message = err instanceof Error ? err.message : "Sync failed";
+          if (message.includes(LINEAR_RECONNECT_ERROR_CODE)) {
+            toast.error(LINEAR_RECONNECT_MESSAGE);
+            onSettingsClick?.("integrations");
+            return;
+          }
+          if (message.includes(JIRA_RECONNECT_ERROR_CODE)) {
+            toast.error(JIRA_RECONNECT_MESSAGE);
+            onSettingsClick?.("integrations");
+            return;
+          }
+          toast.error(message);
+        },
+      }
+    );
   };
 
   // ── Computed flags ───────────────────────────────────────────
-  const countSummary = `${visibleTasks.length} of ${tasks.length} tasks`;
+  const countSummary = `Showing ${visibleTasks.length} of ${taskTotal} tasks`;
 
   // ── Determine what to show ───────────────────────────────────
   const showLoadingState = tasksLoading && tasks.length === 0;
@@ -249,20 +303,34 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
           </h2>
 
           {isTaskProviderConnected && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleSync}
-              disabled={isSyncing}
-              className="gap-1.5"
-            >
-              <HugeiconsIcon
-                icon={RotateClockwiseIcon}
-                size={14}
-                className={cn(isSyncing && "animate-spin")}
-              />
-              {isSyncing ? "Syncing..." : "Sync"}
-            </Button>
+            <div className="flex items-center gap-2">
+              {(lastSyncedLabel || syncErrorMessage) && (
+                <span
+                  className={cn(
+                    "hidden text-xs sm:inline",
+                    syncErrorMessage
+                      ? "text-destructive"
+                      : "text-muted-foreground"
+                  )}
+                >
+                  {syncErrorMessage ?? lastSyncedLabel}
+                </span>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleSync}
+                disabled={isSyncing}
+                className="gap-1.5"
+              >
+                <HugeiconsIcon
+                  icon={RotateClockwiseIcon}
+                  size={14}
+                  className={cn(isSyncing && "animate-spin")}
+                />
+                {isSyncing ? "Syncing..." : "Sync"}
+              </Button>
+            </div>
           )}
         </div>
 
@@ -316,13 +384,14 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
               onRetry={() => refetchTasks()}
             />
           ) : tasks.length === 0 ? (
-            isSyncing ? (
+            isSyncing || (!syncStatus?.lastSyncedAt && !syncErrorMessage) ? (
               <TasksSyncingSkeleton />
             ) : (
               <TasksEmptyState
                 icon={CheckListIcon}
                 title="No tasks found"
                 description={
+                  syncErrorMessage ??
                   `Tasks from ${isJiraConnected ? "Jira" : "Linear"} will appear here after syncing`
                 }
               />
@@ -334,13 +403,27 @@ export function TasksView({ onSettingsClick, onSelectTask }: TasksViewProps) {
               description="Try changing filters or search keywords"
             />
           ) : (
-            <UnifiedTaskList
-              groupedTasks={groupedTasks}
-              collapsedGroups={collapsedGroups}
-              onToggleGroup={toggleGroup}
-              onSelectTask={onSelectTask}
-              onSettingsClick={onSettingsClick}
-            />
+            <>
+              <UnifiedTaskList
+                groupedTasks={groupedTasks}
+                collapsedGroups={collapsedGroups}
+                onToggleGroup={toggleGroup}
+                onSelectTask={onSelectTask}
+                onSettingsClick={onSettingsClick}
+              />
+              {hasMoreTasksToLoad ? (
+                <div className="flex justify-center pt-4">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => fetchNextPage()}
+                    disabled={isFetchingNextPage}
+                  >
+                    {isFetchingNextPage ? "Loading..." : "Load more tasks"}
+                  </Button>
+                </div>
+              ) : null}
+            </>
           )}
         </div>
       </div>
