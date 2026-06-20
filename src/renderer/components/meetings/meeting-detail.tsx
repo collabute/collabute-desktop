@@ -8,7 +8,6 @@ import {
   LinerIcon,
   SquareArrowUp01Icon,
   SparklesIcon,
-  PanelRightIcon,
   User02Icon,
 } from "@hugeicons/core-free-icons";
 import { useEffect, useState, useCallback, useRef, useMemo, memo } from "react";
@@ -35,7 +34,7 @@ import {
   shouldSuppressInlineChatActionArtifact,
   type ChatActionSubmission,
 } from "../chat/action-tray";
-import { FolderPicker } from "../folders";
+import { CreateFolderModal, FolderPicker } from "../folders";
 import { MessageResponse, MessageContent } from "../chat/message";
 import { ChatStatusLine } from "../chat/chat-status-line";
 import { ToolTraceSummary } from "../chat/tool-trace-summary";
@@ -458,6 +457,7 @@ export const MeetingDetail = memo(
 
     // Local UI state
     const [showFolderPicker, setShowFolderPicker] = useState(false);
+    const [showCreateFolderModal, setShowCreateFolderModal] = useState(false);
     const [activeTab, setActiveTab] = useState<MeetingDetailTab>(
       isLiveRecording ? "transcript" : "overview"
     );
@@ -501,32 +501,6 @@ export const MeetingDetail = memo(
       splitNotesTranscriptRef.current = splitNotesTranscript;
     }, [splitNotesTranscript]);
 
-    useEffect(() => {
-      let cancelled = false;
-
-      const loadSplitPreference = async () => {
-        try {
-          const preferences = await window.collabute.ui.getPreferences();
-          if (cancelled) return;
-          if (preferences.meetingDetailSplitNotesTranscript) {
-            setSplitNotesTranscript(true);
-            setActiveTab("notes");
-          }
-        } catch (error) {
-          console.error(
-            "[MeetingDetail] Failed to load UI preferences:",
-            error
-          );
-        }
-      };
-
-      void loadSplitPreference();
-
-      return () => {
-        cancelled = true;
-      };
-    }, []);
-
     const persistSplitPreference = useCallback(async (enabled: boolean) => {
       try {
         await window.collabute.ui.setPreferences({
@@ -539,26 +513,6 @@ export const MeetingDetail = memo(
         );
       }
     }, []);
-
-    const handleToggleSplitMode = useCallback(() => {
-      const next = !splitNotesTranscriptRef.current;
-      splitNotesTranscriptRef.current = next;
-      setSplitNotesTranscript(next);
-      void persistSplitPreference(next);
-
-      if (next) {
-        setActiveTab("notes");
-        trackEvent(MEETING_DETAIL_EVENTS.SPLIT_TOGGLED_ON, {
-          meetingId,
-          contextType: "meeting",
-        });
-      } else {
-        trackEvent(MEETING_DETAIL_EVENTS.SPLIT_TOGGLED_OFF, {
-          meetingId,
-          contextType: "meeting",
-        });
-      }
-    }, [meetingId, persistSplitPreference]);
 
     const handleFirstNoteEdit = useCallback(() => {
       if (notesEditTrackedRef.current) return;
@@ -2223,9 +2177,15 @@ export const MeetingDetail = memo(
                   folders={folders}
                   selectedFolderIds={meetingFolderIds}
                   onToggleFolder={handleToggleFolder}
+                  onCreateFolder={() => setShowCreateFolderModal(true)}
                   isOpen={showFolderPicker}
                   onClose={() => setShowFolderPicker(false)}
                   anchorRef={folderButtonRef}
+                />
+
+                <CreateFolderModal
+                  isOpen={showCreateFolderModal}
+                  onClose={() => setShowCreateFolderModal(false)}
                 />
 
                 {/* Tab bar + inline metadata */}
@@ -2358,27 +2318,6 @@ export const MeetingDetail = memo(
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={handleToggleSplitMode}
-                      aria-pressed={splitNotesTranscript}
-                      aria-label="Toggle notes and transcript split view"
-                      title="Toggle notes and transcript split view"
-                      className={cn(
-                        "inline-flex h-7 w-7 items-center justify-center rounded-md border border-border/60 transition-colors",
-                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-                        splitNotesTranscript
-                          ? "bg-muted text-foreground"
-                          : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
-                      )}
-                    >
-                      <HugeiconsIcon
-                        icon={PanelRightIcon}
-                        className="h-3.5 w-3.5"
-                        weight="regular"
-                        aria-hidden="true"
-                      />
-                    </button>
                   </div>
 
                   {/* Processing progress bar */}

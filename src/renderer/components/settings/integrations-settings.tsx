@@ -1106,13 +1106,13 @@ export function IntegrationsSettings({
     if (jiraConnected) {
       return { kind: "disabled", reason: "Disconnect Jira first to use Linear" };
     }
-    if (!canConnectOrgIntegrations) {
-      return { kind: "disabled", reason: "Ask your admin to connect" };
-    }
     if (linearConnected && needsLinearTeamSelection) {
       return { kind: "needs_setup" };
     }
     if (linearConnected) return { kind: "connected" };
+    if (!canConnectOrgIntegrations) {
+      return { kind: "disabled", reason: "Ask your admin to connect" };
+    }
     return { kind: "disconnected" };
   };
 
@@ -1126,16 +1126,16 @@ export function IntegrationsSettings({
     if (linearConnected) {
       return { kind: "disabled", reason: "Disconnect Linear first to use Jira" };
     }
+    if (jiraConnected && needsJiraProjectSelection) {
+      return { kind: "needs_setup" };
+    }
+    if (jiraConnected) return { kind: "connected" };
     if (!canUsePremiumIntegrations) {
       return { kind: "disabled", reason: premiumDisabledReason };
     }
     if (!canConnectOrgIntegrations) {
       return { kind: "disabled", reason: "Ask your admin to connect" };
     }
-    if (jiraConnected && needsJiraProjectSelection) {
-      return { kind: "needs_setup" };
-    }
-    if (jiraConnected) return { kind: "connected" };
     return { kind: "disconnected" };
   };
 
@@ -1146,13 +1146,13 @@ export function IntegrationsSettings({
         disconnectVercel.isPending && Boolean(optimisticallyDisconnected.vercel)
       );
     }
+    if (vercelStatus.connected) return { kind: "connected" };
     if (!canUsePremiumIntegrations) {
       return { kind: "disabled", reason: premiumDisabledReason };
     }
     if (!canConnectOrgIntegrations) {
       return { kind: "disabled", reason: "Ask your admin to connect" };
     }
-    if (vercelStatus.connected) return { kind: "connected" };
     return { kind: "disconnected" };
   };
 
@@ -1163,13 +1163,13 @@ export function IntegrationsSettings({
         disconnectSlack.isPending && Boolean(optimisticallyDisconnected.slack)
       );
     }
+    if (slackStatus.connected) return { kind: "connected" };
     if (!canUsePremiumIntegrations) {
       return { kind: "disabled", reason: premiumDisabledReason };
     }
     if (!canConnectOrgIntegrations) {
       return { kind: "disabled", reason: "Ask your admin to connect" };
     }
-    if (slackStatus.connected) return { kind: "connected" };
     return { kind: "disconnected" };
   };
 
@@ -1180,13 +1180,13 @@ export function IntegrationsSettings({
         disconnectTeams.isPending && Boolean(optimisticallyDisconnected.teams)
       );
     }
+    if (teamsStatus.connected) return { kind: "connected" };
     if (!canUsePremiumIntegrations) {
       return { kind: "disabled", reason: premiumDisabledReason };
     }
     if (!canConnectOrgIntegrations) {
       return { kind: "disabled", reason: "Ask your admin to connect" };
     }
-    if (teamsStatus.connected) return { kind: "connected" };
     return { kind: "disconnected" };
   };
 
@@ -1198,10 +1198,10 @@ export function IntegrationsSettings({
           Boolean(optimisticallyDisconnected.posthog)
       );
     }
+    if (posthogStatus.connected) return { kind: "connected" };
     if (!canConnectOrgIntegrations) {
       return { kind: "disabled", reason: posthogConnectDisabledReason };
     }
-    if (posthogStatus.connected) return { kind: "connected" };
     return { kind: "disconnected" };
   };
 

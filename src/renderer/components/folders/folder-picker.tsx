@@ -1,6 +1,11 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { CheckListIcon, Folder01Icon, Plug01Icon } from "@hugeicons/core-free-icons";
-import { useState, useEffect, useRef } from "react";
+import {
+  Add01Icon,
+  CheckListIcon,
+  Folder01Icon,
+  Plug01Icon,
+} from "@hugeicons/core-free-icons";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { cn } from "../../lib/utils";
 import type { Folder } from "../../../shared/types";
 
@@ -26,15 +31,36 @@ export function FolderPicker({
   const pickerRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ top: 0, left: 0 });
 
-  // Position the picker relative to anchor
-  useEffect(() => {
-    if (isOpen && anchorRef.current) {
-      const rect = anchorRef.current.getBoundingClientRect();
-      setPosition({
-        top: rect.bottom + 4,
-        left: Math.min(rect.left, window.innerWidth - 220),
-      });
+  // Position the picker relative to anchor, clamped to the viewport so it never
+  // renders off-screen (e.g. for cards low in a scrolled list). Runs in a layout
+  // effect so the measured picker size is applied before paint (no flicker).
+  useLayoutEffect(() => {
+    if (!isOpen || !anchorRef.current || !pickerRef.current) return;
+
+    const margin = 8;
+    const anchor = anchorRef.current.getBoundingClientRect();
+    const picker = pickerRef.current.getBoundingClientRect();
+
+    const spaceBelow = window.innerHeight - anchor.bottom;
+    let top = anchor.bottom + 4;
+    // Flip above the anchor when there isn't room below but there is above.
+    if (
+      spaceBelow < picker.height + margin &&
+      anchor.top > picker.height + margin
+    ) {
+      top = anchor.top - picker.height - 4;
     }
+    top = Math.max(
+      margin,
+      Math.min(top, window.innerHeight - picker.height - margin)
+    );
+
+    const left = Math.max(
+      margin,
+      Math.min(anchor.left, window.innerWidth - picker.width - margin)
+    );
+
+    setPosition({ top, left });
   }, [isOpen, anchorRef]);
 
   // Close on click outside
@@ -120,7 +146,7 @@ export function FolderPicker({
             }}
             className="w-full flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
           >
-            <HugeiconsIcon icon={Plug01Icon} weight="fill" className="w-4 h-4" />
+            <HugeiconsIcon icon={Add01Icon} className="w-4 h-4" />
             New folder
           </button>
         </>
