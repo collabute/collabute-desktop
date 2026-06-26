@@ -30,13 +30,14 @@ meeting-service, and (c) Slack/Teams DM delivery via the communication-service.
 | Meeting understanding | Agent classifies the meeting from its title/theme and tailors prep accordingly |
 | New/external attendees | Web research to brief the user on who they are and how to approach them — **Phase 2**, via **Tavily** |
 | Sequencing | **Phase 1**: entities + relationship context + briefing + DM delivery. **Phase 2**: Tavily web-research enrichment |
+| Scheduler | **Railway cron** (every 5 min) via a dedicated `cron-runner.job.ts` + `railway.cron.json`, mirroring the gateway's proven pattern. The briefing is decoupled from Inngest entirely (Inngest cron was deemed unreliable). The desktop WebSocket/inbox reminder stays on the existing Inngest minute-cron (needs minute precision Railway can't provide). |
 
 ## Architecture
 
 ```
 [meeting-service]                          [gateway]                      [comms-service]
-calendar-reminder cron (every minute)
-  └─ event enters 10-min window
+Railway cron (every 5 min) → dispatchDueBriefings()
+  └─ each un-briefed event within the lead window (~15 min)
        1. upsert participants ──────────►  POST /internal/context/participants/upsert
                                            (Person nodes keyed by normalized email,
                                             ATTENDED edges to Meeting/Event, linked to
@@ -253,29 +254,45 @@ Add `sendDirectMessageToUser(ctx, userId, { text, blocks?, card? }, platform)` t
 check (already present) to decide Slack-vs-Teams. Selection: try Slack first if the org has
 Slack connected and the DM resolves; otherwise Teams; otherwise skip.
 
-## Wiring into the existing reminder cron
+## Scheduling: Railway cron (not Inngest)
 
-In `calendar-notification.service.ts`, extend the **10-min path** of `sendReminder()`:
+Briefings are driven by a **dedicated Railway cron service**, not Inngest — Inngest's cron
+was judged unreliable for time-critical delivery. This mirrors the gateway's existing,
+proven pattern (`railway.cron.json` + `src/jobs/cron-runner.job.ts` dispatching tasks from
+`COLLABUTE_CRON_TASKS`).
 
-1. Build the participant list from `event.attendeeProfiles` (fallback to `event.attendees`
-   emails), excluding the organizer/self.
-2. `participants/upsert` → `relationship` (gateway).
-3. `MeetingBriefingService.generate(...)`.
-4. `CommunicationServiceClient.sendDirectMessageToUser(...)` (Slack-preferred).
-5. Mark a **new** column `briefingSentAt` on `calendarEvents` (separate from
-   `reminder10minSentAt`, so the existing WebSocket/inbox reminder and the new DM briefing
-   are tracked and de-duped independently and don't regress each other).
+- `railway.cron.json`: `startCommand: node dist/src/jobs/cron-runner.job.js`,
+  `cronSchedule: */5 * * * *`, `COLLABUTE_CRON_TASKS=meeting-briefings`. (Meeting-service
+  build output is `dist/src/…`.)
+- `src/jobs/cron-runner.job.ts`: boots a standalone Nest application context (no HTTP
+  server, no Inngest), resolves `CalendarNotificationService`, calls `dispatchDueBriefings()`,
+  closes, exits (`process.exit(1)` on error). Deployed as a separate Railway service.
 
-The existing WebSocket + inbox reminder path is left intact. The briefing is additive and
-fails soft: any step erroring logs and skips the DM without breaking the reminder.
+### `dispatchDueBriefings()` — window logic
 
-### "Not working today" note
+Railway cron's practical floor is ~5 minutes, so we cannot rely on a tight 10–11 min window
+the way a minute-cron could. Instead, each run scans **every upcoming event within a lead
+window** (`BRIEFING_LEAD_WINDOW_MINUTES`, default 15) that is `briefingSentAt IS NULL`, not
+dismissed, and `startTime > now`. `briefingSentAt` guarantees each event is briefed exactly
+once. Effective lead time lands ~5–15 minutes before start. Per-event failures log and
+continue; the job never throws.
 
-The cron code exists and looks functional; "not working" most likely means the Inngest
-function isn't registered/deployed in the running environment, or WebSocket delivery to the
-desktop never lands. The implementation plan includes a verification step to confirm the
-Inngest cron is actually firing in the target environment before relying on it; if it isn't,
-fixing registration/deploy is a Phase 1 prerequisite.
+For each due event: build the non-self participant list (from `attendeeProfiles`, fallback
+`attendees`, excluding the organizer resolved via the `user` table) → `participants/upsert`
+→ `relationship` (gateway) → `MeetingBriefingService.generate(...)` →
+`CommunicationServiceClient.sendDirectMessageToUser(...)` (Slack-preferred) → set
+`briefingSentAt`. All best-effort.
+
+The briefing hook was **removed** from the Inngest `sendReminder()` path so briefings have a
+single owner (the Railway cron) and no dependency on Inngest.
+
+### Desktop reminder (unchanged)
+
+The existing Inngest minute-cron still drives the desktop WebSocket + inbox reminders
+(`reminder10minSentAt` / `reminder1minSentAt`), which need minute precision. That path is
+left intact and tracked by its own columns, independent of `briefingSentAt`. Moving the
+desktop reminder off Inngest is a separate decision (it would lose the 1-minute precision
+Railway cron can't deliver) and is out of scope here.
 
 ## Data changes
 
@@ -318,7 +335,8 @@ fixing registration/deploy is a Phase 1 prerequisite.
 
 **Phase 1 (core):** participant entities + upsert endpoint + backfill, relationship endpoint,
 `briefingSentAt` migration, `MeetingBriefingService` (no-tools), comms `/internal/*/dm`
-endpoints + client method, cron wiring, Slack-preferred delivery. Verify cron is firing.
+endpoints + client method, **Railway cron service** (`cron-runner.job.ts` + `railway.cron.json`)
+driving `dispatchDueBriefings()`, Slack-preferred delivery.
 
 **Phase 2 (enrichment):** Tavily `web_research` tool, meeting classification-driven research
 for new/external attendees, system-prompt addendum, cost guardrails + feature flag.
