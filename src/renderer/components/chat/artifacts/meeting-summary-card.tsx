@@ -3,7 +3,7 @@ import { ArrowRight01Icon, Calendar01Icon, File01Icon, LinerIcon, User02Icon } f
 import { motion } from "framer-motion";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
-import { STREAMDOWN_LINK_SAFETY } from "../../lib/streamdown-link-safety";
+import { STREAMDOWN_LINK_SAFETY } from "@renderer/lib/streamdown-link-safety";
 import type { MeetingSummaryArtifactData } from "../types";
 import { cn } from "../../../lib/utils";
 import { useTheme } from "../../../lib/theme/theme-provider";
