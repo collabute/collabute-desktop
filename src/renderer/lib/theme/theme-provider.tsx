@@ -5,8 +5,8 @@ import React, {
   useMemo,
   useState,
 } from "react";
-import type { ThemeMode } from "../../../shared/types";
-export type { ThemeMode } from "../../../shared/types";
+import type { ThemeMode } from "@shared/types";
+export type { ThemeMode } from "@shared/types";
 
 export type ResolvedTheme = "light" | "dark";
 

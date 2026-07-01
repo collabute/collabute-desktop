@@ -10,7 +10,7 @@ import {
 import { ArrowDown02Icon } from "@hugeicons/core-free-icons";
 
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { cn } from "../../lib/utils";
+import { cn } from "@renderer/lib/utils";
 import { Button } from "./button";
 
 function MessageScrollerProvider(

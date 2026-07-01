@@ -7,18 +7,18 @@ import {
 import { useState, useEffect, useRef, useCallback, useMemo, memo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
-import { cn } from "../../lib/utils";
-import { HomeChatThread } from "../chat/home-chat-thread";
-import { Button } from "../ui/button";
+import { cn } from "@renderer/lib/utils";
+import { HomeChatThread } from "@renderer/features/chat/components/home-chat-thread";
+import { Button } from "@renderer/components/ui/button";
 import {
   proactiveDeckKeys,
   useCalendarEvents,
   useProactiveDeck,
-} from "../../hooks";
-import { useTeamMembers } from "../../hooks/use-team-queries";
-import { trackEvent } from "../../lib/analytics/tracker";
-import { TRANSCRIPT_EVENTS } from "../../lib/analytics/events";
-import { toast } from "../../lib/toast";
+} from "@renderer/hooks";
+import { useTeamMembers } from "@renderer/features/settings/hooks/use-team-queries";
+import { trackEvent } from "@renderer/lib/analytics/tracker";
+import { TRANSCRIPT_EVENTS } from "@renderer/lib/analytics/events";
+import { toast } from "@renderer/lib/toast";
 import {
   type AuthUser,
   type RecordingState,
@@ -31,41 +31,41 @@ import {
   type LinearTeamMember,
   type TeamMember,
   createDefaultMeetingViewerAccess,
-} from "../../../shared/types";
+} from "@shared/types";
 import type {
   BulkRetryRequest,
   ChatMessage,
   ConnectPromptArtifactData,
-} from "../chat/types";
+} from "@renderer/features/chat/components/types";
 import {
   ChatActionTray,
   getLatestPendingChatAction,
   type ChatActionSubmission,
-} from "../chat/action-tray";
-import { confirmChatActionOrThrow } from "../../lib/chat-confirmation";
-import { serializeBulkRetryPrompt } from "../../lib/linear-task-review";
+} from "@renderer/features/chat/components/action-tray";
+import { confirmChatActionOrThrow } from "@renderer/features/chat/lib/chat-confirmation";
+import { serializeBulkRetryPrompt } from "@renderer/features/tasks/lib/linear-task-review";
 import {
   RecentMeetingCard,
   type RecentMeetingData,
-} from "../chat/recent-meeting-card";
-import { ProactiveDeck } from "../home/morning-briefing-card";
+} from "@renderer/features/chat/components/recent-meeting-card";
+import { ProactiveDeck } from "@renderer/features/home/components/morning-briefing-card";
 import {
   BlockerEscalationPanel,
   type BlockerEscalationTarget,
-} from "../home/blocker-escalation-panel";
-import { MeetingCardMinimal } from "../meetings/meeting-card-minimal";
-import { ParticipantAvatarStack } from "../meetings/participant-avatar-stack";
-import { EnhancedChatInput } from "../chat/enhanced-input/enhanced-chat-input";
-import type { ChatSendOptions } from "../chat/integration-mentions";
+} from "@renderer/features/home/components/blocker-escalation-panel";
+import { MeetingCardMinimal } from "@renderer/features/meetings/components/meeting-card-minimal";
+import { ParticipantAvatarStack } from "@renderer/features/meetings/components/participant-avatar-stack";
+import { EnhancedChatInput } from "@renderer/features/chat/components/enhanced-input/enhanced-chat-input";
+import type { ChatSendOptions } from "@renderer/features/chat/components/integration-mentions";
 import {
   createSpeakerColorMap,
   formatSpeaker as formatSpeakerLabel,
-} from "../../lib/speaker-colors";
+} from "@renderer/features/meetings/lib/speaker-colors";
 import {
   buildUpcomingParticipantPreviews,
   type UpcomingMeetingContext,
-} from "../../lib/upcoming-meeting";
-import { useIntegrationConnectAction } from "../../hooks/use-integration-connect-action";
+} from "@renderer/features/meetings/lib/upcoming-meeting";
+import { useIntegrationConnectAction } from "@renderer/features/integrations/hooks/use-integration-connect-action";
 interface HomeViewMinimalProps {
   user: AuthUser | null;
   recording: RecordingState | null;

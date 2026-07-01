@@ -1,4 +1,4 @@
-import type { Command, CommandContext } from "../hooks/use-command-palette";
+import type { Command, CommandContext } from "@renderer/hooks/use-command-palette";
 
 export function filterCommandsByContext(
   commands: Command[],

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { LinkSafetyConfig, LinkSafetyModalProps } from "streamdown";
-import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { HugeiconsIcon } from "./hugeicons";
 import {
   Cancel01Icon,
   CheckListIcon,
@@ -8,7 +8,7 @@ import {
   Link01Icon,
 } from "@hugeicons/core-free-icons";
 import { cn } from "./utils";
-import { Button } from "../components/ui/button";
+import { Button } from "@renderer/components/ui/button";
 
 function ElectronLinkSafetyModal({
   url,

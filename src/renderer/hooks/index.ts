@@ -18,14 +18,14 @@ export {
   useRevokeMeetingInternalShare,
   useMeetingModeSync,
   type MeetingMessage,
-} from "./use-meeting-queries";
-export { useMeetingNotes } from "./use-meeting-notes";
+} from "@renderer/features/meetings/hooks/use-meeting-queries";
+export { useMeetingNotes } from "@renderer/features/meetings/hooks/use-meeting-notes";
 
 // Calendar queries
-export { useCalendarEvents } from "./use-calendar-queries";
+export { useCalendarEvents } from "@renderer/features/meetings/hooks/use-calendar-queries";
 
 // Cache invalidation
-export { useMeetingInvalidation } from "./use-meeting-invalidation";
+export { useMeetingInvalidation } from "@renderer/features/meetings/hooks/use-meeting-invalidation";
 
 // Folder queries
 export {
@@ -39,29 +39,29 @@ export {
   useRemoveFromFolder,
   useToggleItemFolder,
   useFolderItems,
-} from "./use-folder-queries";
+} from "@renderer/features/folders/hooks/use-folder-queries";
 
 // Chat hook
-export { useChat } from "./use-chat";
+export { useChat } from "@renderer/features/chat/hooks/use-chat";
 export {
   homeChatSessionKeys,
   useHomeChatSessions,
   useInvalidateHomeChatSessions,
-} from "./use-home-chat-sessions";
+} from "@renderer/features/chat/hooks/use-home-chat-sessions";
 
 // AI behavior preferences
 export {
   aiBehaviorPreferenceKeys,
   useAiBehaviorPreferences,
   useUpdateAiBehaviorPreferences,
-} from "./use-ai-behavior-preferences";
+} from "@renderer/features/settings/hooks/use-ai-behavior-preferences";
 
 // Notification preferences
 export {
   notificationPreferenceKeys,
   useNotificationPreferences,
   useUpdateNotificationPreferences,
-} from "./use-notification-preferences";
+} from "@renderer/features/settings/hooks/use-notification-preferences";
 
 // Inbox queries
 export {
@@ -72,7 +72,7 @@ export {
   useMarkAllNotificationsRead,
   useDeleteNotification,
   useInboxNewNotificationListener,
-} from "./use-inbox-queries";
+} from "@renderer/features/inbox/hooks/use-inbox-queries";
 
 // Suggestion queries
 export {
@@ -85,7 +85,7 @@ export {
   useModifySuggestion,
   useRejectSuggestion,
   useTransformSuggestion,
-} from "./use-suggestion-queries";
+} from "@renderer/features/tasks/hooks/use-suggestion-queries";
 
 // Smart action layer (meeting action map)
 export {
@@ -94,7 +94,7 @@ export {
   useSetMeetingActionStatus,
   useDetectSelectionAction,
   useDispatchMeetingAction,
-} from "./use-meeting-actions";
+} from "@renderer/features/meetings/hooks/use-meeting-actions";
 
 // External task queries
 export {
@@ -112,7 +112,7 @@ export {
   useSetLinearDefaultTeam,
   useLinearTeamMembers,
   useExternalTasksSyncStatus,
-} from "./use-external-task-queries";
+} from "@renderer/features/tasks/hooks/use-external-task-queries";
 
 // Team queries
 export {
@@ -121,16 +121,16 @@ export {
   useTeamInvitations,
   useSendInvitation,
   useRevokeInvitation,
-} from "./use-team-queries";
+} from "@renderer/features/settings/hooks/use-team-queries";
 
 // Memory queries
 export {
   memoryKeys,
   useMeetingConnections,
-} from "./use-org-memory";
+} from "@renderer/features/memory/hooks/use-org-memory";
 
-export { proactiveDeckKeys, useProactiveDeck } from "./use-proactive-deck";
-export { useBlockerEscalation } from "./use-blocker-escalation";
+export { proactiveDeckKeys, useProactiveDeck } from "@renderer/features/home/hooks/use-proactive-deck";
+export { useBlockerEscalation } from "@renderer/features/tasks/hooks/use-blocker-escalation";
 
 // Slack queries
 export {
@@ -150,14 +150,14 @@ export {
   useSlackProactiveConfig,
   useUpdateSlackProactiveConfig,
   useRunSlackProactive,
-} from "./use-slack-queries";
+} from "@renderer/features/integrations/hooks/use-slack-queries";
 
 // Unified integrations status
 export {
   integrationsStatusKeys,
   fetchIntegrationsStatus,
   useIntegrationsStatus,
-} from "./use-integrations-status";
+} from "@renderer/features/integrations/hooks/use-integrations-status";
 
 // Vercel queries
 export {
@@ -165,13 +165,13 @@ export {
   useVercelStatus,
   useConnectVercel,
   useDisconnectVercel,
-} from "./use-vercel-queries";
+} from "@renderer/features/integrations/hooks/use-vercel-queries";
 
 // Slack participant matching
-export { useSlackParticipantMatch } from "./use-slack-participant-match";
+export { useSlackParticipantMatch } from "@renderer/features/integrations/hooks/use-slack-participant-match";
 
 // Microsoft Teams participant matching
-export { useTeamsParticipantMatch } from "./use-teams-participant-match";
+export { useTeamsParticipantMatch } from "@renderer/features/integrations/hooks/use-teams-participant-match";
 
 // Microsoft Teams queries
 export {
@@ -192,7 +192,7 @@ export {
   useTeamsProactiveConfig,
   useUpdateTeamsProactiveConfig,
   useRunTeamsProactive,
-} from "./use-teams-queries";
+} from "@renderer/features/integrations/hooks/use-teams-queries";
 
 // Feedback queries
 export {
@@ -200,7 +200,7 @@ export {
   useFeedbackList,
   useFeedbackItem,
   useSearchFeedback,
-} from "./use-feedback-queries";
+} from "@renderer/features/feedback/hooks/use-feedback-queries";
 
 // Insights queries
 export {
@@ -209,7 +209,7 @@ export {
   useFeatureRequests,
   useInsightDetail,
   useTrends,
-} from "./use-insights-queries";
+} from "@renderer/features/insights/hooks/use-insights-queries";
 
 // Recommendations queries
 export {
@@ -217,7 +217,7 @@ export {
   useGenerateRecommendations,
   useApproveRecommendation,
   useRejectRecommendation,
-} from "./use-recommendations-queries";
+} from "@renderer/features/insights/hooks/use-recommendations-queries";
 
 // PostHog analytics
 export { usePostHogPageview } from "./use-posthog-pageview";

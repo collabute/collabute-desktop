@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { onlineManager } from "@tanstack/react-query";
-import { getApiUrl } from "../lib/api";
+import { getApiUrl } from "@renderer/lib/api";
 import { useNetworkStatus } from "./use-network-status";
 
 const PROBE_TIMEOUT_MS = 3000;

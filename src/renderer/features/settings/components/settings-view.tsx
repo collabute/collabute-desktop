@@ -1,0 +1,105 @@
+import { useEffect } from "react";
+import type { AuthUser } from "@shared/types";
+import { OrgPermission } from "@shared/types";
+import { ProfileSettings } from "./profile-settings";
+import { AiBehaviorSettings } from "./ai-behavior-settings";
+import { NotificationsSettings } from "./notifications-settings";
+import { IntegrationsSettings } from "./integrations-settings";
+import { TeamSettings } from "./team-settings";
+import { OrganizationSettings } from "./organization-settings";
+import { AboutSettings } from "./about-settings";
+import { ReferSettings } from "./refer-settings";
+import { BillingSettings } from "./billing-settings";
+import { McpSettings } from "./mcp-settings";
+import { trackEvent } from "@renderer/lib/analytics/tracker";
+import { SETTINGS_EVENTS, REFERRAL_EVENTS } from "@renderer/lib/analytics/events";
+import { useMyPermissions } from "@renderer/features/settings/hooks/use-org-settings";
+
+type TabId =
+  | "profile"
+  | "ai-behavior"
+  | "notifications"
+  | "integrations"
+  | "mcp"
+  | "team"
+  | "refer"
+  | "billing"
+  | "organization"
+  | "about";
+
+interface SettingsViewProps {
+  user: AuthUser | null;
+  initialTab?: TabId;
+  onTabChange?: (tab: TabId) => void;
+}
+
+export function SettingsView({
+  user,
+  initialTab = "profile",
+  onTabChange,
+}: SettingsViewProps) {
+  const { data: permissions } = useMyPermissions();
+  const canViewOrg =
+    permissions?.permissions?.includes(OrgPermission.ORG_VIEW) ?? false;
+  const activeTab: TabId =
+    initialTab === "organization" && !canViewOrg ? "profile" : initialTab;
+
+  // Track settings opened
+  useEffect(() => {
+    trackEvent(SETTINGS_EVENTS.OPENED, {
+      initialTab,
+    });
+  }, []); // Only track once on mount
+
+  // Track tab changes
+  useEffect(() => {
+    if (activeTab === "profile") {
+      trackEvent(SETTINGS_EVENTS.TAB_VIEWED_GENERAL, {});
+    } else if (activeTab === "ai-behavior") {
+      trackEvent(SETTINGS_EVENTS.TAB_VIEWED_AI_BEHAVIOR, {});
+    } else if (activeTab === "notifications") {
+      trackEvent(SETTINGS_EVENTS.TAB_VIEWED_NOTIFICATIONS, {});
+    } else if (activeTab === "integrations") {
+      trackEvent(SETTINGS_EVENTS.TAB_VIEWED_INTEGRATIONS, {});
+    } else if (activeTab === "team") {
+      trackEvent(SETTINGS_EVENTS.TAB_VIEWED_TEAM, {});
+    } else if (activeTab === "refer") {
+      trackEvent(REFERRAL_EVENTS.TAB_VIEWED, {});
+    } else if (activeTab === "billing") {
+      trackEvent(SETTINGS_EVENTS.TAB_VIEWED_BILLING, {});
+    } else if (activeTab === "organization") {
+      trackEvent(SETTINGS_EVENTS.TAB_VIEWED_GENERAL, {});
+    }
+  }, [activeTab]);
+
+  return (
+    <div className="flex flex-col h-full bg-background">
+      {/* Content */}
+      <div
+        className="flex-1 overflow-y-auto"
+        role="tabpanel"
+        id={`settings-panel-${activeTab}`}
+        aria-labelledby={`settings-tab-${activeTab}`}
+      >
+        <div
+          className={
+            activeTab === "integrations" ? "max-w-4xl p-8" : "max-w-2xl p-6"
+          }
+        >
+          {activeTab === "profile" && <ProfileSettings user={user} />}
+          {activeTab === "ai-behavior" && <AiBehaviorSettings user={user} />}
+          {activeTab === "notifications" && <NotificationsSettings />}
+          {activeTab === "team" && <TeamSettings />}
+          {activeTab === "refer" && <ReferSettings />}
+          {activeTab === "billing" && <BillingSettings />}
+          {activeTab === "integrations" && (
+            <IntegrationsSettings onOpenBilling={() => onTabChange?.("billing")} />
+          )}
+          {activeTab === "mcp" && <McpSettings />}
+          {activeTab === "organization" && <OrganizationSettings />}
+          {activeTab === "about" && <AboutSettings />}
+        </div>
+      </div>
+    </div>
+  );
+}

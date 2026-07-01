@@ -1,7 +1,7 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { CheckListIcon, GearsIcon, Logout03Icon, QuestionIcon, User02Icon } from "@hugeicons/core-free-icons";
 import { useRef, useEffect } from "react";
-import type { AuthUser } from "../../../shared/types";
+import type { AuthUser } from "@shared/types";
 
 interface ProfileDropdownProps {
   user: AuthUser | null;

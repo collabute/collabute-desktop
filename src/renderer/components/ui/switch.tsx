@@ -1,7 +1,7 @@
 import { Switch as SwitchPrimitive } from "@base-ui/react/switch";
 import * as React from "react";
 
-import { cn } from "../../lib/utils";
+import { cn } from "@renderer/lib/utils";
 
 interface SwitchProps extends Omit<
   React.ComponentPropsWithoutRef<typeof SwitchPrimitive.Root>,

@@ -9,7 +9,7 @@ import {
   getDistinctId,
   startSessionRecording,
   logPostHogDiagnostics,
-} from "../lib/posthog";
+} from "@renderer/lib/posthog";
 
 /**
  * Syncs the PostHog session context to the main process

@@ -36,48 +36,48 @@ import {
 } from "@hugeicons/core-free-icons";
 import { useState, useEffect, useRef, useMemo, useId } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
-import { cn } from "../../lib/utils";
-import { EmptyState } from "../ui/empty-state";
-import { useFolders } from "../../hooks/use-folder-queries";
-import { useInboxUnreadCount } from "../../hooks/use-inbox-queries";
+import { cn } from "@renderer/lib/utils";
+import { EmptyState } from "@renderer/components/ui/empty-state";
+import { useFolders } from "@renderer/features/folders/hooks/use-folder-queries";
+import { useInboxUnreadCount } from "@renderer/features/inbox/hooks/use-inbox-queries";
 import {
   useLinearStatus,
   useExternalTasks,
-} from "../../hooks/use-external-task-queries";
-import { useVercelStatus } from "../../hooks/use-vercel-queries";
-import { useSlackStatus } from "../../hooks/use-slack-queries";
-import { useTeamsStatus } from "../../hooks/use-teams-queries";
+} from "@renderer/features/tasks/hooks/use-external-task-queries";
+import { useVercelStatus } from "@renderer/features/integrations/hooks/use-vercel-queries";
+import { useSlackStatus } from "@renderer/features/integrations/hooks/use-slack-queries";
+import { useTeamsStatus } from "@renderer/features/integrations/hooks/use-teams-queries";
 import {
   useTeamInvitations,
   useTeamMembers,
-} from "../../hooks/use-team-queries";
+} from "@renderer/features/settings/hooks/use-team-queries";
 import {
   useMyPermissions,
   useIntegrationSettings,
-} from "../../hooks/use-org-settings";
-import { useBillingEntitlement } from "../../hooks/use-billing-queries";
+} from "@renderer/features/settings/hooks/use-org-settings";
+import { useBillingEntitlement } from "@renderer/features/settings/hooks/use-billing-queries";
 import {
   trackMouseInteraction,
   trackShortcutUsage,
-} from "../../lib/analytics/helpers";
-import { trackEvent } from "../../lib/analytics/tracker";
-import { SETTINGS_EVENTS } from "../../lib/analytics/events";
+} from "@renderer/lib/analytics/helpers";
+import { trackEvent } from "@renderer/lib/analytics/tracker";
+import { SETTINGS_EVENTS } from "@renderer/lib/analytics/events";
 import { OrgLogo } from "./org-logo";
-import { PostHogSupportDialog } from "../support/posthog-support-dialog";
+import { PostHogSupportDialog } from "@renderer/features/support/components/posthog-support-dialog";
 import { SearchCommandDialog } from "./search-command-dialog";
-import { formatRecordingDuration } from "../../lib/recording-format";
+import { formatRecordingDuration } from "@renderer/features/recording/lib/recording-format";
 import {
   OrgPermission,
   type AuthUser,
   type Folder,
   type RecordingState,
   type PermissionState,
-} from "../../../shared/types";
+} from "@shared/types";
 import {
   getBillingTierLabel,
   getDefaultPaidTier,
-} from "../../../shared/lib/billing";
-import { useHomeChatSessions } from "../../hooks/use-home-chat-sessions";
+} from "@shared/lib/billing";
+import { useHomeChatSessions } from "@renderer/features/chat/hooks/use-home-chat-sessions";
 
 type ActiveView =
   | "home"

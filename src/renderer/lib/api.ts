@@ -2,7 +2,7 @@
  * Shared API utility for centralized fetch with auth
  */
 
-import { trackError, trackPerformance } from "./analytics/tracker";
+import { trackError, trackPerformance } from "@renderer/lib/analytics/tracker";
 
 export class NetworkOfflineError extends Error {
   constructor() {

@@ -2,7 +2,7 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { cn } from "../../lib/utils";
+import { cn } from "@renderer/lib/utils";
 
 const Dialog = DialogPrimitive.Root;
 const DialogTrigger = DialogPrimitive.Trigger;

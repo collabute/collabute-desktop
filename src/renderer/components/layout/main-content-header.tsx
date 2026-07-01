@@ -1,9 +1,9 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { RecordIcon, StopIcon } from "@hugeicons/core-free-icons";
-import { cn } from "../../lib/utils";
-import { BackButton } from "../ui/back-button";
-import { formatRecordingDuration } from "../../lib/recording-format";
-import type { RecordingState } from "../../../shared/types";
+import { cn } from "@renderer/lib/utils";
+import { BackButton } from "@renderer/components/ui/back-button";
+import { formatRecordingDuration } from "@renderer/features/recording/lib/recording-format";
+import type { RecordingState } from "@shared/types";
 
 interface MainContentHeaderProps {
   recording?: RecordingState | null;
