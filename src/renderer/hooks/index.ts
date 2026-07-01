@@ -87,6 +87,15 @@ export {
   useTransformSuggestion,
 } from "./use-suggestion-queries";
 
+// Smart action layer (meeting action map)
+export {
+  meetingActionKeys,
+  useMeetingActions,
+  useSetMeetingActionStatus,
+  useDetectSelectionAction,
+  useDispatchMeetingAction,
+} from "./use-meeting-actions";
+
 // External task queries
 export {
   externalTaskKeys,

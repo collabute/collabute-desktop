@@ -8,7 +8,7 @@ import {
   CloudIcon,
 } from "@renderer/lib/hugeicons";
 import type { IntegrationType } from "../types";
-import { Button } from "../../ui/button";
+import { Button, buttonVariants } from "../../ui/button";
 import { cn } from "../../../lib/utils";
 import {
   getConnectPromptActionLabel,
@@ -25,6 +25,8 @@ interface ConnectPromptCardProps {
   requiredAction?: ConnectPromptArtifactData["requiredAction"];
   resume?: ConnectPromptArtifactData["resume"];
   onConnect?: () => Promise<void> | void;
+  layout?: "standalone" | "inline";
+  hasPrecedingText?: boolean;
 }
 
 const INTEGRATION_CONFIG: Record<
@@ -112,6 +114,8 @@ export function ConnectPromptCard({
   requiredAction,
   resume,
   onConnect,
+  layout = "standalone",
+  hasPrecedingText = true,
 }: ConnectPromptCardProps) {
   const [state, setState] = useState<"idle" | "connecting" | "failed">("idle");
   const [localError, setLocalError] = useState<string | null>(null);
@@ -164,47 +168,86 @@ export function ConnectPromptCard({
     }
   };
 
+  const actionContent = canConnect ? (
+    layout === "inline" ? (
+      <button
+        type="button"
+        onClick={handleConnect}
+        disabled={state === "connecting"}
+        className={cn(
+          buttonVariants({ variant: "default", size: "sm" }),
+          "relative z-[1] h-9 w-fit shrink-0 cursor-pointer gap-2 rounded-xl px-3 text-sm shadow-sm"
+        )}
+      >
+        {config.logoSrc ? (
+          <img
+            src={config.logoSrc}
+            alt=""
+            className="pointer-events-none h-4 w-4 shrink-0 object-contain"
+          />
+        ) : (
+          <Icon className={cn("pointer-events-none h-4 w-4 shrink-0", config.color)} />
+        )}
+        {state === "connecting" ? "Connecting..." : actionLabel}
+      </button>
+    ) : (
+      <Button
+        variant="default"
+        size="sm"
+        type="button"
+        onClick={handleConnect}
+        disabled={state === "connecting"}
+        className="h-9 w-fit shrink-0 rounded-xl px-3 text-sm"
+      >
+        {config.logoSrc ? (
+          <img
+            src={config.logoSrc}
+            alt=""
+            className="pointer-events-none h-4 w-4 shrink-0 object-contain"
+          />
+        ) : (
+          <Icon className={cn("pointer-events-none h-4 w-4 shrink-0", config.color)} />
+        )}
+        {state === "connecting" ? "Connecting..." : actionLabel}
+      </Button>
+    )
+  ) : (
+    <span
+      className={cn(
+        "inline-flex h-9 w-fit shrink-0 items-center gap-2 rounded-xl border border-border bg-background px-3 text-sm font-medium text-foreground"
+      )}
+    >
+      <Icon className={cn("h-4 w-4", config.color)} />
+      {actionLabel}
+    </span>
+  );
+
+  const content = (
+    <div
+      className={cn(
+        "relative z-[1] inline-flex max-w-full flex-col gap-2",
+        layout === "inline" &&
+          hasPrecedingText &&
+          "mt-3 border-t border-border/50 pt-3"
+      )}
+    >
+      {statusCopy ? (
+        <p className="text-sm leading-5 text-muted-foreground">{statusCopy}</p>
+      ) : null}
+      {actionContent}
+      {localError ? (
+        <p className="text-xs text-destructive">{localError}</p>
+      ) : null}
+    </div>
+  );
+
+  if (layout === "inline") {
+    return content;
+  }
+
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-      <div className="inline-flex max-w-full flex-col gap-2">
-        {statusCopy ? (
-          <p className="text-sm leading-5 text-muted-foreground">
-            {statusCopy}
-          </p>
-        ) : null}
-        {canConnect ? (
-          <Button
-            variant="default"
-            size="sm"
-            onClick={handleConnect}
-            disabled={state === "connecting"}
-            className="h-9 w-fit shrink-0 rounded-xl px-3 text-sm"
-          >
-            {config.logoSrc ? (
-              <img
-                src={config.logoSrc}
-                alt=""
-                className="h-4 w-4 shrink-0 object-contain"
-              />
-            ) : (
-              <Icon className={cn("h-4 w-4 shrink-0", config.color)} />
-            )}
-            {state === "connecting" ? "Connecting..." : actionLabel}
-          </Button>
-        ) : (
-          <span
-            className={cn(
-              "inline-flex h-9 w-fit shrink-0 items-center gap-2 rounded-xl border border-border bg-background px-3 text-sm font-medium text-foreground"
-            )}
-          >
-            <Icon className={cn("h-4 w-4", config.color)} />
-            {actionLabel}
-          </span>
-        )}
-        {localError ? (
-          <p className="text-xs text-destructive">{localError}</p>
-        ) : null}
-      </div>
+      {content}
     </motion.div>
   );
 }

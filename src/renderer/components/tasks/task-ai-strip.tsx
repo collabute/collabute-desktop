@@ -28,6 +28,7 @@ import {
 import { useConnectedIntegrationMentionOptions } from "../../hooks/use-connected-integration-mentions";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
+import { STREAMDOWN_LINK_SAFETY } from "../../lib/streamdown-link-safety";
 
 /* ─────────────────────────────────────────────────────────
  * ANIMATION
@@ -187,7 +188,7 @@ export const TaskAIStrip = memo(function TaskAIStrip({
                       <Streamdown
                         mode={isStreaming ? "streaming" : "static"}
                         plugins={{ code }}
-                        linkSafety={{ enabled: true }}
+                        linkSafety={STREAMDOWN_LINK_SAFETY}
                       >
                         {text}
                       </Streamdown>

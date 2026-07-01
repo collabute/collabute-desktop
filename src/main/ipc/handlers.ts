@@ -49,6 +49,10 @@ import type {
   InboxUnreadCountResponse,
   InferredLabel,
   TaskSuggestion,
+  MeetingActionsResponse,
+  DetectedAction,
+  DetectActionSelectionInput,
+  DetectedActionDispatchResponse,
   SuggestionStatus,
   SuggestionsListResponse,
   SuggestionsPendingCountResponse,
@@ -4037,6 +4041,123 @@ export function registerIpcHandlers(
       } catch (error) {
         console.error("[Suggestions] Error transforming:", error);
         return null;
+      }
+    }
+  );
+
+  // ============================================
+  // Smart action layer (meeting action map)
+  // ============================================
+  // Backend lives in meeting-service: a post-meeting Haiku pass populates
+  // the action map; these handlers proxy the gateway. All fail soft so the
+  // UI degrades gracefully while the backend endpoints are rolled out.
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_ACTIONS_LIST,
+    async (_, meetingId: string): Promise<MeetingActionsResponse> => {
+      const empty: MeetingActionsResponse = {
+        meetingId,
+        actions: [],
+        detectedAt: null,
+        model: null,
+      };
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken || isOffline()) {
+        if (isOffline()) warnOffline("MEETING_ACTIONS_LIST");
+        return empty;
+      }
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/meetings/${meetingId}/actions`,
+          { headers: { Authorization: `Bearer ${tokens.accessToken}` } }
+        );
+        if (!response.ok) {
+          console.error("[MeetingActions] list error:", await response.text());
+          return empty;
+        }
+        return (await response.json()) as MeetingActionsResponse;
+      } catch (error) {
+        console.error("[MeetingActions] list error:", error);
+        return empty;
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_ACTIONS_DETECT_SELECTION,
+    async (
+      _,
+      meetingId: string,
+      input: DetectActionSelectionInput
+    ): Promise<DetectedAction> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+      const response = await fetch(
+        `${serverUrl}/api/meetings/${meetingId}/actions/detect`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(input),
+        }
+      );
+      if (!response.ok) {
+        throw new Error(
+          `Detection failed: ${response.status} ${await response.text()}`
+        );
+      }
+      return (await response.json()) as DetectedAction;
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_ACTIONS_DISPATCH,
+    async (
+      _,
+      meetingId: string,
+      action: DetectedAction
+    ): Promise<DetectedActionDispatchResponse> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken) {
+        return {
+          success: false,
+          status: "PENDING",
+          error: "Not authenticated",
+        };
+      }
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/meetings/${meetingId}/actions/${action.id}/dispatch`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ action }),
+          }
+        );
+        if (!response.ok) {
+          return {
+            success: false,
+            status: "PENDING",
+            error: await response.text(),
+          };
+        }
+        return (await response.json()) as DetectedActionDispatchResponse;
+      } catch (error) {
+        return {
+          success: false,
+          status: "PENDING",
+          error: error instanceof Error ? error.message : "Dispatch failed",
+        };
       }
     }
   );

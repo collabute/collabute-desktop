@@ -10,7 +10,6 @@ import {
   ArrowUp01Icon,
   Building01Icon,
   Cancel01Icon,
-  CheckListIcon,
   CheckmarkCircle01Icon,
   ChevronDown,
   CreditCardIcon,
@@ -33,6 +32,7 @@ import {
   StopIcon,
   User02Icon,
   Video02Icon,
+  TaskDaily02Icon,
 } from "@hugeicons/core-free-icons";
 import { useState, useEffect, useRef, useMemo, useId } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
@@ -354,7 +354,7 @@ export function SidebarMinimal({
   }[] = [
     { id: "home", icon: Home01Icon, label: "Home" },
     { id: "meetings", icon: Video02Icon, label: "Meetings" },
-    { id: "tasks", icon: CheckListIcon, label: "Tasks" },
+    { id: "tasks", icon: TaskDaily02Icon, label: "Tasks" },
     { id: "inbox", icon: InboxIcon, label: "Inbox", badge: inboxUnreadCount },
     // { id: "insights", icon: LightbulbIcon, label: "Insights" }, // TODO: Re-enable after fixing backend issues
   ];
@@ -752,7 +752,9 @@ export function SidebarMinimal({
                     className={sidebarHoverTextClass}
                   />
                   {!isCompact && (
-                    <span className={cn("flex-1 text-left", sidebarHoverTextClass)}>
+                    <span
+                      className={cn("flex-1 text-left", sidebarHoverTextClass)}
+                    >
                       New chat
                     </span>
                   )}
@@ -767,10 +769,7 @@ export function SidebarMinimal({
                     aria-controls={recentChatsPanelId}
                     aria-label="Recent chats"
                     title={isCompact ? "Recent chats" : undefined}
-                    className={cn(
-                      sidebarRowClass,
-                      !isCompact && "text-[13px]"
-                    )}
+                    className={cn(sidebarRowClass, !isCompact && "text-[13px]")}
                   >
                     <HugeiconsIcon
                       icon={Chat01Icon}
@@ -778,7 +777,12 @@ export function SidebarMinimal({
                       className={sidebarHoverTextClass}
                     />
                     {!isCompact && (
-                      <span className={cn("flex-1 text-left", sidebarHoverTextClass)}>
+                      <span
+                        className={cn(
+                          "flex-1 text-left",
+                          sidebarHoverTextClass
+                        )}
+                      >
                         Recent chats
                       </span>
                     )}
@@ -839,9 +843,7 @@ export function SidebarMinimal({
                         <p
                           className={cn(
                             "text-[11px] text-muted-foreground",
-                            isCompact
-                              ? "px-2 py-1 text-center"
-                              : "px-2.5 py-1"
+                            isCompact ? "px-2 py-1 text-center" : "px-2.5 py-1"
                           )}
                         >
                           No recent chats
@@ -857,25 +859,21 @@ export function SidebarMinimal({
                               setRecentChatsOpen(false);
                             }}
                             className={cn(
-                              "group flex w-full flex-col gap-0.5 rounded-md text-left transition-colors",
+                              "group flex w-full items-baseline gap-2 rounded-md text-left transition-colors",
                               isCompact ? "px-2 py-1" : "px-2.5 py-1"
                             )}
-                            title={
-                              isCompact
-                                ? session.title.trim() || "Untitled chat"
-                                : undefined
-                            }
+                            title={session.title.trim() || "Untitled chat"}
                           >
                             <span
                               className={cn(
-                                "truncate text-[13px] text-muted-foreground transition-colors group-hover:text-foreground",
+                                "min-w-0 flex-1 truncate text-[13px] font-light text-foreground/90 transition-colors group-hover:text-foreground",
                                 isCompact && "text-[11px]"
                               )}
                             >
                               {session.title.trim() || "Untitled chat"}
                             </span>
                             {!isCompact && (
-                              <span className="text-[11px] text-muted-foreground/70 transition-colors group-hover:text-muted-foreground">
+                              <span className="shrink-0 text-[11px] text-muted-foreground/60 transition-colors group-hover:text-muted-foreground">
                                 {formatRelativeTime(session.updatedAt)}
                               </span>
                             )}
@@ -897,61 +895,69 @@ export function SidebarMinimal({
             ? settingsNavItems.map(({ id, icon, label }) => {
                 const isActive = activeSettingsTab === id;
                 return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => handleSettingsNavClick(id)}
-                  className={cn(
-                    sidebarRowClass,
-                    isActive && "sidebar-glass-active"
-                  )}
-                  title={isCompact ? label : undefined}
-                >
-                  <HugeiconsIcon
-                    icon={icon}
-                    size={16}
-                    className={sidebarItemTextClass(isActive)}
-                  />
-                  {!isCompact && (
-                    <span
-                      className={cn("flex-1 text-left", sidebarItemTextClass(isActive))}
-                    >
-                      {label}
-                    </span>
-                  )}
-                </button>
-              );})
-            : navItems.map(({ id, icon, label, badge }) => {
-                const isActive = activeView === id && !selectedFolderId;
-                return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => handleNavClick(id)}
-                  className={navButtonClass(id)}
-                  title={isCompact ? label : undefined}
-                >
-                  <HugeiconsIcon
-                    icon={icon}
-                    size={16}
-                    className={sidebarItemTextClass(isActive)}
-                  />
-                  {!isCompact && (
-                    <>
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => handleSettingsNavClick(id)}
+                    className={cn(
+                      sidebarRowClass,
+                      isActive && "sidebar-glass-active"
+                    )}
+                    title={isCompact ? label : undefined}
+                  >
+                    <HugeiconsIcon
+                      icon={icon}
+                      size={16}
+                      className={sidebarItemTextClass(isActive)}
+                    />
+                    {!isCompact && (
                       <span
-                        className={cn("flex-1 text-left", sidebarItemTextClass(isActive))}
+                        className={cn(
+                          "flex-1 text-left",
+                          sidebarItemTextClass(isActive)
+                        )}
                       >
                         {label}
                       </span>
-                      {badge !== undefined && badge > 0 && (
-                        <span className="text-[13px] text-muted-foreground tabular-nums">
-                          {badge}
+                    )}
+                  </button>
+                );
+              })
+            : navItems.map(({ id, icon, label, badge }) => {
+                const isActive = activeView === id && !selectedFolderId;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => handleNavClick(id)}
+                    className={navButtonClass(id)}
+                    title={isCompact ? label : undefined}
+                  >
+                    <HugeiconsIcon
+                      icon={icon}
+                      size={16}
+                      className={sidebarItemTextClass(isActive)}
+                    />
+                    {!isCompact && (
+                      <>
+                        <span
+                          className={cn(
+                            "flex-1 text-left",
+                            sidebarItemTextClass(isActive)
+                          )}
+                        >
+                          {label}
                         </span>
-                      )}
-                    </>
-                  )}
-                </button>
-              );})}
+                        {badge !== undefined && badge > 0 && (
+                          <span className="text-[13px] text-muted-foreground tabular-nums">
+                            {badge}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </button>
+                );
+              })}
         </nav>
 
         {/* Folders Section */}
@@ -1029,43 +1035,44 @@ export function SidebarMinimal({
                   folders.map((folder) => {
                     const isSelected = selectedFolderId === folder.id;
                     return (
-                    <button
-                      key={folder.id}
-                      type="button"
-                      onClick={() => onSelectFolder?.(folder)}
-                      className={cn(
-                        "group flex items-center rounded-md transition-colors",
-                        isCompact
-                          ? "justify-center p-2 mx-auto"
-                          : "w-full gap-2 px-2.5 py-1.5",
-                        isSelected && "sidebar-glass-active"
-                      )}
-                      title={isCompact ? folder.name : undefined}
-                    >
-                      <HugeiconsIcon
-                        icon={Folder01Icon}
-                        size={16}
-                        style={{ color: folder.color }}
-                      />
-                      {!isCompact && (
-                        <>
-                          <span
-                            className={cn(
-                              "flex-1 truncate text-left transition-colors",
-                              isSelected
-                                ? "text-foreground"
-                                : "text-muted-foreground group-hover:text-foreground"
-                            )}
-                          >
-                            {folder.name}
-                          </span>
-                          <span className="text-[13px] text-muted-foreground/70">
-                            {getTotalCount(folder)}
-                          </span>
-                        </>
-                      )}
-                    </button>
-                  );})
+                      <button
+                        key={folder.id}
+                        type="button"
+                        onClick={() => onSelectFolder?.(folder)}
+                        className={cn(
+                          "group flex items-center rounded-md transition-colors",
+                          isCompact
+                            ? "justify-center p-2 mx-auto"
+                            : "w-full gap-2 px-2.5 py-1.5",
+                          isSelected && "sidebar-glass-active"
+                        )}
+                        title={isCompact ? folder.name : undefined}
+                      >
+                        <HugeiconsIcon
+                          icon={Folder01Icon}
+                          size={16}
+                          style={{ color: folder.color }}
+                        />
+                        {!isCompact && (
+                          <>
+                            <span
+                              className={cn(
+                                "flex-1 truncate text-left transition-colors",
+                                isSelected
+                                  ? "text-foreground"
+                                  : "text-muted-foreground group-hover:text-foreground"
+                              )}
+                            >
+                              {folder.name}
+                            </span>
+                            <span className="text-[13px] text-muted-foreground/70">
+                              {getTotalCount(folder)}
+                            </span>
+                          </>
+                        )}
+                      </button>
+                    );
+                  })
                 )}
               </div>
             )}

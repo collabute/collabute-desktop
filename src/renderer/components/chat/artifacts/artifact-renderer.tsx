@@ -81,6 +81,8 @@ interface ArtifactRendererProps {
     pendingId: string,
     optionId: string
   ) => Promise<void>;
+  layout?: "standalone" | "inline";
+  hasPrecedingText?: boolean;
 }
 
 function getExecutedTaskAction(action: unknown): "create" | "update" | "assign" | null {
@@ -202,6 +204,8 @@ export function ArtifactRenderer({
   onConfirmAction,
   onRetryFailed,
   onDisambiguationSelect,
+  layout = "standalone",
+  hasPrecedingText = true,
 }: ArtifactRendererProps) {
   // Loading renders no chrome — the inline chat status line carries that state.
   if (artifact.status === "loading") {
@@ -470,6 +474,8 @@ export function ArtifactRenderer({
             reason={connectData.reason}
             requiredAction={connectData.requiredAction}
             resume={connectData.resume}
+            layout={layout}
+            hasPrecedingText={hasPrecedingText}
             onConnect={
               onConnectIntegration
                 ? () => onConnectIntegration(connectData.integrationType, connectData)

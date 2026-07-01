@@ -25,6 +25,7 @@ import { useIntegrationConnectAction } from "../../hooks/use-integration-connect
 import type { ConnectPromptArtifactData } from "../chat/types";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
+import { STREAMDOWN_LINK_SAFETY } from "../../lib/streamdown-link-safety";
 
 /* ─── Animation ─────────────────────────────────────────── */
 
@@ -268,7 +269,7 @@ export const TaskDetailAiBar = memo(function TaskDetailAiBar({
                             <Streamdown
                               mode={isStreaming ? "streaming" : "static"}
                               plugins={{ code }}
-                              linkSafety={{ enabled: true }}
+                              linkSafety={STREAMDOWN_LINK_SAFETY}
                             >
                               {text}
                             </Streamdown>

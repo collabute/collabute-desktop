@@ -75,6 +75,10 @@ import type {
   SuggestionCreatedEvent,
   SuggestionStatus,
   TaskSuggestion,
+  MeetingActionsResponse,
+  DetectedAction,
+  DetectActionSelectionInput,
+  DetectedActionDispatchResponse,
   SuggestionApproveResponse,
   SuggestionModifyResponse,
   SuggestionModifications,
@@ -1270,6 +1274,27 @@ const collabuteAPI = {
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.SUGGESTION_CREATED, handler);
     },
+  },
+
+  meetingActions: {
+    list: (meetingId: string): Promise<MeetingActionsResponse> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_ACTIONS_LIST, meetingId),
+
+    detectSelection: (
+      meetingId: string,
+      input: DetectActionSelectionInput
+    ): Promise<DetectedAction> =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.MEETING_ACTIONS_DETECT_SELECTION,
+        meetingId,
+        input
+      ),
+
+    dispatch: (
+      meetingId: string,
+      action: DetectedAction
+    ): Promise<DetectedActionDispatchResponse> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_ACTIONS_DISPATCH, meetingId, action),
   },
 
   externalTasks: {

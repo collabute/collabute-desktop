@@ -22,6 +22,7 @@ import { AI_CHAT_EVENTS } from "../../lib/analytics/events";
 import { IntegrationMentionChipGroup } from "./integration-mentions";
 import { parseSuggestedActions } from "./parse-suggested-actions";
 import { SuggestedActions } from "./suggested-actions";
+import { STREAMDOWN_LINK_SAFETY } from "../../lib/streamdown-link-safety";
 
 const MESSAGE_LAYOUT_TRANSITION = {
   type: "spring" as const,
@@ -32,8 +33,6 @@ const MESSAGE_LAYOUT_TRANSITION = {
 // Hoisted so Streamdown receives a stable reference every render (a fresh
 // `{ code }` object on the streaming hot path defeats its internal memoization).
 const STREAMDOWN_PLUGINS = { code };
-
-const STREAMDOWN_LINK_SAFETY = { enabled: true } as const;
 
 const STREAMDOWN_ANIMATION = {
   animation: "blurIn",
@@ -134,9 +133,7 @@ export const MessageResponse = memo(
     return (
       <div
         className={cn(
-          // `dark:` maps to [data-theme="dark"] (tailwind.config), so prose
-          // theming is pure CSS — no useTheme() call on the streaming hot path.
-          "relative prose prose-sm max-w-none dark:prose-invert",
+          "relative max-w-none text-sm leading-relaxed",
           className
         )}
       >

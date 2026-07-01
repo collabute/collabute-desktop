@@ -14,6 +14,7 @@ import { useEffect, useState, useCallback, useRef, useMemo, memo } from "react";
 import { flushSync } from "react-dom";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
+import { STREAMDOWN_LINK_SAFETY } from "../../lib/streamdown-link-safety";
 import { cn } from "../../lib/utils";
 import {
   buildTranscriptFocusFromSuggestion,
@@ -37,7 +38,6 @@ import {
 import { CreateFolderModal, FolderPicker } from "../folders";
 import { MessageResponse, MessageContent } from "../chat/message";
 import { ChatStatusLine } from "../chat/chat-status-line";
-import { ToolTraceSummary } from "../chat/tool-trace-summary";
 import { LlmFeedback } from "../chat/llm-feedback";
 import { motion, useReducedMotion } from "framer-motion";
 import { ConnectionPill } from "../memory";
@@ -45,6 +45,7 @@ import { MeetingShareCompact } from "./meeting-share-compact";
 import { ParticipantAvatarStack } from "./participant-avatar-stack";
 import { MeetingNotesPanel } from "./meeting-notes-panel";
 import { MeetingTaskSuggestions } from "./meeting-task-suggestions";
+import { MeetingSmartActions } from "./meeting-smart-actions";
 import {
   handleMeetingDetailTabChange,
   type MeetingDetailTab,
@@ -84,6 +85,7 @@ import type {
   SuggestionModifyResponse,
   SuggestionModifications,
   TaskSuggestion,
+  DetectedAction,
   MeetingInternalShareEntry,
   MeetingShareReadyPayload,
   SlackShareToRecipientInput,
@@ -136,7 +138,6 @@ import {
   type ChatConfirmActionResponse,
 } from "../../lib/chat-confirmation";
 import { serializeBulkRetryPrompt } from "../../lib/linear-task-review";
-import { normalizeAssistantToolTrace } from "../../lib/assistant-trace";
 import { normalizeConnectPromptResult } from "../../lib/connect-prompt-artifacts";
 import { getArtifactType } from "../chat/artifacts/types";
 import type {
@@ -771,6 +772,22 @@ export const MeetingDetail = memo(
           sourceStartTime: suggestion.sourceStartTime,
           sourceEndTime: suggestion.sourceEndTime,
           sourceContext: suggestion.sourceContext,
+        });
+        if (!focus) return;
+        setActiveTranscriptFocus(focus);
+        setActiveTab("transcript");
+      },
+      []
+    );
+
+    const handleViewActionInTranscript = useCallback(
+      (action: DetectedAction) => {
+        const focus = buildTranscriptFocusFromSuggestion({
+          suggestionId: action.id,
+          sourceSegmentId: action.span.segmentId,
+          sourceStartTime: action.span.startTime,
+          sourceEndTime: action.span.endTime,
+          sourceContext: action.span.quote,
         });
         if (!focus) return;
         setActiveTranscriptFocus(focus);
@@ -1987,6 +2004,7 @@ export const MeetingDetail = memo(
             ) : transcript ? (
               <TranscriptContent
                 transcript={transcript}
+                meetingId={meetingId}
                 mode={meeting.mode}
                 participantLabelsById={participantLabelsById}
                 selfName={userName?.split(" ")[0] ?? undefined}
@@ -2112,7 +2130,9 @@ export const MeetingDetail = memo(
                           isInternalShareBusy={
                             isCreatingInternalShares || isRevokingInternalShare
                           }
-                          onCopyShareLink={handleCopyShareLink}
+                          onCopyShareLink={
+                            meeting.shareUrl ? handleCopyShareLink : undefined
+                          }
                           isLinkCopied={isLinkCopied}
                           defaultSlackMessage={prefilledShareMessage}
                           openSlackComposerNonce={openSlackComposerNonce}
@@ -2366,7 +2386,7 @@ export const MeetingDetail = memo(
                                   <Streamdown
                                     mode="streaming"
                                     plugins={{ code }}
-                                    linkSafety={{ enabled: true }}
+                                    linkSafety={STREAMDOWN_LINK_SAFETY}
                                   >
                                     {displayBrief}
                                   </Streamdown>
@@ -2408,7 +2428,7 @@ export const MeetingDetail = memo(
                                       isOverviewStreaming ? "streaming" : "static"
                                     }
                                     plugins={{ code }}
-                                    linkSafety={{ enabled: true }}
+                                    linkSafety={STREAMDOWN_LINK_SAFETY}
                                   >
                                     {displayBrief}
                                   </Streamdown>
@@ -2441,6 +2461,10 @@ export const MeetingDetail = memo(
                               meetingStatus={meeting.status}
                               teamMembers={linearTeamMembers}
                               onViewTranscriptFocus={handleViewSuggestionInTranscript}
+                            />
+                            <MeetingSmartActions
+                              meetingId={meetingId}
+                              onViewTranscriptFocus={handleViewActionInTranscript}
                             />
                           </div>
                         </div>
@@ -3111,16 +3135,6 @@ const MeetingChatRow = memo(
         const timelineArtifacts = visibleArtifacts.filter(
           (artifact) => artifact.type !== "connect_prompt"
         );
-        // Post-turn only: the inline status line owns the in-flight state, but
-        // a collapsed summary keeps the tool history inspectable afterwards.
-        const completedTraceSteps = msg.isStreaming
-          ? []
-          : normalizeAssistantToolTrace({
-              traceSteps: msg.traceSteps,
-              assistantParts: msg.assistantParts,
-              artifacts: msg.artifacts,
-              isStreaming: false,
-            });
         return (
           <div key={msg.id}>
             <motion.div
@@ -3338,12 +3352,6 @@ const MeetingChatRow = memo(
                         />
                       </motion.div>
                     ))}
-                    {completedTraceSteps.length > 0 && (
-                      <ToolTraceSummary
-                        steps={completedTraceSteps}
-                        className="mt-2"
-                      />
-                    )}
                     {msg.error && (
                       <motion.div
                         initial={{ opacity: 0, y: -4 }}

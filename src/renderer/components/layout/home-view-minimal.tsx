@@ -1,20 +1,14 @@
 import { HugeiconsIcon, SpinnerGapIcon } from "@renderer/lib/hugeicons";
 import {
   Video02Icon,
-  File01Icon,
-  Image01Icon,
   Plug01Icon,
-  SparklesIcon,
   SquareArrowUp01Icon,
 } from "@hugeicons/core-free-icons";
 import { useState, useEffect, useRef, useCallback, useMemo, memo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "../../lib/utils";
-import { ChatStatusLine } from "../chat/chat-status-line";
-import { ToolTraceSummary } from "../chat/tool-trace-summary";
-import { Message, MessageContent, MessageResponse } from "../chat/message";
-import { LlmFeedback } from "../chat/llm-feedback";
+import { HomeChatThread } from "../chat/home-chat-thread";
 import { Button } from "../ui/button";
 import {
   proactiveDeckKeys,
@@ -34,7 +28,6 @@ import {
   type MeetingListItem,
   type ProactiveCard,
   type ProactiveCardTarget,
-  type RetrievalSummaryPayload,
   type LinearTeamMember,
   type TeamMember,
   createDefaultMeetingViewerAccess,
@@ -43,25 +36,12 @@ import type {
   BulkRetryRequest,
   ChatMessage,
   ConnectPromptArtifactData,
-  MessagePart,
 } from "../chat/types";
-import { ArtifactRenderer } from "../chat/artifacts";
 import {
   ChatActionTray,
   getLatestPendingChatAction,
-  shouldSuppressInlineChatActionArtifact,
   type ChatActionSubmission,
 } from "../chat/action-tray";
-import {
-  isImageType,
-  isPDFType,
-  getFileTypeDisplayName,
-} from "../../lib/file-utils";
-import {
-  shouldHideArtifact,
-  shouldRenderInlineArtifactWithTrace,
-} from "../../lib/artifact-filter";
-import { normalizeAssistantToolTrace } from "../../lib/assistant-trace";
 import { confirmChatActionOrThrow } from "../../lib/chat-confirmation";
 import { serializeBulkRetryPrompt } from "../../lib/linear-task-review";
 import {
@@ -295,8 +275,7 @@ export const HomeViewMinimal = memo(
     const [blockerEscalationOpen, setBlockerEscalationOpen] = useState(false);
     const [blockerEscalationTarget, setBlockerEscalationTarget] =
       useState<BlockerEscalationTarget | null>(null);
-    const scrollRef = useRef<HTMLDivElement>(null);
-    const previousMessageCountRef = useRef(messages.length);
+    const transcriptScrollRef = useRef<HTMLDivElement>(null);
     const queryClient = useQueryClient();
 
     // Use cached calendar events with stale-while-revalidate
@@ -437,36 +416,10 @@ export const HomeViewMinimal = memo(
       return () => unsubscribe();
     }, [isRecording, recording?.meetingId]);
 
-    // Keep streaming responses pinned without stacking smooth-scroll animations.
     useEffect(() => {
-      if (!scrollRef.current || showTranscript) return;
+      if (!transcriptScrollRef.current || !showTranscript) return;
 
-      const container = scrollRef.current;
-      const { scrollTop, scrollHeight, clientHeight } = container;
-      const isNearBottom = scrollHeight - scrollTop - clientHeight < 150;
-      const isStreamingResponse = messages.some(
-        (message) => message.isStreaming
-      );
-      const didMessageCountChange =
-        messages.length !== previousMessageCountRef.current;
-
-      previousMessageCountRef.current = messages.length;
-
-      if (!isNearBottom) return;
-
-      requestAnimationFrame(() => {
-        container.scrollTo({
-          top: container.scrollHeight,
-          behavior:
-            isStreamingResponse && !didMessageCountChange ? "auto" : "smooth",
-        });
-      });
-    }, [messages, showTranscript]);
-
-    useEffect(() => {
-      if (!scrollRef.current || !showTranscript) return;
-
-      const container = scrollRef.current;
+      const container = transcriptScrollRef.current;
       const { scrollTop, scrollHeight, clientHeight } = container;
       const isNearBottom = scrollHeight - scrollTop - clientHeight < 150;
 
@@ -711,55 +664,58 @@ export const HomeViewMinimal = memo(
     // Recording state
     if (isRecording) {
       return (
-        <div className="flex flex-col h-full bg-background">
-          {/* Main content area */}
-          <div ref={scrollRef} className="flex-1 overflow-y-auto px-6 py-4">
-            <div className="max-w-4xl mx-auto">
-              <div className="flex justify-end pb-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!showTranscript) {
-                      trackEvent(TRANSCRIPT_EVENTS.VIEWED_LIVE, {
-                        meetingId: recording?.meetingId,
-                        contextType: "meeting",
-                      });
-                    }
-                    setShowTranscript(!showTranscript);
-                  }}
-                  className={cn(
-                    "px-3 py-1.5 text-xs rounded-md transition-colors",
-                    showTranscript
-                      ? "bg-accent text-white"
-                      : "bg-muted text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  {showTranscript ? "Chat" : "Transcript"}
-                </button>
-              </div>
-              {showTranscript ? (
+        <div className="flex h-full flex-col bg-background">
+          <div className="mx-auto flex w-full max-w-4xl shrink-0 justify-end px-6 pb-3 pt-4">
+            <button
+              type="button"
+              onClick={() => {
+                if (!showTranscript) {
+                  trackEvent(TRANSCRIPT_EVENTS.VIEWED_LIVE, {
+                    meetingId: recording?.meetingId,
+                    contextType: "meeting",
+                  });
+                }
+                setShowTranscript(!showTranscript);
+              }}
+              className={cn(
+                "rounded-md px-3 py-1.5 text-xs transition-colors",
+                showTranscript
+                  ? "bg-accent text-white"
+                  : "bg-muted text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {showTranscript ? "Chat" : "Transcript"}
+            </button>
+          </div>
+
+          {showTranscript ? (
+            <div
+              ref={transcriptScrollRef}
+              className="min-h-0 flex-1 overflow-y-auto px-6 py-4"
+            >
+              <div className="mx-auto max-w-4xl">
                 <TranscriptView
                   segments={liveTranscript}
                   audioLevel={recording?.audioLevel || 0}
                 />
-              ) : (
-                <ChatView
-                  messages={messages}
-                  currentUserName={currentUserProfile.displayName}
-                  onSuggestionClick={onSendMessage}
-                  onDisambiguationSelect={onSubmitSelection}
-                  onConfirmAction={onConfirmAction}
-                  onViewMeeting={onViewMeeting}
-                  teamMembers={teamMembers}
-                  isRecording={true}
-                  onOpenSettings={onOpenSettings}
-                  onConnectIntegration={handleConnectIntegrationFromChat}
-                />
-              )}
+              </div>
             </div>
-          </div>
+          ) : (
+            <HomeChatThread
+              messages={messages}
+              isLoading={isLoading}
+              currentUserName={currentUserProfile.displayName}
+              onSuggestionClick={onSendMessage}
+              onDisambiguationSelect={onSubmitSelection}
+              onConfirmAction={onConfirmAction}
+              onViewMeeting={onViewMeeting}
+              teamMembers={teamMembers}
+              isRecording={true}
+              onOpenSettings={onOpenSettings}
+              onConnectIntegration={handleConnectIntegrationFromChat}
+            />
+          )}
 
-          {/* Bottom input */}
           <EnhancedChatInput
             recording={recording}
             isLoading={isLoading}
@@ -802,12 +758,84 @@ export const HomeViewMinimal = memo(
       );
     }
 
-    // Idle state - show upcoming events and AI chat
+    // Idle state — chat-focused when a thread is active
+    if (messages.length > 0) {
+      return (
+        <div className="flex h-full flex-col bg-background">
+          <HomeChatThread
+            messages={messages}
+            isLoading={isLoading}
+            currentUserName={currentUserProfile.displayName}
+            onSuggestionClick={onSendMessage}
+            onConfirmAction={onConfirmAction}
+            onViewMeeting={onViewMeeting}
+            teamMembers={teamMembers}
+            isRecording={false}
+            onOpenSettings={onOpenSettings}
+            onConnectIntegration={handleConnectIntegrationFromChat}
+          />
+          <EnhancedChatInput
+            recording={recording}
+            isLoading={isLoading}
+            onSend={handleSendMessage}
+            onStartRecording={handleStartRecording}
+            onStopRecording={onStopRecording}
+            contextType="home"
+            showRecording={true}
+            showAttachments={true}
+            showCommands={true}
+            showSuggestions={true}
+            placeholder="Ask anything"
+            prefillMessage={prefillMessage}
+            prefillNonce={prefillNonce}
+            onPrefillApplied={onPrefillApplied}
+            topContent={
+              onSubmitSelection && activeChatAction ? (
+                <ChatActionTray
+                  action={activeChatAction}
+                  disabled={isLoading}
+                  teamMembers={teamMembers}
+                  onSubmit={handleActionSubmit}
+                  onConfirmAction={handleConfirmChatAction}
+                  onConnectIntegration={handleConnectIntegrationFromChat}
+                  onRetryFailed={handleRetryFailed}
+                />
+              ) : onConnectIntegration ? (
+                <div className="mb-2 flex justify-end">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    data-tour="connect-first-integration"
+                    onClick={onConnectIntegration}
+                    className="border-border/70 bg-background/70 text-xs text-muted-foreground hover:text-foreground"
+                  >
+                    <HugeiconsIcon icon={Plug01Icon} size={12} weight="bold" />
+                    <span>Connect tools</span>
+                  </Button>
+                </div>
+              ) : null
+            }
+            suppressCommandPalette={Boolean(activeChatAction)}
+            onNavigate={(path, params) => {
+              if (path === "meeting" && params?.id) {
+                onViewMeeting?.(params.id);
+              }
+            }}
+            onAction={(action, _payload) => {
+              if (action === "show-suggestions") {
+                // Could navigate to suggestions view or show modal
+              }
+            }}
+          />
+        </div>
+      );
+    }
+
     return (
-      <div className="flex flex-col h-full bg-background">
-        {/* Main content */}
-        <div ref={scrollRef} className="flex-1 overflow-y-auto">
-          <div className="max-w-4xl mx-auto px-6 py-8 space-y-6">
+      <div className="flex h-full flex-col bg-background">
+        <div className="flex-1 overflow-y-auto">
+          <div className="mx-auto max-w-4xl space-y-6 px-6 py-8">
             <AnimatePresence>
               {showProactiveDeck && proactiveDeck ? (
                 <ProactiveDeck
@@ -821,33 +849,18 @@ export const HomeViewMinimal = memo(
               ) : null}
             </AnimatePresence>
 
-            {/* Recent meeting card - shown after a meeting ends */}
             <AnimatePresence>
-              {lastCompletedMeeting && (
+              {lastCompletedMeeting ? (
                 <RecentMeetingCard
                   meeting={lastCompletedMeeting}
                   onViewDetails={(id) => onViewMeeting?.(id)}
                   onAskAI={(id) => onAskAboutMeeting?.(id)}
                   onDismiss={() => onDismissLastMeeting?.()}
                 />
-              )}
+              ) : null}
             </AnimatePresence>
 
-            {/* If there are chat messages, show them */}
-            {messages.length > 0 ? (
-              <ChatView
-                messages={messages}
-                currentUserName={currentUserProfile.displayName}
-                onSuggestionClick={onSendMessage}
-                onConfirmAction={onConfirmAction}
-                onViewMeeting={onViewMeeting}
-                teamMembers={teamMembers}
-                isRecording={false}
-                onOpenSettings={onOpenSettings}
-                onConnectIntegration={handleConnectIntegrationFromChat}
-              />
-            ) : upcomingEvents.length > 0 && !lastCompletedMeeting ? (
-              // Collapsible "Your schedule" - progressive disclosure
+            {upcomingEvents.length > 0 && !lastCompletedMeeting ? (
               <CollapsibleScheduleSection
                 events={upcomingEvents}
                 selectedEvent={selectedEvent}
@@ -858,13 +871,11 @@ export const HomeViewMinimal = memo(
                 members={members}
               />
             ) : !showProactiveDeck && !lastCompletedMeeting ? (
-              // Empty state (only when the proactive deck is not already showing its own empty state)
               <EmptyState onSuggestionClick={onSendMessage} />
             ) : null}
           </div>
         </div>
 
-        {/* Bottom input bar */}
         <EnhancedChatInput
           recording={recording}
           isLoading={isLoading}
@@ -1269,166 +1280,6 @@ function EmptyState({
   );
 }
 
-// Chat view component
-function ChatView({
-  messages,
-  currentUserName,
-  onSuggestionClick,
-  onViewMeeting,
-  teamMembers,
-  isRecording = false,
-  onOpenSettings,
-  onConnectIntegration,
-  onConfirmAction,
-  onDisambiguationSelect,
-}: {
-  messages: ChatMessage[];
-  currentUserName: string;
-  onSuggestionClick: (question: string) => void;
-  onViewMeeting?: (meetingId: string) => void;
-  teamMembers?: LinearTeamMember[];
-  isRecording?: boolean;
-  onOpenSettings?: () => void;
-  onConnectIntegration?: (
-    integrationType: string,
-    data?: ConnectPromptArtifactData
-  ) => Promise<void> | void;
-  onConfirmAction?: (
-    pendingId: string,
-    confirmed: boolean,
-    modifications?: Record<string, unknown>
-  ) => Promise<{
-    success: boolean;
-    result?: Record<string, unknown>;
-    error?: string;
-  }>;
-  onDisambiguationSelect?: (
-    pendingId: string,
-    optionId: string
-  ) => Promise<void>;
-}) {
-  // Hooks must run unconditionally — keep them above the empty-state return.
-  const shouldReduceMotion = useReducedMotion();
-  // Stable refs so the ChatBubble memo comparator (which checks callbacks)
-  // keeps skipping re-renders during streaming.
-  const fallbackConnectIntegration = useCallback(() => {
-    onOpenSettings?.();
-  }, [onOpenSettings]);
-  const handleRetryFailed = useCallback(
-    (payload: BulkRetryRequest) => {
-      onSuggestionClick(serializeBulkRetryPrompt(payload));
-    },
-    [onSuggestionClick]
-  );
-
-  if (messages.length === 0) {
-    return (
-      <ChatEmptyState
-        onSuggestionClick={onSuggestionClick}
-        isRecording={isRecording}
-      />
-    );
-  }
-
-  return (
-    <div className="space-y-7">
-      {/* Limit to last 100 messages for performance (virtual scrolling) */}
-      {messages.slice(-100).map((message) => (
-        <motion.div
-          key={message.id}
-          initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 5 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{
-            duration: shouldReduceMotion ? 0 : 0.15,
-            ease: "easeOut",
-          }}
-        >
-          <ChatBubble
-            message={message}
-            currentUserName={currentUserName}
-            onViewMeeting={onViewMeeting}
-            teamMembers={teamMembers}
-            onConnectIntegration={
-              onConnectIntegration ??
-              (onOpenSettings ? fallbackConnectIntegration : undefined)
-            }
-            onConfirmAction={onConfirmAction}
-            onRetryFailed={handleRetryFailed}
-            onDisambiguationSelect={onDisambiguationSelect}
-            onSuggestionSelect={onSuggestionClick}
-          />
-        </motion.div>
-      ))}
-    </div>
-  );
-}
-
-// Chat empty state - shows different suggestions based on context
-function ChatEmptyState({
-  onSuggestionClick,
-  isRecording = false,
-}: {
-  onSuggestionClick: (question: string) => void;
-  isRecording?: boolean;
-}) {
-  // Different suggestions for recording vs general chat
-  const meetingSuggestions = [
-    "What's being discussed?",
-    "Summarize so far",
-    "What action items came up?",
-    "Who said what about the deadline?",
-  ];
-
-  const generalSuggestions = [
-    "What's on my schedule today?",
-    "Show my recent meetings",
-  ];
-
-  const suggestions = isRecording ? meetingSuggestions : generalSuggestions;
-  const title = isRecording ? "Ask about your meeting" : "How can I help?";
-  const description = isRecording
-    ? "I'm listening to your meeting. Ask me anything about what's being discussed."
-    : "Ask me about your schedule, meetings, or anything else.";
-
-  return (
-    <div className="flex flex-col items-center justify-center py-8">
-      <div className="w-12 h-12 rounded-full bg-accent/20 flex items-center justify-center mb-4">
-        {isRecording ? (
-          <HugeiconsIcon
-            icon={Video02Icon}
-            size={24}
-            weight="fill"
-            className="text-accent"
-          />
-        ) : (
-          <HugeiconsIcon
-            icon={SparklesIcon}
-            size={24}
-            weight="fill"
-            className="text-accent"
-          />
-        )}
-      </div>
-      <h3 className="text-lg font-medium text-foreground mb-2">{title}</h3>
-      <p className="text-muted-foreground text-[13px] leading-5 mb-6 text-center max-w-sm">
-        {description}
-      </p>
-      <div className="flex flex-wrap gap-2 justify-center max-w-md">
-        {suggestions.map((suggestion) => (
-          <button
-            key={suggestion}
-            type="button"
-            onClick={() => onSuggestionClick(suggestion)}
-            className="px-3 py-1.5 text-[13px] text-muted-foreground bg-muted rounded-md hover:bg-muted/80 hover:text-foreground transition-colors"
-          >
-            {suggestion}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 // Transcript view
 function TranscriptView({
   segments,
@@ -1443,7 +1294,7 @@ function TranscriptView({
     return (
       <div className="flex flex-col items-center justify-center py-12">
         <AudioWaveformLarge level={audioLevel} />
-        <p className="text-muted-foreground text-sm mt-4">Listening...</p>
+        <p className="mt-4 text-sm text-muted-foreground">Listening...</p>
       </div>
     );
   }
@@ -1457,7 +1308,7 @@ function TranscriptView({
           <div key={segment.id} className="flex gap-3">
             <span
               className={cn(
-                "text-xs font-semibold tracking-wide shrink-0 pt-1 w-16",
+                "w-16 shrink-0 pt-1 text-xs font-semibold tracking-wide",
                 colorClass
               )}
             >
@@ -1474,465 +1325,6 @@ function TranscriptView({
           </div>
         );
       })}
-    </div>
-  );
-}
-
-// File part preview component for user message bubbles
-function FilePartBubble({
-  part,
-}: {
-  part: Extract<MessagePart, { type: "file" }>;
-}) {
-  const isImage = isImageType(part.mediaType);
-  const isPDF = isPDFType(part.mediaType);
-
-  if (isImage) {
-    return (
-      <div className="relative overflow-hidden rounded-lg border border-border/60">
-        <img
-          src={part.url}
-          alt={part.filename ?? "Image attachment"}
-          className="max-w-[180px] max-h-[180px] object-cover"
-        />
-        {part.filename && (
-          <div className="absolute bottom-0 left-0 right-0 bg-black/60 px-2 py-1 text-[10px] truncate">
-            {part.filename}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  if (isPDF) {
-    return (
-      <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/40 px-3 py-2">
-        <HugeiconsIcon
-          icon={File01Icon}
-          size={18}
-          weight="fill"
-          className="text-red-300 shrink-0"
-        />
-        <div className="flex flex-col min-w-0">
-          <span className="text-xs font-medium truncate">
-            {part.filename ?? "PDF Document"}
-          </span>
-          <span className="text-[10px] opacity-70">PDF</span>
-        </div>
-      </div>
-    );
-  }
-
-  // Generic file preview
-  return (
-    <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/40 px-3 py-2">
-      {isImageType(part.mediaType) ? (
-        <HugeiconsIcon
-          icon={Image01Icon}
-          size={18}
-          weight="fill"
-          className="text-blue-300 shrink-0"
-        />
-      ) : (
-        <HugeiconsIcon
-          icon={File01Icon}
-          size={18}
-          weight="fill"
-          className="text-muted-foreground shrink-0"
-        />
-      )}
-      <div className="flex flex-col min-w-0">
-        <span className="text-xs font-medium truncate">
-          {part.filename ?? "File"}
-        </span>
-        <span className="text-[10px] opacity-70">
-          {getFileTypeDisplayName(part.mediaType)}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-// Chat bubble with artifacts support.
-// Memoized so streaming a single message doesn't re-render (and re-parse the
-// markdown of) every historical bubble in the list. The comparator intentionally
-// ignores callback props — only the message identity and lightweight display
-// props determine the rendered output.
-const ChatBubble = memo(function ChatBubble({
-  message,
-  currentUserName,
-  onViewMeeting,
-  teamMembers,
-  onConnectIntegration,
-  onConfirmAction,
-  onRetryFailed,
-  onDisambiguationSelect,
-  onSuggestionSelect,
-}: {
-  message: ChatMessage;
-  currentUserName: string;
-  onViewMeeting?: (meetingId: string) => void;
-  teamMembers?: LinearTeamMember[];
-  onConnectIntegration?: (
-    integrationType: string,
-    data?: ConnectPromptArtifactData
-  ) => Promise<void> | void;
-  onConfirmAction?: (
-    pendingId: string,
-    confirmed: boolean,
-    modifications?: Record<string, unknown>
-  ) => Promise<{
-    success: boolean;
-    result?: Record<string, unknown>;
-    error?: string;
-  }>;
-  onRetryFailed?: (payload: BulkRetryRequest) => void;
-  onDisambiguationSelect?: (
-    pendingId: string,
-    optionId: string
-  ) => Promise<void>;
-  onSuggestionSelect?: (text: string) => void;
-}) {
-  const isUser = message.role === "user";
-
-  // Get file parts from message
-  const fileParts =
-    message.parts?.filter(
-      (p): p is Extract<MessagePart, { type: "file" }> => p.type === "file"
-    ) ?? [];
-  const textContent =
-    message.parts?.find(
-      (p): p is Extract<MessagePart, { type: "text" }> => p.type === "text"
-    )?.text ?? message.content;
-
-  // User message - with file attachments
-  if (isUser) {
-    return (
-      <Message from="user">
-        <div className="flex min-w-0 flex-col items-end gap-1">
-          <span className="max-w-[200px] truncate text-[11px] font-medium text-accent/90">
-            {currentUserName}
-          </span>
-          <MessageContent
-            from="user"
-            className="px-3 py-2 text-[13px] leading-5"
-          >
-            <div className="flex flex-col gap-2">
-              {/* Render file attachments first */}
-              {fileParts.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {fileParts.map((part, index) => (
-                    <FilePartBubble key={index} part={part} />
-                  ))}
-                </div>
-              )}
-              {/* Render text content */}
-              {textContent && (
-                <span className="text-[13px] leading-5 whitespace-pre-wrap">
-                  {textContent}
-                </span>
-              )}
-            </div>
-          </MessageContent>
-        </div>
-      </Message>
-    );
-  }
-
-  const visibleArtifacts =
-    message.artifacts?.filter((artifact) => {
-      if (!shouldRenderInlineArtifactWithTrace(artifact)) {
-        return false;
-      }
-
-      if (
-        shouldSuppressInlineChatActionArtifact({
-          type: artifact.type,
-          toolName: artifact.toolName,
-          status: artifact.status,
-          data: artifact.data,
-        })
-      ) {
-        return false;
-      }
-
-      if (artifact.status === "complete" && artifact.data) {
-        const shouldHide = shouldHideArtifact(
-          artifact.toolName,
-          artifact.data as { type: string; [key: string]: unknown }
-        );
-        return !shouldHide;
-      }
-      return true;
-    }) ?? [];
-  const connectPromptArtifacts = visibleArtifacts.filter(
-    (artifact) => artifact.type === "connect_prompt"
-  );
-  const timelineArtifacts = visibleArtifacts.filter(
-    (artifact) => artifact.type !== "connect_prompt"
-  );
-  // Post-turn only: the inline status line owns the in-flight state, but a
-  // collapsed summary keeps the tool history inspectable once the turn ends.
-  const completedTraceSteps = message.isStreaming
-    ? []
-    : normalizeAssistantToolTrace({
-        traceSteps: message.traceSteps,
-        assistantParts: message.assistantParts,
-        artifacts: message.artifacts,
-        isStreaming: false,
-      });
-  // Assistant message - render in timeline order if assistantParts exist
-  return (
-    <Message from="assistant">
-      <div className="min-w-0 flex-1 space-y-1.5">
-        <div className="flex items-center gap-2">
-          <span className="block max-w-[200px] truncate text-[11px] font-medium text-foreground/80">
-            Collabute
-          </span>
-          {message.retrievalSummary?.fallback.used && (
-            <span className="inline-flex items-center rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
-              Fallback used
-            </span>
-          )}
-        </div>
-        {message.assistantParts && message.assistantParts.length > 0 ? (
-          <AnimatePresence initial={false}>
-            {message.isStreaming && !message.content ? (
-              <MessageContent
-                key="active-status"
-                from="assistant"
-                isStreaming={message.isStreaming}
-                className="text-[13px] leading-5"
-              >
-                <ChatStatusLine
-                  traceSteps={message.traceSteps}
-                  assistantParts={message.assistantParts}
-                  isStreaming={message.isStreaming}
-                />
-              </MessageContent>
-            ) : null}
-            {message.assistantParts.map((part, index, parts) => {
-              if (part.type === "text_chunk") {
-                // Empty chunks render nothing — the dedicated status block
-                // above already covers the "streaming, no text yet" state, so
-                // rendering a second ChatStatusLine here would duplicate it.
-                if (!part.text) return null;
-                return (
-                  <MessageContent
-                    key={part.id}
-                    from="assistant"
-                    isStreaming={message.isStreaming}
-                    className="text-[13px] leading-5"
-                  >
-                    <MessageResponse
-                      isStreaming={message.isStreaming}
-                      onSuggestionSelect={onSuggestionSelect}
-                    >
-                      {part.text}
-                    </MessageResponse>
-                  </MessageContent>
-                );
-              }
-              if (part.type === "retrieval_summary") {
-                return (
-                  <RetrievalEvidence
-                    key={part.id}
-                    summary={message.retrievalSummary}
-                  />
-                );
-              }
-              if (part.type === "tool_call" || part.type === "tool_result") {
-                const firstPartIndex = parts.findIndex(
-                  (candidate) =>
-                    (candidate.type === "tool_call" ||
-                      candidate.type === "tool_result") &&
-                    candidate.toolCallId === part.toolCallId
-                );
-                if (firstPartIndex !== index) return null;
-                const artifact = timelineArtifacts.find(
-                  (entry) => entry.id === part.toolCallId
-                );
-                if (!artifact) return null;
-                return (
-                  <motion.div
-                    key={part.id}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.15, delay: index * 0.02 }}
-                    className="my-4"
-                  >
-                    <ArtifactRenderer
-                      artifact={artifact}
-                      onViewMeeting={onViewMeeting}
-                      teamMembers={teamMembers}
-                      onConnectIntegration={onConnectIntegration}
-                      onConfirmAction={onConfirmAction}
-                      onRetryFailed={onRetryFailed}
-                      onDisambiguationSelect={onDisambiguationSelect}
-                    />
-                  </motion.div>
-                );
-              }
-              return null;
-            })}
-          </AnimatePresence>
-        ) : (
-          <>
-            {(message.content || message.isStreaming) && (
-              <MessageContent
-                from="assistant"
-                isStreaming={message.isStreaming}
-                className="text-[13px] leading-5"
-              >
-                {message.content ? (
-                  <MessageResponse
-                    isStreaming={message.isStreaming}
-                    onSuggestionSelect={onSuggestionSelect}
-                  >
-                    {message.content}
-                  </MessageResponse>
-                ) : (
-                  <ChatStatusLine
-                    traceSteps={message.traceSteps}
-                    assistantParts={message.assistantParts}
-                    isStreaming={message.isStreaming}
-                  />
-                )}
-              </MessageContent>
-            )}
-            <RetrievalEvidence summary={message.retrievalSummary} />
-            <AnimatePresence initial={false}>
-              {timelineArtifacts.map((artifact, index) => (
-                <motion.div
-                  key={artifact.id}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.15, delay: index * 0.02 }}
-                  className="my-4"
-                >
-                  <ArtifactRenderer
-                    artifact={artifact}
-                    onViewMeeting={onViewMeeting}
-                    teamMembers={teamMembers}
-                    onConnectIntegration={onConnectIntegration}
-                    onConfirmAction={onConfirmAction}
-                    onRetryFailed={onRetryFailed}
-                    onDisambiguationSelect={onDisambiguationSelect}
-                  />
-                </motion.div>
-              ))}
-            </AnimatePresence>
-          </>
-        )}
-
-        {connectPromptArtifacts.length > 0 ? (
-          <AnimatePresence initial={false}>
-            {connectPromptArtifacts.map((artifact, index) => (
-              <motion.div
-                key={artifact.id}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.15, delay: index * 0.02 }}
-                className="my-3"
-              >
-                <ArtifactRenderer
-                  artifact={artifact}
-                  onViewMeeting={onViewMeeting}
-                  teamMembers={teamMembers}
-                  onConnectIntegration={onConnectIntegration}
-                  onConfirmAction={onConfirmAction}
-                  onRetryFailed={onRetryFailed}
-                  onDisambiguationSelect={onDisambiguationSelect}
-                />
-              </motion.div>
-            ))}
-          </AnimatePresence>
-        ) : null}
-
-        {completedTraceSteps.length > 0 && (
-          <ToolTraceSummary steps={completedTraceSteps} className="!mt-2" />
-        )}
-
-        {message.error && (
-          <motion.div
-            initial={{ opacity: 0, y: -4 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="flex items-center gap-2 text-red-400 text-xs mt-2"
-          >
-            <span>{message.error}</span>
-          </motion.div>
-        )}
-        {!message.isStreaming && !message.error && message.content && (
-          <LlmFeedback traceId={message.traceId ?? message.id} />
-        )}
-      </div>
-    </Message>
-  );
-},
-// Callbacks are compared too — parents pass stable useCallback refs, so this
-// stays cheap while never trapping a bubble on stale handlers.
-(prev, next) =>
-  prev.message === next.message &&
-  prev.currentUserName === next.currentUserName &&
-  prev.teamMembers === next.teamMembers &&
-  prev.onViewMeeting === next.onViewMeeting &&
-  prev.onConnectIntegration === next.onConnectIntegration &&
-  prev.onConfirmAction === next.onConfirmAction &&
-  prev.onRetryFailed === next.onRetryFailed &&
-  prev.onDisambiguationSelect === next.onDisambiguationSelect &&
-  prev.onSuggestionSelect === next.onSuggestionSelect);
-
-ChatBubble.displayName = "ChatBubble";
-
-function RetrievalEvidence({ summary }: { summary?: RetrievalSummaryPayload }) {
-  if (!summary) return null;
-
-  const memoryItems = summary.memory.items.slice(0, 3);
-  const traces = summary.memory.traces.slice(0, 2);
-
-  return (
-    <div className="rounded-md border border-border/60 bg-muted/30 px-3 py-2">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium text-foreground/80">
-          Memory used
-        </span>
-        <span className="text-[10px] text-muted-foreground">
-          max {summary.memory.maxScore.toFixed(2)}
-        </span>
-      </div>
-      {memoryItems.length > 0 ? (
-        <div className="mt-1.5 space-y-1">
-          {memoryItems.map((item) => (
-            <div key={item.id} className="text-[11px] text-muted-foreground">
-              <span className="font-medium text-foreground/80">
-                {item.source}
-              </span>{" "}
-              ({item.score.toFixed(2)}) {item.text}
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="mt-1.5 text-[11px] text-muted-foreground">
-          No memory evidence matched.
-        </div>
-      )}
-      {traces.length > 0 && (
-        <div className="mt-2 space-y-1 border-t border-border/40 pt-2">
-          {traces.map((trace) => (
-            <div
-              key={trace.nodeId}
-              className="text-[10px] text-muted-foreground"
-            >
-              <span className="font-medium text-foreground/80">Trace:</span>{" "}
-              {trace.relationPath?.join(" -> ") || trace.nodeId} ·{" "}
-              {trace.whySelected}
-            </div>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
