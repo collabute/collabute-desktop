@@ -141,3 +141,6 @@ resources/helpers/CollabuteSpeechHelper.app/Contents/MacOS/collabute-audio
 
 # Local Cursor workspace settings
 .cursor/settings.json
+
+# Design mockup scratch dir
+.superdesign/design_iterations/
