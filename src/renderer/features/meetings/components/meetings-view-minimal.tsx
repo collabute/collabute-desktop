@@ -2,6 +2,7 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { Calendar01Icon, LinerIcon } from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { EmptyState } from "@renderer/components/ui/empty-state";
+import { Button } from "@renderer/components/ui/button";
 import { useMeetings } from "@renderer/hooks";
 import { useTeamMembers } from "@renderer/features/settings/hooks/use-team-queries";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
@@ -67,7 +68,7 @@ export function MeetingsViewMinimal({
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const { data, isLoading } = useMeetings();
+  const { data, isLoading, isError, refetch } = useMeetings();
   const { data: teamMembers = [] } = useTeamMembers();
   const allMeetings = data?.meetings ?? [];
 
@@ -229,6 +230,20 @@ export function MeetingsViewMinimal({
             <p className="mt-3 text-sm text-muted-foreground">
               Loading meetings...
             </p>
+          </div>
+        ) : isError && allMeetings.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-16">
+            <p className="text-sm text-muted-foreground">
+              Couldn&apos;t load meetings.
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-3"
+              onClick={() => void refetch()}
+            >
+              Retry
+            </Button>
           </div>
         ) : listing.total === 0 ? (
           <MeetingsEmptyState searchQuery={combinedSearchQuery} />
