@@ -79,6 +79,7 @@ import type {
   DetectedAction,
   DetectActionSelectionInput,
   DetectedActionDispatchResponse,
+  DetectedActionStatus,
   SuggestionApproveResponse,
   SuggestionModifyResponse,
   SuggestionModifications,
@@ -1295,6 +1296,18 @@ const collabuteAPI = {
       action: DetectedAction
     ): Promise<DetectedActionDispatchResponse> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_ACTIONS_DISPATCH, meetingId, action),
+
+    setStatus: (
+      meetingId: string,
+      actionId: string,
+      status: DetectedActionStatus
+    ): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.MEETING_ACTIONS_SET_STATUS,
+        meetingId,
+        actionId,
+        status
+      ),
   },
 
   externalTasks: {

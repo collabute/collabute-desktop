@@ -32,6 +32,8 @@ import {
   KIND_DISPLAY,
 } from "@renderer/features/meetings/lib/meeting-action-display";
 import { TranscriptSelectionPopover } from "./transcript-selection-popover";
+import { toast } from "sonner";
+import { notifyDispatchResult } from "@renderer/features/meetings/lib/meeting-action-dispatch";
 
 export function resolveSavedSpeakerLabel(input: {
   speakerId?: string | null;
@@ -895,6 +897,7 @@ export function TranscriptContent({
   externalCounterpartLabel,
   meetingStartAt,
   transcriptFocus,
+  onAskAI,
 }: {
   transcript: MeetingTranscriptResponse;
   meetingId?: string | null;
@@ -904,6 +907,8 @@ export function TranscriptContent({
   externalCounterpartLabel?: string | null;
   meetingStartAt?: string | null;
   transcriptFocus?: TranscriptFocus | null;
+  /** Open the meeting AI chat pre-seeded with a prompt (ASK_AI dispatches). */
+  onAskAI?: (prompt: string) => void;
 }) {
   const [showFullTranscript, setShowFullTranscript] = useState(false);
   const transcriptRootRef = useRef<HTMLDivElement | null>(null);
@@ -912,7 +917,13 @@ export function TranscriptContent({
   const dispatchAction = useDispatchMeetingAction(meetingId ?? null);
   const detectedActions = actionData?.actions;
   const handleActionApprove = (action: DetectedAction) =>
-    dispatchAction.mutate(action);
+    dispatchAction.mutate(action, {
+      onSuccess: (result) => notifyDispatchResult(action, result, onAskAI),
+      onError: (error) =>
+        toast.error(
+          error instanceof Error ? error.message : "Couldn't complete the action"
+        ),
+    });
   const handleActionDismiss = (action: DetectedAction) =>
     setActionStatus.mutate({ actionId: action.id, status: "DISMISSED" });
   const hasSegments = transcript.segments && transcript.segments.length > 0;

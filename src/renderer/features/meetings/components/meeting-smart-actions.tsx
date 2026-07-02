@@ -1,10 +1,10 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
-  SparklesIcon,
   Chat01Icon,
   Cancel01Icon,
   CheckmarkCircle01Icon,
   HashtagIcon,
+  Brain03Icon,
 } from "@hugeicons/core-free-icons";
 import { useMemo } from "react";
 import type { DetectedAction } from "@shared/types";
@@ -13,15 +13,19 @@ import {
   useSetMeetingActionStatus,
   useDispatchMeetingAction,
 } from "@renderer/hooks";
+import { toast } from "sonner";
 import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
 import { cn } from "@renderer/lib/utils";
 import { INTENT_TONE, KIND_DISPLAY } from "@renderer/features/meetings/lib/meeting-action-display";
+import { notifyDispatchResult } from "@renderer/features/meetings/lib/meeting-action-dispatch";
 
 interface MeetingSmartActionsProps {
   meetingId: string;
   /** Jump to the source moment in the transcript. */
   onViewTranscriptFocus?: (action: DetectedAction) => void;
+  /** Open the meeting AI chat pre-seeded with a prompt (ASK_AI dispatches). */
+  onAskAI?: (prompt: string) => void;
 }
 
 function subtitleFor(action: DetectedAction): string {
@@ -44,6 +48,7 @@ function subtitleFor(action: DetectedAction): string {
 export function MeetingSmartActions({
   meetingId,
   onViewTranscriptFocus,
+  onAskAI,
 }: MeetingSmartActionsProps) {
   const { data } = useMeetingActions(meetingId);
   const setStatus = useSetMeetingActionStatus(meetingId);
@@ -64,9 +69,16 @@ export function MeetingSmartActions({
 
   const pendingCount = actions.filter((a) => a.status === "PENDING").length;
 
-  // Approve dispatches to the destination pipeline; dismiss is local.
+  // Approve dispatches to the destination pipeline; dismiss persists via
+  // the backend. Both are optimistic with revert-on-failure in the hooks.
   const handleApprove = (action: DetectedAction) => {
-    dispatch.mutate(action);
+    dispatch.mutate(action, {
+      onSuccess: (result) => notifyDispatchResult(action, result, onAskAI),
+      onError: (error) =>
+        toast.error(
+          error instanceof Error ? error.message : "Couldn't complete the action"
+        ),
+    });
   };
   const handleDismiss = (action: DetectedAction) => {
     setStatus.mutate({ actionId: action.id, status: "DISMISSED" });
@@ -76,7 +88,7 @@ export function MeetingSmartActions({
     <section className="space-y-3 border-t border-border/60 pt-5">
       <div className="flex items-center gap-2">
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <HugeiconsIcon icon={SparklesIcon} size={24} weight="fill" />
+          <HugeiconsIcon icon={Brain03Icon} size={24} weight="fill" />
         </div>
         <div className="min-w-0">
           <h3 className="text-sm font-medium text-foreground">Smart actions</h3>

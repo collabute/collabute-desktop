@@ -2011,6 +2011,7 @@ export const MeetingDetail = memo(
                 externalCounterpartLabel={externalCounterpartLabel}
                 meetingStartAt={meetingStartAt}
                 transcriptFocus={activeTranscriptFocus}
+                onAskAI={(prompt) => void handleSend(prompt)}
               />
             ) : meeting.status === "PROCESSING" ||
               meeting.status === "TRANSCRIPT_READY" ||
@@ -2465,6 +2466,7 @@ export const MeetingDetail = memo(
                             <MeetingSmartActions
                               meetingId={meetingId}
                               onViewTranscriptFocus={handleViewActionInTranscript}
+                              onAskAI={(prompt) => void handleSend(prompt)}
                             />
                           </div>
                         </div>

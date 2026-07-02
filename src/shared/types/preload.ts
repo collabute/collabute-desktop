@@ -65,6 +65,7 @@ import type {
   DetectedAction,
   DetectActionSelectionInput,
   DetectedActionDispatchResponse,
+  DetectedActionStatus,
   SuggestionApproveResponse,
   SuggestionModifyResponse,
   SuggestionModifications,
@@ -672,6 +673,12 @@ export interface CollabuteAPI {
       meetingId: string,
       action: DetectedAction
     ) => Promise<DetectedActionDispatchResponse>;
+    /** Persist a status change (dismiss / un-dismiss). */
+    setStatus: (
+      meetingId: string,
+      actionId: string,
+      status: DetectedActionStatus
+    ) => Promise<{ success: boolean; error?: string }>;
   };
 
   externalTasks: {

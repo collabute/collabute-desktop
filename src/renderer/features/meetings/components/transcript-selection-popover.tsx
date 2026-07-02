@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { SparklesIcon } from "@hugeicons/core-free-icons";
 import { useDetectSelectionAction } from "@renderer/hooks";
+import { KIND_DISPLAY } from "@renderer/features/meetings/lib/meeting-action-display";
 
 interface SelectionState {
   text: string;
@@ -34,7 +36,22 @@ export function TranscriptSelectionPopover({
   const activate = useCallback(() => {
     const current = selectionRef.current;
     if (!current) return;
-    detect.mutate({ text: current.text, segmentId: current.segmentId });
+    detect.mutate(
+      { text: current.text, segmentId: current.segmentId },
+      {
+        onSuccess: (action) => {
+          const label =
+            KIND_DISPLAY[action.proposal.kind]?.label ?? "Smart action";
+          toast.success(`${label} detected`, {
+            description: action.proposal.title,
+          });
+        },
+        onError: (error) =>
+          toast.error(
+            error instanceof Error ? error.message : "Detection failed"
+          ),
+      }
+    );
     window.getSelection()?.removeAllRanges();
     setSelection(null);
   }, [detect]);

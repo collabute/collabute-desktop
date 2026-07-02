@@ -1426,6 +1426,7 @@ export const IPC_CHANNELS = {
   MEETING_ACTIONS_LIST: "meeting-actions:list",
   MEETING_ACTIONS_DETECT_SELECTION: "meeting-actions:detect-selection",
   MEETING_ACTIONS_DISPATCH: "meeting-actions:dispatch",
+  MEETING_ACTIONS_SET_STATUS: "meeting-actions:set-status",
 
   // Slack Channel Monitors
   SLACK_MONITORS_LIST: "slack:monitors:list",
