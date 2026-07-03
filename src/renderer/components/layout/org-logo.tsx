@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { cn } from "../../lib/utils";
-import type { AuthUser } from "../../../shared/types";
+import { cn } from "@renderer/lib/utils";
+import type { AuthUser } from "@shared/types";
 
 /** Extract email domain (e.g. user@acme.com → acme.com) for org logo lookup */
 function getEmailDomain(email: string): string | null {

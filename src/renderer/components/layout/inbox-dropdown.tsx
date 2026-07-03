@@ -8,15 +8,15 @@ import {
   Video02Icon,
 } from "@hugeicons/core-free-icons";
 import { useEffect, useRef, type RefObject } from "react";
-import { cn } from "../../lib/utils";
-import { EmptyState } from "../ui/empty-state";
+import { cn } from "@renderer/lib/utils";
+import { EmptyState } from "@renderer/components/ui/empty-state";
 import {
   useInboxNotifications,
   useMarkNotificationsRead,
   useMarkAllNotificationsRead,
   useInboxNewNotificationListener,
-} from "../../hooks";
-import type { InboxNotification } from "../../../shared/types";
+} from "@renderer/hooks";
+import type { InboxNotification } from "@shared/types";
 
 interface InboxDropdownProps {
   isOpen: boolean;

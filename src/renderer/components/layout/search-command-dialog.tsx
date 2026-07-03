@@ -8,10 +8,10 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-} from "../ui/command";
-import { DateBadge } from "../ui/date-badge";
-import { useMeetings } from "../../hooks";
-import { trackSearchAction } from "../../lib/analytics/helpers";
+} from "@renderer/components/ui/command";
+import { DateBadge } from "@renderer/components/ui/date-badge";
+import { useMeetings } from "@renderer/hooks";
+import { trackSearchAction } from "@renderer/lib/analytics/helpers";
 
 interface SearchCommandDialogProps {
   open: boolean;

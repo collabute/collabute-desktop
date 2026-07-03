@@ -141,23 +141,55 @@ export class PermissionsService {
       return "denied";
     }
 
-    if (process.platform === "darwin") {
-      // Ask macOS for real authorization. The OS shows its own prompt when the
-      // status is still not-determined and returns the user's resolved choice.
-      const status = requestMacNotificationPermission();
+    if (process.platform !== "darwin") {
+      return "granted";
+    }
 
-      // Once denied, macOS won't prompt again — point the user to the right
-      // Settings pane so they can flip it on manually.
-      if (status === "denied") {
-        void shell.openExternal(
-          "x-apple.systempreferences:com.apple.preference.notifications"
+    let status = readMacNotificationPermissionStatus();
+
+    // The os-bridge request is a *synchronous* wrapper around the async
+    // UNUserNotificationCenter.requestAuthorization: it returns the stale
+    // pre-request status (callMs ~= 0) and never surfaces the OS prompt on its
+    // own. So when authorization is still undecided, drive the request through
+    // Electron's Notification API — showing a notification is what makes macOS
+    // register the app and present its first-run authorization prompt.
+    if (status === "not-determined" || status === "unknown") {
+      try {
+        requestMacNotificationPermission(); // idempotent best-effort
+      } catch (error) {
+        console.warn("[Permissions] Native notification request failed:", error);
+      }
+
+      try {
+        new Notification({
+          title: "Collabute notifications",
+          body: "You'll get a heads-up before meetings start.",
+          silent: true,
+        }).show();
+      } catch (error) {
+        console.warn(
+          "[Permissions] Failed to surface notification prompt:",
+          error
         );
       }
 
-      return status;
+      // Give macOS a beat to resolve the authorization, then re-read.
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      status = readMacNotificationPermissionStatus();
     }
 
-    return "granted";
+    // If macOS still hasn't granted — the prompt was previously dismissed, or
+    // notifications were only enabled for a different build (e.g. the
+    // com.collabute.desktop.dev bundle) — open the Notifications pane so the
+    // click is never a no-op. The permission monitor refreshes the badge once
+    // the user flips it on there.
+    if (status !== "granted") {
+      void shell.openExternal(
+        "x-apple.systempreferences:com.apple.preference.notifications"
+      );
+    }
+
+    return status;
   }
 
   private checkAccessibility(): PermissionStatus {

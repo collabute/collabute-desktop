@@ -49,6 +49,11 @@ import type {
   InboxUnreadCountResponse,
   InferredLabel,
   TaskSuggestion,
+  MeetingActionsResponse,
+  DetectedAction,
+  DetectActionSelectionInput,
+  DetectedActionDispatchResponse,
+  DetectedActionStatus,
   SuggestionStatus,
   SuggestionsListResponse,
   SuggestionsPendingCountResponse,
@@ -106,6 +111,7 @@ import type { StorageService } from "../services/storage";
 import type { RecordingService } from "../services/recording";
 import type { SpeechInputService } from "../services/speech-input";
 import type { AuthService } from "../services/auth";
+import { createFetchWithAuthRetry } from "../lib/fetch-with-auth-retry";
 import type { NotificationService } from "../services/notification.service";
 import type { NetworkMonitor } from "../services/network-monitor";
 import {
@@ -240,6 +246,7 @@ export function registerIpcHandlers(
   const warnOffline = (label: string) => {
     console.warn(`[IPC] Offline: ${label}`);
   };
+  const fetchWithAuthRetry = createFetchWithAuthRetry(authService);
   const ensureOnlineOrThrow = (label: string) => {
     if (!networkMonitor.isOnline()) {
       warnOffline(label);
@@ -905,13 +912,9 @@ export function registerIpcHandlers(
     IPC_CHANNELS.MEETINGS_LIST,
     async (_, query?: MeetingListQuery): Promise<MeetingListResponse> => {
       const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { meetings: [], total: 0, page: 1, limit: 20, totalPages: 0 };
-      }
 
       if (isOffline()) {
+        // Offline: return empty; renderer serves its persisted cache.
         warnOffline("MEETINGS_LIST");
         return {
           meetings: [],
@@ -922,31 +925,21 @@ export function registerIpcHandlers(
         };
       }
 
-      try {
-        const params = new URLSearchParams();
-        if (query?.page) params.set("page", query.page.toString());
-        if (query?.limit) params.set("limit", query.limit.toString());
-        if (query?.status) params.set("status", query.status);
+      const params = new URLSearchParams();
+      if (query?.page) params.set("page", query.page.toString());
+      if (query?.limit) params.set("limit", query.limit.toString());
+      if (query?.status) params.set("status", query.status);
 
-        const response = await fetch(
-          `${serverUrl}/api/meetings?${params.toString()}`,
-          {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          }
-        );
+      const response = await fetchWithAuthRetry(
+        `${serverUrl}/api/meetings?${params.toString()}`
+      );
 
-        if (!response.ok) {
-          console.error("[Meetings] Error fetching list:", response.status);
-          return { meetings: [], total: 0, page: 1, limit: 20, totalPages: 0 };
-        }
-
-        return (await response.json()) as MeetingListResponse;
-      } catch (error) {
-        console.error("[Meetings] Error fetching list:", error);
-        return { meetings: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+      if (!response.ok) {
+        console.error("[Meetings] Error fetching list:", response.status);
+        throw new Error(`Meetings list fetch failed: ${response.status}`);
       }
+
+      return (await response.json()) as MeetingListResponse;
     }
   );
 
@@ -954,11 +947,6 @@ export function registerIpcHandlers(
     IPC_CHANNELS.MEETINGS_GET_DETAIL,
     async (_, meetingId: string): Promise<MeetingDetail | null> => {
       const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        throw new Error("No access token");
-      }
 
       if (isOffline()) {
         warnOffline("MEETINGS_GET_DETAIL");
@@ -966,11 +954,9 @@ export function registerIpcHandlers(
       }
 
       try {
-        const response = await fetch(`${serverUrl}/api/meetings/${meetingId}`, {
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-        });
+        const response = await fetchWithAuthRetry(
+          `${serverUrl}/api/meetings/${meetingId}`
+        );
 
         if (response.status === 404) {
           return null;
@@ -1086,40 +1072,23 @@ export function registerIpcHandlers(
     IPC_CHANNELS.MEETINGS_GET_TRANSCRIPT,
     async (_, meetingId: string): Promise<MeetingTranscriptResponse | null> => {
       const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return null;
-      }
 
       if (isOffline()) {
+        // Offline: return empty; renderer serves its persisted cache.
         warnOffline("MEETINGS_GET_TRANSCRIPT");
         return null;
       }
 
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/meetings/${meetingId}/transcript`,
-          {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          }
-        );
+      const response = await fetchWithAuthRetry(
+        `${serverUrl}/api/meetings/${meetingId}/transcript`
+      );
 
-        if (!response.ok) {
-          console.error(
-            "[Meetings] Error fetching transcript:",
-            response.status
-          );
-          return null;
-        }
-
-        return (await response.json()) as MeetingTranscriptResponse;
-      } catch (error) {
-        console.error("[Meetings] Error fetching transcript:", error);
-        return null;
+      if (!response.ok) {
+        console.error("[Meetings] Error fetching transcript:", response.status);
+        throw new Error(`Meeting transcript fetch failed: ${response.status}`);
       }
+
+      return (await response.json()) as MeetingTranscriptResponse;
     }
   );
 
@@ -1282,43 +1251,29 @@ export function registerIpcHandlers(
       }>;
     } | null> => {
       const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return null;
-      }
 
       if (isOffline()) {
+        // Offline: return empty; renderer serves its persisted cache.
         warnOffline("MEETINGS_GET_MESSAGES");
         return { messages: [] };
       }
 
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/meetings/${meetingId}/qa/messages`,
-          {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          }
-        );
+      const response = await fetchWithAuthRetry(
+        `${serverUrl}/api/meetings/${meetingId}/qa/messages`
+      );
 
-        if (!response.ok) {
-          console.error("[Meetings] Error fetching messages:", response.status);
-          return { messages: [] };
-        }
-
-        return (await response.json()) as {
-          messages: Array<{
-            role: "user" | "assistant";
-            content: string;
-            createdAt: string;
-          }>;
-        };
-      } catch (error) {
-        console.error("[Meetings] Error fetching messages:", error);
-        return { messages: [] };
+      if (!response.ok) {
+        console.error("[Meetings] Error fetching messages:", response.status);
+        throw new Error(`Meeting messages fetch failed: ${response.status}`);
       }
+
+      return (await response.json()) as {
+        messages: Array<{
+          role: "user" | "assistant";
+          content: string;
+          createdAt: string;
+        }>;
+      };
     }
   );
 
@@ -1371,40 +1326,28 @@ export function registerIpcHandlers(
     IPC_CHANNELS.MEETINGS_GET_INTERNAL_SHARES,
     async (_, meetingId: string): Promise<MeetingInternalShareEntry[]> => {
       const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return [];
-      }
 
       if (isOffline()) {
+        // Offline: return empty; renderer serves its persisted cache.
         warnOffline("MEETINGS_GET_INTERNAL_SHARES");
         return [];
       }
 
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/meetings/${meetingId}/internal-shares`,
-          {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          }
+      const response = await fetchWithAuthRetry(
+        `${serverUrl}/api/meetings/${meetingId}/internal-shares`
+      );
+
+      if (!response.ok) {
+        console.error(
+          "[Meetings] Error fetching internal shares:",
+          response.status
         );
-
-        if (!response.ok) {
-          console.error(
-            "[Meetings] Error fetching internal shares:",
-            response.status
-          );
-          return [];
-        }
-
-        return (await response.json()) as MeetingInternalShareEntry[];
-      } catch (error) {
-        console.error("[Meetings] Error fetching internal shares:", error);
-        return [];
+        throw new Error(
+          `Meeting internal shares fetch failed: ${response.status}`
+        );
       }
+
+      return (await response.json()) as MeetingInternalShareEntry[];
     }
   );
 
@@ -1754,45 +1697,12 @@ export function registerIpcHandlers(
         return { success: false, error: "Offline" };
       }
 
-      const fetchWithAuthRetry = async (
-        input: string,
-        init?: RequestInit
-      ): Promise<Response> => {
-        let lastError: Error | null = null;
-        for (let attempt = 0; attempt < 2; attempt++) {
-          try {
-            const res = await fetch(input, {
-              ...init,
-              headers: {
-                ...init?.headers,
-                Authorization: `Bearer ${tokens!.accessToken}`,
-                "Content-Type": "application/json",
-              },
-            });
-            if (res.status === 401 && attempt === 0) {
-              const refreshed = await authService.refreshSession();
-              if (refreshed) {
-                const newTokens = authService.getTokens();
-                if (newTokens?.accessToken) {
-                  (tokens as { accessToken: string }).accessToken =
-                    newTokens.accessToken;
-                  continue;
-                }
-              }
-            }
-            return res;
-          } catch (e) {
-            lastError = e instanceof Error ? e : new Error(String(e));
-          }
-        }
-        throw lastError ?? new Error("Request failed");
-      };
-
       try {
         const response = await fetchWithAuthRetry(
           `${serverUrl}/api/chat/confirm-action`,
           {
             method: "POST",
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               pendingId: payload.pendingId,
               confirmed: payload.confirmed,
@@ -2556,37 +2466,24 @@ export function registerIpcHandlers(
     IPC_CHANNELS.CALENDAR_EVENTS,
     async (_, hoursAhead?: number) => {
       const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return [];
-      }
 
       if (isOffline()) {
+        // Offline: return empty; renderer serves its persisted cache.
         warnOffline("CALENDAR_EVENTS");
         return [];
       }
 
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/calendar/events?hoursAhead=${hoursAhead ?? 24}`,
-          {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          }
-        );
+      const response = await fetchWithAuthRetry(
+        `${serverUrl}/api/calendar/events?hoursAhead=${hoursAhead ?? 24}`
+      );
 
-        if (!response.ok) {
-          return [];
-        }
-
-        const data = (await response.json()) as { events: unknown[] };
-        return data.events ?? [];
-      } catch (error) {
-        console.error("[Calendar] Error fetching events:", error);
-        return [];
+      if (!response.ok) {
+        console.error("[Calendar] Error fetching events:", response.status);
+        throw new Error(`Calendar events fetch failed: ${response.status}`);
       }
+
+      const data = (await response.json()) as { events: unknown[] };
+      return data.events ?? [];
     }
   );
 
@@ -4042,6 +3939,165 @@ export function registerIpcHandlers(
   );
 
   // ============================================
+  // Smart action layer (meeting action map)
+  // ============================================
+  // Backend lives in meeting-service: a post-meeting Haiku pass populates
+  // the action map; these handlers proxy the gateway. All fail soft so the
+  // UI degrades gracefully while the backend endpoints are rolled out.
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_ACTIONS_LIST,
+    async (_, meetingId: string): Promise<MeetingActionsResponse> => {
+      const empty: MeetingActionsResponse = {
+        meetingId,
+        actions: [],
+        detectedAt: null,
+        model: null,
+      };
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken || isOffline()) {
+        if (isOffline()) warnOffline("MEETING_ACTIONS_LIST");
+        return empty;
+      }
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/meetings/${meetingId}/actions`,
+          { headers: { Authorization: `Bearer ${tokens.accessToken}` } }
+        );
+        if (!response.ok) {
+          console.error("[MeetingActions] list error:", await response.text());
+          return empty;
+        }
+        return (await response.json()) as MeetingActionsResponse;
+      } catch (error) {
+        console.error("[MeetingActions] list error:", error);
+        return empty;
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_ACTIONS_DETECT_SELECTION,
+    async (
+      _,
+      meetingId: string,
+      input: DetectActionSelectionInput
+    ): Promise<DetectedAction> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+      const response = await fetch(
+        `${serverUrl}/api/meetings/${meetingId}/actions/detect`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(input),
+        }
+      );
+      if (!response.ok) {
+        throw new Error(
+          `Detection failed: ${response.status} ${await response.text()}`
+        );
+      }
+      return (await response.json()) as DetectedAction;
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_ACTIONS_DISPATCH,
+    async (
+      _,
+      meetingId: string,
+      action: DetectedAction
+    ): Promise<DetectedActionDispatchResponse> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken) {
+        return {
+          success: false,
+          status: "PENDING",
+          error: "Not authenticated",
+        };
+      }
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/meetings/${meetingId}/actions/${action.id}/dispatch`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ action }),
+          }
+        );
+        if (!response.ok) {
+          return {
+            success: false,
+            status: "PENDING",
+            error: await response.text(),
+          };
+        }
+        return (await response.json()) as DetectedActionDispatchResponse;
+      } catch (error) {
+        return {
+          success: false,
+          status: "PENDING",
+          error: error instanceof Error ? error.message : "Dispatch failed",
+        };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_ACTIONS_SET_STATUS,
+    async (
+      _,
+      meetingId: string,
+      actionId: string,
+      status: DetectedActionStatus
+    ): Promise<{ success: boolean; error?: string }> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken || isOffline()) {
+        if (isOffline()) warnOffline("MEETING_ACTIONS_SET_STATUS");
+        return { success: false, error: "Not connected" };
+      }
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/meetings/${meetingId}/actions/${actionId}`,
+          {
+            method: "PATCH",
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ status }),
+          }
+        );
+        if (!response.ok) {
+          const error = await response.text();
+          console.error("[MeetingActions] setStatus error:", error);
+          return { success: false, error };
+        }
+        return { success: true };
+      } catch (error) {
+        console.error("[MeetingActions] setStatus error:", error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Status update failed",
+        };
+      }
+    }
+  );
+
+  // ============================================
   // External Tasks handlers (Linear, Jira, etc.)
   // ============================================
 
@@ -4088,38 +4144,6 @@ export function registerIpcHandlers(
     const parsed = parseExternalTasksError(body);
     const message = parsed.message ?? fallback;
     return parsed.code ? `[${parsed.code}] ${message}` : message;
-  };
-
-  const fetchWithAuthRetry = async (
-    input: string,
-    init?: RequestInit
-  ): Promise<Response> => {
-    const execute = async () => {
-      const token = authService.getTokens()?.accessToken;
-      if (!token) {
-        throw new Error("Not authenticated");
-      }
-
-      const headers = new Headers(init?.headers);
-      headers.set("Authorization", `Bearer ${token}`);
-
-      return fetch(input, {
-        ...init,
-        headers,
-      });
-    };
-
-    const firstResponse = await execute();
-    if (firstResponse.status !== 401) {
-      return firstResponse;
-    }
-
-    const refreshed = await authService.refreshSession();
-    if (!refreshed) {
-      return firstResponse;
-    }
-
-    return execute();
   };
 
   ipcHandlerRegistry.registerHandler(

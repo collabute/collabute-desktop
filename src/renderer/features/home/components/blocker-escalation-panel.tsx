@@ -1,0 +1,390 @@
+import { HugeiconsIcon, SpinnerGapIcon } from "@renderer/lib/hugeicons";
+import {
+  Calendar01Icon,
+  CheckmarkCircle01Icon,
+} from "@hugeicons/core-free-icons";
+import { useEffect, useMemo, useState } from "react";
+import type {
+  BlockerEscalationPrepareResponse,
+  ProactiveBlockerSourceMeeting,
+  ProactiveProjectTaskContent,
+} from "@shared/types";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@renderer/components/ui/dialog";
+import { Button } from "@renderer/components/ui/button";
+import { Input } from "@renderer/components/ui/input";
+import { Textarea } from "@renderer/components/ui/textarea";
+import {
+  LinearReviewCard,
+  LinearReviewHeader,
+  PriorityChip,
+} from "@renderer/features/chat/components/artifacts/linear-review-primitives";
+import { cn } from "@renderer/lib/utils";
+import { toast } from "@renderer/lib/toast";
+import { useBlockerEscalation } from "@renderer/features/tasks/hooks/use-blocker-escalation";
+import { getBlockerEscalationProviderLabel } from "@renderer/features/tasks/lib/blocker-escalation-utils";
+
+export interface BlockerEscalationTarget {
+  blockerId: string;
+  blockerTitle: string;
+  projectId: string;
+  provider: ProactiveProjectTaskContent["provider"];
+  sourceMeeting?: ProactiveBlockerSourceMeeting;
+}
+
+interface BlockerEscalationPanelProps {
+  open: boolean;
+  target: BlockerEscalationTarget | null;
+  onOpenChange: (open: boolean) => void;
+  onConnectIntegration?: () => void;
+}
+
+type PanelStep = "ticket" | "slack";
+
+export function BlockerEscalationPanel({
+  open,
+  target,
+  onOpenChange,
+  onConnectIntegration,
+}: BlockerEscalationPanelProps) {
+  const escalation = useBlockerEscalation();
+  const [step, setStep] = useState<PanelStep>("ticket");
+  const [isEditing, setIsEditing] = useState(false);
+  const [editTitle, setEditTitle] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [slackMessage, setSlackMessage] = useState("");
+
+  const prepareResponse = escalation.prepareResponse;
+  const providerLabel = target
+    ? getBlockerEscalationProviderLabel(target.provider)
+    : "ticket";
+
+  useEffect(() => {
+    if (!open || !target) return;
+
+    setStep("ticket");
+    setIsEditing(false);
+    setSlackMessage("");
+    escalation.reset();
+
+    void escalation.prepare({
+      blockerId: target.blockerId,
+      projectId: target.projectId,
+      provider: target.provider,
+    }).catch(() => {
+      // Error state handled in hook
+    });
+  }, [open, target?.blockerId, target?.projectId, target?.provider]);
+
+  useEffect(() => {
+    if (!prepareResponse) return;
+    setEditTitle(prepareResponse.taskPreview.task.title);
+    setEditDescription(prepareResponse.taskPreview.task.description ?? "");
+  }, [prepareResponse]);
+
+  useEffect(() => {
+    if (escalation.slackDraft?.message) {
+      setSlackMessage(escalation.slackDraft.message);
+    }
+  }, [escalation.slackDraft?.message]);
+
+  const meetingContext = useMemo(() => {
+    return (
+      prepareResponse?.meetingContext ??
+      (target?.sourceMeeting
+        ? {
+            id: target.sourceMeeting.id,
+            title: target.sourceMeeting.title,
+            dateLabel: target.sourceMeeting.dateLabel,
+            snippets: [],
+          }
+        : undefined)
+    );
+  }, [prepareResponse?.meetingContext, target?.sourceMeeting]);
+
+  const handleClose = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      escalation.reset();
+      setStep("ticket");
+      setIsEditing(false);
+    }
+    onOpenChange(nextOpen);
+  };
+
+  const handleConfirmTicket = async () => {
+    if (!prepareResponse) return;
+
+    if (prepareResponse.integrations.taskProvider === "missing") {
+      onConnectIntegration?.();
+      return;
+    }
+
+    if (prepareResponse.taskPreview.error || !prepareResponse.taskPreview.pendingId) {
+      toast.error(prepareResponse.taskPreview.error ?? "Ticket preview unavailable");
+      return;
+    }
+
+    try {
+      const modifications = isEditing
+        ? {
+            title: editTitle.trim(),
+            description: editDescription.trim(),
+          }
+        : undefined;
+      const { ticket } = await escalation.confirmTicket(modifications);
+
+      if (prepareResponse.integrations.slack === "missing") {
+        toast.success(`${providerLabel} created`);
+        handleClose(false);
+        return;
+      }
+
+      await escalation.loadSlackDraft(ticket);
+      setStep("slack");
+    } catch (confirmError) {
+      toast.error(
+        confirmError instanceof Error
+          ? confirmError.message
+          : "Failed to create ticket"
+      );
+    }
+  };
+
+  const handleSendSlack = async () => {
+    try {
+      await escalation.sendSlack(slackMessage);
+      toast.success("Slack message sent");
+      handleClose(false);
+    } catch (sendError) {
+      toast.error(
+        sendError instanceof Error ? sendError.message : "Failed to send Slack message"
+      );
+    }
+  };
+
+  const handleSkipSlack = () => {
+    escalation.skipSlack();
+    toast.success(`${providerLabel} created`);
+    handleClose(false);
+  };
+
+  const renderTicketStep = (response: BlockerEscalationPrepareResponse) => {
+    const missingTaskProvider = response.integrations.taskProvider === "missing";
+
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-4">
+        <LinearReviewCard>
+          <LinearReviewHeader
+            eyebrow={`Step 1 of 2 · Create ${providerLabel}`}
+            title={isEditing ? "Review and edit" : response.taskPreview.task.title}
+            description={
+              isEditing
+                ? "Adjust the AI draft before creating the ticket."
+                : response.taskPreview.task.description
+            }
+          />
+          <div className="space-y-3 px-4 pb-4">
+            {isEditing ? (
+              <>
+                <Input
+                  value={editTitle}
+                  onChange={(event) => setEditTitle(event.target.value)}
+                  placeholder="Ticket title"
+                />
+                <Textarea
+                  value={editDescription}
+                  onChange={(event) => setEditDescription(event.target.value)}
+                  rows={6}
+                  placeholder="Ticket description"
+                />
+              </>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <PriorityChip priority={response.taskPreview.task.priority} />
+              </div>
+            )}
+
+            {meetingContext ? (
+              <div className="rounded-xl border border-border/60 bg-muted/20 px-3 py-2.5">
+                <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+                  <HugeiconsIcon icon={Calendar01Icon} size={12} />
+                  Meeting context
+                </div>
+                <p className="mt-1 text-sm font-medium text-foreground">
+                  {meetingContext.title}
+                  {meetingContext.dateLabel ? ` · ${meetingContext.dateLabel}` : ""}
+                </p>
+                {meetingContext.snippets.length > 0 ? (
+                  <ul className="mt-2 space-y-1 text-xs leading-5 text-muted-foreground">
+                    {meetingContext.snippets.map((snippet: string) => (
+                      <li key={snippet} className="line-clamp-2">
+                        {snippet}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : null}
+
+            {missingTaskProvider ? (
+              <p className="text-xs text-muted-foreground">
+                Connect {target?.provider === "jira" ? "Jira" : "Linear"} to create a
+                ticket from this blocker.
+              </p>
+            ) : null}
+
+            {response.taskPreview.error ? (
+              <p className="text-xs text-destructive">{response.taskPreview.error}</p>
+            ) : null}
+          </div>
+        </LinearReviewCard>
+
+        <div className="mt-auto space-y-2 border-t border-border/60 pt-4">
+          {!missingTaskProvider ? (
+            <button
+              type="button"
+              className="text-xs text-muted-foreground hover:text-foreground"
+              onClick={() => setIsEditing((current) => !current)}
+            >
+              {isEditing ? "Hide editor" : "Edit fields"}
+            </button>
+          ) : null}
+          <Button
+            className="w-full"
+            disabled={escalation.isConfirming || escalation.isPreparing}
+            onClick={() => {
+              void handleConfirmTicket();
+            }}
+          >
+            {missingTaskProvider
+              ? `Connect ${target?.provider === "jira" ? "Jira" : "Linear"}`
+              : escalation.isConfirming
+                ? "Creating..."
+                : `Create ${providerLabel.toLowerCase()}`}
+          </Button>
+        </div>
+      </div>
+    );
+  };
+
+  const renderSlackStep = () => {
+    const ticket = escalation.createdTicket;
+    const draft = escalation.slackDraft;
+
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-4">
+        {ticket ? (
+          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-sm text-emerald-300">
+            <div className="flex items-center gap-2 font-medium">
+              <HugeiconsIcon icon={CheckmarkCircle01Icon} size={16} />
+              {ticket.key} created
+            </div>
+            {ticket.url ? (
+              <button
+                type="button"
+                className="mt-1 text-xs underline underline-offset-2"
+                onClick={() => void window.collabute.shell.openExternal(ticket.url!)}
+              >
+                Open ticket
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div>
+          <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+            Step 2 of 2 · Notify team on Slack
+          </p>
+          <h3 className="mt-1 text-sm font-semibold text-foreground">
+            Review Slack message
+          </h3>
+          {draft ? (
+            <p className="mt-1 text-xs text-muted-foreground">
+              To{" "}
+              <span className="font-medium text-foreground">
+                {draft.recipientType === "channel"
+                  ? `#${draft.recipientName}`
+                  : draft.recipientName}
+              </span>
+            </p>
+          ) : null}
+        </div>
+
+        <Textarea
+          value={slackMessage}
+          onChange={(event) => setSlackMessage(event.target.value)}
+          rows={8}
+          disabled={escalation.isLoadingSlackDraft}
+          placeholder="Draft Slack message"
+        />
+
+        {draft?.whySuggested ? (
+          <p className="text-xs text-muted-foreground">{draft.whySuggested}</p>
+        ) : null}
+
+        <div className="mt-auto space-y-2 border-t border-border/60 pt-4">
+          <Button
+            className="w-full"
+            disabled={
+              escalation.isSendingSlack ||
+              escalation.isLoadingSlackDraft ||
+              !slackMessage.trim()
+            }
+            onClick={() => {
+              void handleSendSlack();
+            }}
+          >
+            {escalation.isSendingSlack ? "Sending..." : "Send to Slack"}
+          </Button>
+          <Button
+            variant="ghost"
+            className="w-full"
+            onClick={handleSkipSlack}
+          >
+            Skip for now
+          </Button>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={handleClose}>
+      <DialogContent
+        className={cn(
+          "fixed inset-y-0 right-0 left-auto top-0 h-full w-[480px] max-w-[90vw] translate-x-0 translate-y-0 rounded-none border-l border-border p-0 shadow-xl",
+          "flex max-h-full flex-col"
+        )}
+      >
+        <DialogHeader className="border-b border-border/60 px-5 py-4 text-left">
+          <DialogTitle>Escalate blocker</DialogTitle>
+          <DialogDescription>
+            {target?.blockerTitle ?? "Create a ticket and notify the team."}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-4">
+          {escalation.isPreparing ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
+              <SpinnerGapIcon className="h-6 w-6 animate-spin" />
+              Preparing ticket draft...
+            </div>
+          ) : escalation.error && !prepareResponse ? (
+            <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              {escalation.error}
+            </div>
+          ) : step === "ticket" && prepareResponse ? (
+            renderTicketStep(prepareResponse)
+          ) : step === "slack" ? (
+            renderSlackStep()
+          ) : null}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

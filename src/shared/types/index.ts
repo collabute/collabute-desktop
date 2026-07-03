@@ -1422,6 +1422,12 @@ export const IPC_CHANNELS = {
   SUGGESTIONS_TRANSFORM: "suggestions:transform",
   SUGGESTION_CREATED: "suggestion:created",
 
+  // Smart action layer (meeting action map)
+  MEETING_ACTIONS_LIST: "meeting-actions:list",
+  MEETING_ACTIONS_DETECT_SELECTION: "meeting-actions:detect-selection",
+  MEETING_ACTIONS_DISPATCH: "meeting-actions:dispatch",
+  MEETING_ACTIONS_SET_STATUS: "meeting-actions:set-status",
+
   // Slack Channel Monitors
   SLACK_MONITORS_LIST: "slack:monitors:list",
   SLACK_MONITORS_CREATE: "slack:monitors:create",
@@ -2065,6 +2071,117 @@ export interface DuplicateIndicator {
 export interface InferredLabel {
   type: "task_type" | "component" | "area";
   value: string;
+}
+
+// ─── Smart Action Layer ──────────────────────────────────────────────
+// Generalizes TaskSuggestion from "task-only" to any action a meeting
+// moment implies. Produced by a single post-meeting Haiku pass (and a
+// rolling live pass), stored as a per-meeting "action map". One artifact
+// powers both the interactive overview and the inline transcript markers.
+
+/** What kind of moment the detector recognized. */
+export type DetectedActionIntent =
+  | "COMMITMENT" // action item / promise -> task
+  | "DECISION" // a firm call -> log decision
+  | "OPEN_QUESTION" // unresolved / blocker -> ask AI or flag
+  | "FOLLOW_UP" // loop someone in -> message
+  | "REFERENCE"; // fact worth keeping -> note
+
+/**
+ * DIRECT  = high-confidence common intent, dispatched straight to an
+ *           existing pipeline (one click, no chat round-trip).
+ * CHAT    = fuzzy/ambiguous moment (and the on-demand fallback) — opens
+ *           AI chat pre-seeded with the span so tool-calling finishes.
+ */
+export type DetectedActionRouting = "DIRECT" | "CHAT";
+
+/** The concrete action proposed for the moment. */
+export type DetectedActionKind =
+  | "CREATE_TASK"
+  | "LOG_DECISION"
+  | "SAVE_NOTE"
+  | "SEND_MESSAGE"
+  | "ASK_AI";
+
+export type DetectedActionStatus =
+  | "PENDING"
+  | "APPROVED"
+  | "DISMISSED"
+  | "EXECUTED";
+
+/** Anchors the action to a place in the transcript. */
+export interface DetectedActionSpan {
+  segmentId: string | null;
+  startTime: number | null;
+  endTime: number | null;
+  quote: string;
+}
+
+export interface DetectedActionProposal {
+  kind: DetectedActionKind;
+  title: string;
+  body?: string | null;
+  /** Destination integration when relevant (linear, slack, ...). */
+  destination?: IntegrationMentionProvider | null;
+  // Task prefill (reused by the TaskSuggestion approve pipeline)
+  providerType?: TaskProviderType | null;
+  assigneeName?: string | null;
+  assigneeExternalId?: string | null;
+  dueDate?: string | null;
+  // Message prefill (Slack/Teams)
+  channel?: string | null;
+  recipientName?: string | null;
+}
+
+export interface DetectedAction {
+  id: string;
+  meetingId: string;
+  intent: DetectedActionIntent;
+  /** 0..1 — drives proactive (high) vs quiet/on-demand (low) display. */
+  confidence: number;
+  routing: DetectedActionRouting;
+  status: DetectedActionStatus;
+  span: DetectedActionSpan;
+  /** Which overview line/topic this backs, for the brief's intent chips. */
+  overviewRef?: string | null;
+  proposal: DetectedActionProposal;
+  /** Set once a CREATE_TASK is handed to the TaskSuggestion pipeline. */
+  suggestionId?: string | null;
+  /** "true" when produced by the rolling live pass (vs final post pass). */
+  fromLivePass?: boolean;
+  createdAt: string;
+}
+
+export interface MeetingActionsResponse {
+  meetingId: string;
+  actions: DetectedAction[];
+  /** Null until the post-meeting detection pass has run. */
+  detectedAt: string | null;
+  /** Model that produced the map, e.g. "claude-haiku-4-5". */
+  model: string | null;
+}
+
+export interface DetectActionSelectionInput {
+  text: string;
+  segmentId?: string | null;
+  startTime?: number | null;
+}
+
+/** Result of dispatching an approved action to its destination pipeline. */
+export interface DetectedActionDispatchResponse {
+  success: boolean;
+  status: DetectedActionStatus;
+  /** Set when a task was created (CREATE_TASK). */
+  externalTaskId?: string;
+  externalTaskKey?: string;
+  externalTaskUrl?: string;
+  /** Set when a Slack/Teams message was sent (SEND_MESSAGE). */
+  messageUrl?: string;
+  /** Set when a note/decision was saved (SAVE_NOTE / LOG_DECISION). */
+  noteId?: string;
+  /** For CHAT-routed actions: a pre-seeded chat prompt the UI should open. */
+  chatPrompt?: string;
+  error?: string;
 }
 
 export interface SuggestionsListResponse {

@@ -2,7 +2,7 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { Calendar01Icon } from "@hugeicons/core-free-icons";
 import * as React from "react";
 import { format } from "date-fns";
-import { cn } from "../../lib/utils";
+import { cn } from "@renderer/lib/utils";
 import { Button } from "./button";
 import { Calendar } from "./calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";

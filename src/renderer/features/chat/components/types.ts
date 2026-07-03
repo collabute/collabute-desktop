@@ -1,0 +1,502 @@
+import type {
+  ChatProviderContext,
+  AutonomyDecision,
+  IntegrationMentionProvider,
+  MemoryTrace,
+  RetrievalSummaryPayload,
+  StreamStepInfo,
+  TaskSuggestion,
+} from "@shared/types";
+
+// Message part types following Vercel AI SDK conventions
+export interface TextPart {
+  type: "text";
+  text: string;
+}
+
+export interface FilePart {
+  type: "file";
+  mediaType: string;
+  url: string;
+  filename?: string;
+}
+
+export type MessagePart = TextPart | FilePart;
+
+export interface IntegrationMention {
+  provider: IntegrationMentionProvider;
+  label: string;
+  iconSrc: string;
+  subtitle?: string;
+}
+
+export type IntegrationRequirementProvider =
+  | IntegrationMentionProvider
+  | "google"
+  | "TASK_PROVIDER"
+  | "gmail";
+
+export type IntegrationRequirementReason =
+  | "not_connected"
+  | "reconnect_required"
+  | "default_team_required"
+  | "default_project_required"
+  | "scope_missing"
+  | "permission_denied"
+  | "billing_required"
+  | "provider_conflict"
+  | "setup_required";
+
+export type IntegrationRequirementAction =
+  | "connect"
+  | "reconnect"
+  | "select_default_team"
+  | "select_default_project"
+  | "ask_admin"
+  | "upgrade"
+  | "resolve_conflict"
+  | "open_settings";
+
+export interface IntegrationRequirementResumeContext {
+  message: string;
+  providerContext?: ChatProviderContext;
+}
+
+// Artifact types for tool call results
+export type ArtifactType =
+  | "calendar_events"
+  | "meetings"
+  | "meeting_summary"
+  | "task_suggestions"
+  | "task_preview"
+  | "bulk_task_preview"
+  | "calendar_event_preview"
+  | "email_preview"
+  | "connect_prompt"
+  | "vercel_project_selection"
+  | "vercel_deployment_status"
+  | "vercel_build_log_summary"
+  | "vercel_runtime_incident_summary"
+  | "vercel_billing_summary"
+  | "provider_result"
+  | "disambiguation_prompt";
+export type ArtifactStatus = "loading" | "complete" | "error";
+export type ConfirmationState =
+  | "pending"
+  | "executing"
+  | "done"
+  | "cancelled"
+  | "failed";
+
+export type IntegrationType =
+  | IntegrationRequirementProvider;
+
+export interface CalendarEventArtifactData {
+  id: string;
+  provider?: "google" | "outlook";
+  title: string;
+  startTime: string;
+  endTime: string;
+  meetingUrl: string | null;
+  sourceUrl?: string | null;
+  attendees: string[];
+}
+
+export interface MeetingArtifactData {
+  id: string;
+  title: string | null;
+  status: string;
+  actualStart: string | null;
+  scheduledStart: string | null;
+  createdAt: string;
+  participantCount: number;
+  hasTranscription: boolean;
+  snippet?: string | null;
+  matchType?: string | null;
+  score?: number | null;
+  startTime?: number | null;
+  endTime?: number | null;
+  speakerLabel?: string | null;
+  primarySegmentId?: string | null;
+  segmentIds?: string[] | null;
+  extractedItemType?: "decision" | "action" | null;
+  extractedItemId?: string | null;
+  highlightText?: string | null;
+}
+
+export interface MeetingSummaryArtifactData {
+  id: string;
+  title: string | null;
+  status: string;
+  actualStart: string | null;
+  scheduledStart: string | null;
+  createdAt: string;
+  participantCount: number;
+  hasTranscription: boolean;
+  brief: string | null;
+}
+
+export interface TaskSuggestionArtifactData {
+  suggestions: TaskSuggestion[];
+  meetingId: string | null;
+  meetingTitle: string | null;
+}
+
+export interface ConnectPromptArtifactData {
+  type: "connect_prompt";
+  notConnected: true;
+  integrationType: IntegrationType;
+  integrationName: string;
+  message: string;
+  reason?: IntegrationRequirementReason;
+  requiredAction?: IntegrationRequirementAction;
+  scope?: string | string[];
+  toolName?: string;
+  resume?: IntegrationRequirementResumeContext;
+  setup?: {
+    providerConflictWith?: IntegrationMentionProvider;
+    missingScope?: string;
+    requiredTier?: string;
+  };
+}
+
+export interface TaskPreviewArtifactData {
+  type: "task_preview";
+  action: "create" | "update" | "assign";
+  pendingId: string;
+  notConnected?: boolean;
+  providerType?: string;
+  task?: {
+    title: string;
+    description?: string;
+    priority?: string;
+    assigneeEmail?: string;
+    assigneeName?: string;
+    dueDate?: string;
+  };
+  taskIdentifier?: string;
+  currentValues?: Record<string, unknown>;
+  proposedChanges?: Record<string, unknown>;
+  currentAssignee?: string | null;
+  proposedAssignee?: { name: string; email: string };
+  requiresConfirmation: boolean;
+  autonomyDecision?: AutonomyDecision;
+  trustLevel?: AutonomyDecision["trust"]["level"];
+  confirmationState?: ConfirmationState;
+  confirmationResult?: Record<string, unknown>;
+  confirmationError?: string;
+  error?: string;
+}
+
+export interface BulkTaskPreviewBaseRow {
+  title: string;
+  description?: string;
+  priority?: string;
+  assigneeEmail?: string;
+  assigneeName?: string;
+  assigneeAvatarUrl?: string;
+  assigneeExternalId?: string;
+  dueDate?: string;
+  warnings?: string[];
+}
+
+export interface BulkTaskCreatePreviewRow extends BulkTaskPreviewBaseRow {
+  mode?: "create";
+}
+
+export interface BulkTaskUpdatePreviewRow extends BulkTaskPreviewBaseRow {
+  mode: "update";
+  taskIdentifier: string;
+  currentValues?: Record<string, unknown>;
+  proposedChanges?: Record<string, unknown>;
+  status?: string;
+}
+
+export type BulkTaskPreviewRow =
+  | BulkTaskCreatePreviewRow
+  | BulkTaskUpdatePreviewRow;
+
+export interface BulkTaskExecutionResult {
+  success: boolean;
+  index?: number;
+  taskIdentifier?: string;
+  task?: {
+    key?: string;
+    title?: string;
+    url?: string;
+    priority?: string;
+    dueDate?: string;
+    assignee?: string;
+    status?: string;
+  };
+  title?: string;
+  error?: string;
+  code?: string;
+  appliedChanges?: string[];
+}
+
+export interface BulkTaskPreviewArtifactData {
+  type: "bulk_task_preview";
+  action: "create" | "update";
+  pendingId: string;
+  notConnected?: boolean;
+  providerType?: string;
+  tasks: BulkTaskPreviewRow[];
+  count: number;
+  requiresConfirmation: boolean;
+  autonomyDecision?: AutonomyDecision;
+  trustLevel?: AutonomyDecision["trust"]["level"];
+  confirmationState?: ConfirmationState;
+  confirmationResult?: Record<string, unknown>;
+  confirmationError?: string;
+  error?: string;
+}
+
+export interface BulkRetryRequest {
+  action: BulkTaskPreviewArtifactData["action"];
+  pendingId?: string;
+  tasks: BulkTaskPreviewRow[];
+  failed: Array<{
+    index: number;
+    taskIdentifier?: string;
+    title?: string;
+    error?: string;
+    code?: string;
+  }>;
+}
+
+export interface CalendarEventPreviewArtifactData {
+  type: "calendar_event_preview";
+  action?: "create" | "update";
+  provider?: "google" | "outlook";
+  pendingId: string;
+  notConnected?: boolean;
+  event?: {
+    title: string;
+    startTime: string;
+    endTime: string;
+    attendees?: string[];
+    description?: string;
+    location?: string;
+  };
+  currentValues?: Record<string, unknown>;
+  proposedChanges?: Record<string, unknown>;
+  requiresConfirmation: boolean;
+  confirmationState?: ConfirmationState;
+  confirmationResult?: Record<string, unknown>;
+  confirmationError?: string;
+  error?: string;
+}
+
+export interface EmailPreviewArtifactData {
+  type: "email_preview";
+  pendingId: string;
+  notConnected?: boolean;
+  email?: {
+    to: string[];
+    subject: string;
+    body: string;
+    cc?: string[];
+    bcc?: string[];
+  };
+  requiresConfirmation: boolean;
+  confirmationState?: ConfirmationState;
+  confirmationResult?: Record<string, unknown>;
+  confirmationError?: string;
+  error?: string;
+}
+
+export interface VercelProjectSelectionArtifactData {
+  type: "vercel_project_selection";
+  selectionKind?: "team" | "project" | "project_detail";
+  teamId?: string;
+  teams?: Array<{ id: string | null; name: string; slug?: string | null }>;
+  projects?: Array<{
+    id: string | null;
+    name: string;
+    slug?: string | null;
+    framework?: string | null;
+    latestDeploymentUrl?: string | null;
+  }>;
+  project?: {
+    id: string;
+    name: string;
+    slug?: string | null;
+    framework?: string | null;
+    domains?: string[];
+    latestDeploymentUrl?: string | null;
+  } | null;
+  teamCount?: number;
+  projectCount?: number;
+  error?: string;
+}
+
+export interface VercelDeploymentStatusArtifactData {
+  type: "vercel_deployment_status";
+  projectId?: string;
+  teamId?: string;
+  deploymentCount?: number;
+  latestDeployment?: {
+    id?: string | null;
+    url?: string | null;
+    state?: string;
+    target?: string | null;
+    createdAt?: string | null;
+  } | null;
+  deployments?: Array<{
+    id?: string | null;
+    url?: string | null;
+    state?: string;
+    target?: string | null;
+    createdAt?: string | null;
+  }>;
+  deployment?: {
+    id?: string | null;
+    url?: string | null;
+    state?: string;
+    target?: string | null;
+    createdAt?: string | null;
+    readyAt?: string | null;
+    projectId?: string | null;
+  } | null;
+  error?: string;
+}
+
+export interface VercelBuildLogSummaryArtifactData {
+  type: "vercel_build_log_summary";
+  idOrUrl: string;
+  teamId: string;
+  totalLines: number;
+  rootCauses: Array<{ label: string; count: number }>;
+  likelyFixes: string[];
+  sampleLogs: string[];
+  error?: string;
+}
+
+export interface VercelRuntimeIncidentSummaryArtifactData {
+  type: "vercel_runtime_incident_summary";
+  projectId: string;
+  teamId: string;
+  totalEntries: number;
+  incidentCount: number;
+  incidents: Array<{
+    signature: string;
+    level: string;
+    statusCode: string | null;
+    source: string | null;
+    count: number;
+    latestTimestamp: string | null;
+    sampleMessage: string;
+    requestIds: string[];
+  }>;
+  filters?: {
+    deploymentId?: string | null;
+    environment?: string | null;
+    level?: string[] | null;
+    statusCode?: string | null;
+    since?: string;
+    until?: string;
+    query?: string | null;
+    requestId?: string | null;
+  };
+  error?: string;
+}
+
+export interface VercelBillingSummaryArtifactData {
+  type: "vercel_billing_summary";
+  from: string;
+  to: string;
+  teamId?: string | null;
+  totalCost: { amount: number; currency: string };
+  topServices: Array<{ name: string; amount: number; pct: number }>;
+  topProjects: Array<{ project: string; amount: number; pct: number }>;
+  dailyTrend: Array<{ date: string; amount: number }>;
+  optimizationGaps: Array<{
+    title: string;
+    impactUsd: number;
+    suggestion: string;
+  }>;
+  notes: string[];
+  error?: string;
+}
+
+export interface DisambiguationPromptArtifactData {
+  type: "disambiguation_prompt";
+  pendingId: string;
+  scope: string;
+  title: string;
+  description?: string;
+  required: boolean;
+  expiresAt: string;
+  conversationId?: string;
+  originTool?: string;
+  options: Array<{
+    id: string;
+    label: string;
+    description?: string;
+    metadata?: Record<string, unknown>;
+  }>;
+  error?: string;
+}
+
+export interface Artifact {
+  id: string;
+  type: ArtifactType;
+  status: ArtifactStatus;
+  toolName: string;
+  defaultExpanded?: boolean;
+  data?:
+    | CalendarEventArtifactData[]
+    | MeetingArtifactData[]
+    | MeetingSummaryArtifactData
+    | TaskSuggestionArtifactData
+    | TaskPreviewArtifactData
+    | BulkTaskPreviewArtifactData
+    | CalendarEventPreviewArtifactData
+    | EmailPreviewArtifactData
+    | ConnectPromptArtifactData
+    | VercelProjectSelectionArtifactData
+    | VercelDeploymentStatusArtifactData
+    | VercelBuildLogSummaryArtifactData
+    | VercelRuntimeIncidentSummaryArtifactData
+    | VercelBillingSummaryArtifactData
+    | DisambiguationPromptArtifactData
+    | unknown;
+  error?: string;
+}
+
+export type AssistantMessagePart =
+  | { id: string; type: "text_chunk"; text: string }
+  | { id: string; type: "tool_call"; toolCallId: string; toolName: string }
+  | { id: string; type: "tool_result"; toolCallId: string; toolName: string }
+  | { id: string; type: "retrieval_summary" };
+
+export interface ChatMessage {
+  id: string;
+  traceId?: string;
+  role: "user" | "assistant";
+  content: string; // Legacy text content (kept for backward compatibility)
+  parts?: MessagePart[]; // New format: array of text and file parts
+  integrationMentions?: IntegrationMention[];
+  timestamp: number;
+  isStreaming?: boolean;
+  error?: string;
+  artifacts?: Artifact[];
+  assistantParts?: AssistantMessagePart[];
+  traceSteps?: StreamStepInfo[];
+  traces?: MemoryTrace[];
+  retrievalSummary?: RetrievalSummaryPayload;
+}
+
+export interface ChatState {
+  messages: ChatMessage[];
+  isLoading: boolean;
+  error: string | null;
+}
+
+export const SUGGESTED_QUESTIONS = [
+  "Summarize the meeting",
+  "What were the action items?",
+  "What were the key decisions made?",
+  "Who participated in the discussion?",
+] as const;

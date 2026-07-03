@@ -153,7 +153,7 @@ jobs:
           echo "release_version=$release_version" >> "$GITHUB_OUTPUT"
           echo "Resolved version: $release_version"
 
-  build-macos:
+  build-macos-arm64:
     needs:
       - prepare-release
     runs-on: macos-14
@@ -161,8 +161,7 @@ jobs:
       contents: read
     env:
       RELEASE_VERSION: ${{ needs.prepare-release.outputs.release_version }}
-      COLLABUTE_UPDATE_BASE_URL: ${{ secrets.COLLABUTE_UPDATE_BASE_URL }}
-      BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+      COLLABUTE_MAC_STAGE_ONLY: "true"
       VITE_POSTHOG_API_KEY: ${{ secrets.VITE_POSTHOG_API_KEY }}
       VITE_POSTHOG_HOST: ${{ secrets.VITE_POSTHOG_HOST }}
       MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
@@ -210,10 +209,124 @@ jobs:
           security find-identity -v "$KEYCHAIN_PATH"
 
       - name: Prepare scripts
-        run: chmod +x build-with-env.sh native/build.sh scripts/release.sh scripts/upload-release.sh
+        run: chmod +x build-with-env.sh native/build.sh
 
-      - name: Build and publish macOS release
-        run: ./scripts/release.sh "${{ needs.prepare-release.outputs.version_bump }}" "${{ needs.prepare-release.outputs.release_environment }}"
+      - name: Build and stage macOS (arm64) release
+        run: ./build-with-env.sh "${{ needs.prepare-release.outputs.release_environment }}" skip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm64-release
+          path: out/make/${{ needs.prepare-release.outputs.release_environment }}
+          retention-days: 1
+
+  build-macos-x64:
+    needs:
+      - prepare-release
+    runs-on: macos-15-intel
+    permissions:
+      contents: read
+    env:
+      RELEASE_VERSION: ${{ needs.prepare-release.outputs.release_version }}
+      COLLABUTE_MAC_STAGE_ONLY: "true"
+      VITE_POSTHOG_API_KEY: ${{ secrets.VITE_POSTHOG_API_KEY }}
+      VITE_POSTHOG_HOST: ${{ secrets.VITE_POSTHOG_HOST }}
+      MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+      MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          submodules: recursive
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install macOS signing certificate
+        if: ${{ env.MAC_CSC_LINK != '' }}
+        run: |
+          CERT_PATH="$RUNNER_TEMP/collabute-macos-signing.p12"
+          KEYCHAIN_PATH="$RUNNER_TEMP/collabute-build.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+
+          if [[ "$MAC_CSC_LINK" == file://* ]]; then
+            cp "${MAC_CSC_LINK#file://}" "$CERT_PATH"
+          elif [[ -f "$MAC_CSC_LINK" ]]; then
+            cp "$MAC_CSC_LINK" "$CERT_PATH"
+          else
+            printf '%s' "$MAC_CSC_LINK" | base64 --decode > "$CERT_PATH" 2>/dev/null || \
+              printf '%s' "$MAC_CSC_LINK" | base64 -D > "$CERT_PATH"
+          fi
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -k "$KEYCHAIN_PATH" -P "$MAC_CSC_KEY_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security default-keychain -s "$KEYCHAIN_PATH"
+          security find-identity -v "$KEYCHAIN_PATH"
+
+      - name: Prepare scripts
+        run: chmod +x build-with-env.sh native/build.sh
+
+      - name: Build and stage macOS (x64) release
+        run: ./build-with-env.sh "${{ needs.prepare-release.outputs.release_environment }}" skip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-x64-release
+          path: out/make/${{ needs.prepare-release.outputs.release_environment }}
+          retention-days: 1
+
+  merge-macos-release:
+    needs:
+      - prepare-release
+      - build-macos-arm64
+      - build-macos-x64
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-arm64-release
+          path: staged/arm64
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-x64-release
+          path: staged/x64
+
+      - name: Merge macOS release manifests
+        run: bun run scripts/merge-mac-release.ts "${{ needs.prepare-release.outputs.release_environment }}" staged/arm64 staged/x64
+
+      - name: Prepare scripts
+        run: chmod +x scripts/upload-release.sh
+
+      - name: Upload combined macOS release artifacts
+        run: ./scripts/upload-release.sh "${{ needs.prepare-release.outputs.release_environment }}"
 
   build-windows:
     needs:
@@ -270,7 +383,7 @@ jobs:
   verify-release:
     needs:
       - prepare-release
-      - build-macos
+      - merge-macos-release
       - build-windows
     runs-on: ubuntu-latest
     permissions:

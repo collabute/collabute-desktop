@@ -1,0 +1,162 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type {
+  DetectedAction,
+  DetectedActionStatus,
+  DetectedActionDispatchResponse,
+  MeetingActionsResponse,
+} from "@shared/types";
+
+// Query keys
+export const meetingActionKeys = {
+  all: ["meeting-actions"] as const,
+  list: (meetingId: string | null) =>
+    [...meetingActionKeys.all, "list", meetingId] as const,
+};
+
+/**
+ * Fetch the smart-action map for a meeting. Detection runs in
+ * meeting-service (post-meeting batch pass + rolling live pass); this reads
+ * the persisted map via the gateway. The main-process handler fails soft to
+ * an empty map when offline or unauthenticated.
+ */
+export function useMeetingActions(meetingId: string | null) {
+  return useQuery({
+    queryKey: meetingActionKeys.list(meetingId),
+    queryFn: async (): Promise<MeetingActionsResponse> => {
+      if (!meetingId) {
+        return { meetingId: "", actions: [], detectedAt: null, model: null };
+      }
+      return window.collabute.meetingActions.list(meetingId);
+    },
+    enabled: Boolean(meetingId),
+    staleTime: 2 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
+  });
+}
+
+/**
+ * Detect an action from an arbitrary transcript selection. Fires one
+ * backend detection call (persisted server-side), then inserts the result
+ * into the action map so it shows up everywhere a pre-computed action would
+ * (marker + overview row).
+ */
+export function useDetectSelectionAction(meetingId: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      text: string;
+      segmentId?: string | null;
+      startTime?: number | null;
+    }): Promise<DetectedAction> => {
+      if (!meetingId) {
+        throw new Error("No meeting selected");
+      }
+      return window.collabute.meetingActions.detectSelection(meetingId, input);
+    },
+    onSuccess: (action) => {
+      queryClient.setQueryData<MeetingActionsResponse>(
+        meetingActionKeys.list(meetingId),
+        (prev) =>
+          prev
+            ? { ...prev, actions: [action, ...prev.actions] }
+            : {
+                meetingId: meetingId ?? "",
+                actions: [action],
+                detectedAt: action.createdAt,
+                model: null,
+              }
+      );
+    },
+  });
+}
+
+function patchActionStatus(
+  queryClient: ReturnType<typeof useQueryClient>,
+  meetingId: string | null,
+  actionId: string,
+  status: DetectedActionStatus
+) {
+  queryClient.setQueryData<MeetingActionsResponse>(
+    meetingActionKeys.list(meetingId),
+    (prev) =>
+      prev
+        ? {
+            ...prev,
+            actions: prev.actions.map((a) =>
+              a.id === actionId ? { ...a, status } : a
+            ),
+          }
+        : prev
+  );
+}
+
+/**
+ * Approve → dispatch an action to its destination pipeline (task / Slack /
+ * note / decision / chat). Optimistically marks EXECUTED, reverts on failure.
+ * The dispatch response carries kind-specific results (e.g. `chatPrompt` for
+ * ASK_AI) — react to those in the caller's `onSuccess`.
+ */
+export function useDispatchMeetingAction(meetingId: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (
+      action: DetectedAction
+    ): Promise<DetectedActionDispatchResponse> => {
+      return window.collabute.meetingActions.dispatch(meetingId ?? "", action);
+    },
+    onMutate: (action) => {
+      patchActionStatus(queryClient, meetingId, action.id, "EXECUTED");
+    },
+    onError: (_error, action) => {
+      patchActionStatus(queryClient, meetingId, action.id, "PENDING");
+    },
+    onSuccess: (result, action) => {
+      if (!result.success) {
+        patchActionStatus(queryClient, meetingId, action.id, "PENDING");
+      }
+    },
+  });
+}
+
+/**
+ * Set an action's status (dismiss / un-dismiss). Optimistic cache patch,
+ * persisted via the backend; reverts on failure.
+ */
+export function useSetMeetingActionStatus(meetingId: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      actionId: string;
+      status: DetectedActionStatus;
+    }) => {
+      return window.collabute.meetingActions.setStatus(
+        meetingId ?? "",
+        input.actionId,
+        input.status
+      );
+    },
+    onMutate: ({ actionId, status }) => {
+      const previous = queryClient.getQueryData<MeetingActionsResponse>(
+        meetingActionKeys.list(meetingId)
+      );
+      patchActionStatus(queryClient, meetingId, actionId, status);
+      return { previous };
+    },
+    onError: (_error, _input, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(
+          meetingActionKeys.list(meetingId),
+          context.previous
+        );
+      }
+    },
+    onSuccess: (result, _input, context) => {
+      if (!result.success && context?.previous) {
+        queryClient.setQueryData(
+          meetingActionKeys.list(meetingId),
+          context.previous
+        );
+      }
+    },
+  });
+}

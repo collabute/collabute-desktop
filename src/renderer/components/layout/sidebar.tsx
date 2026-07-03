@@ -12,24 +12,24 @@ import {
   Video01Icon,
 } from "@hugeicons/core-free-icons";
 import { useState, useRef, useEffect } from "react";
-import { Avatar, AvatarFallback } from "../ui/avatar";
-import { cn } from "../../lib/utils";
-import { useFolders } from "../../hooks/use-folder-queries";
-import { useInboxUnreadCount } from "../../hooks/use-inbox-queries";
-import { useUpdateStatus } from "../../hooks/use-update-status";
+import { Avatar, AvatarFallback } from "@renderer/components/ui/avatar";
+import { cn } from "@renderer/lib/utils";
+import { useFolders } from "@renderer/features/folders/hooks/use-folder-queries";
+import { useInboxUnreadCount } from "@renderer/features/inbox/hooks/use-inbox-queries";
+import { useUpdateStatus } from "@renderer/features/settings/hooks/use-update-status";
 import { SearchDropdown } from "./search-dropdown";
 import { SidebarUpdateCard } from "./sidebar-update-card";
-import { PostHogSupportDialog } from "../support/posthog-support-dialog";
+import { PostHogSupportDialog } from "@renderer/features/support/components/posthog-support-dialog";
 import {
   trackMouseInteraction,
   trackSearchAction,
-} from "../../lib/analytics/helpers";
+} from "@renderer/lib/analytics/helpers";
 import type {
   AuthUser,
   Folder,
   RecordingState,
   PermissionState,
-} from "../../../shared/types";
+} from "@shared/types";
 
 type ActiveView =
   | "home"

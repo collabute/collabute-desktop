@@ -61,6 +61,11 @@ import type {
   SuggestionCreatedEvent,
   SuggestionStatus,
   TaskSuggestion,
+  MeetingActionsResponse,
+  DetectedAction,
+  DetectActionSelectionInput,
+  DetectedActionDispatchResponse,
+  DetectedActionStatus,
   SuggestionApproveResponse,
   SuggestionModifyResponse,
   SuggestionModifications,
@@ -653,6 +658,27 @@ export interface CollabuteAPI {
     onCreated: (
       callback: (payload: SuggestionCreatedEvent) => void
     ) => UnsubscribeFn;
+  };
+
+  meetingActions: {
+    /** The pre-computed smart-action map for a meeting. */
+    list: (meetingId: string) => Promise<MeetingActionsResponse>;
+    /** One on-demand detection call for an arbitrary transcript selection. */
+    detectSelection: (
+      meetingId: string,
+      input: DetectActionSelectionInput
+    ) => Promise<DetectedAction>;
+    /** Route an approved action to its destination pipeline. */
+    dispatch: (
+      meetingId: string,
+      action: DetectedAction
+    ) => Promise<DetectedActionDispatchResponse>;
+    /** Persist a status change (dismiss / un-dismiss). */
+    setStatus: (
+      meetingId: string,
+      actionId: string,
+      status: DetectedActionStatus
+    ) => Promise<{ success: boolean; error?: string }>;
   };
 
   externalTasks: {

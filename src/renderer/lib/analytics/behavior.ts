@@ -2,7 +2,7 @@ import type {
   BehaviorEventCategory,
   BehaviorEventInput,
   BehaviorRecordResponse,
-} from "../../../shared/types";
+} from "@shared/types";
 import type { BaseEventProperties } from "./types";
 
 const MAX_BATCH_SIZE = 25;

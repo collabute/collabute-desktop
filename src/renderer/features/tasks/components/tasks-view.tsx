@@ -1,0 +1,539 @@
+import { HugeiconsIcon, SpinnerIcon } from "@renderer/lib/hugeicons";
+import {
+  CheckListIcon,
+  CheckmarkCircle01Icon,
+  NineCircleIcon,
+  RotateClockwiseIcon,
+} from "@hugeicons/core-free-icons";
+import { useDeferredValue, useMemo, useRef, useState } from "react";
+import { cn } from "@renderer/lib/utils";
+import { Button } from "@renderer/components/ui/button";
+import { EmptyState } from "@renderer/components/ui/empty-state";
+import { TasksAiBar } from "./tasks-ai-bar";
+import {
+  useExternalTasksInfinite,
+  useSyncExternalTasks,
+  useLinearStatus,
+  useExternalTasksSyncStatus,
+} from "@renderer/features/tasks/hooks/use-external-task-queries";
+import { formatLastSyncedLabel } from "@renderer/features/tasks/lib/external-task-sync-utils";
+import { useJiraStatus } from "@renderer/features/integrations/hooks/use-jira-queries";
+import { TasksSyncingSkeleton } from "./task-card-skeleton";
+import type {
+  ExternalTask,
+  NormalizedTaskPriority,
+  NormalizedTaskStatus,
+  TaskProviderType,
+} from "@shared/types";
+import { toast } from "@renderer/lib/toast";
+import {
+  UnifiedTaskControls,
+  ActiveFilterPills,
+  EMPTY_UNIFIED_FILTERS,
+  type UnifiedFilters,
+  type ActiveFilterPill,
+} from "./unified-task-controls";
+import { UnifiedTaskList } from "./unified-task-list";
+import {
+  applyTaskFiltersAndSort,
+  buildTaskAssigneeOptions,
+  type TaskSortOption,
+} from "./tasks-listing";
+
+const LINEAR_RECONNECT_ERROR_CODE = "[LINEAR_RECONNECT_REQUIRED]";
+const LINEAR_RECONNECT_MESSAGE =
+  "Linear access expired. Reconnect Linear in Integrations.";
+const JIRA_RECONNECT_ERROR_CODE = "[JIRA_RECONNECT_REQUIRED]";
+const JIRA_RECONNECT_MESSAGE =
+  "Jira access expired. Reconnect Jira in Integrations.";
+
+const PRIORITY_LABELS: Record<NormalizedTaskPriority, string> = {
+  URGENT: "Urgent",
+  HIGH: "High",
+  MEDIUM: "Medium",
+  LOW: "Low",
+  NONE: "None",
+};
+
+type TasksViewProps = {
+  onSettingsClick?: (
+    tab?:
+      | "profile"
+      | "integrations"
+      | "mcp"
+      | "team"
+      | "refer"
+      | "billing"
+      | "organization"
+      | "about"
+  ) => void;
+  onSelectTask?: (taskId: string) => void;
+  projectFilterId?: string | null;
+  onClearProjectFilter?: () => void;
+};
+
+export function TasksView({
+  onSettingsClick,
+  onSelectTask,
+  projectFilterId,
+  onClearProjectFilter,
+}: TasksViewProps) {
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // ── Unified filter state ─────────────────────────────────────
+  const [sort, setSort] = useState<TaskSortOption>("newest");
+  const [todayOnly, setTodayOnly] = useState(false);
+  const [filters, setFilters] = useState<UnifiedFilters>(
+    EMPTY_UNIFIED_FILTERS
+  );
+  const [search, setSearch] = useState("");
+  const [isSearchExpanded, setIsSearchExpanded] = useState(false);
+  const deferredSearch = useDeferredValue(search);
+
+  // ── Task group collapse state ────────────────────────────────
+  const [collapsedGroups, setCollapsedGroups] = useState<
+    Set<NormalizedTaskStatus>
+  >(new Set());
+
+
+
+  // ── Data queries ─────────────────────────────────────────────
+  const { data: linearStatus, isLoading: linearStatusLoading } =
+    useLinearStatus();
+  const { data: jiraStatus, isLoading: jiraStatusLoading } = useJiraStatus();
+  const isLinearConnected = linearStatus?.connected ?? false;
+  const isJiraConnected = jiraStatus?.connected ?? false;
+
+  const isTaskProviderConnected = isLinearConnected || isJiraConnected;
+  const isProviderStatusLoading = linearStatusLoading || jiraStatusLoading;
+
+  const activeProviderType: TaskProviderType | undefined = isLinearConnected
+    ? "LINEAR"
+    : isJiraConnected
+      ? "JIRA"
+      : undefined;
+
+  const {
+    data: taskPages,
+    isLoading: tasksLoading,
+    isError: tasksError,
+    error: tasksErrorDetail,
+    refetch: refetchTasks,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useExternalTasksInfinite(
+    activeProviderType ? { providerType: activeProviderType } : undefined,
+    isTaskProviderConnected
+  );
+
+  const tasks = useMemo(
+    () => taskPages?.pages.flatMap((page) => page.tasks) ?? [],
+    [taskPages]
+  );
+  const taskTotal =
+    taskPages?.pages.at(-1)?.total ??
+    taskPages?.pages[0]?.total ??
+    tasks.length;
+  const hasMoreTasksToLoad = hasNextPage && tasks.length < taskTotal;
+
+  const syncTasks = useSyncExternalTasks(activeProviderType);
+  const { data: syncStatus } = useExternalTasksSyncStatus(
+    isTaskProviderConnected,
+    activeProviderType
+  );
+  const isSyncing = syncTasks.isPending || (syncStatus?.inProgress ?? false);
+  const lastSyncedLabel = formatLastSyncedLabel(syncStatus?.lastSyncedAt ?? null);
+  const syncErrorMessage = syncStatus?.lastSyncError ?? null;
+
+  // ── Assignee options (merged from both sources) ──────────────
+  const taskAssigneeOptions = useMemo(
+    () => buildTaskAssigneeOptions(tasks),
+    [tasks]
+  );
+
+
+  const projectScopedTasks = useMemo(() => {
+    if (!projectFilterId) return tasks;
+    return tasks.filter((task) => task.projectId === projectFilterId);
+  }, [tasks, projectFilterId]);
+
+  const projectFilterLabel = useMemo(() => {
+    if (!projectFilterId) return null;
+    const match = tasks.find((task) => task.projectId === projectFilterId);
+    return match?.projectName ?? "Project";
+  }, [tasks, projectFilterId]);
+
+  // ── Filtered + sorted results ────────────────────────────────
+  const visibleTasks = useMemo(
+    () =>
+      applyTaskFiltersAndSort(projectScopedTasks, {
+        sort,
+        todayOnly,
+        searchQuery: deferredSearch,
+        filters: {
+          priorities: filters.priorities,
+          assignees: filters.assignees,
+        },
+      }),
+    [
+      projectScopedTasks,
+      sort,
+      todayOnly,
+      deferredSearch,
+      filters.priorities,
+      filters.assignees,
+    ]
+  );
+
+  const groupedTasks = useMemo(() => {
+    const map = new Map<NormalizedTaskStatus, ExternalTask[]>();
+    for (const task of visibleTasks) {
+      const group = map.get(task.status) ?? [];
+      group.push(task);
+      map.set(task.status, group);
+    }
+    return map;
+  }, [visibleTasks]);
+
+  const toggleGroup = (status: NormalizedTaskStatus) =>
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(status)) next.delete(status);
+      else next.add(status);
+      return next;
+    });
+
+  // ── Assignee label maps (for filter pills) ──────────────────
+  const assigneeLabelMap = useMemo(
+    () =>
+      new Map(
+        taskAssigneeOptions.map((option) => [option.value, option.label])
+      ),
+    [taskAssigneeOptions]
+  );
+
+  // ── Active filter pills ──────────────────────────────────────
+  const activePills = useMemo<ActiveFilterPill[]>(
+    () => [
+      ...(projectFilterId && projectFilterLabel
+        ? [
+            {
+              key: `project-${projectFilterId}`,
+              label: `Project: ${projectFilterLabel}`,
+              onRemove: () => onClearProjectFilter?.(),
+            },
+          ]
+        : []),
+      ...(todayOnly
+        ? [
+            {
+              key: "today",
+              label: "Today",
+              onRemove: () => setTodayOnly(false),
+            },
+          ]
+        : []),
+      ...filters.priorities.map((priority) => ({
+        key: `priority-${priority}`,
+        label: `Priority: ${PRIORITY_LABELS[priority]}`,
+        onRemove: () =>
+          setFilters((prev) => ({
+            ...prev,
+            priorities: prev.priorities.filter((v) => v !== priority),
+          })),
+      })),
+      ...filters.assignees.map((assignee) => ({
+        key: `assignee-${assignee}`,
+        label: `Assignee: ${assigneeLabelMap.get(assignee) ?? assignee}`,
+        onRemove: () =>
+          setFilters((prev) => ({
+            ...prev,
+            assignees: prev.assignees.filter((v) => v !== assignee),
+          })),
+      })),
+    ],
+    [todayOnly, filters, assigneeLabelMap, projectFilterId, projectFilterLabel, onClearProjectFilter]
+  );
+
+  const clearAllFilters = () => {
+    onClearProjectFilter?.();
+    setTodayOnly(false);
+    setFilters(EMPTY_UNIFIED_FILTERS);
+  };
+
+  const handleSync = () => {
+    syncTasks.mutate(
+      { providerType: activeProviderType, fullSync: false },
+      {
+        onError: (err) => {
+          const message = err instanceof Error ? err.message : "Sync failed";
+          if (message.includes(LINEAR_RECONNECT_ERROR_CODE)) {
+            toast.error(LINEAR_RECONNECT_MESSAGE);
+            onSettingsClick?.("integrations");
+            return;
+          }
+          if (message.includes(JIRA_RECONNECT_ERROR_CODE)) {
+            toast.error(JIRA_RECONNECT_MESSAGE);
+            onSettingsClick?.("integrations");
+            return;
+          }
+          toast.error(message);
+        },
+      }
+    );
+  };
+
+  // ── Computed flags ───────────────────────────────────────────
+  const countSummary = `Showing ${visibleTasks.length} of ${taskTotal} tasks`;
+
+  // ── Determine what to show ───────────────────────────────────
+  const showLoadingState = tasksLoading && tasks.length === 0;
+  const showNotConnected = !isTaskProviderConnected && !isProviderStatusLoading;
+  const showProviderLoading = isProviderStatusLoading && !isTaskProviderConnected;
+
+  return (
+    <div className="relative flex h-full min-h-0 flex-col">
+      {/* ── Task list ──────────────────────────────────── */}
+      {/* ── Header: Controls + Sync ─────────────────────────── */}
+      <div className="border-b border-border">
+        <div className="flex items-center justify-between px-2 py-2">
+          <h2 className="text-base font-medium text-foreground px-1">
+            Tasks
+          </h2>
+
+          {isTaskProviderConnected && (
+            <div className="flex items-center gap-2">
+              {(lastSyncedLabel || syncErrorMessage) && (
+                <span
+                  className={cn(
+                    "hidden text-xs sm:inline",
+                    syncErrorMessage
+                      ? "text-destructive"
+                      : "text-muted-foreground"
+                  )}
+                >
+                  {syncErrorMessage ?? lastSyncedLabel}
+                </span>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleSync}
+                disabled={isSyncing}
+                className="gap-1.5"
+              >
+                <HugeiconsIcon
+                  icon={RotateClockwiseIcon}
+                  size={14}
+                  className={cn(isSyncing && "animate-spin")}
+                />
+                {isSyncing ? "Syncing..." : "Sync"}
+              </Button>
+            </div>
+          )}
+        </div>
+
+        {/* Controls — show when provider connected */}
+        {isTaskProviderConnected && (
+          <>
+            <UnifiedTaskControls
+              sort={sort}
+              onSortChange={setSort}
+              todayOnly={todayOnly}
+              onTodayToggle={() => setTodayOnly((p) => !p)}
+              filters={filters}
+              onFiltersChange={setFilters}
+              assigneeOptions={taskAssigneeOptions}
+              search={search}
+              onSearchChange={setSearch}
+              isSearchExpanded={isSearchExpanded}
+              onSearchExpandedChange={setIsSearchExpanded}
+              searchInputRef={searchInputRef}
+            />
+            <ActiveFilterPills
+              pills={activePills}
+              onClearAll={clearAllFilters}
+            />
+            <p
+              className="px-2 pb-2 text-xs text-muted-foreground"
+              aria-live="polite"
+            >
+              {countSummary}
+            </p>
+          </>
+        )}
+      </div>
+
+      {/* ── Content ─────────────────────────────────────────── */}
+      <div className="flex-1 min-h-0 overflow-y-auto px-2 py-4 pb-20">
+        <div className="w-full space-y-2">
+          {showLoadingState ? (
+            <LoadingState message="Loading tasks..." />
+          ) : showProviderLoading ? (
+            <LoadingState message="Checking task provider connection..." />
+          ) : showNotConnected ? (
+            <NotConnectedState onSettingsClick={onSettingsClick} />
+          ) : tasksError && tasks.length === 0 ? (
+            <TasksErrorState
+              message={
+                tasksErrorDetail instanceof Error
+                  ? tasksErrorDetail.message
+                  : "Failed to load tasks"
+              }
+              onRetry={() => refetchTasks()}
+            />
+          ) : tasks.length === 0 ? (
+            isSyncing || (!syncStatus?.lastSyncedAt && !syncErrorMessage) ? (
+              <TasksSyncingSkeleton />
+            ) : (
+              <TasksEmptyState
+                icon={CheckListIcon}
+                title="No tasks found"
+                description={
+                  syncErrorMessage ??
+                  `Tasks from ${isJiraConnected ? "Jira" : "Linear"} will appear here after syncing`
+                }
+              />
+            )
+          ) : visibleTasks.length === 0 ? (
+            <TasksEmptyState
+              icon={CheckListIcon}
+              title="No matching tasks"
+              description="Try changing filters or search keywords"
+            />
+          ) : (
+            <>
+              <UnifiedTaskList
+                groupedTasks={groupedTasks}
+                collapsedGroups={collapsedGroups}
+                onToggleGroup={toggleGroup}
+                onSelectTask={onSelectTask}
+                onSettingsClick={onSettingsClick}
+              />
+              {hasMoreTasksToLoad ? (
+                <div className="flex justify-center pt-4">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => fetchNextPage()}
+                    disabled={isFetchingNextPage}
+                  >
+                    {isFetchingNextPage ? "Loading..." : "Load more tasks"}
+                  </Button>
+                </div>
+              ) : null}
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* ── Bottom: AI Chat Bar ────────────────────────── */}
+      <TasksAiBar
+        providerType={activeProviderType ?? null}
+        onOpenSettings={() => onSettingsClick?.("integrations")}
+      />
+    </div>
+  );
+}
+
+/* ─── State Components ──────────────────────────────────── */
+
+function LoadingState({ message }: { message: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center py-16">
+      <SpinnerIcon size={24} className="animate-spin text-muted-foreground" />
+      <p className="mt-3 text-base text-muted-foreground">{message}</p>
+    </div>
+  );
+}
+
+function TasksEmptyState({
+  icon: Icon,
+  title,
+  description,
+}: {
+  icon: typeof CheckListIcon;
+  title: string;
+  description: string;
+}) {
+  return <EmptyState icon={Icon} title={title} description={description} />;
+}
+
+function TasksErrorState({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center py-16">
+      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10">
+        <HugeiconsIcon
+          icon={NineCircleIcon}
+          size={24}
+          className="text-destructive"
+        />
+      </div>
+      <h3 className="text-base font-medium text-foreground">
+        Failed to load tasks
+      </h3>
+      <p className="mt-1 max-w-sm text-center text-sm text-muted-foreground">
+        {message}
+      </p>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={onRetry}
+        className="mt-4 gap-1.5"
+      >
+        <HugeiconsIcon icon={RotateClockwiseIcon} size={14} />
+        Retry
+      </Button>
+    </div>
+  );
+}
+
+function NotConnectedState({
+  onSettingsClick,
+}: {
+  onSettingsClick?: (
+    tab?:
+      | "profile"
+      | "integrations"
+      | "mcp"
+      | "team"
+      | "refer"
+      | "billing"
+      | "organization"
+      | "about"
+  ) => void;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center py-16">
+      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+        <HugeiconsIcon
+          icon={CheckListIcon}
+          size={24}
+          className="text-muted-foreground"
+        />
+      </div>
+      <h3 className="text-base font-medium text-foreground">
+        Connect a Task Provider
+      </h3>
+      <p className="mt-1 max-w-sm text-center text-sm text-muted-foreground">
+        Connect Linear or Jira in Settings to sync and view your tasks
+      </p>
+      <Button
+        variant="default"
+        size="sm"
+        className="mt-4 gap-1.5"
+        onClick={() => onSettingsClick?.("integrations")}
+      >
+        <HugeiconsIcon icon={CheckmarkCircle01Icon} size={14} weight="fill" />
+        Go to Settings
+      </Button>
+    </div>
+  );
+}

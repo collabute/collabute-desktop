@@ -1,0 +1,77 @@
+import type { TaskProviderType } from "@shared/types";
+import type { TICKET_EVENTS } from "@renderer/lib/analytics/events";
+
+type TicketAction = keyof typeof TICKET_EVENTS;
+
+export interface TaskProviderDisplayInfo {
+  /** Human-readable name, e.g. "Linear", "Jira" */
+  name: string;
+  /** Lowercase key for analytics integrationType */
+  analyticsKey: string;
+  /** Path to provider logo in /public, or null */
+  logo: string | null;
+  /** Analytics action name for task creation, e.g. "CREATED_LINEAR" */
+  createdAction: TicketAction;
+  /** Base URL for browsing issues, or null if unknown */
+  issueBaseUrl: string | null;
+}
+
+const PROVIDER_DISPLAY: Record<TaskProviderType, TaskProviderDisplayInfo> = {
+  LINEAR: {
+    name: "Linear",
+    analyticsKey: "linear",
+    logo: "/linear-icon.png",
+    createdAction: "CREATED_LINEAR",
+    issueBaseUrl: "https://linear.app/issue/",
+  },
+  JIRA: {
+    name: "Jira",
+    analyticsKey: "jira",
+    logo: "/jira-logo.png",
+    createdAction: "CREATED_JIRA",
+    issueBaseUrl: null, // Jira URLs are instance-specific, cannot construct generically
+  },
+  ASANA: {
+    name: "Asana",
+    analyticsKey: "asana",
+    logo: null,
+    createdAction: "CREATED_ASANA",
+    issueBaseUrl: null,
+  },
+  MONDAY: {
+    name: "Monday",
+    analyticsKey: "monday",
+    logo: null,
+    createdAction: "CREATED_MONDAY",
+    issueBaseUrl: null,
+  },
+};
+
+const DEFAULT_DISPLAY: TaskProviderDisplayInfo = {
+  name: "Task Provider",
+  analyticsKey: "other",
+  logo: null,
+  createdAction: "CREATED_TASK",
+  issueBaseUrl: null,
+};
+
+/**
+ * Get display info for a task provider type.
+ * Returns sensible defaults for unknown/null provider types.
+ */
+export function getTaskProviderDisplay(
+  providerType: TaskProviderType | string | null | undefined
+): TaskProviderDisplayInfo {
+  if (!providerType) return DEFAULT_DISPLAY;
+  const upper = providerType.toUpperCase() as TaskProviderType;
+  return PROVIDER_DISPLAY[upper] ?? DEFAULT_DISPLAY;
+}
+
+/**
+ * Get the logo path for a provider type, or null if none available.
+ */
+export function getProviderLogo(
+  providerType: TaskProviderType | string | null | undefined
+): string | null {
+  return getTaskProviderDisplay(providerType).logo;
+}

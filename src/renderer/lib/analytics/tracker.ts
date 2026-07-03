@@ -8,7 +8,7 @@ import {
   capturePageview,
   type ErrorContext,
   type ErrorSeverity,
-} from "../posthog";
+} from "@renderer/lib/posthog";
 import { ERROR_EVENTS, PERFORMANCE_EVENTS } from "./events";
 import { trackBehaviorFromAnalyticsEvent } from "./behavior";
 import type {

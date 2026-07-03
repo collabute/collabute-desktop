@@ -10,8 +10,8 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { ArrowDown01Icon, ArrowUp01Icon, CheckmarkCircle01Icon, Package01Icon } from "@hugeicons/core-free-icons";
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { cn } from "../../lib/utils";
-import type { UpdateStatus as UpdateStatusType } from "../../../shared/types";
+import { cn } from "@renderer/lib/utils";
+import type { UpdateStatus as UpdateStatusType } from "@shared/types";
 
 const TIMING = {
   cardAppear: 150,

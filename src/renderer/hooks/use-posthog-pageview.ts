@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { trackPageview } from "../lib/analytics/tracker";
+import { trackPageview } from "@renderer/lib/analytics/tracker";
 
 /**
  * Hook to track pageview events when view changes

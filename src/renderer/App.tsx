@@ -1,5 +1,5 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { LoadingCubes } from "./components/loading";
+import { LoadingCubes } from "@renderer/components/loading";
 import {
   CheckListIcon,
   Folder01Icon,
@@ -32,9 +32,9 @@ import type {
   TrayAnalyticsEvent,
   SettingsTabId,
   TrayNavigationEvent,
-} from "../shared/types";
-import type { RecentMeetingData } from "./components/chat/recent-meeting-card";
-import type { ChatSendOptions } from "./components/chat/integration-mentions";
+} from "@shared/types";
+import type { RecentMeetingData } from "@renderer/features/chat/components/recent-meeting-card";
+import type { ChatSendOptions } from "@renderer/features/chat/components/integration-mentions";
 import {
   Sidebar,
   SidebarMinimal,
@@ -43,11 +43,11 @@ import {
   MainContentHeader,
   ConnectionStatusBanner,
   OfflineOverlay,
-} from "./components/layout";
-import { CreateFolderModal } from "./components/folders";
-import { FolderDetailView } from "./components/folder-items/folder-detail-view";
-import { OnboardingView, PermissionsSetupStep } from "./components/onboarding";
-import { ProductOnboardingTour } from "./components/onboarding/product-onboarding-tour";
+} from "@renderer/components/layout";
+import { CreateFolderModal } from "@renderer/features/folders/components";
+import { FolderDetailView } from "@renderer/features/folders/components/folder-detail-view";
+import { OnboardingView, PermissionsSetupStep } from "@renderer/features/onboarding/components";
+import { ProductOnboardingTour } from "@renderer/features/onboarding/components/product-onboarding-tour";
 import {
   useChat,
   useInvalidateHomeChatSessions,
@@ -65,19 +65,19 @@ import {
   integrationsStatusKeys,
   fetchIntegrationsStatus,
   useIntegrationsStatus,
-} from "./hooks";
-import { ExternalTaskSyncManager } from "./components/tasks/external-task-sync-manager";
-import { identifyUser, resetUser } from "./lib/posthog";
-import { trackEvent } from "./lib/analytics/tracker";
+} from "@renderer/hooks";
+import { ExternalTaskSyncManager } from "@renderer/features/tasks/components/external-task-sync-manager";
+import { identifyUser, resetUser } from "@renderer/lib/posthog";
+import { trackEvent } from "@renderer/lib/analytics/tracker";
 import {
   trackMouseInteraction,
   trackRecordingAction,
   trackShortcutUsage,
-} from "./lib/analytics/helpers";
+} from "@renderer/lib/analytics/helpers";
 import {
   getNotificationAnalyticsProperties,
   mapNotificationEventToAnalytics,
-} from "./lib/analytics/notifications";
+} from "@renderer/lib/analytics/notifications";
 import {
   SESSION_EVENTS,
   AUTH_EVENTS,
@@ -87,33 +87,33 @@ import {
   MENU_BAR_EVENTS,
   NOTIFICATION_EVENTS,
   ONBOARDING_EVENTS,
-} from "./lib/analytics/events";
+} from "@renderer/lib/analytics/events";
 import {
   recordAnalyticsHeuristicSignal,
   setAnalyticsHeuristicIdentity,
-} from "./lib/analytics/heuristics";
+} from "@renderer/lib/analytics/heuristics";
 import { useQueryClient } from "@tanstack/react-query";
 import { flushSync } from "react-dom";
-import { performanceMetrics } from "./lib/performance/metrics";
-import { ORG_QUERY_KEYS } from "./hooks/use-org-settings";
-import { useActiveTaskProvider } from "./hooks/use-active-task-provider";
-import type { TranscriptFocus } from "./lib/transcript-focus";
-import { cn } from "./lib/utils";
-import { toast } from "./lib/toast";
-import { clearPersistedQueryCache } from "./lib/cache-keys";
-import { RecordingConflictDialog } from "./components/recording/recording-conflict-dialog";
-import { isMacPlatform } from "./lib/platform";
-import type { UpcomingMeetingContext } from "./lib/upcoming-meeting";
+import { performanceMetrics } from "@renderer/lib/performance/metrics";
+import { ORG_QUERY_KEYS } from "@renderer/features/settings/hooks/use-org-settings";
+import { useActiveTaskProvider } from "@renderer/features/tasks/hooks/use-active-task-provider";
+import type { TranscriptFocus } from "@renderer/features/meetings/lib/transcript-focus";
+import { cn } from "@renderer/lib/utils";
+import { toast } from "@renderer/lib/toast";
+import { clearPersistedQueryCache } from "@renderer/lib/cache-keys";
+import { RecordingConflictDialog } from "@renderer/features/recording/components/recording-conflict-dialog";
+import { isMacPlatform } from "@renderer/lib/platform";
+import type { UpcomingMeetingContext } from "@renderer/features/meetings/lib/upcoming-meeting";
 import {
   getBillingTierLabel,
   getDefaultPaidTier,
   isBillingEntitlementUnavailable,
-} from "../shared/lib/billing";
+} from "@shared/lib/billing";
 import {
   applyOrganizationOnboardingResult,
   applyPersonalOnboardingResult,
   type OnboardingCompletionResult,
-} from "../shared/lib/onboarding";
+} from "@shared/lib/onboarding";
 import {
   PRODUCT_ONBOARDING_TOUR_STEPS,
   activateProductOnboardingTour,
@@ -122,51 +122,51 @@ import {
   writeProductOnboardingTourState,
   type ProductOnboardingTourState,
   type ProductOnboardingTourStep,
-} from "./lib/product-onboarding-tour";
+} from "@renderer/features/onboarding/lib/product-onboarding-tour";
 
 // Lazy load heavy views for code splitting
 const SettingsView = lazy(() =>
-  import("./components/settings").then((module) => ({
+  import("@renderer/features/settings/components").then((module) => ({
     default: module.SettingsView,
   }))
 );
 const MeetingsView = lazy(() =>
-  import("./components/meetings").then((module) => ({
+  import("@renderer/features/meetings/components").then((module) => ({
     default: module.MeetingsView,
   }))
 );
 const MeetingsViewMinimal = lazy(() =>
-  import("./components/meetings").then((module) => ({
+  import("@renderer/features/meetings/components").then((module) => ({
     default: module.MeetingsViewMinimal,
   }))
 );
 const MeetingDetail = lazy(() =>
-  import("./components/meetings").then((module) => ({
+  import("@renderer/features/meetings/components").then((module) => ({
     default: module.MeetingDetail,
   }))
 );
 const TasksView = lazy(() =>
-  import("./components/tasks").then((module) => ({
+  import("@renderer/features/tasks/components").then((module) => ({
     default: module.TasksView,
   }))
 );
 const TaskDetail = lazy(() =>
-  import("./components/tasks").then((module) => ({
+  import("@renderer/features/tasks/components").then((module) => ({
     default: module.TaskDetail,
   }))
 );
 const InboxView = lazy(() =>
-  import("./components/inbox").then((module) => ({
+  import("@renderer/features/inbox/components").then((module) => ({
     default: module.InboxView,
   }))
 );
 const InviteModal = lazy(() =>
-  import("./components/settings/invite-modal").then((module) => ({
+  import("@renderer/features/settings/components/invite-modal").then((module) => ({
     default: module.InviteModal,
   }))
 );
 // const InsightsContainerView = lazy(() =>
-//   import("./components/insights/insights-container-view").then((module) => ({
+//   import("@renderer/features/insights/components/insights-container-view").then((module) => ({
 //     default: module.InsightsContainerView,
 //   })),
 // );

@@ -1,7 +1,7 @@
 import type {
   InboxNotification,
   NativeNotificationEvent,
-} from "../../../shared/types";
+} from "@shared/types";
 import { NOTIFICATION_EVENTS, type AnalyticsEventName } from "./events";
 
 export function mapNotificationEventToAnalytics(

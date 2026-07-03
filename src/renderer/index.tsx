@@ -5,19 +5,19 @@ import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client
 import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persister";
 import { Toaster } from "sonner";
 import { App } from "./App";
-import { RecordingPillOverlay } from "./components/recording/recording-pill-overlay";
-import { MeetingDetectedOverlay } from "./components/recording/meeting-detected-overlay";
-import { TrayPopoverOverlay } from "./components/tray/tray-popover-overlay";
-import { initPostHog, shutdownPostHog } from "./lib/posthog";
-import { trackEvent, trackFatalError } from "./lib/analytics/tracker";
-import { APP_EVENTS } from "./lib/analytics/events";
+import { RecordingPillOverlay } from "@renderer/features/recording/components/recording-pill-overlay";
+import { MeetingDetectedOverlay } from "@renderer/features/recording/components/meeting-detected-overlay";
+import { TrayPopoverOverlay } from "@renderer/features/tray/components/tray-popover-overlay";
+import { initPostHog, shutdownPostHog } from "@renderer/lib/posthog";
+import { trackEvent, trackFatalError } from "@renderer/lib/analytics/tracker";
+import { APP_EVENTS } from "@renderer/lib/analytics/events";
 import {
   applyInitialTheme,
   ThemeProvider,
   useTheme,
-} from "./lib/theme/theme-provider";
-import { NetworkOfflineError } from "./lib/api";
-import { QUERY_CACHE_STORAGE_KEY } from "./lib/cache-keys";
+} from "@renderer/lib/theme/theme-provider";
+import { NetworkOfflineError } from "@renderer/lib/api";
+import { QUERY_CACHE_STORAGE_KEY } from "@renderer/lib/cache-keys";
 import "streamdown/styles.css";
 import "./index.css";
 

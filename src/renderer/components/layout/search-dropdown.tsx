@@ -1,12 +1,12 @@
 import { HugeiconsIcon, MagnifyingGlassIcon } from "@renderer/lib/hugeicons";
 import { Clock01Icon } from "@hugeicons/core-free-icons";
 import { useEffect, useRef, useMemo, type RefObject } from "react";
-import { cn } from "../../lib/utils";
-import { DateBadge } from "../ui/date-badge";
-import { EmptyState } from "../ui/empty-state";
-import { useMeetings } from "../../hooks";
-import type { MeetingListItem } from "../../../shared/types";
-import { trackSearchAction } from "../../lib/analytics/helpers";
+import { cn } from "@renderer/lib/utils";
+import { DateBadge } from "@renderer/components/ui/date-badge";
+import { EmptyState } from "@renderer/components/ui/empty-state";
+import { useMeetings } from "@renderer/hooks";
+import type { MeetingListItem } from "@shared/types";
+import { trackSearchAction } from "@renderer/lib/analytics/helpers";
 
 interface SearchDropdownProps {
   query: string;

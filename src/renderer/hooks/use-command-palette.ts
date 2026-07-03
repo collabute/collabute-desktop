@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
-import { filterCommandsByContext } from "../utils/command-helpers";
+import { filterCommandsByContext } from "@renderer/utils/command-helpers";
 
 export interface CommandContext {
   contextType: "home" | "meeting";

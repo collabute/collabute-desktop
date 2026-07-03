@@ -1,7 +1,7 @@
 import { CaretDownIcon } from "@renderer/lib/hugeicons";
 import * as React from "react";
 import * as SelectPrimitive from "@radix-ui/react-select";
-import { cn } from "../../lib/utils";
+import { cn } from "@renderer/lib/utils";
 
 const Select = SelectPrimitive.Root;
 const SelectGroup = SelectPrimitive.Group;

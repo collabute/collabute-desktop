@@ -1,11 +1,11 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { Calendar01Icon, CheckmarkCircle01Icon, Clock01Icon, SparklesIcon, Ticket01Icon } from "@hugeicons/core-free-icons";
-import { Button } from "../ui/button";
-import { Card, CardContent } from "../ui/card";
-import { CommandInput } from "../home/command-input";
-import type { ChatSendOptions } from "../chat/integration-mentions";
-import { RecordingIndicator } from "../home/recording-indicator";
-import type { AuthUser, RecordingState } from "../../../shared/types";
+import { Button } from "@renderer/components/ui/button";
+import { Card, CardContent } from "@renderer/components/ui/card";
+import { CommandInput } from "@renderer/features/home/components/command-input";
+import type { ChatSendOptions } from "@renderer/features/chat/components/integration-mentions";
+import { RecordingIndicator } from "@renderer/features/home/components/recording-indicator";
+import type { AuthUser, RecordingState } from "@shared/types";
 
 interface InsightCard {
   id: string;

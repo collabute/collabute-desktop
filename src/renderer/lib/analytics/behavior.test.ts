@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import type { BehaviorEventInput } from "../../../shared/types";
+import type { BehaviorEventInput } from "@shared/types";
 import {
   enqueueBehaviorEvent,
   flushBehaviorEvents,
