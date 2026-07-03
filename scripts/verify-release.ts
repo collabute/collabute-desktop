@@ -79,6 +79,44 @@ function extractSize(manifest: string): number | null {
   return match?.[1] ? Number(match[1]) : null;
 }
 
+interface ManifestFileEntry {
+  url: string;
+  sha512: string;
+  size: number;
+  arch?: string;
+}
+
+// Parses every entry under the manifest's `files:` list (mac manifests can
+// have one entry per architecture, each tagged `arch:`) rather than only the
+// top-level path/sha512/size fields, which only ever describe one artifact.
+function extractFilesList(manifest: string): ManifestFileEntry[] {
+  const filesBlockMatch = manifest.match(/^files:\s*\n((?:[ \t]+.*\n?)*)/m);
+  if (!filesBlockMatch?.[1]) return [];
+
+  const chunks = filesBlockMatch[1]
+    .split(/\n(?=[ \t]*-\s*url:)/)
+    .map((chunk) => chunk.trim())
+    .filter(Boolean);
+
+  const entries: ManifestFileEntry[] = [];
+  for (const chunk of chunks) {
+    const url = chunk.match(/-\s*url:\s*(.+)/)?.[1]?.trim();
+    const sha512 = chunk.match(/sha512:\s*(.+)/)?.[1]?.trim();
+    const size = chunk.match(/size:\s*(\d+)/)?.[1];
+    const arch = chunk.match(/arch:\s*(.+)/)?.[1]?.trim();
+
+    if (!url || !sha512 || !size) continue;
+    entries.push({
+      url: url.replace(/^['"]|['"]$/g, ""),
+      sha512: sha512.replace(/^['"]|['"]$/g, ""),
+      size: Number(size),
+      arch,
+    });
+  }
+
+  return entries;
+}
+
 async function assertUrl(url: string, label: string): Promise<string> {
   const response = await fetch(`${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}`, {
     cache: "no-store",
@@ -89,18 +127,12 @@ async function assertUrl(url: string, label: string): Promise<string> {
   return response.text();
 }
 
-async function verifyArtifactMatchesManifest(
+async function verifyArtifactHash(
   artifactUrl: string,
-  manifest: string,
+  expectedSha512: string,
+  expectedSize: number,
   label: string
 ): Promise<void> {
-  const expectedSha512 = extractSha512(manifest);
-  const expectedSize = extractSize(manifest);
-
-  if (!expectedSha512 || !expectedSize) {
-    throw new Error(`${label} manifest is missing sha512 or size metadata`);
-  }
-
   const response = await fetch(
     `${artifactUrl}${artifactUrl.includes("?") ? "&" : "?"}t=${Date.now()}`,
     { cache: "no-store" }
@@ -136,28 +168,36 @@ console.log(`Verifying release at ${releaseBaseUrl}`);
 if (verifyMac) {
   const manifestUrl = `${releaseBaseUrl}/latest-mac.yml`;
   const manifest = await assertUrl(manifestUrl, "macOS manifest");
-  const pathValue = extractPath(manifest);
-  if (!pathValue) {
-    throw new Error(`Could not read path from ${manifestUrl}`);
+  const fileEntries = extractFilesList(manifest);
+  if (fileEntries.length === 0) {
+    throw new Error(`Could not read any files: entries from ${manifestUrl}`);
   }
-  await verifyArtifactMatchesManifest(
-    `${releaseBaseUrl}/${pathValue}`,
-    manifest,
-    "macOS"
-  );
-  console.log(`Verified macOS manifest and artifact: ${pathValue}`);
+
+  for (const entry of fileEntries) {
+    const label = `macOS${entry.arch ? ` (${entry.arch})` : ""}`;
+    await verifyArtifactHash(
+      `${releaseBaseUrl}/${entry.url}`,
+      entry.sha512,
+      entry.size,
+      label
+    );
+    console.log(`Verified ${label} manifest and artifact: ${entry.url}`);
+  }
 }
 
 if (verifyWin) {
   const manifestUrl = `${releaseBaseUrl}/latest.yml`;
   const manifest = await assertUrl(manifestUrl, "Windows manifest");
   const pathValue = extractPath(manifest);
-  if (!pathValue) {
-    throw new Error(`Could not read path from ${manifestUrl}`);
+  const expectedSha512 = extractSha512(manifest);
+  const expectedSize = extractSize(manifest);
+  if (!pathValue || !expectedSha512 || !expectedSize) {
+    throw new Error(`Could not read path/sha512/size from ${manifestUrl}`);
   }
-  await verifyArtifactMatchesManifest(
+  await verifyArtifactHash(
     `${releaseBaseUrl}/${pathValue}`,
-    manifest,
+    expectedSha512,
+    expectedSize,
     "Windows"
   );
   console.log(`Verified Windows manifest and artifact: ${pathValue}`);

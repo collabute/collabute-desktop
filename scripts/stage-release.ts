@@ -33,6 +33,7 @@ const platformMatchers: Record<string, ((name: string) => boolean)[]> = {
     (name) => name.endsWith(".dmg"),
     (name) => name.endsWith(".zip"),
     (name) => name.endsWith(".blockmap"),
+    (name) => name.endsWith(".metadata.json"),
   ],
   win32: [
     (name) => name === "latest.yml",
@@ -112,7 +113,8 @@ if (existsSync(outputDir)) {
         ? entry === "latest-mac.yml" ||
           entry.endsWith(".dmg") ||
           entry.endsWith(".zip") ||
-          entry.endsWith(".blockmap")
+          entry.endsWith(".blockmap") ||
+          entry.endsWith(".metadata.json")
         : entry === "latest.yml" ||
           /^Collabute-windows-.*-Setup\.exe$/i.test(entry) ||
           /^Collabute-windows-.*-Setup\.exe\.blockmap$/i.test(entry);
