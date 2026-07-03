@@ -9,6 +9,7 @@ import { CalendarEventPreviewCard } from "@renderer/features/chat/components/art
 import { BulkTaskPreviewCard } from "@renderer/features/chat/components/artifacts/bulk-task-preview-card";
 import { ConnectPromptCard } from "@renderer/features/chat/components/artifacts/connect-prompt-card";
 import { EmailPreviewCard } from "@renderer/features/chat/components/artifacts/email-preview-card";
+import { NotionPagePreviewCard } from "@renderer/features/chat/components/artifacts/notion-page-preview-card";
 import { TaskPreviewCard } from "@renderer/features/chat/components/artifacts/task-preview-card";
 import { getToolIcon, getToolLabel } from "@renderer/features/chat/components/artifacts/types";
 import type {
@@ -17,6 +18,7 @@ import type {
   CalendarEventPreviewArtifactData,
   ConnectPromptArtifactData,
   EmailPreviewArtifactData,
+  NotionPagePreviewArtifactData,
   TaskPreviewArtifactData,
 } from "@renderer/features/chat/components/types";
 import type {
@@ -169,6 +171,19 @@ function renderReviewArtifact({
     return (
       <EmailPreviewCard
         data={action.artifact.data as EmailPreviewArtifactData}
+        autoSubmitNonce={autoSubmitNonce}
+        autoCancelNonce={autoCancelNonce}
+        onStateChange={onStateChange}
+        onConfirm={onConfirmAction}
+        onConnectIntegration={onConnectIntegration}
+      />
+    );
+  }
+
+  if (action.artifact.type === "notion_page_preview") {
+    return (
+      <NotionPagePreviewCard
+        data={action.artifact.data as NotionPagePreviewArtifactData}
         autoSubmitNonce={autoSubmitNonce}
         autoCancelNonce={autoCancelNonce}
         onStateChange={onStateChange}

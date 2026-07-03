@@ -52,12 +52,12 @@ function targetLabel(data: NotionPagePreviewArtifactData): string | null {
   const page = data.page;
   if (!page) return null;
   if (data.action === "create" || page.parent) {
-    const parentName = page.parent?.name;
     const kind = page.parent?.kind === "data_source" ? "database" : "page";
-    return parentName ? `In ${kind} “${parentName}”` : `In ${kind} ${page.parent?.id ?? ""}`;
+    const parentName = page.parent?.name ?? page.parent?.id;
+    return parentName ? `In ${kind} “${parentName}”` : `In a Notion ${kind}`;
   }
-  const title = page.pageTitle;
-  return title ? `Page: ${title}` : `Page: ${page.pageId ?? ""}`;
+  const target = page.pageTitle ?? page.pageId;
+  return target ? `Page: ${target}` : null;
 }
 
 export function NotionPagePreviewCard({
@@ -202,7 +202,9 @@ export function NotionPagePreviewCard({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => window.open(written.url, "_blank")}
+                onClick={() => {
+                  void window.collabute.shell.openExternal(written.url!);
+                }}
                 className="shrink-0"
               >
                 <HugeiconsIcon icon={LinkSquare02Icon} />
