@@ -54,6 +54,24 @@ detect_host_platform() {
   esac
 }
 
+detect_host_arch() {
+  # Maps uname -m to Electron/Forge's arch naming (used in out/<Product>-darwin-<arch>
+  # and in release artifact filenames) so packaging works unmodified on either an
+  # Apple Silicon or an Intel build machine.
+  case "$(uname -m)" in
+    arm64)
+      printf "arm64"
+      ;;
+    x86_64)
+      printf "x64"
+      ;;
+    *)
+      echo "Unsupported host arch: $(uname -m)" >&2
+      exit 1
+      ;;
+  esac
+}
+
 normalize_update_base_url() {
   local value="${1:-}"
   value="${value%/}"
@@ -123,8 +141,17 @@ has_forge_apple_credentials() {
     [ -n "${APPLE_TEAM_ID:-}" ]
 }
 
-create_latest_mac_manifest() {
+# Writes a small per-arch sidecar (out/make/<zip>.metadata.json) describing
+# one macOS artifact. This is intentionally NOT the final latest-mac.yml:
+# when arm64 and x64 are built on separate CI runners, each only knows about
+# its own artifact, and independently writing+uploading a single-arch
+# latest-mac.yml would race and clobber whichever arch uploads last. The
+# metadata sidecar lets a later step (locally: the same run; in CI: the
+# merge-macos-release job) combine however many archs actually got built
+# into one manifest.
+write_mac_artifact_metadata() {
   local zip_path="$1"
+  local arch="$2"
   local zip_name
   local zip_size
   local zip_sha512
@@ -140,16 +167,64 @@ create_latest_mac_manifest() {
   ' "$zip_path")"
   version="$(bun -e 'console.log(require("./package.json").version)')"
 
-  cat > "out/make/latest-mac.yml" <<EOF
-version: ${version}
-files:
-  - url: ${zip_name}
-    sha512: ${zip_sha512}
-    size: ${zip_size}
-path: ${zip_name}
-sha512: ${zip_sha512}
-releaseDate: $(date -u +"%Y-%m-%dT%H:%M:%S.000Z")
-EOF
+  bun -e '
+    const fs = require("node:fs");
+    const [, outPath, url, sha512, size, version, arch] = process.argv;
+    fs.writeFileSync(
+      outPath,
+      JSON.stringify({ url, sha512, size: Number(size), version, arch }, null, 2) + "\n"
+    );
+  ' "out/make/${zip_name}.metadata.json" "$zip_name" "$zip_sha512" "$zip_size" "$version" "$arch"
+}
+
+# Combines every macOS artifact metadata sidecar present in out/make into one
+# latest-mac.yml. With one sidecar (local single-arch release, same as
+# before this change) it produces a single-entry manifest. With two (the CI
+# merge-macos-release job, after downloading both arch jobs' artifacts) it
+# produces a two-entry manifest, each tagged with `arch:` so electron-updater's
+# MacUpdater picks the right one for the running app.
+create_latest_mac_manifest() {
+  local metadata_files=()
+  local metadata_file
+
+  while IFS= read -r -d '' metadata_file; do
+    metadata_files+=("$metadata_file")
+  done < <(find out/make -maxdepth 1 -name "*.metadata.json" -print0 | sort -z)
+
+  if [ "${#metadata_files[@]}" -eq 0 ]; then
+    echo "No macOS artifact metadata found to build latest-mac.yml" >&2
+    exit 1
+  fi
+
+  bun -e '
+    const fs = require("node:fs");
+    const paths = process.argv.slice(1);
+    const entries = paths.map((p) => JSON.parse(fs.readFileSync(p, "utf8")));
+
+    const versions = new Set(entries.map((e) => e.version));
+    if (versions.size > 1) {
+      console.error(`Mismatched versions across macOS artifacts: ${[...versions].join(", ")}`);
+      process.exit(1);
+    }
+
+    // arm64 first when present, so the top-level path/sha512 fields (kept
+    // for back-compat with anything reading the single-artifact shape)
+    // consistently point at the arm64 build.
+    entries.sort((a, b) => (a.arch === "arm64" ? -1 : b.arch === "arm64" ? 1 : 0));
+
+    const primary = entries[0];
+    const lines = [`version: ${primary.version}`, "files:"];
+    for (const entry of entries) {
+      lines.push(`  - url: ${entry.url}`);
+      lines.push(`    sha512: ${entry.sha512}`);
+      lines.push(`    size: ${entry.size}`);
+      lines.push(`    arch: ${entry.arch}`);
+    }
+    lines.push(`path: ${primary.url}`);
+    lines.push(`sha512: ${primary.sha512}`);
+    lines.push(`releaseDate: ${new Date().toISOString()}`);
+    fs.writeFileSync("out/make/latest-mac.yml", lines.join("\n") + "\n");
+  ' "${metadata_files[@]}"
 }
 
 apply_release_identity() {
@@ -163,10 +238,11 @@ apply_release_identity() {
 
 package_macos_with_forge() {
   local app_path dmg_name zip_name dmg_file zip_file zip_path version
-  local product_name packaged_dir packaged_app
+  local product_name packaged_dir packaged_app mac_arch
 
   product_name="${COLLABUTE_PRODUCT_NAME:-Collabute}"
-  packaged_dir="out/${product_name}-darwin-arm64"
+  mac_arch="$(detect_host_arch)"
+  packaged_dir="out/${product_name}-darwin-${mac_arch}"
   packaged_app="${packaged_dir}/${product_name}.app"
 
   echo "Building native macOS audio binary..."
@@ -185,8 +261,8 @@ package_macos_with_forge() {
       exit 1
     fi
 
-    dmg_name="Collabute-macOS-arm64-${version}-${BUILD_SUFFIX}.dmg"
-    zip_name="Collabute-macOS-arm64-${version}-${BUILD_SUFFIX}.zip"
+    dmg_name="Collabute-macOS-${mac_arch}-${version}-${BUILD_SUFFIX}.dmg"
+    zip_name="Collabute-macOS-${mac_arch}-${version}-${BUILD_SUFFIX}.zip"
     mv "$dmg_file" "$(dirname "$dmg_file")/$dmg_name"
     mv "$zip_file" "$(dirname "$zip_file")/$zip_name"
     zip_path="$(dirname "$zip_file")/$zip_name"
@@ -206,9 +282,9 @@ package_macos_with_forge() {
     find "$app_path/Contents/Frameworks" -type d -name "*.app" -exec codesign --force --sign - {} \; 2>/dev/null || true
     codesign --force --sign - --entitlements ./entitlements.mac.plist "$app_path" >/dev/null 2>&1 || true
 
-    mkdir -p "out/make/zip/darwin/arm64"
-    dmg_name="Collabute-macOS-arm64-${version}-${BUILD_SUFFIX}.dmg"
-    zip_name="Collabute-macOS-arm64-${version}-${BUILD_SUFFIX}.zip"
+    mkdir -p "out/make/zip/darwin/${mac_arch}"
+    dmg_name="Collabute-macOS-${mac_arch}-${version}-${BUILD_SUFFIX}.dmg"
+    zip_name="Collabute-macOS-${mac_arch}-${version}-${BUILD_SUFFIX}.zip"
 
     rm -rf out/dmg-staging
     mkdir -p out/dmg-staging
@@ -226,12 +302,16 @@ package_macos_with_forge() {
 
     (
       cd "$packaged_dir"
-      zip -r -y "../make/zip/darwin/arm64/${zip_name}" "${product_name}.app" >/dev/null
+      zip -r -y "../make/zip/darwin/${mac_arch}/${zip_name}" "${product_name}.app" >/dev/null
     )
-    zip_path="out/make/zip/darwin/arm64/${zip_name}"
+    zip_path="out/make/zip/darwin/${mac_arch}/${zip_name}"
   fi
 
-  create_latest_mac_manifest "$zip_path"
+  write_mac_artifact_metadata "$zip_path" "$mac_arch"
+
+  if [ "${COLLABUTE_MAC_STAGE_ONLY:-false}" != "true" ]; then
+    create_latest_mac_manifest
+  fi
 }
 
 run_release_build() {
