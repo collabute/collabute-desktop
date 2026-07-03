@@ -16,6 +16,7 @@ export const CANONICAL_INTEGRATION_PROVIDERS = [
   "vercel",
   "github",
   "posthog",
+  "notion",
 ] as const satisfies readonly IntegrationMentionProvider[];
 
 export type CanonicalIntegrationProvider =
@@ -31,6 +32,7 @@ const PROVIDER_LABELS: Record<CanonicalIntegrationProvider, string> = {
   vercel: "Vercel",
   github: "GitHub",
   posthog: "PostHog",
+  notion: "Notion",
 };
 
 export function normalizeIntegrationProvider(
@@ -47,6 +49,7 @@ export function normalizeIntegrationProvider(
       return "outlook_calendar";
     case "linear":
     case "jira":
+      return provider;
     case "slack":
       return "slack";
     case "microsoft_teams":
@@ -55,6 +58,7 @@ export function normalizeIntegrationProvider(
     case "vercel":
     case "github":
     case "posthog":
+    case "notion":
       return provider;
     default:
       return null;

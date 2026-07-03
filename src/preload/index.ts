@@ -101,6 +101,8 @@ import type {
   McpProviderIntegrationStatus,
   PosthogMcpStatus,
   PosthogProjectOption,
+  NotionIntegrationStatus,
+  NotionConnectResult,
   SlackIntegrationStatus,
   SlackConnectResult,
   SlackChannel,
@@ -1425,6 +1427,33 @@ const collabuteAPI = {
 
     disconnect: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.POSTHOG_MCP_DISCONNECT),
+  },
+
+  notion: {
+    getStatus: (): Promise<NotionIntegrationStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.NOTION_STATUS),
+
+    connect: (): Promise<NotionConnectResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.NOTION_CONNECT),
+
+    disconnect: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.NOTION_DISCONNECT),
+
+    onCallback: (
+      callback: (result: {
+        success: boolean;
+        workspaceName?: string;
+        error?: string;
+      }) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        result: { success: boolean; workspaceName?: string; error?: string }
+      ) => callback(result);
+      ipcRenderer.on(IPC_CHANNELS.NOTION_CALLBACK, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.NOTION_CALLBACK, handler);
+    },
   },
 
   slack: {

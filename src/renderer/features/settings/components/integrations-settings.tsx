@@ -50,6 +50,10 @@ import {
 import { formatLastSyncedLabel } from "@renderer/features/tasks/lib/external-task-sync-utils";
 import { toast } from "@renderer/lib/toast";
 import {
+  useConnectNotion,
+  useDisconnectNotion,
+} from "@renderer/features/integrations/hooks/use-notion-queries";
+import {
   useConnectSlack,
   useDisconnectSlack,
 } from "@renderer/features/integrations/hooks/use-slack-queries";
@@ -320,7 +324,8 @@ export function IntegrationsSettings({
     | "slack"
     | "teams"
     | "github"
-    | "posthog";
+    | "posthog"
+    | "notion";
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [providerDialog, setProviderDialog] = useState<"github" | null>(null);
@@ -418,6 +423,11 @@ export function IntegrationsSettings({
     projectName: null,
     lastSyncedAt: null,
   };
+  const notionStatusFromApi = integrationsStatus?.notion ?? {
+    connected: false,
+    workspaceName: null,
+    workspaceIcon: null,
+  };
   const googleStatus = optimisticallyDisconnected.google
     ? { ...googleStatusFromApi, connected: false, email: undefined }
     : googleStatusFromApi.connected
@@ -480,6 +490,13 @@ export function IntegrationsSettings({
         siteName: null,
       }
     : jiraStatusFromApi;
+  const notionStatus = optimisticallyDisconnected.notion
+    ? {
+        ...notionStatusFromApi,
+        connected: false,
+        workspaceName: null,
+      }
+    : notionStatusFromApi;
   const linearConnected = linearStatus.connected;
   const jiraConnected = jiraStatus.connected;
 
@@ -561,6 +578,11 @@ export function IntegrationsSettings({
   const connectPosthogMcp = useConnectPosthogMcp();
   const disconnectPosthogMcp = useDisconnectPosthogMcp();
 
+  // Notion integration (per-user)
+  const connectNotion = useConnectNotion();
+  const disconnectNotion = useDisconnectNotion();
+  const [isConnectingNotion, setIsConnectingNotion] = useState(false);
+
   // Org integrations (Slack, Linear) — only admins/owners can connect/configure
   const { data: permissions } = useMyPermissions();
   const canConnectOrgIntegrations =
@@ -617,6 +639,7 @@ export function IntegrationsSettings({
     if (!teamsStatusFromApi.connected) clearOptimisticDisconnect("teams");
     if (!githubStatusFromApi.connected) clearOptimisticDisconnect("github");
     if (!posthogStatusFromApi.connected) clearOptimisticDisconnect("posthog");
+    if (!notionStatusFromApi.connected) clearOptimisticDisconnect("notion");
   }, [
     clearOptimisticDisconnect,
     googleStatusFromApi.connected,
@@ -624,6 +647,7 @@ export function IntegrationsSettings({
     githubStatusFromApi.connected,
     jiraStatusFromApi.connected,
     linearStatusFromApi.connected,
+    notionStatusFromApi.connected,
     posthogStatusFromApi.connected,
     slackStatusFromApi.connected,
     teamsStatusFromApi.connected,
@@ -686,6 +710,22 @@ export function IntegrationsSettings({
         setErrorMessage(null);
       }
       setIsConnectingTeams(false);
+      void invalidateIntegrationsStatus();
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [invalidateIntegrationsStatus]);
+
+  useEffect(() => {
+    const unsubscribe = window.collabute.notion.onCallback((result) => {
+      if (!result.success) {
+        setErrorMessage(result.error ?? "Notion connection failed");
+      } else {
+        setErrorMessage(null);
+      }
+      setIsConnectingNotion(false);
       void invalidateIntegrationsStatus();
     });
 
@@ -1078,6 +1118,38 @@ export function IntegrationsSettings({
     });
   };
 
+  const handleConnectNotion = () => {
+    clearOptimisticDisconnect("notion");
+    trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
+      integrationType: "notion",
+    });
+    trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
+      integrationType: "notion",
+    });
+    setIsConnectingNotion(true);
+    connectNotion.mutate(undefined, {
+      onSuccess: () => {
+        void invalidateIntegrationsStatus();
+      },
+      onError: (err) =>
+        toast.error(
+          err instanceof Error ? err.message : "Failed to connect Notion"
+        ),
+    });
+    setTimeout(() => setIsConnectingNotion(false), 2500);
+  };
+
+  const handleDisconnectNotion = () => {
+    startOptimisticDisconnect("notion");
+    disconnectNotion.mutate(undefined, {
+      onSuccess: () => {
+        setManageDialog(null);
+        void invalidateIntegrationsStatus();
+      },
+      onError: () => clearOptimisticDisconnect("notion"),
+    });
+  };
+
   const googleTileStatus = (): IntegrationTileStatus => {
     if (isConnectingGoogle || isDisconnectingGoogle) {
       return pendingTileStatus(isConnectingGoogle, isDisconnectingGoogle);
@@ -1202,6 +1274,18 @@ export function IntegrationsSettings({
     if (!canConnectOrgIntegrations) {
       return { kind: "disabled", reason: posthogConnectDisabledReason };
     }
+    return { kind: "disconnected" };
+  };
+
+  // Notion is a per-user connection — no org-admin gate.
+  const notionTileStatus = (): IntegrationTileStatus => {
+    if (isConnectingNotion || disconnectNotion.isPending) {
+      return pendingTileStatus(
+        isConnectingNotion,
+        disconnectNotion.isPending && Boolean(optimisticallyDisconnected.notion)
+      );
+    }
+    if (notionStatus.connected) return { kind: "connected" };
     return { kind: "disconnected" };
   };
 
@@ -1349,6 +1433,22 @@ export function IntegrationsSettings({
           status: posthogTileStatus(),
           onConnect: handleConnectPosthog,
           onManage: () => setManageDialog("posthog"),
+        },
+      ],
+    },
+    {
+      id: "docs",
+      title: "Docs & Knowledge",
+      providers: [
+        {
+          id: "notion",
+          name: "Notion",
+          description: "Let the AI read and update your Notion pages",
+          subtitle: notionStatus.workspaceName ?? undefined,
+          logo: <IntegrationProviderLogo src="/notion-logo.svg" alt="Notion" />,
+          status: notionTileStatus(),
+          onConnect: handleConnectNotion,
+          onManage: () => setManageDialog("notion"),
         },
       ],
     },
@@ -1886,6 +1986,40 @@ export function IntegrationsSettings({
                 handleDisconnectPosthog,
                 disconnectPosthogMcp.isPending,
                 !canConnectOrgIntegrations
+              )}
+            </div>
+          </IntegrationManageDialog>
+        );
+
+      case "notion":
+        return (
+          <IntegrationManageDialog
+            open
+            onOpenChange={(open) => !open && setManageDialog(null)}
+            title="Notion"
+            logo={
+              <IntegrationProviderLogo
+                src="/notion-logo.svg"
+                alt="Notion"
+                className="mb-0 mt-0 h-8 w-8"
+              />
+            }
+          >
+            <div className="space-y-4">
+              {notionStatus.workspaceName ? (
+                <p className="text-xs text-muted-foreground">
+                  Workspace: {notionStatus.workspaceName}
+                </p>
+              ) : null}
+              <p className="text-xs text-muted-foreground">
+                The AI assistant can search, read, and (with your confirmation)
+                create or update pages the connected Notion account shared with
+                Collabute. This connection is personal to you.
+              </p>
+              {disconnectSection(
+                handleDisconnectNotion,
+                disconnectNotion.isPending,
+                false
               )}
             </div>
           </IntegrationManageDialog>

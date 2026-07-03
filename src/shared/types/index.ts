@@ -1030,7 +1030,8 @@ export type IntegrationMentionProvider =
   | "microsoft_teams"
   | "vercel"
   | "github"
-  | "posthog";
+  | "posthog"
+  | "notion";
 
 export interface ChatProviderContext {
   mentionedIntegrations?: IntegrationMentionProvider[];
@@ -1403,6 +1404,12 @@ export const IPC_CHANNELS = {
   POSTHOG_MCP_PROJECTS: "posthog-mcp:projects",
   POSTHOG_MCP_SELECT_PROJECT: "posthog-mcp:select-project",
   POSTHOG_MCP_DISCONNECT: "posthog-mcp:disconnect",
+
+  // Notion Integration
+  NOTION_STATUS: "notion:status",
+  NOTION_CONNECT: "notion:connect",
+  NOTION_DISCONNECT: "notion:disconnect",
+  NOTION_CALLBACK: "notion:callback",
 
   // Slack Integration
   SLACK_STATUS: "slack:status",
@@ -2453,6 +2460,19 @@ export interface IntegrationsStatusSnapshot {
   vercel: VercelIntegrationStatus;
   github: McpProviderIntegrationStatus;
   posthog: PosthogMcpStatus;
+  notion: NotionIntegrationStatus;
+}
+
+export interface NotionIntegrationStatus {
+  connected: boolean;
+  workspaceName: string | null;
+  workspaceIcon: string | null;
+}
+
+export interface NotionConnectResult {
+  success: boolean;
+  workspaceName?: string;
+  error?: string;
 }
 
 export interface BillingStatus {

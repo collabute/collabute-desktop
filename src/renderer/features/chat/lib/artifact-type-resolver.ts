@@ -9,6 +9,7 @@ const RENDERABLE_ARTIFACT_TYPES: ReadonlySet<ArtifactType> = new Set([
   "bulk_task_preview",
   "calendar_event_preview",
   "email_preview",
+  "notion_page_preview",
   "connect_prompt",
   "vercel_project_selection",
   "vercel_deployment_status",

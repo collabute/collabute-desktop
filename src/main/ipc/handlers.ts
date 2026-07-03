@@ -4514,6 +4514,11 @@ export function registerIpcHandlers(
           lastValidationError: null,
           availableProjects: [],
         } as PosthogMcpStatus,
+        notion: {
+          connected: false,
+          workspaceName: null as string | null,
+          workspaceIcon: null as string | null,
+        },
       };
 
       if (!tokens?.accessToken) {
@@ -4540,6 +4545,7 @@ export function registerIpcHandlers(
           vercelResult,
           posthogResult,
           githubResult,
+          notionResult,
         ] = await Promise.allSettled([
           fetch(`${serverUrl}/api/google-oauth/status`, { headers }),
           fetch(`${serverUrl}/api/microsoft-oauth/status`, { headers }),
@@ -4550,6 +4556,7 @@ export function registerIpcHandlers(
           fetch(`${serverUrl}/api/vercel/status`, { headers }),
           fetch(`${serverUrl}/api/posthog/status`, { headers }),
           getMcpProviderStatus("github"),
+          fetch(`${serverUrl}/api/notion/status`, { headers }),
         ]);
 
         const google = { ...disconnectedStatus.google };
@@ -4561,6 +4568,7 @@ export function registerIpcHandlers(
         const vercel = { ...disconnectedStatus.vercel };
         const github = { ...disconnectedStatus.github };
         const posthog = { ...disconnectedStatus.posthog };
+        const notion = { ...disconnectedStatus.notion };
 
         if (googleResult.status === "fulfilled" && googleResult.value.ok) {
           const googleData =
@@ -4685,6 +4693,17 @@ export function registerIpcHandlers(
           Object.assign(github, githubResult.value);
         }
 
+        if (notionResult.status === "fulfilled" && notionResult.value.ok) {
+          const notionData = (await notionResult.value.json()) as {
+            connected: boolean;
+            workspaceName?: string;
+            workspaceIcon?: string;
+          };
+          notion.connected = notionData.connected ?? false;
+          notion.workspaceName = notionData.workspaceName ?? null;
+          notion.workspaceIcon = notionData.workspaceIcon ?? null;
+        }
+
         return {
           google,
           outlook,
@@ -4695,6 +4714,7 @@ export function registerIpcHandlers(
           vercel,
           github,
           posthog,
+          notion,
         };
       } catch (error) {
         console.error("[Integrations] Error fetching all statuses:", error);
@@ -5964,6 +5984,176 @@ export function registerIpcHandlers(
       };
     }
   });
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.NOTION_STATUS, async () => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+
+    const disconnected = {
+      connected: false,
+      workspaceName: null,
+      workspaceIcon: null,
+    };
+
+    if (!tokens?.accessToken) {
+      return disconnected;
+    }
+
+    if (isOffline()) {
+      warnOffline("NOTION_STATUS");
+      return disconnected;
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}/api/notion/status`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (!response.ok) {
+        return disconnected;
+      }
+
+      const data = (await response.json()) as {
+        connected: boolean;
+        workspaceName?: string;
+        workspaceIcon?: string;
+      };
+
+      return {
+        connected: data.connected ?? false,
+        workspaceName: data.workspaceName ?? null,
+        workspaceIcon: data.workspaceIcon ?? null,
+      };
+    } catch (error) {
+      console.error("[Notion] Error fetching status:", error);
+      return disconnected;
+    }
+  });
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.NOTION_CONNECT, async () => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      throw new Error("Not authenticated");
+    }
+
+    if (isOffline()) {
+      warnOffline("NOTION_CONNECT");
+      throw new Error("Offline");
+    }
+
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30_000);
+      const response = await fetch(`${serverUrl}/api/notion/oauth/url`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+
+      if (!response.ok) {
+        const text = await response.text();
+        console.error("[Notion] OAuth error:", text);
+        throw new Error(`Error: ${response.status}`);
+      }
+
+      const data = (await response.json()) as { url: string };
+
+      if (!data.url) {
+        throw new Error("No OAuth URL received");
+      }
+
+      if (!(await safeOpenExternal(data.url))) {
+        throw new Error("Blocked unsafe OAuth URL");
+      }
+
+      // Poll for connection status (user completing OAuth in browser)
+      const maxAttempts = 120; // 2 minutes timeout
+      const pollInterval = 1000; // 1 second
+
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, pollInterval));
+
+        try {
+          const pollController = new AbortController();
+          const pollTimeoutId = setTimeout(() => pollController.abort(), 5_000);
+          const statusResponse = await fetch(`${serverUrl}/api/notion/status`, {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            signal: pollController.signal,
+          });
+          clearTimeout(pollTimeoutId);
+
+          if (statusResponse.ok) {
+            const status = (await statusResponse.json()) as {
+              connected?: boolean;
+              workspaceName?: string;
+            };
+            if (status.connected) {
+              console.log("[Notion] OAuth completed successfully");
+
+              const mainWindow = BrowserWindow.getAllWindows()[0];
+              if (mainWindow) {
+                mainWindow.webContents.send(IPC_CHANNELS.NOTION_CALLBACK, {
+                  success: true,
+                  workspaceName: status.workspaceName,
+                });
+              }
+
+              return { success: true, workspaceName: status.workspaceName };
+            }
+          }
+        } catch {
+          // Continue polling
+        }
+      }
+
+      throw new Error("Connection timed out");
+    } catch (error) {
+      console.error("[Notion] Error during OAuth:", error);
+      if (error instanceof Error && error.name === "AbortError") {
+        throw new Error("Request timed out");
+      }
+      throw error instanceof Error ? error : new Error("Unknown error");
+    }
+  });
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.NOTION_DISCONNECT,
+    async () => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false };
+      }
+
+      if (isOffline()) {
+        warnOffline("NOTION_DISCONNECT");
+        return { success: false };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/notion/disconnect`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        return { success: response.ok };
+      } catch (error) {
+        console.error("[Notion] Error disconnecting:", error);
+        return { success: false };
+      }
+    }
+  );
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.SLACK_CONNECT, async () => {
     const serverUrl = storageService.getResolvedApiUrl();

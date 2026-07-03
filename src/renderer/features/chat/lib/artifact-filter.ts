@@ -10,6 +10,8 @@ const ALWAYS_VISIBLE_TOOLS = new Set<string>([
   "prepareCreateCalendarEvent",
   "prepareUpdateCalendarEvent",
   "prepareCreateEmail",
+  "prepareCreateNotionPage",
+  "prepareUpdateNotionPage",
   "requestDisambiguation",
   "resolveDisambiguationSelection",
 ]);
@@ -19,6 +21,7 @@ const ALWAYS_VISIBLE_RESULT_TYPES = new Set<string>([
   "bulk_task_preview",
   "calendar_event_preview",
   "email_preview",
+  "notion_page_preview",
   "disambiguation_prompt",
   "connect_prompt",
 ]);
@@ -34,6 +37,7 @@ const INLINE_ARTIFACT_TYPES_WITH_TRACE = new Set<Artifact["type"]>([
   "bulk_task_preview",
   "calendar_event_preview",
   "email_preview",
+  "notion_page_preview",
   "connect_prompt",
   "disambiguation_prompt",
   "vercel_deployment_status",
@@ -143,6 +147,7 @@ export function shouldHideArtifact(
     case "bulk_task_preview":
     case "calendar_event_preview":
     case "email_preview":
+    case "notion_page_preview":
     case "connect_prompt": {
       // Always show - user must confirm or cancel
       return false;

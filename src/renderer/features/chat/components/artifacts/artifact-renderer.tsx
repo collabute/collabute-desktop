@@ -9,6 +9,7 @@ import type {
   BulkRetryRequest,
   CalendarEventPreviewArtifactData,
   EmailPreviewArtifactData,
+  NotionPagePreviewArtifactData,
   ConnectPromptArtifactData,
   VercelProjectSelectionArtifactData,
   VercelDeploymentStatusArtifactData,
@@ -33,6 +34,7 @@ import { TaskSuccessCard } from "./task-success-card";
 import { TaskErrorCard } from "./task-error-card";
 import { CalendarEventPreviewCard } from "./calendar-event-preview-card";
 import { EmailPreviewCard } from "./email-preview-card";
+import { NotionPagePreviewCard } from "./notion-page-preview-card";
 import { ConnectPromptCard } from "./connect-prompt-card";
 import {
   VercelBillingSummaryCard,
@@ -424,6 +426,19 @@ export function ArtifactRenderer({
         return (
           <EmailPreviewCard
             data={emailData}
+            onConfirm={onConfirmAction ?? (async () => ({ success: false }))}
+            onConnectIntegration={onConnectIntegration}
+          />
+        );
+      }
+
+      case "notion_page_preview": {
+        const notionData = artifact.data as NotionPagePreviewArtifactData;
+        if (!notionData) return null;
+        if (notionData.pendingId && !onConfirmAction) return null;
+        return (
+          <NotionPagePreviewCard
+            data={notionData}
             onConfirm={onConfirmAction ?? (async () => ({ success: false }))}
             onConnectIntegration={onConnectIntegration}
           />

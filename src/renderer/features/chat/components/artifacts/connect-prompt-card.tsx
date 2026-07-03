@@ -99,6 +99,12 @@ const INTEGRATION_CONFIG: Record<
     bgColor: "bg-orange-500/10",
     logoSrc: "/posthog-logo-stacked.png",
   },
+  notion: {
+    icon: LinkIcon,
+    color: "text-foreground",
+    bgColor: "bg-muted/60",
+    logoSrc: "/notion-logo.svg",
+  },
   TASK_PROVIDER: {
     icon: LinkIcon,
     color: "text-accent",
