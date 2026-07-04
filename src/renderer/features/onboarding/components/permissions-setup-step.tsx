@@ -92,6 +92,69 @@ function PermissionRow({
   );
 }
 
+export type ScreenRecheckState = "idle" | "checking" | "still-missing";
+
+export function MacScreenPermissionHint({
+  recheckState,
+  onRecheck,
+}: {
+  recheckState: ScreenRecheckState;
+  onRecheck: () => void;
+}) {
+  return (
+    <div className="px-4 py-3 rounded-lg border border-border/50 bg-muted/30 space-y-2">
+      <p className="text-xs text-muted-foreground">
+        macOS controls the permission above. Collabute will ask first, then
+        open System Settings only if you still need to enable it there.
+      </p>
+      <p className="text-xs text-muted-foreground">
+        If Collabute is not listed yet, click{" "}
+        <span className="font-medium text-foreground">+</span> in Privacy &amp;
+        Security and add it from your Applications folder.
+      </p>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={onRecheck}
+        disabled={recheckState === "checking"}
+      >
+        {recheckState === "checking" ? "Checking…" : "I enabled it — re-check"}
+      </Button>
+      {recheckState === "still-missing" && (
+        <p className="text-xs text-destructive">
+          Screen &amp; System Audio Recording is still off for Collabute in
+          System Settings. After turning it on, you may need to quit and reopen
+          Collabute.
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function NotificationsPermissionHint({
+  isDevBuild,
+}: {
+  isDevBuild: boolean;
+}) {
+  return (
+    <div className="px-4 py-3 rounded-lg border border-border/50 bg-muted/30 space-y-1">
+      <p className="text-xs text-muted-foreground">
+        macOS tracks notification permission per app. We opened System
+        Settings — turn on notifications for{" "}
+        <span className="font-medium text-foreground">Collabute</span> there.
+        This screen updates automatically once it&apos;s on.
+      </p>
+      {isDevBuild && (
+        <p className="text-xs text-muted-foreground">
+          Dev builds can&apos;t register with macOS for notifications, so this
+          stays off when running from source — use a packaged build to test
+          notifications.
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function PermissionsSetupStep({
   onComplete,
   context = "initial",
@@ -100,6 +163,9 @@ export function PermissionsSetupStep({
   const [isPolling, setIsPolling] = useState(false);
   const [requestingPermission, setRequestingPermission] =
     useState<PermissionType | null>(null);
+  const [screenRecheckState, setScreenRecheckState] =
+    useState<ScreenRecheckState>("idle");
+  const [notificationsAttempted, setNotificationsAttempted] = useState(false);
   const isMac = isMacPlatform();
   const isWindows = isWindowsPlatform();
 
@@ -186,6 +252,7 @@ export function PermissionsSetupStep({
       console.log("[PermissionsSetup] Notifications request result:", result);
       const perms = await window.collabute.permissions.check();
       setPermissions(perms);
+      setNotificationsAttempted(true);
     } catch (error) {
       console.error(
         "[PermissionsSetup] Error requesting notifications:",
@@ -196,9 +263,13 @@ export function PermissionsSetupStep({
     }
   }, []);
 
-  const handleRefresh = useCallback(async () => {
+  const handleScreenRecheck = useCallback(async () => {
+    setScreenRecheckState("checking");
     const perms = await window.collabute.permissions.check();
     setPermissions(perms);
+    setScreenRecheckState(
+      perms.screen === "granted" ? "idle" : "still-missing"
+    );
   }, []);
 
   // Check if required permissions are granted
@@ -270,6 +341,13 @@ export function PermissionsSetupStep({
           opensSystemPrefs={isMac && permissions?.screen !== "granted"}
         />
 
+        {isMac && permissions?.screen !== "granted" && (
+          <MacScreenPermissionHint
+            recheckState={screenRecheckState}
+            onRecheck={handleScreenRecheck}
+          />
+        )}
+
         <PermissionRow
           icon={
             <HugeiconsIcon
@@ -288,28 +366,13 @@ export function PermissionsSetupStep({
             requestingPermission === "notifications" ? "Checking..." : "Enable"
           }
         />
-      </div>
 
-      {/* Refresh status hint for macOS screen recording */}
-      {isMac && permissions?.screen !== "granted" && (
-        <div className="mt-4 space-y-2 text-center">
-          <p className="text-xs text-muted-foreground">
-            macOS controls this permission. Collabute will ask first, then open
-            System Settings only if you still need to enable it there.
-          </p>
-          <p className="text-xs text-muted-foreground">
-            If Collabute is not listed yet, click{" "}
-            <span className="font-medium text-foreground">+</span> in Privacy
-            &amp; Security and add it from your Applications folder.
-          </p>
-          <button
-            onClick={handleRefresh}
-            className="text-xs text-muted-foreground hover:text-foreground underline-offset-2 hover:underline transition-colors"
-          >
-            I enabled it
-          </button>
-        </div>
-      )}
+        {isMac &&
+          notificationsAttempted &&
+          permissions?.notifications !== "granted" && (
+            <NotificationsPermissionHint isDevBuild={import.meta.env.DEV} />
+          )}
+      </div>
 
       <div className="mt-8">
         <Button
