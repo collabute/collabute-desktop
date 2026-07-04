@@ -103,7 +103,7 @@ const INTEGRATION_CONFIG: Record<
     icon: LinkIcon,
     color: "text-foreground",
     bgColor: "bg-muted/60",
-    logoSrc: "/notion-logo.svg",
+    logoSrc: "/notion-logo.png",
   },
   TASK_PROVIDER: {
     icon: LinkIcon,

@@ -1445,7 +1445,7 @@ export function IntegrationsSettings({
           name: "Notion",
           description: "Let the AI read and update your Notion pages",
           subtitle: notionStatus.workspaceName ?? undefined,
-          logo: <IntegrationProviderLogo src="/notion-logo.svg" alt="Notion" />,
+          logo: <IntegrationProviderLogo src="/notion-logo.png" alt="Notion" />,
           status: notionTileStatus(),
           onConnect: handleConnectNotion,
           onManage: () => setManageDialog("notion"),
@@ -1999,7 +1999,7 @@ export function IntegrationsSettings({
             title="Notion"
             logo={
               <IntegrationProviderLogo
-                src="/notion-logo.svg"
+                src="/notion-logo.png"
                 alt="Notion"
                 className="mb-0 mt-0 h-8 w-8"
               />

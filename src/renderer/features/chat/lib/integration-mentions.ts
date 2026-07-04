@@ -83,7 +83,7 @@ const INTEGRATION_CONFIG: Record<
   notion: {
     provider: "notion",
     label: "Notion",
-    iconSrc: "/notion-logo.svg",
+    iconSrc: "/notion-logo.png",
     keywords: ["notion", "pages", "docs", "wiki", "databases"],
   },
 };
