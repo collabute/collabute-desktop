@@ -3,7 +3,9 @@ import {
   VideoIcon,
   EnvelopeIcon,
   ChatIcon,
+  LinkIcon,
   ListChecksIcon,
+  MagnifyingGlassIcon,
   SparkleIcon,
 } from "@renderer/lib/hugeicons";
 import { createElement, type ComponentType } from "react";
@@ -98,6 +100,9 @@ export const TOOL_LABELS: Record<string, string> = {
   prepareUpdateNotionPage: "Drafting Notion update",
   requestDisambiguation: "Needs your selection",
   resolveDisambiguationSelection: "Applying your selection",
+  // Web
+  webSearch: "Searching the web",
+  fetchWebPage: "Fetching a web page",
 };
 
 interface ToolIconConfig {
@@ -115,7 +120,7 @@ function NotionLogoIcon({ className }: { className?: string }) {
       "aria-hidden": true,
     },
     createElement("img", {
-      src: "/notion-logo.svg",
+      src: "/notion-logo.png",
       alt: "",
       className: "h-full w-full object-contain",
     })
@@ -235,6 +240,8 @@ const TOOL_ICONS: Record<string, ToolIconConfig> = {
     icon: SparkleIcon,
     className: "text-muted-foreground",
   },
+  webSearch: { icon: MagnifyingGlassIcon, className: "text-cyan-400" },
+  fetchWebPage: { icon: LinkIcon, className: "text-cyan-400" },
 };
 
 // Tool name to artifact type mapping
@@ -327,6 +334,9 @@ export const TOOL_TO_ARTIFACT_TYPE: Record<string, ArtifactType> = {
   requestDisambiguation: "disambiguation_prompt",
   resolveDisambiguationSelection: "disambiguation_prompt",
   fetchWorkspaceContext: "meetings",
+  // Web
+  webSearch: "provider_result",
+  fetchWebPage: "provider_result",
 };
 
 // Check if a tool has a client-side label mapping
