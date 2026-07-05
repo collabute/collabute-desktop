@@ -94,6 +94,8 @@ import type {
   McpProviderIntegrationStatus,
   PosthogMcpStatus,
   PosthogProjectOption,
+  NotionIntegrationStatus,
+  NotionConnectResult,
   SlackIntegrationStatus,
   SlackConnectResult,
   SlackChannel,
@@ -743,6 +745,19 @@ export interface CollabuteAPI {
     getProjects: () => Promise<PosthogProjectOption[]>;
     selectProject: (projectId: string) => Promise<PosthogMcpStatus>;
     disconnect: () => Promise<{ success: boolean }>;
+  };
+
+  notion: {
+    getStatus: () => Promise<NotionIntegrationStatus>;
+    connect: () => Promise<NotionConnectResult>;
+    disconnect: () => Promise<{ success: boolean }>;
+    onCallback: (
+      callback: (result: {
+        success: boolean;
+        workspaceName?: string;
+        error?: string;
+      }) => void
+    ) => UnsubscribeFn;
   };
 
   onboarding: {

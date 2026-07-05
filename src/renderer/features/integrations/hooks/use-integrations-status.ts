@@ -74,6 +74,11 @@ export function normalizeIntegrationsStatusSnapshot(
       lastValidationError: null,
       availableProjects: [],
     },
+    notion: snapshot?.notion ?? {
+      connected: false,
+      workspaceName: null,
+      workspaceIcon: null,
+    },
   };
 }
 

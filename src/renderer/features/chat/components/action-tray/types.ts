@@ -5,6 +5,7 @@ import type {
   ConnectPromptArtifactData,
   EmailPreviewArtifactData,
   IntegrationType,
+  NotionPagePreviewArtifactData,
   TaskPreviewArtifactData,
 } from "@renderer/features/chat/components/types";
 
@@ -252,6 +253,48 @@ function toChatAction(artifact: Artifact): ChatAction | null {
       sourceTool: artifact.toolName,
       artifact,
       approveLabel: "Send email",
+      cancelLabel: "Cancel",
+      reviewLabel: "Review details",
+    };
+  }
+
+  if (artifact.type === "notion_page_preview") {
+    const notionData = artifact.data as NotionPagePreviewArtifactData;
+    if (!notionData.pendingId) {
+      return null;
+    }
+
+    if (notionData.notConnected) {
+      return null;
+    }
+
+    const isCreate = notionData.action === "create" || !notionData.action;
+    const isRow = notionData.page?.parent?.kind === "data_source";
+    const title = isCreate
+      ? isRow
+        ? "Review Notion row before adding"
+        : "Review Notion page before creating"
+      : notionData.action === "append"
+        ? "Review Notion content before appending"
+        : "Review Notion property changes";
+
+    return {
+      kind: "review_artifact",
+      pendingId: notionData.pendingId,
+      title,
+      description:
+        notionData.page?.title ??
+        notionData.page?.pageTitle ??
+        "Check the Notion changes before continuing.",
+      sourceTool: artifact.toolName,
+      artifact,
+      approveLabel: isCreate
+        ? isRow
+          ? "Add row"
+          : "Create page"
+        : notionData.action === "append"
+          ? "Append content"
+          : "Update properties",
       cancelLabel: "Cancel",
       reviewLabel: "Review details",
     };

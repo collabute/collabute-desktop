@@ -72,6 +72,7 @@ export type ArtifactType =
   | "bulk_task_preview"
   | "calendar_event_preview"
   | "email_preview"
+  | "notion_page_preview"
   | "connect_prompt"
   | "vercel_project_selection"
   | "vercel_deployment_status"
@@ -298,6 +299,32 @@ export interface EmailPreviewArtifactData {
     body: string;
     cc?: string[];
     bcc?: string[];
+  };
+  requiresConfirmation: boolean;
+  confirmationState?: ConfirmationState;
+  confirmationResult?: Record<string, unknown>;
+  confirmationError?: string;
+  error?: string;
+}
+
+export interface NotionPagePreviewArtifactData {
+  type: "notion_page_preview";
+  action?: "create" | "append" | "update_properties";
+  pendingId: string;
+  notConnected?: boolean;
+  page?: {
+    // create
+    parent?: { kind: "page" | "data_source"; id: string; name?: string };
+    title?: string;
+    // update
+    pageId?: string;
+    pageTitle?: string;
+    pageUrl?: string;
+    mode?: "append" | "properties";
+    archived?: boolean;
+    // shared
+    markdown?: string;
+    properties?: Record<string, unknown>;
   };
   requiresConfirmation: boolean;
   confirmationState?: ConfirmationState;

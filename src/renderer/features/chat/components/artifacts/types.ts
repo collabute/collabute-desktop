@@ -3,7 +3,9 @@ import {
   VideoIcon,
   EnvelopeIcon,
   ChatIcon,
+  LinkIcon,
   ListChecksIcon,
+  MagnifyingGlassIcon,
   SparkleIcon,
 } from "@renderer/lib/hugeicons";
 import { createElement, type ComponentType } from "react";
@@ -89,13 +91,40 @@ export const TOOL_LABELS: Record<string, string> = {
   posthogWebAnalyticsDigest: "Loading PostHog web analytics",
   posthogLlmCostSummary: "Loading PostHog LLM costs",
   posthogSearchDocs: "Searching PostHog docs",
+  // Notion
+  searchNotion: "Searching Notion",
+  getNotionPage: "Reading Notion page",
+  getNotionDataSource: "Loading Notion database",
+  queryNotionDataSource: "Querying Notion database",
+  prepareCreateNotionPage: "Drafting Notion page",
+  prepareUpdateNotionPage: "Drafting Notion update",
   requestDisambiguation: "Needs your selection",
   resolveDisambiguationSelection: "Applying your selection",
+  // Web
+  webSearch: "Searching the web",
+  fetchWebPage: "Fetching a web page",
 };
 
 interface ToolIconConfig {
   icon: ComponentType<{ className?: string }>;
   className: string;
+}
+
+function NotionLogoIcon({ className }: { className?: string }) {
+  return createElement(
+    "span",
+    {
+      className: `inline-flex items-center justify-center rounded-sm bg-white p-[2px] ${
+        className ?? ""
+      }`,
+      "aria-hidden": true,
+    },
+    createElement("img", {
+      src: "/notion-logo.png",
+      alt: "",
+      className: "h-full w-full object-contain",
+    })
+  );
 }
 
 function VercelLogoIcon({ className }: { className?: string }) {
@@ -196,6 +225,12 @@ const TOOL_ICONS: Record<string, ToolIconConfig> = {
   posthogWebAnalyticsDigest: { icon: SparkleIcon, className: "text-orange-400" },
   posthogLlmCostSummary: { icon: SparkleIcon, className: "text-orange-400" },
   posthogSearchDocs: { icon: SparkleIcon, className: "text-orange-400" },
+  searchNotion: { icon: NotionLogoIcon, className: "h-4 w-4" },
+  getNotionPage: { icon: NotionLogoIcon, className: "h-4 w-4" },
+  getNotionDataSource: { icon: NotionLogoIcon, className: "h-4 w-4" },
+  queryNotionDataSource: { icon: NotionLogoIcon, className: "h-4 w-4" },
+  prepareCreateNotionPage: { icon: NotionLogoIcon, className: "h-4 w-4" },
+  prepareUpdateNotionPage: { icon: NotionLogoIcon, className: "h-4 w-4" },
   requestDisambiguation: { icon: ListChecksIcon, className: "text-accent" },
   resolveDisambiguationSelection: {
     icon: ListChecksIcon,
@@ -205,6 +240,8 @@ const TOOL_ICONS: Record<string, ToolIconConfig> = {
     icon: SparkleIcon,
     className: "text-muted-foreground",
   },
+  webSearch: { icon: MagnifyingGlassIcon, className: "text-cyan-400" },
+  fetchWebPage: { icon: LinkIcon, className: "text-cyan-400" },
 };
 
 // Tool name to artifact type mapping
@@ -287,9 +324,19 @@ export const TOOL_TO_ARTIFACT_TYPE: Record<string, ArtifactType> = {
   posthogWebAnalyticsDigest: "provider_result",
   posthogLlmCostSummary: "provider_result",
   posthogSearchDocs: "provider_result",
+  // Notion
+  searchNotion: "provider_result",
+  getNotionPage: "provider_result",
+  getNotionDataSource: "provider_result",
+  queryNotionDataSource: "provider_result",
+  prepareCreateNotionPage: "notion_page_preview",
+  prepareUpdateNotionPage: "notion_page_preview",
   requestDisambiguation: "disambiguation_prompt",
   resolveDisambiguationSelection: "disambiguation_prompt",
   fetchWorkspaceContext: "meetings",
+  // Web
+  webSearch: "provider_result",
+  fetchWebPage: "provider_result",
 };
 
 // Check if a tool has a client-side label mapping

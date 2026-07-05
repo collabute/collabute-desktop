@@ -80,6 +80,12 @@ const INTEGRATION_CONFIG: Record<
     iconSrc: "/posthog-logo-stacked.png",
     keywords: ["posthog", "analytics", "funnels", "errors", "dashboards"],
   },
+  notion: {
+    provider: "notion",
+    label: "Notion",
+    iconSrc: "/notion-logo.png",
+    keywords: ["notion", "pages", "docs", "wiki", "databases"],
+  },
 };
 
 function withSubtitle(
@@ -154,6 +160,10 @@ export function buildConnectedIntegrationMentionOptions(
           : undefined
       )
     );
+  }
+
+  if (snapshot.notion?.connected) {
+    options.push(withSubtitle("notion", snapshot.notion.workspaceName));
   }
 
   return options;
