@@ -167,6 +167,7 @@ export const NOTIFICATION_CATEGORIES = [
   "MEETING_SUMMARY",
   "TICKET_UPDATE",
   "BLOCKER_ALERT",
+  "INTEGRATIONS",
 ] as const;
 
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
