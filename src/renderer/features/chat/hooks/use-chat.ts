@@ -620,7 +620,16 @@ export function useChat({
           setMessages((prev) =>
             prev.map((msg) =>
               msg.id === assistantId
-                ? { ...msg, isStreaming: false, error: errorMessage }
+                ? {
+                    ...msg,
+                    isStreaming: false,
+                    error: errorMessage,
+                    // Tools that never got a result would otherwise sit in
+                    // "loading" forever (invisible card + stuck status line).
+                    artifacts: msg.artifacts?.filter(
+                      (artifact) => artifact.status !== "loading"
+                    ),
+                  }
                 : msg
             )
           );
@@ -651,30 +660,44 @@ export function useChat({
           flushPendingAssistantText(assistantId);
           // Add loading artifact to current assistant message
           if (event.toolCall) {
-            if (shouldCreateArtifactForTool(event.toolCall.name)) {
+            const toolCall = event.toolCall;
+            if (shouldCreateArtifactForTool(toolCall.name)) {
               const newArtifact: Artifact = {
-                id: event.toolCall.id,
-                type: getArtifactType(event.toolCall.name),
+                id: toolCall.id,
+                type: getArtifactType(toolCall.name),
                 status: "loading",
-                toolName: event.toolCall.name,
+                toolName: toolCall.name,
               };
 
               setMessages((prev) =>
-                prev.map((msg) =>
-                  msg.id === assistantId
-                    ? {
-                        ...msg,
-                        artifacts: [...(msg.artifacts || []), newArtifact],
-                      }
-                    : msg
-                )
+                prev.map((msg) => {
+                  if (msg.id !== assistantId) return msg;
+                  // A replayed tool_call event must not duplicate the artifact.
+                  if (msg.artifacts?.some((a) => a.id === toolCall.id)) {
+                    return msg;
+                  }
+                  return {
+                    ...msg,
+                    artifacts: [...(msg.artifacts || []), newArtifact],
+                  };
+                })
               );
             }
-            appendAssistantPart(assistantId, {
-              id: `part-tool-call-${event.toolCall.id}`,
-              type: "tool_call",
-              toolCallId: event.toolCall.id,
-              toolName: event.toolCall.name,
+            appendAssistantPart(assistantId, (existing) => {
+              const hasToolCall = existing.some(
+                (part) =>
+                  part.type === "tool_call" && part.toolCallId === toolCall.id
+              );
+              if (hasToolCall) return existing;
+              return [
+                ...existing,
+                {
+                  id: `part-tool-call-${toolCall.id}`,
+                  type: "tool_call",
+                  toolCallId: toolCall.id,
+                  toolName: toolCall.name,
+                },
+              ];
             });
           }
           break;

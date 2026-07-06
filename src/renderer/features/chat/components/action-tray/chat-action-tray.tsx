@@ -473,7 +473,7 @@ export function ChatActionTray({
         <div className="border-b border-border/60 px-3 py-2.5">
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-accent/25 bg-accent/10">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-accent/25 bg-accent/10">
                 <ToolIcon
                   className={cn("h-4 w-4", toolPresentation.className)}
                 />

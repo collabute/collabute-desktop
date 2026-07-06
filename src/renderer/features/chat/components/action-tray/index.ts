@@ -10,5 +10,6 @@ export type {
 } from "./types";
 export {
   getLatestPendingChatAction,
+  isResolvedReviewArtifact,
   shouldSuppressInlineChatActionArtifact,
 } from "./types";

@@ -36,6 +36,8 @@ import {
   type ChatActionSubmission,
 } from "@renderer/features/chat/components/action-tray";
 import { CreateFolderModal, FolderPicker } from "@renderer/features/folders/components";
+import { getStaleReviewTextChunkIds } from "@renderer/features/chat/lib/chat-confirmation";
+import { buildAssistantTimeline } from "@renderer/features/chat/lib/assistant-timeline";
 import { MessageResponse, MessageContent } from "@renderer/features/chat/components/message";
 import { ChatStatusLine } from "@renderer/features/chat/components/chat-status-line";
 import { LlmFeedback } from "@renderer/features/chat/components/llm-feedback";
@@ -2207,6 +2209,7 @@ export const MeetingDetail = memo(
                 <CreateFolderModal
                   isOpen={showCreateFolderModal}
                   onClose={() => setShowCreateFolderModal(false)}
+                  onCreated={(folder) => handleToggleFolder(folder.id, true)}
                 />
 
                 {/* Tab bar + inline metadata */}
@@ -3137,6 +3140,12 @@ const MeetingChatRow = memo(
         const timelineArtifacts = visibleArtifacts.filter(
           (artifact) => artifact.type !== "connect_prompt"
         );
+        const staleReviewTextChunkIds = getStaleReviewTextChunkIds(msg);
+        const timelineItems = buildAssistantTimeline(
+          msg.assistantParts ?? [],
+          timelineArtifacts,
+          staleReviewTextChunkIds
+        );
         return (
           <div key={msg.id}>
             <motion.div
@@ -3210,76 +3219,55 @@ const MeetingChatRow = memo(
                             />
                           </MessageContent>
                         ) : null}
-                        {msg.assistantParts.map((part, partIndex, parts) => {
-                          if (part.type === "text_chunk") {
-                            // Empty chunks render nothing — the dedicated
-                            // status block above already covers the
-                            // "streaming, no text yet" state.
-                            if (!part.text) return null;
+                        {timelineItems.map((item, itemIndex) => {
+                          if (item.kind === "text") {
                             return (
                               <MessageContent
-                                key={part.id}
+                                key={item.id}
                                 from="assistant"
                                 isStreaming={msg.isStreaming}
                                 className="text-[13px] leading-5"
                               >
                                 <MessageResponse isStreaming={msg.isStreaming}>
-                                  {part.text}
+                                  {item.text}
                                 </MessageResponse>
                               </MessageContent>
                             );
                           }
 
-                          if (part.type === "retrieval_summary") {
+                          if (item.kind === "retrieval") {
                             return (
                               <MeetingRetrievalEvidence
-                                key={part.id}
+                                key={item.id}
                                 summary={msg.retrievalSummary}
                               />
                             );
                           }
 
-                          if (
-                            part.type === "tool_call" ||
-                            part.type === "tool_result"
-                          ) {
-                            const firstPartIndex = parts.findIndex(
-                              (candidate) =>
-                                (candidate.type === "tool_call" ||
-                                  candidate.type === "tool_result") &&
-                                candidate.toolCallId === part.toolCallId
-                            );
-                            if (firstPartIndex !== partIndex) return null;
-                            const artifact = timelineArtifacts.find(
-                              (entry) => entry.id === part.toolCallId
-                            );
-                            if (!artifact) return null;
-                            return (
-                              <motion.div
-                                key={part.id}
-                                initial={{ opacity: 0 }}
-                                animate={{ opacity: 1 }}
-                                transition={{
-                                  duration: 0.15,
-                                  delay: partIndex * 0.02,
-                                }}
-                                className="my-3"
-                              >
-                                <ArtifactRenderer
-                                  artifact={artifact}
-                                  onViewMeeting={onViewMeeting}
-                                  onSuggestionApprove={onSuggestionApprove}
-                                  onSuggestionModify={onSuggestionModify}
-                                  onSuggestionReject={onSuggestionReject}
-                                  teamMembers={teamMembers}
-                                  onConfirmAction={onConfirmAction}
-                                  onConnectIntegration={onConnectIntegration}
-                                  onRetryFailed={onRetryFailed}
-                                />
-                              </motion.div>
-                            );
-                          }
-                          return null;
+                          return (
+                            <motion.div
+                              key={item.id}
+                              initial={{ opacity: 0 }}
+                              animate={{ opacity: 1 }}
+                              transition={{
+                                duration: 0.15,
+                                delay: itemIndex * 0.02,
+                              }}
+                              className="my-3"
+                            >
+                              <ArtifactRenderer
+                                artifact={item.artifact}
+                                onViewMeeting={onViewMeeting}
+                                onSuggestionApprove={onSuggestionApprove}
+                                onSuggestionModify={onSuggestionModify}
+                                onSuggestionReject={onSuggestionReject}
+                                teamMembers={teamMembers}
+                                onConfirmAction={onConfirmAction}
+                                onConnectIntegration={onConnectIntegration}
+                                onRetryFailed={onRetryFailed}
+                              />
+                            </motion.div>
+                          );
                         })}
                       </>
                     ) : (

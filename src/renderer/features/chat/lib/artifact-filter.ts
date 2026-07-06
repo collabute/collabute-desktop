@@ -1,5 +1,6 @@
 import type { ToolResultInfo } from "@shared/types";
 import type { Artifact } from "@renderer/features/chat/components/types";
+import { getArtifactType } from "@renderer/features/chat/components/artifacts/types";
 
 const ALWAYS_VISIBLE_TOOLS = new Set<string>([
   "prepareCreateTask",
@@ -154,7 +155,14 @@ export function shouldHideArtifact(
     }
 
     default:
-      // For unknown types, be conservative and show them
+      // Tools with the generic provider_result treatment (Slack/Teams reads,
+      // email search, Linear reads, web search, …) have no dedicated card —
+      // the assistant's text carries their content, so a raw result card
+      // would only leak tool internals into the conversation.
+      if (getArtifactType(toolName) === "provider_result") {
+        return true;
+      }
+      // For other unknown types, be conservative and show them
       // Unless there's an explicit error
       return false;
   }

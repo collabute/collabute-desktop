@@ -351,3 +351,41 @@ export function shouldSuppressInlineChatActionArtifact(artifact: {
     }) !== null
   );
 }
+
+const REVIEW_ARTIFACT_TYPES = new Set<string>([
+  "task_preview",
+  "bulk_task_preview",
+  "calendar_event_preview",
+  "email_preview",
+  "notion_page_preview",
+]);
+
+/**
+ * True once an artifact that used to be suppressed inline (shown only in the
+ * action tray while pending) has been confirmed or cancelled. The assistant's
+ * trailing text asking the user to confirm was written before that decision
+ * and never updates, so once this is true it reads as stale/duplicated next
+ * to the now-visible resolved card and should be hidden.
+ */
+export function isResolvedReviewArtifact(artifact: {
+  type: string;
+  status?: Artifact["status"];
+  data?: Artifact["data"];
+}): boolean {
+  if (artifact.status !== "complete" || !artifact.data) {
+    return false;
+  }
+  if (!REVIEW_ARTIFACT_TYPES.has(artifact.type)) {
+    return false;
+  }
+
+  const data = artifact.data as {
+    pendingId?: string;
+    confirmationState?: string;
+  };
+
+  return (
+    Boolean(data.pendingId) &&
+    (data.confirmationState === "done" || data.confirmationState === "cancelled")
+  );
+}

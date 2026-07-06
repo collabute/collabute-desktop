@@ -1,4 +1,9 @@
-import type { Artifact, ConfirmationState } from "@renderer/features/chat/components/types";
+import type {
+  Artifact,
+  AssistantMessagePart,
+  ConfirmationState,
+} from "@renderer/features/chat/components/types";
+import { isResolvedReviewArtifact } from "@renderer/features/chat/components/action-tray";
 
 export interface ChatConfirmActionResponse {
   success: boolean;
@@ -228,4 +233,55 @@ function mergeErrorCode(
     ...result,
     errorCode: code,
   };
+}
+
+/**
+ * Finds text_chunk parts that immediately follow a now-resolved review
+ * artifact's tool_result (up to the next tool_call, if any). These are the
+ * model's own "here's the preview, want me to go ahead?" narration, written
+ * before the user answered. The interactive card for that artifact is
+ * suppressed from the inline timeline while pending (see
+ * shouldSuppressInlineChatActionArtifact) and only renders inline once
+ * resolved — at its original, pre-confirmation position, ahead of this
+ * now-stale question. Left alone, the resolved card reads as followed by a
+ * duplicate confirmation prompt. Shared by every surface that renders
+ * a message's assistantParts (home chat, meeting chat each define their own
+ * otherwise-identical ChatMessage shape, so this takes only the two fields
+ * it needs).
+ */
+export function getStaleReviewTextChunkIds(message: {
+  assistantParts?: AssistantMessagePart[];
+  artifacts?: Artifact[];
+}): Set<string> {
+  const staleIds = new Set<string>();
+  const parts = message.assistantParts;
+  if (!parts?.length || !message.artifacts?.length) {
+    return staleIds;
+  }
+
+  const resolvedToolCallIds = new Set(
+    message.artifacts
+      .filter((artifact) => isResolvedReviewArtifact(artifact))
+      .map((artifact) => artifact.id)
+  );
+  if (resolvedToolCallIds.size === 0) {
+    return staleIds;
+  }
+
+  for (let i = 0; i < parts.length; i += 1) {
+    const part = parts[i];
+    if (part.type !== "tool_result" || !resolvedToolCallIds.has(part.toolCallId)) {
+      continue;
+    }
+
+    for (let j = i + 1; j < parts.length; j += 1) {
+      const next = parts[j];
+      if (next.type === "tool_call") break;
+      if (next.type === "text_chunk") {
+        staleIds.add(next.id);
+      }
+    }
+  }
+
+  return staleIds;
 }
