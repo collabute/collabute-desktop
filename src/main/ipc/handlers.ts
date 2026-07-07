@@ -112,6 +112,10 @@ import type { RecordingService } from "../services/recording";
 import type { SpeechInputService } from "../services/speech-input";
 import type { AuthService } from "../services/auth";
 import { createFetchWithAuthRetry } from "../lib/fetch-with-auth-retry";
+import {
+  createJsonStatusFetcher,
+  pollIntegrationStatus,
+} from "../lib/poll-integration-status";
 import type { NotificationService } from "../services/notification.service";
 import type { NetworkMonitor } from "../services/network-monitor";
 import {
@@ -4855,40 +4859,18 @@ export function registerIpcHandlers(
         return { success: false, error: "Blocked unsafe OAuth URL" };
       }
 
-      const maxDurationMs = 2 * 60 * 1000;
-      const pollIntervalMs = 1000;
-      const pollTimeoutMs = 5000;
-      const deadline = Date.now() + maxDurationMs;
+      const status = await pollIntegrationStatus({
+        maxDurationMs: 2 * 60 * 1000,
+        fetchStatus: createJsonStatusFetcher<{ isConnected?: boolean }>(
+          `${serverUrl}/api/vercel/status`,
+          tokens.accessToken
+        ),
+        isConnected: (s) => !!s.isConnected,
+      });
 
-      while (Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
-        try {
-          const pollController = new AbortController();
-          const pollTimeoutId = setTimeout(
-            () => pollController.abort(),
-            pollTimeoutMs
-          );
-          const statusResponse = await fetch(`${serverUrl}/api/vercel/status`, {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-            signal: pollController.signal,
-          }).finally(() => clearTimeout(pollTimeoutId));
-
-          if (!statusResponse.ok) {
-            continue;
-          }
-
-          const status = (await statusResponse.json()) as {
-            isConnected?: boolean;
-          };
-          if (status.isConnected) {
-            await authService.refreshSession();
-            return { success: true };
-          }
-        } catch {
-          // Continue polling
-        }
+      if (status) {
+        await authService.refreshSession();
+        return { success: true };
       }
 
       return {
@@ -5091,14 +5073,15 @@ export function registerIpcHandlers(
         return { success: false, error: "Blocked unsafe OAuth URL" };
       }
 
-      const deadline = Date.now() + 2 * 60 * 1000;
-      while (Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-        const status = await getPosthogMcpStatus();
-        if (status.status === "connected") {
-          await authService.refreshSession();
-          return { success: true };
-        }
+      const status = await pollIntegrationStatus({
+        maxDurationMs: 2 * 60 * 1000,
+        fetchStatus: () => getPosthogMcpStatus(),
+        isConnected: (s) => s.status === "connected",
+      });
+
+      if (status) {
+        await authService.refreshSession();
+        return { success: true };
       }
 
       return {
@@ -6073,45 +6056,27 @@ export function registerIpcHandlers(
       }
 
       // Poll for connection status (user completing OAuth in browser)
-      const maxAttempts = 120; // 2 minutes timeout
-      const pollInterval = 1000; // 1 second
+      const notionStatus = await pollIntegrationStatus({
+        maxAttempts: 120, // 2 minutes timeout
+        fetchStatus: createJsonStatusFetcher<{
+          connected?: boolean;
+          workspaceName?: string;
+        }>(`${serverUrl}/api/notion/status`, tokens.accessToken),
+        isConnected: (s) => !!s.connected,
+      });
 
-      for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        await new Promise((resolve) => setTimeout(resolve, pollInterval));
+      if (notionStatus) {
+        console.log("[Notion] OAuth completed successfully");
 
-        try {
-          const pollController = new AbortController();
-          const pollTimeoutId = setTimeout(() => pollController.abort(), 5_000);
-          const statusResponse = await fetch(`${serverUrl}/api/notion/status`, {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-            signal: pollController.signal,
+        const mainWindow = BrowserWindow.getAllWindows()[0];
+        if (mainWindow) {
+          mainWindow.webContents.send(IPC_CHANNELS.NOTION_CALLBACK, {
+            success: true,
+            workspaceName: notionStatus.workspaceName,
           });
-          clearTimeout(pollTimeoutId);
-
-          if (statusResponse.ok) {
-            const status = (await statusResponse.json()) as {
-              connected?: boolean;
-              workspaceName?: string;
-            };
-            if (status.connected) {
-              console.log("[Notion] OAuth completed successfully");
-
-              const mainWindow = BrowserWindow.getAllWindows()[0];
-              if (mainWindow) {
-                mainWindow.webContents.send(IPC_CHANNELS.NOTION_CALLBACK, {
-                  success: true,
-                  workspaceName: status.workspaceName,
-                });
-              }
-
-              return { success: true, workspaceName: status.workspaceName };
-            }
-          }
-        } catch {
-          // Continue polling
         }
+
+        return { success: true, workspaceName: notionStatus.workspaceName };
       }
 
       throw new Error("Connection timed out");
@@ -6198,46 +6163,28 @@ export function registerIpcHandlers(
       }
 
       // Poll for connection status (user completing OAuth in browser)
-      const maxAttempts = 120; // 2 minutes timeout
-      const pollInterval = 1000; // 1 second
+      const slackStatus = await pollIntegrationStatus({
+        maxAttempts: 120, // 2 minutes timeout
+        fetchStatus: createJsonStatusFetcher<{
+          connected?: boolean;
+          workspaceName?: string;
+        }>(`${serverUrl}/api/slack/status`, tokens.accessToken),
+        isConnected: (s) => !!s.connected,
+      });
 
-      for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        await new Promise((resolve) => setTimeout(resolve, pollInterval));
+      if (slackStatus) {
+        console.log("[Slack] OAuth completed successfully");
 
-        try {
-          const pollController = new AbortController();
-          const pollTimeoutId = setTimeout(() => pollController.abort(), 5_000);
-          const statusResponse = await fetch(`${serverUrl}/api/slack/status`, {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-            signal: pollController.signal,
+        // Notify renderer
+        const mainWindow = BrowserWindow.getAllWindows()[0];
+        if (mainWindow) {
+          mainWindow.webContents.send(IPC_CHANNELS.SLACK_CALLBACK, {
+            success: true,
+            workspaceName: slackStatus.workspaceName,
           });
-          clearTimeout(pollTimeoutId);
-
-          if (statusResponse.ok) {
-            const status = (await statusResponse.json()) as {
-              connected?: boolean;
-              workspaceName?: string;
-            };
-            if (status.connected) {
-              console.log("[Slack] OAuth completed successfully");
-
-              // Notify renderer
-              const mainWindow = BrowserWindow.getAllWindows()[0];
-              if (mainWindow) {
-                mainWindow.webContents.send(IPC_CHANNELS.SLACK_CALLBACK, {
-                  success: true,
-                  workspaceName: status.workspaceName,
-                });
-              }
-
-              return { success: true, workspaceName: status.workspaceName };
-            }
-          }
-        } catch {
-          // Continue polling
         }
+
+        return { success: true, workspaceName: slackStatus.workspaceName };
       }
 
       throw new Error("Connection timed out");
@@ -7100,49 +7047,31 @@ export function registerIpcHandlers(
       }
 
       // Poll for connection status (admin completing consent in browser)
-      const maxAttempts = 120; // 2 minutes timeout
-      const pollInterval = 1000; // 1 second
+      const teamsStatus = await pollIntegrationStatus({
+        maxAttempts: 120, // 2 minutes timeout
+        fetchStatus: createJsonStatusFetcher<{
+          connected?: boolean;
+          tenantName?: string | null;
+        }>(`${serverUrl}/api/teams/status`, tokens.accessToken),
+        isConnected: (s) => !!s.connected,
+      });
 
-      for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        await new Promise((resolve) => setTimeout(resolve, pollInterval));
+      if (teamsStatus) {
+        console.log("[Teams] Admin consent completed successfully");
 
-        try {
-          const pollController = new AbortController();
-          const pollTimeoutId = setTimeout(() => pollController.abort(), 5_000);
-          const statusResponse = await fetch(`${serverUrl}/api/teams/status`, {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-            signal: pollController.signal,
+        // Notify renderer
+        const mainWindow = BrowserWindow.getAllWindows()[0];
+        if (mainWindow) {
+          mainWindow.webContents.send(IPC_CHANNELS.TEAMS_CALLBACK, {
+            success: true,
+            tenantName: teamsStatus.tenantName ?? undefined,
           });
-          clearTimeout(pollTimeoutId);
-
-          if (statusResponse.ok) {
-            const status = (await statusResponse.json()) as {
-              connected?: boolean;
-              tenantName?: string | null;
-            };
-            if (status.connected) {
-              console.log("[Teams] Admin consent completed successfully");
-
-              // Notify renderer
-              const mainWindow = BrowserWindow.getAllWindows()[0];
-              if (mainWindow) {
-                mainWindow.webContents.send(IPC_CHANNELS.TEAMS_CALLBACK, {
-                  success: true,
-                  tenantName: status.tenantName ?? undefined,
-                });
-              }
-
-              return {
-                success: true,
-                tenantName: status.tenantName ?? undefined,
-              };
-            }
-          }
-        } catch {
-          // Continue polling
         }
+
+        return {
+          success: true,
+          tenantName: teamsStatus.tenantName ?? undefined,
+        };
       }
 
       throw new Error("Connection timed out");
