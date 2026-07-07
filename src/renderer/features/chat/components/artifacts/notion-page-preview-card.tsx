@@ -10,6 +10,7 @@ import { motion } from "framer-motion";
 import type { NotionPagePreviewArtifactData } from "@renderer/features/chat/components/types";
 import { TaskExecutionProgress } from "./task-execution-progress";
 import { ConnectPromptCard } from "./connect-prompt-card";
+import { useConfirmationHotkeys } from "./use-confirmation-hotkeys";
 import { Card, CardContent } from "@renderer/components/ui/card";
 import { Button } from "@renderer/components/ui/button";
 
@@ -118,20 +119,11 @@ export function NotionPagePreviewCard({
     void handleCancelRef.current();
   }, [autoCancelNonce, state]);
 
-  useEffect(() => {
-    if (state !== "pending") return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Enter" && !(e.target as HTMLElement).closest("textarea")) {
-        e.preventDefault();
-        handleConfirmRef.current();
-      } else if (e.key === "Escape") {
-        e.preventDefault();
-        handleCancelRef.current();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [state]);
+  useConfirmationHotkeys(
+    state === "pending",
+    () => handleConfirmRef.current(),
+    () => handleCancelRef.current()
+  );
 
   if (data.error) {
     return (
@@ -291,11 +283,9 @@ export function NotionPagePreviewCard({
             </div>
           ) : null}
 
-          {page?.archived !== undefined ? (
+          {page?.archived === true ? (
             <p className="text-[11px] text-muted-foreground">
-              {page.archived
-                ? "This page will be archived."
-                : "This page will be restored."}
+              This page will be archived.
             </p>
           ) : null}
 

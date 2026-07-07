@@ -925,8 +925,8 @@ export function IntegrationsSettings({
         toast.error(
           err instanceof Error ? err.message : "Failed to connect Linear"
         ),
+      onSettled: () => setIsConnectingLinear(false),
     });
-    setTimeout(() => setIsConnectingLinear(false), 2500);
   };
 
   const handleDisconnectLinear = () => {
@@ -961,8 +961,8 @@ export function IntegrationsSettings({
         toast.error(
           err instanceof Error ? err.message : "Failed to connect Jira"
         ),
+      onSettled: () => setIsConnectingJira(false),
     });
-    setTimeout(() => setIsConnectingJira(false), 2500);
   };
 
   const handleDisconnectJira = () => {
@@ -1034,8 +1034,8 @@ export function IntegrationsSettings({
         toast.error(
           err instanceof Error ? err.message : "Failed to connect Slack"
         ),
+      onSettled: () => setIsConnectingSlack(false),
     });
-    setTimeout(() => setIsConnectingSlack(false), 2500);
   };
 
   const handleDisconnectSlack = () => {
@@ -1135,8 +1135,8 @@ export function IntegrationsSettings({
         toast.error(
           err instanceof Error ? err.message : "Failed to connect Notion"
         ),
+      onSettled: () => setIsConnectingNotion(false),
     });
-    setTimeout(() => setIsConnectingNotion(false), 2500);
   };
 
   const handleDisconnectNotion = () => {

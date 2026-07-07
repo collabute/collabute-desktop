@@ -236,18 +236,20 @@ function mergeErrorCode(
 }
 
 /**
- * Finds text_chunk parts that immediately follow a now-resolved review
- * artifact's tool_result (up to the next tool_call, if any). These are the
- * model's own "here's the preview, want me to go ahead?" narration, written
- * before the user answered. The interactive card for that artifact is
- * suppressed from the inline timeline while pending (see
+ * Finds the trailing text_chunk part that immediately follows a now-resolved
+ * review artifact's tool_result (up to the next tool_call, if any). That
+ * last chunk is the model's own "here's the preview, want me to go ahead?"
+ * question, written before the user answered. The interactive card for that
+ * artifact is suppressed from the inline timeline while pending (see
  * shouldSuppressInlineChatActionArtifact) and only renders inline once
  * resolved — at its original, pre-confirmation position, ahead of this
  * now-stale question. Left alone, the resolved card reads as followed by a
- * duplicate confirmation prompt. Shared by every surface that renders
- * a message's assistantParts (home chat, meeting chat each define their own
- * otherwise-identical ChatMessage shape, so this takes only the two fields
- * it needs).
+ * duplicate confirmation prompt. Only the final chunk in the span is the
+ * question itself — earlier chunks may contain substantive answer content
+ * streamed alongside it, so those stay visible. Shared by every surface that
+ * renders a message's assistantParts (home chat, meeting chat each define
+ * their own otherwise-identical ChatMessage shape, so this takes only the
+ * two fields it needs).
  */
 export function getStaleReviewTextChunkIds(message: {
   assistantParts?: AssistantMessagePart[];
@@ -274,12 +276,17 @@ export function getStaleReviewTextChunkIds(message: {
       continue;
     }
 
+    let lastTextChunkId: string | undefined;
     for (let j = i + 1; j < parts.length; j += 1) {
       const next = parts[j];
       if (next.type === "tool_call") break;
       if (next.type === "text_chunk") {
-        staleIds.add(next.id);
+        lastTextChunkId = next.id;
       }
+    }
+
+    if (lastTextChunkId) {
+      staleIds.add(lastTextChunkId);
     }
   }
 
