@@ -272,16 +272,18 @@ function DismissedActionBar({
             transition={{ duration: 0.2 }}
             className="overflow-hidden pt-2"
           >
-            {renderReviewArtifact({
-              action,
-              autoSubmitNonce: 0,
-              autoCancelNonce: 0,
-              teamMembers,
-              onConfirmAction,
-              onConnectIntegration,
-              onRetryFailed,
-              onStateChange: () => {},
-            })}
+            <div className="max-h-[50vh] overflow-y-auto overscroll-contain">
+              {renderReviewArtifact({
+                action,
+                autoSubmitNonce: 0,
+                autoCancelNonce: 0,
+                teamMembers,
+                onConfirmAction,
+                onConnectIntegration,
+                onRetryFailed,
+                onStateChange: () => {},
+              })}
+            </div>
           </motion.div>
         ) : null}
       </AnimatePresence>
@@ -613,7 +615,7 @@ export function ChatActionTray({
           ) : null}
 
           {action.kind === "review_artifact" && reviewOpen ? (
-            <div className="rounded-xl border border-border/70 bg-muted/20 p-2">
+            <div className="max-h-[50vh] overflow-y-auto overscroll-contain rounded-xl border border-border/70 bg-muted/20 p-2">
               {renderReviewArtifact({
                 action,
                 autoSubmitNonce,
