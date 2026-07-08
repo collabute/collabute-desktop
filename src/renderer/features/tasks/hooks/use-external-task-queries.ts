@@ -130,6 +130,8 @@ export function useExternalTask(taskId: string) {
 
 /** Queue external task sync (does not invalidate until sync completes) */
 export function useSyncExternalTasks(providerType?: TaskProviderType) {
+  const queryClient = useQueryClient();
+
   return useMutation({
     mutationFn: (options?: ExternalTasksSyncOptions) =>
       window.collabute.externalTasks.sync({
@@ -143,6 +145,11 @@ export function useSyncExternalTasks(providerType?: TaskProviderType) {
         resolvedProvider === "JIRA" ? JIRA_EVENTS : LINEAR_EVENTS;
       trackEvent(events.SYNC_STARTED, {
         fullSync: variables?.fullSync ?? false,
+      });
+      // The sync runs async on the backend; refetch the status right away so
+      // the 5s in-progress poll cadence kicks in instead of waiting up to 30s.
+      void queryClient.invalidateQueries({
+        queryKey: externalTaskKeys.syncStatus(resolvedProvider),
       });
     },
     onError: (error, variables) => {

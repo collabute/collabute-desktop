@@ -8,6 +8,7 @@ import {
   IntegrationManageDialog,
   IntegrationProviderLogo,
   IntegrationsBentoView,
+  IntegrationSyncButtons,
   type IntegrationCategoryConfig,
 } from "@renderer/features/integrations/components";
 import type { IntegrationTileStatus } from "@renderer/features/integrations/components/types";
@@ -49,6 +50,8 @@ import {
 } from "@renderer/features/integrations/hooks/use-vercel-queries";
 import { formatLastSyncedLabel } from "@renderer/features/tasks/lib/external-task-sync-utils";
 import { toast } from "@renderer/lib/toast";
+import { cleanIpcErrorMessage } from "@renderer/lib/ipc-error";
+import { toLinearTeamOptions } from "@renderer/features/integrations/lib/linear-team-options";
 import {
   useConnectNotion,
   useDisconnectNotion,
@@ -1557,34 +1560,25 @@ export function IntegrationsSettings({
                     ) ??
                     "Not synced yet"}
                 </p>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="outline"
-                    size="xs"
-                    type="button"
-                    onClick={() =>
-                      syncLinearTasks.mutate({
-                        providerType: "LINEAR",
-                        fullSync: false,
-                      })
-                    }
-                  >
-                    Sync now
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    type="button"
-                    onClick={() =>
-                      syncLinearTasks.mutate({
-                        providerType: "LINEAR",
-                        fullSync: true,
-                      })
-                    }
-                  >
-                    Full resync
-                  </Button>
-                </div>
+                <IntegrationSyncButtons
+                  isQueueing={syncLinearTasks.isPending}
+                  inProgress={linearSyncStatus?.inProgress ?? false}
+                  onSync={(fullSync) =>
+                    syncLinearTasks.mutate(
+                      { providerType: "LINEAR", fullSync },
+                      {
+                        onSuccess: () =>
+                          toast.success(
+                            "Sync queued — tasks will refresh shortly"
+                          ),
+                        onError: (err) =>
+                          toast.error(
+                            `Sync failed: ${cleanIpcErrorMessage(err)}`
+                          ),
+                      }
+                    )
+                  }
+                />
               </div>
 
               <div>
@@ -1635,13 +1629,23 @@ export function IntegrationsSettings({
                       if (open) setShouldLoadLinearTeams(true);
                     }}
                     onValueChange={(teamId) => {
-                      const team = linearTeams.find((t) => t.id === teamId);
+                      const option = toLinearTeamOptions(linearTeams).find(
+                        (o) => o.value === teamId
+                      );
                       trackEvent(LINEAR_EVENTS.TEAM_SELECTED, {
                         teamId,
-                        teamName: team?.name,
+                        teamName: option?.label,
                       });
                       setDefaultTeam.mutate(teamId, {
-                        onSuccess: () => void invalidateIntegrationsStatus(),
+                        onSuccess: () => {
+                          toast.success("Linear default team saved");
+                          void invalidateIntegrationsStatus();
+                        },
+                        onError: (err) => {
+                          toast.error(
+                            `Couldn't save default team: ${cleanIpcErrorMessage(err)}`
+                          );
+                        },
                       });
                     }}
                     disabled={setDefaultTeam.isPending}
@@ -1650,9 +1654,9 @@ export function IntegrationsSettings({
                       <SelectValue placeholder="Select a team…" />
                     </SelectTrigger>
                     <SelectContent>
-                      {linearTeams.map((team) => (
-                        <SelectItem key={team.id} value={team.id}>
-                          {team.name} ({team.key})
+                      {toLinearTeamOptions(linearTeams).map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -1702,34 +1706,25 @@ export function IntegrationsSettings({
                     formatLastSyncedLabel(jiraSyncStatus?.lastSyncedAt ?? null) ??
                     "Not synced yet"}
                 </p>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="outline"
-                    size="xs"
-                    type="button"
-                    onClick={() =>
-                      syncJiraTasks.mutate({
-                        providerType: "JIRA",
-                        fullSync: false,
-                      })
-                    }
-                  >
-                    Sync now
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    type="button"
-                    onClick={() =>
-                      syncJiraTasks.mutate({
-                        providerType: "JIRA",
-                        fullSync: true,
-                      })
-                    }
-                  >
-                    Full resync
-                  </Button>
-                </div>
+                <IntegrationSyncButtons
+                  isQueueing={syncJiraTasks.isPending}
+                  inProgress={jiraSyncStatus?.inProgress ?? false}
+                  onSync={(fullSync) =>
+                    syncJiraTasks.mutate(
+                      { providerType: "JIRA", fullSync },
+                      {
+                        onSuccess: () =>
+                          toast.success(
+                            "Sync queued — tasks will refresh shortly"
+                          ),
+                        onError: (err) =>
+                          toast.error(
+                            `Sync failed: ${cleanIpcErrorMessage(err)}`
+                          ),
+                      }
+                    )
+                  }
+                />
               </div>
 
               <div>

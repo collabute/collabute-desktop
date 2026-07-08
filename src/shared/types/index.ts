@@ -2339,7 +2339,10 @@ export interface LinearIntegrationStatus {
 }
 
 export interface LinearTeam {
+  /** Gateway's internal linear_teams row id — NOT accepted by the API. */
   id: string;
+  /** Linear team UUID — the value POST /api/linear/teams/default expects. */
+  teamId?: string;
   name: string;
   key: string;
 }

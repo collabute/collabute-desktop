@@ -112,6 +112,7 @@ import type { RecordingService } from "../services/recording";
 import type { SpeechInputService } from "../services/speech-input";
 import type { AuthService } from "../services/auth";
 import { createFetchWithAuthRetry } from "../lib/fetch-with-auth-retry";
+import { requestSetLinearDefaultTeam } from "../lib/linear-set-default-team";
 import {
   createJsonStatusFetcher,
   pollIntegrationStatus,
@@ -5453,39 +5454,19 @@ export function registerIpcHandlers(
     IPC_CHANNELS.LINEAR_SET_DEFAULT_TEAM,
     async (_, teamId: string): Promise<{ success: boolean }> => {
       const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false };
-      }
 
       if (isOffline()) {
         warnOffline("LINEAR_SET_DEFAULT_TEAM");
-        return { success: false };
+        throw new Error("Cannot set default team while offline");
       }
 
-      try {
-        const response = await fetch(`${serverUrl}/api/linear/teams/default`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-          body: JSON.stringify({ teamId }),
-        });
-
-        if (!response.ok) {
-          const errorText = await response.text();
-          console.error("[Linear] Error setting default team:", errorText);
-          return { success: false };
-        }
-
-        console.log("[Linear] Default team set to:", teamId);
-        return { success: true };
-      } catch (error) {
-        console.error("[Linear] Error setting default team:", error);
-        return { success: false };
-      }
+      const result = await requestSetLinearDefaultTeam({
+        serverUrl,
+        teamId,
+        fetchImpl: fetchWithAuthRetry,
+      });
+      console.log("[Linear] Default team set to:", teamId);
+      return result;
     }
   );
 
