@@ -118,6 +118,7 @@ import type { RecordingService } from "../services/recording";
 import type { SpeechInputService } from "../services/speech-input";
 import type { AuthService } from "../services/auth";
 import { createFetchWithAuthRetry } from "../lib/fetch-with-auth-retry";
+import { requestImessageAgentStatus } from "../lib/request-imessage-agent-status";
 import { requestSetLinearDefaultTeam } from "../lib/linear-set-default-team";
 import {
   createJsonStatusFetcher,
@@ -4692,32 +4693,18 @@ export function registerIpcHandlers(
 
   const getImessageAgentStatus = async (): Promise<ImessageAgentStatus> => {
     const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
-
-    if (!tokens?.accessToken) {
-      return disconnectedImessageAgentStatus();
-    }
-
-    if (isOffline()) {
-      warnOffline("IMESSAGE_STATUS");
-      return disconnectedImessageAgentStatus();
-    }
+    ensureOnlineOrThrow("IMESSAGE_STATUS");
 
     try {
-      const response = await fetch(`${serverUrl}/api/imessage/status`, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
+      return await requestImessageAgentStatus({
+        serverUrl,
+        fetchImpl: fetchWithAuthRetry,
+        normalizeStatus: normalizeImessageAgentStatus,
+        parseError: parseApiError,
       });
-
-      if (!response.ok) {
-        return disconnectedImessageAgentStatus();
-      }
-
-      return normalizeImessageAgentStatus(await response.json());
     } catch (error) {
       console.error("[iMessage] Error fetching status:", error);
-      return disconnectedImessageAgentStatus();
+      throw error;
     }
   };
 

@@ -56,13 +56,19 @@ function TurnOffRow({
  * celebration → day-to-day settings.
  */
 export function SidekickView({ user }: { user: AuthUser | null }) {
+  const [hasLocalPendingSetup, setHasLocalPendingSetup] = useState(false);
   const { data: status, isLoading } = useImessageStatus({
     pollWhilePending: true,
+    hasLocalPendingSetup,
   });
   const setupStorageScope = user
     ? `${user.id}:${user.organizationId ?? "personal"}`
     : null;
-  const setup = useSidekickSetup(status, setupStorageScope);
+  const setup = useSidekickSetup(
+    status,
+    setupStorageScope,
+    setHasLocalPendingSetup
+  );
   const updateSettings = useUpdateImessageSettings();
   const disableAgent = useDisableImessage();
 

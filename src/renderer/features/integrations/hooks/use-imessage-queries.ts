@@ -4,8 +4,27 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import type { UpdateImessageAgentSettingsInput } from "@shared/types";
+import type {
+  ImessageAgentStatus,
+  UpdateImessageAgentSettingsInput,
+} from "@shared/types";
 import { integrationsStatusKeys } from "./use-integrations-status";
+
+export const IMESSAGE_STATUS_POLL_INTERVAL_MS = 5000;
+
+export function getImessageStatusRefetchInterval(
+  status: ImessageAgentStatus | undefined,
+  hasLocalPendingSetup: boolean
+): number | false {
+  const hasBackendPendingSetup =
+    Boolean(status) &&
+    !status?.connected &&
+    (status?.enabled || status?.status === "pending_setup");
+
+  return hasBackendPendingSetup || hasLocalPendingSetup
+    ? IMESSAGE_STATUS_POLL_INTERVAL_MS
+    : false;
+}
 
 export const imessageKeys = {
   all: ["imessage"] as const,
@@ -15,8 +34,11 @@ export const imessageKeys = {
 export function useImessageStatus(options?: {
   /** Poll every 5s while setup is pending so the pane reacts to the user's text. */
   pollWhilePending?: boolean;
+  /** An unexpired setup code cached by SidekickView while status is unavailable. */
+  hasLocalPendingSetup?: boolean;
 }) {
   const pollWhilePending = options?.pollWhilePending ?? false;
+  const hasLocalPendingSetup = options?.hasLocalPendingSetup ?? false;
   return useQuery({
     queryKey: imessageKeys.status(),
     queryFn: () => window.collabute.imessage.getStatus(),
@@ -24,14 +46,11 @@ export function useImessageStatus(options?: {
     gcTime: 15 * 60 * 1000,
     refetchOnWindowFocus: true,
     refetchInterval: pollWhilePending
-      ? (query) => {
-          const status = query.state.data;
-          if (!status) return false;
-          const pending =
-            !status.connected &&
-            (status.enabled || status.status === "pending_setup");
-          return pending ? 5000 : false;
-        }
+      ? (query) =>
+          getImessageStatusRefetchInterval(
+            query.state.data,
+            hasLocalPendingSetup
+          )
       : false,
   });
 }

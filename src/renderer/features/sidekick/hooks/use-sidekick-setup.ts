@@ -56,7 +56,8 @@ function writeStoredSetup(
  */
 export function useSidekickSetup(
   status: ImessageAgentStatus | undefined,
-  storageScope: string | null
+  storageScope: string | null,
+  onLocalPendingSetupChange?: (isPending: boolean) => void
 ) {
   const [localSetup, setLocalSetup] = useState<StoredSidekickSetup | null>(() =>
     readStoredSetup(storageScope)
@@ -75,6 +76,13 @@ export function useSidekickSetup(
 
   const isExpired = setup ? isSetupExpired(setup, now) : false;
   const secondsRemaining = setup ? setupSecondsRemaining(setup, now) : null;
+  const hasLocalPendingSetup = localSetup
+    ? !isSetupExpired(localSetup, now)
+    : false;
+
+  useEffect(() => {
+    onLocalPendingSetupChange?.(hasLocalPendingSetup);
+  }, [hasLocalPendingSetup, onLocalPendingSetupChange]);
 
   // Tick once a second while a countdown is visible.
   useEffect(() => {
