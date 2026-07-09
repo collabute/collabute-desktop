@@ -114,6 +114,10 @@ import type {
   SlackProactiveRunInput,
   SlackShareToRecipientInput,
   SlackShareToRecipientResult,
+  ImessageAgentStatus,
+  ImessageAgentSettings,
+  ImessageAgentSetupResult,
+  UpdateImessageAgentSettingsInput,
   TeamsIntegrationStatus,
   TeamsConnectResult,
   TeamsTeamInfo,
@@ -1297,7 +1301,11 @@ const collabuteAPI = {
       meetingId: string,
       action: DetectedAction
     ): Promise<DetectedActionDispatchResponse> =>
-      ipcRenderer.invoke(IPC_CHANNELS.MEETING_ACTIONS_DISPATCH, meetingId, action),
+      ipcRenderer.invoke(
+        IPC_CHANNELS.MEETING_ACTIONS_DISPATCH,
+        meetingId,
+        action
+      ),
 
     setStatus: (
       meetingId: string,
@@ -1325,9 +1333,7 @@ const collabuteAPI = {
     get: (taskId: string): Promise<ExternalTask | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_GET, taskId),
 
-    sync: (
-      options?: ExternalTasksSyncOptions
-    ): Promise<{ success: boolean }> =>
+    sync: (options?: ExternalTasksSyncOptions): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_SYNC, options),
 
     autoAssign: (taskId: string): Promise<AssigneeSuggestion[]> =>
@@ -1779,6 +1785,22 @@ const collabuteAPI = {
         meetingId,
         participantEmails
       ),
+  },
+
+  imessage: {
+    getStatus: (): Promise<ImessageAgentStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMESSAGE_STATUS),
+
+    createSetupCode: (): Promise<ImessageAgentSetupResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMESSAGE_SETUP_CODE),
+
+    updateSettings: (
+      updates: UpdateImessageAgentSettingsInput
+    ): Promise<ImessageAgentSettings> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMESSAGE_SETTINGS_UPDATE, updates),
+
+    disable: (): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMESSAGE_DISABLE),
   },
 
   shell: {

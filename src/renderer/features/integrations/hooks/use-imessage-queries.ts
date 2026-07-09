@@ -1,0 +1,84 @@
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
+import type { UpdateImessageAgentSettingsInput } from "@shared/types";
+import { integrationsStatusKeys } from "./use-integrations-status";
+
+export const imessageKeys = {
+  all: ["imessage"] as const,
+  status: () => [...imessageKeys.all, "status"] as const,
+};
+
+export function useImessageStatus(options?: {
+  /** Poll every 5s while setup is pending so the pane reacts to the user's text. */
+  pollWhilePending?: boolean;
+}) {
+  const pollWhilePending = options?.pollWhilePending ?? false;
+  return useQuery({
+    queryKey: imessageKeys.status(),
+    queryFn: () => window.collabute.imessage.getStatus(),
+    staleTime: 30 * 1000,
+    gcTime: 15 * 60 * 1000,
+    refetchOnWindowFocus: true,
+    refetchInterval: pollWhilePending
+      ? (query) => {
+          const status = query.state.data;
+          if (!status) return false;
+          const pending =
+            !status.connected &&
+            (status.enabled || status.status === "pending_setup");
+          return pending ? 5000 : false;
+        }
+      : false,
+  });
+}
+
+function invalidateImessageQueries(queryClient: QueryClient) {
+  queryClient.invalidateQueries({ queryKey: imessageKeys.status() });
+  queryClient.invalidateQueries({
+    queryKey: integrationsStatusKeys.snapshot(),
+  });
+}
+
+export function useCreateImessageSetupCode() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async () => {
+      const result = await window.collabute.imessage.createSetupCode();
+      if (!result.success) {
+        throw new Error(result.error ?? "Failed to create setup code");
+      }
+      return result;
+    },
+    onSuccess: () => invalidateImessageQueries(queryClient),
+  });
+}
+
+export function useUpdateImessageSettings() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (updates: UpdateImessageAgentSettingsInput) =>
+      window.collabute.imessage.updateSettings(updates),
+    onSuccess: () => invalidateImessageQueries(queryClient),
+  });
+}
+
+export function useDisableImessage() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async () => {
+      const result = await window.collabute.imessage.disable();
+      if (!result.success) {
+        throw new Error(result.error ?? "Failed to disable iMessage Agent");
+      }
+      return result;
+    },
+    onSuccess: () => invalidateImessageQueries(queryClient),
+  });
+}

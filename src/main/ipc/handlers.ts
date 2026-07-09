@@ -1,7 +1,7 @@
 import { app, BrowserWindow, clipboard, Menu } from "electron";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { IPC_CHANNELS } from "../../shared/types";
+import { IMESSAGE_AGENT_TONES, IPC_CHANNELS } from "../../shared/types";
 import { deepLinkUrl } from "../../shared/deep-link";
 import type {
   PermissionType,
@@ -70,6 +70,12 @@ import type {
   JiraTeamMember,
   AssigneeSuggestion,
   VercelIntegrationStatus,
+  ImessageAgentSettings,
+  ImessageAgentStatus,
+  ImessageAgentTone,
+  ImessageAgentSetupResult,
+  PendingImessageSetup,
+  UpdateImessageAgentSettingsInput,
   McpProviderConnectInput,
   McpProviderIntegrationStatus,
   PosthogMcpStatus,
@@ -2560,11 +2566,14 @@ export function registerIpcHandlers(
         throw new Error("Not authenticated");
       }
 
-      const response = await fetch(`${serverUrl}/api/notification-preferences`, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
+      const response = await fetch(
+        `${serverUrl}/api/notification-preferences`,
+        {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        }
+      );
 
       if (!response.ok) {
         throw new Error(await parseApiError(response));
@@ -2587,14 +2596,17 @@ export function registerIpcHandlers(
         throw new Error("Not authenticated");
       }
 
-      const response = await fetch(`${serverUrl}/api/notification-preferences`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-        body: JSON.stringify(input),
-      });
+      const response = await fetch(
+        `${serverUrl}/api/notification-preferences`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+          body: JSON.stringify(input),
+        }
+      );
 
       if (!response.ok) {
         throw new Error(await parseApiError(response));
@@ -3047,10 +3059,7 @@ export function registerIpcHandlers(
 
         // Reject mismatched state to prevent cross-flow code injection on the
         // loopback port (CSRF). Only enforced when the gateway returned a state.
-        if (
-          authUrlData.state &&
-          callbackResult.state !== authUrlData.state
-        ) {
+        if (authUrlData.state && callbackResult.state !== authUrlData.state) {
           oauthServer.stop();
           return { success: false, error: "OAuth state mismatch" };
         }
@@ -3289,11 +3298,14 @@ export function registerIpcHandlers(
       }
 
       try {
-        const response = await fetch(`${serverUrl}/api/microsoft-oauth/status`, {
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-        });
+        const response = await fetch(
+          `${serverUrl}/api/microsoft-oauth/status`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+          }
+        );
 
         if (!response.ok) {
           return { connected: false };
@@ -3549,7 +3561,9 @@ export function registerIpcHandlers(
     return trimmed;
   };
 
-  const normalizeSuggestion = (suggestion: TaskSuggestionWire): TaskSuggestion => {
+  const normalizeSuggestion = (
+    suggestion: TaskSuggestionWire
+  ): TaskSuggestion => {
     const {
       confidence: _confidence,
       confidenceFactors: _confidenceFactors,
@@ -3579,7 +3593,9 @@ export function registerIpcHandlers(
     suggestions: TaskSuggestionWire[]
   ): TaskSuggestion[] => suggestions.map(normalizeSuggestion);
 
-  const unwrapSuggestionResponse = (data: unknown): TaskSuggestionWire | null => {
+  const unwrapSuggestionResponse = (
+    data: unknown
+  ): TaskSuggestionWire | null => {
     if (!data || typeof data !== "object") {
       return null;
     }
@@ -3772,7 +3788,7 @@ export function registerIpcHandlers(
         const payload = (await response.json()) as {
           suggestion?: unknown;
           clarification?: {
-            type: 'assignee_not_in_linear';
+            type: "assignee_not_in_linear";
             requestedName: string;
             message: string;
           };
@@ -4096,7 +4112,8 @@ export function registerIpcHandlers(
         console.error("[MeetingActions] setStatus error:", error);
         return {
           success: false,
-          error: error instanceof Error ? error.message : "Status update failed",
+          error:
+            error instanceof Error ? error.message : "Status update failed",
         };
       }
     }
@@ -4276,7 +4293,9 @@ export function registerIpcHandlers(
           },
           body: JSON.stringify({
             fullSync: options?.fullSync ?? false,
-            ...(options?.providerType && { providerType: options.providerType }),
+            ...(options?.providerType && {
+              providerType: options.providerType,
+            }),
           }),
         }
       );
@@ -4440,6 +4459,268 @@ export function registerIpcHandlers(
     }
   );
 
+  const DEFAULT_IMESSAGE_AGENT_SETTINGS: ImessageAgentSettings = {
+    meetingPrepEnabled: true,
+    followUpsEnabled: true,
+    afterMeetingAnnouncementsEnabled: true,
+    quietHoursEnabled: false,
+    quietHoursStart: "18:00",
+    quietHoursEnd: "08:00",
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone ?? null,
+    tone: "funny",
+  };
+
+  const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === "object" && value !== null && !Array.isArray(value);
+
+  const pick = (record: Record<string, unknown>, keys: string[]): unknown => {
+    for (const key of keys) {
+      if (record[key] !== undefined) return record[key];
+    }
+    return undefined;
+  };
+
+  const normalizeString = (
+    value: unknown,
+    fallback: string | null = null
+  ): string | null =>
+    typeof value === "string" && value.trim().length > 0 ? value : fallback;
+
+  const normalizeBoolean = (value: unknown, fallback: boolean): boolean =>
+    typeof value === "boolean" ? value : fallback;
+
+  const normalizeNumber = (value: unknown): number | null =>
+    typeof value === "number" && Number.isFinite(value) ? value : null;
+
+  const normalizeImessageTone = (value: unknown): ImessageAgentTone =>
+    typeof value === "string" &&
+    (IMESSAGE_AGENT_TONES as readonly string[]).includes(value)
+      ? (value as ImessageAgentTone)
+      : DEFAULT_IMESSAGE_AGENT_SETTINGS.tone;
+
+  const normalizeImessageAgentSettings = (
+    value: unknown
+  ): ImessageAgentSettings => {
+    const record = isRecord(value) ? value : {};
+    const quietHours = isRecord(pick(record, ["quietHours", "quiet_hours"]))
+      ? (pick(record, ["quietHours", "quiet_hours"]) as Record<string, unknown>)
+      : {};
+
+    return {
+      meetingPrepEnabled: normalizeBoolean(
+        pick(record, [
+          "meetingPrepEnabled",
+          "meetingPrep",
+          "meeting_prep_enabled",
+          "meeting_prep",
+        ]),
+        DEFAULT_IMESSAGE_AGENT_SETTINGS.meetingPrepEnabled
+      ),
+      followUpsEnabled: normalizeBoolean(
+        pick(record, [
+          "followUpsEnabled",
+          "followUps",
+          "follow_ups_enabled",
+          "follow_ups",
+        ]),
+        DEFAULT_IMESSAGE_AGENT_SETTINGS.followUpsEnabled
+      ),
+      afterMeetingAnnouncementsEnabled: normalizeBoolean(
+        pick(record, [
+          "afterMeetingAnnouncementsEnabled",
+          "afterMeetingAnnouncements",
+          "after_meeting_announcements_enabled",
+          "after_meeting_announcements",
+        ]),
+        DEFAULT_IMESSAGE_AGENT_SETTINGS.afterMeetingAnnouncementsEnabled
+      ),
+      quietHoursEnabled: normalizeBoolean(
+        pick(record, ["quietHoursEnabled", "quiet_hours_enabled"]) ??
+          pick(quietHours, ["enabled"]),
+        DEFAULT_IMESSAGE_AGENT_SETTINGS.quietHoursEnabled
+      ),
+      quietHoursStart:
+        normalizeString(
+          pick(record, ["quietHoursStart", "quiet_hours_start"]) ??
+            pick(quietHours, ["start"]),
+          DEFAULT_IMESSAGE_AGENT_SETTINGS.quietHoursStart
+        ) ?? DEFAULT_IMESSAGE_AGENT_SETTINGS.quietHoursStart,
+      quietHoursEnd:
+        normalizeString(
+          pick(record, ["quietHoursEnd", "quiet_hours_end"]) ??
+            pick(quietHours, ["end"]),
+          DEFAULT_IMESSAGE_AGENT_SETTINGS.quietHoursEnd
+        ) ?? DEFAULT_IMESSAGE_AGENT_SETTINGS.quietHoursEnd,
+      timezone: normalizeString(
+        pick(record, ["timezone", "quietHoursTimezone"]) ??
+          pick(quietHours, ["timezone"]),
+        DEFAULT_IMESSAGE_AGENT_SETTINGS.timezone
+      ),
+      tone: normalizeImessageTone(pick(record, ["tone", "messageTone"])),
+    };
+  };
+
+  const normalizeImessagePendingSetup = (
+    value: unknown
+  ): PendingImessageSetup | null => {
+    if (!isRecord(value)) return null;
+    const code = normalizeString(
+      pick(value, ["code", "setupCode", "verificationCode"])
+    );
+    if (!code) return null;
+    return {
+      code,
+      setupPhoneNumber: normalizeString(
+        pick(value, [
+          "setupPhoneNumber",
+          "setup_phone_number",
+          "phoneNumber",
+          "phone_number",
+        ])
+      ),
+      setupUrl: normalizeString(pick(value, ["setupUrl", "setup_url"])),
+      expiresAt: normalizeString(pick(value, ["expiresAt", "expires_at"])),
+    };
+  };
+
+  const normalizeImessageAgentStatus = (
+    value: unknown
+  ): ImessageAgentStatus => {
+    const record = isRecord(value) ? value : {};
+    const rawStatus = normalizeString(pick(record, ["status", "state"]));
+    const connected = normalizeBoolean(
+      pick(record, ["connected", "isConnected", "verified", "isVerified"]),
+      rawStatus === "active" || rawStatus === "connected"
+    );
+    const enabled = normalizeBoolean(
+      pick(record, ["enabled", "isEnabled"]),
+      connected || rawStatus === "pending_setup" || rawStatus === "pending"
+    );
+    const status: ImessageAgentStatus["status"] =
+      rawStatus === "active" || rawStatus === "connected"
+        ? "active"
+        : rawStatus === "pending_setup" || rawStatus === "pending"
+          ? "pending_setup"
+          : rawStatus === "error"
+            ? "error"
+            : rawStatus === "disabled"
+              ? "disabled"
+              : connected
+                ? "active"
+                : enabled
+                  ? "pending_setup"
+                  : "disabled";
+    const settingsSource =
+      pick(record, ["settings", "preferences", "config"]) ?? {};
+
+    return {
+      connected,
+      enabled,
+      status,
+      phoneNumber: normalizeString(
+        pick(record, ["phoneNumber", "phone_number"])
+      ),
+      appleIdEmail: normalizeString(
+        pick(record, ["appleIdEmail", "apple_id_email", "appleId"])
+      ),
+      deviceName: normalizeString(pick(record, ["deviceName", "device_name"])),
+      lastSeenAt: normalizeString(
+        pick(record, ["lastSeenAt", "last_seen_at", "lastValidatedAt"])
+      ),
+      verifiedAt: normalizeString(
+        pick(record, ["verifiedAt", "verified_at", "connectedAt"])
+      ),
+      settings: normalizeImessageAgentSettings(settingsSource),
+      pendingSetup: normalizeImessagePendingSetup(
+        pick(record, ["pendingSetup", "pending_setup", "setupCode"])
+      ),
+      error: normalizeString(
+        pick(record, ["error", "lastError", "last_error"])
+      ),
+    };
+  };
+
+  const disconnectedImessageAgentStatus = (): ImessageAgentStatus =>
+    normalizeImessageAgentStatus({
+      connected: false,
+      enabled: false,
+      status: "disabled",
+      settings: DEFAULT_IMESSAGE_AGENT_SETTINGS,
+    });
+
+  const normalizeImessageSetupResult = (
+    value: unknown
+  ): ImessageAgentSetupResult => {
+    const record = isRecord(value) ? value : {};
+    const setupRecord = isRecord(pick(record, ["setupCode", "setup_code"]))
+      ? (pick(record, ["setupCode", "setup_code"]) as Record<string, unknown>)
+      : record;
+    const code =
+      normalizeString(
+        pick(setupRecord, ["code", "setupCode", "verificationCode"])
+      ) ?? undefined;
+
+    return {
+      success: normalizeBoolean(pick(record, ["success"]), Boolean(code)),
+      code,
+      expiresAt: normalizeString(
+        pick(setupRecord, ["expiresAt", "expires_at"])
+      ),
+      expiresInSeconds: normalizeNumber(
+        pick(setupRecord, ["expiresInSeconds", "expiresIn", "expires_in"])
+      ),
+      instructions: normalizeString(
+        pick(setupRecord, ["instructions", "instruction"])
+      ),
+      setupPhoneNumber: normalizeString(
+        pick(setupRecord, [
+          "setupPhoneNumber",
+          "setup_phone_number",
+          "phoneNumber",
+          "phone_number",
+        ])
+      ),
+      setupUrl: normalizeString(pick(setupRecord, ["setupUrl", "setup_url"])),
+      verificationId: normalizeString(
+        pick(setupRecord, ["verificationId", "verification_id", "id"])
+      ),
+      error:
+        normalizeString(pick(record, ["error", "message"])) ??
+        (code ? undefined : "No setup code received"),
+    };
+  };
+
+  const getImessageAgentStatus = async (): Promise<ImessageAgentStatus> => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return disconnectedImessageAgentStatus();
+    }
+
+    if (isOffline()) {
+      warnOffline("IMESSAGE_STATUS");
+      return disconnectedImessageAgentStatus();
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}/api/imessage/status`, {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      if (!response.ok) {
+        return disconnectedImessageAgentStatus();
+      }
+
+      return normalizeImessageAgentStatus(await response.json());
+    } catch (error) {
+      console.error("[iMessage] Error fetching status:", error);
+      return disconnectedImessageAgentStatus();
+    }
+  };
+
   // ============================================
   // Linear Integration handlers
   // ============================================
@@ -4480,6 +4761,7 @@ export function registerIpcHandlers(
           tenantId: null as string | null,
           installedAt: null as string | null,
         },
+        imessage: disconnectedImessageAgentStatus(),
         vercel: {
           connected: false,
           accountName: null as string | null,
@@ -4547,6 +4829,7 @@ export function registerIpcHandlers(
           jiraResult,
           slackResult,
           teamsResult,
+          imessageResult,
           vercelResult,
           posthogResult,
           githubResult,
@@ -4558,6 +4841,7 @@ export function registerIpcHandlers(
           fetch(`${serverUrl}/api/jira/status`, { headers }),
           fetch(`${serverUrl}/api/slack/status`, { headers }),
           fetch(`${serverUrl}/api/teams/status`, { headers }),
+          fetch(`${serverUrl}/api/imessage/status`, { headers }),
           fetch(`${serverUrl}/api/vercel/status`, { headers }),
           fetch(`${serverUrl}/api/posthog/status`, { headers }),
           getMcpProviderStatus("github"),
@@ -4570,6 +4854,7 @@ export function registerIpcHandlers(
         const jira = { ...disconnectedStatus.jira };
         const slack = { ...disconnectedStatus.slack };
         const teams = { ...disconnectedStatus.teams };
+        let imessage = { ...disconnectedStatus.imessage };
         const vercel = { ...disconnectedStatus.vercel };
         const github = { ...disconnectedStatus.github };
         const posthog = { ...disconnectedStatus.posthog };
@@ -4654,6 +4939,12 @@ export function registerIpcHandlers(
           teams.installedAt = teamsData.installedAt ?? null;
         }
 
+        if (imessageResult.status === "fulfilled" && imessageResult.value.ok) {
+          imessage = normalizeImessageAgentStatus(
+            await imessageResult.value.json()
+          );
+        }
+
         if (vercelResult.status === "fulfilled" && vercelResult.value.ok) {
           const vercelData = (await vercelResult.value.json()) as {
             isConnected: boolean;
@@ -4716,6 +5007,7 @@ export function registerIpcHandlers(
           jira,
           slack,
           teams,
+          imessage,
           vercel,
           github,
           posthog,
@@ -4724,6 +5016,149 @@ export function registerIpcHandlers(
       } catch (error) {
         console.error("[Integrations] Error fetching all statuses:", error);
         return disconnectedStatus;
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.IMESSAGE_STATUS, () =>
+    getImessageAgentStatus()
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.IMESSAGE_SETUP_CODE,
+    async (): Promise<ImessageAgentSetupResult> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("IMESSAGE_SETUP_CODE");
+        throw new Error("Offline");
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/imessage/setup-code`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) {
+          return {
+            success: false,
+            error: await parseApiError(response),
+          };
+        }
+
+        return normalizeImessageSetupResult(await response.json());
+      } catch (error) {
+        console.error("[iMessage] Error creating setup code:", error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.IMESSAGE_SETTINGS_UPDATE,
+    async (
+      _,
+      updates: UpdateImessageAgentSettingsInput
+    ): Promise<ImessageAgentSettings> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("IMESSAGE_SETTINGS_UPDATE");
+        throw new Error("Offline");
+      }
+
+      const response = await fetch(`${serverUrl}/api/imessage/settings`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+        body: JSON.stringify(updates),
+      });
+
+      if (!response.ok) {
+        throw new Error(await parseApiError(response));
+      }
+
+      const data = await response.json().catch(() => null);
+      if (!data) {
+        return (await getImessageAgentStatus()).settings;
+      }
+
+      if (isRecord(data) && isRecord(data.settings)) {
+        return normalizeImessageAgentSettings(data.settings);
+      }
+
+      if (isRecord(data) && isRecord(data.status)) {
+        return normalizeImessageAgentStatus(data.status).settings;
+      }
+
+      return normalizeImessageAgentSettings(data);
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.IMESSAGE_DISABLE,
+    async (): Promise<{ success: boolean; error?: string }> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false, error: "Not authenticated" };
+      }
+
+      if (isOffline()) {
+        warnOffline("IMESSAGE_DISABLE");
+        return { success: false, error: "Offline" };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/imessage/disable`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+
+        if (!response.ok) {
+          return { success: false, error: await parseApiError(response) };
+        }
+
+        const data = (await response.json().catch(() => null)) as {
+          success?: boolean;
+          error?: string;
+          message?: string;
+        } | null;
+        if (data?.success === false) {
+          return {
+            success: false,
+            error: data.error ?? data.message ?? "Failed to disable iMessage",
+          };
+        }
+
+        return { success: true };
+      } catch (error) {
+        console.error("[iMessage] Error disabling agent:", error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
       }
     }
   );
@@ -9064,7 +9499,11 @@ export function registerIpcHandlers(
 
         if (!response.ok) {
           const errorMessage = await parseApiError(response);
-          console.error("[ShareLink] Create failed:", response.status, errorMessage);
+          console.error(
+            "[ShareLink] Create failed:",
+            response.status,
+            errorMessage
+          );
           throw new Error(errorMessage);
         }
         return await response.json();

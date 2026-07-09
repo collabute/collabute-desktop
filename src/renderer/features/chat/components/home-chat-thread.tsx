@@ -26,6 +26,7 @@ import {
   lastTextItemId,
 } from "@renderer/features/chat/lib/assistant-timeline";
 import { LlmFeedback } from "./llm-feedback";
+import { IntegrationMentionChipGroup } from "./integration-mentions";
 import { MessageResponse } from "./message";
 import type {
   Artifact,
@@ -390,7 +391,15 @@ const HomeChatBubble = memo(function HomeChatBubble({
             {currentUserName}
           </MessageHeader>
           <Bubble align="end">
-            <BubbleContent surface="user">
+            {message.integrationMentions &&
+            message.integrationMentions.length > 0 ? (
+              <IntegrationMentionChipGroup
+                mentions={message.integrationMentions}
+                className="self-start gap-1"
+                chipClassName="h-6 max-w-[190px]"
+              />
+            ) : null}
+            <BubbleContent surface="user" className="self-end">
               <div className="flex flex-col gap-2">
                 {fileParts.length > 0 ? (
                   <AttachmentGroup className="flex-wrap">

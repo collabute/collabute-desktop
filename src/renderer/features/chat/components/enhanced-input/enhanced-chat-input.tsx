@@ -22,7 +22,6 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useDropzone } from "react-dropzone";
 import { cn } from "@renderer/lib/utils";
 import type { RecordingState } from "@shared/types";
-import { TranscriptPopover } from "@renderer/features/chat/components/transcript-popover";
 import {
   useCommandPalette,
   type Command,
@@ -74,7 +73,6 @@ export interface EnhancedChatInputProps extends Omit<
   showAttachments?: boolean;
   showRecording?: boolean;
   showSpeechInput?: boolean;
-  hideRecordingIndicator?: boolean;
 
   // Placeholder
   placeholder?: string;
@@ -103,7 +101,6 @@ export function EnhancedChatInput({
   showAttachments = true,
   showRecording = true,
   showSpeechInput = true,
-  hideRecordingIndicator = false,
   placeholder,
   prefillMessage,
   prefillNonce = 0,
@@ -117,13 +114,11 @@ export function EnhancedChatInput({
 }: EnhancedChatInputProps) {
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState<File[]>([]);
-  const [isTranscriptOpen, setIsTranscriptOpen] = useState(false);
   const [mentionOverlayScroll, setMentionOverlayScroll] = useState({
     top: 0,
     left: 0,
   });
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const transcriptButtonRef = useRef<HTMLButtonElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const integrationMentionOptions = useConnectedIntegrationMentionOptions();
 
@@ -358,10 +353,6 @@ export function EnhancedChatInput({
         return;
       }
 
-      // Esc to close transcript popover
-      if (e.key === "Escape" && isTranscriptOpen) {
-        setIsTranscriptOpen(false);
-      }
     },
     [
       isCommandMode,
@@ -384,7 +375,6 @@ export function EnhancedChatInput({
       mentionComposer,
       speechReadOnly,
       onToggleSpeechInput,
-      isTranscriptOpen,
     ]
   );
 
@@ -512,13 +502,6 @@ export function EnhancedChatInput({
     textareaRef.current?.focus();
   }, []);
 
-  // Close transcript popover when recording stops
-  useEffect(() => {
-    if (!isRecording) {
-      setIsTranscriptOpen(false);
-    }
-  }, [isRecording]);
-
   return (
     <div
       {...(showAttachments ? getRootProps() : {})}
@@ -530,14 +513,6 @@ export function EnhancedChatInput({
         className
       )}
     >
-      {/* Transcript Popover */}
-      {contextType === "meeting" && (
-        <TranscriptPopover
-          isOpen={isTranscriptOpen}
-          onClose={() => setIsTranscriptOpen(false)}
-          anchorRef={transcriptButtonRef}
-        />
-      )}
 
       {/* Drag overlay */}
       {isDragActive && showAttachments && (
@@ -678,7 +653,7 @@ export function EnhancedChatInput({
                 readOnly={speechReadOnly}
                 rows={1}
                 className={cn(
-                  "flex-1 w-full resize-none bg-transparent px-2 py-1.5 text-sm leading-relaxed",
+                  "block w-full resize-none bg-transparent px-2 py-1.5 text-sm leading-relaxed",
                   "text-foreground placeholder:text-muted-foreground",
                   "focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
                   "transition-colors min-h-[36px] max-h-[200px]",
@@ -716,13 +691,6 @@ export function EnhancedChatInput({
                   isProcessing={isProcessing}
                   audioLevel={audioLevel}
                   onToggleRecording={handleRecordingToggle}
-                  onToggleTranscript={
-                    contextType === "meeting" && !hideRecordingIndicator
-                      ? () => setIsTranscriptOpen((prev) => !prev)
-                      : undefined
-                  }
-                  transcriptButtonRef={transcriptButtonRef}
-                  hideIndicator={hideRecordingIndicator}
                 />
               )}
 
@@ -734,8 +702,10 @@ export function EnhancedChatInput({
             </div>
           </div>
 
-          {/* Footer row - improved spacing */}
-          <div className="flex items-center justify-between gap-4 border-t border-border px-3 py-1.5 text-xs text-muted-foreground">
+        </motion.div>
+
+        {/* Footer row - floating hints below the input card */}
+        <div className="mt-2 flex items-center justify-between gap-4 px-1.5 text-xs text-muted-foreground">
             <div className="flex min-w-0 items-center gap-4">
               {showCommands && !isCommandMode && (
                 <span className="flex items-center gap-1.5">
@@ -777,7 +747,6 @@ export function EnhancedChatInput({
                   : "\u00A0")}
             </span>
           </div>
-        </motion.div>
       </form>
     </div>
   );
@@ -789,9 +758,6 @@ interface RecordingButtonProps {
   isProcessing: boolean;
   audioLevel: number;
   onToggleRecording: () => void;
-  onToggleTranscript?: () => void;
-  transcriptButtonRef: React.RefObject<HTMLButtonElement>;
-  hideIndicator?: boolean;
 }
 
 function RecordingButton({
@@ -799,9 +765,6 @@ function RecordingButton({
   isProcessing,
   audioLevel: _audioLevel,
   onToggleRecording,
-  onToggleTranscript,
-  transcriptButtonRef,
-  hideIndicator = false,
 }: RecordingButtonProps) {
   if (isProcessing) {
     return (
@@ -831,72 +794,19 @@ function RecordingButton({
     );
   }
 
-  // Recording state: show pulsing record icon (clickable for transcript if available) + stop button
+  // Recording state: only the stop button, red background on hover only
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.9 }}
       animate={{ opacity: 1, scale: 1 }}
       className="flex items-center gap-1 shrink-0"
     >
-      {/* Recording indicator - pulsing red icon, hidden when transcript is already inline */}
-      {!hideIndicator &&
-        (onToggleTranscript ? (
-          <motion.button
-            ref={transcriptButtonRef}
-            type="button"
-            onClick={onToggleTranscript}
-            whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.9 }}
-            animate={{
-              boxShadow: [
-                "0 0 0px rgba(239, 68, 68, 0)",
-                "0 0 8px rgba(239, 68, 68, 0.5)",
-                "0 0 0px rgba(239, 68, 68, 0)",
-              ],
-            }}
-            transition={{
-              boxShadow: {
-                duration: 1.5,
-                repeat: Infinity,
-                ease: "easeInOut",
-              },
-            }}
-            className="flex h-8 w-8 items-center justify-center rounded-md bg-destructive/20 text-destructive hover:bg-destructive/30 transition-colors"
-            aria-label="Show live transcript"
-            title="Show live transcript (click to view)"
-          >
-            <HugeiconsIcon icon={RecordIcon} size={16} weight="fill" />
-          </motion.button>
-        ) : (
-          <motion.div
-            animate={{
-              boxShadow: [
-                "0 0 0px rgba(239, 68, 68, 0)",
-                "0 0 8px rgba(239, 68, 68, 0.5)",
-                "0 0 0px rgba(239, 68, 68, 0)",
-              ],
-            }}
-            transition={{
-              boxShadow: {
-                duration: 1.5,
-                repeat: Infinity,
-                ease: "easeInOut",
-              },
-            }}
-            className="flex h-8 w-8 items-center justify-center rounded-md bg-destructive/20 text-destructive"
-            title="Recording"
-          >
-            <HugeiconsIcon icon={RecordIcon} size={16} weight="fill" />
-          </motion.div>
-        ))}
-
-      {/* Stop button */}
       <motion.button
         type="button"
         onClick={onToggleRecording}
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.95 }}
-        className="flex h-8 w-8 items-center justify-center rounded-md bg-destructive/20 text-destructive hover:bg-destructive/30 transition-colors"
+        className="flex h-8 w-8 items-center justify-center rounded-md text-destructive hover:bg-destructive/20 transition-colors"
         aria-label="Stop recording"
         title="Stop recording"
       >

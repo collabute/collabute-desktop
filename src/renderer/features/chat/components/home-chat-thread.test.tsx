@@ -95,3 +95,42 @@ describe("HomeChatThread Teams turn rendering", () => {
     expect(preambleCount).toBe(1);
   });
 });
+
+// Integration @mentions travel on the message as `integrationMentions` (the
+// tokens are stripped from the text before sending), so the user bubble must
+// render them as chips — same presentation as the composer overlay.
+describe("HomeChatThread user message integration mentions", () => {
+  it("renders mention chips in the user bubble", () => {
+    const html = renderToStaticMarkup(
+      <HomeChatThread
+        messages={[
+          {
+            id: "user-1",
+            role: "user",
+            content: "what are my open tasks?",
+            timestamp: 0,
+            integrationMentions: [
+              {
+                provider: "linear",
+                label: "Linear",
+                iconSrc: "/linear-icon.png",
+              },
+            ],
+          },
+        ]}
+        isLoading={false}
+        currentUserName="Sadi"
+        onSuggestionClick={() => {}}
+      />
+    );
+
+    expect(html).toContain("what are my open tasks?");
+    expect(html).toContain("Linear");
+    expect(html).toContain("/linear-icon.png");
+    // The chip is attached above the bubble (top-left), not inside it: the
+    // chip markup must appear before the bubble-content element opens.
+    expect(html.indexOf("/linear-icon.png")).toBeLessThan(
+      html.indexOf('data-slot="bubble-content"')
+    );
+  });
+});

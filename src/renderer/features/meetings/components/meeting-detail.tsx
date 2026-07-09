@@ -2573,7 +2573,6 @@ export const MeetingDetail = memo(
               contextType="meeting"
               meetingId={meetingId}
               showRecording={isLiveRecording}
-              hideRecordingIndicator={isLiveRecording}
               recording={isLiveRecording ? recording : undefined}
               onStartRecording={isLiveRecording ? onStartRecording : undefined}
               onStopRecording={isLiveRecording ? onStopRecording : undefined}
@@ -3188,20 +3187,24 @@ const MeetingChatRow = memo(
                     </span>
                   )}
                 {msg.role === "user" ? (
-                  <MessageContent
-                    from="user"
-                    className="px-3 py-2 text-[13px] leading-5"
-                  >
-                    {msg.integrationMentions && (
+                  <div className="flex w-fit flex-col gap-1">
+                    {msg.integrationMentions &&
+                    msg.integrationMentions.length > 0 ? (
                       <IntegrationMentionChipGroup
                         mentions={msg.integrationMentions}
-                        className="mb-1 justify-end"
+                        className="self-start gap-1"
+                        chipClassName="h-6 max-w-[190px]"
                       />
-                    )}
-                    <span className="text-[13px] leading-5 whitespace-pre-wrap">
-                      {msg.content}
-                    </span>
-                  </MessageContent>
+                    ) : null}
+                    <MessageContent
+                      from="user"
+                      className="self-end px-3 py-2 text-[13px] leading-5"
+                    >
+                      <span className="text-[13px] leading-5 whitespace-pre-wrap">
+                        {msg.content}
+                      </span>
+                    </MessageContent>
+                  </div>
                 ) : (
                   <div className="space-y-2">
                     {msg.assistantParts && msg.assistantParts.length > 0 ? (

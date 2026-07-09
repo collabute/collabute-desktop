@@ -6,7 +6,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { useState, useEffect, useRef, useCallback, useMemo, memo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { motion, AnimatePresence } from "framer-motion";
+import { AnimatePresence } from "framer-motion";
 import { cn } from "@renderer/lib/utils";
 import { HomeChatThread } from "@renderer/features/chat/components/home-chat-thread";
 import { Button } from "@renderer/components/ui/button";
@@ -49,10 +49,6 @@ import {
   type RecentMeetingData,
 } from "@renderer/features/chat/components/recent-meeting-card";
 import { ProactiveDeck } from "@renderer/features/home/components/morning-briefing-card";
-import {
-  BlockerEscalationPanel,
-  type BlockerEscalationTarget,
-} from "@renderer/features/home/components/blocker-escalation-panel";
 import { MeetingCardMinimal } from "@renderer/features/meetings/components/meeting-card-minimal";
 import { ParticipantAvatarStack } from "@renderer/features/meetings/components/participant-avatar-stack";
 import { EnhancedChatInput } from "@renderer/features/chat/components/enhanced-input/enhanced-chat-input";
@@ -272,9 +268,6 @@ export const HomeViewMinimal = memo(
     const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(
       null
     );
-    const [blockerEscalationOpen, setBlockerEscalationOpen] = useState(false);
-    const [blockerEscalationTarget, setBlockerEscalationTarget] =
-      useState<BlockerEscalationTarget | null>(null);
     const transcriptScrollRef = useRef<HTMLDivElement>(null);
     const queryClient = useQueryClient();
 
@@ -569,20 +562,43 @@ export const HomeViewMinimal = memo(
       ]
     );
 
-    const handleEscalateBlocker = useCallback((card: ProactiveCard) => {
-      const project = card.richContent?.projectTask;
-      const blocker = project?.topBlocker;
-      if (!project || !blocker) return;
+    const handleEscalateBlocker = useCallback(
+      (card: ProactiveCard) => {
+        const project = card.richContent?.projectTask;
+        const blocker = project?.topBlocker;
+        if (!project || !blocker) return;
 
-      setBlockerEscalationTarget({
-        blockerId: blocker.id,
-        blockerTitle: blocker.title,
-        projectId: project.projectId,
-        provider: project.provider,
-        sourceMeeting: blocker.sourceMeeting,
-      });
-      setBlockerEscalationOpen(true);
-    }, []);
+        const providerLabel = project.provider === "jira" ? "Jira" : "Linear";
+        const sourceMeeting = blocker.sourceMeeting;
+        const prompt = [
+          `Create a ${providerLabel} task to resolve this blocker.`,
+          "",
+          `Project: ${project.projectName}`,
+          `Project ID: ${project.projectId}`,
+          `Blocker ID: ${blocker.id}`,
+          `Blocker: ${blocker.title}`,
+          blocker.description ? `Details: ${blocker.description}` : "",
+          sourceMeeting
+            ? `Meeting context: ${sourceMeeting.title}${
+                sourceMeeting.dateLabel ? ` · ${sourceMeeting.dateLabel}` : ""
+              }`
+            : "",
+          "",
+          "Use the normal task preview flow so I can edit fields before approval. Do not create the task until I approve it.",
+        ]
+          .filter(Boolean)
+          .join("\n");
+
+        onSendMessage(prompt, undefined, {
+          providerContext: {
+            mentionedIntegrations: [project.provider],
+          },
+          assistantHint:
+            "Generate a task preview artifact for this blocker escalation. The user must be able to modify title, description, priority, assignee, and due date before confirming.",
+        });
+      },
+      [onSendMessage]
+    );
 
     const handleConfirmChatAction = useCallback(
       (
@@ -800,20 +816,6 @@ export const HomeViewMinimal = memo(
                   onConnectIntegration={handleConnectIntegrationFromChat}
                   onRetryFailed={handleRetryFailed}
                 />
-              ) : onConnectIntegration ? (
-                <div className="mb-2 flex justify-end">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    data-tour="connect-first-integration"
-                    onClick={onConnectIntegration}
-                    className="border-border/70 bg-background/70 text-xs text-muted-foreground hover:text-foreground"
-                  >
-                    <HugeiconsIcon icon={Plug01Icon} size={12} weight="bold" />
-                    <span>Connect tools</span>
-                  </Button>
-                </div>
               ) : null
             }
             suppressCommandPalette={Boolean(activeChatAction)}
@@ -902,20 +904,6 @@ export const HomeViewMinimal = memo(
                 onConnectIntegration={handleConnectIntegrationFromChat}
                 onRetryFailed={handleRetryFailed}
               />
-            ) : onConnectIntegration ? (
-              <div className="mb-2 flex justify-end">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  data-tour="connect-first-integration"
-                  onClick={onConnectIntegration}
-                  className="border-border/70 bg-background/70 text-xs text-muted-foreground hover:text-foreground"
-                >
-                  <HugeiconsIcon icon={Plug01Icon} size={12} weight="bold" />
-                  <span>Connect tools</span>
-                </Button>
-              </div>
             ) : null
           }
           suppressCommandPalette={Boolean(activeChatAction)}
@@ -936,12 +924,6 @@ export const HomeViewMinimal = memo(
               // Could open folder by name
             }
           }}
-        />
-        <BlockerEscalationPanel
-          open={blockerEscalationOpen}
-          target={blockerEscalationTarget}
-          onOpenChange={setBlockerEscalationOpen}
-          onConnectIntegration={onConnectIntegration}
         />
       </div>
     );

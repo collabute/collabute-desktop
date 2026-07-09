@@ -19,17 +19,21 @@ export type IntegrationCategoryConfig = {
 };
 
 type IntegrationsBentoViewProps = {
+  title?: string;
   errorMessage: string | null;
   categories: IntegrationCategoryConfig[];
   manageDialog: ReactNode;
   providerDialog?: ReactNode;
+  showCategoryFilter?: boolean;
 };
 
 export function IntegrationsBentoView({
+  title = "Integrations",
   errorMessage,
   categories,
   manageDialog,
   providerDialog,
+  showCategoryFilter = true,
 }: IntegrationsBentoViewProps) {
   const [selectedCategoryId, setSelectedCategoryId] = useState("all");
 
@@ -66,12 +70,14 @@ export function IntegrationsBentoView({
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
-        <h3 className="text-label">Integrations</h3>
-        <IntegrationCategoryFilter
-          options={filterOptions}
-          value={selectedCategoryId}
-          onChange={setSelectedCategoryId}
-        />
+        <h3 className="text-label">{title}</h3>
+        {showCategoryFilter ? (
+          <IntegrationCategoryFilter
+            options={filterOptions}
+            value={selectedCategoryId}
+            onChange={setSelectedCategoryId}
+          />
+        ) : null}
       </div>
 
       {errorMessage ? (

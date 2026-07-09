@@ -62,10 +62,10 @@ import {
   shouldAttachTaskOperationContext,
 } from "@renderer/features/tasks/lib/task-chat-context";
 import { buildChatRequestHistory } from "@renderer/features/chat/lib/chat-history";
-import { resolveArtifactTypeForResult } from "@renderer/features/chat/lib/artifact-type-resolver";
 import { useLinearStatus } from "@renderer/features/tasks/hooks/use-external-task-queries";
 import { useJiraStatus } from "@renderer/features/integrations/hooks/use-jira-queries";
 import { useInvalidateHomeChatSessions } from "./use-home-chat-sessions";
+import { mergeCompletedToolResultArtifact } from "./use-chat-artifacts";
 
 function buildPersistableHomeChatMessages(
   messages: ChatMessage[],
@@ -754,25 +754,16 @@ export function useChat({
                 );
               }
 
-              // Update artifact with result data
               return prev.map((msg) =>
                 msg.id === assistantId
                   ? {
                       ...msg,
-                      artifacts: msg.artifacts?.map((a) =>
-                        a.id === toolResult.id
-                          ? {
-                              ...a,
-                              status: "complete" as const,
-                              data: normalizedResult,
-                              defaultExpanded,
-                              type: resolveArtifactTypeForResult(
-                                a.type,
-                                normalizedResult
-                              ),
-                            }
-                          : a
-                      ),
+                      artifacts: mergeCompletedToolResultArtifact({
+                        artifacts: msg.artifacts,
+                        toolResultId: toolResult.id,
+                        normalizedResult,
+                        defaultExpanded,
+                      }),
                     }
                   : msg
               );

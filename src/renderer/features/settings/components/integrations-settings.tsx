@@ -91,10 +91,7 @@ import {
   SLACK_EVENTS,
   TEAMS_EVENTS,
 } from "@renderer/lib/analytics/events";
-import {
-  getBillingTierLabel,
-  getDefaultPaidTier,
-} from "@shared/lib/billing";
+import { getBillingTierLabel, getDefaultPaidTier } from "@shared/lib/billing";
 import type { McpProviderConnectInput } from "@shared/types";
 
 const ORG_ROLES = ["member", "pm", "admin", "owner"] as const;
@@ -688,17 +685,19 @@ export function IntegrationsSettings({
   }, [invalidateIntegrationsStatus]);
 
   useEffect(() => {
-    const unsubscribe = window.collabute.outlookCalendar.onCallback((result) => {
-      if (!result.success) {
-        setOptimisticallyConnectedOutlook(null);
-        setErrorMessage(formatOutlookConnectionError(result.error));
-      } else {
-        setOptimisticallyConnectedOutlook({ email: result.email });
-        setErrorMessage(null);
+    const unsubscribe = window.collabute.outlookCalendar.onCallback(
+      (result) => {
+        if (!result.success) {
+          setOptimisticallyConnectedOutlook(null);
+          setErrorMessage(formatOutlookConnectionError(result.error));
+        } else {
+          setOptimisticallyConnectedOutlook({ email: result.email });
+          setErrorMessage(null);
+        }
+        setIsConnectingOutlook(false);
+        void invalidateIntegrationsStatus();
       }
-      setIsConnectingOutlook(false);
-      void invalidateIntegrationsStatus();
-    });
+    );
 
     return () => {
       unsubscribe();
@@ -1179,7 +1178,10 @@ export function IntegrationsSettings({
       );
     }
     if (jiraConnected) {
-      return { kind: "disabled", reason: "Disconnect Jira first to use Linear" };
+      return {
+        kind: "disabled",
+        reason: "Disconnect Jira first to use Linear",
+      };
     }
     if (linearConnected && needsLinearTeamSelection) {
       return { kind: "needs_setup" };
@@ -1199,7 +1201,10 @@ export function IntegrationsSettings({
       );
     }
     if (linearConnected) {
-      return { kind: "disabled", reason: "Disconnect Linear first to use Jira" };
+      return {
+        kind: "disabled",
+        reason: "Disconnect Linear first to use Jira",
+      };
     }
     if (jiraConnected && needsJiraProjectSelection) {
       return { kind: "needs_setup" };
@@ -1357,9 +1362,7 @@ export function IntegrationsSettings({
           name: "Jira",
           description: "Sync Jira issues and track tasks from meetings",
           subtitle: jiraStatus.projectName ?? jiraStatus.siteName ?? undefined,
-          logo: (
-            <IntegrationProviderLogo src="/jira-logo.png" alt="Jira" />
-          ),
+          logo: <IntegrationProviderLogo src="/jira-logo.png" alt="Jira" />,
           status: jiraTileStatus(),
           onConnect: handleConnectJira,
           onManage: () => setManageDialog("jira"),
@@ -1376,9 +1379,7 @@ export function IntegrationsSettings({
           name: "Vercel",
           description: "Deployments, build logs, and runtime incidents",
           subtitle: vercelStatus.accountEmail ?? undefined,
-          logo: (
-            <IntegrationProviderLogo src="/vercel-logo.svg" alt="Vercel" />
-          ),
+          logo: <IntegrationProviderLogo src="/vercel-logo.svg" alt="Vercel" />,
           status: vercelTileStatus(),
           onConnect: handleConnectVercel,
           onManage: () => setManageDialog("vercel"),
@@ -1394,9 +1395,7 @@ export function IntegrationsSettings({
           name: "Slack",
           description: "Share meeting insights and monitor channels",
           subtitle: slackStatus.workspaceName ?? undefined,
-          logo: (
-            <IntegrationProviderLogo src="/slack-logo.png" alt="Slack" />
-          ),
+          logo: <IntegrationProviderLogo src="/slack-logo.png" alt="Slack" />,
           status: slackTileStatus(),
           onConnect: handleConnectSlack,
           onManage: () => setManageDialog("slack"),
@@ -1502,7 +1501,11 @@ export function IntegrationsSettings({
                   Connected as {googleStatus.email}
                 </p>
               ) : null}
-              {disconnectSection(handleDisconnect, isDisconnectingGoogle, false)}
+              {disconnectSection(
+                handleDisconnect,
+                isDisconnectingGoogle,
+                false
+              )}
             </div>
           </IntegrationManageDialog>
         );
@@ -1610,7 +1613,10 @@ export function IntegrationsSettings({
                   </div>
                 ) : teamsError ? (
                   <div className="flex items-center gap-2 text-xs text-destructive">
-                    <HugeiconsIcon icon={Cancel01Icon} className="h-3.5 w-3.5" />
+                    <HugeiconsIcon
+                      icon={Cancel01Icon}
+                      className="h-3.5 w-3.5"
+                    />
                     <span>{linearTeamsErrorText}</span>
                     <button
                       type="button"
@@ -1703,7 +1709,9 @@ export function IntegrationsSettings({
               <div className="space-y-2">
                 <p className="text-xs text-muted-foreground">
                   {jiraSyncStatus?.lastSyncError ??
-                    formatLastSyncedLabel(jiraSyncStatus?.lastSyncedAt ?? null) ??
+                    formatLastSyncedLabel(
+                      jiraSyncStatus?.lastSyncedAt ?? null
+                    ) ??
                     "Not synced yet"}
                 </p>
                 <IntegrationSyncButtons
@@ -1756,7 +1764,10 @@ export function IntegrationsSettings({
                   </div>
                 ) : jiraProjectsError ? (
                   <div className="flex items-center gap-2 text-xs text-destructive">
-                    <HugeiconsIcon icon={Cancel01Icon} className="h-3.5 w-3.5" />
+                    <HugeiconsIcon
+                      icon={Cancel01Icon}
+                      className="h-3.5 w-3.5"
+                    />
                     <span>Failed to load projects</span>
                     <button
                       type="button"

@@ -107,6 +107,10 @@ import type {
   SlackProactiveRunInput,
   SlackShareToRecipientInput,
   SlackShareToRecipientResult,
+  ImessageAgentStatus,
+  ImessageAgentSettings,
+  ImessageAgentSetupResult,
+  UpdateImessageAgentSettingsInput,
   TeamsIntegrationStatus,
   TeamsConnectResult,
   TeamsTeamInfo,
@@ -183,7 +187,9 @@ export interface CollabuteAPI {
     onLogin: (
       callback: (data: { user: AuthUser; tokens: AuthTokens }) => void
     ) => UnsubscribeFn;
-    onUserUpdated: (callback: (data: { user: AuthUser }) => void) => UnsubscribeFn;
+    onUserUpdated: (
+      callback: (data: { user: AuthUser }) => void
+    ) => UnsubscribeFn;
     onLogout: (callback: () => void) => UnsubscribeFn;
     onError: (
       callback: (error: { error: string; message: string }) => void
@@ -541,7 +547,11 @@ export interface CollabuteAPI {
   };
 
   outlookCalendar: {
-    getStatus: () => Promise<{ connected: boolean; email?: string; needsReauth?: boolean }>;
+    getStatus: () => Promise<{
+      connected: boolean;
+      email?: string;
+      needsReauth?: boolean;
+    }>;
     connect: () => Promise<{
       success: boolean;
       pending?: boolean;
@@ -1140,6 +1150,15 @@ export interface CollabuteAPI {
       }>;
       error?: string;
     }>;
+  };
+
+  imessage: {
+    getStatus: () => Promise<ImessageAgentStatus>;
+    createSetupCode: () => Promise<ImessageAgentSetupResult>;
+    updateSettings: (
+      updates: UpdateImessageAgentSettingsInput
+    ) => Promise<ImessageAgentSettings>;
+    disable: () => Promise<{ success: boolean; error?: string }>;
   };
 }
 

@@ -25,6 +25,17 @@ function isLocalDevelopmentHttpUrl(parsed: URL): boolean {
   );
 }
 
+function isSafeSmsUrl(parsed: URL): boolean {
+  if (parsed.protocol !== "sms:" || parsed.host || parsed.hash) return false;
+  if (!/^\+?[0-9]{7,15}$/.test(parsed.pathname)) return false;
+
+  const parameters = [...parsed.searchParams];
+  if (parameters.length !== 1 || parameters[0]?.[0] !== "body") return false;
+
+  const body = parameters[0][1];
+  return body.length > 0 && body.length <= 160 && !/[\r\n]/.test(body);
+}
+
 export function isSafeExternalUrl(input: string): boolean {
   let parsed: URL;
   try {
@@ -35,6 +46,7 @@ export function isSafeExternalUrl(input: string): boolean {
 
   if (BLOCKED_PROTOCOLS.has(parsed.protocol)) return false;
   if (parsed.protocol === "https:") return true;
+  if (isSafeSmsUrl(parsed)) return true;
   if (isLocalDesktopAuthUrl(parsed)) return true;
   if (isLocalDevelopmentHttpUrl(parsed)) return true;
   return ALLOWED_CUSTOM_PROTOCOLS.has(parsed.protocol);

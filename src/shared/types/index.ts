@@ -146,8 +146,7 @@ export const AI_BEHAVIOR_FOCUS_DOMAINS = [
   "topic-intelligence",
 ] as const;
 
-export type AiBehaviorFocusDomain =
-  (typeof AI_BEHAVIOR_FOCUS_DOMAINS)[number];
+export type AiBehaviorFocusDomain = (typeof AI_BEHAVIOR_FOCUS_DOMAINS)[number];
 
 export interface AiBehaviorPreferences {
   proactivityLevel: AiBehaviorProactivityLevel;
@@ -1468,6 +1467,12 @@ export const IPC_CHANNELS = {
   TEAMS_TEAMS_LIST: "teams:teams:list",
   TEAMS_CHANNELS: "teams:channels",
 
+  // iMessage Agent
+  IMESSAGE_STATUS: "imessage:status",
+  IMESSAGE_SETUP_CODE: "imessage:setup-code",
+  IMESSAGE_SETTINGS_UPDATE: "imessage:settings:update",
+  IMESSAGE_DISABLE: "imessage:disable",
+
   // Teams Channel Monitors
   TEAMS_MONITORS_LIST: "teams:monitors:list",
   TEAMS_MONITORS_CREATE: "teams:monitors:create",
@@ -1784,6 +1789,7 @@ export type SettingsTabId =
   | "ai-behavior"
   | "notifications"
   | "integrations"
+  | "communication-agent"
   | "mcp"
   | "team"
   | "refer"
@@ -2215,7 +2221,7 @@ export interface SuggestionModifyRequest {
 }
 
 export interface AssigneeNotInLinearClarification {
-  type: 'assignee_not_in_linear';
+  type: "assignee_not_in_linear";
   requestedName: string;
   message: string;
 }
@@ -2444,6 +2450,57 @@ export interface PosthogMcpStatus {
   availableProjects: PosthogProjectOption[];
 }
 
+export const IMESSAGE_AGENT_TONES = ["funny", "balanced", "concise"] as const;
+
+export type ImessageAgentTone = (typeof IMESSAGE_AGENT_TONES)[number];
+
+export interface ImessageAgentSettings {
+  meetingPrepEnabled: boolean;
+  followUpsEnabled: boolean;
+  afterMeetingAnnouncementsEnabled: boolean;
+  quietHoursEnabled: boolean;
+  quietHoursStart: string;
+  quietHoursEnd: string;
+  timezone: string | null;
+  tone: ImessageAgentTone;
+}
+
+export type UpdateImessageAgentSettingsInput = Partial<ImessageAgentSettings>;
+
+/** Live (unexpired) setup code, when the backend exposes it on the status payload. */
+export interface PendingImessageSetup {
+  code: string;
+  setupPhoneNumber: string | null;
+  setupUrl: string | null;
+  expiresAt: string | null;
+}
+
+export interface ImessageAgentStatus {
+  connected: boolean;
+  enabled: boolean;
+  status: "disabled" | "pending_setup" | "active" | "error";
+  phoneNumber: string | null;
+  appleIdEmail: string | null;
+  deviceName: string | null;
+  lastSeenAt: string | null;
+  verifiedAt: string | null;
+  settings: ImessageAgentSettings;
+  pendingSetup?: PendingImessageSetup | null;
+  error: string | null;
+}
+
+export interface ImessageAgentSetupResult {
+  success: boolean;
+  code?: string;
+  expiresAt?: string | null;
+  expiresInSeconds?: number | null;
+  instructions?: string | null;
+  setupPhoneNumber?: string | null;
+  setupUrl?: string | null;
+  verificationId?: string | null;
+  error?: string;
+}
+
 // Microsoft Teams Integration Status
 export interface TeamsIntegrationStatus {
   connected: boolean;
@@ -2461,6 +2518,7 @@ export interface IntegrationsStatusSnapshot {
   jira: JiraIntegrationStatus;
   slack: SlackIntegrationStatus;
   teams: TeamsIntegrationStatus;
+  imessage: ImessageAgentStatus;
   vercel: VercelIntegrationStatus;
   github: McpProviderIntegrationStatus;
   posthog: PosthogMcpStatus;
