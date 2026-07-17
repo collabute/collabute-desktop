@@ -426,10 +426,18 @@ export const HomeViewMinimal = memo(
       });
     }, [liveTranscript, showTranscript]);
 
-    const handleStartRecording = useCallback(() => {
-      // Simplified - no mic selection, uses system default
-      onStartRecording();
-    }, [onStartRecording]);
+    const handleStartRecording = useCallback(
+      (
+        options?: Pick<
+          RecordingStartOptions,
+          "title" | "calendarEventId" | "meetingUrl" | "calendarAttendees"
+        >
+      ) => {
+        // Simplified - no mic selection, uses system default.
+        onStartRecording(options);
+      },
+      [onStartRecording]
+    );
 
     const handleSendMessage = useCallback(
       (message: string, attachments?: File[], options?: ChatSendOptions) => {
@@ -1173,7 +1181,12 @@ function UpcomingEventsSection({
                     type="button"
                     onClick={() => {
                       onSelectEvent(e);
-                      onStartRecording();
+                      onStartRecording({
+                        title: e.title,
+                        calendarEventId: e.id,
+                        meetingUrl: e.meetingUrl,
+                        calendarAttendees: e.attendees,
+                      });
                     }}
                     variant="outline"
                     size="sm"

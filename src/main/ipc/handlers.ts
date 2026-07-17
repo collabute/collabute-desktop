@@ -967,32 +967,56 @@ export function registerIpcHandlers(
   // Recording handlers
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.RECORDING_START,
-    async (_, options?: RecordingStartOptions) => {
+    async (_, recordingOptions?: RecordingStartOptions) => {
       const preferences = parseUiPreferences(
         storageService.getSecure(UI_PREFERENCES_KEY)
       );
-      if (
-        preferences.meetingBotAutoCaptureEnabled &&
-        options?.captureMode !== "BOT"
-      ) {
+      const shouldUseMeetingBot =
+        recordingOptions?.captureMode === "BOT" ||
+        (preferences.meetingBotAutoCaptureEnabled &&
+          Boolean(recordingOptions?.meetingUrl));
+
+      if (shouldUseMeetingBot) {
+        if (!options?.onMeetingPromptStartRecording) {
+          return {
+            success: false,
+            code: "BOT_RESERVATION_UNAVAILABLE",
+            error: "Meeting bot capture is not available in this version of Collabute.",
+          };
+        }
+        return options.onMeetingPromptStartRecording({
+          title: recordingOptions?.title,
+          meetingUrl: recordingOptions?.meetingUrl,
+          calendarEventId: recordingOptions?.calendarEventId,
+          calendarAttendees: recordingOptions?.calendarAttendees,
+          captureMode: "BOT",
+          captureIdempotencyKey:
+            recordingOptions?.captureIdempotencyKey ??
+            (recordingOptions?.calendarEventId
+              ? `desktop:bot:${recordingOptions.calendarEventId}`
+              : undefined),
+        });
+      }
+
+      if (preferences.meetingBotAutoCaptureEnabled) {
         return {
           success: false,
           code: "LOCAL_CAPTURE_DISABLED",
           error:
-            "Automatic meeting bots are enabled. Turn them off in Profile to record desktop audio.",
+            "Add a Google Meet or Zoom link to send the meeting notetaker.",
         };
       }
 
       return desktopCaptureOrchestrator.start({
         origin: "MANUAL",
-        requestedMode: options?.captureMode,
-        idempotencyKey: options?.captureIdempotencyKey,
+        requestedMode: recordingOptions?.captureMode,
+        idempotencyKey: recordingOptions?.captureIdempotencyKey,
         startLocal: async (transport) => {
           const serverUrl =
-            options?.serverUrl ?? storageService.getResolvedApiUrl();
-          const enableStreaming = options?.enableStreaming ?? true;
+            recordingOptions?.serverUrl ?? storageService.getResolvedApiUrl();
+          const enableStreaming = recordingOptions?.enableStreaming ?? true;
           const token =
-            options?.token ??
+            recordingOptions?.token ??
             (await authService.getFreshAccessToken()) ??
             undefined;
 
@@ -1005,23 +1029,23 @@ export function registerIpcHandlers(
           }
 
           return recordingService.start({
-            title: options?.title,
-            captureConfig: options?.captureConfig,
+            title: recordingOptions?.title,
+            captureConfig: recordingOptions?.captureConfig,
             serverUrl,
-            wsUrl: options?.wsUrl ?? storageService.getResolvedWsUrl(),
+            wsUrl: recordingOptions?.wsUrl ?? storageService.getResolvedWsUrl(),
             token,
-            getToken: options?.token
+            getToken: recordingOptions?.token
               ? undefined
               : ({ forceRefresh }) =>
                   authService.getFreshAccessToken({ forceRefresh }),
             enableStreaming,
-            calendarEventId: options?.calendarEventId,
-            meetingUrl: options?.meetingUrl,
-            calendarAttendees: options?.calendarAttendees,
-            calendarAttendeeDetails: options?.calendarAttendeeDetails,
-            calendarCounterpartEmail: options?.calendarCounterpartEmail,
+            calendarEventId: recordingOptions?.calendarEventId,
+            meetingUrl: recordingOptions?.meetingUrl,
+            calendarAttendees: recordingOptions?.calendarAttendees,
+            calendarAttendeeDetails: recordingOptions?.calendarAttendeeDetails,
+            calendarCounterpartEmail: recordingOptions?.calendarCounterpartEmail,
             twoAttendeeSpeakerAttribution:
-              options?.twoAttendeeSpeakerAttribution,
+              recordingOptions?.twoAttendeeSpeakerAttribution,
             idempotencyKey: transport.idempotencyKey,
           });
         },

@@ -1398,11 +1398,21 @@ export function App() {
       return false;
     }
 
-    // Use cached permissions (updated every 2s by monitoring service)
+    // Meeting bots do not use the device's microphone or screen recording
+    // permission. Resolve this before the local capture permission gate so an
+    // eligible calendar event can send a notetaker from its Capture action.
+    const botAutomation = recordingOptions?.meetingUrl
+      ? await window.collabute.meetingCapture.getAutomation()
+      : null;
+    const useMeetingBot = botAutomation?.enabled === true;
+
+    // Use cached permissions (updated every 2s by monitoring service) only
+    // for local system-audio capture.
     const requiresScreenPermission = isMacPlatform();
     const missingRequired =
-      permissions?.microphone !== "granted" ||
-      (requiresScreenPermission && permissions?.screen !== "granted");
+      !useMeetingBot &&
+      (permissions?.microphone !== "granted" ||
+        (requiresScreenPermission && permissions?.screen !== "granted"));
 
     if (missingRequired) {
       setPermissionsContext("recording");
@@ -1417,11 +1427,14 @@ export function App() {
     const startTime = Date.now();
     const result = await window.collabute.recording.start({
       ...recordingOptions,
+      captureMode: useMeetingBot ? "BOT" : undefined,
       enableStreaming: true,
-      captureConfig: {
-        captureSystemAudio: true,
-        captureMicrophone: true,
-      },
+      captureConfig: useMeetingBot
+        ? undefined
+        : {
+            captureSystemAudio: true,
+            captureMicrophone: true,
+          },
     });
 
     if (result.success) {
