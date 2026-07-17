@@ -1026,7 +1026,19 @@ function UpcomingEventsSection({
 }) {
   const [showAll, setShowAll] = useState(false);
   const [openingEventId, setOpeningEventId] = useState<string | null>(null);
+  const [meetingBotAutomationEnabled, setMeetingBotAutomationEnabled] =
+    useState(false);
   const displayEvents = showAll ? allEvents : allEvents.slice(0, 5);
+
+  useEffect(() => {
+    let mounted = true;
+    void window.collabute.meetingCapture.getAutomation().then((automation) => {
+      if (mounted) setMeetingBotAutomationEnabled(automation.enabled);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const formatTime = (dateStr: string) => {
     const date = new Date(dateStr);
@@ -1193,7 +1205,9 @@ function UpcomingEventsSection({
                     className="group/capture text-xs"
                   >
                     <HugeiconsIcon icon={Video02Icon} size={12} weight="fill" />
-                    <span>Capture</span>
+                    <span>
+                      {meetingBotAutomationEnabled ? "Send notetaker" : "Capture"}
+                    </span>
                   </Button>
                   {e.meetingUrl?.trim() && (
                     <Button
