@@ -49,6 +49,34 @@ export interface MeetingBotCapture {
   platform: "GOOGLE_MEET" | "ZOOM";
 }
 
+export interface MeetingCapturePolicy {
+  id: string | null;
+  mode: "DISABLED" | "ASK_EACH" | "HOSTED_ONLY" | "SELECTED" | "ALL_ELIGIBLE";
+  botDisplayName: string;
+  captureVideo: boolean;
+  retentionHours: number;
+  joinLeadSeconds: number;
+  consentVersion: string | null;
+  version: number;
+}
+
+export interface MeetingCapturePolicyResponse {
+  effective: MeetingCapturePolicy;
+}
+
+export interface MeetingCaptureReadiness {
+  rolloutEnabled: boolean;
+  permissionGranted: boolean;
+  entitlement: "ALLOWED" | "PLAN_REQUIRED" | "UNAVAILABLE";
+  consentRequired: boolean;
+  disclosure: {
+    version: string;
+    documentUrl: string;
+    expiresAt: string | null;
+  } | null;
+  supportedPlatforms: Array<"GOOGLE_MEET" | "ZOOM">;
+}
+
 export class MeetingApiClient {
   private config: ApiClientConfig;
 
@@ -167,6 +195,48 @@ export class MeetingApiClient {
 
   async getMeetingBotCapture(captureId: string): Promise<MeetingBotCapture> {
     return this.request<MeetingBotCapture>(`/api/meeting-capture/${captureId}`);
+  }
+
+  async getMeetingCapturePolicy(): Promise<MeetingCapturePolicyResponse> {
+    return this.request<MeetingCapturePolicyResponse>(
+      "/api/meeting-capture/policy"
+    );
+  }
+
+  async getMeetingCaptureReadiness(): Promise<MeetingCaptureReadiness> {
+    return this.request<MeetingCaptureReadiness>(
+      "/api/meeting-capture/readiness"
+    );
+  }
+
+  async acceptMeetingCaptureDisclosure(idempotencyKey: string): Promise<void> {
+    await this.request("/api/meeting-capture/consent/accept", {
+      method: "POST",
+      body: JSON.stringify({}),
+      headers: { "idempotency-key": idempotencyKey },
+    });
+  }
+
+  async updateMeetingCapturePolicy(
+    policy: MeetingCapturePolicy,
+    mode: MeetingCapturePolicy["mode"]
+  ): Promise<MeetingCapturePolicyResponse> {
+    return this.request<MeetingCapturePolicyResponse>(
+      "/api/meeting-capture/policy",
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          // The API uses version 0 for its synthesized default, but requires 1
+          // when the caller creates the user's first persisted policy.
+          expectedVersion: Math.max(1, policy.version),
+          mode,
+          botDisplayName: policy.botDisplayName,
+          captureVideo: policy.captureVideo,
+          retentionHours: policy.retentionHours,
+          joinLeadSeconds: policy.joinLeadSeconds,
+        }),
+      }
+    );
   }
 
   async endMeeting(meetingId: string): Promise<EndMeetingResponse> {

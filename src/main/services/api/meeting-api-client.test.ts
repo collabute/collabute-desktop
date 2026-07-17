@@ -36,4 +36,40 @@ describe("MeetingApiClient quickStart idempotency", () => {
       })
     );
   });
+
+  it("uses the create-policy version when enabling automation from the system default", async () => {
+    const client = new MeetingApiClient({
+      baseUrl: "https://api.example.test",
+      token: "access-token",
+    });
+
+    await client.updateMeetingCapturePolicy(
+      {
+        id: null,
+        mode: "DISABLED",
+        botDisplayName: "Collabute Notetaker",
+        captureVideo: false,
+        retentionHours: 24,
+        joinLeadSeconds: 30,
+        consentVersion: null,
+        version: 0,
+      },
+      "ALL_ELIGIBLE"
+    );
+
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      "https://api.example.test/api/meeting-capture/policy",
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({
+          expectedVersion: 1,
+          mode: "ALL_ELIGIBLE",
+          botDisplayName: "Collabute Notetaker",
+          captureVideo: false,
+          retentionHours: 24,
+          joinLeadSeconds: 30,
+        }),
+      })
+    );
+  });
 });

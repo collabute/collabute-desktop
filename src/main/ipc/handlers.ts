@@ -141,6 +141,7 @@ import {
   type PersonalOnboardingCompleteResult,
 } from "../../shared/lib/onboarding";
 import { QAClient } from "../services/api/qa-client";
+import { MeetingApiClient } from "../services/api/meeting-api-client";
 import { ChatClient } from "../services/api/chat-client";
 import { TaskChatClient } from "../services/api/task-chat-client";
 import { TaskListChatClient } from "../services/api/task-list-chat-client";
@@ -201,6 +202,7 @@ export function registerIpcHandlers(
   const DEFAULT_UI_PREFERENCES: UiPreferences = {
     recordingPillEnabled: true,
     autoStartRecordingEnabled: false,
+    meetingBotAutoCaptureEnabled: false,
     recordingPillPosition: null,
     meetingDetailSplitNotesTranscript: false,
     hideToTrayOnClose: true,
@@ -251,6 +253,9 @@ export function registerIpcHandlers(
         autoStartRecordingEnabled:
           parsed.autoStartRecordingEnabled ??
           DEFAULT_UI_PREFERENCES.autoStartRecordingEnabled,
+        meetingBotAutoCaptureEnabled:
+          parsed.meetingBotAutoCaptureEnabled ??
+          DEFAULT_UI_PREFERENCES.meetingBotAutoCaptureEnabled,
         recordingPillPosition:
           parsed.recordingPillPosition ??
           DEFAULT_UI_PREFERENCES.recordingPillPosition,
@@ -263,6 +268,18 @@ export function registerIpcHandlers(
     } catch {
       return DEFAULT_UI_PREFERENCES;
     }
+  };
+
+  const createMeetingCaptureClient = async (): Promise<MeetingApiClient> => {
+    const token = await authService.getFreshAccessToken();
+    if (!token) {
+      throw new Error("Please sign in to manage automatic meeting bots.");
+    }
+
+    return new MeetingApiClient({
+      baseUrl: storageService.getResolvedApiUrl(),
+      token,
+    });
   };
 
   const isOffline = () => !networkMonitor.isOnline();
@@ -740,6 +757,110 @@ export function registerIpcHandlers(
     }
   );
 
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_CAPTURE_AUTOMATION_GET,
+    async () => {
+      const preferences = parseUiPreferences(
+        storageService.getSecure(UI_PREFERENCES_KEY)
+      );
+
+      try {
+        const client = await createMeetingCaptureClient();
+        const readiness = await client.getMeetingCaptureReadiness();
+        const available =
+          readiness.rolloutEnabled &&
+          readiness.permissionGranted &&
+          readiness.entitlement === "ALLOWED";
+
+        return {
+          enabled: preferences.meetingBotAutoCaptureEnabled,
+          available,
+          consentRequired: readiness.consentRequired,
+        };
+      } catch (error) {
+        return {
+          enabled: preferences.meetingBotAutoCaptureEnabled,
+          available: false,
+          consentRequired: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : "Meeting bot automation is unavailable.",
+        };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_CAPTURE_AUTOMATION_SET,
+    async (_, input: { enabled?: unknown; acceptDisclosure?: unknown }) => {
+      if (typeof input?.enabled !== "boolean") {
+        return {
+          success: false,
+          error: "A valid automation preference is required.",
+        };
+      }
+
+      try {
+        const client = await createMeetingCaptureClient();
+
+        if (input.enabled) {
+          const readiness = await client.getMeetingCaptureReadiness();
+          if (
+            !readiness.rolloutEnabled ||
+            !readiness.permissionGranted ||
+            readiness.entitlement !== "ALLOWED"
+          ) {
+            return {
+              success: false,
+              error:
+                "Meeting bot automation is not available for this account.",
+            };
+          }
+
+          if (readiness.consentRequired) {
+            if (input.acceptDisclosure !== true) {
+              return { success: false, consentRequired: true };
+            }
+            await client.acceptMeetingCaptureDisclosure(
+              `desktop:meeting-bot-consent:${randomUUID()}`
+            );
+          }
+        }
+
+        const policy = await client.getMeetingCapturePolicy();
+        await client.updateMeetingCapturePolicy(
+          policy.effective,
+          input.enabled ? "ALL_ELIGIBLE" : "DISABLED"
+        );
+
+        const current = parseUiPreferences(
+          storageService.getSecure(UI_PREFERENCES_KEY)
+        );
+        const next: UiPreferences = {
+          ...current,
+          meetingBotAutoCaptureEnabled: input.enabled,
+          // A user must deliberately choose one capture path. Turning bots on
+          // disables local automatic recording before the preference is stored.
+          autoStartRecordingEnabled: input.enabled
+            ? false
+            : current.autoStartRecordingEnabled,
+        };
+        storageService.setSecure(UI_PREFERENCES_KEY, JSON.stringify(next));
+        options?.onUiPreferencesChanged?.(next);
+        return { success: true, enabled: next.meetingBotAutoCaptureEnabled };
+      } catch (error) {
+        return {
+          success: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : "Unable to update meeting bot automation.",
+        };
+      }
+    }
+  );
+
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UI_THEME_SET, (_, mode) => {
     if (mode !== "system" && mode !== "light" && mode !== "dark") {
       throw new Error("Invalid theme mode");
@@ -847,6 +968,21 @@ export function registerIpcHandlers(
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.RECORDING_START,
     async (_, options?: RecordingStartOptions) => {
+      const preferences = parseUiPreferences(
+        storageService.getSecure(UI_PREFERENCES_KEY)
+      );
+      if (
+        preferences.meetingBotAutoCaptureEnabled &&
+        options?.captureMode !== "BOT"
+      ) {
+        return {
+          success: false,
+          code: "LOCAL_CAPTURE_DISABLED",
+          error:
+            "Automatic meeting bots are enabled. Turn them off in Profile to record desktop audio.",
+        };
+      }
+
       return desktopCaptureOrchestrator.start({
         origin: "MANUAL",
         requestedMode: options?.captureMode,

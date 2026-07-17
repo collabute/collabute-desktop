@@ -109,6 +109,7 @@ class CollabuteApp {
   private static readonly DEFAULT_UI_PREFERENCES: UiPreferences = {
     recordingPillEnabled: true,
     autoStartRecordingEnabled: false,
+    meetingBotAutoCaptureEnabled: false,
     recordingPillPosition: null,
     meetingDetailSplitNotesTranscript: false,
     hideToTrayOnClose: true,
@@ -1052,6 +1053,12 @@ class CollabuteApp {
       return;
     }
 
+    // Calendar automation owns capture while this preference is enabled. Do
+    // not surface or silently start an overlapping system-audio recording.
+    if (this.uiPreferences.meetingBotAutoCaptureEnabled) {
+      return;
+    }
+
     this.trayManager.setState({
       state: "meeting-soon",
       tooltip: `Meeting soon • ${meetingTitle}`,
@@ -1196,6 +1203,10 @@ class CollabuteApp {
     payload: MeetingDetectedPromptPayload
   ): void {
     if (this.recordingService.getState().status !== "idle") {
+      return;
+    }
+
+    if (this.uiPreferences.meetingBotAutoCaptureEnabled) {
       return;
     }
 
@@ -1486,6 +1497,9 @@ class CollabuteApp {
         autoStartRecordingEnabled:
           parsed.autoStartRecordingEnabled ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.autoStartRecordingEnabled,
+        meetingBotAutoCaptureEnabled:
+          parsed.meetingBotAutoCaptureEnabled ??
+          CollabuteApp.DEFAULT_UI_PREFERENCES.meetingBotAutoCaptureEnabled,
         recordingPillPosition:
           parsed.recordingPillPosition ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.recordingPillPosition,

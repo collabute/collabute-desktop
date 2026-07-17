@@ -209,6 +209,24 @@ export interface CollabuteAPI {
     onAudioLevel: (callback: (level: number) => void) => UnsubscribeFn;
   };
 
+  meetingCapture: {
+    getAutomation: () => Promise<{
+      enabled: boolean;
+      available: boolean;
+      consentRequired: boolean;
+      error?: string;
+    }>;
+    setAutomation: (input: {
+      enabled: boolean;
+      acceptDisclosure?: boolean;
+    }) => Promise<{
+      success: boolean;
+      enabled?: boolean;
+      consentRequired?: boolean;
+      error?: string;
+    }>;
+  };
+
   speechInput: {
     start: () => Promise<SpeechInputStartResponse>;
     stop: () => Promise<RecordingControlResponse>;

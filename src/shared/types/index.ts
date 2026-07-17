@@ -1302,6 +1302,8 @@ export const IPC_CHANNELS = {
   APP_QUIT: "app:quit",
   UI_PREFERENCES_GET: "ui:preferences:get",
   UI_PREFERENCES_SET: "ui:preferences:set",
+  MEETING_CAPTURE_AUTOMATION_GET: "meeting-capture:automation:get",
+  MEETING_CAPTURE_AUTOMATION_SET: "meeting-capture:automation:set",
   UI_THEME_SET: "ui:theme:set",
   RECORDING_PILL_DISMISS: "recording-pill:dismiss",
   MEETING_PROMPT_SHOW: "meeting-prompt:show",
@@ -1852,6 +1854,7 @@ export type ThemeMode = "system" | "light" | "dark";
 export interface UiPreferences {
   recordingPillEnabled: boolean;
   autoStartRecordingEnabled: boolean;
+  meetingBotAutoCaptureEnabled: boolean;
   recordingPillPosition: { x: number; y: number } | null;
   meetingDetailSplitNotesTranscript: boolean;
   hideToTrayOnClose: boolean;
