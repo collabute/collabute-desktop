@@ -154,6 +154,7 @@ import type {
   BillingTier,
   BillingStatus,
   BillingEntitlement,
+  UpgradeRequestResult,
   TeamInvitationMutationResult,
   MeetingDetectedPromptPayload,
   NativeNotificationEvent,
@@ -865,14 +866,21 @@ const collabuteAPI = {
       calendarEventId?: string;
       calendarAttendees?: string[];
       sourceApp?: string;
-    }): Promise<{ success: boolean; error?: string }> =>
+      captureMode?: RecordingStartOptions["captureMode"];
+      captureIdempotencyKey?: string;
+    }): Promise<{
+      success: boolean;
+      error?: string;
+      code?: string;
+      meetingId?: string;
+    }> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_PROMPT_START_RECORDING, input),
 
     dismiss: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_PROMPT_DISMISS),
 
     showActions: (): Promise<{
-      action: "start-recording" | "dismiss" | "none";
+      action: "start-recording" | "send-bot" | "dismiss" | "none";
     }> => ipcRenderer.invoke(IPC_CHANNELS.MEETING_PROMPT_SHOW_ACTIONS),
 
     onShow: (
@@ -1911,6 +1919,12 @@ const collabuteAPI = {
       billingInterval?: BillingInterval;
     }): Promise<{ url: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.BILLING_CREATE_PORTAL, options),
+
+    requestUpgrade: (options: {
+      targetTier: BillingTier;
+      feature?: string;
+    }): Promise<UpgradeRequestResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.BILLING_REQUEST_UPGRADE, options),
 
     onSuccess: (
       callback: (data: { sessionId?: string }) => void

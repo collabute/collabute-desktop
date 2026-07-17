@@ -105,10 +105,11 @@ import { RecordingConflictDialog } from "@renderer/features/recording/components
 import { isMacPlatform } from "@renderer/lib/platform";
 import type { UpcomingMeetingContext } from "@renderer/features/meetings/lib/upcoming-meeting";
 import {
-  getBillingTierLabel,
   getDefaultPaidTier,
   isBillingEntitlementUnavailable,
 } from "@shared/lib/billing";
+import { getSubscriptionGateFromCode } from "@renderer/lib/subscription-gate";
+import { openPaywall, PaywallHost } from "@renderer/features/paywall";
 import {
   applyOrganizationOnboardingResult,
   applyPersonalOnboardingResult,
@@ -274,34 +275,13 @@ export function App() {
 
   const showSubscriptionGate = useCallback(
     (reason?: string, requiredTier?: BillingTier) => {
-      const targetTier =
-        requiredTier && requiredTier !== "starter"
-          ? requiredTier
-          : getDefaultPaidTier(requiredTier);
-      const targetTierLabel = getBillingTierLabel(targetTier);
-      const reasonCopy =
-        reason === "BUSINESSES_PLAN_REQUIRED" ||
-        reason === "BUSINESS_PLAN_REQUIRED" ||
-        reason === "BIG_TEAMS_PLAN_REQUIRED" ||
-        reason === "BIG_TEAM_PLAN_REQUIRED"
-          ? "Upgrade to Businesses to support 5 or more reserved members."
-          : reason === "TEAMS_PLAN_REQUIRED" ||
-              reason === "TEAM_PLAN_REQUIRED" ||
-              reason === "SMALL_TEAMS_PLAN_REQUIRED" ||
-              reason === "SMALL_TEAM_PLAN_REQUIRED" ||
-              reason === "TEAM_SIZE_REQUIRES_SUBSCRIPTION"
-            ? `Start a ${targetTierLabel} trial to add teammates and continue.`
-            : reason === "FREE_QUOTA_EXCEEDED"
-              ? "You reached the Starter plan limit. Start a Teams trial to continue."
-              : `Start a ${targetTierLabel} trial to continue.`;
-      setSettingsTab("billing");
-      setActiveView("settings");
       console.warn("[App] Subscription gate triggered:", reason ?? "unknown");
-      window.collabute.notifications
-        .show("Plan update required", reasonCopy)
-        .catch(() => {
-          // Non-fatal notification failures should not block flow.
-        });
+      const gate = getSubscriptionGateFromCode(reason, requiredTier) ?? {
+        reason: reason ?? "SUBSCRIPTION_REQUIRED",
+        requiredTier: getDefaultPaidTier(requiredTier),
+        variant: "upgrade" as const,
+      };
+      openPaywall({ ...gate, source: "app-gate" });
     },
     []
   );
@@ -2253,27 +2233,13 @@ export function App() {
           />
         </div>
 
-        {/* Right side - Visual element */}
-        <div className="w-[60%] flex items-center justify-center bg-gradient-to-br from-muted/30 via-background to-background">
-          <div className="relative">
-            <div className="absolute inset-0 flex items-center justify-center">
-              <div className="h-64 w-64 rounded-full bg-gradient-to-br from-accent/20 via-primary/10 to-transparent blur-3xl animate-pulse" />
-            </div>
-            <div className="relative flex flex-col items-center gap-4">
-              <div className="flex h-20 w-20 items-center justify-center rounded-lg border border-border bg-card/50 backdrop-blur-sm">
-                <img
-                  src="/logo.png"
-                  alt="Collabute"
-                  className="h-12 w-12 rounded-lg object-contain"
-                />
-              </div>
-              <p className="text-sm text-muted-foreground text-center max-w-[200px]">
-                {permissionsContext === "recording"
-                  ? "Grant permissions to start recording your meetings"
-                  : "Grant permissions to complete onboarding"}
-              </p>
-            </div>
-          </div>
+        {/* Right side - permissions splash image */}
+        <div className="w-[60%] overflow-hidden">
+          <img
+            src="/onboarding/permissions-splash.png"
+            alt="Collabute integrations"
+            className="h-full w-full object-cover"
+          />
         </div>
       </div>
     );
@@ -2287,6 +2253,7 @@ export function App() {
   return (
     <div className="flex flex-col h-screen min-h-0 bg-transparent text-foreground">
       <ConnectionStatusBanner isOnline={isConnected} />
+      <PaywallHost />
       <ExternalTaskSyncManager
         enabled={integrationsStatus?.linear?.connected ?? false}
         providerType="LINEAR"
@@ -2643,7 +2610,7 @@ function LoginScreen({ authError }: { authError: string | null }) {
         {/* Right side - full-height splash image */}
         <div className="hidden w-1/2 overflow-hidden lg:block">
           <img
-            src="/app-splash.jpg"
+            src="/onboarding/login-splash.png"
             alt="Collabute splash"
             className="h-full w-full object-cover"
           />

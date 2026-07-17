@@ -117,6 +117,7 @@ import type { StorageService } from "../services/storage";
 import type { RecordingService } from "../services/recording";
 import type { SpeechInputService } from "../services/speech-input";
 import type { AuthService } from "../services/auth";
+import type { DesktopCaptureOrchestrator } from "../services/desktop-capture-orchestrator";
 import { createFetchWithAuthRetry } from "../lib/fetch-with-auth-retry";
 import { requestImessageAgentStatus } from "../lib/request-imessage-agent-status";
 import { requestSetLinearDefaultTeam } from "../lib/linear-set-default-team";
@@ -160,6 +161,7 @@ export function registerIpcHandlers(
   recordingService: RecordingService,
   speechInputService: SpeechInputService,
   authService: AuthService,
+  desktopCaptureOrchestrator: DesktopCaptureOrchestrator,
   notificationService: NotificationService,
   networkMonitor: NetworkMonitor,
   options?: {
@@ -171,9 +173,18 @@ export function registerIpcHandlers(
       title?: string;
       meetingUrl?: string | null;
       sourceApp?: string;
+      calendarEventId?: string;
+      calendarAttendees?: string[];
+      captureMode?: RecordingStartOptions["captureMode"];
+      captureIdempotencyKey?: string;
     }) =>
-      | Promise<{ success: boolean; error?: string }>
-      | { success: boolean; error?: string };
+      | Promise<{
+          success: boolean;
+          error?: string;
+          code?: string;
+          meetingId?: string;
+        }>
+      | { success: boolean; error?: string; code?: string; meetingId?: string };
     onMeetingPromptDismiss?: () => void;
     onWindowShow?: () => void;
     onWindowHide?: () => void;
@@ -755,6 +766,10 @@ export function registerIpcHandlers(
         title?: string;
         meetingUrl?: string | null;
         sourceApp?: string;
+        calendarEventId?: string;
+        calendarAttendees?: string[];
+        captureMode?: RecordingStartOptions["captureMode"];
+        captureIdempotencyKey?: string;
       }
     ) => {
       if (!options?.onMeetingPromptStartRecording) {
@@ -777,10 +792,10 @@ export function registerIpcHandlers(
     async (event) => {
       const window = BrowserWindow.fromWebContents(event.sender);
       return await new Promise<{
-        action: "start-recording" | "dismiss" | "none";
+        action: "start-recording" | "send-bot" | "dismiss" | "none";
       }>((resolve) => {
         let settled = false;
-        const finish = (action: "start-recording" | "dismiss" | "none") => {
+        const finish = (action: "start-recording" | "send-bot" | "dismiss" | "none") => {
           if (settled) return;
           settled = true;
           resolve({ action });
@@ -790,6 +805,10 @@ export function registerIpcHandlers(
           {
             label: "Take Notes",
             click: () => finish("start-recording"),
+          },
+          {
+            label: "Send meeting notetaker",
+            click: () => finish("send-bot"),
           },
           {
             label: "Dismiss",
@@ -828,39 +847,48 @@ export function registerIpcHandlers(
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.RECORDING_START,
     async (_, options?: RecordingStartOptions) => {
-      const serverUrl =
-        options?.serverUrl ?? storageService.getResolvedApiUrl();
-      const enableStreaming = options?.enableStreaming ?? true;
-      const token =
-        options?.token ??
-        (await authService.getFreshAccessToken()) ??
-        undefined;
+      return desktopCaptureOrchestrator.start({
+        origin: "MANUAL",
+        requestedMode: options?.captureMode,
+        idempotencyKey: options?.captureIdempotencyKey,
+        startLocal: async (transport) => {
+          const serverUrl =
+            options?.serverUrl ?? storageService.getResolvedApiUrl();
+          const enableStreaming = options?.enableStreaming ?? true;
+          const token =
+            options?.token ??
+            (await authService.getFreshAccessToken()) ??
+            undefined;
 
-      if (enableStreaming && !token) {
-        return {
-          success: false,
-          error: "Please sign in to start recording meetings.",
-          code: "AUTH_REQUIRED",
-        };
-      }
+          if (enableStreaming && !token) {
+            return {
+              success: false,
+              error: "Please sign in to start recording meetings.",
+              code: "AUTH_REQUIRED",
+            };
+          }
 
-      return recordingService.start({
-        title: options?.title,
-        captureConfig: options?.captureConfig,
-        serverUrl,
-        wsUrl: options?.wsUrl ?? storageService.getResolvedWsUrl(),
-        token,
-        getToken: options?.token
-          ? undefined
-          : ({ forceRefresh }) =>
-              authService.getFreshAccessToken({ forceRefresh }),
-        enableStreaming,
-        calendarEventId: options?.calendarEventId,
-        meetingUrl: options?.meetingUrl,
-        calendarAttendees: options?.calendarAttendees,
-        calendarAttendeeDetails: options?.calendarAttendeeDetails,
-        calendarCounterpartEmail: options?.calendarCounterpartEmail,
-        twoAttendeeSpeakerAttribution: options?.twoAttendeeSpeakerAttribution,
+          return recordingService.start({
+            title: options?.title,
+            captureConfig: options?.captureConfig,
+            serverUrl,
+            wsUrl: options?.wsUrl ?? storageService.getResolvedWsUrl(),
+            token,
+            getToken: options?.token
+              ? undefined
+              : ({ forceRefresh }) =>
+                  authService.getFreshAccessToken({ forceRefresh }),
+            enableStreaming,
+            calendarEventId: options?.calendarEventId,
+            meetingUrl: options?.meetingUrl,
+            calendarAttendees: options?.calendarAttendees,
+            calendarAttendeeDetails: options?.calendarAttendeeDetails,
+            calendarCounterpartEmail: options?.calendarCounterpartEmail,
+            twoAttendeeSpeakerAttribution:
+              options?.twoAttendeeSpeakerAttribution,
+            idempotencyKey: transport.idempotencyKey,
+          });
+        },
       });
     }
   );
@@ -9201,6 +9229,41 @@ export function registerIpcHandlers(
           throw new Error(message);
         }
         throw new Error(err.message ?? "Failed to open billing portal");
+      }
+      return await response.json();
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.BILLING_REQUEST_UPGRADE,
+    async (_, options: { targetTier: BillingTier; feature?: string }) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("BILLING_REQUEST_UPGRADE");
+        throw new Error("Offline");
+      }
+
+      const response = await fetch(`${serverUrl}/api/billing/upgrade-request`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+        body: JSON.stringify({
+          targetTier: options.targetTier,
+          feature: options.feature,
+        }),
+      });
+
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.message ?? "Failed to request an upgrade");
       }
       return await response.json();
     }

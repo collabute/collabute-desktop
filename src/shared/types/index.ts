@@ -300,6 +300,22 @@ export interface CaptureConfig {
   microphoneDeviceId?: string;
 }
 
+export type DesktopCaptureMode = "LOCAL_SYSTEM_AUDIO" | "BOT";
+
+export type DesktopCaptureOrigin = "MANUAL" | "TRAY" | "PROMPT" | "AUTO";
+
+/** Main-process decision state; renderer presentation is intentionally deferred. */
+export interface DesktopCaptureOrchestrationState {
+  origin: DesktopCaptureOrigin;
+  requestedMode: DesktopCaptureMode;
+  selectedTransport: "LOCAL_SYSTEM_AUDIO" | "BOT" | null;
+  botReservationReadiness:
+    | "NOT_REQUESTED"
+    | "UNAVAILABLE"
+    | "REAUTHENTICATION_REQUIRED"
+    | "RESERVED";
+}
+
 export interface RecordingStartOptions {
   title?: string;
   serverUrl?: string;
@@ -313,6 +329,13 @@ export interface RecordingStartOptions {
   calendarAttendeeDetails?: CalendarAttendeeDetail[];
   calendarCounterpartEmail?: string | null;
   twoAttendeeSpeakerAttribution?: boolean;
+  /**
+   * Local audio is the current desktop default. BOT is intentionally rejected
+   * until the desktop bot flow is wired, and is always provenance-gated.
+   */
+  captureMode?: DesktopCaptureMode;
+  /** Preserved by the orchestrator for a future server-side BOT reservation. */
+  captureIdempotencyKey?: string;
 }
 
 export interface CalendarAttendeeDetail {
@@ -328,6 +351,7 @@ export interface RecordingStartResponse {
   code?: string;
   activeMeetingId?: string;
   activeMeetingName?: string;
+  captureOrchestration?: DesktopCaptureOrchestrationState;
   platformDetails?: {
     platform: NodeJS.Platform | string;
     captureBackend: "native-swift" | "windows-webaudio" | "unsupported";
@@ -1523,6 +1547,7 @@ export const IPC_CHANNELS = {
   BILLING_GET_ENTITLEMENT: "billing:get-entitlement",
   BILLING_CREATE_CHECKOUT: "billing:create-checkout",
   BILLING_CREATE_PORTAL: "billing:create-portal",
+  BILLING_REQUEST_UPGRADE: "billing:request-upgrade",
   BILLING_SUCCESS: "billing:success",
   BILLING_CANCEL: "billing:cancel",
 
@@ -2574,6 +2599,12 @@ export interface BillingEntitlement {
   };
   requiresPlanUpgrade: boolean;
   requiresSubscription?: boolean;
+}
+
+export interface UpgradeRequestResult {
+  requested: boolean;
+  alreadyRequested: boolean;
+  notifiedAdmins: number;
 }
 
 export interface SlackWorkspaceInfo {

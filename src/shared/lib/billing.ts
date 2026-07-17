@@ -123,6 +123,28 @@ export function getDefaultPaidTier(requiredTier?: BillingTier): BillingTier {
   return requiredTier === "businesses" ? "businesses" : "teams";
 }
 
+export type PaidBillingTier = "teams" | "businesses";
+
+// Stripe list prices in USD. Keep in sync with the gateway's Stripe products.
+export const PAID_TIER_PRICING: Record<
+  PaidBillingTier,
+  Record<BillingInterval, number>
+> = {
+  teams: { monthly: 39, annual: 348 },
+  businesses: { monthly: 129, annual: 1188 },
+};
+
+export function getPaidBillingTier(tier: BillingTier): PaidBillingTier {
+  return tier === "businesses" ? "businesses" : "teams";
+}
+
+export function getPaidTierPrice(
+  tier: PaidBillingTier,
+  interval: BillingInterval
+): number {
+  return PAID_TIER_PRICING[tier][interval];
+}
+
 export function isBillingEntitlementUnavailable(
   entitlement: BillingEntitlement | null | undefined
 ): boolean {

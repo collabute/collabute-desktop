@@ -13,12 +13,15 @@ import {
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 import fs from "node:fs";
+import { randomUUID } from "node:crypto";
 import { registerIpcHandlers } from "./ipc/handlers";
 import { PermissionsService } from "./services/permissions";
 import { StorageService } from "./services/storage";
 import { RecordingService } from "./services/recording";
 import { SpeechInputService } from "./services/speech-input";
 import { AuthService } from "./services/auth";
+import { DesktopCaptureOrchestrator } from "./services/desktop-capture-orchestrator";
+import { MeetingApiClient } from "./services/api/meeting-api-client";
 import { NotificationService } from "./services/notification.service";
 import { UserNotificationClient } from "./services/websocket/user-notification-client";
 import { NetworkMonitor } from "./services/network-monitor";
@@ -29,7 +32,10 @@ import {
   IPC_CHANNELS,
   type CalendarEvent,
   type CalendarEventReminder,
+  type DesktopCaptureMode,
+  type DesktopCaptureOrigin,
   type MeetingDetectedPromptPayload,
+  type RecordingStartResponse,
   type RecordingState,
   type SettingsTabId,
   type ThemeMode,
@@ -116,6 +122,7 @@ class CollabuteApp {
   private permissionsService: PermissionsService;
   private storageService: StorageService;
   private recordingService: RecordingService;
+  private desktopCaptureOrchestrator: DesktopCaptureOrchestrator;
   private speechInputService: SpeechInputService;
   private authService: AuthService;
   private notificationService: NotificationService;
@@ -141,6 +148,9 @@ class CollabuteApp {
     this.storageService = new StorageService();
     this.recordingService = new RecordingService();
     this.authService = new AuthService(this.storageService);
+    this.desktopCaptureOrchestrator = new DesktopCaptureOrchestrator(
+      this.authService
+    );
     this.notificationService = new NotificationService(this.storageService);
     this.userNotificationClient = new UserNotificationClient();
     this.meetingDetector = new MeetingDetectorService();
@@ -1190,7 +1200,10 @@ class CollabuteApp {
     }
 
     if (this.uiPreferences.autoStartRecordingEnabled) {
-      void this.startRecordingFromMeetingPrompt(payload);
+      void this.startRecordingFromMeetingPrompt({
+        ...payload,
+        captureOrigin: "AUTO",
+      });
       return;
     }
 
@@ -1261,123 +1274,201 @@ class CollabuteApp {
     calendarEventId?: string;
     calendarAttendees?: string[];
     sourceApp?: string;
-  }): Promise<{ success: boolean; error?: string }> {
-    if (this.recordingService.getState().status !== "idle") {
-      this.hideMeetingPromptOverlay();
-      return { success: true };
-    }
-
-    const token = await this.authService.getFreshAccessToken();
-    if (!token) {
+    captureMode?: DesktopCaptureMode;
+    captureOrigin?: DesktopCaptureOrigin;
+    captureIdempotencyKey?: string;
+  }): Promise<RecordingStartResponse> {
+    const currentRecording = this.recordingService.getState();
+    if (currentRecording.status !== "idle") {
+      const origin = input?.captureOrigin ?? "PROMPT";
       this.hideMeetingPromptOverlay();
       this.notificationService.showNotification(
-        "Sign in required",
-        "Please sign in to start recording meetings.",
+        "Recording already in progress",
+        "Stop the current recording before starting another meeting.",
         { silent: true }
       );
-      return { success: false, error: "Not authenticated." };
-    }
-
-    const fallbackCalendarEventId =
-      input?.calendarEventId ??
-      (input?.eventId && !this.isSyntheticDetectedEventId(input.eventId)
-        ? input.eventId
-        : undefined);
-
-    let calendarContext: {
-      calendarEventId?: string;
-      meetingUrl?: string | null;
-      calendarAttendees?: string[];
-      calendarAttendeeDetails?: Array<{
-        email: string;
-        displayName?: string | null;
-        isSelf?: boolean;
-      }>;
-      calendarCounterpartEmail?: string | null;
-      twoAttendeeSpeakerAttribution: boolean;
-    } = (() => {
-      const selfEmail = this.normalizeEmail(
-        this.authService.getCurrentUser()?.email
-      );
-      const attendees = (input?.calendarAttendees ?? [])
-        .map((e) => this.normalizeEmail(e))
-        .filter((e): e is string => Boolean(e));
-      const nonSelf = attendees.filter((e) => e !== selfEmail);
-      const counterpart =
-        attendees.length === 2 && nonSelf.length === 1 ? nonSelf[0] : null;
-      return {
-        calendarEventId: fallbackCalendarEventId,
-        meetingUrl: input?.meetingUrl ?? null,
-        calendarAttendees: attendees,
-        calendarAttendeeDetails: attendees.map((email) => ({
-          email,
-          isSelf: email === selfEmail,
-        })),
-        calendarCounterpartEmail: counterpart,
-        twoAttendeeSpeakerAttribution: Boolean(counterpart),
-      };
-    })();
-
-    try {
-      calendarContext = await this.resolveCalendarRecordingContext({
-        accessToken: token,
-        eventId: fallbackCalendarEventId,
-        title: input?.title,
-        meetingUrl: input?.meetingUrl ?? null,
-        calendarAttendees: input?.calendarAttendees ?? [],
-      });
-    } catch (error) {
-      console.warn("[Main] Failed to resolve calendar recording context:", {
-        error:
-          error instanceof Error
-            ? { message: error.message, cause: error.cause }
-            : String(error),
+      return this.desktopCaptureOrchestrator.alreadyRecording({
+        origin,
+        requestedMode: input?.captureMode,
+        active: {
+          meetingId: currentRecording.meetingId,
+          meetingName: currentRecording.meetingName,
+        },
       });
     }
 
-    if (debugCalendarMatching) {
-      console.log("[Main] Starting recording from prompt with context:", {
-        title: input?.title ?? null,
-        meetingUrl: calendarContext.meetingUrl ?? input?.meetingUrl ?? null,
-        calendarEventId: calendarContext.calendarEventId ?? null,
-        calendarAttendees: calendarContext.calendarAttendees ?? [],
-        calendarAttendeeDetails: calendarContext.calendarAttendeeDetails ?? [],
-        calendarCounterpartEmail:
-          calendarContext.calendarCounterpartEmail ?? null,
-        twoAttendeeSpeakerAttribution:
-          calendarContext.twoAttendeeSpeakerAttribution,
-      });
-    }
+    const result = await this.desktopCaptureOrchestrator.start({
+      origin: input?.captureOrigin ?? "PROMPT",
+      requestedMode: input?.captureMode,
+      idempotencyKey: input?.captureIdempotencyKey,
+      startBot: async (transport) => {
+        const token = await this.authService.getFreshAccessToken();
+        if (!token) {
+          return {
+            success: false,
+            error: "Please sign in to send the meeting notetaker.",
+            code: "AUTH_REQUIRED",
+          };
+        }
+        const meetingUrl = input?.meetingUrl?.trim();
+        if (!meetingUrl) {
+          return {
+            success: false,
+            error: "A direct Google Meet or Zoom link is required to send the notetaker.",
+            code: "BOT_MEETING_URL_REQUIRED",
+          };
+        }
+        try {
+          const client = new MeetingApiClient({
+            baseUrl: this.storageService.getResolvedApiUrl(),
+            token,
+          });
+          const reservation = await client.reserveMeetingBot(
+            meetingUrl,
+            transport.idempotencyKey ?? `desktop:bot:${randomUUID()}`
+          );
+          if (!reservation.captureId) {
+            return {
+              success: false,
+              error: "The meeting notetaker could not be reserved.",
+              code: "BOT_RESERVATION_FAILED",
+            };
+          }
+          const capture = await client.getMeetingBotCapture(reservation.captureId);
+          this.showMainWindow();
+          return {
+            success: true,
+            meetingId: capture.meetingId,
+            code: "BOT_RESERVED",
+          };
+        } catch (error) {
+          console.error("[Main] Failed to reserve meeting bot:", error);
+          return {
+            success: false,
+            error: "Couldn't send the meeting notetaker. Check your capture settings and try again.",
+            code: "BOT_RESERVATION_FAILED",
+          };
+        }
+      },
+      startLocal: async (transport) => {
+        const token = await this.authService.getFreshAccessToken();
+        if (!token) {
+          return {
+            success: false,
+            error: "Please sign in to start recording meetings.",
+            code: "AUTH_REQUIRED",
+          };
+        }
+
+        const fallbackCalendarEventId =
+          input?.calendarEventId ??
+          (input?.eventId && !this.isSyntheticDetectedEventId(input.eventId)
+            ? input.eventId
+            : undefined);
+        let calendarContext: {
+          calendarEventId?: string;
+          meetingUrl?: string | null;
+          calendarAttendees?: string[];
+          calendarAttendeeDetails?: Array<{
+            email: string;
+            displayName?: string | null;
+            isSelf?: boolean;
+          }>;
+          calendarCounterpartEmail?: string | null;
+          twoAttendeeSpeakerAttribution: boolean;
+        } = (() => {
+          const selfEmail = this.normalizeEmail(
+            this.authService.getCurrentUser()?.email
+          );
+          const attendees = (input?.calendarAttendees ?? [])
+            .map((e) => this.normalizeEmail(e))
+            .filter((e): e is string => Boolean(e));
+          const nonSelf = attendees.filter((e) => e !== selfEmail);
+          const counterpart =
+            attendees.length === 2 && nonSelf.length === 1 ? nonSelf[0] : null;
+          return {
+            calendarEventId: fallbackCalendarEventId,
+            meetingUrl: input?.meetingUrl ?? null,
+            calendarAttendees: attendees,
+            calendarAttendeeDetails: attendees.map((email) => ({
+              email,
+              isSelf: email === selfEmail,
+            })),
+            calendarCounterpartEmail: counterpart,
+            twoAttendeeSpeakerAttribution: Boolean(counterpart),
+          };
+        })();
+
+        try {
+          calendarContext = await this.resolveCalendarRecordingContext({
+            accessToken: token,
+            eventId: fallbackCalendarEventId,
+            title: input?.title,
+            meetingUrl: input?.meetingUrl ?? null,
+            calendarAttendees: input?.calendarAttendees ?? [],
+          });
+        } catch (error) {
+          console.warn("[Main] Failed to resolve calendar recording context:", {
+            error:
+              error instanceof Error
+                ? { message: error.message, cause: error.cause }
+                : String(error),
+          });
+        }
+
+        if (debugCalendarMatching) {
+          console.log("[Main] Starting recording from prompt with context:", {
+            title: input?.title ?? null,
+            meetingUrl: calendarContext.meetingUrl ?? input?.meetingUrl ?? null,
+            calendarEventId: calendarContext.calendarEventId ?? null,
+            calendarAttendees: calendarContext.calendarAttendees ?? [],
+            calendarAttendeeDetails:
+              calendarContext.calendarAttendeeDetails ?? [],
+            calendarCounterpartEmail:
+              calendarContext.calendarCounterpartEmail ?? null,
+            twoAttendeeSpeakerAttribution:
+              calendarContext.twoAttendeeSpeakerAttribution,
+          });
+        }
+
+        return this.recordingService.start({
+          title:
+            input?.title?.trim() || `Meeting ${new Date().toLocaleString()}`,
+          serverUrl: this.storageService.getResolvedApiUrl(),
+          wsUrl: this.storageService.getResolvedWsUrl(),
+          token,
+          getToken: ({ forceRefresh }) =>
+            this.authService.getFreshAccessToken({ forceRefresh }),
+          enableStreaming: true,
+          calendarEventId: calendarContext.calendarEventId,
+          meetingUrl: calendarContext.meetingUrl ?? input?.meetingUrl ?? null,
+          calendarAttendees: calendarContext.calendarAttendees ?? [],
+          calendarAttendeeDetails:
+            calendarContext.calendarAttendeeDetails ?? [],
+          calendarCounterpartEmail:
+            calendarContext.calendarCounterpartEmail ?? null,
+          twoAttendeeSpeakerAttribution:
+            calendarContext.twoAttendeeSpeakerAttribution,
+          idempotencyKey: transport.idempotencyKey,
+        });
+      },
+    });
 
     this.hideMeetingPromptOverlay();
-    const result = await this.recordingService.start({
-      title: input?.title?.trim() || `Meeting ${new Date().toLocaleString()}`,
-      serverUrl: this.storageService.getResolvedApiUrl(),
-      wsUrl: this.storageService.getResolvedWsUrl(),
-      token,
-      getToken: ({ forceRefresh }) =>
-        this.authService.getFreshAccessToken({ forceRefresh }),
-      enableStreaming: true,
-      calendarEventId: calendarContext.calendarEventId,
-      meetingUrl: calendarContext.meetingUrl ?? input?.meetingUrl ?? null,
-      calendarAttendees: calendarContext.calendarAttendees ?? [],
-      calendarAttendeeDetails: calendarContext.calendarAttendeeDetails ?? [],
-      calendarCounterpartEmail:
-        calendarContext.calendarCounterpartEmail ?? null,
-      twoAttendeeSpeakerAttribution:
-        calendarContext.twoAttendeeSpeakerAttribution,
-    });
 
     if (!result.success) {
       this.notificationService.showNotification(
-        "Couldn't start recording",
+        result.code === "CAPTURE_REAUTH_REQUIRED" ||
+          result.code === "CAPTURE_AUTH_UNTRUSTED"
+          ? "Sign in again required"
+          : "Couldn't start recording",
         result.error ?? "Open Collabute and start recording manually.",
         { silent: true }
       );
-      return { success: false, error: result.error };
+      return result;
     }
 
-    return { success: true };
+    return result;
   }
 
   private loadUiPreferences(): UiPreferences {
@@ -2020,6 +2111,7 @@ class CollabuteApp {
       this.recordingService,
       this.speechInputService,
       this.authService,
+      this.desktopCaptureOrchestrator,
       this.notificationService,
       this.networkMonitor,
       {

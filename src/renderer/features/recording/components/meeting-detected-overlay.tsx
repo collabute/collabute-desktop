@@ -8,6 +8,7 @@ export function MeetingDetectedOverlay() {
     null
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
   const sourceContext =
     prompt?.sourceApp?.trim() || prompt?.sourceLabel || "Meeting";
 
@@ -18,6 +19,7 @@ export function MeetingDetectedOverlay() {
     const unsubShow = window.collabute.meetingPrompt.onShow((payload) => {
       setPrompt(payload);
       setIsSubmitting(false);
+      setFeedback(null);
     });
 
     const unsubHide = window.collabute.meetingPrompt.onHide(() => {
@@ -48,6 +50,33 @@ export function MeetingDetectedOverlay() {
       if (result.success) {
         await window.collabute.meetingPrompt.dismiss();
         setPrompt(null);
+      } else {
+        setFeedback(result.error ?? "Couldn't start note taking for this meeting.");
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSendBot = async () => {
+    if (!prompt || isSubmitting) return;
+
+    setIsSubmitting(true);
+    try {
+      const result = await window.collabute.meetingPrompt.startRecording({
+        eventId: prompt.eventId,
+        title: prompt.title,
+        meetingUrl: prompt.meetingUrl,
+        sourceApp: prompt.sourceApp,
+        calendarAttendees: prompt.calendarAttendees,
+        captureMode: "BOT",
+        captureIdempotencyKey: `desktop:bot:${prompt.eventId}`,
+      });
+      if (result.success) {
+        await window.collabute.meetingPrompt.dismiss();
+        setPrompt(null);
+      } else {
+        setFeedback(result.error ?? "Couldn't send the meeting notetaker.");
       }
     } finally {
       setIsSubmitting(false);
@@ -67,6 +96,10 @@ export function MeetingDetectedOverlay() {
     const result = await window.collabute.meetingPrompt.showActions();
     if (result.action === "start-recording") {
       await handleTakeNotes();
+      return;
+    }
+    if (result.action === "send-bot") {
+      await handleSendBot();
       return;
     }
     if (result.action === "dismiss") {
@@ -98,6 +131,11 @@ export function MeetingDetectedOverlay() {
           <p className="mt-0.5 truncate text-[11px] leading-tight text-[#66666f]">
             {sourceContext}
           </p>
+          {feedback ? (
+            <p className="mt-0.5 truncate text-[10px] leading-tight text-[#b42318]">
+              {feedback}
+            </p>
+          ) : null}
         </div>
 
         <div className="no-drag inline-flex items-center gap-1.5">

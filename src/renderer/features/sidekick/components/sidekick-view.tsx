@@ -9,6 +9,8 @@ import {
   useUpdateImessageSettings,
 } from "@renderer/features/integrations/hooks/use-imessage-queries";
 import type { AuthUser, UpdateImessageAgentSettingsInput } from "@shared/types";
+import { getSubscriptionGateFromError } from "@renderer/lib/subscription-gate";
+import { openPaywall } from "@renderer/features/paywall";
 import { deriveSidekickPhase, type SidekickPhase } from "../lib/sidekick-state";
 import { useSidekickSetup } from "../hooks/use-sidekick-setup";
 import {
@@ -57,7 +59,12 @@ function TurnOffRow({
  */
 export function SidekickView({ user }: { user: AuthUser | null }) {
   const [hasLocalPendingSetup, setHasLocalPendingSetup] = useState(false);
-  const { data: status, isLoading } = useImessageStatus({
+  const {
+    data: status,
+    isLoading,
+    error: statusError,
+    refetch: refetchStatus,
+  } = useImessageStatus({
     pollWhilePending: true,
     hasLocalPendingSetup,
   });
@@ -74,6 +81,17 @@ export function SidekickView({ user }: { user: AuthUser | null }) {
 
   const [justConnected, setJustConnected] = useState(false);
   const previousPhase = useRef<SidekickPhase | null>(null);
+
+  // A subscription-gated 403 on the status read means the whole pane is
+  // paywalled: show the pricing modal once, then a persistent upgrade panel.
+  const statusGate = getSubscriptionGateFromError(statusError);
+  const hasAutoOpenedPaywall = useRef(false);
+  useEffect(() => {
+    if (statusGate && !hasAutoOpenedPaywall.current) {
+      hasAutoOpenedPaywall.current = true;
+      openPaywall({ ...statusGate, source: "sidekick" });
+    }
+  }, [statusGate]);
 
   const statusPhase = status ? deriveSidekickPhase(status) : "not_set_up";
   // Right after generating a code the backend may still say "disabled" until
@@ -112,6 +130,53 @@ export function SidekickView({ user }: { user: AuthUser | null }) {
         ),
     });
   };
+
+  if (statusGate) {
+    return (
+      <div className="flex max-w-xl flex-col gap-6">
+        <div className="flex flex-col gap-1">
+          <h3 className="text-label">Sidekick</h3>
+          <p className="text-xs text-muted-foreground">
+            Your meeting sidekick, over iMessage.
+          </p>
+        </div>
+        <div className="flex flex-col items-start gap-3 rounded-xl border border-border bg-muted/20 p-4">
+          <p className="text-xs font-medium text-foreground">
+            Sidekick is a paid feature
+          </p>
+          <p className="text-[11px] leading-snug text-muted-foreground">
+            Upgrade your workspace to text with your meeting sidekick over
+            iMessage.
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => openPaywall({ ...statusGate, source: "sidekick" })}
+          >
+            View plans
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (statusError && !status) {
+    return (
+      <div className="flex flex-col items-start gap-3 py-4">
+        <p className="text-sm text-muted-foreground">
+          Couldn't check on your sidekick.
+        </p>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => void refetchStatus()}
+        >
+          Try again
+        </Button>
+      </div>
+    );
+  }
 
   if (isLoading || !status) {
     return (

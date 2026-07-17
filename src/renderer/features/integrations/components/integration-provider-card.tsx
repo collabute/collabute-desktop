@@ -152,10 +152,23 @@ export function IntegrationProviderCard({
             </div>
           </>
         ) : status.kind === "disabled" ? (
-          <HugeiconsIcon
-            icon={SquareLock01Icon}
-            className="h-4 w-4 text-muted-foreground"
-          />
+          status.onUpgrade ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={status.onUpgrade}
+              className="h-7 gap-1 text-[10px] font-medium"
+            >
+              <HugeiconsIcon icon={SquareLock01Icon} className="h-3 w-3" />
+              Upgrade
+            </Button>
+          ) : (
+            <HugeiconsIcon
+              icon={SquareLock01Icon}
+              className="h-4 w-4 text-muted-foreground"
+            />
+          )
         ) : (
           // Always visible: hover-only reveal hides the primary action from
           // keyboard and touch users.

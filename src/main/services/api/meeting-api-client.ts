@@ -35,6 +35,20 @@ interface ApiError {
   details?: Record<string, string[]>;
 }
 
+export interface MeetingBotReservation {
+  commandId: string;
+  captureId: string | null;
+  status: string;
+  replayed: boolean;
+}
+
+export interface MeetingBotCapture {
+  id: string;
+  meetingId: string;
+  status: string;
+  platform: "GOOGLE_MEET" | "ZOOM";
+}
+
 export class MeetingApiClient {
   private config: ApiClientConfig;
 
@@ -78,7 +92,9 @@ export class MeetingApiClient {
       throw new MeetingApiError(
         response.status,
         errorData.error ?? "Unknown error",
-        detailMessage ? `${errorData.message} (${detailMessage})` : errorData.message,
+        detailMessage
+          ? `${errorData.message} (${detailMessage})`
+          : errorData.message,
         errorData.retryAfter
       );
     }
@@ -120,11 +136,37 @@ export class MeetingApiClient {
   }
 
   /** Create + start in one call (saves a full HTTP round-trip) */
-  async quickStart(request: QuickStartRequest): Promise<Meeting> {
+  async quickStart(
+    request: QuickStartRequest,
+    idempotencyKey?: string
+  ): Promise<Meeting> {
     return this.request<Meeting>("/api/meetings/quick-start", {
       method: "POST",
       body: JSON.stringify(request),
+      headers: idempotencyKey
+        ? { "idempotency-key": idempotencyKey }
+        : undefined,
     });
+  }
+
+  /**
+   * Reserves a remote notetaker through the trusted gateway route. The bot
+   * service owns joining and transcript ingestion; Electron never handles the
+   * provider credential or meeting audio for this mode.
+   */
+  async reserveMeetingBot(
+    meetingUrl: string,
+    idempotencyKey: string
+  ): Promise<MeetingBotReservation> {
+    return this.request<MeetingBotReservation>("/api/meeting-capture/manual", {
+      method: "POST",
+      body: JSON.stringify({ meetingUrl }),
+      headers: { "idempotency-key": idempotencyKey },
+    });
+  }
+
+  async getMeetingBotCapture(captureId: string): Promise<MeetingBotCapture> {
+    return this.request<MeetingBotCapture>(`/api/meeting-capture/${captureId}`);
   }
 
   async endMeeting(meetingId: string): Promise<EndMeetingResponse> {

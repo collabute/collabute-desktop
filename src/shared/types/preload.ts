@@ -152,6 +152,7 @@ import type {
   BillingTier,
   BillingStatus,
   BillingEntitlement,
+  UpgradeRequestResult,
   TeamInvitationMutationResult,
   MeetingDetectedPromptPayload,
   NativeNotificationEvent,
@@ -468,10 +469,17 @@ export interface CollabuteAPI {
       sourceApp?: string;
       calendarEventId?: string;
       calendarAttendees?: string[];
-    }) => Promise<{ success: boolean; error?: string }>;
+      captureMode?: RecordingStartOptions["captureMode"];
+      captureIdempotencyKey?: string;
+    }) => Promise<{
+      success: boolean;
+      error?: string;
+      code?: string;
+      meetingId?: string;
+    }>;
     dismiss: () => Promise<{ success: boolean }>;
     showActions: () => Promise<{
-      action: "start-recording" | "dismiss" | "none";
+      action: "start-recording" | "send-bot" | "dismiss" | "none";
     }>;
     onShow: (
       callback: (payload: MeetingDetectedPromptPayload) => void
@@ -813,6 +821,10 @@ export interface CollabuteAPI {
       targetTier?: BillingTier;
       billingInterval?: BillingInterval;
     }) => Promise<{ url: string }>;
+    requestUpgrade: (options: {
+      targetTier: BillingTier;
+      feature?: string;
+    }) => Promise<UpgradeRequestResult>;
     onSuccess: (
       callback: (data: { sessionId?: string }) => void
     ) => UnsubscribeFn;

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ImessageAgentStatus } from "@shared/types";
 import { useCreateImessageSetupCode } from "@renderer/features/integrations/hooks/use-imessage-queries";
-import { toast } from "@renderer/lib/toast";
+import { showGateOrErrorToast } from "@renderer/features/paywall";
 import {
   isSetupExpired,
   parseStoredSetup,
@@ -112,10 +112,10 @@ export function useSidekickSetup(
         }
       },
       onError: (err) =>
-        toast.error(
-          err instanceof Error
-            ? err.message
-            : "Couldn't get a setup code. Try again."
+        showGateOrErrorToast(
+          err,
+          "Couldn't get a setup code. Try again.",
+          "sidekick-setup"
         ),
     });
   }, [createSetupCode, storageScope]);

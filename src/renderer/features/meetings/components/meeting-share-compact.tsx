@@ -11,7 +11,7 @@
  * ───────────────────────────────────────────────────────── */
 
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { Share01Icon, Link02Icon, MentoringIcon, CheckmarkCircle01Icon, ValidationIcon } from "@hugeicons/core-free-icons";
+import { Share01Icon, Link02Icon, MentoringIcon, CheckmarkCircle01Icon } from "@hugeicons/core-free-icons";
 import { useState, useCallback, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@renderer/lib/utils";
@@ -906,7 +906,7 @@ export function MeetingShareCompact({
                                               : "border-border bg-background text-transparent"
                                           )}
                                         >
-                                          <HugeiconsIcon icon={ValidationIcon} className="h-2.5 w-2.5" weight="bold" />
+                                          <HugeiconsIcon icon={CheckmarkCircle01Icon} className="h-2.5 w-2.5" weight="bold" />
                                         </span>
                                         <input
                                           type="checkbox"

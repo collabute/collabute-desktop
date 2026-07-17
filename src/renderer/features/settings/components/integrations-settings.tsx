@@ -51,6 +51,7 @@ import {
 import { formatLastSyncedLabel } from "@renderer/features/tasks/lib/external-task-sync-utils";
 import { toast } from "@renderer/lib/toast";
 import { cleanIpcErrorMessage } from "@renderer/lib/ipc-error";
+import { openPaywall, showGateOrErrorToast } from "@renderer/features/paywall";
 import { toLinearTeamOptions } from "@renderer/features/integrations/lib/linear-team-options";
 import {
   useConnectNotion,
@@ -603,6 +604,13 @@ export function IntegrationsSettings({
     requiredIntegrationTier
   );
   const premiumDisabledReason = `Upgrade to ${requiredIntegrationTierLabel} to unlock Linear, Slack, and Vercel`;
+  const openIntegrationPaywall = () =>
+    openPaywall({
+      reason: "PREMIUM_FEATURE_REQUIRES_PAID_PLAN",
+      requiredTier: requiredIntegrationTier,
+      variant: "upgrade",
+      source: "integrations-settings",
+    });
   const needsLinearTeamSelection = linearConnected && !linearStatus.teamId;
   const teamsErrorMessage =
     teamsQueryError instanceof Error ? teamsQueryError.message : null;
@@ -924,9 +932,7 @@ export function IntegrationsSettings({
         setManageDialog("linear");
       },
       onError: (err) =>
-        toast.error(
-          err instanceof Error ? err.message : "Failed to connect Linear"
-        ),
+        showGateOrErrorToast(err, "Failed to connect Linear", "linear-connect"),
       onSettled: () => setIsConnectingLinear(false),
     });
   };
@@ -960,9 +966,7 @@ export function IntegrationsSettings({
         setManageDialog("jira");
       },
       onError: (err) =>
-        toast.error(
-          err instanceof Error ? err.message : "Failed to connect Jira"
-        ),
+        showGateOrErrorToast(err, "Failed to connect Jira", "jira-connect"),
       onSettled: () => setIsConnectingJira(false),
     });
   };
@@ -995,13 +999,15 @@ export function IntegrationsSettings({
           toast.success("Vercel connected");
           void invalidateIntegrationsStatus();
         } else {
-          toast.error(result.error ?? "Failed to connect Vercel");
+          showGateOrErrorToast(
+            result.error,
+            "Failed to connect Vercel",
+            "vercel-connect"
+          );
         }
       },
       onError: (err) =>
-        toast.error(
-          err instanceof Error ? err.message : "Failed to connect Vercel"
-        ),
+        showGateOrErrorToast(err, "Failed to connect Vercel", "vercel-connect"),
       onSettled: () => setIsConnectingVercel(false),
     });
   };
@@ -1033,9 +1039,7 @@ export function IntegrationsSettings({
         void invalidateIntegrationsStatus();
       },
       onError: (err) =>
-        toast.error(
-          err instanceof Error ? err.message : "Failed to connect Slack"
-        ),
+        showGateOrErrorToast(err, "Failed to connect Slack", "slack-connect"),
       onSettled: () => setIsConnectingSlack(false),
     });
   };
@@ -1068,10 +1072,10 @@ export function IntegrationsSettings({
         void invalidateIntegrationsStatus();
       },
       onError: (err) =>
-        toast.error(
-          err instanceof Error
-            ? err.message
-            : "Failed to connect Microsoft Teams"
+        showGateOrErrorToast(
+          err,
+          "Failed to connect Microsoft Teams",
+          "teams-connect"
         ),
       onSettled: () => setIsConnectingTeams(false),
     });
@@ -1211,7 +1215,11 @@ export function IntegrationsSettings({
     }
     if (jiraConnected) return { kind: "connected" };
     if (!canUsePremiumIntegrations) {
-      return { kind: "disabled", reason: premiumDisabledReason };
+      return {
+        kind: "disabled",
+        reason: premiumDisabledReason,
+        onUpgrade: openIntegrationPaywall,
+      };
     }
     if (!canConnectOrgIntegrations) {
       return { kind: "disabled", reason: "Ask your admin to connect" };
@@ -1228,7 +1236,11 @@ export function IntegrationsSettings({
     }
     if (vercelStatus.connected) return { kind: "connected" };
     if (!canUsePremiumIntegrations) {
-      return { kind: "disabled", reason: premiumDisabledReason };
+      return {
+        kind: "disabled",
+        reason: premiumDisabledReason,
+        onUpgrade: openIntegrationPaywall,
+      };
     }
     if (!canConnectOrgIntegrations) {
       return { kind: "disabled", reason: "Ask your admin to connect" };
@@ -1245,7 +1257,11 @@ export function IntegrationsSettings({
     }
     if (slackStatus.connected) return { kind: "connected" };
     if (!canUsePremiumIntegrations) {
-      return { kind: "disabled", reason: premiumDisabledReason };
+      return {
+        kind: "disabled",
+        reason: premiumDisabledReason,
+        onUpgrade: openIntegrationPaywall,
+      };
     }
     if (!canConnectOrgIntegrations) {
       return { kind: "disabled", reason: "Ask your admin to connect" };
@@ -1262,7 +1278,11 @@ export function IntegrationsSettings({
     }
     if (teamsStatus.connected) return { kind: "connected" };
     if (!canUsePremiumIntegrations) {
-      return { kind: "disabled", reason: premiumDisabledReason };
+      return {
+        kind: "disabled",
+        reason: premiumDisabledReason,
+        onUpgrade: openIntegrationPaywall,
+      };
     }
     if (!canConnectOrgIntegrations) {
       return { kind: "disabled", reason: "Ask your admin to connect" };
@@ -1575,8 +1595,10 @@ export function IntegrationsSettings({
                             "Sync queued — tasks will refresh shortly"
                           ),
                         onError: (err) =>
-                          toast.error(
-                            `Sync failed: ${cleanIpcErrorMessage(err)}`
+                          showGateOrErrorToast(
+                            err,
+                            "Sync failed",
+                            "external-task-sync"
                           ),
                       }
                     )
@@ -1726,8 +1748,10 @@ export function IntegrationsSettings({
                             "Sync queued — tasks will refresh shortly"
                           ),
                         onError: (err) =>
-                          toast.error(
-                            `Sync failed: ${cleanIpcErrorMessage(err)}`
+                          showGateOrErrorToast(
+                            err,
+                            "Sync failed",
+                            "external-task-sync"
                           ),
                       }
                     )
