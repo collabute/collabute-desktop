@@ -21,7 +21,10 @@ import { RecordingService } from "./services/recording";
 import { SpeechInputService } from "./services/speech-input";
 import { AuthService } from "./services/auth";
 import { DesktopCaptureOrchestrator } from "./services/desktop-capture-orchestrator";
-import { MeetingApiClient, MeetingApiError } from "./services/api/meeting-api-client";
+import {
+  MeetingApiClient,
+  MeetingApiError,
+} from "./services/api/meeting-api-client";
 import { NotificationService } from "./services/notification.service";
 import { UserNotificationClient } from "./services/websocket/user-notification-client";
 import { NetworkMonitor } from "./services/network-monitor";
@@ -1325,7 +1328,8 @@ class CollabuteApp {
         if (!meetingUrl) {
           return {
             success: false,
-            error: "A direct Google Meet or Zoom link is required to send the notetaker.",
+            error:
+              "A direct Google Meet or Zoom link is required to send the notetaker.",
             code: "BOT_MEETING_URL_REQUIRED",
           };
         }
@@ -1339,7 +1343,8 @@ class CollabuteApp {
           );
           const reservation = await client.reserveMeetingBot(
             meetingUrl,
-            transport.idempotencyKey ?? `desktop:bot:${randomUUID()}`
+            transport.idempotencyKey ?? `desktop:bot:${randomUUID()}`,
+            input?.calendarEventId
           );
           if (!reservation.captureId) {
             return {
@@ -1348,7 +1353,9 @@ class CollabuteApp {
               code: "BOT_RESERVATION_FAILED",
             };
           }
-          const capture = await client.getMeetingBotCapture(reservation.captureId);
+          const capture = await client.getMeetingBotCapture(
+            reservation.captureId
+          );
           this.showMainWindow();
           return {
             success: true,
@@ -1972,7 +1979,7 @@ class CollabuteApp {
     if (this.mainWindow) {
       this.mainWindow.webContents.send(IPC_CHANNELS.OUTLOOK_CALENDAR_CALLBACK, {
         success,
-        error: success ? undefined : error ?? "Outlook connection failed",
+        error: success ? undefined : (error ?? "Outlook connection failed"),
       });
       this.mainWindow.show();
       this.mainWindow.focus();
@@ -1985,7 +1992,9 @@ class CollabuteApp {
 
     const tokens = this.authService.getTokens();
     if (!tokens?.accessToken) {
-      console.warn("[App] Outlook OAuth completed, but no session is available for sync");
+      console.warn(
+        "[App] Outlook OAuth completed, but no session is available for sync"
+      );
       return;
     }
 
@@ -1996,7 +2005,10 @@ class CollabuteApp {
         Authorization: `Bearer ${tokens.accessToken}`,
       },
     }).catch((syncError) => {
-      console.warn("[App] Initial Outlook sync after connect failed:", syncError);
+      console.warn(
+        "[App] Initial Outlook sync after connect failed:",
+        syncError
+      );
     });
   }
 
@@ -2026,7 +2038,9 @@ class CollabuteApp {
     if (this.mainWindow) {
       this.mainWindow.webContents.send(IPC_CHANNELS.TEAMS_CALLBACK, {
         success,
-        error: success ? undefined : error ?? "Microsoft Teams connection failed",
+        error: success
+          ? undefined
+          : (error ?? "Microsoft Teams connection failed"),
       });
       this.mainWindow.show();
       this.mainWindow.focus();

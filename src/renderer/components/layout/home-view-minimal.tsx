@@ -116,7 +116,9 @@ interface MeetingPrepPrompt {
   assistantHint: string;
 }
 
-function normalizeBriefingText(value: string | null | undefined): string | null {
+function normalizeBriefingText(
+  value: string | null | undefined
+): string | null {
   const normalized = value?.replace(/\s+/g, " ").trim();
   return normalized ? normalized : null;
 }
@@ -291,7 +293,8 @@ export const HomeViewMinimal = memo(
     );
 
     useEffect(() => {
-      if (!canLoadProactiveDeck || !user?.id || upcomingEvents.length === 0) return;
+      if (!canLoadProactiveDeck || !user?.id || upcomingEvents.length === 0)
+        return;
       let cancelled = false;
 
       void window.collabute.proactiveDeck
@@ -304,13 +307,23 @@ export const HomeViewMinimal = memo(
           );
         })
         .catch((error) => {
-          console.warn("[HomeViewMinimal] Proactive deck quick-check failed:", error);
+          console.warn(
+            "[HomeViewMinimal] Proactive deck quick-check failed:",
+            error
+          );
         });
 
       return () => {
         cancelled = true;
       };
-    }, [briefingProfile, calendarQuickCheckKey, canLoadProactiveDeck, queryClient, upcomingEvents.length, user?.id]);
+    }, [
+      briefingProfile,
+      calendarQuickCheckKey,
+      canLoadProactiveDeck,
+      queryClient,
+      upcomingEvents.length,
+      user?.id,
+    ]);
 
     const currentUserProfile = useMemo(() => {
       if (!user) {
@@ -469,7 +482,9 @@ export const HomeViewMinimal = memo(
         if (isMeetingPrepTarget(card, resolvedTarget, isCtaClick)) {
           const event =
             resolvedTarget.targetType === "calendar" && resolvedTarget.targetId
-              ? upcomingEvents.find((item) => item.id === resolvedTarget.targetId)
+              ? upcomingEvents.find(
+                  (item) => item.id === resolvedTarget.targetId
+                )
               : undefined;
           const prepPrompt = buildMeetingPrepPrompt(card, event);
           onSendMessage(prepPrompt.message, undefined, {
@@ -478,7 +493,10 @@ export const HomeViewMinimal = memo(
           return;
         }
 
-        if (resolvedTarget.targetType === "meeting" && resolvedTarget.targetId) {
+        if (
+          resolvedTarget.targetType === "meeting" &&
+          resolvedTarget.targetId
+        ) {
           onViewMeeting?.(resolvedTarget.targetId);
           return;
         }
@@ -493,7 +511,10 @@ export const HomeViewMinimal = memo(
           return;
         }
 
-        if (resolvedTarget.targetType === "calendar" && resolvedTarget.targetId) {
+        if (
+          resolvedTarget.targetType === "calendar" &&
+          resolvedTarget.targetId
+        ) {
           const event = upcomingEvents.find(
             (item) => item.id === resolvedTarget.targetId
           );
@@ -504,6 +525,7 @@ export const HomeViewMinimal = memo(
                   eventId: event.id,
                   title: event.title,
                   startTime: event.startTime,
+                  endTime: event.endTime,
                   meetingUrl: event.meetingUrl,
                 });
               const participantsPreview = buildUpcomingParticipantPreviews(
@@ -525,7 +547,10 @@ export const HomeViewMinimal = memo(
               });
               return;
             } catch (error) {
-              console.error("[HomeViewMinimal] Failed to open proactive calendar card:", error);
+              console.error(
+                "[HomeViewMinimal] Failed to open proactive calendar card:",
+                error
+              );
               toast.error("Could not open meeting details. Please try again.");
               return;
             }
@@ -1069,6 +1094,7 @@ function UpcomingEventsSection({
             eventId: event.id,
             title: event.title,
             startTime: event.startTime,
+            endTime: event.endTime,
             meetingUrl: event.meetingUrl,
           });
         const participantsPreview = buildUpcomingParticipantPreviews(
@@ -1206,7 +1232,9 @@ function UpcomingEventsSection({
                   >
                     <HugeiconsIcon icon={Video02Icon} size={12} weight="fill" />
                     <span>
-                      {meetingBotAutomationEnabled ? "Send notetaker" : "Capture"}
+                      {meetingBotAutomationEnabled
+                        ? "Send notetaker"
+                        : "Capture"}
                     </span>
                   </Button>
                   {e.meetingUrl?.trim() && (

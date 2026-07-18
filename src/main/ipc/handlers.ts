@@ -916,7 +916,9 @@ export function registerIpcHandlers(
         action: "start-recording" | "send-bot" | "dismiss" | "none";
       }>((resolve) => {
         let settled = false;
-        const finish = (action: "start-recording" | "send-bot" | "dismiss" | "none") => {
+        const finish = (
+          action: "start-recording" | "send-bot" | "dismiss" | "none"
+        ) => {
           if (settled) return;
           settled = true;
           resolve({ action });
@@ -981,7 +983,8 @@ export function registerIpcHandlers(
           return {
             success: false,
             code: "BOT_RESERVATION_UNAVAILABLE",
-            error: "Meeting bot capture is not available in this version of Collabute.",
+            error:
+              "Meeting bot capture is not available in this version of Collabute.",
           };
         }
         return options.onMeetingPromptStartRecording({
@@ -1043,7 +1046,8 @@ export function registerIpcHandlers(
             meetingUrl: recordingOptions?.meetingUrl,
             calendarAttendees: recordingOptions?.calendarAttendees,
             calendarAttendeeDetails: recordingOptions?.calendarAttendeeDetails,
-            calendarCounterpartEmail: recordingOptions?.calendarCounterpartEmail,
+            calendarCounterpartEmail:
+              recordingOptions?.calendarCounterpartEmail,
             twoAttendeeSpeakerAttribution:
               recordingOptions?.twoAttendeeSpeakerAttribution,
             idempotencyKey: transport.idempotencyKey,
@@ -1220,8 +1224,10 @@ export function registerIpcHandlers(
         body: JSON.stringify({
           title: request.title?.trim() || "Untitled Meeting",
           source: inferMeetingSourceFromUrl(request.meetingUrl),
-          scheduledStartAt: request.startTime,
-          externalMeetingId: eventId,
+          scheduledStart: request.startTime,
+          ...(request.endTime ? { scheduledEnd: request.endTime } : {}),
+          externalId: eventId,
+          ...(request.meetingUrl ? { meetingUrl: request.meetingUrl } : {}),
         }),
       });
 
@@ -1253,8 +1259,9 @@ export function registerIpcHandlers(
             (await listResponse.json()) as MeetingListResponse;
           const matchedMeeting = listPayload.meetings.find(
             (meeting) =>
-              (meeting.scheduledStart ?? "") === request.startTime &&
-              (meeting.title ?? "").trim() === (request.title ?? "").trim()
+              meeting.externalId === eventId ||
+              ((meeting.scheduledStart ?? "") === request.startTime &&
+                (meeting.title ?? "").trim() === (request.title ?? "").trim())
           );
           if (matchedMeeting?.id) {
             saveCalendarEventMeetingMapping(eventId, matchedMeeting.id);

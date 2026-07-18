@@ -421,8 +421,10 @@ export type MeetingStatus =
 export interface CreateMeetingRequest {
   title: string;
   source: MeetingSource;
-  scheduledStartAt?: string;
-  externalMeetingId?: string;
+  scheduledStart?: string;
+  scheduledEnd?: string;
+  externalId?: string;
+  meetingUrl?: string;
 }
 
 export interface Meeting {
@@ -431,7 +433,7 @@ export interface Meeting {
   status: MeetingStatus;
   source: MeetingSource;
   organizationId: string;
-  externalMeetingId?: string;
+  externalId?: string;
   startedAt?: string;
   endedAt?: string;
   createdAt: string;
@@ -513,7 +515,10 @@ export interface MeetingListItem {
   title: string | null;
   source: MeetingSource;
   status: MeetingStatus;
+  externalId?: string | null;
+  meetingUrl?: string | null;
   scheduledStart: string | null;
+  scheduledEnd?: string | null;
   actualStart: string | null;
   actualEnd: string | null;
   createdAt: string;
@@ -643,6 +648,7 @@ export interface EnsureMeetingFromCalendarEventRequest {
   eventId: string;
   title: string;
   startTime: string;
+  endTime?: string;
   meetingUrl: string | null;
 }
 

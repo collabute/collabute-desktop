@@ -184,11 +184,15 @@ export class MeetingApiClient {
    */
   async reserveMeetingBot(
     meetingUrl: string,
-    idempotencyKey: string
+    idempotencyKey: string,
+    calendarEventId?: string
   ): Promise<MeetingBotReservation> {
     return this.request<MeetingBotReservation>("/api/meeting-capture/manual", {
       method: "POST",
-      body: JSON.stringify({ meetingUrl }),
+      body: JSON.stringify({
+        meetingUrl,
+        ...(calendarEventId ? { calendarEventId } : {}),
+      }),
       headers: { "idempotency-key": idempotencyKey },
     });
   }
