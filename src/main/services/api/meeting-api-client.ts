@@ -217,6 +217,29 @@ export class MeetingApiClient {
     });
   }
 
+  /**
+   * A disclosure receipt is intentionally bound to the trusted desktop
+   * session. When the desktop refreshes that session, renew the receipt only
+   * when the user has already accepted this exact disclosure through their
+   * ALL_ELIGIBLE policy. A changed disclosure still requires an explicit user
+   * decision and is left for the caller to surface.
+   */
+  async renewAutomaticCaptureConsent(idempotencyKey: string): Promise<boolean> {
+    const readiness = await this.getMeetingCaptureReadiness();
+    if (!readiness.consentRequired || !readiness.disclosure) return false;
+
+    const policy = (await this.getMeetingCapturePolicy()).effective;
+    if (
+      policy.mode !== "ALL_ELIGIBLE" ||
+      policy.consentVersion !== readiness.disclosure.version
+    ) {
+      return false;
+    }
+
+    await this.acceptMeetingCaptureDisclosure(idempotencyKey);
+    return true;
+  }
+
   async updateMeetingCapturePolicy(
     policy: MeetingCapturePolicy,
     mode: MeetingCapturePolicy["mode"]

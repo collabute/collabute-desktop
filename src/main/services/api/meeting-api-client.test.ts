@@ -72,4 +72,53 @@ describe("MeetingApiClient quickStart idempotency", () => {
       })
     );
   });
+
+  it("renews a session-bound receipt only for the already accepted automatic policy", async () => {
+    globalThis.fetch = mock(async (url: string) => {
+      if (url.endsWith("/readiness")) {
+        return new Response(
+          JSON.stringify({
+            consentRequired: true,
+            disclosure: { version: "v1", documentUrl: "https://example.test/disclosure", expiresAt: null },
+          }),
+          { headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url.endsWith("/policy")) {
+        return new Response(
+          JSON.stringify({
+            effective: {
+              id: "policy-1",
+              mode: "ALL_ELIGIBLE",
+              botDisplayName: "Collabute Notetaker",
+              captureVideo: false,
+              retentionHours: 24,
+              joinLeadSeconds: 30,
+              consentVersion: "v1",
+              version: 1,
+            },
+          }),
+          { headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(JSON.stringify({}), {
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+    const client = new MeetingApiClient({
+      baseUrl: "https://api.example.test",
+      token: "access-token",
+    });
+
+    await expect(client.renewAutomaticCaptureConsent("desktop:consent:session-1")).resolves.toBe(
+      true
+    );
+    expect(globalThis.fetch).toHaveBeenLastCalledWith(
+      "https://api.example.test/api/meeting-capture/consent/accept",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({ "idempotency-key": "desktop:consent:session-1" }),
+      })
+    );
+  });
 });

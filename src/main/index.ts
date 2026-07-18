@@ -21,7 +21,7 @@ import { RecordingService } from "./services/recording";
 import { SpeechInputService } from "./services/speech-input";
 import { AuthService } from "./services/auth";
 import { DesktopCaptureOrchestrator } from "./services/desktop-capture-orchestrator";
-import { MeetingApiClient } from "./services/api/meeting-api-client";
+import { MeetingApiClient, MeetingApiError } from "./services/api/meeting-api-client";
 import { NotificationService } from "./services/notification.service";
 import { UserNotificationClient } from "./services/websocket/user-notification-client";
 import { NetworkMonitor } from "./services/network-monitor";
@@ -1334,6 +1334,9 @@ class CollabuteApp {
             baseUrl: this.storageService.getResolvedApiUrl(),
             token,
           });
+          await client.renewAutomaticCaptureConsent(
+            `desktop:meeting-bot-consent:${randomUUID()}`
+          );
           const reservation = await client.reserveMeetingBot(
             meetingUrl,
             transport.idempotencyKey ?? `desktop:bot:${randomUUID()}`
@@ -1356,8 +1359,14 @@ class CollabuteApp {
           console.error("[Main] Failed to reserve meeting bot:", error);
           return {
             success: false,
-            error: "Couldn't send the meeting notetaker. Check your capture settings and try again.",
-            code: "BOT_RESERVATION_FAILED",
+            error:
+              error instanceof MeetingApiError
+                ? error.message
+                : "Couldn't send the meeting notetaker. Please try again.",
+            code:
+              error instanceof MeetingApiError && error.status === 428
+                ? "CAPTURE_CONSENT_REQUIRED"
+                : "BOT_RESERVATION_FAILED",
           };
         }
       },
