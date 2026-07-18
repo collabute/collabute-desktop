@@ -36,6 +36,8 @@ import {
   type ChatActionSubmission,
 } from "@renderer/features/chat/components/action-tray";
 import { CreateFolderModal, FolderPicker } from "@renderer/features/folders/components";
+import { getStaleReviewTextChunkIds } from "@renderer/features/chat/lib/chat-confirmation";
+import { buildAssistantTimeline } from "@renderer/features/chat/lib/assistant-timeline";
 import { MessageResponse, MessageContent } from "@renderer/features/chat/components/message";
 import { ChatStatusLine } from "@renderer/features/chat/components/chat-status-line";
 import { LlmFeedback } from "@renderer/features/chat/components/llm-feedback";
@@ -195,15 +197,11 @@ export function resolveParticipantEmailLabel(input: {
 
 const STREAM_CHUNK_BATCH_MS = 32;
 const MEETING_DETAIL_VIEWPORT_CLASS =
-  "flex h-full min-h-0 flex-col bg-background px-3 md:px-4 xl:px-5";
-const MEETING_DETAIL_PANEL_CLASS =
-  "mx-auto flex h-full min-h-0 w-full max-w-[68rem] xl:max-w-[76rem] 2xl:max-w-[88rem] flex-col";
-const MEETING_DETAIL_SHELL_CLASS =
-  "mx-auto w-full max-w-[66rem] xl:max-w-[72rem] 2xl:max-w-[84rem]";
-const MEETING_DETAIL_CONTENT_CLASS =
-  "mx-auto w-full max-w-[62rem] xl:max-w-[68rem] 2xl:max-w-[74rem]";
-const MEETING_DETAIL_READING_CLASS =
-  "mx-auto w-full max-w-[56rem] xl:max-w-[60rem] 2xl:max-w-[66rem]";
+  "flex h-full min-h-0 flex-col bg-background";
+const MEETING_DETAIL_PANEL_CLASS = "flex h-full min-h-0 w-full flex-col";
+const MEETING_DETAIL_SHELL_CLASS = "w-full";
+const MEETING_DETAIL_CONTENT_CLASS = "w-full";
+const MEETING_DETAIL_READING_CLASS = "w-full max-w-[75rem]";
 
 interface MeetingDetailProps {
   meetingId: string;
@@ -2059,10 +2057,10 @@ export const MeetingDetail = memo(
         <div className={MEETING_DETAIL_PANEL_CLASS}>
           {/* Scrollable content */}
           <div ref={contentRef} className="flex-1 min-h-0 overflow-y-auto">
-            <div className="px-6 py-5">
+            <div className="px-6 py-9 md:px-10 xl:px-[60px] xl:py-11">
               <div className={MEETING_DETAIL_CONTENT_CLASS}>
                 {/* Header: title + metadata + actions */}
-                <header className="mb-6">
+                <header>
                   {prefilledShareMessage && viewerAccess.canShare && (
                     <div className="mb-3 rounded-lg border border-accent/30 bg-accent/10 px-3 py-2.5">
                       <div className="flex items-center justify-between gap-3">
@@ -2082,8 +2080,8 @@ export const MeetingDetail = memo(
                     </div>
                   )}
                   {/* Title row */}
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex flex-1 min-w-0 items-center gap-2">
+                  <div className="flex items-start justify-between gap-6">
+                    <div className="min-w-0 flex-1">
                       <h1
                         className="text-xl font-semibold text-foreground leading-tight min-w-0 truncate"
                         style={{ textWrap: "balance" }}
@@ -2097,6 +2095,34 @@ export const MeetingDetail = memo(
                         >
                           Meeting Room
                         </span>
+                      )}
+                      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                        <MeetingDetailTabInlineMeta
+                          formattedDate={formattedDate}
+                          formattedTime={formattedTime}
+                          duration={duration}
+                          participantCount={participantCount}
+                          participantPreview={headerParticipantPreview}
+                          showJoinButton={showJoinButton}
+                          onJoinMeeting={handleJoinMeeting}
+                          transcriptStats={transcriptDisplayStats}
+                        />
+                      </div>
+
+                      {(meeting.qualityScore || sharedByLabel) && (
+                        <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                          {meeting.qualityScore && (
+                            <MeetingQualityIndicator score={meeting.qualityScore} />
+                          )}
+                          {sharedByLabel && (
+                            <Badge
+                              variant="outline"
+                              className="rounded-full border-accent/30 bg-accent/5 text-accent"
+                            >
+                              Shared by {sharedByLabel}
+                            </Badge>
+                          )}
+                        </div>
                       )}
                     </div>
 
@@ -2175,22 +2201,6 @@ export const MeetingDetail = memo(
                       </button>
                     </div>
                   </div>
-
-                  {(meeting.qualityScore || sharedByLabel) && (
-                    <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                      {meeting.qualityScore && (
-                        <MeetingQualityIndicator score={meeting.qualityScore} />
-                      )}
-                      {sharedByLabel && (
-                        <Badge
-                          variant="outline"
-                          className="rounded-full border-accent/30 bg-accent/5 text-accent"
-                        >
-                          Shared by {sharedByLabel}
-                        </Badge>
-                      )}
-                    </div>
-                  )}
                 </header>
 
                 {/* Folder picker popover */}
@@ -2207,138 +2217,123 @@ export const MeetingDetail = memo(
                 <CreateFolderModal
                   isOpen={showCreateFolderModal}
                   onClose={() => setShowCreateFolderModal(false)}
+                  onCreated={(folder) => handleToggleFolder(folder.id, true)}
                 />
 
-                {/* Tab bar + inline metadata */}
-                <div className="mb-5">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                      <Tabs
-                        tabs={[
-                        ...(!isUpcomingMeeting
-                          ? [
-                              {
-                                id: "overview" as const,
-                                label: "Overview",
-                                icon: (
-                                  <HugeiconsIcon
-                                    icon={LayoutGridIcon}
-                                    weight="fill"
-                                    className="w-4 h-4"
-                                    aria-hidden="true"
-                                  />
-                                ),
-                              },
-                            ]
-                          : []),
+                {/* Section navigation occupies its own row below the meeting header. */}
+                <div className="mb-10 mt-10">
+                  <div className="min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    <Tabs
+                      tabs={[
+                      ...(!isUpcomingMeeting
+                        ? [
+                            {
+                              id: "overview" as const,
+                              label: "Overview",
+                              icon: (
+                                <HugeiconsIcon
+                                  icon={LayoutGridIcon}
+                                  weight="fill"
+                                  className="w-4 h-4"
+                                  aria-hidden="true"
+                                />
+                              ),
+                            },
+                          ]
+                        : []),
+                      {
+                        id: "notes" as const,
+                        label: "Notes",
+                        icon: (
+                          <HugeiconsIcon
+                            icon={Home01Icon}
+                            weight="fill"
+                            className="w-4 h-4"
+                            aria-hidden="true"
+                          />
+                        ),
+                      },
+                      ...(showAiTab
+                        ? [
+                            {
+                              id: "ai" as const,
+                              label: "AI",
+                              icon: (
+                                <HugeiconsIcon
+                                  icon={SparklesIcon}
+                                  weight="fill"
+                                  className="w-4 h-4"
+                                  aria-hidden="true"
+                                />
+                              ),
+                            },
+                          ]
+                        : []),
+                      ...(hasTranscriptOrProcessing
+                        ? [
+                            {
+                              id: "transcript" as const,
+                              label: "Transcript",
+                              icon: (
+                                <HugeiconsIcon
+                                  icon={File01Icon}
+                                  weight="fill"
+                                  className="w-4 h-4"
+                                  aria-hidden="true"
+                                />
+                              ),
+                            },
+                          ]
+                        : []),
+                    ]}
+                    activeTab={activeTab}
+                    onChange={(requestedTabId) => {
+                      const nextState = handleMeetingDetailTabChange(
                         {
-                          id: "notes" as const,
-                          label: "Notes",
-                          icon: (
-                            <HugeiconsIcon
-                              icon={Home01Icon}
-                              weight="fill"
-                              className="w-4 h-4"
-                              aria-hidden="true"
-                            />
-                          ),
+                          activeTab,
+                          splitNotesTranscript,
                         },
-                        ...(showAiTab
-                          ? [
-                              {
-                                id: "ai" as const,
-                                label: "AI",
-                                icon: (
-                                  <HugeiconsIcon
-                                    icon={SparklesIcon}
-                                    weight="fill"
-                                    className="w-4 h-4"
-                                    aria-hidden="true"
-                                  />
-                                ),
-                              },
-                            ]
-                          : []),
-                        ...(hasTranscriptOrProcessing
-                          ? [
-                              {
-                                id: "transcript" as const,
-                                label: "Transcript",
-                                icon: (
-                                  <HugeiconsIcon
-                                    icon={File01Icon}
-                                    weight="fill"
-                                    className="w-4 h-4"
-                                    aria-hidden="true"
-                                  />
-                                ),
-                              },
-                            ]
-                          : []),
-                      ]}
-                      activeTab={activeTab}
-                      onChange={(requestedTabId) => {
-                        const nextState = handleMeetingDetailTabChange(
-                          {
-                            activeTab,
-                            splitNotesTranscript,
-                          },
-                          requestedTabId
-                        );
+                        requestedTabId
+                      );
 
-                        if (
-                          nextState.activeTab === "transcript" &&
-                          activeTab !== "transcript"
-                        ) {
-                          trackEvent("Transcript_Viewed", {
+                      if (
+                        nextState.activeTab === "transcript" &&
+                        activeTab !== "transcript"
+                      ) {
+                        trackEvent("Transcript_Viewed", {
+                          meetingId,
+                          contextType: "meeting",
+                        });
+                      }
+
+                      if (
+                        nextState.splitNotesTranscript !==
+                        splitNotesTranscript
+                      ) {
+                        splitNotesTranscriptRef.current =
+                          nextState.splitNotesTranscript;
+                        setSplitNotesTranscript(
+                          nextState.splitNotesTranscript
+                        );
+                        void persistSplitPreference(
+                          nextState.splitNotesTranscript
+                        );
+                        trackEvent(
+                          nextState.splitNotesTranscript
+                            ? MEETING_DETAIL_EVENTS.SPLIT_TOGGLED_ON
+                            : MEETING_DETAIL_EVENTS.SPLIT_TOGGLED_OFF,
+                          {
                             meetingId,
                             contextType: "meeting",
-                          });
-                        }
+                          }
+                        );
+                      }
 
-                        if (
-                          nextState.splitNotesTranscript !==
-                          splitNotesTranscript
-                        ) {
-                          splitNotesTranscriptRef.current =
-                            nextState.splitNotesTranscript;
-                          setSplitNotesTranscript(
-                            nextState.splitNotesTranscript
-                          );
-                          void persistSplitPreference(
-                            nextState.splitNotesTranscript
-                          );
-                          trackEvent(
-                            nextState.splitNotesTranscript
-                              ? MEETING_DETAIL_EVENTS.SPLIT_TOGGLED_ON
-                              : MEETING_DETAIL_EVENTS.SPLIT_TOGGLED_OFF,
-                            {
-                              meetingId,
-                              contextType: "meeting",
-                            }
-                          );
-                        }
-
-                        setActiveTab(nextState.activeTab);
-                      }}
-                      ariaLabel="Meeting sections"
-                      className="shrink-0"
+                      setActiveTab(nextState.activeTab);
+                    }}
+                    ariaLabel="Meeting sections"
+                    className="w-max"
                     />
-
-                      <div className="flex shrink-0 items-center gap-1.5 border-l border-border/40 pl-2">
-                        <MeetingDetailTabInlineMeta
-                          formattedDate={formattedDate}
-                          formattedTime={formattedTime}
-                          duration={duration}
-                          participantCount={participantCount}
-                          participantPreview={headerParticipantPreview}
-                          showJoinButton={showJoinButton}
-                          onJoinMeeting={handleJoinMeeting}
-                          transcriptStats={transcriptDisplayStats}
-                        />
-                      </div>
-                    </div>
-
                   </div>
 
                   {/* Processing progress bar */}
@@ -2570,7 +2565,6 @@ export const MeetingDetail = memo(
               contextType="meeting"
               meetingId={meetingId}
               showRecording={isLiveRecording}
-              hideRecordingIndicator={isLiveRecording}
               recording={isLiveRecording ? recording : undefined}
               onStartRecording={isLiveRecording ? onStartRecording : undefined}
               onStopRecording={isLiveRecording ? onStopRecording : undefined}
@@ -3137,6 +3131,12 @@ const MeetingChatRow = memo(
         const timelineArtifacts = visibleArtifacts.filter(
           (artifact) => artifact.type !== "connect_prompt"
         );
+        const staleReviewTextChunkIds = getStaleReviewTextChunkIds(msg);
+        const timelineItems = buildAssistantTimeline(
+          msg.assistantParts ?? [],
+          timelineArtifacts,
+          staleReviewTextChunkIds
+        );
         return (
           <div key={msg.id}>
             <motion.div
@@ -3179,20 +3179,24 @@ const MeetingChatRow = memo(
                     </span>
                   )}
                 {msg.role === "user" ? (
-                  <MessageContent
-                    from="user"
-                    className="px-3 py-2 text-[13px] leading-5"
-                  >
-                    {msg.integrationMentions && (
+                  <div className="flex w-fit flex-col gap-1">
+                    {msg.integrationMentions &&
+                    msg.integrationMentions.length > 0 ? (
                       <IntegrationMentionChipGroup
                         mentions={msg.integrationMentions}
-                        className="mb-1 justify-end"
+                        className="self-start gap-1"
+                        chipClassName="h-6 max-w-[190px]"
                       />
-                    )}
-                    <span className="text-[13px] leading-5 whitespace-pre-wrap">
-                      {msg.content}
-                    </span>
-                  </MessageContent>
+                    ) : null}
+                    <MessageContent
+                      from="user"
+                      className="self-end px-3 py-2 text-[13px] leading-5"
+                    >
+                      <span className="text-[13px] leading-5 whitespace-pre-wrap">
+                        {msg.content}
+                      </span>
+                    </MessageContent>
+                  </div>
                 ) : (
                   <div className="space-y-2">
                     {msg.assistantParts && msg.assistantParts.length > 0 ? (
@@ -3210,76 +3214,55 @@ const MeetingChatRow = memo(
                             />
                           </MessageContent>
                         ) : null}
-                        {msg.assistantParts.map((part, partIndex, parts) => {
-                          if (part.type === "text_chunk") {
-                            // Empty chunks render nothing — the dedicated
-                            // status block above already covers the
-                            // "streaming, no text yet" state.
-                            if (!part.text) return null;
+                        {timelineItems.map((item, itemIndex) => {
+                          if (item.kind === "text") {
                             return (
                               <MessageContent
-                                key={part.id}
+                                key={item.id}
                                 from="assistant"
                                 isStreaming={msg.isStreaming}
                                 className="text-[13px] leading-5"
                               >
                                 <MessageResponse isStreaming={msg.isStreaming}>
-                                  {part.text}
+                                  {item.text}
                                 </MessageResponse>
                               </MessageContent>
                             );
                           }
 
-                          if (part.type === "retrieval_summary") {
+                          if (item.kind === "retrieval") {
                             return (
                               <MeetingRetrievalEvidence
-                                key={part.id}
+                                key={item.id}
                                 summary={msg.retrievalSummary}
                               />
                             );
                           }
 
-                          if (
-                            part.type === "tool_call" ||
-                            part.type === "tool_result"
-                          ) {
-                            const firstPartIndex = parts.findIndex(
-                              (candidate) =>
-                                (candidate.type === "tool_call" ||
-                                  candidate.type === "tool_result") &&
-                                candidate.toolCallId === part.toolCallId
-                            );
-                            if (firstPartIndex !== partIndex) return null;
-                            const artifact = timelineArtifacts.find(
-                              (entry) => entry.id === part.toolCallId
-                            );
-                            if (!artifact) return null;
-                            return (
-                              <motion.div
-                                key={part.id}
-                                initial={{ opacity: 0 }}
-                                animate={{ opacity: 1 }}
-                                transition={{
-                                  duration: 0.15,
-                                  delay: partIndex * 0.02,
-                                }}
-                                className="my-3"
-                              >
-                                <ArtifactRenderer
-                                  artifact={artifact}
-                                  onViewMeeting={onViewMeeting}
-                                  onSuggestionApprove={onSuggestionApprove}
-                                  onSuggestionModify={onSuggestionModify}
-                                  onSuggestionReject={onSuggestionReject}
-                                  teamMembers={teamMembers}
-                                  onConfirmAction={onConfirmAction}
-                                  onConnectIntegration={onConnectIntegration}
-                                  onRetryFailed={onRetryFailed}
-                                />
-                              </motion.div>
-                            );
-                          }
-                          return null;
+                          return (
+                            <motion.div
+                              key={item.id}
+                              initial={{ opacity: 0 }}
+                              animate={{ opacity: 1 }}
+                              transition={{
+                                duration: 0.15,
+                                delay: itemIndex * 0.02,
+                              }}
+                              className="my-3"
+                            >
+                              <ArtifactRenderer
+                                artifact={item.artifact}
+                                onViewMeeting={onViewMeeting}
+                                onSuggestionApprove={onSuggestionApprove}
+                                onSuggestionModify={onSuggestionModify}
+                                onSuggestionReject={onSuggestionReject}
+                                teamMembers={teamMembers}
+                                onConfirmAction={onConfirmAction}
+                                onConnectIntegration={onConnectIntegration}
+                                onRetryFailed={onRetryFailed}
+                              />
+                            </motion.div>
+                          );
                         })}
                       </>
                     ) : (

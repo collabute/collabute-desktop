@@ -101,6 +101,8 @@ import type {
   McpProviderIntegrationStatus,
   PosthogMcpStatus,
   PosthogProjectOption,
+  NotionIntegrationStatus,
+  NotionConnectResult,
   SlackIntegrationStatus,
   SlackConnectResult,
   SlackChannel,
@@ -112,6 +114,10 @@ import type {
   SlackProactiveRunInput,
   SlackShareToRecipientInput,
   SlackShareToRecipientResult,
+  ImessageAgentStatus,
+  ImessageAgentSettings,
+  ImessageAgentSetupResult,
+  UpdateImessageAgentSettingsInput,
   TeamsIntegrationStatus,
   TeamsConnectResult,
   TeamsTeamInfo,
@@ -148,6 +154,7 @@ import type {
   BillingTier,
   BillingStatus,
   BillingEntitlement,
+  UpgradeRequestResult,
   TeamInvitationMutationResult,
   MeetingDetectedPromptPayload,
   NativeNotificationEvent,
@@ -851,6 +858,13 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.RECORDING_PILL_DISMISS),
   },
 
+  meetingCapture: {
+    getAutomation: () =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_CAPTURE_AUTOMATION_GET),
+    setAutomation: (input: { enabled: boolean; acceptDisclosure?: boolean }) =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_CAPTURE_AUTOMATION_SET, input),
+  },
+
   meetingPrompt: {
     startRecording: (input?: {
       eventId?: string;
@@ -859,14 +873,21 @@ const collabuteAPI = {
       calendarEventId?: string;
       calendarAttendees?: string[];
       sourceApp?: string;
-    }): Promise<{ success: boolean; error?: string }> =>
+      captureMode?: RecordingStartOptions["captureMode"];
+      captureIdempotencyKey?: string;
+    }): Promise<{
+      success: boolean;
+      error?: string;
+      code?: string;
+      meetingId?: string;
+    }> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_PROMPT_START_RECORDING, input),
 
     dismiss: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_PROMPT_DISMISS),
 
     showActions: (): Promise<{
-      action: "start-recording" | "dismiss" | "none";
+      action: "start-recording" | "send-bot" | "dismiss" | "none";
     }> => ipcRenderer.invoke(IPC_CHANNELS.MEETING_PROMPT_SHOW_ACTIONS),
 
     onShow: (
@@ -1295,7 +1316,11 @@ const collabuteAPI = {
       meetingId: string,
       action: DetectedAction
     ): Promise<DetectedActionDispatchResponse> =>
-      ipcRenderer.invoke(IPC_CHANNELS.MEETING_ACTIONS_DISPATCH, meetingId, action),
+      ipcRenderer.invoke(
+        IPC_CHANNELS.MEETING_ACTIONS_DISPATCH,
+        meetingId,
+        action
+      ),
 
     setStatus: (
       meetingId: string,
@@ -1323,9 +1348,7 @@ const collabuteAPI = {
     get: (taskId: string): Promise<ExternalTask | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_GET, taskId),
 
-    sync: (
-      options?: ExternalTasksSyncOptions
-    ): Promise<{ success: boolean }> =>
+    sync: (options?: ExternalTasksSyncOptions): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_SYNC, options),
 
     autoAssign: (taskId: string): Promise<AssigneeSuggestion[]> =>
@@ -1425,6 +1448,33 @@ const collabuteAPI = {
 
     disconnect: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.POSTHOG_MCP_DISCONNECT),
+  },
+
+  notion: {
+    getStatus: (): Promise<NotionIntegrationStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.NOTION_STATUS),
+
+    connect: (): Promise<NotionConnectResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.NOTION_CONNECT),
+
+    disconnect: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.NOTION_DISCONNECT),
+
+    onCallback: (
+      callback: (result: {
+        success: boolean;
+        workspaceName?: string;
+        error?: string;
+      }) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        result: { success: boolean; workspaceName?: string; error?: string }
+      ) => callback(result);
+      ipcRenderer.on(IPC_CHANNELS.NOTION_CALLBACK, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.NOTION_CALLBACK, handler);
+    },
   },
 
   slack: {
@@ -1752,6 +1802,22 @@ const collabuteAPI = {
       ),
   },
 
+  imessage: {
+    getStatus: (): Promise<ImessageAgentStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMESSAGE_STATUS),
+
+    createSetupCode: (): Promise<ImessageAgentSetupResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMESSAGE_SETUP_CODE),
+
+    updateSettings: (
+      updates: UpdateImessageAgentSettingsInput
+    ): Promise<ImessageAgentSettings> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMESSAGE_SETTINGS_UPDATE, updates),
+
+    disable: (): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMESSAGE_DISABLE),
+  },
+
   shell: {
     openExternal: (url: string): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.SHELL_OPEN_EXTERNAL, url),
@@ -1860,6 +1926,12 @@ const collabuteAPI = {
       billingInterval?: BillingInterval;
     }): Promise<{ url: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.BILLING_CREATE_PORTAL, options),
+
+    requestUpgrade: (options: {
+      targetTier: BillingTier;
+      feature?: string;
+    }): Promise<UpgradeRequestResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.BILLING_REQUEST_UPGRADE, options),
 
     onSuccess: (
       callback: (data: { sessionId?: string }) => void

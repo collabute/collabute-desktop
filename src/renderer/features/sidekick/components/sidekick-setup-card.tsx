@@ -1,0 +1,184 @@
+import { useState } from "react";
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { CheckmarkCircle01Icon, Copy01Icon } from "@hugeicons/core-free-icons";
+import { Button } from "@renderer/components/ui/button";
+import { toast } from "@renderer/lib/toast";
+import { cn } from "@renderer/lib/utils";
+import {
+  formatCountdown,
+  type StoredSidekickSetup,
+} from "../lib/sidekick-state";
+
+function CopyButton({ value, label }: { value: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    void window.collabute.clipboard
+      .writeText(value)
+      .then(() => {
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1500);
+      })
+      .catch(() => toast.error("Couldn't copy — select it manually"));
+  };
+
+  return (
+    <Button
+      type="button"
+      size="icon-xs"
+      variant="ghost"
+      aria-label={label}
+      onClick={handleCopy}
+    >
+      <HugeiconsIcon icon={copied ? CheckmarkCircle01Icon : Copy01Icon} />
+    </Button>
+  );
+}
+
+interface SidekickSetupCardProps {
+  setup: StoredSidekickSetup | null;
+  isExpired: boolean;
+  secondsRemaining: number | null;
+  onGenerate: () => void;
+  isGenerating: boolean;
+  onCancelSetup: () => void;
+  isCancelling: boolean;
+}
+
+/**
+ * The "waiting for your text" step. The one-click deep link leads; manual
+ * copy is the fallback. The code never truncates, expiry is a live countdown,
+ * and the card says out loud that it updates on its own.
+ */
+export function SidekickSetupCard({
+  setup,
+  isExpired,
+  secondsRemaining,
+  onGenerate,
+  isGenerating,
+  onCancelSetup,
+  isCancelling,
+}: SidekickSetupCardProps) {
+  const hasUsableCode = Boolean(setup) && !isExpired;
+
+  return (
+    <div className="space-y-4 rounded-xl border border-border bg-card p-5">
+      {hasUsableCode && setup ? (
+        <>
+          <div className="space-y-1">
+            <h4 className="text-sm font-semibold text-foreground">
+              One text and you're set
+            </h4>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Your sidekick is standing by. Send it the code below and it'll
+              text you right back.
+            </p>
+          </div>
+
+          {setup.setupUrl ? (
+            <Button
+              type="button"
+              size="sm"
+              className="w-full"
+              onClick={async () => {
+                if (setup.setupUrl) {
+                  const result = await window.collabute.shell.openExternal(
+                    setup.setupUrl
+                  );
+                  if (!result.success) {
+                    toast.error("Couldn't open Messages — copy the code below");
+                  }
+                }
+              }}
+            >
+              Open Messages with your code
+            </Button>
+          ) : null}
+
+          <div className="space-y-2 rounded-lg border border-border bg-muted/15 p-3">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              {setup.setupUrl ? "Or send it yourself" : "Send it from Messages"}
+            </p>
+            <div className="flex items-center gap-2">
+              <code className="min-w-0 flex-1 break-all font-mono text-xl font-semibold tracking-[0.2em] text-foreground">
+                {setup.code}
+              </code>
+              <CopyButton value={setup.code} label="Copy setup code" />
+            </div>
+            {setup.setupPhoneNumber ? (
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <span className="min-w-0">
+                  to{" "}
+                  <span className="font-medium tabular-nums text-foreground">
+                    {setup.setupPhoneNumber}
+                  </span>
+                </span>
+                <CopyButton
+                  value={setup.setupPhoneNumber}
+                  label="Copy setup phone number"
+                />
+              </div>
+            ) : null}
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full rounded-full bg-success/60 motion-safe:animate-ping" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-success" />
+              </span>
+              Waiting for your text — this updates on its own
+            </span>
+            {secondsRemaining !== null ? (
+              <span
+                className={cn(
+                  "shrink-0 text-xs tabular-nums",
+                  secondsRemaining < 60
+                    ? "font-medium text-warning"
+                    : "text-muted-foreground"
+                )}
+              >
+                Code expires in {formatCountdown(secondsRemaining)}
+              </span>
+            ) : null}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="space-y-1">
+            <h4 className="text-sm font-semibold text-foreground">
+              {isExpired ? "That code expired" : "Pick up where you left off"}
+            </h4>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {isExpired
+                ? "No harm done — grab a fresh one. It only takes a second."
+                : "Your setup is still pending, but the code isn't on this device. Get a fresh one to finish."}
+            </p>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            className="w-full"
+            onClick={onGenerate}
+            disabled={isGenerating}
+          >
+            {isGenerating ? "Getting your code…" : "Get a new code"}
+          </Button>
+        </>
+      )}
+
+      <div className="flex justify-center border-t border-border/60 pt-3">
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          className="text-muted-foreground hover:text-foreground"
+          onClick={onCancelSetup}
+          disabled={isCancelling}
+        >
+          {isCancelling ? "Cancelling…" : "Cancel setup"}
+        </Button>
+      </div>
+    </div>
+  );
+}

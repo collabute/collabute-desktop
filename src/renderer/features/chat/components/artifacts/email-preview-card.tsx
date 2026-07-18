@@ -9,6 +9,7 @@ import { EmailSuccessCard } from "./email-success-card";
 import { EmailErrorCard } from "./email-error-card";
 import { EmailCancelledCard } from "./email-cancelled-card";
 import { ConnectPromptCard } from "./connect-prompt-card";
+import { useConfirmationHotkeys } from "./use-confirmation-hotkeys";
 import { Card, CardContent } from "@renderer/components/ui/card";
 import { Button } from "@renderer/components/ui/button";
 import { Input } from "@renderer/components/ui/input";
@@ -113,21 +114,14 @@ export function EmailPreviewCard({
     void handleCancelRef.current();
   }, [autoCancelNonce, state]);
 
-  useEffect(() => {
-    if (state !== "pending") return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Enter" && !(e.target as HTMLElement).closest("textarea")) {
-        e.preventDefault();
-        if (!editTo.trim() || !editSubject.trim() || !editBody.trim()) return;
-        handleConfirmRef.current();
-      } else if (e.key === "Escape") {
-        e.preventDefault();
-        handleCancelRef.current();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [state, editTo, editSubject, editBody]);
+  useConfirmationHotkeys(
+    state === "pending",
+    () => {
+      if (!editTo.trim() || !editSubject.trim() || !editBody.trim()) return;
+      handleConfirmRef.current();
+    },
+    () => handleCancelRef.current()
+  );
 
   if (data.error) {
     return <EmailErrorCard message={data.error} />;

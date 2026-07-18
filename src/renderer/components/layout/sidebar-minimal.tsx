@@ -73,10 +73,7 @@ import {
   type RecordingState,
   type PermissionState,
 } from "@shared/types";
-import {
-  getBillingTierLabel,
-  getDefaultPaidTier,
-} from "@shared/lib/billing";
+import { getBillingTierLabel, getDefaultPaidTier } from "@shared/lib/billing";
 import { useHomeChatSessions } from "@renderer/features/chat/hooks/use-home-chat-sessions";
 
 type ActiveView =
@@ -95,6 +92,7 @@ type SettingsTab =
   | "billing"
   | "organization"
   | "integrations"
+  | "communication-agent"
   | "mcp"
   | "about";
 
@@ -109,6 +107,7 @@ interface SidebarMinimalProps {
       | "ai-behavior"
       | "notifications"
       | "integrations"
+      | "communication-agent"
       | "mcp"
       | "team"
       | "refer"
@@ -367,6 +366,11 @@ export function SidebarMinimal({
     { id: "ai-behavior", icon: SparklesIcon, label: "AI Behavior" },
     { id: "notifications", icon: Notification01Icon, label: "Notifications" },
     { id: "integrations", icon: Plug01Icon, label: "Integrations" },
+    {
+      id: "communication-agent",
+      icon: Chat01Icon,
+      label: "Sidekick",
+    },
     { id: "mcp", icon: SquareArrowUp01Icon, label: "MCP" },
     { id: "team", icon: User02Icon, label: "Team" },
     { id: "refer", icon: GiftIcon, label: "Refer" },

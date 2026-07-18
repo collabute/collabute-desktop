@@ -146,8 +146,7 @@ export const AI_BEHAVIOR_FOCUS_DOMAINS = [
   "topic-intelligence",
 ] as const;
 
-export type AiBehaviorFocusDomain =
-  (typeof AI_BEHAVIOR_FOCUS_DOMAINS)[number];
+export type AiBehaviorFocusDomain = (typeof AI_BEHAVIOR_FOCUS_DOMAINS)[number];
 
 export interface AiBehaviorPreferences {
   proactivityLevel: AiBehaviorProactivityLevel;
@@ -167,6 +166,7 @@ export const NOTIFICATION_CATEGORIES = [
   "MEETING_SUMMARY",
   "TICKET_UPDATE",
   "BLOCKER_ALERT",
+  "INTEGRATIONS",
 ] as const;
 
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
@@ -300,6 +300,22 @@ export interface CaptureConfig {
   microphoneDeviceId?: string;
 }
 
+export type DesktopCaptureMode = "LOCAL_SYSTEM_AUDIO" | "BOT";
+
+export type DesktopCaptureOrigin = "MANUAL" | "TRAY" | "PROMPT" | "AUTO";
+
+/** Main-process decision state; renderer presentation is intentionally deferred. */
+export interface DesktopCaptureOrchestrationState {
+  origin: DesktopCaptureOrigin;
+  requestedMode: DesktopCaptureMode;
+  selectedTransport: "LOCAL_SYSTEM_AUDIO" | "BOT" | null;
+  botReservationReadiness:
+    | "NOT_REQUESTED"
+    | "UNAVAILABLE"
+    | "REAUTHENTICATION_REQUIRED"
+    | "RESERVED";
+}
+
 export interface RecordingStartOptions {
   title?: string;
   serverUrl?: string;
@@ -313,6 +329,13 @@ export interface RecordingStartOptions {
   calendarAttendeeDetails?: CalendarAttendeeDetail[];
   calendarCounterpartEmail?: string | null;
   twoAttendeeSpeakerAttribution?: boolean;
+  /**
+   * Local audio is the current desktop default. BOT is intentionally rejected
+   * until the desktop bot flow is wired, and is always provenance-gated.
+   */
+  captureMode?: DesktopCaptureMode;
+  /** Preserved by the orchestrator for a future server-side BOT reservation. */
+  captureIdempotencyKey?: string;
 }
 
 export interface CalendarAttendeeDetail {
@@ -328,6 +351,7 @@ export interface RecordingStartResponse {
   code?: string;
   activeMeetingId?: string;
   activeMeetingName?: string;
+  captureOrchestration?: DesktopCaptureOrchestrationState;
   platformDetails?: {
     platform: NodeJS.Platform | string;
     captureBackend: "native-swift" | "windows-webaudio" | "unsupported";
@@ -397,8 +421,10 @@ export type MeetingStatus =
 export interface CreateMeetingRequest {
   title: string;
   source: MeetingSource;
-  scheduledStartAt?: string;
-  externalMeetingId?: string;
+  scheduledStart?: string;
+  scheduledEnd?: string;
+  externalId?: string;
+  meetingUrl?: string;
 }
 
 export interface Meeting {
@@ -407,7 +433,7 @@ export interface Meeting {
   status: MeetingStatus;
   source: MeetingSource;
   organizationId: string;
-  externalMeetingId?: string;
+  externalId?: string;
   startedAt?: string;
   endedAt?: string;
   createdAt: string;
@@ -489,7 +515,10 @@ export interface MeetingListItem {
   title: string | null;
   source: MeetingSource;
   status: MeetingStatus;
+  externalId?: string | null;
+  meetingUrl?: string | null;
   scheduledStart: string | null;
+  scheduledEnd?: string | null;
   actualStart: string | null;
   actualEnd: string | null;
   createdAt: string;
@@ -619,6 +648,7 @@ export interface EnsureMeetingFromCalendarEventRequest {
   eventId: string;
   title: string;
   startTime: string;
+  endTime?: string;
   meetingUrl: string | null;
 }
 
@@ -1030,7 +1060,8 @@ export type IntegrationMentionProvider =
   | "microsoft_teams"
   | "vercel"
   | "github"
-  | "posthog";
+  | "posthog"
+  | "notion";
 
 export interface ChatProviderContext {
   mentionedIntegrations?: IntegrationMentionProvider[];
@@ -1277,6 +1308,8 @@ export const IPC_CHANNELS = {
   APP_QUIT: "app:quit",
   UI_PREFERENCES_GET: "ui:preferences:get",
   UI_PREFERENCES_SET: "ui:preferences:set",
+  MEETING_CAPTURE_AUTOMATION_GET: "meeting-capture:automation:get",
+  MEETING_CAPTURE_AUTOMATION_SET: "meeting-capture:automation:set",
   UI_THEME_SET: "ui:theme:set",
   RECORDING_PILL_DISMISS: "recording-pill:dismiss",
   MEETING_PROMPT_SHOW: "meeting-prompt:show",
@@ -1404,6 +1437,12 @@ export const IPC_CHANNELS = {
   POSTHOG_MCP_SELECT_PROJECT: "posthog-mcp:select-project",
   POSTHOG_MCP_DISCONNECT: "posthog-mcp:disconnect",
 
+  // Notion Integration
+  NOTION_STATUS: "notion:status",
+  NOTION_CONNECT: "notion:connect",
+  NOTION_DISCONNECT: "notion:disconnect",
+  NOTION_CALLBACK: "notion:callback",
+
   // Slack Integration
   SLACK_STATUS: "slack:status",
   SLACK_CONNECT: "slack:connect",
@@ -1460,6 +1499,12 @@ export const IPC_CHANNELS = {
   TEAMS_TEAMS_LIST: "teams:teams:list",
   TEAMS_CHANNELS: "teams:channels",
 
+  // iMessage Agent
+  IMESSAGE_STATUS: "imessage:status",
+  IMESSAGE_SETUP_CODE: "imessage:setup-code",
+  IMESSAGE_SETTINGS_UPDATE: "imessage:settings:update",
+  IMESSAGE_DISABLE: "imessage:disable",
+
   // Teams Channel Monitors
   TEAMS_MONITORS_LIST: "teams:monitors:list",
   TEAMS_MONITORS_CREATE: "teams:monitors:create",
@@ -1510,6 +1555,7 @@ export const IPC_CHANNELS = {
   BILLING_GET_ENTITLEMENT: "billing:get-entitlement",
   BILLING_CREATE_CHECKOUT: "billing:create-checkout",
   BILLING_CREATE_PORTAL: "billing:create-portal",
+  BILLING_REQUEST_UPGRADE: "billing:request-upgrade",
   BILLING_SUCCESS: "billing:success",
   BILLING_CANCEL: "billing:cancel",
 
@@ -1776,6 +1822,7 @@ export type SettingsTabId =
   | "ai-behavior"
   | "notifications"
   | "integrations"
+  | "communication-agent"
   | "mcp"
   | "team"
   | "refer"
@@ -1813,6 +1860,7 @@ export type ThemeMode = "system" | "light" | "dark";
 export interface UiPreferences {
   recordingPillEnabled: boolean;
   autoStartRecordingEnabled: boolean;
+  meetingBotAutoCaptureEnabled: boolean;
   recordingPillPosition: { x: number; y: number } | null;
   meetingDetailSplitNotesTranscript: boolean;
   hideToTrayOnClose: boolean;
@@ -2207,7 +2255,7 @@ export interface SuggestionModifyRequest {
 }
 
 export interface AssigneeNotInLinearClarification {
-  type: 'assignee_not_in_linear';
+  type: "assignee_not_in_linear";
   requestedName: string;
   message: string;
 }
@@ -2331,7 +2379,10 @@ export interface LinearIntegrationStatus {
 }
 
 export interface LinearTeam {
+  /** Gateway's internal linear_teams row id — NOT accepted by the API. */
   id: string;
+  /** Linear team UUID — the value POST /api/linear/teams/default expects. */
+  teamId?: string;
   name: string;
   key: string;
 }
@@ -2433,6 +2484,57 @@ export interface PosthogMcpStatus {
   availableProjects: PosthogProjectOption[];
 }
 
+export const IMESSAGE_AGENT_TONES = ["funny", "balanced", "concise"] as const;
+
+export type ImessageAgentTone = (typeof IMESSAGE_AGENT_TONES)[number];
+
+export interface ImessageAgentSettings {
+  meetingPrepEnabled: boolean;
+  followUpsEnabled: boolean;
+  afterMeetingAnnouncementsEnabled: boolean;
+  quietHoursEnabled: boolean;
+  quietHoursStart: string;
+  quietHoursEnd: string;
+  timezone: string | null;
+  tone: ImessageAgentTone;
+}
+
+export type UpdateImessageAgentSettingsInput = Partial<ImessageAgentSettings>;
+
+/** Live (unexpired) setup code, when the backend exposes it on the status payload. */
+export interface PendingImessageSetup {
+  code: string;
+  setupPhoneNumber: string | null;
+  setupUrl: string | null;
+  expiresAt: string | null;
+}
+
+export interface ImessageAgentStatus {
+  connected: boolean;
+  enabled: boolean;
+  status: "disabled" | "pending_setup" | "active" | "error";
+  phoneNumber: string | null;
+  appleIdEmail: string | null;
+  deviceName: string | null;
+  lastSeenAt: string | null;
+  verifiedAt: string | null;
+  settings: ImessageAgentSettings;
+  pendingSetup?: PendingImessageSetup | null;
+  error: string | null;
+}
+
+export interface ImessageAgentSetupResult {
+  success: boolean;
+  code?: string;
+  expiresAt?: string | null;
+  expiresInSeconds?: number | null;
+  instructions?: string | null;
+  setupPhoneNumber?: string | null;
+  setupUrl?: string | null;
+  verificationId?: string | null;
+  error?: string;
+}
+
 // Microsoft Teams Integration Status
 export interface TeamsIntegrationStatus {
   connected: boolean;
@@ -2450,9 +2552,23 @@ export interface IntegrationsStatusSnapshot {
   jira: JiraIntegrationStatus;
   slack: SlackIntegrationStatus;
   teams: TeamsIntegrationStatus;
+  imessage: ImessageAgentStatus;
   vercel: VercelIntegrationStatus;
   github: McpProviderIntegrationStatus;
   posthog: PosthogMcpStatus;
+  notion: NotionIntegrationStatus;
+}
+
+export interface NotionIntegrationStatus {
+  connected: boolean;
+  workspaceName: string | null;
+  workspaceIcon: string | null;
+}
+
+export interface NotionConnectResult {
+  success: boolean;
+  workspaceName?: string;
+  error?: string;
 }
 
 export interface BillingStatus {
@@ -2492,6 +2608,12 @@ export interface BillingEntitlement {
   };
   requiresPlanUpgrade: boolean;
   requiresSubscription?: boolean;
+}
+
+export interface UpgradeRequestResult {
+  requested: boolean;
+  alreadyRequested: boolean;
+  notifiedAdmins: number;
 }
 
 export interface SlackWorkspaceInfo {

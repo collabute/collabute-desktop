@@ -9,6 +9,7 @@ import { CalendarEventSuccessCard } from "./calendar-event-success-card";
 import { CalendarEventErrorCard } from "./calendar-event-error-card";
 import { CalendarEventCancelledCard } from "./calendar-event-cancelled-card";
 import { ConnectPromptCard } from "./connect-prompt-card";
+import { useConfirmationHotkeys } from "./use-confirmation-hotkeys";
 import { Card, CardContent } from "@renderer/components/ui/card";
 import { Button } from "@renderer/components/ui/button";
 import { Input } from "@renderer/components/ui/input";
@@ -150,21 +151,14 @@ export function CalendarEventPreviewCard({
     void handleCancelRef.current();
   }, [autoCancelNonce, state]);
 
-  useEffect(() => {
-    if (state !== "pending") return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Enter" && !(e.target as HTMLElement).closest("textarea")) {
-        e.preventDefault();
-        if (!editTitle.trim()) return;
-        handleConfirmRef.current();
-      } else if (e.key === "Escape") {
-        e.preventDefault();
-        handleCancelRef.current();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [state, editTitle]);
+  useConfirmationHotkeys(
+    state === "pending",
+    () => {
+      if (!editTitle.trim()) return;
+      handleConfirmRef.current();
+    },
+    () => handleCancelRef.current()
+  );
 
   if (data.error) {
     return <CalendarEventErrorCard message={data.error} />;

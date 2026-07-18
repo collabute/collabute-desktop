@@ -9,6 +9,7 @@ import type {
   BulkRetryRequest,
   CalendarEventPreviewArtifactData,
   EmailPreviewArtifactData,
+  NotionPagePreviewArtifactData,
   ConnectPromptArtifactData,
   VercelProjectSelectionArtifactData,
   VercelDeploymentStatusArtifactData,
@@ -33,6 +34,7 @@ import { TaskSuccessCard } from "./task-success-card";
 import { TaskErrorCard } from "./task-error-card";
 import { CalendarEventPreviewCard } from "./calendar-event-preview-card";
 import { EmailPreviewCard } from "./email-preview-card";
+import { NotionPagePreviewCard } from "./notion-page-preview-card";
 import { ConnectPromptCard } from "./connect-prompt-card";
 import {
   VercelBillingSummaryCard,
@@ -430,6 +432,19 @@ export function ArtifactRenderer({
         );
       }
 
+      case "notion_page_preview": {
+        const notionData = artifact.data as NotionPagePreviewArtifactData;
+        if (!notionData) return null;
+        if (notionData.pendingId && !onConfirmAction) return null;
+        return (
+          <NotionPagePreviewCard
+            data={notionData}
+            onConfirm={onConfirmAction ?? (async () => ({ success: false }))}
+            onConnectIntegration={onConnectIntegration}
+          />
+        );
+      }
+
       case "disambiguation_prompt": {
         const promptData = artifact.data as DisambiguationPromptArtifactData;
         if (!promptData?.pendingId) return null;
@@ -515,16 +530,10 @@ export function ArtifactRenderer({
         return <VercelBillingSummaryCard data={data} />;
       }
 
-      case "provider_result": {
-        if (!artifact.data) return null;
-        return (
-          <div className="rounded-xl border border-border bg-card px-3 py-2 text-xs">
-            <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words text-muted-foreground">
-              {JSON.stringify(artifact.data, null, 2)}
-            </pre>
-          </div>
-        );
-      }
+      case "provider_result":
+        // Generic tool results back the assistant's text answer; rendering
+        // them (raw JSON or otherwise) leaks tool internals to the user.
+        return null;
 
       default:
         return null;

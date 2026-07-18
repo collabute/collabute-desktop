@@ -102,6 +102,13 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
     useState(false);
   const [isUpdatingAutoStartPreference, setIsUpdatingAutoStartPreference] =
     useState(false);
+  const [meetingBotAutoCaptureEnabled, setMeetingBotAutoCaptureEnabled] =
+    useState(false);
+  const [isUpdatingMeetingBotPreference, setIsUpdatingMeetingBotPreference] =
+    useState(false);
+  const [meetingBotAutomationError, setMeetingBotAutomationError] = useState<
+    string | null
+  >(null);
   const [recordingPillEnabled, setRecordingPillEnabled] = useState(true);
   const [isUpdatingPillPreference, setIsUpdatingPillPreference] =
     useState(false);
@@ -143,6 +150,9 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
       .then((preferences) => {
         if (mounted) {
           setAutoStartRecordingEnabled(preferences.autoStartRecordingEnabled);
+          setMeetingBotAutoCaptureEnabled(
+            preferences.meetingBotAutoCaptureEnabled
+          );
           setRecordingPillEnabled(preferences.recordingPillEnabled);
         }
       })
@@ -153,6 +163,48 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
       mounted = false;
     };
   }, []);
+
+  const handleMeetingBotAutomationToggle = async (enabled: boolean) => {
+    if (isUpdatingMeetingBotPreference) return;
+
+    if (
+      enabled &&
+      !window.confirm(
+        "Collabute will automatically send a notetaker to eligible Google Meet and Zoom events on your connected calendar. Local desktop recording will be turned off. Make sure meeting participants are informed as required. Continue?"
+      )
+    ) {
+      return;
+    }
+
+    setMeetingBotAutomationError(null);
+    setIsUpdatingMeetingBotPreference(true);
+    try {
+      const result = await window.collabute.meetingCapture.setAutomation({
+        enabled,
+        acceptDisclosure: enabled,
+      });
+      if (!result.success) {
+        setMeetingBotAutomationError(
+          result.error ??
+            (result.consentRequired
+              ? "Please review and accept the meeting bot disclosure."
+              : "Meeting bot automation could not be updated.")
+        );
+        return;
+      }
+
+      setMeetingBotAutoCaptureEnabled(result.enabled ?? enabled);
+      if (enabled) {
+        setAutoStartRecordingEnabled(false);
+      }
+    } catch {
+      setMeetingBotAutomationError(
+        "Meeting bot automation could not be updated. Please try again."
+      );
+    } finally {
+      setIsUpdatingMeetingBotPreference(false);
+    }
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -458,19 +510,49 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
         <Card className="border-border py-0">
           <CardContent className="p-4">
             <div className="flex items-center justify-between gap-4">
+              <div className="flex flex-col gap-1">
+                <span className="text-sm font-medium text-foreground">
+                  Automatically use meeting bots
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  Send Collabute's notetaker to eligible Google Meet and Zoom
+                  events on your connected calendar. Desktop audio recording
+                  stays off while this is enabled.
+                </span>
+                {meetingBotAutomationError && (
+                  <span className="text-xs text-destructive">
+                    {meetingBotAutomationError}
+                  </span>
+                )}
+              </div>
+              <Switch
+                checked={meetingBotAutoCaptureEnabled}
+                onCheckedChange={handleMeetingBotAutomationToggle}
+                disabled={isUpdatingMeetingBotPreference}
+                aria-label="Toggle automatic meeting bots"
+              />
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="border-border py-0">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between gap-4">
               <div className="flex flex-col">
                 <span className="text-sm font-medium text-foreground">
                   Auto-start recording
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  Start recording automatically when a meeting begins, without
-                  asking.
+                  {meetingBotAutoCaptureEnabled
+                    ? "Disabled while automatic meeting bots are enabled."
+                    : "Start recording automatically when a meeting begins, without asking."}
                 </span>
               </div>
               <Switch
                 checked={autoStartRecordingEnabled}
                 onCheckedChange={handleAutoStartRecordingToggle}
-                disabled={isUpdatingAutoStartPreference}
+                disabled={
+                  isUpdatingAutoStartPreference || meetingBotAutoCaptureEnabled
+                }
                 aria-label="Toggle auto-start recording"
               />
             </div>

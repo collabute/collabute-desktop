@@ -144,3 +144,6 @@ resources/helpers/CollabuteSpeechHelper.app/Contents/MacOS/collabute-audio
 
 # Design mockup scratch dir
 .superdesign/design_iterations/
+
+# ShipStudio metadata
+.shipstudio/

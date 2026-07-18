@@ -1,0 +1,70 @@
+import { describe, expect, it } from "bun:test";
+import {
+  getAnnualSavingsLabel,
+  getPaywallHeadline,
+  getPlanPriceParts,
+  PAYWALL_PLANS,
+} from "./paywall-copy";
+
+describe("getPaywallHeadline", () => {
+  it("uses the past-due copy regardless of reason", () => {
+    const headline = getPaywallHeadline({
+      reason: "PAST_DUE",
+      requiredTier: "teams",
+      variant: "past_due",
+    });
+
+    expect(headline.title).toContain("past due");
+  });
+
+  it("explains premium integration gates", () => {
+    const headline = getPaywallHeadline({
+      reason: "PREMIUM_FEATURE_REQUIRES_PAID_PLAN",
+      requiredTier: "teams",
+      variant: "upgrade",
+    });
+
+    expect(headline.title).toBe("Premium integrations are a paid feature");
+    expect(headline.description).toContain("Teams");
+  });
+
+  it("falls back to a tier-labelled generic headline", () => {
+    const headline = getPaywallHeadline({
+      reason: "TEAMS_PLAN_REQUIRED",
+      requiredTier: "teams",
+      variant: "upgrade",
+    });
+
+    expect(headline.title).toBe("This feature needs the Teams plan");
+  });
+});
+
+describe("plan pricing", () => {
+  it("shows the effective monthly price for annual billing", () => {
+    expect(getPlanPriceParts("teams", "annual")).toEqual({
+      amount: "$29",
+      cadence: "/month",
+      note: "$348 billed yearly",
+    });
+    expect(getPlanPriceParts("businesses", "monthly")).toEqual({
+      amount: "$129",
+      cadence: "/month",
+      note: "billed monthly",
+    });
+  });
+
+  it("computes annual savings from the price table", () => {
+    expect(getAnnualSavingsLabel("teams")).toBe("Save 26%");
+    expect(getAnnualSavingsLabel("businesses")).toBe("Save 23%");
+  });
+});
+
+describe("PAYWALL_PLANS", () => {
+  it("lists all three tiers in ascending order", () => {
+    expect(PAYWALL_PLANS.map((plan) => plan.tier)).toEqual([
+      "starter",
+      "teams",
+      "businesses",
+    ]);
+  });
+});

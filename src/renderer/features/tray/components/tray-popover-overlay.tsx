@@ -201,6 +201,7 @@ export function TrayPopoverOverlay() {
             eventId: event.id,
             title: event.title,
             startTime: event.startTime,
+            endTime: event.endTime,
             meetingUrl: event.meetingUrl,
           });
 

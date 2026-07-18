@@ -5,7 +5,7 @@ export type IntegrationTileStatus =
   | { kind: "connected" }
   | { kind: "needs_setup"; label?: string }
   | { kind: "needs_reauth" }
-  | { kind: "disabled"; reason: string }
+  | { kind: "disabled"; reason: string; onUpgrade?: () => void }
   | { kind: "pending"; action: "connect" | "disconnect" };
 
 export type IntegrationProviderCardProps = {

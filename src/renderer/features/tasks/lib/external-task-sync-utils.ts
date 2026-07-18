@@ -52,3 +52,23 @@ export function formatLastSyncedLabel(lastSyncedAt: string | null): string | nul
   const diffDays = Math.floor(diffHours / 24);
   return `Last synced ${diffDays}d ago`;
 }
+
+export type ExternalTaskSyncButtonState = {
+  disabled: boolean;
+  label: string;
+};
+
+/**
+ * Sync buttons queue an async backend sync — the POST returns immediately
+ * with { status: 'queued' }. Reflect both phases: the queueing request
+ * itself, then the backend run reported by the sync-status poll.
+ */
+export function externalTaskSyncButtonState(options: {
+  idleLabel: string;
+  isQueueing: boolean;
+  inProgress: boolean;
+}): ExternalTaskSyncButtonState {
+  if (options.isQueueing) return { disabled: true, label: "Queueing…" };
+  if (options.inProgress) return { disabled: true, label: "Syncing…" };
+  return { disabled: false, label: options.idleLabel };
+}

@@ -65,6 +65,7 @@ export function useIntegrationConnectAction({
         queryClient.invalidateQueries({ queryKey: ["vercel"] }),
         queryClient.invalidateQueries({ queryKey: ["github"] }),
         queryClient.invalidateQueries({ queryKey: ["posthog"] }),
+        queryClient.invalidateQueries({ queryKey: ["notion"] }),
         queryClient.invalidateQueries({ queryKey: ["mcp-provider-integrations"] }),
       ]);
     },
@@ -117,6 +118,9 @@ export function useIntegrationConnectAction({
             break;
           case "posthog":
             result = await window.collabute.posthogMcp.connect();
+            break;
+          case "notion":
+            result = await window.collabute.notion.connect();
             break;
           case "github":
             onOpenSettings?.(normalizedProvider);

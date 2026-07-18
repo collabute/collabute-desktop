@@ -109,7 +109,7 @@ export function MainContentHeader({
             aria-label="Start a new meeting"
             className={cn(
               "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors",
-              "bg-white text-primary-foreground hover:bg-white/90"
+              "bg-white text-gray-900 hover:bg-white/90"
             )}
           >
             <HugeiconsIcon icon={RecordIcon} size={14} className="text-recording" />

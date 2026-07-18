@@ -1,0 +1,136 @@
+import { describe, expect, it } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { Artifact, ChatMessage } from "./types";
+import { getArtifactType } from "./artifacts/types";
+import { HomeChatThread } from "./home-chat-thread";
+
+const PREAMBLE = "Let me pull up the latest from your Teams channels.";
+const ANSWER = "Latest activity from your Collabute Teams channel.";
+
+function teamsArtifact(id: string, toolName: string, data: unknown): Artifact {
+  return {
+    id,
+    type: getArtifactType(toolName),
+    status: "complete",
+    toolName,
+    data,
+  };
+}
+
+// Regression for the "Teams turn renders as stacked bubbles + empty meetings
+// cards" bug: one agent turn (preamble → two Teams tool calls → answer) must
+// render as a single assistant bubble with no tool-result cards.
+describe("HomeChatThread Teams turn rendering", () => {
+  it("renders one merged bubble and no meetings empty state", () => {
+    const assistantMessage: ChatMessage = {
+      id: "assistant-1",
+      role: "assistant",
+      content: `${PREAMBLE}${ANSWER}`,
+      timestamp: 1,
+      isStreaming: false,
+      assistantParts: [
+        { id: "t1", type: "text_chunk", text: PREAMBLE },
+        {
+          id: "part-tool-call-c1",
+          type: "tool_call",
+          toolCallId: "c1",
+          toolName: "listTeamsChannels",
+        },
+        {
+          id: "part-tool-result-c1",
+          type: "tool_result",
+          toolCallId: "c1",
+          toolName: "listTeamsChannels",
+        },
+        {
+          id: "part-tool-call-c2",
+          type: "tool_call",
+          toolCallId: "c2",
+          toolName: "getTeamsConversations",
+        },
+        {
+          id: "part-tool-result-c2",
+          type: "tool_result",
+          toolCallId: "c2",
+          toolName: "getTeamsConversations",
+        },
+        { id: "t2", type: "text_chunk", text: ANSWER },
+      ],
+      artifacts: [
+        teamsArtifact("c1", "listTeamsChannels", {
+          type: "teams_channels",
+          channels: [{ id: "ch-1", displayName: "General" }],
+        }),
+        teamsArtifact("c2", "getTeamsConversations", {
+          type: "teams_conversations",
+          conversations: [{ id: "m-1", body: "Mobile booking drop thread" }],
+        }),
+      ],
+    };
+
+    const html = renderToStaticMarkup(
+      <HomeChatThread
+        messages={[
+          {
+            id: "user-1",
+            role: "user",
+            content: "any updates on Microsoft teams?",
+            timestamp: 0,
+          },
+          assistantMessage,
+        ]}
+        isLoading={false}
+        currentUserName="Sadi"
+        onSuggestionClick={() => {}}
+      />
+    );
+
+    expect(html).not.toContain("No meetings found.");
+    expect(html).toContain(PREAMBLE);
+    expect(html).toContain(ANSWER);
+    // Preamble and answer merged into one markdown block — the preamble is
+    // immediately followed by the answer as a sibling paragraph, not a
+    // separate bubble (no second assistant bubble in between).
+    const preambleCount = html.split(PREAMBLE).length - 1;
+    expect(preambleCount).toBe(1);
+  });
+});
+
+// Integration @mentions travel on the message as `integrationMentions` (the
+// tokens are stripped from the text before sending), so the user bubble must
+// render them as chips — same presentation as the composer overlay.
+describe("HomeChatThread user message integration mentions", () => {
+  it("renders mention chips in the user bubble", () => {
+    const html = renderToStaticMarkup(
+      <HomeChatThread
+        messages={[
+          {
+            id: "user-1",
+            role: "user",
+            content: "what are my open tasks?",
+            timestamp: 0,
+            integrationMentions: [
+              {
+                provider: "linear",
+                label: "Linear",
+                iconSrc: "/linear-icon.png",
+              },
+            ],
+          },
+        ]}
+        isLoading={false}
+        currentUserName="Sadi"
+        onSuggestionClick={() => {}}
+      />
+    );
+
+    expect(html).toContain("what are my open tasks?");
+    expect(html).toContain("Linear");
+    expect(html).toContain("/linear-icon.png");
+    // The chip is attached above the bubble (top-left), not inside it: the
+    // chip markup must appear before the bubble-content element opens.
+    expect(html.indexOf("/linear-icon.png")).toBeLessThan(
+      html.indexOf('data-slot="bubble-content"')
+    );
+  });
+});

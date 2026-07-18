@@ -7,11 +7,12 @@ import {
 } from "./notification-preferences";
 
 describe("notification preferences", () => {
-  it("exposes only the MVP notification categories", () => {
+  it("exposes every supported notification category", () => {
     expect(NOTIFICATION_CATEGORY_OPTIONS.map((option) => option.id)).toEqual([
       "MEETING_SUMMARY",
       "TICKET_UPDATE",
       "BLOCKER_ALERT",
+      "INTEGRATIONS",
     ]);
   });
 
@@ -28,6 +29,7 @@ describe("notification preferences", () => {
       { category: "MEETING_SUMMARY", deliveryMode: "IMMEDIATE", updatedAt: null },
       { category: "TICKET_UPDATE", deliveryMode: "IMMEDIATE", updatedAt: null },
       { category: "BLOCKER_ALERT", deliveryMode: "IMMEDIATE", updatedAt: null },
+      { category: "INTEGRATIONS", deliveryMode: "IMMEDIATE", updatedAt: null },
     ]);
   });
 
@@ -55,6 +57,7 @@ describe("notification preferences", () => {
         updatedAt: "2026-05-20T00:00:00.000Z",
       },
       { category: "BLOCKER_ALERT", deliveryMode: "IMMEDIATE", updatedAt: null },
+      { category: "INTEGRATIONS", deliveryMode: "IMMEDIATE", updatedAt: null },
     ]);
   });
 });

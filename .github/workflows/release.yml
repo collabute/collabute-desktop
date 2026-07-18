@@ -162,6 +162,7 @@ jobs:
     env:
       RELEASE_VERSION: ${{ needs.prepare-release.outputs.release_version }}
       COLLABUTE_MAC_STAGE_ONLY: "true"
+      COLLABUTE_UPDATE_BASE_URL: ${{ secrets.COLLABUTE_UPDATE_BASE_URL }}
       VITE_POSTHOG_API_KEY: ${{ secrets.VITE_POSTHOG_API_KEY }}
       VITE_POSTHOG_HOST: ${{ secrets.VITE_POSTHOG_HOST }}
       MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
@@ -229,6 +230,7 @@ jobs:
     env:
       RELEASE_VERSION: ${{ needs.prepare-release.outputs.release_version }}
       COLLABUTE_MAC_STAGE_ONLY: "true"
+      COLLABUTE_UPDATE_BASE_URL: ${{ secrets.COLLABUTE_UPDATE_BASE_URL }}
       VITE_POSTHOG_API_KEY: ${{ secrets.VITE_POSTHOG_API_KEY }}
       VITE_POSTHOG_HOST: ${{ secrets.VITE_POSTHOG_HOST }}
       MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}

@@ -129,7 +129,10 @@ export {
   useMeetingConnections,
 } from "@renderer/features/memory/hooks/use-org-memory";
 
-export { proactiveDeckKeys, useProactiveDeck } from "@renderer/features/home/hooks/use-proactive-deck";
+export {
+  proactiveDeckKeys,
+  useProactiveDeck,
+} from "@renderer/features/home/hooks/use-proactive-deck";
 export { useBlockerEscalation } from "@renderer/features/tasks/hooks/use-blocker-escalation";
 
 // Slack queries
@@ -193,6 +196,15 @@ export {
   useUpdateTeamsProactiveConfig,
   useRunTeamsProactive,
 } from "@renderer/features/integrations/hooks/use-teams-queries";
+
+// iMessage Agent queries
+export {
+  imessageKeys,
+  useImessageStatus,
+  useCreateImessageSetupCode,
+  useUpdateImessageSettings,
+  useDisableImessage,
+} from "@renderer/features/integrations/hooks/use-imessage-queries";
 
 // Feedback queries
 export {

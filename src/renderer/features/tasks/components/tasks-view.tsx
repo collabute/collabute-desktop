@@ -5,7 +5,7 @@ import {
   NineCircleIcon,
   RotateClockwiseIcon,
 } from "@hugeicons/core-free-icons";
-import { useDeferredValue, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@renderer/lib/utils";
 import { Button } from "@renderer/components/ui/button";
 import { EmptyState } from "@renderer/components/ui/empty-state";
@@ -26,6 +26,8 @@ import type {
   TaskProviderType,
 } from "@shared/types";
 import { toast } from "@renderer/lib/toast";
+import { getSubscriptionGateFromError } from "@renderer/lib/subscription-gate";
+import { openPaywall } from "@renderer/features/paywall";
 import {
   UnifiedTaskControls,
   ActiveFilterPills,
@@ -131,6 +133,18 @@ export function TasksView({
     () => taskPages?.pages.flatMap((page) => page.tasks) ?? [],
     [taskPages]
   );
+
+  // Tasks live behind the gateway's premium gate: when a connected provider's
+  // reads start 403ing (trial ended, downgrade, past due), show the pricing
+  // paywall instead of a raw error state.
+  const tasksGate = getSubscriptionGateFromError(tasksErrorDetail);
+  const hasAutoOpenedPaywall = useRef(false);
+  useEffect(() => {
+    if (tasksGate && tasks.length === 0 && !hasAutoOpenedPaywall.current) {
+      hasAutoOpenedPaywall.current = true;
+      openPaywall({ ...tasksGate, source: "tasks-view" });
+    }
+  }, [tasksGate, tasks.length]);
   const taskTotal =
     taskPages?.pages.at(-1)?.total ??
     taskPages?.pages[0]?.total ??
@@ -374,6 +388,12 @@ export function TasksView({
             <LoadingState message="Checking task provider connection..." />
           ) : showNotConnected ? (
             <NotConnectedState onSettingsClick={onSettingsClick} />
+          ) : tasksGate && tasks.length === 0 ? (
+            <TasksGatedState
+              onViewPlans={() =>
+                openPaywall({ ...tasksGate, source: "tasks-view" })
+              }
+            />
           ) : tasksError && tasks.length === 0 ? (
             <TasksErrorState
               message={
@@ -458,6 +478,23 @@ function TasksEmptyState({
   description: string;
 }) {
   return <EmptyState icon={Icon} title={title} description={description} />;
+}
+
+function TasksGatedState({ onViewPlans }: { onViewPlans: () => void }) {
+  return (
+    <div className="flex flex-col items-center justify-center py-16">
+      <h3 className="text-base font-medium text-foreground">
+        Tasks need a paid plan
+      </h3>
+      <p className="mt-1 max-w-sm text-center text-sm text-muted-foreground">
+        Your workspace plan no longer includes task sync. Upgrade to keep
+        working with Linear and Jira tasks.
+      </p>
+      <Button size="sm" onClick={onViewPlans} className="mt-4">
+        View plans
+      </Button>
+    </div>
+  );
 }
 
 function TasksErrorState({

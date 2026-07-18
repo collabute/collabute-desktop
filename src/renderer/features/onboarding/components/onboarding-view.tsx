@@ -25,12 +25,16 @@ export function OnboardingView({
     name: userName ?? "",
     companyName: organizationName ?? "",
     role: "",
+    acceptedLegal: false,
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleFieldChange = useCallback(
-    (field: "name" | "companyName" | "role", value: string) => {
+    (
+      field: "name" | "companyName" | "role" | "acceptedLegal",
+      value: string | boolean
+    ) => {
       setFormData((prev) => ({ ...prev, [field]: value }));
     },
     []
@@ -149,12 +153,13 @@ export function OnboardingView({
         </div>
       </div>
 
-      {/* Right side - 3D Graph */}
+      {/* Right side - profile completion visual */}
       <div className="w-[60%] p-4">
         <OnboardingGraph
           userName={formData.name}
           companyName={formData.companyName}
           role={formData.role}
+          acceptedLegal={formData.acceptedLegal}
         />
       </div>
     </div>

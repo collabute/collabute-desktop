@@ -1,4 +1,7 @@
-import { shouldSuppressInlineChatActionArtifact } from "./types";
+import {
+  isResolvedReviewArtifact,
+  shouldSuppressInlineChatActionArtifact,
+} from "./types";
 
 describe("chat action tray artifact suppression", () => {
   it("keeps connect prompts inline instead of promoting them to the action tray", () => {
@@ -33,6 +36,58 @@ describe("chat action tray artifact suppression", () => {
           notConnected: true,
           providerType: "LINEAR",
         },
+      })
+    ).toBe(false);
+  });
+});
+
+describe("isResolvedReviewArtifact", () => {
+  it("is false while a review artifact is still pending", () => {
+    expect(
+      isResolvedReviewArtifact({
+        type: "notion_page_preview",
+        status: "complete",
+        data: { pendingId: "pending-1", confirmationState: "pending" },
+      })
+    ).toBe(false);
+  });
+
+  it("is true once a review artifact has been confirmed", () => {
+    expect(
+      isResolvedReviewArtifact({
+        type: "notion_page_preview",
+        status: "complete",
+        data: { pendingId: "pending-1", confirmationState: "done" },
+      })
+    ).toBe(true);
+  });
+
+  it("is true once a review artifact has been cancelled", () => {
+    expect(
+      isResolvedReviewArtifact({
+        type: "task_preview",
+        status: "complete",
+        data: { pendingId: "pending-1", confirmationState: "cancelled" },
+      })
+    ).toBe(true);
+  });
+
+  it("is false for artifact types that were never suppressed inline", () => {
+    expect(
+      isResolvedReviewArtifact({
+        type: "meetings",
+        status: "complete",
+        data: { pendingId: "pending-1", confirmationState: "done" },
+      })
+    ).toBe(false);
+  });
+
+  it("is false without a pendingId", () => {
+    expect(
+      isResolvedReviewArtifact({
+        type: "notion_page_preview",
+        status: "complete",
+        data: { confirmationState: "done" },
       })
     ).toBe(false);
   });

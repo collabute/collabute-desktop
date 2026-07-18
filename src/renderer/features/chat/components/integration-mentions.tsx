@@ -81,6 +81,21 @@ export function useIntegrationMentionComposer({
       const textarea = textareaRef.current;
       const cursor = cursorIndex ?? textarea?.selectionStart ?? nextValue.length;
       const nextTrigger = findIntegrationMentionTrigger(nextValue, cursor);
+
+      // Same trigger as before (e.g. keyup after arrow-key navigation):
+      // keep the current selection instead of snapping back to the first item.
+      const prevTrigger = triggerRef.current;
+      if (prevTrigger === null && nextTrigger === null) return;
+      if (
+        prevTrigger &&
+        nextTrigger &&
+        prevTrigger.start === nextTrigger.start &&
+        prevTrigger.end === nextTrigger.end &&
+        prevTrigger.query === nextTrigger.query
+      ) {
+        return;
+      }
+
       triggerRef.current = nextTrigger;
       setTrigger(nextTrigger);
       setSelectedIndex(0);
@@ -256,10 +271,12 @@ export function IntegrationMentionChipGroup({
   mentions,
   onRemove,
   className,
+  chipClassName,
 }: {
   mentions: IntegrationMention[];
   onRemove?: (provider: IntegrationMentionProvider) => void;
   className?: string;
+  chipClassName?: string;
 }) {
   if (mentions.length === 0) return null;
 
@@ -269,6 +286,7 @@ export function IntegrationMentionChipGroup({
         <IntegrationMentionChip
           key={mention.provider}
           mention={mention}
+          className={chipClassName}
           onRemove={onRemove ? () => onRemove(mention.provider) : undefined}
         />
       ))}
@@ -320,7 +338,7 @@ export function IntegrationMentionInlineOverlay({
                 key={`${segment.mention.provider}-${index}`}
                 mention={segment.mention}
                 className={cn(
-                  "relative top-[2px] mx-0.5 h-6 max-w-[190px] align-middle text-sm",
+                  "mx-0.5 h-6 max-w-[190px] align-middle text-sm",
                   chipClassName
                 )}
               />
