@@ -643,6 +643,10 @@ export function registerIpcHandlers(
   );
 
   // Auth handlers
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.AUTH_GET_TOKEN, () => {
+    return authService.getTokens();
+  });
+
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.AUTH_GET_USER, () => {
     return authService.getCurrentUser();
   });

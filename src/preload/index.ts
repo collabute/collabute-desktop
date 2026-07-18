@@ -4,6 +4,7 @@ import type {
   PermissionType,
   PermissionState,
   PermissionStatus,
+  AuthTokens,
   AuthUser,
   RecordingState,
   RecordingStartOptions,
@@ -199,6 +200,9 @@ const collabuteAPI = {
 
     logout: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.AUTH_LOGOUT),
+
+    getToken: (): Promise<AuthTokens | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AUTH_GET_TOKEN),
 
     getUser: (): Promise<AuthUser | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.AUTH_GET_USER),
