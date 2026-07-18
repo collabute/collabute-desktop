@@ -17,6 +17,27 @@ import type {
   MeetingModeChangedEvent,
 } from "@shared/types";
 
+export const MISSING_OVERVIEW_REFETCH_INTERVAL_MS = 5_000;
+
+export function getMissingOverviewRefetchInterval(
+  meeting:
+    | Pick<MeetingDetail, "brief" | "hasTranscription" | "status">
+    | null
+    | undefined
+): number | false {
+  if (!meeting || meeting.brief?.trim()) return false;
+
+  if (
+    meeting.status === "PROCESSING" ||
+    meeting.status === "TRANSCRIPT_READY" ||
+    (meeting.status === "COMPLETED" && meeting.hasTranscription)
+  ) {
+    return MISSING_OVERVIEW_REFETCH_INTERVAL_MS;
+  }
+
+  return false;
+}
+
 /**
  * Fetch paginated meeting list with stale-while-revalidate
  */
@@ -44,7 +65,9 @@ export function useMeeting(meetingId: string | null) {
     enabled: Boolean(meetingId),
     staleTime: 1 * 60 * 1000, // 1 minute
     gcTime: 15 * 60 * 1000, // 15 minutes
-    refetchOnWindowFocus: false,
+    refetchInterval: (query) =>
+      getMissingOverviewRefetchInterval(query.state.data),
+    refetchOnWindowFocus: true,
     placeholderData: keepPreviousData,
   });
 }
