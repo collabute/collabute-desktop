@@ -19,8 +19,8 @@ interface OnboardingFormProps {
   organizationName?: string;
   onSubmit: (data: { name: string; companyName: string; role: string }) => void;
   onFieldChange: (
-    field: "name" | "companyName" | "role",
-    value: string
+    field: "name" | "companyName" | "role" | "acceptedLegal",
+    value: string | boolean
   ) => void;
   isSubmitting?: boolean;
 }
@@ -226,6 +226,7 @@ export function OnboardingForm({
             checked={acceptedLegal}
             onChange={(e) => {
               setAcceptedLegal(e.target.checked);
+              onFieldChange("acceptedLegal", e.target.checked);
               if (!touched.legal)
                 setTouched((prev) => ({ ...prev, legal: true }));
             }}

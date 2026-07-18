@@ -3,7 +3,9 @@ import {
   VideoIcon,
   EnvelopeIcon,
   ChatIcon,
+  LinkIcon,
   ListChecksIcon,
+  MagnifyingGlassIcon,
   SparkleIcon,
 } from "@renderer/lib/hugeicons";
 import { createElement, type ComponentType } from "react";
@@ -89,8 +91,18 @@ export const TOOL_LABELS: Record<string, string> = {
   posthogWebAnalyticsDigest: "Loading PostHog web analytics",
   posthogLlmCostSummary: "Loading PostHog LLM costs",
   posthogSearchDocs: "Searching PostHog docs",
+  // Notion
+  searchNotion: "Searching Notion",
+  getNotionPage: "Reading Notion page",
+  getNotionDataSource: "Loading Notion database",
+  queryNotionDataSource: "Querying Notion database",
+  prepareCreateNotionPage: "Drafting Notion page",
+  prepareUpdateNotionPage: "Drafting Notion update",
   requestDisambiguation: "Needs your selection",
   resolveDisambiguationSelection: "Applying your selection",
+  // Web
+  webSearch: "Searching the web",
+  fetchWebPage: "Fetching a web page",
 };
 
 interface ToolIconConfig {
@@ -98,11 +110,28 @@ interface ToolIconConfig {
   className: string;
 }
 
+function NotionLogoIcon({ className }: { className?: string }) {
+  return createElement(
+    "span",
+    {
+      className: `inline-flex items-center justify-center overflow-hidden rounded-full bg-white ${
+        className ?? ""
+      }`,
+      "aria-hidden": true,
+    },
+    createElement("img", {
+      src: "/notion-logo.png",
+      alt: "",
+      className: "h-full w-full object-cover",
+    })
+  );
+}
+
 function VercelLogoIcon({ className }: { className?: string }) {
   return createElement(
     "span",
     {
-      className: `inline-flex items-center justify-center rounded-sm bg-white p-[2px] ${
+      className: `inline-flex items-center justify-center overflow-hidden rounded-full bg-white ${
         className ?? ""
       }`,
       "aria-hidden": true,
@@ -110,7 +139,7 @@ function VercelLogoIcon({ className }: { className?: string }) {
     createElement("img", {
       src: "/vercel-logo.svg",
       alt: "",
-      className: "h-full w-full object-contain",
+      className: "h-full w-full object-cover",
     })
   );
 }
@@ -160,21 +189,21 @@ const TOOL_ICONS: Record<string, ToolIconConfig> = {
   getTeamsUserInfo: { icon: ChatIcon, className: "text-blue-400" },
   getTeamsThreadReplies: { icon: ChatIcon, className: "text-blue-400" },
   prepareSendTeamsMessage: { icon: ChatIcon, className: "text-blue-400" },
-  listVercelTeams: { icon: VercelLogoIcon, className: "h-4 w-4" },
-  listVercelProjects: { icon: VercelLogoIcon, className: "h-4 w-4" },
-  getVercelProject: { icon: VercelLogoIcon, className: "h-4 w-4" },
-  listVercelDeployments: { icon: VercelLogoIcon, className: "h-4 w-4" },
-  getVercelDeployment: { icon: VercelLogoIcon, className: "h-4 w-4" },
-  getVercelDeploymentBuildLogs: { icon: VercelLogoIcon, className: "h-4 w-4" },
-  getVercelRuntimeLogs: { icon: VercelLogoIcon, className: "h-4 w-4" },
-  getVercelBillingCharges: { icon: VercelLogoIcon, className: "h-4 w-4" },
-  summarizeVercelBilling: { icon: VercelLogoIcon, className: "h-4 w-4" },
+  listVercelTeams: { icon: VercelLogoIcon, className: "h-8 w-8" },
+  listVercelProjects: { icon: VercelLogoIcon, className: "h-8 w-8" },
+  getVercelProject: { icon: VercelLogoIcon, className: "h-8 w-8" },
+  listVercelDeployments: { icon: VercelLogoIcon, className: "h-8 w-8" },
+  getVercelDeployment: { icon: VercelLogoIcon, className: "h-8 w-8" },
+  getVercelDeploymentBuildLogs: { icon: VercelLogoIcon, className: "h-8 w-8" },
+  getVercelRuntimeLogs: { icon: VercelLogoIcon, className: "h-8 w-8" },
+  getVercelBillingCharges: { icon: VercelLogoIcon, className: "h-8 w-8" },
+  summarizeVercelBilling: { icon: VercelLogoIcon, className: "h-8 w-8" },
   findVercelBillingOptimizationGaps: {
     icon: VercelLogoIcon,
-    className: "h-4 w-4",
+    className: "h-8 w-8",
   },
-  getVercelAccessLink: { icon: VercelLogoIcon, className: "h-4 w-4" },
-  fetchVercelUrl: { icon: VercelLogoIcon, className: "h-4 w-4" },
+  getVercelAccessLink: { icon: VercelLogoIcon, className: "h-8 w-8" },
+  fetchVercelUrl: { icon: VercelLogoIcon, className: "h-8 w-8" },
   githubSearchIssues: { icon: ListChecksIcon, className: "text-foreground" },
   githubGetIssue: { icon: ListChecksIcon, className: "text-foreground" },
   githubSearchPullRequests: { icon: ListChecksIcon, className: "text-foreground" },
@@ -196,6 +225,12 @@ const TOOL_ICONS: Record<string, ToolIconConfig> = {
   posthogWebAnalyticsDigest: { icon: SparkleIcon, className: "text-orange-400" },
   posthogLlmCostSummary: { icon: SparkleIcon, className: "text-orange-400" },
   posthogSearchDocs: { icon: SparkleIcon, className: "text-orange-400" },
+  searchNotion: { icon: NotionLogoIcon, className: "h-8 w-8" },
+  getNotionPage: { icon: NotionLogoIcon, className: "h-8 w-8" },
+  getNotionDataSource: { icon: NotionLogoIcon, className: "h-8 w-8" },
+  queryNotionDataSource: { icon: NotionLogoIcon, className: "h-8 w-8" },
+  prepareCreateNotionPage: { icon: NotionLogoIcon, className: "h-8 w-8" },
+  prepareUpdateNotionPage: { icon: NotionLogoIcon, className: "h-8 w-8" },
   requestDisambiguation: { icon: ListChecksIcon, className: "text-accent" },
   resolveDisambiguationSelection: {
     icon: ListChecksIcon,
@@ -205,6 +240,8 @@ const TOOL_ICONS: Record<string, ToolIconConfig> = {
     icon: SparkleIcon,
     className: "text-muted-foreground",
   },
+  webSearch: { icon: MagnifyingGlassIcon, className: "text-cyan-400" },
+  fetchWebPage: { icon: LinkIcon, className: "text-cyan-400" },
 };
 
 // Tool name to artifact type mapping
@@ -221,38 +258,38 @@ export const TOOL_TO_ARTIFACT_TYPE: Record<string, ArtifactType> = {
   prepareCreateCalendarEvent: "calendar_event_preview",
   prepareUpdateCalendarEvent: "calendar_event_preview",
   // Gmail
-  searchEmails: "meetings", // Generic fallback
+  searchEmails: "provider_result",
   prepareCreateEmail: "email_preview",
   // Linear
-  getProjectStatus: "meetings",
-  getMyTasks: "meetings",
-  getRecentActivity: "meetings",
-  getOverdueTasks: "meetings",
-  searchTasks: "meetings",
+  getProjectStatus: "provider_result",
+  getMyTasks: "provider_result",
+  getRecentActivity: "provider_result",
+  getOverdueTasks: "provider_result",
+  searchTasks: "provider_result",
   prepareCreateTask: "task_preview",
   prepareBulkCreateTasks: "bulk_task_preview",
   prepareBulkUpdateTasks: "bulk_task_preview",
   prepareUpdateTask: "task_preview",
   prepareAssignTask: "task_preview",
-  confirmAction: "meetings",
+  confirmAction: "provider_result",
   // Slack
-  getSlackConversations: "meetings",
-  searchSlackMessages: "meetings",
-  listSlackChannels: "meetings",
-  getSlackChannelInfo: "meetings",
-  listSlackUsers: "meetings",
-  getSlackUserInfo: "meetings",
-  getSlackThreadReplies: "meetings",
-  sendSlackMessage: "meetings",
+  getSlackConversations: "provider_result",
+  searchSlackMessages: "provider_result",
+  listSlackChannels: "provider_result",
+  getSlackChannelInfo: "provider_result",
+  listSlackUsers: "provider_result",
+  getSlackUserInfo: "provider_result",
+  getSlackThreadReplies: "provider_result",
+  sendSlackMessage: "provider_result",
   // Microsoft Teams
-  getTeamsConversations: "meetings",
-  searchTeamsMessages: "meetings",
-  listTeamsChannels: "meetings",
-  getTeamsChannelInfo: "meetings",
-  listTeamsUsers: "meetings",
-  getTeamsUserInfo: "meetings",
-  getTeamsThreadReplies: "meetings",
-  prepareSendTeamsMessage: "meetings",
+  getTeamsConversations: "provider_result",
+  searchTeamsMessages: "provider_result",
+  listTeamsChannels: "provider_result",
+  getTeamsChannelInfo: "provider_result",
+  listTeamsUsers: "provider_result",
+  getTeamsUserInfo: "provider_result",
+  getTeamsThreadReplies: "provider_result",
+  prepareSendTeamsMessage: "provider_result",
   // Vercel
   listVercelTeams: "vercel_project_selection",
   listVercelProjects: "vercel_project_selection",
@@ -264,8 +301,8 @@ export const TOOL_TO_ARTIFACT_TYPE: Record<string, ArtifactType> = {
   getVercelBillingCharges: "vercel_billing_summary",
   summarizeVercelBilling: "vercel_billing_summary",
   findVercelBillingOptimizationGaps: "vercel_billing_summary",
-  getVercelAccessLink: "meetings",
-  fetchVercelUrl: "meetings",
+  getVercelAccessLink: "provider_result",
+  fetchVercelUrl: "provider_result",
   githubSearchIssues: "provider_result",
   githubGetIssue: "provider_result",
   githubSearchPullRequests: "provider_result",
@@ -287,9 +324,19 @@ export const TOOL_TO_ARTIFACT_TYPE: Record<string, ArtifactType> = {
   posthogWebAnalyticsDigest: "provider_result",
   posthogLlmCostSummary: "provider_result",
   posthogSearchDocs: "provider_result",
+  // Notion
+  searchNotion: "provider_result",
+  getNotionPage: "provider_result",
+  getNotionDataSource: "provider_result",
+  queryNotionDataSource: "provider_result",
+  prepareCreateNotionPage: "notion_page_preview",
+  prepareUpdateNotionPage: "notion_page_preview",
   requestDisambiguation: "disambiguation_prompt",
   resolveDisambiguationSelection: "disambiguation_prompt",
-  fetchWorkspaceContext: "meetings",
+  fetchWorkspaceContext: "provider_result",
+  // Web
+  webSearch: "provider_result",
+  fetchWebPage: "provider_result",
 };
 
 // Check if a tool has a client-side label mapping
@@ -387,9 +434,11 @@ export function getToolLabel(toolName: string, state: ToolLabelState = "active")
   return applyToolLabelState(baseLabel, state);
 }
 
-// Get artifact type for a tool
+// Get artifact type for a tool. Unknown tools get the generic provider_result
+// treatment (backing data, no dedicated card) — never a domain card like
+// meetings, which renders a misleading empty state for foreign payloads.
 export function getArtifactType(toolName: string): ArtifactType {
-  return TOOL_TO_ARTIFACT_TYPE[toolName] || "meetings";
+  return TOOL_TO_ARTIFACT_TYPE[toolName] || "provider_result";
 }
 
 export function getToolIcon(toolName: string): ToolIconConfig {

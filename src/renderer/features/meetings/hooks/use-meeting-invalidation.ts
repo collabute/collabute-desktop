@@ -102,10 +102,35 @@ export function useMeetingInvalidation() {
       }
     );
 
+    const unsubOverviewCompleted = window.collabute.meetingOverview.onCompleted(
+      (event) => {
+        queryClient.setQueryData<MeetingDetail>(
+          meetingKeys.detail(event.meetingId),
+          (prev) =>
+            prev
+              ? {
+                  ...prev,
+                  brief: event.brief,
+                  status: "COMPLETED",
+                  title: event.title || prev.title,
+                }
+              : prev
+        );
+        queryClient.invalidateQueries({
+          queryKey: meetingKeys.detail(event.meetingId),
+        });
+        queryClient.invalidateQueries({
+          queryKey: meetingKeys.transcript(event.meetingId),
+        });
+        queryClient.invalidateQueries({ queryKey: meetingKeys.lists() });
+      }
+    );
+
     return () => {
       unsubRecording();
       unsubTranscript();
       unsubStatus();
+      unsubOverviewCompleted();
     };
   }, [queryClient]);
 }

@@ -20,7 +20,13 @@ import { selectChatStatus } from "@renderer/features/chat/lib/chat-status";
 import { serializeBulkRetryPrompt } from "@renderer/features/tasks/lib/linear-task-review";
 import { ArtifactRenderer } from "@renderer/features/chat/components/artifacts";
 import { shouldSuppressInlineChatActionArtifact } from "@renderer/features/chat/components/action-tray";
+import { getStaleReviewTextChunkIds } from "@renderer/features/chat/lib/chat-confirmation";
+import {
+  buildAssistantTimeline,
+  lastTextItemId,
+} from "@renderer/features/chat/lib/assistant-timeline";
 import { LlmFeedback } from "./llm-feedback";
+import { IntegrationMentionChipGroup } from "./integration-mentions";
 import { MessageResponse } from "./message";
 import type {
   Artifact,
@@ -385,7 +391,15 @@ const HomeChatBubble = memo(function HomeChatBubble({
             {currentUserName}
           </MessageHeader>
           <Bubble align="end">
-            <BubbleContent surface="user">
+            {message.integrationMentions &&
+            message.integrationMentions.length > 0 ? (
+              <IntegrationMentionChipGroup
+                mentions={message.integrationMentions}
+                className="self-start gap-1"
+                chipClassName="h-6 max-w-[190px]"
+              />
+            ) : null}
+            <BubbleContent surface="user" className="self-end">
               <div className="flex flex-col gap-2">
                 {fileParts.length > 0 ? (
                   <AttachmentGroup className="flex-wrap">
@@ -438,12 +452,20 @@ const HomeChatBubble = memo(function HomeChatBubble({
   const timelineArtifacts = visibleArtifacts.filter(
     (artifact) => artifact.type !== "connect_prompt"
   );
-  const lastTextChunkIndex =
-    message.assistantParts?.reduce<number>(
-      (lastIndex, part, index) =>
-        part.type === "text_chunk" && part.text ? index : lastIndex,
-      -1
-    ) ?? -1;
+
+  // Text chunks the model wrote to preview/ask for confirmation right after a
+  // review-type tool call. Once that artifact resolves (done/cancelled) the
+  // resolved card renders inline for the first time at its original,
+  // pre-confirmation position — ahead of this now-stale question, which
+  // reads as a duplicate confirmation prompt. Hide it once resolved.
+  const staleReviewTextChunkIds = getStaleReviewTextChunkIds(message);
+
+  const timelineItems = buildAssistantTimeline(
+    message.assistantParts ?? [],
+    timelineArtifacts,
+    staleReviewTextChunkIds
+  );
+  const lastTextId = lastTextItemId(timelineItems);
 
   const artifactRendererProps = {
     onViewMeeting,
@@ -471,21 +493,19 @@ const HomeChatBubble = memo(function HomeChatBubble({
             {message.isStreaming && !message.content ? (
               <StreamingStatusMarker message={message} />
             ) : null}
-            {message.assistantParts.map((part, index, parts) => {
-              if (part.type === "text_chunk") {
-                if (!part.text) return null;
-                const isLastTextChunk = index === lastTextChunkIndex;
+            {timelineItems.map((item) => {
+              if (item.kind === "text") {
                 return (
-                  <Bubble key={part.id} align="start" width="wide">
+                  <Bubble key={item.id} align="start" width="wide">
                     <BubbleContent surface="assistant">
                       <MessageResponse
                         className={CHAT_MARKDOWN_CLASS}
                         isStreaming={message.isStreaming}
                         onSuggestionSelect={onSuggestionSelect}
                       >
-                        {part.text}
+                        {item.text}
                       </MessageResponse>
-                      {isLastTextChunk ? (
+                      {item.id === lastTextId ? (
                         <InlineConnectPrompts
                           artifacts={connectPromptArtifacts}
                           {...artifactRendererProps}
@@ -496,40 +516,25 @@ const HomeChatBubble = memo(function HomeChatBubble({
                 );
               }
 
-              if (part.type === "retrieval_summary") {
+              if (item.kind === "retrieval") {
                 return (
                   <RetrievalEvidence
-                    key={part.id}
+                    key={item.id}
                     summary={message.retrievalSummary}
                   />
                 );
               }
 
-              if (part.type === "tool_call" || part.type === "tool_result") {
-                const firstPartIndex = parts.findIndex(
-                  (candidate) =>
-                    (candidate.type === "tool_call" ||
-                      candidate.type === "tool_result") &&
-                    candidate.toolCallId === part.toolCallId
-                );
-                if (firstPartIndex !== index) return null;
-                const artifact = timelineArtifacts.find(
-                  (entry) => entry.id === part.toolCallId
-                );
-                if (!artifact) return null;
-                return (
-                  <div key={part.id} className="my-4">
-                    <ArtifactRenderer
-                      artifact={artifact}
-                      {...artifactRendererProps}
-                    />
-                  </div>
-                );
-              }
-
-              return null;
+              return (
+                <div key={item.id} className="my-4">
+                  <ArtifactRenderer
+                    artifact={item.artifact}
+                    {...artifactRendererProps}
+                  />
+                </div>
+              );
             })}
-            {connectPromptArtifacts.length > 0 && lastTextChunkIndex === -1 ? (
+            {connectPromptArtifacts.length > 0 && lastTextId === null ? (
               <Bubble align="start" width="wide">
                 <BubbleContent surface="assistant">
                   <InlineConnectPrompts

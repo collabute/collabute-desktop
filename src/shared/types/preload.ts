@@ -94,6 +94,8 @@ import type {
   McpProviderIntegrationStatus,
   PosthogMcpStatus,
   PosthogProjectOption,
+  NotionIntegrationStatus,
+  NotionConnectResult,
   SlackIntegrationStatus,
   SlackConnectResult,
   SlackChannel,
@@ -105,6 +107,10 @@ import type {
   SlackProactiveRunInput,
   SlackShareToRecipientInput,
   SlackShareToRecipientResult,
+  ImessageAgentStatus,
+  ImessageAgentSettings,
+  ImessageAgentSetupResult,
+  UpdateImessageAgentSettingsInput,
   TeamsIntegrationStatus,
   TeamsConnectResult,
   TeamsTeamInfo,
@@ -146,6 +152,7 @@ import type {
   BillingTier,
   BillingStatus,
   BillingEntitlement,
+  UpgradeRequestResult,
   TeamInvitationMutationResult,
   MeetingDetectedPromptPayload,
   NativeNotificationEvent,
@@ -181,7 +188,9 @@ export interface CollabuteAPI {
     onLogin: (
       callback: (data: { user: AuthUser; tokens: AuthTokens }) => void
     ) => UnsubscribeFn;
-    onUserUpdated: (callback: (data: { user: AuthUser }) => void) => UnsubscribeFn;
+    onUserUpdated: (
+      callback: (data: { user: AuthUser }) => void
+    ) => UnsubscribeFn;
     onLogout: (callback: () => void) => UnsubscribeFn;
     onError: (
       callback: (error: { error: string; message: string }) => void
@@ -198,6 +207,24 @@ export interface CollabuteAPI {
       callback: (state: RecordingState) => void
     ) => UnsubscribeFn;
     onAudioLevel: (callback: (level: number) => void) => UnsubscribeFn;
+  };
+
+  meetingCapture: {
+    getAutomation: () => Promise<{
+      enabled: boolean;
+      available: boolean;
+      consentRequired: boolean;
+      error?: string;
+    }>;
+    setAutomation: (input: {
+      enabled: boolean;
+      acceptDisclosure?: boolean;
+    }) => Promise<{
+      success: boolean;
+      enabled?: boolean;
+      consentRequired?: boolean;
+      error?: string;
+    }>;
   };
 
   speechInput: {
@@ -460,10 +487,17 @@ export interface CollabuteAPI {
       sourceApp?: string;
       calendarEventId?: string;
       calendarAttendees?: string[];
-    }) => Promise<{ success: boolean; error?: string }>;
+      captureMode?: RecordingStartOptions["captureMode"];
+      captureIdempotencyKey?: string;
+    }) => Promise<{
+      success: boolean;
+      error?: string;
+      code?: string;
+      meetingId?: string;
+    }>;
     dismiss: () => Promise<{ success: boolean }>;
     showActions: () => Promise<{
-      action: "start-recording" | "dismiss" | "none";
+      action: "start-recording" | "send-bot" | "dismiss" | "none";
     }>;
     onShow: (
       callback: (payload: MeetingDetectedPromptPayload) => void
@@ -539,7 +573,11 @@ export interface CollabuteAPI {
   };
 
   outlookCalendar: {
-    getStatus: () => Promise<{ connected: boolean; email?: string; needsReauth?: boolean }>;
+    getStatus: () => Promise<{
+      connected: boolean;
+      email?: string;
+      needsReauth?: boolean;
+    }>;
     connect: () => Promise<{
       success: boolean;
       pending?: boolean;
@@ -745,6 +783,19 @@ export interface CollabuteAPI {
     disconnect: () => Promise<{ success: boolean }>;
   };
 
+  notion: {
+    getStatus: () => Promise<NotionIntegrationStatus>;
+    connect: () => Promise<NotionConnectResult>;
+    disconnect: () => Promise<{ success: boolean }>;
+    onCallback: (
+      callback: (result: {
+        success: boolean;
+        workspaceName?: string;
+        error?: string;
+      }) => void
+    ) => UnsubscribeFn;
+  };
+
   onboarding: {
     complete: (data: {
       name: string;
@@ -788,6 +839,10 @@ export interface CollabuteAPI {
       targetTier?: BillingTier;
       billingInterval?: BillingInterval;
     }) => Promise<{ url: string }>;
+    requestUpgrade: (options: {
+      targetTier: BillingTier;
+      feature?: string;
+    }) => Promise<UpgradeRequestResult>;
     onSuccess: (
       callback: (data: { sessionId?: string }) => void
     ) => UnsubscribeFn;
@@ -1125,6 +1180,15 @@ export interface CollabuteAPI {
       }>;
       error?: string;
     }>;
+  };
+
+  imessage: {
+    getStatus: () => Promise<ImessageAgentStatus>;
+    createSetupCode: () => Promise<ImessageAgentSetupResult>;
+    updateSettings: (
+      updates: UpdateImessageAgentSettingsInput
+    ) => Promise<ImessageAgentSettings>;
+    disable: () => Promise<{ success: boolean; error?: string }>;
   };
 }
 

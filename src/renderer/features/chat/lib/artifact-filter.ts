@@ -1,46 +1,14 @@
 import type { ToolResultInfo } from "@shared/types";
 import type { Artifact } from "@renderer/features/chat/components/types";
-
-const ALWAYS_VISIBLE_TOOLS = new Set<string>([
-  "prepareCreateTask",
-  "prepareBulkCreateTasks",
-  "prepareBulkUpdateTasks",
-  "prepareUpdateTask",
-  "prepareAssignTask",
-  "prepareCreateCalendarEvent",
-  "prepareUpdateCalendarEvent",
-  "prepareCreateEmail",
-  "requestDisambiguation",
-  "resolveDisambiguationSelection",
-]);
-
-const ALWAYS_VISIBLE_RESULT_TYPES = new Set<string>([
-  "task_preview",
-  "bulk_task_preview",
-  "calendar_event_preview",
-  "email_preview",
-  "disambiguation_prompt",
-  "connect_prompt",
-]);
+import { getArtifactType } from "@renderer/features/chat/components/artifacts/types";
+import {
+  ALWAYS_VISIBLE_TOOLS,
+  ALWAYS_VISIBLE_RESULT_TYPES,
+  INLINE_ARTIFACT_TYPES_WITH_TRACE,
+  isHiddenAsProviderResult,
+} from "@renderer/features/chat/lib/artifact-registry";
 
 const TRACE_ONLY_TOOLS = new Set<string>(["fetchWorkspaceContext"]);
-
-const INLINE_ARTIFACT_TYPES_WITH_TRACE = new Set<Artifact["type"]>([
-  "calendar_events",
-  "meetings",
-  "meeting_summary",
-  "task_suggestions",
-  "task_preview",
-  "bulk_task_preview",
-  "calendar_event_preview",
-  "email_preview",
-  "connect_prompt",
-  "disambiguation_prompt",
-  "vercel_deployment_status",
-  "vercel_build_log_summary",
-  "vercel_runtime_incident_summary",
-  "vercel_billing_summary",
-]);
 
 /**
  * Determines if an artifact should be hidden from the user based on its result.
@@ -139,17 +107,24 @@ export function shouldHideArtifact(
       return false;
     }
 
-    case "task_preview":
-    case "bulk_task_preview":
-    case "calendar_event_preview":
-    case "email_preview":
-    case "connect_prompt": {
-      // Always show - user must confirm or cancel
-      return false;
-    }
-
     default:
-      // For unknown types, be conservative and show them
+      // Always-visible preview/prompt types (task_preview, bulk_task_preview,
+      // calendar_event_preview, email_preview, notion_page_preview,
+      // disambiguation_prompt, connect_prompt, …) — user must confirm,
+      // cancel, or connect, so always show. Driven by the artifact-type
+      // registry rather than a hardcoded case list here.
+      if (typeof resultType === "string" && ALWAYS_VISIBLE_RESULT_TYPES.has(resultType)) {
+        return false;
+      }
+
+      // Tools with the generic provider_result treatment (Slack/Teams reads,
+      // email search, Linear reads, web search, …) have no dedicated card —
+      // the assistant's text carries their content, so a raw result card
+      // would only leak tool internals into the conversation.
+      if (isHiddenAsProviderResult(getArtifactType(toolName))) {
+        return true;
+      }
+      // For other unknown types, be conservative and show them
       // Unless there's an explicit error
       return false;
   }

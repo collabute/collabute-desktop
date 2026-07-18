@@ -5,6 +5,7 @@ import {
   formatLastSyncedLabel,
   getExternalTasksNextPageParam,
   isExternalTaskSyncStale,
+  externalTaskSyncButtonState,
 } from "./external-task-sync-utils";
 import { shouldAutoSyncExternalTasks } from "@renderer/features/tasks/hooks/use-external-task-queries";
 
@@ -118,5 +119,47 @@ describe("shouldAutoSyncExternalTasks", () => {
         nowMs: now,
       })
     ).toBe(true);
+  });
+});
+
+describe("externalTaskSyncButtonState", () => {
+  it("is enabled with the idle label when nothing is running", () => {
+    expect(
+      externalTaskSyncButtonState({
+        idleLabel: "Sync now",
+        isQueueing: false,
+        inProgress: false,
+      })
+    ).toEqual({ disabled: false, label: "Sync now" });
+  });
+
+  it("disables and shows 'Queueing…' while the sync request is in flight", () => {
+    expect(
+      externalTaskSyncButtonState({
+        idleLabel: "Sync now",
+        isQueueing: true,
+        inProgress: false,
+      })
+    ).toEqual({ disabled: true, label: "Queueing…" });
+  });
+
+  it("disables and shows 'Syncing…' while the backend sync runs", () => {
+    expect(
+      externalTaskSyncButtonState({
+        idleLabel: "Full resync",
+        isQueueing: false,
+        inProgress: true,
+      })
+    ).toEqual({ disabled: true, label: "Syncing…" });
+  });
+
+  it("prefers 'Queueing…' when both the request and a backend sync overlap", () => {
+    expect(
+      externalTaskSyncButtonState({
+        idleLabel: "Sync now",
+        isQueueing: true,
+        inProgress: true,
+      })
+    ).toEqual({ disabled: true, label: "Queueing…" });
   });
 });

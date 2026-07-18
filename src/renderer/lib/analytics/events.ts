@@ -601,6 +601,15 @@ export const SETTINGS_EVENTS = {
   CANCELLED_SUBSCRIPTION: "Settings_Cancelled_Subscription",
 } as const;
 
+// Pricing paywall (subscription gates)
+export const PAYWALL_EVENTS = {
+  SHOWN: "Paywall_Shown",
+  DISMISSED: "Paywall_Dismissed",
+  CHECKOUT_CLICKED: "Paywall_Checkout_Clicked",
+  PORTAL_CLICKED: "Paywall_Portal_Clicked",
+  UPGRADE_REQUESTED: "Paywall_Upgrade_Requested",
+} as const;
+
 // Referral
 export const REFERRAL_EVENTS = {
   TAB_VIEWED: "Referral_Tab_Viewed",

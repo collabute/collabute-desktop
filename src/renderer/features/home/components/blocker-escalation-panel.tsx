@@ -4,6 +4,8 @@ import {
   CheckmarkCircle01Icon,
 } from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import type {
   BlockerEscalationPrepareResponse,
   ProactiveBlockerSourceMeeting,
@@ -46,6 +48,51 @@ interface BlockerEscalationPanelProps {
 
 type PanelStep = "ticket" | "slack";
 
+const normalizePreviewDescription = (description?: string | null) =>
+  (description ?? "")
+    .replace(/\s+(#{2,6}\s+)/g, "\n\n$1")
+    .replace(/\s+(- \[[ xX]\]\s+)/g, "\n$1")
+    .trim();
+
+function TicketDescription({ description }: { description?: string | null }) {
+  const normalized = normalizePreviewDescription(description);
+  if (!normalized) return null;
+
+  return (
+    <div className="border-t border-border/60 px-4 py-3">
+      <div className="max-w-none text-xs leading-5 text-muted-foreground">
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm]}
+          components={{
+            h2: ({ children }) => (
+              <h2 className="mb-1 mt-3 text-sm font-semibold text-foreground first:mt-0">
+                {children}
+              </h2>
+            ),
+            h3: ({ children }) => (
+              <h3 className="mb-1 mt-3 text-sm font-semibold text-foreground first:mt-0">
+                {children}
+              </h3>
+            ),
+            p: ({ children }) => <p className="my-1">{children}</p>,
+            strong: ({ children }) => (
+              <strong className="font-semibold text-foreground">
+                {children}
+              </strong>
+            ),
+            ul: ({ children }) => (
+              <ul className="my-1 space-y-0.5 pl-4">{children}</ul>
+            ),
+            li: ({ children }) => <li className="list-disc">{children}</li>,
+          }}
+        >
+          {normalized}
+        </ReactMarkdown>
+      </div>
+    </div>
+  );
+}
+
 export function BlockerEscalationPanel({
   open,
   target,
@@ -72,13 +119,15 @@ export function BlockerEscalationPanel({
     setSlackMessage("");
     escalation.reset();
 
-    void escalation.prepare({
-      blockerId: target.blockerId,
-      projectId: target.projectId,
-      provider: target.provider,
-    }).catch(() => {
-      // Error state handled in hook
-    });
+    void escalation
+      .prepare({
+        blockerId: target.blockerId,
+        projectId: target.projectId,
+        provider: target.provider,
+      })
+      .catch(() => {
+        // Error state handled in hook
+      });
   }, [open, target?.blockerId, target?.projectId, target?.provider]);
 
   useEffect(() => {
@@ -124,9 +173,36 @@ export function BlockerEscalationPanel({
       return;
     }
 
-    if (prepareResponse.taskPreview.error || !prepareResponse.taskPreview.pendingId) {
-      toast.error(prepareResponse.taskPreview.error ?? "Ticket preview unavailable");
+    if (
+      prepareResponse.taskPreview.error ||
+      !prepareResponse.taskPreview.pendingId
+    ) {
+      toast.error(
+        prepareResponse.taskPreview.error ?? "Ticket preview unavailable"
+      );
       return;
+    }
+
+    if (target?.provider === "linear") {
+      try {
+        const linearStatus = await window.collabute.linear.getStatus();
+        if (!linearStatus.connected) {
+          toast.error(
+            "Linear is not connected. Reconnect Linear in Settings > Integrations."
+          );
+          onConnectIntegration?.();
+          return;
+        }
+        if (!linearStatus.teamId) {
+          toast.error(
+            "No default Linear team is selected. Choose a default team in Settings > Integrations."
+          );
+          onConnectIntegration?.();
+          return;
+        }
+      } catch {
+        // Let the ticket creation request surface the API error if status is unavailable.
+      }
     }
 
     try {
@@ -144,8 +220,15 @@ export function BlockerEscalationPanel({
         return;
       }
 
-      await escalation.loadSlackDraft(ticket);
-      setStep("slack");
+      try {
+        await escalation.loadSlackDraft(ticket);
+        setStep("slack");
+      } catch {
+        toast.info(
+          `${providerLabel} created. Slack draft could not be prepared.`
+        );
+        handleClose(false);
+      }
     } catch (confirmError) {
       toast.error(
         confirmError instanceof Error
@@ -162,7 +245,9 @@ export function BlockerEscalationPanel({
       handleClose(false);
     } catch (sendError) {
       toast.error(
-        sendError instanceof Error ? sendError.message : "Failed to send Slack message"
+        sendError instanceof Error
+          ? sendError.message
+          : "Failed to send Slack message"
       );
     }
   };
@@ -174,21 +259,29 @@ export function BlockerEscalationPanel({
   };
 
   const renderTicketStep = (response: BlockerEscalationPrepareResponse) => {
-    const missingTaskProvider = response.integrations.taskProvider === "missing";
+    const missingTaskProvider =
+      response.integrations.taskProvider === "missing";
 
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
-        <LinearReviewCard>
+        <LinearReviewCard className="rounded-lg shadow-none">
           <LinearReviewHeader
             eyebrow={`Step 1 of 2 · Create ${providerLabel}`}
-            title={isEditing ? "Review and edit" : response.taskPreview.task.title}
-            description={
-              isEditing
-                ? "Adjust the AI draft before creating the ticket."
-                : response.taskPreview.task.description
+            title={
+              isEditing ? "Review and edit" : response.taskPreview.task.title
+            }
+            trailing={
+              !isEditing ? (
+                <PriorityChip priority={response.taskPreview.task.priority} />
+              ) : null
             }
           />
-          <div className="space-y-3 px-4 pb-4">
+          {isEditing ? null : (
+            <TicketDescription
+              description={response.taskPreview.task.description}
+            />
+          )}
+          <div className="space-y-3 px-4 py-4">
             {isEditing ? (
               <>
                 <Input
@@ -203,21 +296,19 @@ export function BlockerEscalationPanel({
                   placeholder="Ticket description"
                 />
               </>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                <PriorityChip priority={response.taskPreview.task.priority} />
-              </div>
-            )}
+            ) : null}
 
             {meetingContext ? (
-              <div className="rounded-xl border border-border/60 bg-muted/20 px-3 py-2.5">
+              <div className="border-t border-border/60 pt-3">
                 <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
                   <HugeiconsIcon icon={Calendar01Icon} size={12} />
                   Meeting context
                 </div>
-                <p className="mt-1 text-sm font-medium text-foreground">
+                <p className="mt-1 text-sm font-semibold text-foreground">
                   {meetingContext.title}
-                  {meetingContext.dateLabel ? ` · ${meetingContext.dateLabel}` : ""}
+                  {meetingContext.dateLabel
+                    ? ` · ${meetingContext.dateLabel}`
+                    : ""}
                 </p>
                 {meetingContext.snippets.length > 0 ? (
                   <ul className="mt-2 space-y-1 text-xs leading-5 text-muted-foreground">
@@ -233,18 +324,20 @@ export function BlockerEscalationPanel({
 
             {missingTaskProvider ? (
               <p className="text-xs text-muted-foreground">
-                Connect {target?.provider === "jira" ? "Jira" : "Linear"} to create a
-                ticket from this blocker.
+                Connect {target?.provider === "jira" ? "Jira" : "Linear"} to
+                create a ticket from this blocker.
               </p>
             ) : null}
 
             {response.taskPreview.error ? (
-              <p className="text-xs text-destructive">{response.taskPreview.error}</p>
+              <p className="text-xs text-destructive">
+                {response.taskPreview.error}
+              </p>
             ) : null}
           </div>
         </LinearReviewCard>
 
-        <div className="mt-auto space-y-2 border-t border-border/60 pt-4">
+        <div className="space-y-2 border-t border-border/60 pt-4">
           {!missingTaskProvider ? (
             <button
               type="button"
@@ -288,7 +381,9 @@ export function BlockerEscalationPanel({
               <button
                 type="button"
                 className="mt-1 text-xs underline underline-offset-2"
-                onClick={() => void window.collabute.shell.openExternal(ticket.url!)}
+                onClick={() =>
+                  void window.collabute.shell.openExternal(ticket.url!)
+                }
               >
                 Open ticket
               </button>
@@ -341,11 +436,7 @@ export function BlockerEscalationPanel({
           >
             {escalation.isSendingSlack ? "Sending..." : "Send to Slack"}
           </Button>
-          <Button
-            variant="ghost"
-            className="w-full"
-            onClick={handleSkipSlack}
-          >
+          <Button variant="ghost" className="w-full" onClick={handleSkipSlack}>
             Skip for now
           </Button>
         </div>

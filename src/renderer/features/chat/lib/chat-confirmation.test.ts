@@ -1,8 +1,13 @@
 import { describe, expect, it } from "bun:test";
-import type { Artifact, ChatMessage } from "@renderer/features/chat/components/types";
+import type {
+  Artifact,
+  AssistantMessagePart,
+  ChatMessage,
+} from "@renderer/features/chat/components/types";
 import {
   assertConfirmActionSucceeded,
   getNextConfirmationState,
+  getStaleReviewTextChunkIds,
   patchArtifactsByPendingId,
   runChatConfirmation,
   type ChatConfirmActionResponse,
@@ -282,5 +287,89 @@ describe("runChatConfirmation", () => {
       },
     ]);
     expect(inFlightConfirmations.size).toBe(0);
+  });
+});
+
+describe("getStaleReviewTextChunkIds", () => {
+  function buildResolvedTaskArtifact(overrides?: Partial<Artifact>): Artifact {
+    return buildTaskArtifact({
+      data: {
+        type: "task_preview",
+        action: "create",
+        pendingId: "pending-1",
+        requiresConfirmation: true,
+        task: { title: "Contract collection update" },
+        confirmationState: "done",
+      },
+      ...overrides,
+    });
+  }
+
+  it("marks only the trailing text chunk in the span as stale, keeping earlier chunks visible", () => {
+    const parts: AssistantMessagePart[] = [
+      {
+        id: "tool-result-1",
+        type: "tool_result",
+        toolCallId: "tool-1",
+        toolName: "prepareCreateTask",
+      },
+      { id: "text-1", type: "text_chunk", text: "Here's a summary of what changed." },
+      { id: "text-2", type: "text_chunk", text: "Want me to go ahead and create it?" },
+    ];
+
+    const staleIds = getStaleReviewTextChunkIds({
+      assistantParts: parts,
+      artifacts: [buildResolvedTaskArtifact()],
+    });
+
+    expect(staleIds.has("text-1")).toBe(false);
+    expect(staleIds.has("text-2")).toBe(true);
+    expect(staleIds.size).toBe(1);
+  });
+
+  it("stops scanning for the trailing chunk at the next tool_call", () => {
+    const parts: AssistantMessagePart[] = [
+      {
+        id: "tool-result-1",
+        type: "tool_result",
+        toolCallId: "tool-1",
+        toolName: "prepareCreateTask",
+      },
+      { id: "text-1", type: "text_chunk", text: "Want me to go ahead?" },
+      {
+        id: "tool-call-2",
+        type: "tool_call",
+        toolCallId: "tool-2",
+        toolName: "prepareCreateTask",
+      },
+      { id: "text-2", type: "text_chunk", text: "Unrelated later narration." },
+    ];
+
+    const staleIds = getStaleReviewTextChunkIds({
+      assistantParts: parts,
+      artifacts: [buildResolvedTaskArtifact()],
+    });
+
+    expect(staleIds.has("text-1")).toBe(true);
+    expect(staleIds.has("text-2")).toBe(false);
+  });
+
+  it("returns no stale ids while the review artifact is still pending", () => {
+    const parts: AssistantMessagePart[] = [
+      {
+        id: "tool-result-1",
+        type: "tool_result",
+        toolCallId: "tool-1",
+        toolName: "prepareCreateTask",
+      },
+      { id: "text-1", type: "text_chunk", text: "Want me to go ahead?" },
+    ];
+
+    const staleIds = getStaleReviewTextChunkIds({
+      assistantParts: parts,
+      artifacts: [buildTaskArtifact()],
+    });
+
+    expect(staleIds.size).toBe(0);
   });
 });

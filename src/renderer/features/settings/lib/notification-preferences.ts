@@ -27,6 +27,11 @@ export const NOTIFICATION_CATEGORY_OPTIONS: Array<{
     label: "Blocker alerts",
     description: "Important blockers found in meetings and follow-up work.",
   },
+  {
+    id: "INTEGRATIONS",
+    label: "Integrations",
+    description: "Connections and disconnections for Slack, Teams, Google, Microsoft, and Notion.",
+  },
 ];
 
 export const NOTIFICATION_DELIVERY_OPTIONS: Array<{

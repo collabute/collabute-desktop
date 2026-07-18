@@ -5,6 +5,8 @@ import {
   Notification,
   BrowserWindow,
 } from "electron";
+import { execFileSync } from "node:child_process";
+import path from "node:path";
 import type {
   PermissionState,
   PermissionStatus,
@@ -16,6 +18,40 @@ import { readMacNotificationPermissionStatus } from "../lib/get-mac-notification
 import { requestMacNotificationPermission } from "../lib/request-mac-notification-permission";
 
 type MediaAccessType = "microphone" | "camera" | "screen";
+
+let cachedMacBundleId: string | null | undefined;
+
+/**
+ * Bundle id of the RUNNING app (com.github.Electron in dev, the packaged id
+ * otherwise). process.env.__CFBundleIdentifier is inherited from the parent
+ * process (e.g. the IDE that spawned `electron-forge start`), so read our own
+ * Info.plist instead.
+ */
+function getMacBundleId(): string | null {
+  if (process.platform !== "darwin") {
+    return null;
+  }
+  if (cachedMacBundleId !== undefined) {
+    return cachedMacBundleId;
+  }
+  try {
+    const infoPlist = path.resolve(
+      path.dirname(process.execPath),
+      "..",
+      "Info.plist"
+    );
+    cachedMacBundleId =
+      execFileSync(
+        "/usr/bin/plutil",
+        ["-extract", "CFBundleIdentifier", "raw", infoPlist],
+        { encoding: "utf8" }
+      ).trim() || null;
+  } catch (error) {
+    console.warn("[Permissions] Failed to read own bundle id:", error);
+    cachedMacBundleId = null;
+  }
+  return cachedMacBundleId;
+}
 
 export class PermissionsService {
   private monitoringInterval: ReturnType<typeof setInterval> | null = null;
@@ -181,11 +217,16 @@ export class PermissionsService {
     // If macOS still hasn't granted — the prompt was previously dismissed, or
     // notifications were only enabled for a different build (e.g. the
     // com.collabute.desktop.dev bundle) — open the Notifications pane so the
-    // click is never a no-op. The permission monitor refreshes the badge once
-    // the user flips it on there.
+    // click is never a no-op. Permission is tracked per bundle id, so deep-link
+    // to THIS build's entry when we can; landing on another build's entry is
+    // exactly the mismatch that makes "but I enabled it" reports. The
+    // permission monitor refreshes the badge once the user flips it on there.
     if (status !== "granted") {
+      const bundleId = getMacBundleId();
       void shell.openExternal(
-        "x-apple.systempreferences:com.apple.preference.notifications"
+        bundleId
+          ? `x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=${bundleId}`
+          : "x-apple.systempreferences:com.apple.preference.notifications"
       );
     }
 

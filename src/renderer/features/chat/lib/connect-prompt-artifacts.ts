@@ -29,6 +29,7 @@ function inferProviderFromTool(toolName?: string): string | null {
   if (/vercel/i.test(toolName)) return "vercel";
   if (/github/i.test(toolName)) return "github";
   if (/posthog/i.test(toolName)) return "posthog";
+  if (/notion/i.test(toolName)) return "notion";
   if (/jira/i.test(toolName)) return "jira";
   if (/linear|task/i.test(toolName)) return "linear";
   return null;

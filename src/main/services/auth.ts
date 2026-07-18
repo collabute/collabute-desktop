@@ -45,6 +45,7 @@ type AuthEvents = {
   authError: [{ error: string; message: string }];
   sessionRefreshed: [{ tokens: AuthTokens; user?: AuthUser }];
   userUpdated: [{ user: AuthUser }];
+  captureReadinessChanged: [CaptureAuthReadiness];
 };
 
 interface SessionResponse {
@@ -58,6 +59,20 @@ interface AuthConfig {
 type FreshAccessTokenOptions = {
   forceRefresh?: boolean;
 };
+
+export type CaptureAuthReadiness =
+  | { status: "unknown" }
+  | { status: "trusted" }
+  | { status: "reauthentication-required"; reason: string };
+
+export type CaptureEligibility =
+  | { eligible: true }
+  | {
+      eligible: false;
+      code: "CAPTURE_REAUTH_REQUIRED" | "CAPTURE_AUTH_UNTRUSTED";
+      message: string;
+      reason?: string;
+    };
 
 export class AuthService extends EventEmitter<AuthEvents> {
   private config: AuthConfig;
@@ -79,6 +94,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
   private readonly MAX_CONSECUTIVE_AUTH_FAILURES = 3;
   private pendingAuthState: string | null = null;
   private pendingCodeVerifier: string | null = null;
+  private captureAuthReadiness: CaptureAuthReadiness = { status: "unknown" };
 
   constructor(storageService: StorageService) {
     super();
@@ -103,6 +119,12 @@ export class AuthService extends EventEmitter<AuthEvents> {
       .update(this.pendingCodeVerifier)
       .digest("base64url");
     const loginUrl = new URL(`${this.config.apiUrl}${getAuthLoginPath()}`);
+    // The gateway accepts only the one-way hash. The raw installation secret
+    // never leaves encrypted desktop storage and is never logged.
+    const installationIdSha256 = this.getDesktopInstallationIdSha256();
+    if (installationIdSha256) {
+      loginUrl.searchParams.set("installation_id_sha256", installationIdSha256);
+    }
     loginUrl.searchParams.set("state", this.pendingAuthState);
     loginUrl.searchParams.set("code_challenge", codeChallenge);
     loginUrl.searchParams.set("code_challenge_method", "S256");
@@ -164,7 +186,14 @@ export class AuthService extends EventEmitter<AuthEvents> {
         return;
       }
 
-      const { token, refreshToken, user } = exchanged;
+      const {
+        token,
+        refreshToken,
+        user,
+        captureTrusted,
+        captureSetupUnavailable,
+        captureSetupRetry,
+      } = exchanged;
       const expiresAt = parseJwtExpiry(token);
       const tokens: AuthTokens = {
         accessToken: token,
@@ -175,6 +204,11 @@ export class AuthService extends EventEmitter<AuthEvents> {
         expiresAt: expiresAt ?? undefined,
       };
       this.storageService.setTokens(tokens);
+      this.updateCaptureReadinessFromExchange({
+        captureTrusted,
+        captureSetupUnavailable,
+        captureSetupRetry,
+      });
 
       if (!refreshToken) {
         console.warn(
@@ -210,7 +244,14 @@ export class AuthService extends EventEmitter<AuthEvents> {
   private async exchangeDesktopCode(
     exchangeCode: string,
     codeVerifier: string
-  ): Promise<{ token: string; refreshToken?: string; user: AuthUser } | null> {
+  ): Promise<{
+    token: string;
+    refreshToken?: string;
+    user: AuthUser;
+    captureTrusted?: boolean;
+    captureSetupUnavailable?: boolean;
+    captureSetupRetry?: boolean;
+  } | null> {
     try {
       const response = await fetch(
         `${this.config.apiUrl}/api/auth/desktop/exchange`,
@@ -238,6 +279,9 @@ export class AuthService extends EventEmitter<AuthEvents> {
         token?: string;
         refreshToken?: string;
         user?: AuthUser;
+        captureTrusted?: boolean;
+        captureSetupUnavailable?: boolean;
+        captureSetupRetry?: boolean;
       };
 
       if (!data.token || !data.user) {
@@ -252,6 +296,9 @@ export class AuthService extends EventEmitter<AuthEvents> {
         token: data.token,
         refreshToken: data.refreshToken,
         user: data.user,
+        captureTrusted: data.captureTrusted,
+        captureSetupUnavailable: data.captureSetupUnavailable,
+        captureSetupRetry: data.captureSetupRetry,
       };
     } catch (error) {
       console.error("[Auth] Desktop exchange failed:", error);
@@ -490,6 +537,9 @@ export class AuthService extends EventEmitter<AuthEvents> {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          // Gateway needs the current verified session to prove continuity
+          // before it extends trusted capture provenance.
+          Authorization: `Bearer ${this.storageService.getTokens()?.accessToken ?? ""}`,
         },
         body: JSON.stringify({ refreshToken }),
       });
@@ -514,6 +564,9 @@ export class AuthService extends EventEmitter<AuthEvents> {
         token: string;
         refreshToken?: string;
         user?: AuthUser;
+        captureTrusted?: boolean;
+        captureReauthRequired?: boolean;
+        captureReauthReason?: string | null;
       };
 
       const expiresAt = parseJwtExpiry(data.token);
@@ -526,6 +579,11 @@ export class AuthService extends EventEmitter<AuthEvents> {
         expiresAt: expiresAt ?? undefined,
       };
       this.storageService.setTokens(newTokens);
+      this.updateCaptureReadinessFromRefresh({
+        captureTrusted: data.captureTrusted,
+        captureReauthRequired: data.captureReauthRequired,
+        captureReauthReason: data.captureReauthReason,
+      });
 
       let updatedUser: AuthUser | undefined;
       if (data.user) {
@@ -587,6 +645,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
     }
 
     this.storageService.clearAll();
+    this.setCaptureAuthReadiness({ status: "unknown" });
     this.emit("logout");
     this.broadcastLogout();
     console.log("[Auth] Logged out");
@@ -598,6 +657,47 @@ export class AuthService extends EventEmitter<AuthEvents> {
 
   getCurrentUser(): AuthUser | null {
     return this.storageService.getUser();
+  }
+
+  /**
+   * Capture callers can gate trusted-only actions without assuming a normal
+   * authenticated desktop session has already been provenance-attested.
+   */
+  getCaptureAuthReadiness(): CaptureAuthReadiness {
+    return this.captureAuthReadiness;
+  }
+
+  /**
+   * Standard desktop audio recording remains available while attestation is
+   * unavailable. Any path that would acquire trusted capture ownership (such
+   * as a meeting bot) must opt in here and fail closed unless provenance was
+   * established for this desktop session.
+   */
+  getCaptureEligibility(options: {
+    requiresTrustedCaptureOwnership: boolean;
+  }): CaptureEligibility {
+    if (!options.requiresTrustedCaptureOwnership) {
+      return { eligible: true };
+    }
+
+    if (this.captureAuthReadiness.status === "trusted") {
+      return { eligible: true };
+    }
+
+    if (this.captureAuthReadiness.status === "reauthentication-required") {
+      return {
+        eligible: false,
+        code: "CAPTURE_REAUTH_REQUIRED",
+        message: "Sign in again to continue with meeting capture.",
+        reason: this.captureAuthReadiness.reason,
+      };
+    }
+
+    return {
+      eligible: false,
+      code: "CAPTURE_AUTH_UNTRUSTED",
+      message: "Sign in again to verify this desktop for meeting capture.",
+    };
   }
 
   updateUser(user: AuthUser): void {
@@ -717,6 +817,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
     this.lastValidationTime = 0;
     this.lastValidationResult = null;
     this.storageService.clearAll();
+    this.setCaptureAuthReadiness({ status: "unknown" });
     this.stopRefreshTimer();
     this.handleAuthError(
       "session_expired",
@@ -732,6 +833,67 @@ export class AuthService extends EventEmitter<AuthEvents> {
       );
     }
     this.consecutiveAuthFailures = 0;
+  }
+
+  private getDesktopInstallationIdSha256(): string | null {
+    const installationId =
+      this.storageService.getOrCreateDesktopInstallationId();
+    if (!installationId) return null;
+    return createHash("sha256").update(installationId).digest("hex");
+  }
+
+  private updateCaptureReadinessFromExchange(input: {
+    captureTrusted?: boolean;
+    captureSetupUnavailable?: boolean;
+    captureSetupRetry?: boolean;
+  }): void {
+    if (input.captureTrusted) {
+      this.setCaptureAuthReadiness({ status: "trusted" });
+      return;
+    }
+
+    if (input.captureSetupUnavailable || input.captureSetupRetry) {
+      this.setCaptureAuthReadiness({
+        status: "reauthentication-required",
+        reason: "PROVENANCE_SETUP_UNAVAILABLE",
+      });
+      return;
+    }
+
+    this.setCaptureAuthReadiness({ status: "unknown" });
+  }
+
+  private updateCaptureReadinessFromRefresh(input: {
+    captureTrusted?: boolean;
+    captureReauthRequired?: boolean;
+    captureReauthReason?: string | null;
+  }): void {
+    if (input.captureTrusted) {
+      this.setCaptureAuthReadiness({ status: "trusted" });
+      return;
+    }
+
+    if (input.captureReauthRequired) {
+      this.setCaptureAuthReadiness({
+        status: "reauthentication-required",
+        reason: input.captureReauthReason ?? "PROVENANCE_REAUTH_REQUIRED",
+      });
+    }
+  }
+
+  private setCaptureAuthReadiness(next: CaptureAuthReadiness): void {
+    const current = this.captureAuthReadiness;
+    if (
+      current.status === next.status &&
+      (current.status !== "reauthentication-required" ||
+        next.status !== "reauthentication-required" ||
+        current.reason === next.reason)
+    ) {
+      return;
+    }
+
+    this.captureAuthReadiness = next;
+    this.emit("captureReadinessChanged", next);
   }
 
   private startRefreshTimer(): void {

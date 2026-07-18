@@ -9,6 +9,7 @@ import { CalendarEventPreviewCard } from "@renderer/features/chat/components/art
 import { BulkTaskPreviewCard } from "@renderer/features/chat/components/artifacts/bulk-task-preview-card";
 import { ConnectPromptCard } from "@renderer/features/chat/components/artifacts/connect-prompt-card";
 import { EmailPreviewCard } from "@renderer/features/chat/components/artifacts/email-preview-card";
+import { NotionPagePreviewCard } from "@renderer/features/chat/components/artifacts/notion-page-preview-card";
 import { TaskPreviewCard } from "@renderer/features/chat/components/artifacts/task-preview-card";
 import { getToolIcon, getToolLabel } from "@renderer/features/chat/components/artifacts/types";
 import type {
@@ -17,6 +18,7 @@ import type {
   CalendarEventPreviewArtifactData,
   ConnectPromptArtifactData,
   EmailPreviewArtifactData,
+  NotionPagePreviewArtifactData,
   TaskPreviewArtifactData,
 } from "@renderer/features/chat/components/types";
 import type {
@@ -178,6 +180,19 @@ function renderReviewArtifact({
     );
   }
 
+  if (action.artifact.type === "notion_page_preview") {
+    return (
+      <NotionPagePreviewCard
+        data={action.artifact.data as NotionPagePreviewArtifactData}
+        autoSubmitNonce={autoSubmitNonce}
+        autoCancelNonce={autoCancelNonce}
+        onStateChange={onStateChange}
+        onConfirm={onConfirmAction}
+        onConnectIntegration={onConnectIntegration}
+      />
+    );
+  }
+
   if (action.artifact.type === "connect_prompt") {
     const data = action.artifact.data as ConnectPromptArtifactData;
     return (
@@ -257,16 +272,18 @@ function DismissedActionBar({
             transition={{ duration: 0.2 }}
             className="overflow-hidden pt-2"
           >
-            {renderReviewArtifact({
-              action,
-              autoSubmitNonce: 0,
-              autoCancelNonce: 0,
-              teamMembers,
-              onConfirmAction,
-              onConnectIntegration,
-              onRetryFailed,
-              onStateChange: () => {},
-            })}
+            <div className="max-h-[50vh] overflow-y-auto overscroll-contain">
+              {renderReviewArtifact({
+                action,
+                autoSubmitNonce: 0,
+                autoCancelNonce: 0,
+                teamMembers,
+                onConfirmAction,
+                onConnectIntegration,
+                onRetryFailed,
+                onStateChange: () => {},
+              })}
+            </div>
           </motion.div>
         ) : null}
       </AnimatePresence>
@@ -458,7 +475,7 @@ export function ChatActionTray({
         <div className="border-b border-border/60 px-3 py-2.5">
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-accent/25 bg-accent/10">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-accent/25 bg-accent/10">
                 <ToolIcon
                   className={cn("h-4 w-4", toolPresentation.className)}
                 />
@@ -598,7 +615,7 @@ export function ChatActionTray({
           ) : null}
 
           {action.kind === "review_artifact" && reviewOpen ? (
-            <div className="rounded-xl border border-border/70 bg-muted/20 p-2">
+            <div className="max-h-[50vh] overflow-y-auto overscroll-contain rounded-xl border border-border/70 bg-muted/20 p-2">
               {renderReviewArtifact({
                 action,
                 autoSubmitNonce,

@@ -1,7 +1,6 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   Add01Icon,
-  CheckListIcon,
   Folder01Icon,
   Plug01Icon,
 } from "@hugeicons/core-free-icons";
@@ -126,7 +125,19 @@ export function FolderPicker({
                   )}
                 >
                   {isSelected && (
-                    <HugeiconsIcon icon={CheckListIcon} className="w-3 h-3 text-primary-foreground" />
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="12"
+                      height="12"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="text-primary-foreground"
+                    >
+                      <path d="M5 13.2592L7.58583 15.9568C8.2525 16.6523 8.58583 17.0001 9.00004 17.0001C9.41425 17.0001 9.74759 16.6523 10.4143 15.9568L19 7.00006" />
+                    </svg>
                   )}
                 </div>
                 <HugeiconsIcon icon={Folder01Icon} className="w-4 h-4" style={{ color: folder.color }} />

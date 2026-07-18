@@ -26,6 +26,8 @@ import { toast } from "@renderer/lib/toast";
 import {
   getBillingIntervalLabel,
   getDefaultPaidTier,
+  getPaidBillingTier,
+  getPaidTierPrice,
 } from "@shared/lib/billing";
 import { useBillingIntervalPreference } from "@renderer/features/settings/hooks/use-billing-interval-preference";
 
@@ -54,15 +56,7 @@ function getBillingPagePriceLabel(
   tier: "teams" | "businesses",
   interval: BillingInterval
 ): string {
-  if (tier === "businesses") {
-    return interval === "annual" ? "$1188" : "$129";
-  }
-
-  return interval === "annual" ? "$348" : "$39";
-}
-
-function getPaidBillingTier(tier: BillingTier): "teams" | "businesses" {
-  return tier === "businesses" ? "businesses" : "teams";
+  return `$${getPaidTierPrice(tier, interval)}`;
 }
 
 export function BillingSettings() {

@@ -342,7 +342,7 @@
   }
 
   [data-streamdown="link"] {
-    @apply text-accent underline underline-offset-2 transition-colors;
+    @apply cursor-pointer text-accent underline underline-offset-2 transition-colors;
   }
   [data-streamdown="link"]:hover {
     color: color-mix(in srgb, var(--accent) 80%, transparent);

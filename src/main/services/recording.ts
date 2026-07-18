@@ -40,6 +40,8 @@ export interface RecordingOptions {
   }>;
   calendarCounterpartEmail?: string | null;
   twoAttendeeSpeakerAttribution?: boolean;
+  /** Forwarded as the quick-start Idempotency-Key header. */
+  idempotencyKey?: string;
 }
 
 function inferMeetingSourceFromUrl(meetingUrl?: string | null): MeetingSource {
@@ -140,6 +142,7 @@ export class RecordingService {
       calendarAttendeeDetails,
       calendarCounterpartEmail,
       twoAttendeeSpeakerAttribution,
+      idempotencyKey,
     } = options;
     this.tokenProvider = options.getToken ?? null;
     const token = await this.resolveAccessToken(options.token);
@@ -206,22 +209,8 @@ export class RecordingService {
           // Pre-warmed: only quickStart
           this.audioBridge = this.sharedAudioBridge;
           this.setupAudioBridgeHandlers();
-          meeting = await this.apiClient.quickStart({
-            title,
-            source: meetingSource,
-            calendarEventId,
-            meetingUrl,
-            calendarAttendees,
-            calendarAttendeeDetails,
-            calendarCounterpartEmail,
-            twoAttendeeSpeakerAttribution,
-          });
-        } else {
-          // Cold: quickStart + warmup in parallel
-          this.audioBridge = this.createAudioBridge();
-          this.setupAudioBridgeHandlers();
-          const [m] = await Promise.all([
-            this.apiClient.quickStart({
+          meeting = await this.apiClient.quickStart(
+            {
               title,
               source: meetingSource,
               calendarEventId,
@@ -230,7 +219,27 @@ export class RecordingService {
               calendarAttendeeDetails,
               calendarCounterpartEmail,
               twoAttendeeSpeakerAttribution,
-            }),
+            },
+            idempotencyKey
+          );
+        } else {
+          // Cold: quickStart + warmup in parallel
+          this.audioBridge = this.createAudioBridge();
+          this.setupAudioBridgeHandlers();
+          const [m] = await Promise.all([
+            this.apiClient.quickStart(
+              {
+                title,
+                source: meetingSource,
+                calendarEventId,
+                meetingUrl,
+                calendarAttendees,
+                calendarAttendeeDetails,
+                calendarCounterpartEmail,
+                twoAttendeeSpeakerAttribution,
+              },
+              idempotencyKey
+            ),
             this.audioBridge.warmup(),
           ]);
           meeting = m;

@@ -1,10 +1,11 @@
 import { useEffect } from "react";
-import type { AuthUser } from "@shared/types";
+import type { AuthUser, SettingsTabId } from "@shared/types";
 import { OrgPermission } from "@shared/types";
 import { ProfileSettings } from "./profile-settings";
 import { AiBehaviorSettings } from "./ai-behavior-settings";
 import { NotificationsSettings } from "./notifications-settings";
 import { IntegrationsSettings } from "./integrations-settings";
+import { SidekickView } from "@renderer/features/sidekick";
 import { TeamSettings } from "./team-settings";
 import { OrganizationSettings } from "./organization-settings";
 import { AboutSettings } from "./about-settings";
@@ -12,20 +13,13 @@ import { ReferSettings } from "./refer-settings";
 import { BillingSettings } from "./billing-settings";
 import { McpSettings } from "./mcp-settings";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
-import { SETTINGS_EVENTS, REFERRAL_EVENTS } from "@renderer/lib/analytics/events";
+import {
+  SETTINGS_EVENTS,
+  REFERRAL_EVENTS,
+} from "@renderer/lib/analytics/events";
 import { useMyPermissions } from "@renderer/features/settings/hooks/use-org-settings";
 
-type TabId =
-  | "profile"
-  | "ai-behavior"
-  | "notifications"
-  | "integrations"
-  | "mcp"
-  | "team"
-  | "refer"
-  | "billing"
-  | "organization"
-  | "about";
+type TabId = SettingsTabId;
 
 interface SettingsViewProps {
   user: AuthUser | null;
@@ -61,6 +55,8 @@ export function SettingsView({
       trackEvent(SETTINGS_EVENTS.TAB_VIEWED_NOTIFICATIONS, {});
     } else if (activeTab === "integrations") {
       trackEvent(SETTINGS_EVENTS.TAB_VIEWED_INTEGRATIONS, {});
+    } else if (activeTab === "communication-agent") {
+      trackEvent(SETTINGS_EVENTS.TAB_VIEWED_INTEGRATIONS, {});
     } else if (activeTab === "team") {
       trackEvent(SETTINGS_EVENTS.TAB_VIEWED_TEAM, {});
     } else if (activeTab === "refer") {
@@ -93,8 +89,11 @@ export function SettingsView({
           {activeTab === "refer" && <ReferSettings />}
           {activeTab === "billing" && <BillingSettings />}
           {activeTab === "integrations" && (
-            <IntegrationsSettings onOpenBilling={() => onTabChange?.("billing")} />
+            <IntegrationsSettings
+              onOpenBilling={() => onTabChange?.("billing")}
+            />
           )}
+          {activeTab === "communication-agent" && <SidekickView user={user} />}
           {activeTab === "mcp" && <McpSettings />}
           {activeTab === "organization" && <OrganizationSettings />}
           {activeTab === "about" && <AboutSettings />}

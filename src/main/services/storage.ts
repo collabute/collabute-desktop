@@ -1,6 +1,7 @@
 import { safeStorage, app } from "electron";
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { randomBytes } from "node:crypto";
 import type { AuthTokens, AuthUser } from "../../shared/types";
 
 const STORAGE_FILE = "secure-storage.json";
@@ -8,6 +9,9 @@ const TOKEN_KEY = "auth_tokens";
 const USER_KEY = "auth_user";
 const API_BASE_URL_KEY = "api_base_url";
 const WS_BASE_URL_KEY = "ws_base_url";
+// This remains local to the desktop installation. Callers must derive a
+// one-way hash before it crosses a process or network boundary.
+const DESKTOP_INSTALLATION_ID_KEY = "desktop_installation_id";
 
 const DEFAULT_API_URL = "http://localhost:8080";
 const DEFAULT_WS_URL = "http://localhost:8080";
@@ -190,5 +194,36 @@ export class StorageService {
 
   setWsBaseUrl(url: string): void {
     this.setSecure(WS_BASE_URL_KEY, url);
+  }
+
+  /**
+   * Returns the stable, opaque installation secret used to bind desktop
+   * capture provenance. This secret is only eligible for use when Electron's
+   * OS-backed encryption is available. Unlike general preference storage, an
+   * attestation secret must never fall back to reversible base64 on hosts
+   * without a keychain.
+   */
+  getOrCreateDesktopInstallationId(): string | null {
+    if (!safeStorage.isEncryptionAvailable()) {
+      // Remove a value written by an older client rather than retaining an
+      // installation secret that we cannot protect at rest. Normal desktop
+      // authentication remains available; only provenance-bound capture is
+      // unavailable until OS-backed encryption can be used.
+      if (this.cache[DESKTOP_INSTALLATION_ID_KEY]) {
+        this.remove(DESKTOP_INSTALLATION_ID_KEY);
+      }
+      return null;
+    }
+
+    const existing = this.getSecure(DESKTOP_INSTALLATION_ID_KEY);
+    if (existing && /^[A-Za-z0-9_-]{43}$/.test(existing)) {
+      return existing;
+    }
+
+    const installationId = randomBytes(32).toString("base64url");
+    // This is an app-local random secret, not a hardware identifier or a
+    // fingerprint, and it survives logout.
+    this.setSecure(DESKTOP_INSTALLATION_ID_KEY, installationId);
+    return installationId;
   }
 }

@@ -19,6 +19,7 @@ import {
   DEFAULT_FOLDER_COLOR,
   type FolderColor,
 } from "@renderer/features/folders/lib/folder-colors";
+import type { Folder } from "@shared/types";
 
 const TIMING = {
   backdropFade: 150,
@@ -34,9 +35,14 @@ const PANEL = {
 interface CreateFolderModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onCreated?: (folder: Folder) => void;
 }
 
-export function CreateFolderModal({ isOpen, onClose }: CreateFolderModalProps) {
+export function CreateFolderModal({
+  isOpen,
+  onClose,
+  onCreated,
+}: CreateFolderModalProps) {
   const [name, setName] = useState("");
   const [color, setColor] = useState<FolderColor>(DEFAULT_FOLDER_COLOR);
   const [error, setError] = useState<string | null>(null);
@@ -78,7 +84,8 @@ export function CreateFolderModal({ isOpen, onClose }: CreateFolderModalProps) {
       createFolder.mutate(
         { name: trimmedName, color },
         {
-          onSuccess: () => {
+          onSuccess: (newFolder) => {
+            onCreated?.(newFolder);
             onClose();
           },
           onError: (err) => {
@@ -89,7 +96,7 @@ export function CreateFolderModal({ isOpen, onClose }: CreateFolderModalProps) {
         }
       );
     },
-    [name, color, createFolder, onClose]
+    [name, color, createFolder, onClose, onCreated]
   );
 
   return (
