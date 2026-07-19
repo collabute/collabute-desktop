@@ -1,5 +1,10 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { CheckListIcon, CheckmarkCircle01Icon, Copy01Icon, Link01Icon } from "@hugeicons/core-free-icons";
+import {
+  CheckListIcon,
+  CheckmarkCircle01Icon,
+  Copy01Icon,
+  Link01Icon,
+} from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "@renderer/lib/utils";
@@ -9,7 +14,14 @@ import { toast } from "@renderer/lib/toast";
 
 const MCP_URL = "https://api.collabute.ai/api/mcp";
 
-type AgentId = "claude" | "codex" | "cursor" | "opencode" | "openclaw" | "amp";
+type AgentId =
+  | "claude"
+  | "codex"
+  | "hermes"
+  | "cursor"
+  | "opencode"
+  | "openclaw"
+  | "amp";
 
 interface InstructionSnippet {
   id: string;
@@ -64,6 +76,52 @@ const AGENT_GUIDES: AgentGuide[] = [
             id: "codex-list",
             label: "Verify",
             code: "codex mcp list",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "hermes",
+    name: "Hermes Agent",
+    logo: "/mcp-agents/hermes.svg",
+    subtitle: "Remote HTTP",
+    description:
+      "Connect Collabute as a standard Streamable HTTP MCP server with OAuth.",
+    steps: [
+      {
+        id: "config",
+        text: "Add Collabute to ~/.hermes/config.yaml.",
+        snippets: [
+          {
+            id: "hermes-config",
+            label: "Hermes config",
+            code: `mcp_servers:
+  collabute:
+    url: https://api.collabute.ai/api/mcp
+    auth: oauth`,
+          },
+        ],
+      },
+      {
+        id: "oauth",
+        text: "Reload MCP servers, then complete OAuth approval in the browser when Hermes prompts you.",
+        snippets: [
+          {
+            id: "hermes-reload",
+            label: "Inside Hermes",
+            code: "/reload-mcp",
+          },
+        ],
+      },
+      {
+        id: "verify",
+        text: "Test tool discovery after approval.",
+        snippets: [
+          {
+            id: "hermes-test",
+            label: "Verify",
+            code: "hermes mcp test collabute",
           },
         ],
       },
@@ -319,7 +377,10 @@ function CommandSnippet({
           className="h-6 px-2 text-[11px]"
         >
           {isCopied ? (
-            <HugeiconsIcon icon={CheckListIcon} className="h-3 w-3 text-success" />
+            <HugeiconsIcon
+              icon={CheckListIcon}
+              className="h-3 w-3 text-success"
+            />
           ) : (
             <HugeiconsIcon icon={Copy01Icon} className="h-3 w-3" />
           )}
@@ -396,8 +457,8 @@ export function McpSettings() {
           </Badge>
         </div>
         <p className="text-sm text-muted-foreground max-w-[70ch]">
-          Pick your coding agent, run its setup flow, then approve Collabute
-          OAuth. Static PAT headers are not supported.
+          Pick your coding agent, connect the remote Streamable HTTP server,
+          then approve Collabute OAuth. Static PAT headers are not supported.
         </p>
       </section>
 
@@ -422,7 +483,10 @@ export function McpSettings() {
             onClick={handleCopyMcpUrl}
           >
             {copiedKey === "mcp-url" ? (
-              <HugeiconsIcon icon={CheckListIcon} className="h-3 w-3 text-success" />
+              <HugeiconsIcon
+                icon={CheckListIcon}
+                className="h-3 w-3 text-success"
+              />
             ) : (
               <HugeiconsIcon icon={Copy01Icon} className="h-3 w-3" />
             )}
@@ -470,7 +534,11 @@ export function McpSettings() {
                         {agent.name}
                       </p>
                       {selected && (
-                        <HugeiconsIcon icon={CheckmarkCircle01Icon} className="h-4 w-4 text-primary shrink-0" weight="fill" />
+                        <HugeiconsIcon
+                          icon={CheckmarkCircle01Icon}
+                          className="h-4 w-4 text-primary shrink-0"
+                          weight="fill"
+                        />
                       )}
                     </div>
                     <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
