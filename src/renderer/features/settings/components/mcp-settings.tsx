@@ -84,7 +84,7 @@ const AGENT_GUIDES: AgentGuide[] = [
   {
     id: "hermes",
     name: "Hermes Agent",
-    logo: "/mcp-agents/hermes.svg",
+    logo: "/mcp-agents/hermes.png",
     subtitle: "Remote HTTP",
     description:
       "Connect Collabute as a standard Streamable HTTP MCP server with OAuth.",
