@@ -40,8 +40,6 @@ interface AgentGuide {
   id: AgentId;
   name: string;
   logo: string;
-  subtitle: string;
-  description: string;
   steps: InstructionStep[];
 }
 
@@ -50,8 +48,6 @@ const AGENT_GUIDES: AgentGuide[] = [
     id: "codex",
     name: "Codex",
     logo: "/mcp-agents/codex.png",
-    subtitle: "CLI",
-    description: "Fastest setup from terminal with OAuth prompt.",
     steps: [
       {
         id: "add-server",
@@ -85,9 +81,6 @@ const AGENT_GUIDES: AgentGuide[] = [
     id: "hermes",
     name: "Hermes Agent",
     logo: "/mcp-agents/hermes.png",
-    subtitle: "Remote HTTP",
-    description:
-      "Connect Collabute as a standard Streamable HTTP MCP server with OAuth.",
     steps: [
       {
         id: "config",
@@ -131,8 +124,6 @@ const AGENT_GUIDES: AgentGuide[] = [
     id: "claude",
     name: "Claude Code",
     logo: "/mcp-agents/claude.svg",
-    subtitle: "CLI",
-    description: "Remote HTTP MCP setup with Claude command flow.",
     steps: [
       {
         id: "add-server",
@@ -177,8 +168,6 @@ const AGENT_GUIDES: AgentGuide[] = [
     id: "cursor",
     name: "Cursor",
     logo: "/mcp-agents/cursor.png",
-    subtitle: "Desktop app",
-    description: "Configure a remote MCP server in Cursor settings.",
     steps: [
       {
         id: "settings",
@@ -212,8 +201,6 @@ const AGENT_GUIDES: AgentGuide[] = [
     id: "opencode",
     name: "OpenCode",
     logo: "/mcp-agents/opencode.png",
-    subtitle: "CLI",
-    description: "Interactive setup flow with OAuth-first remote MCP.",
     steps: [
       {
         id: "add-server",
@@ -271,8 +258,6 @@ const AGENT_GUIDES: AgentGuide[] = [
     id: "openclaw",
     name: "OpenClaw",
     logo: "/mcp-agents/openclaw.svg",
-    subtitle: "CLI (mcporter)",
-    description: "Configure Collabute MCP in OpenClaw with OAuth login flow.",
     steps: [
       {
         id: "add-server",
@@ -317,8 +302,6 @@ const AGENT_GUIDES: AgentGuide[] = [
     id: "amp",
     name: "Amp",
     logo: "/mcp-agents/amp.svg",
-    subtitle: "CLI",
-    description: "Simple URL-based MCP setup with OAuth approval.",
     steps: [
       {
         id: "add-server",
@@ -520,7 +503,7 @@ export function McpSettings() {
                     : "border-border bg-card/40 hover:border-primary/40 hover:bg-card/70"
                 )}
               >
-                <div className="flex items-start gap-3">
+                <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-lg border border-border bg-background flex items-center justify-center overflow-hidden shrink-0">
                     <img
                       src={agent.logo}
@@ -541,12 +524,6 @@ export function McpSettings() {
                         />
                       )}
                     </div>
-                    <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
-                      {agent.subtitle}
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                      {agent.description}
-                    </p>
                   </div>
                 </div>
               </button>
@@ -578,14 +555,9 @@ export function McpSettings() {
                 alt={`${selectedAgent.name} logo`}
                 className="w-7 h-7 object-contain rounded-md"
               />
-              <div>
-                <p className="text-sm font-medium text-foreground">
-                  {selectedAgent.name}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {selectedAgent.subtitle}
-                </p>
-              </div>
+              <p className="text-sm font-medium text-foreground">
+                {selectedAgent.name}
+              </p>
             </div>
 
             <ol className="space-y-4">
