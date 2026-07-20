@@ -5683,7 +5683,7 @@ export function registerIpcHandlers(
     }
 
     try {
-      const response = await fetch(`${serverUrl}/api/posthog/oauth/url`, {
+      const response = await fetch(`${serverUrl}/api/posthog/oauth/url?returnTo=desktop`, {
         headers: { Authorization: `Bearer ${tokens.accessToken}` },
       });
       if (!response.ok) {
