@@ -1410,6 +1410,7 @@ export function App() {
         | "calendarAttendeeDetails"
         | "calendarCounterpartEmail"
         | "twoAttendeeSpeakerAttribution"
+        | "captureMode"
       >
     ) => {
       setRecordingError(null);
@@ -1432,10 +1433,13 @@ export function App() {
       // Meeting bots do not use the device's microphone or screen recording
       // permission. Resolve this before the local capture permission gate so an
       // eligible calendar event can send a notetaker from its Capture action.
-      const botAutomation = recordingOptions?.meetingUrl
-        ? await window.collabute.meetingCapture.getAutomation()
-        : null;
-      const useMeetingBot = botAutomation?.enabled === true;
+      const botAutomation =
+        recordingOptions?.meetingUrl && recordingOptions.captureMode !== "BOT"
+          ? await window.collabute.meetingCapture.getAutomation()
+          : null;
+      const useMeetingBot =
+        recordingOptions?.captureMode === "BOT" ||
+        botAutomation?.enabled === true;
 
       // Use cached permissions (updated every 2s by monitoring service) only
       // for local system-audio capture.

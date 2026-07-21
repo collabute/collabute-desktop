@@ -865,6 +865,26 @@ export function registerIpcHandlers(
     }
   );
 
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_CAPTURE_UPCOMING_GET,
+    async () => {
+      const client = await createMeetingCaptureClient();
+      return client.listUpcomingMeetingBotCaptures();
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_CAPTURE_RETRY,
+    async (_, captureId: string) => {
+      if (!captureId?.trim()) throw new Error("A capture id is required.");
+      const client = await createMeetingCaptureClient();
+      return client.retryMeetingBot(
+        captureId,
+        `desktop:bot-retry:${captureId}:${randomUUID()}`
+      );
+    }
+  );
+
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UI_THEME_SET, (_, mode) => {
     if (mode !== "system" && mode !== "light" && mode !== "dark") {
       throw new Error("Invalid theme mode");
@@ -1256,7 +1276,10 @@ export function registerIpcHandlers(
 
       const createResponse = await fetch(`${serverUrl}/api/meetings`, {
         method: "POST",
-        headers,
+        headers: {
+          ...headers,
+          "idempotency-key": `desktop:calendar-meeting:${eventId}`,
+        },
         body: JSON.stringify({
           title: request.title?.trim() || "Untitled Meeting",
           source: inferMeetingSourceFromUrl(request.meetingUrl),
@@ -1280,9 +1303,13 @@ export function registerIpcHandlers(
         return { meetingId: createdMeeting.id };
       }
 
-      if (createResponse.status === 409 || createResponse.status === 400) {
+      if (
+        createResponse.status === 400 ||
+        createResponse.status === 409 ||
+        createResponse.status >= 500
+      ) {
         const listResponse = await fetch(
-          `${serverUrl}/api/meetings?page=1&limit=50&status=SCHEDULED`,
+          `${serverUrl}/api/meetings?page=1&limit=100`,
           {
             headers: {
               Authorization: `Bearer ${tokens.accessToken}`,
@@ -1326,6 +1353,7 @@ export function registerIpcHandlers(
         `${serverUrl}/api/meetings/${meetingId}/transcript`
       );
 
+      if (response.status === 404) return null;
       if (!response.ok) {
         console.error("[Meetings] Error fetching transcript:", response.status);
         throw new Error(`Meeting transcript fetch failed: ${response.status}`);

@@ -285,7 +285,7 @@ export const MeetingDetail = memo(
       isFetching: isMeetingFetching,
     } = useMeeting(meetingId);
     const { data: transcript, isLoading: isTranscriptLoading } =
-      useMeetingTranscript(meetingId);
+      useMeetingTranscript(meetingId, meeting);
     const { data: apiMessages = [] } = useMeetingMessages(meetingId);
     const { data: internalShares = [] } = useMeetingInternalShares(meetingId);
     const { data: meetingConnections } = useMeetingConnections(meetingId);

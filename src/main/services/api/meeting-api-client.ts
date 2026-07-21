@@ -44,7 +44,8 @@ export interface MeetingBotReservation {
 
 export interface MeetingBotCapture {
   id: string;
-  meetingId: string;
+  meetingId: string | null;
+  calendarEventId: string | null;
   status: string;
   platform: "GOOGLE_MEET" | "ZOOM";
 }
@@ -199,6 +200,28 @@ export class MeetingApiClient {
 
   async getMeetingBotCapture(captureId: string): Promise<MeetingBotCapture> {
     return this.request<MeetingBotCapture>(`/api/meeting-capture/${captureId}`);
+  }
+
+  async listUpcomingMeetingBotCaptures(
+    limit = 50
+  ): Promise<MeetingBotCapture[]> {
+    return this.request<MeetingBotCapture[]>(
+      `/api/meeting-capture/upcoming?limit=${encodeURIComponent(String(limit))}`
+    );
+  }
+
+  async retryMeetingBot(
+    captureId: string,
+    idempotencyKey: string
+  ): Promise<MeetingBotReservation> {
+    return this.request<MeetingBotReservation>(
+      `/api/meeting-capture/${encodeURIComponent(captureId)}/retry`,
+      {
+        method: "POST",
+        body: JSON.stringify({}),
+        headers: { "idempotency-key": idempotencyKey },
+      }
+    );
   }
 
   async getMeetingCapturePolicy(): Promise<MeetingCapturePolicyResponse> {

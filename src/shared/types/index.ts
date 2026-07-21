@@ -1313,6 +1313,8 @@ export const IPC_CHANNELS = {
   UI_PREFERENCES_SET: "ui:preferences:set",
   MEETING_CAPTURE_AUTOMATION_GET: "meeting-capture:automation:get",
   MEETING_CAPTURE_AUTOMATION_SET: "meeting-capture:automation:set",
+  MEETING_CAPTURE_UPCOMING_GET: "meeting-capture:upcoming:get",
+  MEETING_CAPTURE_RETRY: "meeting-capture:retry",
   UI_THEME_SET: "ui:theme:set",
   RECORDING_PILL_DISMISS: "recording-pill:dismiss",
   MEETING_PROMPT_SHOW: "meeting-prompt:show",
