@@ -1,21 +1,13 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
+  ArrowUp01Icon,
   CheckmarkCircle01Icon,
   LinerIcon,
-  SquareLock01Icon,
 } from "@hugeicons/core-free-icons";
 import { cn } from "@renderer/lib/utils";
 import { Button } from "@renderer/components/ui/button";
 import { IntegrationSettingsIconButton } from "./integration-settings-icon";
 import type { IntegrationProviderCardProps } from "./types";
-
-function hasSettingsAction(status: IntegrationProviderCardProps["status"]) {
-  return (
-    status.kind === "connected" ||
-    status.kind === "needs_setup" ||
-    status.kind === "needs_reauth"
-  );
-}
 
 export function IntegrationProviderCard({
   name,
@@ -44,14 +36,17 @@ export function IntegrationProviderCard({
     if (status.kind === "needs_reauth") {
       return "Reconnect to restore access";
     }
-    if (status.kind === "disabled") return status.reason;
+    if (status.kind === "disabled") {
+      return status.onUpgrade ? description : status.reason;
+    }
     return description;
   })();
 
   const isInteractive =
     status.kind === "disconnected" ||
     status.kind === "needs_setup" ||
-    status.kind === "needs_reauth";
+    status.kind === "needs_reauth" ||
+    (status.kind === "disabled" && Boolean(status.onUpgrade));
 
   return (
     <div
@@ -59,7 +54,6 @@ export function IntegrationProviderCard({
       className={cn(
         "group/card flex min-h-[64px] items-center gap-3.5 rounded-xl border border-border bg-card px-4 py-3 transition-colors",
         isInteractive && "hover:bg-muted/20",
-        status.kind === "disabled" && "opacity-70",
         className
       )}
       title={status.kind === "disabled" ? status.reason : undefined}
@@ -76,7 +70,8 @@ export function IntegrationProviderCard({
               "mt-0.5 truncate text-xs leading-tight",
               status.kind === "disabled"
                 ? "text-muted-foreground"
-                : status.kind === "needs_setup" || status.kind === "needs_reauth"
+                : status.kind === "needs_setup" ||
+                    status.kind === "needs_reauth"
                   ? "text-warning"
                   : "text-muted-foreground"
             )}
@@ -160,12 +155,12 @@ export function IntegrationProviderCard({
               onClick={status.onUpgrade}
               className="h-7 gap-1 text-[10px] font-medium"
             >
-              <HugeiconsIcon icon={SquareLock01Icon} className="h-3 w-3" />
+              <HugeiconsIcon icon={ArrowUp01Icon} className="h-3 w-3" />
               Upgrade
             </Button>
           ) : (
             <HugeiconsIcon
-              icon={SquareLock01Icon}
+              icon={ArrowUp01Icon}
               className="h-4 w-4 text-muted-foreground"
             />
           )

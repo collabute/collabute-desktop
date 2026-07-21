@@ -73,6 +73,46 @@ export function useMeeting(meetingId: string | null) {
 }
 
 /**
+ * Permanently delete a meeting and remove every meeting-specific cache entry.
+ */
+export function useDeleteMeeting() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (meetingId: string) =>
+      window.collabute.meetings.delete(meetingId),
+    onSuccess: (_, meetingId) => {
+      queryClient.setQueriesData<MeetingListResponse>(
+        { queryKey: meetingKeys.lists() },
+        (previous) => {
+          if (!previous) return previous;
+          const meetings = previous.meetings.filter(
+            (meeting) => meeting.id !== meetingId
+          );
+          if (meetings.length === previous.meetings.length) return previous;
+          return {
+            ...previous,
+            meetings,
+            total: Math.max(0, previous.total - 1),
+          };
+        }
+      );
+
+      queryClient.removeQueries({ queryKey: meetingKeys.detail(meetingId) });
+      queryClient.removeQueries({
+        queryKey: meetingKeys.transcript(meetingId),
+      });
+      queryClient.removeQueries({ queryKey: meetingKeys.notes(meetingId) });
+      queryClient.removeQueries({ queryKey: meetingKeys.messages(meetingId) });
+      queryClient.removeQueries({
+        queryKey: meetingKeys.internalShares(meetingId),
+      });
+      void queryClient.invalidateQueries({ queryKey: meetingKeys.lists() });
+    },
+  });
+}
+
+/**
  * Listens for backend/desktop MEETING_MODE_CHANGED events and patches the
  * cached meeting detail + list entries so the UI (badge, transcript render)
  * reflects the new mode without a refetch round-trip.

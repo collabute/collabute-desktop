@@ -499,6 +499,7 @@ export interface MeetingViewerAccess {
   sharedBy: MeetingUserSummary | null;
   canShare: boolean;
   canRegenerateSummary: boolean;
+  canDelete: boolean;
 }
 
 export function createDefaultMeetingViewerAccess(): MeetingViewerAccess {
@@ -507,6 +508,7 @@ export function createDefaultMeetingViewerAccess(): MeetingViewerAccess {
     sharedBy: null,
     canShare: true,
     canRegenerateSummary: true,
+    canDelete: false,
   };
 }
 
@@ -1199,6 +1201,7 @@ export const IPC_CHANNELS = {
   // Meeting list & detail
   MEETINGS_LIST: "meetings:list",
   MEETINGS_GET_DETAIL: "meetings:get-detail",
+  MEETINGS_DELETE: "meetings:delete",
   MEETINGS_GET_TRANSCRIPT: "meetings:get-transcript",
   MEETINGS_GET_MESSAGES: "meetings:get-messages",
   MEETINGS_GET_NOTES: "meetings:get-notes",

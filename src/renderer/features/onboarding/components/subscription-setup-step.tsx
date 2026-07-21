@@ -7,6 +7,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@renderer/components/ui/button";
 import { Badge } from "@renderer/components/ui/badge";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import {
   useBillingEntitlement,
   useBillingStatus,
@@ -15,7 +16,6 @@ import {
 } from "@renderer/features/settings/hooks/use-billing-queries";
 import { useMyPermissions } from "@renderer/features/settings/hooks/use-org-settings";
 import { type AuthUser, OrgPermission } from "@shared/types";
-import { toast } from "@renderer/lib/toast";
 import {
   getBillingIntervalLabel,
   isBillingEntitlementUnavailable,
@@ -70,6 +70,10 @@ export function SubscriptionSetupStep({
     isError: isPermissionsError,
   } = useMyPermissions();
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [billingFeedback, setBillingFeedback] = useState<{
+    tone: "success" | "error";
+    message: string;
+  } | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -158,15 +162,23 @@ export function SubscriptionSetupStep({
         clearedEntitlement?.requiresPlanUpgrade === false
       ) {
         onComplete();
+        return;
       }
-      toast.success("Billing updated");
+      setBillingFeedback({
+        tone: "success",
+        message: "Billing updated. Checking workspace access…",
+      });
     });
     return unsubSuccess;
   }, [onComplete, refetch, refetchEntitlement]);
 
   const handleStartTrial = useCallback(async () => {
+    setBillingFeedback(null);
     if (isBillingAccessDenied) {
-      toast.error("Only organization admins/owners can manage billing.");
+      setBillingFeedback({
+        tone: "error",
+        message: "Only organization admins or owners can manage billing.",
+      });
       return;
     }
     try {
@@ -178,13 +190,20 @@ export function SubscriptionSetupStep({
         await window.collabute.shell.openExternal(url);
       }
     } catch (err) {
-      toast.error(getBillingActionErrorMessage(err));
+      setBillingFeedback({
+        tone: "error",
+        message: getBillingActionErrorMessage(err),
+      });
     }
   }, [billingInterval, createCheckout, isBillingAccessDenied, targetTier]);
 
   const handleUpdatePayment = useCallback(async () => {
+    setBillingFeedback(null);
     if (isBillingAccessDenied) {
-      toast.error("Only organization admins/owners can manage billing.");
+      setBillingFeedback({
+        tone: "error",
+        message: "Only organization admins or owners can manage billing.",
+      });
       return;
     }
     try {
@@ -197,7 +216,10 @@ export function SubscriptionSetupStep({
         await window.collabute.shell.openExternal(url);
       }
     } catch (err) {
-      toast.error(getBillingActionErrorMessage(err));
+      setBillingFeedback({
+        tone: "error",
+        message: getBillingActionErrorMessage(err),
+      });
     }
   }, [
     billingInterval,
@@ -278,6 +300,12 @@ export function SubscriptionSetupStep({
               for this plan change.
             </p>
           </div>
+
+          {billingFeedback ? (
+            <InlineNotice tone={billingFeedback.tone}>
+              {billingFeedback.message}
+            </InlineNotice>
+          ) : null}
 
           {isLoading ? (
             <div className="space-y-3">

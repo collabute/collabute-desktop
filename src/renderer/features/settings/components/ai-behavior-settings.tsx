@@ -5,7 +5,7 @@ import {
   Refresh01Icon,
   SparklesIcon,
 } from "@hugeicons/core-free-icons";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   AuthUser,
   AiBehaviorFocusDomain,
@@ -17,8 +17,8 @@ import type {
 import { Button } from "@renderer/components/ui/button";
 import { Card, CardContent } from "@renderer/components/ui/card";
 import { Badge } from "@renderer/components/ui/badge";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { cn } from "@renderer/lib/utils";
-import { toast } from "@renderer/lib/toast";
 import {
   AI_BEHAVIOR_FOCUS_DOMAIN_OPTIONS,
   AI_BEHAVIOR_PROACTIVITY_OPTIONS,
@@ -74,6 +74,9 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
   const [behaviorProfile, setBehaviorProfile] =
     useState<BehaviorAdaptationProfile | null>(null);
   const [isTrustLoading, setIsTrustLoading] = useState(true);
+  const [saveState, setSaveState] = useState<"idle" | "saved">("idle");
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const savedTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (preferences) {
@@ -107,6 +110,15 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
     };
   }, [user?.id]);
 
+  useEffect(
+    () => () => {
+      if (savedTimerRef.current) {
+        window.clearTimeout(savedTimerRef.current);
+      }
+    },
+    []
+  );
+
   const saved = useMemo(
     () => normalizeAiBehaviorPreferences(preferences),
     [preferences]
@@ -116,14 +128,20 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
   const trustReasons = trust ? getTrustReasonLines(trust) : [];
 
   const setProactivity = (proactivityLevel: AiBehaviorProactivityLevel) => {
+    setSaveState("idle");
+    setSaveError(null);
     setDraft((current) => ({ ...current, proactivityLevel }));
   };
 
   const setResponseStyle = (responseStyle: AiBehaviorResponseStyle) => {
+    setSaveState("idle");
+    setSaveError(null);
     setDraft((current) => ({ ...current, responseStyle }));
   };
 
   const toggleFocusDomain = (domain: AiBehaviorFocusDomain) => {
+    setSaveState("idle");
+    setSaveError(null);
     setDraft((current) => {
       const hasDomain = current.focusDomains.includes(domain);
       return {
@@ -136,15 +154,24 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
   };
 
   const handleSave = async () => {
+    setSaveError(null);
     try {
       await updatePreferences.mutateAsync({
         proactivityLevel: draft.proactivityLevel,
         responseStyle: draft.responseStyle,
         focusDomains: draft.focusDomains,
       });
-      toast.success("AI behavior preferences saved");
+      setSaveState("saved");
+      if (savedTimerRef.current) {
+        window.clearTimeout(savedTimerRef.current);
+      }
+      savedTimerRef.current = window.setTimeout(
+        () => setSaveState("idle"),
+        1600
+      );
     } catch (saveError) {
-      toast.error(
+      setSaveState("idle");
+      setSaveError(
         saveError instanceof Error
           ? saveError.message
           : "Failed to save AI behavior preferences"
@@ -171,17 +198,32 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
         </div>
         <Button
           onClick={handleSave}
-          disabled={!hasChanges || updatePreferences.isPending || isLoading}
-          className="gap-1.5"
+          disabled={
+            !hasChanges ||
+            updatePreferences.isPending ||
+            isLoading ||
+            saveState === "saved"
+          }
+          className={cn(
+            "min-w-[112px] gap-1.5",
+            saveState === "saved" &&
+              "border-success bg-success text-success-foreground disabled:opacity-100"
+          )}
         >
           <HugeiconsIcon
             icon={CheckmarkCircle01Icon}
             weight="regular"
             className="h-4 w-4"
           />
-          {updatePreferences.isPending ? "Saving..." : "Save changes"}
+          {updatePreferences.isPending
+            ? "Saving..."
+            : saveState === "saved"
+              ? "Saved"
+              : "Save changes"}
         </Button>
       </div>
+
+      {saveError ? <InlineNotice tone="error">{saveError}</InlineNotice> : null}
 
       {isError && (
         <Card className="border-destructive/30 bg-destructive/5 py-0">

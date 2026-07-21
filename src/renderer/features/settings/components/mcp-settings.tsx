@@ -10,7 +10,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "@renderer/lib/utils";
 import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
-import { toast } from "@renderer/lib/toast";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 
 const MCP_URL = "https://api.collabute.ai/api/mcp";
 
@@ -340,10 +340,12 @@ async function copyText(value: string) {
 function CommandSnippet({
   snippet,
   isCopied,
+  copyError,
   onCopy,
 }: {
   snippet: InstructionSnippet;
   isCopied: boolean;
+  copyError?: string;
   onCopy: (snippet: InstructionSnippet) => void;
 }) {
   return (
@@ -373,6 +375,11 @@ function CommandSnippet({
       <pre className="p-3 text-xs text-foreground overflow-x-auto">
         <code>{snippet.code}</code>
       </pre>
+      {copyError ? (
+        <InlineNotice tone="error" className="m-3 mt-0">
+          {copyError}
+        </InlineNotice>
+      ) : null}
     </div>
   );
 }
@@ -380,6 +387,10 @@ function CommandSnippet({
 export function McpSettings() {
   const [selectedAgentId, setSelectedAgentId] = useState<AgentId>("codex");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState<{
+    key: string;
+    message: string;
+  } | null>(null);
   const copiedTimeoutRef = useRef<number | null>(null);
 
   const selectedAgent =
@@ -389,8 +400,8 @@ export function McpSettings() {
   const handleCopy = useCallback(async (snippet: InstructionSnippet) => {
     try {
       await copyText(snippet.code);
+      setCopyError(null);
       setCopiedKey(snippet.id);
-      toast.success("Command copied");
       if (copiedTimeoutRef.current) {
         window.clearTimeout(copiedTimeoutRef.current);
       }
@@ -399,15 +410,18 @@ export function McpSettings() {
       }, 1400);
     } catch (error) {
       console.error("[McpSettings] Failed to copy command:", error);
-      toast.error("Failed to copy command");
+      setCopyError({
+        key: snippet.id,
+        message: "Couldn't copy this command. Select it and copy manually.",
+      });
     }
   }, []);
 
   const handleCopyMcpUrl = useCallback(async () => {
     try {
       await copyText(MCP_URL);
+      setCopyError(null);
       setCopiedKey("mcp-url");
-      toast.success("MCP URL copied");
       if (copiedTimeoutRef.current) {
         window.clearTimeout(copiedTimeoutRef.current);
       }
@@ -416,7 +430,10 @@ export function McpSettings() {
       }, 1400);
     } catch (error) {
       console.error("[McpSettings] Failed to copy MCP URL:", error);
-      toast.error("Failed to copy MCP URL");
+      setCopyError({
+        key: "mcp-url",
+        message: "Couldn't copy the MCP URL. Select it and copy manually.",
+      });
     }
   }, []);
 
@@ -479,6 +496,9 @@ export function McpSettings() {
         <div className="rounded-lg bg-background/80 border border-border px-3 py-2 font-mono text-xs text-foreground break-all">
           {MCP_URL}
         </div>
+        {copyError?.key === "mcp-url" ? (
+          <InlineNotice tone="error">{copyError.message}</InlineNotice>
+        ) : null}
       </section>
 
       <section className="space-y-3">
@@ -590,6 +610,11 @@ export function McpSettings() {
                           key={snippet.id}
                           snippet={snippet}
                           isCopied={copiedKey === snippet.id}
+                          copyError={
+                            copyError?.key === snippet.id
+                              ? copyError.message
+                              : undefined
+                          }
                           onCopy={handleCopy}
                         />
                       ))}

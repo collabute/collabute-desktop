@@ -739,6 +739,9 @@ const collabuteAPI = {
     getDetail: (meetingId: string): Promise<MeetingDetail> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_GET_DETAIL, meetingId),
 
+    delete: (meetingId: string): Promise<{ success: true }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_DELETE, meetingId),
+
     getTranscript: (meetingId: string): Promise<MeetingTranscriptResponse> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_GET_TRANSCRIPT, meetingId),
 

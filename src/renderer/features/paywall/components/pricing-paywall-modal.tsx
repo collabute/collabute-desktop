@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@renderer/components/ui/dialog";
 import { Button } from "@renderer/components/ui/button";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import {
   useBillingEntitlement,
   useBillingStatus,
@@ -30,7 +31,6 @@ import {
 import { OrgPermission, type BillingTier } from "@shared/types";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { PAYWALL_EVENTS } from "@renderer/lib/analytics/events";
-import { toast } from "@renderer/lib/toast";
 import { cleanIpcErrorMessage } from "@renderer/lib/ipc-error";
 import { cn } from "@renderer/lib/utils";
 import type { PaywallRequest } from "../lib/paywall-bus";
@@ -61,6 +61,10 @@ export function PricingPaywallModal({
     status?.billingInterval
   );
   const [requestedTiers, setRequestedTiers] = useState<BillingTier[]>([]);
+  const [feedback, setFeedback] = useState<{
+    tone: "success" | "error";
+    message: string;
+  } | null>(null);
 
   const headline = getPaywallHeadline(request);
   const currentTier =
@@ -80,13 +84,11 @@ export function PricingPaywallModal({
       currentTier,
     });
     // Track once per open; the request object identifies this paywall instance.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request]);
 
   useEffect(() => {
     const unsubscribe = window.collabute.billing.onSuccess(() => {
       void refetchEntitlement();
-      toast.success("Billing updated");
       onClose();
     });
     return unsubscribe;
@@ -107,6 +109,7 @@ export function PricingPaywallModal({
 
   const handleCheckout = useCallback(
     async (targetTier: BillingTier) => {
+      setFeedback(null);
       trackEvent(PAYWALL_EVENTS.CHECKOUT_CLICKED, {
         targetTier,
         billingInterval,
@@ -123,7 +126,10 @@ export function PricingPaywallModal({
           await window.collabute.shell.openExternal(url);
         }
       } catch (error) {
-        toast.error(cleanIpcErrorMessage(error));
+        setFeedback({
+          tone: "error",
+          message: cleanIpcErrorMessage(error),
+        });
       }
     },
     [billingInterval, createCheckout, request.reason, request.source]
@@ -131,6 +137,7 @@ export function PricingPaywallModal({
 
   const handlePortal = useCallback(
     async (targetTier?: BillingTier) => {
+      setFeedback(null);
       trackEvent(PAYWALL_EVENTS.PORTAL_CLICKED, {
         targetTier,
         reason: request.reason,
@@ -147,7 +154,10 @@ export function PricingPaywallModal({
           await window.collabute.shell.openExternal(url);
         }
       } catch (error) {
-        toast.error(cleanIpcErrorMessage(error));
+        setFeedback({
+          tone: "error",
+          message: cleanIpcErrorMessage(error),
+        });
       }
     },
     [billingInterval, createPortal, request.reason, request.source]
@@ -155,6 +165,7 @@ export function PricingPaywallModal({
 
   const handleRequestUpgrade = useCallback(
     async (targetTier: BillingTier) => {
+      setFeedback(null);
       trackEvent(PAYWALL_EVENTS.UPGRADE_REQUESTED, {
         targetTier,
         reason: request.reason,
@@ -169,13 +180,17 @@ export function PricingPaywallModal({
         setRequestedTiers((tiers) =>
           tiers.includes(targetTier) ? tiers : [...tiers, targetTier]
         );
-        toast.success(
-          result.alreadyRequested
+        setFeedback({
+          tone: "success",
+          message: result.alreadyRequested
             ? "You already asked today — your admins have been notified"
-            : "Your admins have been notified"
-        );
+            : "Your admins have been notified",
+        });
       } catch (error) {
-        toast.error(cleanIpcErrorMessage(error));
+        setFeedback({
+          tone: "error",
+          message: cleanIpcErrorMessage(error),
+        });
       }
     },
     [request.reason, request.source, requestUpgrade]
@@ -197,6 +212,10 @@ export function PricingPaywallModal({
             {headline.description}
           </DialogDescription>
         </DialogHeader>
+
+        {feedback ? (
+          <InlineNotice tone={feedback.tone}>{feedback.message}</InlineNotice>
+        ) : null}
 
         {isPastDue ? (
           <PastDuePanel

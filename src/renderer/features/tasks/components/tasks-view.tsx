@@ -9,6 +9,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@renderer/lib/utils";
 import { Button } from "@renderer/components/ui/button";
 import { EmptyState } from "@renderer/components/ui/empty-state";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { TasksAiBar } from "./tasks-ai-bar";
 import {
   useExternalTasksInfinite,
@@ -25,7 +26,6 @@ import type {
   NormalizedTaskStatus,
   TaskProviderType,
 } from "@shared/types";
-import { toast } from "@renderer/lib/toast";
 import { getSubscriptionGateFromError } from "@renderer/lib/subscription-gate";
 import { openPaywall } from "@renderer/features/paywall";
 import {
@@ -85,19 +85,16 @@ export function TasksView({
   // ── Unified filter state ─────────────────────────────────────
   const [sort, setSort] = useState<TaskSortOption>("newest");
   const [todayOnly, setTodayOnly] = useState(false);
-  const [filters, setFilters] = useState<UnifiedFilters>(
-    EMPTY_UNIFIED_FILTERS
-  );
+  const [filters, setFilters] = useState<UnifiedFilters>(EMPTY_UNIFIED_FILTERS);
   const [search, setSearch] = useState("");
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
+  const [manualSyncError, setManualSyncError] = useState<string | null>(null);
   const deferredSearch = useDeferredValue(search);
 
   // ── Task group collapse state ────────────────────────────────
   const [collapsedGroups, setCollapsedGroups] = useState<
     Set<NormalizedTaskStatus>
   >(new Set());
-
-
 
   // ── Data queries ─────────────────────────────────────────────
   const { data: linearStatus, isLoading: linearStatusLoading } =
@@ -157,7 +154,9 @@ export function TasksView({
     activeProviderType
   );
   const isSyncing = syncTasks.isPending || (syncStatus?.inProgress ?? false);
-  const lastSyncedLabel = formatLastSyncedLabel(syncStatus?.lastSyncedAt ?? null);
+  const lastSyncedLabel = formatLastSyncedLabel(
+    syncStatus?.lastSyncedAt ?? null
+  );
   const syncErrorMessage = syncStatus?.lastSyncError ?? null;
 
   // ── Assignee options (merged from both sources) ──────────────
@@ -165,7 +164,6 @@ export function TasksView({
     () => buildTaskAssigneeOptions(tasks),
     [tasks]
   );
-
 
   const projectScopedTasks = useMemo(() => {
     if (!projectFilterId) return tasks;
@@ -267,7 +265,14 @@ export function TasksView({
           })),
       })),
     ],
-    [todayOnly, filters, assigneeLabelMap, projectFilterId, projectFilterLabel, onClearProjectFilter]
+    [
+      todayOnly,
+      filters,
+      assigneeLabelMap,
+      projectFilterId,
+      projectFilterLabel,
+      onClearProjectFilter,
+    ]
   );
 
   const clearAllFilters = () => {
@@ -277,22 +282,22 @@ export function TasksView({
   };
 
   const handleSync = () => {
+    setManualSyncError(null);
     syncTasks.mutate(
       { providerType: activeProviderType, fullSync: false },
       {
+        onSuccess: () => setManualSyncError(null),
         onError: (err) => {
           const message = err instanceof Error ? err.message : "Sync failed";
           if (message.includes(LINEAR_RECONNECT_ERROR_CODE)) {
-            toast.error(LINEAR_RECONNECT_MESSAGE);
-            onSettingsClick?.("integrations");
+            setManualSyncError(LINEAR_RECONNECT_MESSAGE);
             return;
           }
           if (message.includes(JIRA_RECONNECT_ERROR_CODE)) {
-            toast.error(JIRA_RECONNECT_MESSAGE);
-            onSettingsClick?.("integrations");
+            setManualSyncError(JIRA_RECONNECT_MESSAGE);
             return;
           }
-          toast.error(message);
+          setManualSyncError(message);
         },
       }
     );
@@ -304,7 +309,8 @@ export function TasksView({
   // ── Determine what to show ───────────────────────────────────
   const showLoadingState = tasksLoading && tasks.length === 0;
   const showNotConnected = !isTaskProviderConnected && !isProviderStatusLoading;
-  const showProviderLoading = isProviderStatusLoading && !isTaskProviderConnected;
+  const showProviderLoading =
+    isProviderStatusLoading && !isTaskProviderConnected;
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
@@ -312,9 +318,7 @@ export function TasksView({
       {/* ── Header: Controls + Sync ─────────────────────────── */}
       <div className="border-b border-border">
         <div className="flex items-center justify-between px-2 py-2">
-          <h2 className="text-base font-medium text-foreground px-1">
-            Tasks
-          </h2>
+          <h2 className="text-base font-medium text-foreground px-1">Tasks</h2>
 
           {isTaskProviderConnected && (
             <div className="flex items-center gap-2">
@@ -377,6 +381,21 @@ export function TasksView({
             </p>
           </>
         )}
+        {manualSyncError ? (
+          <InlineNotice tone="error" className="mx-2 mb-2">
+            <span>{manualSyncError}</span>
+            {(manualSyncError === LINEAR_RECONNECT_MESSAGE ||
+              manualSyncError === JIRA_RECONNECT_MESSAGE) && (
+              <button
+                type="button"
+                className="ml-2 font-medium underline underline-offset-2 hover:no-underline"
+                onClick={() => onSettingsClick?.("integrations")}
+              >
+                Open integrations
+              </button>
+            )}
+          </InlineNotice>
+        ) : null}
       </div>
 
       {/* ── Content ─────────────────────────────────────────── */}

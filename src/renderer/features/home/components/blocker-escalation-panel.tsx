@@ -20,6 +20,7 @@ import {
 } from "@renderer/components/ui/dialog";
 import { Button } from "@renderer/components/ui/button";
 import { Input } from "@renderer/components/ui/input";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { Textarea } from "@renderer/components/ui/textarea";
 import {
   LinearReviewCard,
@@ -27,7 +28,6 @@ import {
   PriorityChip,
 } from "@renderer/features/chat/components/artifacts/linear-review-primitives";
 import { cn } from "@renderer/lib/utils";
-import { toast } from "@renderer/lib/toast";
 import { useBlockerEscalation } from "@renderer/features/tasks/hooks/use-blocker-escalation";
 import { getBlockerEscalationProviderLabel } from "@renderer/features/tasks/lib/blocker-escalation-utils";
 
@@ -46,7 +46,7 @@ interface BlockerEscalationPanelProps {
   onConnectIntegration?: () => void;
 }
 
-type PanelStep = "ticket" | "slack";
+type PanelStep = "ticket" | "slack" | "complete";
 
 const normalizePreviewDescription = (description?: string | null) =>
   (description ?? "")
@@ -105,6 +105,8 @@ export function BlockerEscalationPanel({
   const [editTitle, setEditTitle] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [slackMessage, setSlackMessage] = useState("");
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [completionMessage, setCompletionMessage] = useState("");
 
   const prepareResponse = escalation.prepareResponse;
   const providerLabel = target
@@ -117,6 +119,8 @@ export function BlockerEscalationPanel({
     setStep("ticket");
     setIsEditing(false);
     setSlackMessage("");
+    setActionError(null);
+    setCompletionMessage("");
     escalation.reset();
 
     void escalation
@@ -161,12 +165,15 @@ export function BlockerEscalationPanel({
       escalation.reset();
       setStep("ticket");
       setIsEditing(false);
+      setActionError(null);
+      setCompletionMessage("");
     }
     onOpenChange(nextOpen);
   };
 
   const handleConfirmTicket = async () => {
     if (!prepareResponse) return;
+    setActionError(null);
 
     if (prepareResponse.integrations.taskProvider === "missing") {
       onConnectIntegration?.();
@@ -177,7 +184,7 @@ export function BlockerEscalationPanel({
       prepareResponse.taskPreview.error ||
       !prepareResponse.taskPreview.pendingId
     ) {
-      toast.error(
+      setActionError(
         prepareResponse.taskPreview.error ?? "Ticket preview unavailable"
       );
       return;
@@ -187,14 +194,14 @@ export function BlockerEscalationPanel({
       try {
         const linearStatus = await window.collabute.linear.getStatus();
         if (!linearStatus.connected) {
-          toast.error(
+          setActionError(
             "Linear is not connected. Reconnect Linear in Settings > Integrations."
           );
           onConnectIntegration?.();
           return;
         }
         if (!linearStatus.teamId) {
-          toast.error(
+          setActionError(
             "No default Linear team is selected. Choose a default team in Settings > Integrations."
           );
           onConnectIntegration?.();
@@ -215,8 +222,8 @@ export function BlockerEscalationPanel({
       const { ticket } = await escalation.confirmTicket(modifications);
 
       if (prepareResponse.integrations.slack === "missing") {
-        toast.success(`${providerLabel} created`);
-        handleClose(false);
+        setCompletionMessage(`${providerLabel} created`);
+        setStep("complete");
         return;
       }
 
@@ -224,13 +231,13 @@ export function BlockerEscalationPanel({
         await escalation.loadSlackDraft(ticket);
         setStep("slack");
       } catch {
-        toast.info(
+        setCompletionMessage(
           `${providerLabel} created. Slack draft could not be prepared.`
         );
-        handleClose(false);
+        setStep("complete");
       }
     } catch (confirmError) {
-      toast.error(
+      setActionError(
         confirmError instanceof Error
           ? confirmError.message
           : "Failed to create ticket"
@@ -239,12 +246,13 @@ export function BlockerEscalationPanel({
   };
 
   const handleSendSlack = async () => {
+    setActionError(null);
     try {
       await escalation.sendSlack(slackMessage);
-      toast.success("Slack message sent");
-      handleClose(false);
+      setCompletionMessage(`${providerLabel} created and Slack message sent`);
+      setStep("complete");
     } catch (sendError) {
-      toast.error(
+      setActionError(
         sendError instanceof Error
           ? sendError.message
           : "Failed to send Slack message"
@@ -254,8 +262,40 @@ export function BlockerEscalationPanel({
 
   const handleSkipSlack = () => {
     escalation.skipSlack();
-    toast.success(`${providerLabel} created`);
-    handleClose(false);
+    setCompletionMessage(`${providerLabel} created`);
+    setStep("complete");
+  };
+
+  const renderCompleteStep = () => {
+    const ticket = escalation.createdTicket;
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-4 py-10 text-center">
+        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-success/10 text-success">
+          <HugeiconsIcon icon={CheckmarkCircle01Icon} size={24} />
+        </div>
+        <div>
+          <h3 className="text-sm font-semibold text-foreground">
+            {completionMessage}
+          </h3>
+          {ticket?.key ? (
+            <p className="mt-1 text-xs text-muted-foreground">{ticket.key}</p>
+          ) : null}
+        </div>
+        <div className="flex items-center gap-2">
+          {ticket?.url ? (
+            <Button
+              variant="outline"
+              onClick={() =>
+                void window.collabute.shell.openExternal(ticket.url!)
+              }
+            >
+              Open ticket
+            </Button>
+          ) : null}
+          <Button onClick={() => handleClose(false)}>Done</Button>
+        </div>
+      </div>
+    );
   };
 
   const renderTicketStep = (response: BlockerEscalationPrepareResponse) => {
@@ -460,6 +500,11 @@ export function BlockerEscalationPanel({
         </DialogHeader>
 
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-4">
+          {actionError ? (
+            <InlineNotice tone="error" className="mb-4">
+              {actionError}
+            </InlineNotice>
+          ) : null}
           {escalation.isPreparing ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
               <SpinnerGapIcon className="h-6 w-6 animate-spin" />
@@ -473,6 +518,8 @@ export function BlockerEscalationPanel({
             renderTicketStep(prepareResponse)
           ) : step === "slack" ? (
             renderSlackStep()
+          ) : step === "complete" ? (
+            renderCompleteStep()
           ) : null}
         </div>
       </DialogContent>

@@ -1,5 +1,9 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { Calendar01Icon, LinerIcon } from "@hugeicons/core-free-icons";
+import {
+  Calendar01Icon,
+  Delete02Icon,
+  LinerIcon,
+} from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { EmptyState } from "@renderer/components/ui/empty-state";
 import { Button } from "@renderer/components/ui/button";
@@ -9,6 +13,7 @@ import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { MEETING_LIBRARY_EVENTS } from "@renderer/lib/analytics/events";
 import { enrichMeetingListItemWithTeamAvatars } from "@renderer/features/meetings/lib/upcoming-meeting";
 import { MeetingCardMinimal } from "./meeting-card-minimal";
+import { DeleteMeetingDialog } from "./delete-meeting-dialog";
 import {
   MeetingsActiveFilterPills,
   MeetingsListControls,
@@ -67,6 +72,8 @@ export function MeetingsViewMinimal({
   const [localSearch, setLocalSearch] = useState("");
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [meetingPendingDeletion, setMeetingPendingDeletion] =
+    useState<MeetingListItem | null>(null);
 
   const { data, isLoading, isError, refetch } = useMeetings();
   const { data: teamMembers = [] } = useTeamMembers();
@@ -203,6 +210,22 @@ export function MeetingsViewMinimal({
     });
   };
 
+  const renderDeleteAction = (meeting: MeetingListItem) =>
+    meeting.viewerAccess.canDelete ? (
+      <button
+        type="button"
+        aria-label={`Delete ${meeting.title?.trim() || "Untitled Meeting"}`}
+        title="Delete meeting"
+        className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-all hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-destructive/40 group-hover:opacity-100"
+        onClick={(event) => {
+          event.stopPropagation();
+          setMeetingPendingDeletion(meeting);
+        }}
+      >
+        <HugeiconsIcon icon={Delete02Icon} className="h-3.5 w-3.5" />
+      </button>
+    ) : null;
+
   return (
     <div className="flex h-full flex-col bg-background">
       <MeetingsListControls
@@ -226,7 +249,10 @@ export function MeetingsViewMinimal({
       <div className="flex-1 overflow-y-auto px-2 py-4">
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-16">
-            <HugeiconsIcon icon={LinerIcon} className="h-8 w-8 animate-spin text-muted-foreground" />
+            <HugeiconsIcon
+              icon={LinerIcon}
+              className="h-8 w-8 animate-spin text-muted-foreground"
+            />
             <p className="mt-3 text-sm text-muted-foreground">
               Loading meetings...
             </p>
@@ -267,6 +293,7 @@ export function MeetingsViewMinimal({
                     <MeetingCardMinimal
                       key={meeting.id}
                       meeting={enrichMeeting(meeting)}
+                      inlineActions={renderDeleteAction(meeting)}
                       onClick={() => {
                         trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {
                           meetingId: meeting.id,
@@ -309,6 +336,7 @@ export function MeetingsViewMinimal({
                       key={meeting.id}
                       meeting={enrichMeeting(meeting)}
                       className="border-none"
+                      inlineActions={renderDeleteAction(meeting)}
                       onClick={() => {
                         trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {
                           meetingId: meeting.id,
@@ -331,7 +359,6 @@ export function MeetingsViewMinimal({
                 )}
               </section>
             )}
-
           </div>
         ) : (
           <section className="w-full">
@@ -354,6 +381,7 @@ export function MeetingsViewMinimal({
                   key={meeting.id}
                   meeting={enrichMeeting(meeting)}
                   className="border-none"
+                  inlineActions={renderDeleteAction(meeting)}
                   onClick={() => {
                     trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {
                       meetingId: meeting.id,
@@ -376,6 +404,17 @@ export function MeetingsViewMinimal({
           </section>
         )}
       </div>
+
+      {meetingPendingDeletion && (
+        <DeleteMeetingDialog
+          meetingId={meetingPendingDeletion.id}
+          meetingTitle={meetingPendingDeletion.title}
+          open
+          onOpenChange={(open) => {
+            if (!open) setMeetingPendingDeletion(null);
+          }}
+        />
+      )}
     </div>
   );
 }

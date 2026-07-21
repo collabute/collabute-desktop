@@ -7,12 +7,14 @@ import {
   DialogTitle,
 } from "@renderer/components/ui/dialog";
 import { Button } from "@renderer/components/ui/button";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { formatRecordingDuration } from "@renderer/features/recording/lib/recording-format";
 
 interface RecordingConflictDialogProps {
   open: boolean;
   meetingName?: string | null;
   elapsedSeconds?: number;
+  notice?: string | null;
   onContinueCurrent: () => void;
   onStopAndStartNew: () => void;
   onOpenChange: (open: boolean) => void;
@@ -22,6 +24,7 @@ export function RecordingConflictDialog({
   open,
   meetingName,
   elapsedSeconds = 0,
+  notice,
   onContinueCurrent,
   onStopAndStartNew,
   onOpenChange,
@@ -40,6 +43,11 @@ export function RecordingConflictDialog({
             . Continue this meeting or stop it and start a new one.
           </DialogDescription>
         </DialogHeader>
+        {notice ? (
+          <InlineNotice tone="info" className="mt-4">
+            {notice}
+          </InlineNotice>
+        ) : null}
         <DialogFooter className="mt-5">
           <Button variant="destructive" onClick={onStopAndStartNew}>
             Stop &amp; start new

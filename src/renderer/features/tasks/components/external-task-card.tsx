@@ -3,9 +3,13 @@ import { SparklesIcon, User02Icon } from "@hugeicons/core-free-icons";
 import { useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import { cn } from "@renderer/lib/utils";
-import { Avatar, AvatarImage, AvatarFallback } from "@renderer/components/ui/avatar";
+import {
+  Avatar,
+  AvatarImage,
+  AvatarFallback,
+} from "@renderer/components/ui/avatar";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { AutoAssignRow } from "./auto-assign-row";
-import { toast } from "@renderer/lib/toast";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { LINEAR_EVENTS } from "@renderer/lib/analytics/events";
 import {
@@ -73,6 +77,10 @@ export function ExternalTaskCard({
   const [assignedId, setAssignedId] = useState<string | null>(null);
   const [assignedName, setAssignedName] = useState<string | null>(null);
   const [aiAssigned, setAiAssigned] = useState(false);
+  const [assignError, setAssignError] = useState<{
+    message: string;
+    canOpenIntegrations: boolean;
+  } | null>(null);
 
   const priorityStyle = PRIORITY_STYLES[task.priority] || PRIORITY_STYLES.NONE;
 
@@ -93,6 +101,7 @@ export function ExternalTaskCard({
 
   const handleAutoAssign = async (e: React.MouseEvent) => {
     e.stopPropagation();
+    setAssignError(null);
     setShowSuggestions(true);
     const result = await refetch();
     if (!result.error) return;
@@ -104,25 +113,31 @@ export function ExternalTaskCard({
 
     if (message.includes(LINEAR_RECONNECT_ERROR_CODE)) {
       trackEvent(LINEAR_EVENTS.AUTO_ASSIGN_RECONNECT_REQUIRED, {});
-      toast.error("Linear access expired. Reconnect Linear in Integrations.");
-      onSettingsClick?.("integrations");
+      setAssignError({
+        message: "Linear access expired. Reconnect Linear to use auto-assign.",
+        canOpenIntegrations: true,
+      });
       return;
     }
 
     if (message.includes(JIRA_RECONNECT_ERROR_CODE)) {
-      toast.error("Jira access expired. Reconnect Jira in Integrations.");
-      onSettingsClick?.("integrations");
+      setAssignError({
+        message: "Jira access expired. Reconnect Jira to use auto-assign.",
+        canOpenIntegrations: true,
+      });
       return;
     }
 
     if (message.includes(LINEAR_AGENT_INSTALL_ERROR_CODE)) {
       trackEvent(LINEAR_EVENTS.AUTO_ASSIGN_AGENT_INSTALL_REQUIRED, {});
-      toast.error("Linear agent is required. Ask your admin to enable it.");
-      onSettingsClick?.("integrations");
+      setAssignError({
+        message: "Linear agent is required. Ask your admin to enable it.",
+        canOpenIntegrations: true,
+      });
       return;
     }
 
-    toast.error(message);
+    setAssignError({ message, canOpenIntegrations: false });
   };
 
   const handleSelectAssignee = (suggestion: AssigneeSuggestion) => {
@@ -189,7 +204,11 @@ export function ExternalTaskCard({
                     </AvatarFallback>
                   </Avatar>
                 ) : (
-                  <HugeiconsIcon icon={User02Icon} size={12} className="shrink-0 text-muted-foreground" />
+                  <HugeiconsIcon
+                    icon={User02Icon}
+                    size={12}
+                    className="shrink-0 text-muted-foreground"
+                  />
                 )}
                 <span className="truncate">{displayAssigneeName}</span>
               </>
@@ -236,6 +255,24 @@ export function ExternalTaskCard({
             />
           )}
         </AnimatePresence>
+        {assignError ? (
+          <InlineNotice
+            tone="error"
+            className="mt-2"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <span>{assignError.message}</span>
+            {assignError.canOpenIntegrations ? (
+              <button
+                type="button"
+                className="ml-2 font-medium underline underline-offset-2 hover:no-underline"
+                onClick={() => onSettingsClick?.("integrations")}
+              >
+                Open integrations
+              </button>
+            ) : null}
+          </InlineNotice>
+        ) : null}
       </div>
     </div>
   );

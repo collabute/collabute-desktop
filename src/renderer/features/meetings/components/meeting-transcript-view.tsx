@@ -20,6 +20,7 @@ import type {
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { Cancel01Icon, Chat01Icon } from "@hugeicons/core-free-icons";
 import { Button } from "@renderer/components/ui/button";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import {
   useMeetingActions,
   useSetMeetingActionStatus,
@@ -32,8 +33,10 @@ import {
   KIND_DISPLAY,
 } from "@renderer/features/meetings/lib/meeting-action-display";
 import { TranscriptSelectionPopover } from "./transcript-selection-popover";
-import { toast } from "sonner";
-import { notifyDispatchResult } from "@renderer/features/meetings/lib/meeting-action-dispatch";
+import {
+  notifyDispatchResult,
+  type MeetingActionFeedback,
+} from "@renderer/features/meetings/lib/meeting-action-dispatch";
 
 export function resolveSavedSpeakerLabel(input: {
   speakerId?: string | null;
@@ -156,7 +159,9 @@ export function formatTranscriptBlockTimestamp(
   meetingStartAt?: string | null
 ): string {
   const normalizedOffset = Math.max(0, Math.floor(offsetSeconds));
-  const meetingStartMs = meetingStartAt ? Date.parse(meetingStartAt) : Number.NaN;
+  const meetingStartMs = meetingStartAt
+    ? Date.parse(meetingStartAt)
+    : Number.NaN;
 
   if (!Number.isNaN(meetingStartMs)) {
     const absoluteDate = new Date(meetingStartMs + normalizedOffset * 1000);
@@ -257,7 +262,9 @@ function TranscriptContextBanner({
 
 const JUMP_MARKER_CANDIDATES_SECONDS = [5 * 60, 15 * 60, 30 * 60];
 
-function buildJumpMarkers(durationSeconds: number | null | undefined): number[] {
+function buildJumpMarkers(
+  durationSeconds: number | null | undefined
+): number[] {
   if (!durationSeconds || durationSeconds <= 0) {
     return JUMP_MARKER_CANDIDATES_SECONDS;
   }
@@ -506,15 +513,14 @@ export function getTranscriptDisplayStats(input: {
 
   const speakerCount = input.transcript.segments?.length
     ? new Set(
-        input.transcript.segments.map(
-          (segment) =>
-            resolveSavedSpeakerLabel({
-              speakerId: segment.speakerId,
-              speakerLabel: segment.speakerLabel,
-              participantLabelsById: input.participantLabelsById,
-              selfName: input.selfName,
-              externalCounterpartLabel: input.externalCounterpartLabel,
-            })
+        input.transcript.segments.map((segment) =>
+          resolveSavedSpeakerLabel({
+            speakerId: segment.speakerId,
+            speakerLabel: segment.speakerLabel,
+            participantLabelsById: input.participantLabelsById,
+            selfName: input.selfName,
+            externalCounterpartLabel: input.externalCounterpartLabel,
+          })
         )
       ).size
     : 0;
@@ -600,7 +606,8 @@ function TranscriptTimelineCard({
       ref={blockRef}
       className={cn(
         "group relative pl-9",
-        isHighlighted && "rounded-xl ring-2 ring-accent/40 ring-offset-2 ring-offset-background"
+        isHighlighted &&
+          "rounded-xl ring-2 ring-accent/40 ring-offset-2 ring-offset-background"
       )}
       data-transcript-block-id={block.id}
     >
@@ -911,6 +918,8 @@ export function TranscriptContent({
   onAskAI?: (prompt: string) => void;
 }) {
   const [showFullTranscript, setShowFullTranscript] = useState(false);
+  const [actionFeedback, setActionFeedback] =
+    useState<MeetingActionFeedback>(null);
   const transcriptRootRef = useRef<HTMLDivElement | null>(null);
   const { data: actionData } = useMeetingActions(meetingId ?? null);
   const setActionStatus = useSetMeetingActionStatus(meetingId ?? null);
@@ -918,11 +927,16 @@ export function TranscriptContent({
   const detectedActions = actionData?.actions;
   const handleActionApprove = (action: DetectedAction) =>
     dispatchAction.mutate(action, {
-      onSuccess: (result) => notifyDispatchResult(action, result, onAskAI),
+      onSuccess: (result) =>
+        setActionFeedback(notifyDispatchResult(action, result, onAskAI)),
       onError: (error) =>
-        toast.error(
-          error instanceof Error ? error.message : "Couldn't complete the action"
-        ),
+        setActionFeedback({
+          tone: "error",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Couldn't complete the action",
+        }),
     });
   const handleActionDismiss = (action: DetectedAction) =>
     setActionStatus.mutate({ actionId: action.id, status: "DISMISSED" });
@@ -1032,6 +1046,11 @@ export function TranscriptContent({
           onViewFullTranscript={() => setShowFullTranscript(true)}
         />
       ) : null}
+      {actionFeedback ? (
+        <InlineNotice tone={actionFeedback.tone} className="mb-4">
+          {actionFeedback.message}
+        </InlineNotice>
+      ) : null}
       <TranscriptTimelineView
         blocks={timelineBlocks}
         durationSeconds={durationSeconds}
@@ -1045,6 +1064,7 @@ export function TranscriptContent({
       <TranscriptSelectionPopover
         containerRef={transcriptRootRef}
         meetingId={meetingId}
+        onFeedback={setActionFeedback}
       />
     </div>
   );

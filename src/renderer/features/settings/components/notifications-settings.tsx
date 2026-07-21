@@ -1,14 +1,14 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { CheckmarkCircle01Icon } from "@hugeicons/core-free-icons";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   NotificationCategory,
   NotificationDeliveryMode,
 } from "@shared/types";
 import { Button } from "@renderer/components/ui/button";
 import { Card, CardContent } from "@renderer/components/ui/card";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { cn } from "@renderer/lib/utils";
-import { toast } from "@renderer/lib/toast";
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   NOTIFICATION_CATEGORY_OPTIONS,
@@ -34,7 +34,10 @@ function toDraft(
   ) as NotificationDraft;
 }
 
-function hasChanges(left: NotificationDraft, right: NotificationDraft): boolean {
+function hasChanges(
+  left: NotificationDraft,
+  right: NotificationDraft
+): boolean {
   return NOTIFICATION_CATEGORY_OPTIONS.some(
     (option) => left[option.id] !== right[option.id]
   );
@@ -45,6 +48,9 @@ export function NotificationsSettings() {
   const updatePreferences = useUpdateNotificationPreferences();
   const saved = useMemo(() => toDraft(data), [data]);
   const [draft, setDraft] = useState<NotificationDraft>(() => toDraft());
+  const [saveState, setSaveState] = useState<"idle" | "saved">("idle");
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const savedTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (data) {
@@ -52,16 +58,28 @@ export function NotificationsSettings() {
     }
   }, [data]);
 
+  useEffect(
+    () => () => {
+      if (savedTimerRef.current) {
+        window.clearTimeout(savedTimerRef.current);
+      }
+    },
+    []
+  );
+
   const changed = hasChanges(draft, saved);
 
   const setDeliveryMode = (
     category: NotificationCategory,
     deliveryMode: NotificationDeliveryMode
   ) => {
+    setSaveState("idle");
+    setSaveError(null);
     setDraft((current) => ({ ...current, [category]: deliveryMode }));
   };
 
   const handleSave = async () => {
+    setSaveError(null);
     try {
       await updatePreferences.mutateAsync({
         preferences: NOTIFICATION_CATEGORY_OPTIONS.map((option) => ({
@@ -69,9 +87,17 @@ export function NotificationsSettings() {
           deliveryMode: draft[option.id],
         })),
       });
-      toast.success("Notification preferences saved");
+      setSaveState("saved");
+      if (savedTimerRef.current) {
+        window.clearTimeout(savedTimerRef.current);
+      }
+      savedTimerRef.current = window.setTimeout(
+        () => setSaveState("idle"),
+        1600
+      );
     } catch (saveError) {
-      toast.error(
+      setSaveState("idle");
+      setSaveError(
         saveError instanceof Error
           ? saveError.message
           : "Failed to save notification preferences"
@@ -90,17 +116,32 @@ export function NotificationsSettings() {
         </div>
         <Button
           onClick={handleSave}
-          disabled={isLoading || updatePreferences.isPending || !changed}
-          className="gap-1.5"
+          disabled={
+            isLoading ||
+            updatePreferences.isPending ||
+            saveState === "saved" ||
+            !changed
+          }
+          className={cn(
+            "min-w-[112px] gap-1.5",
+            saveState === "saved" &&
+              "border-success bg-success text-success-foreground disabled:opacity-100"
+          )}
         >
           <HugeiconsIcon
             icon={CheckmarkCircle01Icon}
             weight="regular"
             className="h-4 w-4"
           />
-          {updatePreferences.isPending ? "Saving..." : "Save changes"}
+          {updatePreferences.isPending
+            ? "Saving..."
+            : saveState === "saved"
+              ? "Saved"
+              : "Save changes"}
         </Button>
       </div>
+
+      {saveError ? <InlineNotice tone="error">{saveError}</InlineNotice> : null}
 
       {isError && (
         <Card className="border-destructive/30 bg-destructive/5 py-0">

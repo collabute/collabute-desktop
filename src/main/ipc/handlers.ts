@@ -1184,6 +1184,38 @@ export function registerIpcHandlers(
   );
 
   ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETINGS_DELETE,
+    async (_, meetingId: string): Promise<{ success: true }> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+
+      if (isOffline()) {
+        warnOffline("MEETINGS_DELETE");
+        throw new Error("Connect to the internet to delete this meeting.");
+      }
+
+      const response = await fetchWithAuthRetry(
+        `${serverUrl}/api/meetings/${encodeURIComponent(meetingId)}`,
+        { method: "DELETE" }
+      );
+
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as {
+          message?: string | string[];
+        } | null;
+        const message = Array.isArray(payload?.message)
+          ? payload.message.join(" ")
+          : payload?.message;
+        console.error("[Meetings] Error deleting meeting:", response.status);
+        throw new Error(
+          message || `Meeting deletion failed: ${response.status}`
+        );
+      }
+
+      return { success: true };
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.MEETINGS_ENSURE_FROM_CALENDAR_EVENT,
     async (
       _,
@@ -5683,9 +5715,12 @@ export function registerIpcHandlers(
     }
 
     try {
-      const response = await fetch(`${serverUrl}/api/posthog/oauth/url?returnTo=desktop`, {
-        headers: { Authorization: `Bearer ${tokens.accessToken}` },
-      });
+      const response = await fetch(
+        `${serverUrl}/api/posthog/oauth/url?returnTo=desktop`,
+        {
+          headers: { Authorization: `Bearer ${tokens.accessToken}` },
+        }
+      );
       if (!response.ok) {
         return { success: false, error: await parseApiError(response) };
       }

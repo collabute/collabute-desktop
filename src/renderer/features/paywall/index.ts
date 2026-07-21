@@ -5,4 +5,3 @@ export {
   subscribeToPaywall,
   type PaywallRequest,
 } from "./lib/paywall-bus";
-export { showGateOrErrorToast } from "./lib/paywall-toast";

@@ -1,10 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { TaskProviderType } from "@shared/types";
-import { toast } from "@renderer/lib/toast";
-import {
-  EXTERNAL_TASK_AUTO_SYNC_THROTTLE_MS,
-  formatLastSyncedLabel,
-} from "@renderer/features/tasks/lib/external-task-sync-utils";
+import { EXTERNAL_TASK_AUTO_SYNC_THROTTLE_MS } from "@renderer/features/tasks/lib/external-task-sync-utils";
 import {
   shouldAutoSyncExternalTasks,
   useExternalTasksSyncStatus,
@@ -23,7 +19,10 @@ export function ExternalTaskSyncManager({
   providerType,
 }: ExternalTaskSyncManagerProps) {
   const syncTasks = useSyncExternalTasks(providerType);
-  const { data: syncStatus } = useExternalTasksSyncStatus(enabled, providerType);
+  const { data: syncStatus } = useExternalTasksSyncStatus(
+    enabled,
+    providerType
+  );
   const wasInProgressRef = useRef(false);
   const lastAutoSyncAttemptRef = useRef(0);
 
@@ -32,7 +31,8 @@ export function ExternalTaskSyncManager({
 
     const now = Date.now();
     const canAutoSync =
-      now - lastAutoSyncAttemptRef.current > EXTERNAL_TASK_AUTO_SYNC_THROTTLE_MS;
+      now - lastAutoSyncAttemptRef.current >
+      EXTERNAL_TASK_AUTO_SYNC_THROTTLE_MS;
 
     if (
       canAutoSync &&
@@ -55,27 +55,14 @@ export function ExternalTaskSyncManager({
     if (!syncStatus) return;
 
     if (wasInProgressRef.current && !syncStatus.inProgress) {
-      const events =
-        providerType === "JIRA" ? JIRA_EVENTS : LINEAR_EVENTS;
+      const events = providerType === "JIRA" ? JIRA_EVENTS : LINEAR_EVENTS;
 
       if (syncStatus.lastSyncError) {
         trackEvent(events.SYNC_FAILED, {
           errorMessage: syncStatus.lastSyncError,
         });
-        toast.error(
-          syncStatus.lastSyncError.includes("expired") ||
-            syncStatus.lastSyncError.includes("Reconnect")
-            ? "Task sync failed — reconnect your integration in Settings"
-            : syncStatus.lastSyncError
-        );
       } else {
         trackEvent(events.SYNC_COMPLETED, {});
-        const label = formatLastSyncedLabel(syncStatus.lastSyncedAt);
-        toast.success(
-          label
-            ? `Tasks synced · ${label.replace("Last synced ", "")}`
-            : "Tasks synced"
-        );
       }
     }
 
