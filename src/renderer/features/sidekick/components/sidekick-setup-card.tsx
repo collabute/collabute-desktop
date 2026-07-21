@@ -2,24 +2,35 @@ import { useState } from "react";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { CheckmarkCircle01Icon, Copy01Icon } from "@hugeicons/core-free-icons";
 import { Button } from "@renderer/components/ui/button";
-import { toast } from "@renderer/lib/toast";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { cn } from "@renderer/lib/utils";
 import {
   formatCountdown,
   type StoredSidekickSetup,
 } from "../lib/sidekick-state";
 
-function CopyButton({ value, label }: { value: string; label: string }) {
+function CopyButton({
+  value,
+  label,
+  onErrorChange,
+}: {
+  value: string;
+  label: string;
+  onErrorChange: (message: string | null) => void;
+}) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = () => {
     void window.collabute.clipboard
       .writeText(value)
       .then(() => {
+        onErrorChange(null);
         setCopied(true);
         window.setTimeout(() => setCopied(false), 1500);
       })
-      .catch(() => toast.error("Couldn't copy — select it manually"));
+      .catch(() =>
+        onErrorChange("Couldn't copy this value. Select it manually.")
+      );
   };
 
   return (
@@ -60,6 +71,7 @@ export function SidekickSetupCard({
   isCancelling,
 }: SidekickSetupCardProps) {
   const hasUsableCode = Boolean(setup) && !isExpired;
+  const [actionError, setActionError] = useState<string | null>(null);
 
   return (
     <div className="space-y-4 rounded-xl border border-border bg-card p-5">
@@ -82,11 +94,14 @@ export function SidekickSetupCard({
               className="w-full"
               onClick={async () => {
                 if (setup.setupUrl) {
+                  setActionError(null);
                   const result = await window.collabute.shell.openExternal(
                     setup.setupUrl
                   );
                   if (!result.success) {
-                    toast.error("Couldn't open Messages — copy the code below");
+                    setActionError(
+                      "Couldn't open Messages. Copy the code below instead."
+                    );
                   }
                 }
               }}
@@ -103,7 +118,11 @@ export function SidekickSetupCard({
               <code className="min-w-0 flex-1 break-all font-mono text-xl font-semibold tracking-[0.2em] text-foreground">
                 {setup.code}
               </code>
-              <CopyButton value={setup.code} label="Copy setup code" />
+              <CopyButton
+                value={setup.code}
+                label="Copy setup code"
+                onErrorChange={setActionError}
+              />
             </div>
             {setup.setupPhoneNumber ? (
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -116,10 +135,15 @@ export function SidekickSetupCard({
                 <CopyButton
                   value={setup.setupPhoneNumber}
                   label="Copy setup phone number"
+                  onErrorChange={setActionError}
                 />
               </div>
             ) : null}
           </div>
+
+          {actionError ? (
+            <InlineNotice tone="error">{actionError}</InlineNotice>
+          ) : null}
 
           <div className="flex items-center justify-between gap-3">
             <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">

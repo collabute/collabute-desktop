@@ -3,7 +3,6 @@ import { createRoot } from "react-dom/client";
 import { QueryClient } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persister";
-import { Toaster } from "sonner";
 import { App } from "./App";
 import { RecordingPillOverlay } from "@renderer/features/recording/components/recording-pill-overlay";
 import { MeetingDetectedOverlay } from "@renderer/features/recording/components/meeting-detected-overlay";
@@ -14,7 +13,6 @@ import { APP_EVENTS } from "@renderer/lib/analytics/events";
 import {
   applyInitialTheme,
   ThemeProvider,
-  useTheme,
 } from "@renderer/lib/theme/theme-provider";
 import { NetworkOfflineError } from "@renderer/lib/api";
 import { QUERY_CACHE_STORAGE_KEY } from "@renderer/lib/cache-keys";
@@ -190,18 +188,6 @@ if (!container) {
 
 const root = createRoot(container);
 
-function ThemedToaster() {
-  const { resolvedTheme } = useTheme();
-  return (
-    <Toaster
-      position="bottom-right"
-      theme={resolvedTheme}
-      richColors
-      closeButton
-    />
-  );
-}
-
 if (isRecordingPillOverlay) {
   root.render(
     <StrictMode>
@@ -226,7 +212,7 @@ if (isRecordingPillOverlay) {
   root.render(
     <StrictMode>
       <RootErrorBoundary>
-          <TrayPopoverOverlay />
+        <TrayPopoverOverlay />
       </RootErrorBoundary>
     </StrictMode>
   );
@@ -248,7 +234,6 @@ if (isRecordingPillOverlay) {
         >
           <ThemeProvider>
             <App />
-            <ThemedToaster />
           </ThemeProvider>
         </PersistQueryClientProvider>
       </RootErrorBoundary>

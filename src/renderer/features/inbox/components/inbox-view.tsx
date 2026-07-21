@@ -13,6 +13,7 @@ import {
 import { useState, useCallback, useMemo } from "react";
 import { cn } from "@renderer/lib/utils";
 import { EmptyState } from "@renderer/components/ui/empty-state";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { Tabs, type TabItem } from "@renderer/components/ui/tabs";
 import {
   useInboxNotifications,
@@ -39,11 +40,7 @@ import {
 import { trackMouseInteraction } from "@renderer/lib/analytics/helpers";
 import { NOTIFICATION_EVENTS } from "@renderer/lib/analytics/events";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
-import type {
-  InboxNotification,
-  InboxNotificationType,
-} from "@shared/types";
-import { toast } from "@renderer/lib/toast";
+import type { InboxNotification, InboxNotificationType } from "@shared/types";
 
 /* ─────────────────────────────────────────────────────────
  * INBOX LAYOUT – aligned with Meetings/Tasks design language
@@ -191,7 +188,8 @@ function NotificationRow({
   const markRead = useMarkNotificationsRead();
   const deleteNotification = useDeleteNotification();
   const analyticsEvent = mapInboxNotificationToEvent(notification);
-  const analyticsProperties = getNotificationAnalyticsProperties(analyticsEvent);
+  const analyticsProperties =
+    getNotificationAnalyticsProperties(analyticsEvent);
 
   const handleActivate = (interaction: "mouse" | "keyboard") => {
     trackEvent(NOTIFICATION_EVENTS.CLICKED, analyticsProperties);
@@ -334,6 +332,10 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
     null
   );
   const [editedMessage, setEditedMessage] = useState("");
+  const [suggestionError, setSuggestionError] = useState<{
+    id: string;
+    message: string;
+  } | null>(null);
   const { data: notifications = [], isLoading } = useInboxNotifications({
     unreadOnly: filter === "unread",
   });
@@ -533,6 +535,7 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                         <button
                           type="button"
                           onClick={async () => {
+                            setSuggestionError(null);
                             setHiddenSlackSuggestionIds((prev) =>
                               new Set(prev).add(suggestion.id)
                             );
@@ -540,18 +543,19 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                               await sendSlackSuggestion.mutateAsync(
                                 suggestion.id
                               );
-                              toast.success("Suggestion sent to Slack");
                             } catch (error) {
                               setHiddenSlackSuggestionIds((prev) => {
                                 const next = new Set(prev);
                                 next.delete(suggestion.id);
                                 return next;
                               });
-                              toast.error(
-                                error instanceof Error
-                                  ? error.message
-                                  : "Failed to send suggestion"
-                              );
+                              setSuggestionError({
+                                id: suggestion.id,
+                                message:
+                                  error instanceof Error
+                                    ? error.message
+                                    : "Failed to send suggestion",
+                              });
                             }
                           }}
                           className="px-2.5 py-1.5 text-xs rounded-md bg-accent/15 text-accent hover:bg-accent/25"
@@ -564,9 +568,13 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                             type="button"
                             onClick={async () => {
                               if (!editedMessage.trim()) {
-                                toast.error("Message cannot be empty");
+                                setSuggestionError({
+                                  id: suggestion.id,
+                                  message: "Message cannot be empty",
+                                });
                                 return;
                               }
+                              setSuggestionError(null);
                               try {
                                 await editSlackSuggestion.mutateAsync({
                                   suggestionId: suggestion.id,
@@ -574,13 +582,14 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                                 });
                                 setEditingSuggestionId(null);
                                 setEditedMessage("");
-                                toast.success("Suggestion updated");
                               } catch (error) {
-                                toast.error(
-                                  error instanceof Error
-                                    ? error.message
-                                    : "Failed to update suggestion"
-                                );
+                                setSuggestionError({
+                                  id: suggestion.id,
+                                  message:
+                                    error instanceof Error
+                                      ? error.message
+                                      : "Failed to update suggestion",
+                                });
                               }
                             }}
                             className="px-2.5 py-1.5 text-xs rounded-md border border-border hover:bg-muted"
@@ -603,6 +612,7 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                         <button
                           type="button"
                           onClick={async () => {
+                            setSuggestionError(null);
                             setHiddenSlackSuggestionIds((prev) =>
                               new Set(prev).add(suggestion.id)
                             );
@@ -610,18 +620,19 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                               await skipSlackSuggestion.mutateAsync(
                                 suggestion.id
                               );
-                              toast.success("Suggestion skipped");
                             } catch (error) {
                               setHiddenSlackSuggestionIds((prev) => {
                                 const next = new Set(prev);
                                 next.delete(suggestion.id);
                                 return next;
                               });
-                              toast.error(
-                                error instanceof Error
-                                  ? error.message
-                                  : "Failed to skip suggestion"
-                              );
+                              setSuggestionError({
+                                id: suggestion.id,
+                                message:
+                                  error instanceof Error
+                                    ? error.message
+                                    : "Failed to skip suggestion",
+                              });
                             }
                           }}
                           className="px-2.5 py-1.5 text-xs rounded-md border border-border hover:bg-muted"
@@ -632,6 +643,7 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                         <button
                           type="button"
                           onClick={async () => {
+                            setSuggestionError(null);
                             const until = new Date(
                               Date.now() + 24 * 60 * 60 * 1000
                             ).toISOString();
@@ -643,18 +655,19 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                                 suggestionId: suggestion.id,
                                 until,
                               });
-                              toast.success("Suggestion snoozed for 24h");
                             } catch (error) {
                               setHiddenSlackSuggestionIds((prev) => {
                                 const next = new Set(prev);
                                 next.delete(suggestion.id);
                                 return next;
                               });
-                              toast.error(
-                                error instanceof Error
-                                  ? error.message
-                                  : "Failed to snooze suggestion"
-                              );
+                              setSuggestionError({
+                                id: suggestion.id,
+                                message:
+                                  error instanceof Error
+                                    ? error.message
+                                    : "Failed to snooze suggestion",
+                              });
                             }
                           }}
                           className="px-2.5 py-1.5 text-xs rounded-md border border-border hover:bg-muted"
@@ -662,6 +675,11 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                           Snooze 24h
                         </button>
                       </div>
+                      {suggestionError?.id === suggestion.id ? (
+                        <InlineNotice tone="error" className="mt-3">
+                          {suggestionError.message}
+                        </InlineNotice>
+                      ) : null}
                     </article>
                   );
                 })}
@@ -724,6 +742,7 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                       <button
                         type="button"
                         onClick={async () => {
+                          setSuggestionError(null);
                           setHiddenTeamsSuggestionIds((prev) =>
                             new Set(prev).add(suggestion.id)
                           );
@@ -731,18 +750,19 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                             await sendTeamsSuggestion.mutateAsync({
                               suggestionId: suggestion.id,
                             });
-                            toast.success("Suggestion sent to Teams");
                           } catch (error) {
                             setHiddenTeamsSuggestionIds((prev) => {
                               const next = new Set(prev);
                               next.delete(suggestion.id);
                               return next;
                             });
-                            toast.error(
-                              error instanceof Error
-                                ? error.message
-                                : "Failed to send suggestion"
-                            );
+                            setSuggestionError({
+                              id: suggestion.id,
+                              message:
+                                error instanceof Error
+                                  ? error.message
+                                  : "Failed to send suggestion",
+                            });
                           }
                         }}
                         className="px-2.5 py-1.5 text-xs rounded-md bg-accent/15 text-accent hover:bg-accent/25"
@@ -753,6 +773,7 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                       <button
                         type="button"
                         onClick={async () => {
+                          setSuggestionError(null);
                           setHiddenTeamsSuggestionIds((prev) =>
                             new Set(prev).add(suggestion.id)
                           );
@@ -760,18 +781,19 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                             await dismissTeamsSuggestion.mutateAsync(
                               suggestion.id
                             );
-                            toast.success("Suggestion dismissed");
                           } catch (error) {
                             setHiddenTeamsSuggestionIds((prev) => {
                               const next = new Set(prev);
                               next.delete(suggestion.id);
                               return next;
                             });
-                            toast.error(
-                              error instanceof Error
-                                ? error.message
-                                : "Failed to dismiss suggestion"
-                            );
+                            setSuggestionError({
+                              id: suggestion.id,
+                              message:
+                                error instanceof Error
+                                  ? error.message
+                                  : "Failed to dismiss suggestion",
+                            });
                           }
                         }}
                         className="px-2.5 py-1.5 text-xs rounded-md border border-border hover:bg-muted"
@@ -779,6 +801,11 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                         Dismiss
                       </button>
                     </div>
+                    {suggestionError?.id === suggestion.id ? (
+                      <InlineNotice tone="error" className="mt-3">
+                        {suggestionError.message}
+                      </InlineNotice>
+                    ) : null}
                   </article>
                 ))}
               </div>

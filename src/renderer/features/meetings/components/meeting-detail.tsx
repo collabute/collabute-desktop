@@ -1,6 +1,7 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   Calendar01Icon,
+  Delete02Icon,
   File01Icon,
   Home01Icon,
   LayoutGridIcon,
@@ -35,10 +36,16 @@ import {
   shouldSuppressInlineChatActionArtifact,
   type ChatActionSubmission,
 } from "@renderer/features/chat/components/action-tray";
-import { CreateFolderModal, FolderPicker } from "@renderer/features/folders/components";
+import {
+  CreateFolderModal,
+  FolderPicker,
+} from "@renderer/features/folders/components";
 import { getStaleReviewTextChunkIds } from "@renderer/features/chat/lib/chat-confirmation";
 import { buildAssistantTimeline } from "@renderer/features/chat/lib/assistant-timeline";
-import { MessageResponse, MessageContent } from "@renderer/features/chat/components/message";
+import {
+  MessageResponse,
+  MessageContent,
+} from "@renderer/features/chat/components/message";
 import { ChatStatusLine } from "@renderer/features/chat/components/chat-status-line";
 import { LlmFeedback } from "@renderer/features/chat/components/llm-feedback";
 import { motion, useReducedMotion } from "framer-motion";
@@ -48,6 +55,7 @@ import { ParticipantAvatarStack } from "./participant-avatar-stack";
 import { MeetingNotesPanel } from "./meeting-notes-panel";
 import { MeetingTaskSuggestions } from "./meeting-task-suggestions";
 import { MeetingSmartActions } from "./meeting-smart-actions";
+import { DeleteMeetingDialog } from "./delete-meeting-dialog";
 import {
   handleMeetingDetailTabChange,
   type MeetingDetailTab,
@@ -70,7 +78,10 @@ import {
   useLinearStatus,
   useTeamMembers,
 } from "@renderer/hooks";
-import { useJiraStatus, useJiraTeamMembers } from "@renderer/features/integrations/hooks/use-jira-queries";
+import {
+  useJiraStatus,
+  useJiraTeamMembers,
+} from "@renderer/features/integrations/hooks/use-jira-queries";
 import { useCreateShareLink } from "@renderer/features/meetings/hooks/use-share-link";
 import type {
   AuthUser,
@@ -78,7 +89,6 @@ import type {
   MeetingConnection,
   RetrievalSummaryPayload,
   MeetingParticipantPreview,
-  MeetingTranscriptResponse,
   TranscriptSegment,
   RecordingState,
   RecordingStartOptions,
@@ -92,11 +102,9 @@ import type {
   MeetingShareReadyPayload,
   SlackShareToRecipientInput,
   TeamsShareToRecipientInput,
-  MeetingMode,
 } from "@shared/types";
 import { createDefaultMeetingViewerAccess } from "@shared/types";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
-import { toast } from "@renderer/lib/toast";
 import {
   SUMMARY_EVENTS,
   AI_PROCESSING_EVENTS,
@@ -233,6 +241,7 @@ interface MeetingDetailProps {
   onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   /** Opens settings to integrations tab (e.g. for Connect Linear) */
   onConnectIntegration?: () => void;
+  onDeleted?: () => void;
   shareReadyPayload?: MeetingShareReadyPayload | null;
 }
 
@@ -266,6 +275,7 @@ export const MeetingDetail = memo(
     onSuggestionModify,
     onSuggestionReject,
     onConnectIntegration,
+    onDeleted,
     shareReadyPayload,
   }: MeetingDetailProps) {
     // Use cached meeting data with stale-while-revalidate
@@ -283,7 +293,8 @@ export const MeetingDetail = memo(
     const { data: jiraStatus } = useJiraStatus();
     const isLinearConnected = linearStatus?.connected ?? false;
     const isJiraConnected = jiraStatus?.connected ?? false;
-    const { data: linearMembersRaw = [] } = useLinearTeamMembers(isLinearConnected);
+    const { data: linearMembersRaw = [] } =
+      useLinearTeamMembers(isLinearConnected);
     const { data: jiraMembersRaw = [] } = useJiraTeamMembers(isJiraConnected);
     const linearTeamMembers = [
       ...linearMembersRaw,
@@ -301,6 +312,7 @@ export const MeetingDetail = memo(
     const createInternalShares = useCreateMeetingInternalShares(meetingId);
     const revokeInternalShare = useRevokeMeetingInternalShare(meetingId);
     const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+    const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const currentUserName = userName?.trim() || "User";
 
     useEffect(() => {
@@ -334,14 +346,13 @@ export const MeetingDetail = memo(
     );
 
     // Fetch Slack matches for participants
-    const {
-      data: slackMatches = [],
-      error: slackParticipantMatchError,
-    } = useSlackParticipantMatch(
-      meetingId,
-      participantEmails,
-      meetingForSlackShare?.status === "COMPLETED" && participantEmails.length > 0
-    );
+    const { data: slackMatches = [], error: slackParticipantMatchError } =
+      useSlackParticipantMatch(
+        meetingId,
+        participantEmails,
+        meetingForSlackShare?.status === "COMPLETED" &&
+          participantEmails.length > 0
+      );
     const slackShareRecipients = useMemo(() => {
       if (slackMatches.length > 0) {
         return slackMatches;
@@ -353,16 +364,14 @@ export const MeetingDetail = memo(
     // Fetch Microsoft Teams matches for participants (only when connected)
     const { data: teamsStatus } = useTeamsStatus();
     const teamsConnected = teamsStatus?.connected ?? false;
-    const {
-      data: teamsMatches = [],
-      error: teamsParticipantMatchError,
-    } = useTeamsParticipantMatch(
-      meetingId,
-      participantEmails,
-      teamsConnected &&
-        meetingForSlackShare?.status === "COMPLETED" &&
-        participantEmails.length > 0
-    );
+    const { data: teamsMatches = [], error: teamsParticipantMatchError } =
+      useTeamsParticipantMatch(
+        meetingId,
+        participantEmails,
+        teamsConnected &&
+          meetingForSlackShare?.status === "COMPLETED" &&
+          participantEmails.length > 0
+      );
     const participantPreview = useMemo<MeetingParticipantPreview[]>(() => {
       const merged = new Map<string, MeetingParticipantPreview>();
 
@@ -470,6 +479,10 @@ export const MeetingDetail = memo(
     const [streamedBrief, setStreamedBrief] = useState<string | null>(null);
     const [isOverviewStreaming, setIsOverviewStreaming] = useState(false);
     const [overviewError, setOverviewError] = useState<string | null>(null);
+    const [internalShareFeedback, setInternalShareFeedback] = useState<{
+      tone: "success" | "error";
+      message: string;
+    } | null>(null);
     const [liveSegments, setLiveSegments] = useState<TranscriptSegment[]>([]);
     const folderButtonRef = useRef<HTMLButtonElement>(null);
     const currentAssistantIdRef = useRef<string | null>(null);
@@ -1300,11 +1313,6 @@ export const MeetingDetail = memo(
                   : msg
               )
             );
-            if (isRetrievalContractErrorMessage(errorMessage)) {
-              toast.error(
-                `Retrieval contract validation failed: ${errorMessage}`
-              );
-            }
             setIsChatLoading(false);
             currentAssistantIdRef.current = null;
             currentSessionIdRef.current = null;
@@ -1322,9 +1330,6 @@ export const MeetingDetail = memo(
                 : msg
             )
           );
-          if (isRetrievalContractErrorMessage(rawErrorMessage)) {
-            toast.error(errorMessage);
-          }
           setIsChatLoading(false);
           currentAssistantIdRef.current = null;
           currentSessionIdRef.current = null;
@@ -1527,28 +1532,36 @@ export const MeetingDetail = memo(
 
     const handleCreateDirectShares = useCallback(
       async (recipientUserIds: string[]) => {
-        if (!(meeting?.viewerAccess?.canShare ?? true)) return;
-        if (recipientUserIds.length === 0) {
-          toast.error("Select at least one teammate.");
-          return;
-        }
+        if (!(meeting?.viewerAccess?.canShare ?? true)) return false;
+        if (recipientUserIds.length === 0) return false;
 
+        setInternalShareFeedback(null);
         try {
           const result = await createInternalShares.mutateAsync({
             scope: "direct",
             recipientUserIds,
           });
           if (result.created > 0) {
-            toast.success(
-              `Shared with ${result.created} ${result.created === 1 ? "teammate" : "teammates"}.`
-            );
+            setInternalShareFeedback({
+              tone: "success",
+              message: `Shared with ${result.created} ${result.created === 1 ? "teammate" : "teammates"}.`,
+            });
           } else {
-            toast.success("No new teammates were added.");
+            setInternalShareFeedback({
+              tone: "success",
+              message: "Everyone selected already has access.",
+            });
           }
+          return true;
         } catch (error) {
-          toast.error(
-            error instanceof Error ? error.message : "Failed to share meeting."
-          );
+          setInternalShareFeedback({
+            tone: "error",
+            message:
+              error instanceof Error
+                ? error.message
+                : "Failed to share meeting.",
+          });
+          return false;
         }
       },
       [createInternalShares, meeting?.viewerAccess?.canShare]
@@ -1557,27 +1570,36 @@ export const MeetingDetail = memo(
     const handleCreateOrganizationShare = useCallback(async () => {
       if (!(meeting?.viewerAccess?.canShare ?? true)) return;
 
+      setInternalShareFeedback(null);
       try {
         const result = await createInternalShares.mutateAsync({
           scope: "organization",
         });
         if (result.created > 0) {
-          toast.success(
-            `Shared with ${result.created} ${result.created === 1 ? "teammate" : "teammates"} in the current org snapshot.`
-          );
+          setInternalShareFeedback({
+            tone: "success",
+            message: `Shared with ${result.created} ${result.created === 1 ? "teammate" : "teammates"} in the current organization snapshot.`,
+          });
         } else {
-          toast.success("No new teammates were added.");
+          setInternalShareFeedback({
+            tone: "success",
+            message:
+              "Everyone in this organization snapshot already has access.",
+          });
         }
       } catch (error) {
-        toast.error(
-          error instanceof Error ? error.message : "Failed to share meeting."
-        );
+        setInternalShareFeedback({
+          tone: "error",
+          message:
+            error instanceof Error ? error.message : "Failed to share meeting.",
+        });
       }
     }, [createInternalShares, meeting?.viewerAccess?.canShare]);
 
     const handleRevokeShare = useCallback(
       async (entry: MeetingInternalShareEntry) => {
         try {
+          setInternalShareFeedback(null);
           await revokeInternalShare.mutateAsync(
             entry.scope === "direct"
               ? { kind: "direct", shareId: entry.id }
@@ -1586,11 +1608,18 @@ export const MeetingDetail = memo(
                   sharedByUserId: entry.sharedBy.userId,
                 }
           );
-          toast.success("Share revoked.");
+          setInternalShareFeedback({
+            tone: "success",
+            message: "Share revoked.",
+          });
         } catch (error) {
-          toast.error(
-            error instanceof Error ? error.message : "Failed to revoke share."
-          );
+          setInternalShareFeedback({
+            tone: "error",
+            message:
+              error instanceof Error
+                ? error.message
+                : "Failed to revoke share.",
+          });
         }
       },
       [revokeInternalShare]
@@ -1775,7 +1804,6 @@ export const MeetingDetail = memo(
             await window.collabute.clipboard.writeText(cachedShareUrl);
             setIsLinkCopied(true);
             setTimeout(() => setIsLinkCopied(false), 2000);
-            toast.success("Link copied");
             trackEvent("Meeting_Shared", {
               meetingId,
               meetingName: meeting?.title,
@@ -1791,13 +1819,11 @@ export const MeetingDetail = memo(
             accessMode,
           });
           if (!result?.shareUrl) {
-            toast.error("Could not create share link. Please try again.");
-            return;
+            throw new Error("Could not create share link. Please try again.");
           }
           await window.collabute.clipboard.writeText(result.shareUrl);
           setIsLinkCopied(true);
           setTimeout(() => setIsLinkCopied(false), 2000);
-          toast.success("Link copied");
           trackEvent("Meeting_Shared", {
             meetingId,
             meetingName: meeting?.title,
@@ -1806,11 +1832,9 @@ export const MeetingDetail = memo(
           });
         } catch (error) {
           console.error("[MeetingDetail] Error copying share link:", error);
-          toast.error(
-            error instanceof Error
-              ? error.message
-              : "Failed to copy share link. Please try again."
-          );
+          throw error instanceof Error
+            ? error
+            : new Error("Failed to copy share link. Please try again.");
         }
       },
       [meetingId, meeting?.title, meeting?.shareUrl, createShareLink]
@@ -1863,7 +1887,8 @@ export const MeetingDetail = memo(
       meeting.scheduledStart ??
       activeUpcomingContext?.startTime ??
       null;
-    const meetingEndAt = meeting.actualEnd ?? activeUpcomingContext?.endTime ?? null;
+    const meetingEndAt =
+      meeting.actualEnd ?? activeUpcomingContext?.endTime ?? null;
     const meetingDate = meetingStartAt ? new Date(meetingStartAt) : null;
     const formattedDate = meetingDate
       ? new Intl.DateTimeFormat("en-US", {
@@ -1894,19 +1919,18 @@ export const MeetingDetail = memo(
     };
 
     const duration = getDuration();
-    const {
-      participantCount,
-      participantsPreview: headerParticipantPreview,
-    } = buildMeetingHeaderParticipants({
-      meetingParticipants: participantPreview,
-      meetingParticipantCount: Math.max(
-        (meeting.participants ?? []).length,
-        meeting.participantCount ?? 0
-      ),
-      upcomingParticipants: activeUpcomingContext?.participantsPreview,
-      upcomingParticipantCount: activeUpcomingContext?.participantCount,
-    });
-    const upcomingMeetingUrl = activeUpcomingContext?.meetingUrl?.trim() || null;
+    const { participantCount, participantsPreview: headerParticipantPreview } =
+      buildMeetingHeaderParticipants({
+        meetingParticipants: participantPreview,
+        meetingParticipantCount: Math.max(
+          (meeting.participants ?? []).length,
+          meeting.participantCount ?? 0
+        ),
+        upcomingParticipants: activeUpcomingContext?.participantsPreview,
+        upcomingParticipantCount: activeUpcomingContext?.participantCount,
+      });
+    const upcomingMeetingUrl =
+      activeUpcomingContext?.meetingUrl?.trim() || null;
     const showJoinButton = shouldShowUpcomingJoinAction(activeUpcomingContext);
     const handleJoinMeeting = () => {
       if (!upcomingMeetingUrl) return;
@@ -1951,11 +1975,11 @@ export const MeetingDetail = memo(
       !unmatchedExternalParticipant &&
       participantPreview.length === 2 &&
       (meeting.participants ?? []).length === 1
-        ? participantPreview.find(
+        ? (participantPreview.find(
             (preview) =>
               preview.email?.trim().toLowerCase() !==
               (meeting.participants?.[0]?.email?.trim().toLowerCase() ?? "")
-          ) ?? null
+          ) ?? null)
         : null;
     const externalCounterpartLabel = unmatchedExternalParticipant
       ? resolveParticipantEmailLabel({
@@ -1965,7 +1989,7 @@ export const MeetingDetail = memo(
         })
       : previewOnlyExternalParticipant
         ? getParticipantPreviewDisplayName(previewOnlyExternalParticipant, 2)
-      : null;
+        : null;
     const isUpcomingMeeting = meeting.status === "SCHEDULED";
     const hasTranscriptOrProcessing =
       hasTranscript ||
@@ -2112,7 +2136,9 @@ export const MeetingDetail = memo(
                       {(meeting.qualityScore || sharedByLabel) && (
                         <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                           {meeting.qualityScore && (
-                            <MeetingQualityIndicator score={meeting.qualityScore} />
+                            <MeetingQualityIndicator
+                              score={meeting.qualityScore}
+                            />
                           )}
                           {sharedByLabel && (
                             <Badge
@@ -2131,8 +2157,12 @@ export const MeetingDetail = memo(
                       {displayBrief && viewerAccess.canShare && (
                         <MeetingShareCompact
                           recipients={slackShareRecipients}
-                          recipientError={slackParticipantMatchError?.message ?? null}
-                          showRecipientError={Boolean(slackParticipantMatchError)}
+                          recipientError={
+                            slackParticipantMatchError?.message ?? null
+                          }
+                          showRecipientError={Boolean(
+                            slackParticipantMatchError
+                          )}
                           emptyStateMessage={
                             participantEmails.length === 0
                               ? "No participant emails available for Slack matching."
@@ -2149,6 +2179,7 @@ export const MeetingDetail = memo(
                           onShareToEmail={handleGenerateEmail}
                           organizationMembers={eligibleOrgMembers}
                           internalShares={internalShares}
+                          internalShareFeedback={internalShareFeedback}
                           onShareWithOrgMembers={handleCreateDirectShares}
                           onShareWithOrganization={
                             handleCreateOrganizationShare
@@ -2199,6 +2230,20 @@ export const MeetingDetail = memo(
                           <span className="truncate">{firstFolder.name}</span>
                         )}
                       </button>
+                      {viewerAccess.canDelete && !isLiveRecording && (
+                        <button
+                          type="button"
+                          onClick={() => setShowDeleteDialog(true)}
+                          aria-label="Delete meeting"
+                          title="Delete meeting"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/30"
+                        >
+                          <HugeiconsIcon
+                            icon={Delete02Icon}
+                            className="h-3.5 w-3.5"
+                          />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </header>
@@ -2220,119 +2265,127 @@ export const MeetingDetail = memo(
                   onCreated={(folder) => handleToggleFolder(folder.id, true)}
                 />
 
+                <DeleteMeetingDialog
+                  meetingId={meetingId}
+                  meetingTitle={meeting.title}
+                  open={showDeleteDialog}
+                  onOpenChange={setShowDeleteDialog}
+                  onDeleted={onDeleted}
+                />
+
                 {/* Section navigation occupies its own row below the meeting header. */}
                 <div className="mb-10 mt-10">
                   <div className="min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                     <Tabs
                       tabs={[
-                      ...(!isUpcomingMeeting
-                        ? [
-                            {
-                              id: "overview" as const,
-                              label: "Overview",
-                              icon: (
-                                <HugeiconsIcon
-                                  icon={LayoutGridIcon}
-                                  weight="fill"
-                                  className="w-4 h-4"
-                                  aria-hidden="true"
-                                />
-                              ),
-                            },
-                          ]
-                        : []),
-                      {
-                        id: "notes" as const,
-                        label: "Notes",
-                        icon: (
-                          <HugeiconsIcon
-                            icon={Home01Icon}
-                            weight="fill"
-                            className="w-4 h-4"
-                            aria-hidden="true"
-                          />
-                        ),
-                      },
-                      ...(showAiTab
-                        ? [
-                            {
-                              id: "ai" as const,
-                              label: "AI",
-                              icon: (
-                                <HugeiconsIcon
-                                  icon={SparklesIcon}
-                                  weight="fill"
-                                  className="w-4 h-4"
-                                  aria-hidden="true"
-                                />
-                              ),
-                            },
-                          ]
-                        : []),
-                      ...(hasTranscriptOrProcessing
-                        ? [
-                            {
-                              id: "transcript" as const,
-                              label: "Transcript",
-                              icon: (
-                                <HugeiconsIcon
-                                  icon={File01Icon}
-                                  weight="fill"
-                                  className="w-4 h-4"
-                                  aria-hidden="true"
-                                />
-                              ),
-                            },
-                          ]
-                        : []),
-                    ]}
-                    activeTab={activeTab}
-                    onChange={(requestedTabId) => {
-                      const nextState = handleMeetingDetailTabChange(
+                        ...(!isUpcomingMeeting
+                          ? [
+                              {
+                                id: "overview" as const,
+                                label: "Overview",
+                                icon: (
+                                  <HugeiconsIcon
+                                    icon={LayoutGridIcon}
+                                    weight="fill"
+                                    className="w-4 h-4"
+                                    aria-hidden="true"
+                                  />
+                                ),
+                              },
+                            ]
+                          : []),
                         {
-                          activeTab,
-                          splitNotesTranscript,
+                          id: "notes" as const,
+                          label: "Notes",
+                          icon: (
+                            <HugeiconsIcon
+                              icon={Home01Icon}
+                              weight="fill"
+                              className="w-4 h-4"
+                              aria-hidden="true"
+                            />
+                          ),
                         },
-                        requestedTabId
-                      );
-
-                      if (
-                        nextState.activeTab === "transcript" &&
-                        activeTab !== "transcript"
-                      ) {
-                        trackEvent("Transcript_Viewed", {
-                          meetingId,
-                          contextType: "meeting",
-                        });
-                      }
-
-                      if (
-                        nextState.splitNotesTranscript !==
-                        splitNotesTranscript
-                      ) {
-                        splitNotesTranscriptRef.current =
-                          nextState.splitNotesTranscript;
-                        setSplitNotesTranscript(
-                          nextState.splitNotesTranscript
-                        );
-                        void persistSplitPreference(
-                          nextState.splitNotesTranscript
-                        );
-                        trackEvent(
-                          nextState.splitNotesTranscript
-                            ? MEETING_DETAIL_EVENTS.SPLIT_TOGGLED_ON
-                            : MEETING_DETAIL_EVENTS.SPLIT_TOGGLED_OFF,
+                        ...(showAiTab
+                          ? [
+                              {
+                                id: "ai" as const,
+                                label: "AI",
+                                icon: (
+                                  <HugeiconsIcon
+                                    icon={SparklesIcon}
+                                    weight="fill"
+                                    className="w-4 h-4"
+                                    aria-hidden="true"
+                                  />
+                                ),
+                              },
+                            ]
+                          : []),
+                        ...(hasTranscriptOrProcessing
+                          ? [
+                              {
+                                id: "transcript" as const,
+                                label: "Transcript",
+                                icon: (
+                                  <HugeiconsIcon
+                                    icon={File01Icon}
+                                    weight="fill"
+                                    className="w-4 h-4"
+                                    aria-hidden="true"
+                                  />
+                                ),
+                              },
+                            ]
+                          : []),
+                      ]}
+                      activeTab={activeTab}
+                      onChange={(requestedTabId) => {
+                        const nextState = handleMeetingDetailTabChange(
                           {
+                            activeTab,
+                            splitNotesTranscript,
+                          },
+                          requestedTabId
+                        );
+
+                        if (
+                          nextState.activeTab === "transcript" &&
+                          activeTab !== "transcript"
+                        ) {
+                          trackEvent("Transcript_Viewed", {
                             meetingId,
                             contextType: "meeting",
-                          }
-                        );
-                      }
+                          });
+                        }
 
-                      setActiveTab(nextState.activeTab);
-                    }}
-                    ariaLabel="Meeting sections"
-                    className="w-max"
+                        if (
+                          nextState.splitNotesTranscript !==
+                          splitNotesTranscript
+                        ) {
+                          splitNotesTranscriptRef.current =
+                            nextState.splitNotesTranscript;
+                          setSplitNotesTranscript(
+                            nextState.splitNotesTranscript
+                          );
+                          void persistSplitPreference(
+                            nextState.splitNotesTranscript
+                          );
+                          trackEvent(
+                            nextState.splitNotesTranscript
+                              ? MEETING_DETAIL_EVENTS.SPLIT_TOGGLED_ON
+                              : MEETING_DETAIL_EVENTS.SPLIT_TOGGLED_OFF,
+                            {
+                              meetingId,
+                              contextType: "meeting",
+                            }
+                          );
+                        }
+
+                        setActiveTab(nextState.activeTab);
+                      }}
+                      ariaLabel="Meeting sections"
+                      className="w-max"
                     />
                   </div>
 
@@ -2353,192 +2406,192 @@ export const MeetingDetail = memo(
                     </div>
                   )}
                 </div>
-
               </div>
 
               {/* Main content - Tab panels */}
               <main className="space-y-5" role="tabpanel">
-                  {splitNotesTranscript ? (
-                    <div className={MEETING_DETAIL_SHELL_CLASS}>
-                      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(22rem,1fr)] 2xl:grid-cols-[minmax(0,1.5fr)_minmax(24rem,1fr)]">
+                {splitNotesTranscript ? (
+                  <div className={MEETING_DETAIL_SHELL_CLASS}>
+                    <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(22rem,1fr)] 2xl:grid-cols-[minmax(0,1.5fr)_minmax(24rem,1fr)]">
+                      <MeetingNotesPanel
+                        meetingId={meetingId}
+                        className={panelHeightClass}
+                        onFirstEdit={handleFirstNoteEdit}
+                      />
+                      <div className={MEETING_DETAIL_CONTENT_CLASS}>
+                        {transcriptPanel}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    {activeTab === "overview" && (
+                      <div className="space-y-5">
+                        <div className={MEETING_DETAIL_READING_CLASS}>
+                          {isOverviewStreaming && displayBrief ? (
+                            <>
+                              <article className="prose prose-invert prose-neutral prose-sm max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed">
+                                <Streamdown
+                                  mode="streaming"
+                                  plugins={{ code }}
+                                  linkSafety={STREAMDOWN_LINK_SAFETY}
+                                >
+                                  {displayBrief}
+                                </Streamdown>
+                              </article>
+                            </>
+                          ) : meeting.status === "PROCESSING" ||
+                            (isOverviewStreaming && !displayBrief) ? (
+                            <ProcessingSkeleton
+                              message="Generating meeting brief…"
+                              variant="centered"
+                            />
+                          ) : isRegenerating ? (
+                            <ProcessingSkeleton
+                              message="Regenerating summary…"
+                              variant="centered"
+                            />
+                          ) : overviewError ? (
+                            <EmptyState
+                              description={overviewError}
+                              variant="minimal"
+                            />
+                          ) : displayBrief === "Summary generation failed." ? (
+                            viewerAccess.canRegenerateSummary ? (
+                              <FailedState onRetry={handleRegenerateSummary} />
+                            ) : (
+                              <EmptyState
+                                description="Summary generation failed."
+                                variant="minimal"
+                              />
+                            )
+                          ) : displayBrief ? (
+                            <>
+                              <article className="prose prose-invert prose-neutral prose-sm max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed">
+                                <Streamdown
+                                  mode={
+                                    isOverviewStreaming ? "streaming" : "static"
+                                  }
+                                  plugins={{ code }}
+                                  linkSafety={STREAMDOWN_LINK_SAFETY}
+                                >
+                                  {displayBrief}
+                                </Streamdown>
+                              </article>
+
+                              {connections.length > 0 && (
+                                <div className="pt-2">
+                                  <ConnectionPill
+                                    connections={connections}
+                                    onNavigate={(_id, _type) => {}}
+                                  />
+                                </div>
+                              )}
+                            </>
+                          ) : (
+                            <EmptyState
+                              description={
+                                hasTranscript
+                                  ? "Brief will be generated shortly…"
+                                  : "No brief available for this meeting."
+                              }
+                              variant="minimal"
+                            />
+                          )}
+                        </div>
+
+                        <div className={MEETING_DETAIL_CONTENT_CLASS}>
+                          <MeetingTaskSuggestions
+                            meetingId={meetingId}
+                            meetingStatus={meeting.status}
+                            teamMembers={linearTeamMembers}
+                            onViewTranscriptFocus={
+                              handleViewSuggestionInTranscript
+                            }
+                          />
+                          <MeetingSmartActions
+                            meetingId={meetingId}
+                            onViewTranscriptFocus={handleViewActionInTranscript}
+                            onAskAI={(prompt) => void handleSend(prompt)}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {activeTab === "notes" && (
+                      <div className={MEETING_DETAIL_CONTENT_CLASS}>
                         <MeetingNotesPanel
                           meetingId={meetingId}
                           className={panelHeightClass}
                           onFirstEdit={handleFirstNoteEdit}
+                          showTitle={false}
                         />
-                        <div className={MEETING_DETAIL_CONTENT_CLASS}>
-                          {transcriptPanel}
+                      </div>
+                    )}
+
+                    {activeTab === "ai" && (
+                      <div className={MEETING_DETAIL_CONTENT_CLASS}>
+                        <div
+                          className={cn(
+                            "relative overflow-hidden",
+                            panelHeightClass
+                          )}
+                        >
+                          <div
+                            ref={aiChatScrollRef}
+                            onScroll={handleAiChatScroll}
+                            className="overflow-y-auto h-full px-1"
+                          >
+                            {chatMessages.length > 0 ? (
+                              <ChatMessagesList
+                                messages={chatMessages}
+                                currentUserName={currentUserName}
+                                teamMembers={linearTeamMembers}
+                                onSuggestionApprove={onSuggestionApprove}
+                                onSuggestionModify={onSuggestionModify}
+                                onSuggestionReject={onSuggestionReject}
+                                onViewMeeting={handleViewMeetingFromArtifact}
+                                onConfirmAction={handleConfirmAction}
+                                onConnectIntegration={
+                                  handleConnectIntegrationFromChat
+                                }
+                                onRetryFailed={handleRetryFailed}
+                              />
+                            ) : (
+                              <div className="py-4 text-center">
+                                <p className="text-sm text-muted-foreground mb-4">
+                                  Ask about this meeting
+                                </p>
+                                <div className="flex flex-wrap justify-center gap-2">
+                                  {[
+                                    "What were the main decisions?",
+                                    "Summarize the action items",
+                                    "Key takeaways",
+                                  ].map((suggestion) => (
+                                    <button
+                                      key={suggestion}
+                                      type="button"
+                                      onClick={() => handleSend(suggestion)}
+                                      className="px-3 py-1.5 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors border border-border/40"
+                                    >
+                                      {suggestion}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ) : (
-                    <>
-                      {activeTab === "overview" && (
-                        <div className="space-y-5">
-                          <div className={MEETING_DETAIL_READING_CLASS}>
-                            {isOverviewStreaming && displayBrief ? (
-                              <>
-                                <article className="prose prose-invert prose-neutral prose-sm max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed">
-                                  <Streamdown
-                                    mode="streaming"
-                                    plugins={{ code }}
-                                    linkSafety={STREAMDOWN_LINK_SAFETY}
-                                  >
-                                    {displayBrief}
-                                  </Streamdown>
-                                </article>
-                              </>
-                            ) : meeting.status === "PROCESSING" ||
-                              (isOverviewStreaming && !displayBrief) ? (
-                              <ProcessingSkeleton
-                                message="Generating meeting brief…"
-                                variant="centered"
-                              />
-                            ) : isRegenerating ? (
-                              <ProcessingSkeleton
-                                message="Regenerating summary…"
-                                variant="centered"
-                              />
-                            ) : overviewError ? (
-                              <EmptyState
-                                description={overviewError}
-                                variant="minimal"
-                              />
-                            ) : displayBrief ===
-                              "Summary generation failed." ? (
-                              viewerAccess.canRegenerateSummary ? (
-                                <FailedState
-                                  onRetry={handleRegenerateSummary}
-                                />
-                              ) : (
-                                <EmptyState
-                                  description="Summary generation failed."
-                                  variant="minimal"
-                                />
-                              )
-                            ) : displayBrief ? (
-                              <>
-                                <article className="prose prose-invert prose-neutral prose-sm max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed">
-                                  <Streamdown
-                                    mode={
-                                      isOverviewStreaming ? "streaming" : "static"
-                                    }
-                                    plugins={{ code }}
-                                    linkSafety={STREAMDOWN_LINK_SAFETY}
-                                  >
-                                    {displayBrief}
-                                  </Streamdown>
-                                </article>
+                    )}
 
-                                {connections.length > 0 && (
-                                  <div className="pt-2">
-                                    <ConnectionPill
-                                      connections={connections}
-                                      onNavigate={(_id, _type) => {}}
-                                    />
-                                  </div>
-                                )}
-                              </>
-                            ) : (
-                              <EmptyState
-                                description={
-                                  hasTranscript
-                                    ? "Brief will be generated shortly…"
-                                    : "No brief available for this meeting."
-                                }
-                                variant="minimal"
-                              />
-                            )}
-                          </div>
-
-                          <div className={MEETING_DETAIL_CONTENT_CLASS}>
-                            <MeetingTaskSuggestions
-                              meetingId={meetingId}
-                              meetingStatus={meeting.status}
-                              teamMembers={linearTeamMembers}
-                              onViewTranscriptFocus={handleViewSuggestionInTranscript}
-                            />
-                            <MeetingSmartActions
-                              meetingId={meetingId}
-                              onViewTranscriptFocus={handleViewActionInTranscript}
-                              onAskAI={(prompt) => void handleSend(prompt)}
-                            />
-                          </div>
-                        </div>
-                      )}
-
-                      {activeTab === "notes" && (
-                        <div className={MEETING_DETAIL_CONTENT_CLASS}>
-                          <MeetingNotesPanel
-                            meetingId={meetingId}
-                            className={panelHeightClass}
-                            onFirstEdit={handleFirstNoteEdit}
-                            showTitle={false}
-                          />
-                        </div>
-                      )}
-
-                      {activeTab === "ai" && (
-                        <div className={MEETING_DETAIL_CONTENT_CLASS}>
-                          <div
-                            className={cn(
-                              "relative overflow-hidden",
-                              panelHeightClass
-                            )}
-                          >
-                            <div
-                              ref={aiChatScrollRef}
-                              onScroll={handleAiChatScroll}
-                              className="overflow-y-auto h-full px-1"
-                            >
-                              {chatMessages.length > 0 ? (
-                                <ChatMessagesList
-                                  messages={chatMessages}
-                                  currentUserName={currentUserName}
-                                  teamMembers={linearTeamMembers}
-                                  onSuggestionApprove={onSuggestionApprove}
-                                  onSuggestionModify={onSuggestionModify}
-                                  onSuggestionReject={onSuggestionReject}
-                                  onViewMeeting={handleViewMeetingFromArtifact}
-                                  onConfirmAction={handleConfirmAction}
-                                  onConnectIntegration={handleConnectIntegrationFromChat}
-                                  onRetryFailed={handleRetryFailed}
-                                />
-                              ) : (
-                                <div className="py-4 text-center">
-                                  <p className="text-sm text-muted-foreground mb-4">
-                                    Ask about this meeting
-                                  </p>
-                                  <div className="flex flex-wrap justify-center gap-2">
-                                    {[
-                                      "What were the main decisions?",
-                                      "Summarize the action items",
-                                      "Key takeaways",
-                                    ].map((suggestion) => (
-                                      <button
-                                        key={suggestion}
-                                        type="button"
-                                        onClick={() => handleSend(suggestion)}
-                                        className="px-3 py-1.5 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors border border-border/40"
-                                      >
-                                        {suggestion}
-                                      </button>
-                                    ))}
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      {activeTab === "transcript" && (
-                        <div className={MEETING_DETAIL_CONTENT_CLASS}>
-                          {transcriptPanel}
-                        </div>
-                      )}
-                    </>
-                  )}
+                    {activeTab === "transcript" && (
+                      <div className={MEETING_DETAIL_CONTENT_CLASS}>
+                        {transcriptPanel}
+                      </div>
+                    )}
+                  </>
+                )}
               </main>
             </div>
           </div>
@@ -3100,220 +3153,188 @@ const MeetingChatRow = memo(
     const isAssistant = msg.role === "assistant";
     const showDivider = isAssistant && !isLastMessage;
     const visibleArtifacts =
-          msg.artifacts?.filter((artifact) => {
-            if (!shouldRenderInlineArtifactWithTrace(artifact)) {
-              return false;
-            }
+      msg.artifacts?.filter((artifact) => {
+        if (!shouldRenderInlineArtifactWithTrace(artifact)) {
+          return false;
+        }
 
-            if (
-              shouldSuppressInlineChatActionArtifact({
-                type: artifact.type,
-                toolName: artifact.toolName,
-                status: artifact.status,
-                data: artifact.data,
-              })
-            ) {
-              return false;
-            }
+        if (
+          shouldSuppressInlineChatActionArtifact({
+            type: artifact.type,
+            toolName: artifact.toolName,
+            status: artifact.status,
+            data: artifact.data,
+          })
+        ) {
+          return false;
+        }
 
-            if (artifact.status === "complete" && artifact.data) {
-              const shouldHide = shouldHideArtifact(
-                artifact.toolName,
-                artifact.data as { type: string; [key: string]: unknown }
-              );
-              return !shouldHide;
-            }
-            return true;
-          }) ?? [];
-        const connectPromptArtifacts = visibleArtifacts.filter(
-          (artifact) => artifact.type === "connect_prompt"
-        );
-        const timelineArtifacts = visibleArtifacts.filter(
-          (artifact) => artifact.type !== "connect_prompt"
-        );
-        const staleReviewTextChunkIds = getStaleReviewTextChunkIds(msg);
-        const timelineItems = buildAssistantTimeline(
-          msg.assistantParts ?? [],
-          timelineArtifacts,
-          staleReviewTextChunkIds
-        );
-        return (
-          <div key={msg.id}>
-            <motion.div
-              initial={
-                shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 8 }
-              }
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: shouldReduceMotion ? 0 : 0.15,
-                delay: index * 0.02,
-                ease: [0.4, 0, 0.2, 1],
-              }}
+        if (artifact.status === "complete" && artifact.data) {
+          const shouldHide = shouldHideArtifact(
+            artifact.toolName,
+            artifact.data as { type: string; [key: string]: unknown }
+          );
+          return !shouldHide;
+        }
+        return true;
+      }) ?? [];
+    const connectPromptArtifacts = visibleArtifacts.filter(
+      (artifact) => artifact.type === "connect_prompt"
+    );
+    const timelineArtifacts = visibleArtifacts.filter(
+      (artifact) => artifact.type !== "connect_prompt"
+    );
+    const staleReviewTextChunkIds = getStaleReviewTextChunkIds(msg);
+    const timelineItems = buildAssistantTimeline(
+      msg.assistantParts ?? [],
+      timelineArtifacts,
+      staleReviewTextChunkIds
+    );
+    return (
+      <div key={msg.id}>
+        <motion.div
+          initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{
+            duration: shouldReduceMotion ? 0 : 0.15,
+            delay: index * 0.02,
+            ease: [0.4, 0, 0.2, 1],
+          }}
+          className={cn(
+            "flex gap-2.5 items-start",
+            msg.role === "user" && "flex-row-reverse justify-end"
+          )}
+        >
+          {/* Content block */}
+          <div
+            className={cn(
+              "flex-1 min-w-0",
+              msg.role === "user" && "flex flex-col items-end"
+            )}
+          >
+            <span
               className={cn(
-                "flex gap-2.5 items-start",
-                msg.role === "user" && "flex-row-reverse justify-end"
+                "text-xs font-medium block mb-1 max-w-[200px] truncate",
+                msg.role === "user" ? "text-accent/90" : "text-foreground/80",
+                msg.role === "user" && "text-right"
               )}
             >
-              {/* Content block */}
-              <div
-                className={cn(
-                  "flex-1 min-w-0",
-                  msg.role === "user" && "flex flex-col items-end"
-                )}
-              >
-                <span
-                  className={cn(
-                    "text-xs font-medium block mb-1 max-w-[200px] truncate",
-                    msg.role === "user"
-                      ? "text-accent/90"
-                      : "text-foreground/80",
-                    msg.role === "user" && "text-right"
-                  )}
-                >
-                  {msg.role === "user" ? currentUserName : "Collabute"}
+              {msg.role === "user" ? currentUserName : "Collabute"}
+            </span>
+            {msg.role === "assistant" &&
+              msg.retrievalSummary?.fallback.used && (
+                <span className="mb-1 inline-flex items-center rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+                  Fallback used
                 </span>
-                {msg.role === "assistant" &&
-                  msg.retrievalSummary?.fallback.used && (
-                    <span className="mb-1 inline-flex items-center rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
-                      Fallback used
-                    </span>
-                  )}
-                {msg.role === "user" ? (
-                  <div className="flex w-fit flex-col gap-1">
-                    {msg.integrationMentions &&
-                    msg.integrationMentions.length > 0 ? (
-                      <IntegrationMentionChipGroup
-                        mentions={msg.integrationMentions}
-                        className="self-start gap-1"
-                        chipClassName="h-6 max-w-[190px]"
-                      />
+              )}
+            {msg.role === "user" ? (
+              <div className="flex w-fit flex-col gap-1">
+                {msg.integrationMentions &&
+                msg.integrationMentions.length > 0 ? (
+                  <IntegrationMentionChipGroup
+                    mentions={msg.integrationMentions}
+                    className="self-start gap-1"
+                    chipClassName="h-6 max-w-[190px]"
+                  />
+                ) : null}
+                <MessageContent
+                  from="user"
+                  className="self-end px-3 py-2 text-[13px] leading-5"
+                >
+                  <span className="text-[13px] leading-5 whitespace-pre-wrap">
+                    {msg.content}
+                  </span>
+                </MessageContent>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {msg.assistantParts && msg.assistantParts.length > 0 ? (
+                  <>
+                    {msg.isStreaming && !msg.content ? (
+                      <MessageContent
+                        from="assistant"
+                        isStreaming={msg.isStreaming}
+                        className="text-[13px] leading-5"
+                      >
+                        <ChatStatusLine
+                          traceSteps={msg.traceSteps}
+                          assistantParts={msg.assistantParts}
+                          isStreaming={msg.isStreaming}
+                        />
+                      </MessageContent>
                     ) : null}
-                    <MessageContent
-                      from="user"
-                      className="self-end px-3 py-2 text-[13px] leading-5"
-                    >
-                      <span className="text-[13px] leading-5 whitespace-pre-wrap">
-                        {msg.content}
-                      </span>
-                    </MessageContent>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {msg.assistantParts && msg.assistantParts.length > 0 ? (
-                      <>
-                        {msg.isStreaming && !msg.content ? (
+                    {timelineItems.map((item, itemIndex) => {
+                      if (item.kind === "text") {
+                        return (
                           <MessageContent
+                            key={item.id}
                             from="assistant"
                             isStreaming={msg.isStreaming}
                             className="text-[13px] leading-5"
                           >
-                            <ChatStatusLine
-                              traceSteps={msg.traceSteps}
-                              assistantParts={msg.assistantParts}
-                              isStreaming={msg.isStreaming}
-                            />
-                          </MessageContent>
-                        ) : null}
-                        {timelineItems.map((item, itemIndex) => {
-                          if (item.kind === "text") {
-                            return (
-                              <MessageContent
-                                key={item.id}
-                                from="assistant"
-                                isStreaming={msg.isStreaming}
-                                className="text-[13px] leading-5"
-                              >
-                                <MessageResponse isStreaming={msg.isStreaming}>
-                                  {item.text}
-                                </MessageResponse>
-                              </MessageContent>
-                            );
-                          }
-
-                          if (item.kind === "retrieval") {
-                            return (
-                              <MeetingRetrievalEvidence
-                                key={item.id}
-                                summary={msg.retrievalSummary}
-                              />
-                            );
-                          }
-
-                          return (
-                            <motion.div
-                              key={item.id}
-                              initial={{ opacity: 0 }}
-                              animate={{ opacity: 1 }}
-                              transition={{
-                                duration: 0.15,
-                                delay: itemIndex * 0.02,
-                              }}
-                              className="my-3"
-                            >
-                              <ArtifactRenderer
-                                artifact={item.artifact}
-                                onViewMeeting={onViewMeeting}
-                                onSuggestionApprove={onSuggestionApprove}
-                                onSuggestionModify={onSuggestionModify}
-                                onSuggestionReject={onSuggestionReject}
-                                teamMembers={teamMembers}
-                                onConfirmAction={onConfirmAction}
-                                onConnectIntegration={onConnectIntegration}
-                                onRetryFailed={onRetryFailed}
-                              />
-                            </motion.div>
-                          );
-                        })}
-                      </>
-                    ) : (
-                      <>
-                        <MessageContent
-                          from="assistant"
-                          isStreaming={msg.isStreaming}
-                          className="text-[13px] leading-5"
-                        >
-                          {msg.content ? (
                             <MessageResponse isStreaming={msg.isStreaming}>
-                              {msg.content}
+                              {item.text}
                             </MessageResponse>
-                          ) : msg.isStreaming ? (
-                            <ChatStatusLine
-                              traceSteps={msg.traceSteps}
-                              assistantParts={msg.assistantParts}
-                              isStreaming={msg.isStreaming}
-                            />
-                          ) : null}
-                        </MessageContent>
-                        <MeetingRetrievalEvidence
-                          summary={msg.retrievalSummary}
+                          </MessageContent>
+                        );
+                      }
+
+                      if (item.kind === "retrieval") {
+                        return (
+                          <MeetingRetrievalEvidence
+                            key={item.id}
+                            summary={msg.retrievalSummary}
+                          />
+                        );
+                      }
+
+                      return (
+                        <motion.div
+                          key={item.id}
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          transition={{
+                            duration: 0.15,
+                            delay: itemIndex * 0.02,
+                          }}
+                          className="my-3"
+                        >
+                          <ArtifactRenderer
+                            artifact={item.artifact}
+                            onViewMeeting={onViewMeeting}
+                            onSuggestionApprove={onSuggestionApprove}
+                            onSuggestionModify={onSuggestionModify}
+                            onSuggestionReject={onSuggestionReject}
+                            teamMembers={teamMembers}
+                            onConfirmAction={onConfirmAction}
+                            onConnectIntegration={onConnectIntegration}
+                            onRetryFailed={onRetryFailed}
+                          />
+                        </motion.div>
+                      );
+                    })}
+                  </>
+                ) : (
+                  <>
+                    <MessageContent
+                      from="assistant"
+                      isStreaming={msg.isStreaming}
+                      className="text-[13px] leading-5"
+                    >
+                      {msg.content ? (
+                        <MessageResponse isStreaming={msg.isStreaming}>
+                          {msg.content}
+                        </MessageResponse>
+                      ) : msg.isStreaming ? (
+                        <ChatStatusLine
+                          traceSteps={msg.traceSteps}
+                          assistantParts={msg.assistantParts}
+                          isStreaming={msg.isStreaming}
                         />
-                        {timelineArtifacts.map((artifact, artifactIndex) => (
-                          <motion.div
-                            key={artifact.id}
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            transition={{
-                              duration: 0.15,
-                              delay: artifactIndex * 0.02,
-                            }}
-                            className="my-3"
-                          >
-                            <ArtifactRenderer
-                              artifact={artifact}
-                              onViewMeeting={onViewMeeting}
-                              onSuggestionApprove={onSuggestionApprove}
-                              onSuggestionModify={onSuggestionModify}
-                              onSuggestionReject={onSuggestionReject}
-                              teamMembers={teamMembers}
-                              onConfirmAction={onConfirmAction}
-                              onConnectIntegration={onConnectIntegration}
-                              onRetryFailed={onRetryFailed}
-                            />
-                          </motion.div>
-                        ))}
-                      </>
-                    )}
-                    {connectPromptArtifacts.map((artifact, artifactIndex) => (
+                      ) : null}
+                    </MessageContent>
+                    <MeetingRetrievalEvidence summary={msg.retrievalSummary} />
+                    {timelineArtifacts.map((artifact, artifactIndex) => (
                       <motion.div
                         key={artifact.id}
                         initial={{ opacity: 0 }}
@@ -3337,32 +3358,58 @@ const MeetingChatRow = memo(
                         />
                       </motion.div>
                     ))}
-                    {msg.error && (
-                      <motion.div
-                        initial={{ opacity: 0, y: -4 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className="flex items-center gap-2 text-red-400 text-xs mt-2"
-                      >
-                        <span>{msg.error}</span>
-                      </motion.div>
-                    )}
-                    {!msg.isStreaming && !msg.error && msg.content && (
-                      <LlmFeedback traceId={msg.traceId ?? msg.id} />
-                    )}
-                  </div>
+                  </>
+                )}
+                {connectPromptArtifacts.map((artifact, artifactIndex) => (
+                  <motion.div
+                    key={artifact.id}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{
+                      duration: 0.15,
+                      delay: artifactIndex * 0.02,
+                    }}
+                    className="my-3"
+                  >
+                    <ArtifactRenderer
+                      artifact={artifact}
+                      onViewMeeting={onViewMeeting}
+                      onSuggestionApprove={onSuggestionApprove}
+                      onSuggestionModify={onSuggestionModify}
+                      onSuggestionReject={onSuggestionReject}
+                      teamMembers={teamMembers}
+                      onConfirmAction={onConfirmAction}
+                      onConnectIntegration={onConnectIntegration}
+                      onRetryFailed={onRetryFailed}
+                    />
+                  </motion.div>
+                ))}
+                {msg.error && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="flex items-center gap-2 text-red-400 text-xs mt-2"
+                  >
+                    <span>{msg.error}</span>
+                  </motion.div>
+                )}
+                {!msg.isStreaming && !msg.error && msg.content && (
+                  <LlmFeedback traceId={msg.traceId ?? msg.id} />
                 )}
               </div>
-            </motion.div>
-
-            {/* Divider between Q+A pairs */}
-            {showDivider && (
-              <div
-                className="my-4 border-t border-dashed border-border/30"
-                aria-hidden="true"
-              />
             )}
           </div>
-        );
+        </motion.div>
+
+        {/* Divider between Q+A pairs */}
+        {showDivider && (
+          <div
+            className="my-4 border-t border-dashed border-border/30"
+            aria-hidden="true"
+          />
+        )}
+      </div>
+    );
   },
   // Callbacks are compared too — parents pass stable useCallback refs, so this
   // stays cheap while never trapping a row on stale handlers.

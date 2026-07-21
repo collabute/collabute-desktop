@@ -46,7 +46,10 @@ import {
 } from "@renderer/components/layout";
 import { CreateFolderModal } from "@renderer/features/folders/components";
 import { FolderDetailView } from "@renderer/features/folders/components/folder-detail-view";
-import { OnboardingView, PermissionsSetupStep } from "@renderer/features/onboarding/components";
+import {
+  OnboardingView,
+  PermissionsSetupStep,
+} from "@renderer/features/onboarding/components";
 import { ProductOnboardingTour } from "@renderer/features/onboarding/components/product-onboarding-tour";
 import {
   useChat,
@@ -99,7 +102,7 @@ import { ORG_QUERY_KEYS } from "@renderer/features/settings/hooks/use-org-settin
 import { useActiveTaskProvider } from "@renderer/features/tasks/hooks/use-active-task-provider";
 import type { TranscriptFocus } from "@renderer/features/meetings/lib/transcript-focus";
 import { cn } from "@renderer/lib/utils";
-import { toast } from "@renderer/lib/toast";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { clearPersistedQueryCache } from "@renderer/lib/cache-keys";
 import { RecordingConflictDialog } from "@renderer/features/recording/components/recording-conflict-dialog";
 import { isMacPlatform } from "@renderer/lib/platform";
@@ -162,9 +165,11 @@ const InboxView = lazy(() =>
   }))
 );
 const InviteModal = lazy(() =>
-  import("@renderer/features/settings/components/invite-modal").then((module) => ({
-    default: module.InviteModal,
-  }))
+  import("@renderer/features/settings/components/invite-modal").then(
+    (module) => ({
+      default: module.InviteModal,
+    })
+  )
 );
 // const InsightsContainerView = lazy(() =>
 //   import("@renderer/features/insights/components/insights-container-view").then((module) => ({
@@ -217,9 +222,9 @@ export function App() {
   const [upcomingMeetingContext, setUpcomingMeetingContext] =
     useState<UpcomingMeetingContext | null>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
-  const [tasksProjectFilterId, setTasksProjectFilterId] = useState<string | null>(
-    null
-  );
+  const [tasksProjectFilterId, setTasksProjectFilterId] = useState<
+    string | null
+  >(null);
   const [isCreateFolderOpen, setIsCreateFolderOpen] = useState(false);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [needsPersonalOnboarding, setNeedsPersonalOnboarding] = useState(false);
@@ -243,6 +248,10 @@ export function App() {
     meetingName: string | null;
     elapsedSeconds: number;
   } | null>(null);
+  const [recordingConflictNotice, setRecordingConflictNotice] = useState<
+    string | null
+  >(null);
+  const [recordingError, setRecordingError] = useState<string | null>(null);
   const [isRestartingRecording, setIsRestartingRecording] = useState(false);
   const [homeInputPrefill, setHomeInputPrefill] = useState<string | null>(null);
   const [homeInputPrefillNonce, setHomeInputPrefillNonce] = useState(0);
@@ -325,7 +334,7 @@ export function App() {
     []
   );
 
-  const navigateToProductTourStep = useCallback((stepIndex: number) => {
+  const navigateToProductTourStep = useCallback((_stepIndex: number) => {
     setActiveView("home");
     setSelectedMeetingId(null);
     setUpcomingMeetingContext(null);
@@ -431,6 +440,21 @@ export function App() {
     [selectMeeting]
   );
 
+  // The home view has no recording-specific surface. As soon as an active
+  // recording has a meeting ID (including after hydration or a delayed ID
+  // update), open the canonical meeting detail view instead.
+  useEffect(() => {
+    if (
+      activeView !== "home" ||
+      recording?.status !== "recording" ||
+      !recording.meetingId
+    ) {
+      return;
+    }
+
+    selectMeeting(recording.meetingId, { activateMeetings: true });
+  }, [activeView, recording?.meetingId, recording?.status, selectMeeting]);
+
   const hydrateRecordingState = useCallback(async () => {
     try {
       const currentState = await window.collabute.recording.getState();
@@ -466,12 +490,7 @@ export function App() {
       return selectedMeetingId;
     }
     return chatMeetingId ?? recording?.meetingId ?? null;
-  }, [
-    activeView,
-    chatMeetingId,
-    selectedMeetingId,
-    recording?.meetingId,
-  ]);
+  }, [activeView, chatMeetingId, selectedMeetingId, recording?.meetingId]);
 
   const {
     messages,
@@ -483,7 +502,10 @@ export function App() {
     resetSessionState,
     loadHomeSession,
     finalizeHomeChatSession,
-  } = useChat({ meetingId: meetingIdForChat, providerType: activeProviderType ?? null });
+  } = useChat({
+    meetingId: meetingIdForChat,
+    providerType: activeProviderType ?? null,
+  });
   const invalidateHomeChatSessions = useInvalidateHomeChatSessions();
 
   const { isConnected } = useConnectivity();
@@ -512,6 +534,8 @@ export function App() {
     setGlobalSearchQuery("");
     setHomeInputPrefill(null);
     setRecordingConflict(null);
+    setRecordingConflictNotice(null);
+    setRecordingError(null);
 
     setUser(null);
     setIsAuthenticated(false);
@@ -694,7 +718,9 @@ export function App() {
                   queryClient.prefetchQuery({
                     queryKey: externalTaskKeys.syncStatus(providerType),
                     queryFn: () =>
-                      window.collabute.externalTasks.getSyncStatus(providerType),
+                      window.collabute.externalTasks.getSyncStatus(
+                        providerType
+                      ),
                     staleTime: 30 * 1000,
                   }),
                 ]);
@@ -1373,151 +1399,160 @@ export function App() {
     };
   }, [hydrateRecordingState]);
 
-  const startRecordingIntent = useCallback(async (
-    recordingOptions?: Pick<
-      RecordingStartOptions,
-      | "title"
-      | "calendarEventId"
-      | "meetingUrl"
-      | "calendarAttendees"
-      | "calendarAttendeeDetails"
-      | "calendarCounterpartEmail"
-      | "twoAttendeeSpeakerAttribution"
-    >
-  ) => {
-    // Only gate recording on a genuine plan limit from a valid entitlement.
-    // When the entitlement is unavailable (auth/offline/error fallback, e.g. a
-    // 401 from /api/billing/entitlement), its canRecord defaults to false — do
-    // not redirect to billing in that case. Mirrors the canUseAI gate below.
-    if (
-      entitlement &&
-      !isBillingEntitlementUnavailable(entitlement) &&
-      !entitlement.gates.canRecord
-    ) {
-      showSubscriptionGate(entitlement.gates.reason, entitlement.requiredTier);
-      return false;
-    }
+  const startRecordingIntent = useCallback(
+    async (
+      recordingOptions?: Pick<
+        RecordingStartOptions,
+        | "title"
+        | "calendarEventId"
+        | "meetingUrl"
+        | "calendarAttendees"
+        | "calendarAttendeeDetails"
+        | "calendarCounterpartEmail"
+        | "twoAttendeeSpeakerAttribution"
+      >
+    ) => {
+      setRecordingError(null);
+      // Only gate recording on a genuine plan limit from a valid entitlement.
+      // When the entitlement is unavailable (auth/offline/error fallback, e.g. a
+      // 401 from /api/billing/entitlement), its canRecord defaults to false — do
+      // not redirect to billing in that case. Mirrors the canUseAI gate below.
+      if (
+        entitlement &&
+        !isBillingEntitlementUnavailable(entitlement) &&
+        !entitlement.gates.canRecord
+      ) {
+        showSubscriptionGate(
+          entitlement.gates.reason,
+          entitlement.requiredTier
+        );
+        return false;
+      }
 
-    // Meeting bots do not use the device's microphone or screen recording
-    // permission. Resolve this before the local capture permission gate so an
-    // eligible calendar event can send a notetaker from its Capture action.
-    const botAutomation = recordingOptions?.meetingUrl
-      ? await window.collabute.meetingCapture.getAutomation()
-      : null;
-    const useMeetingBot = botAutomation?.enabled === true;
+      // Meeting bots do not use the device's microphone or screen recording
+      // permission. Resolve this before the local capture permission gate so an
+      // eligible calendar event can send a notetaker from its Capture action.
+      const botAutomation = recordingOptions?.meetingUrl
+        ? await window.collabute.meetingCapture.getAutomation()
+        : null;
+      const useMeetingBot = botAutomation?.enabled === true;
 
-    // Use cached permissions (updated every 2s by monitoring service) only
-    // for local system-audio capture.
-    const requiresScreenPermission = isMacPlatform();
-    const missingRequired =
-      !useMeetingBot &&
-      (permissions?.microphone !== "granted" ||
-        (requiresScreenPermission && permissions?.screen !== "granted"));
+      // Use cached permissions (updated every 2s by monitoring service) only
+      // for local system-audio capture.
+      const requiresScreenPermission = isMacPlatform();
+      const missingRequired =
+        !useMeetingBot &&
+        (permissions?.microphone !== "granted" ||
+          (requiresScreenPermission && permissions?.screen !== "granted"));
 
-    if (missingRequired) {
-      setPermissionsContext("recording");
-      setNeedsPermissions(true);
-      trackRecordingAction("STARTED_MANUAL", {
-        errorType: "permission_missing",
-        errorMessage: "Required permissions not granted - showing setup",
+      if (missingRequired) {
+        setPermissionsContext("recording");
+        setNeedsPermissions(true);
+        trackRecordingAction("STARTED_MANUAL", {
+          errorType: "permission_missing",
+          errorMessage: "Required permissions not granted - showing setup",
+        });
+        return false;
+      }
+
+      const startTime = Date.now();
+      const result = await window.collabute.recording.start({
+        ...recordingOptions,
+        captureMode: useMeetingBot ? "BOT" : undefined,
+        enableStreaming: true,
+        captureConfig: useMeetingBot
+          ? undefined
+          : {
+              captureSystemAudio: true,
+              captureMicrophone: true,
+            },
       });
-      return false;
-    }
 
-    const startTime = Date.now();
-    const result = await window.collabute.recording.start({
-      ...recordingOptions,
-      captureMode: useMeetingBot ? "BOT" : undefined,
-      enableStreaming: true,
-      captureConfig: useMeetingBot
-        ? undefined
-        : {
+      if (result.success) {
+        recordAnalyticsHeuristicSignal({
+          type: "action",
+          kind: "meeting",
+          feature: "recording",
+          timestamp: Date.now(),
+        });
+        if (result.meetingId) {
+          selectMeeting(result.meetingId, { activateMeetings: true });
+        }
+        trackRecordingAction("STARTED_MANUAL", {
+          meetingId: result.meetingId,
+          audioSource: "both",
+          calendarEventId: recordingOptions?.calendarEventId,
+          meetingUrl: recordingOptions?.meetingUrl,
+          captureConfig: {
             captureSystemAudio: true,
             captureMicrophone: true,
           },
-    });
-
-    if (result.success) {
-      recordAnalyticsHeuristicSignal({
-        type: "action",
-        kind: "meeting",
-        feature: "recording",
-        timestamp: Date.now(),
-      });
-      if (result.meetingId) {
-        selectMeeting(result.meetingId, { activateMeetings: true });
-      }
-      trackRecordingAction("STARTED_MANUAL", {
-        meetingId: result.meetingId,
-        audioSource: "both",
-        calendarEventId: recordingOptions?.calendarEventId,
-        meetingUrl: recordingOptions?.meetingUrl,
-        captureConfig: {
-          captureSystemAudio: true,
-          captureMicrophone: true,
-        },
-        duration: Date.now() - startTime,
-      });
-      return true;
-    } else {
-      console.error("Failed to start recording:", result.error);
-      if (result.code === "UNSUPPORTED_PLATFORM") {
+          duration: Date.now() - startTime,
+        });
+        return true;
+      } else {
+        console.error("Failed to start recording:", result.error);
+        if (result.code === "UNSUPPORTED_PLATFORM") {
+          trackRecordingAction("STOPPED_ERROR", {
+            errorType: "unsupported_platform",
+            errorMessage: result.error,
+          });
+          setRecordingError(
+            result.error ||
+              "Recording is not supported on this platform in the current build."
+          );
+          return false;
+        }
+        if (result.code === "WINDOWS_SYSTEM_AUDIO_UNAVAILABLE") {
+          trackRecordingAction("STOPPED_ERROR", {
+            errorType: "windows_system_audio_unavailable",
+            errorMessage: result.error,
+          });
+          setRecordingError(
+            result.error ||
+              "Windows system audio source is unavailable. Check display/audio settings."
+          );
+          return false;
+        }
+        if (result.code === "WINDOWS_CAPTURE_INIT_FAILED") {
+          trackRecordingAction("STOPPED_ERROR", {
+            errorType: "windows_capture_init_failed",
+            errorMessage: result.error,
+          });
+          setRecordingError(
+            result.error ||
+              "Windows capture could not start. Check permissions and try again."
+          );
+          return false;
+        }
+        if (
+          result.code === "ALREADY_RECORDING" ||
+          result.code === "AUDIO_CAPTURE_RUNNING"
+        ) {
+          setRecordingConflictNotice(null);
+          setRecordingConflict(buildRecordingConflictPayload(result));
+          return false;
+        }
+        setRecordingError(
+          result.error || "Recording state is syncing. Try again in a moment."
+        );
         trackRecordingAction("STOPPED_ERROR", {
-          errorType: "unsupported_platform",
+          errorType: "recording_start_failed",
           errorMessage: result.error,
         });
-        toast.error(
-          result.error ||
-            "Recording is not supported on this platform in the current build."
-        );
         return false;
       }
-      if (result.code === "WINDOWS_SYSTEM_AUDIO_UNAVAILABLE") {
-        trackRecordingAction("STOPPED_ERROR", {
-          errorType: "windows_system_audio_unavailable",
-          errorMessage: result.error,
-        });
-        toast.error(
-          result.error ||
-            "Windows system audio source is unavailable. Check display/audio settings."
-        );
-        return false;
-      }
-      if (result.code === "WINDOWS_CAPTURE_INIT_FAILED") {
-        trackRecordingAction("STOPPED_ERROR", {
-          errorType: "windows_capture_init_failed",
-          errorMessage: result.error,
-        });
-        toast.error(
-          result.error ||
-            "Windows capture could not start. Check permissions and try again."
-        );
-        return false;
-      }
-      if (
-        result.code === "ALREADY_RECORDING" ||
-        result.code === "AUDIO_CAPTURE_RUNNING"
-      ) {
-        setRecordingConflict(buildRecordingConflictPayload(result));
-        return false;
-      }
-      toast.error(
-        result.error || "Recording state is syncing. Try again in a moment."
-      );
-      trackRecordingAction("STOPPED_ERROR", {
-        errorType: "recording_start_failed",
-        errorMessage: result.error,
-      });
-      return false;
-    }
-  }, [
-    entitlement,
-    permissions,
-    showSubscriptionGate,
-    buildRecordingConflictPayload,
-  ]);
+    },
+    [
+      entitlement,
+      permissions,
+      showSubscriptionGate,
+      buildRecordingConflictPayload,
+    ]
+  );
 
   const stopRecordingIntent = useCallback(async () => {
+    setRecordingError(null);
     const recordingDuration = recording?.elapsedSeconds;
     trackRecordingAction("STOPPED_MANUAL", {
       meetingId: recording?.meetingId ?? undefined,
@@ -1525,7 +1560,9 @@ export function App() {
     });
     const result = await window.collabute.recording.stop();
     if (!result.success) {
-      toast.error(result.error || "Couldn't stop recording. Please try again.");
+      setRecordingError(
+        result.error || "Couldn't stop recording. Please try again."
+      );
       return false;
     }
 
@@ -1544,9 +1581,10 @@ export function App() {
   }, [recording]);
 
   const pauseRecordingIntent = useCallback(async () => {
+    setRecordingError(null);
     const result = await window.collabute.recording.pause();
     if (!result.success) {
-      toast.error(
+      setRecordingError(
         result.error || "Recording state is syncing. Try again in a moment."
       );
       return false;
@@ -1555,9 +1593,10 @@ export function App() {
   }, []);
 
   const resumeRecordingIntent = useCallback(async () => {
+    setRecordingError(null);
     const result = await window.collabute.recording.resume();
     if (!result.success) {
-      toast.error(
+      setRecordingError(
         result.error || "Recording state is syncing. Try again in a moment."
       );
       return false;
@@ -1689,11 +1728,13 @@ export function App() {
     } else {
       const opened = openCurrentMeeting();
       if (!opened) {
-        toast.info(
+        setRecordingConflictNotice(
           "Use “Stop & start new” to reset the recorder and continue."
         );
+        return;
       }
     }
+    setRecordingConflictNotice(null);
     setRecordingConflict(null);
   }, [openCurrentMeeting, recordingConflict?.meetingId]);
 
@@ -1722,11 +1763,7 @@ export function App() {
     setChatMeetingId(null);
     clearMessages();
     invalidateHomeChatSessions();
-  }, [
-    clearMessages,
-    finalizeHomeChatSession,
-    invalidateHomeChatSessions,
-  ]);
+  }, [clearMessages, finalizeHomeChatSession, invalidateHomeChatSessions]);
 
   const handleOpenHomeChatSession = useCallback(
     async (sessionId: string) => {
@@ -1751,6 +1788,13 @@ export function App() {
     },
     [selectMeeting]
   );
+
+  const handleMeetingDeleted = useCallback(() => {
+    setSelectedMeetingId(null);
+    setUpcomingMeetingContext(null);
+    setPendingTranscriptFocus(null);
+    setSharePayload(null);
+  }, []);
 
   const handleViewChange = useCallback(
     async (view: ActiveView) => {
@@ -2330,6 +2374,22 @@ export function App() {
               pageIcon={pageHeader.icon}
               onBack={pageHeader.onBack}
             />
+            {recordingError ? (
+              <div className="border-b border-border bg-background px-3 py-2">
+                <InlineNotice tone="error">
+                  <div className="flex items-start justify-between gap-3">
+                    <span>{recordingError}</span>
+                    <button
+                      type="button"
+                      onClick={() => setRecordingError(null)}
+                      className="shrink-0 font-medium text-foreground underline-offset-2 hover:underline"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </InlineNotice>
+              </div>
+            ) : null}
             <main className="flex-1 min-h-0 overflow-hidden">
               <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-tl-[var(--radius)] bg-background p-2">
                 {activeView === "settings" ? (
@@ -2351,9 +2411,12 @@ export function App() {
                     >
                       <MeetingDetail
                         meetingId={selectedMeetingId}
+                        onDeleted={handleMeetingDeleted}
                         upcomingContext={upcomingMeetingContext}
                         transcriptFocus={pendingTranscriptFocus}
-                        onTranscriptFocusConsumed={handleTranscriptFocusConsumed}
+                        onTranscriptFocusConsumed={
+                          handleTranscriptFocusConsumed
+                        }
                         onViewMeeting={handleViewMeeting}
                         isLiveRecording={
                           recording?.status === "recording" &&
@@ -2423,6 +2486,7 @@ export function App() {
                         >
                           <MeetingDetail
                             meetingId={selectedMeetingId}
+                            onDeleted={handleMeetingDeleted}
                             upcomingContext={upcomingMeetingContext}
                             transcriptFocus={pendingTranscriptFocus}
                             onTranscriptFocusConsumed={
@@ -2482,7 +2546,9 @@ export function App() {
                             }}
                             onSelectTask={(taskId) => setSelectedTaskId(taskId)}
                             projectFilterId={tasksProjectFilterId}
-                            onClearProjectFilter={() => setTasksProjectFilterId(null)}
+                            onClearProjectFilter={() =>
+                              setTasksProjectFilterId(null)
+                            }
                           />
                         )}
                       </Suspense>
@@ -2541,11 +2607,13 @@ export function App() {
         open={recordingConflict !== null}
         meetingName={recordingConflict?.meetingName}
         elapsedSeconds={recordingConflict?.elapsedSeconds ?? 0}
+        notice={recordingConflictNotice}
         onContinueCurrent={handleContinueCurrentRecording}
         onStopAndStartNew={handleStopAndStartNewRecording}
         onOpenChange={(open) => {
           if (!open) {
             setRecordingConflict(null);
+            setRecordingConflictNotice(null);
           }
         }}
       />

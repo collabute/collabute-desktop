@@ -11,6 +11,7 @@ type IntegrationManageDialogProps = {
   onOpenChange: (open: boolean) => void;
   title: string;
   logo?: ReactNode;
+  feedback?: ReactNode;
   children: ReactNode;
 };
 
@@ -19,6 +20,7 @@ export function IntegrationManageDialog({
   onOpenChange,
   title,
   logo,
+  feedback,
   children,
 }: IntegrationManageDialogProps) {
   return (
@@ -33,6 +35,7 @@ export function IntegrationManageDialog({
           </div>
         </DialogHeader>
         <div className="max-h-[70vh] space-y-4 overflow-y-auto px-5 py-5">
+          {feedback}
           {children}
         </div>
       </DialogContent>

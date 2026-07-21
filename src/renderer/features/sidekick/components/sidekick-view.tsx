@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { LinerIcon } from "@hugeicons/core-free-icons";
 import { Button } from "@renderer/components/ui/button";
-import { toast } from "@renderer/lib/toast";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import {
   useDisableImessage,
   useImessageStatus,
@@ -80,6 +80,7 @@ export function SidekickView({ user }: { user: AuthUser | null }) {
   const disableAgent = useDisableImessage();
 
   const [justConnected, setJustConnected] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const previousPhase = useRef<SidekickPhase | null>(null);
 
   // A subscription-gated 403 on the status read means the whole pane is
@@ -111,19 +112,21 @@ export function SidekickView({ user }: { user: AuthUser | null }) {
   }, [phase]);
 
   const handleUpdateSettings = (updates: UpdateImessageAgentSettingsInput) => {
+    setActionError(null);
     updateSettings.mutate(updates, {
       onError: (err) =>
-        toast.error(
+        setActionError(
           err instanceof Error ? err.message : "Couldn't save — try again"
         ),
     });
   };
 
   const handleTurnOff = () => {
+    setActionError(null);
     disableAgent.mutate(undefined, {
       onSuccess: () => setup.clear(),
       onError: (err) =>
-        toast.error(
+        setActionError(
           err instanceof Error
             ? err.message
             : "Couldn't turn off your sidekick — try again"
@@ -195,6 +198,13 @@ export function SidekickView({ user }: { user: AuthUser | null }) {
           Your meeting sidekick, over iMessage.
         </p>
       </div>
+
+      {actionError ? (
+        <InlineNotice tone="error">{actionError}</InlineNotice>
+      ) : null}
+      {setup.error ? (
+        <InlineNotice tone="error">{setup.error}</InlineNotice>
+      ) : null}
 
       {phase === "not_set_up" ? (
         <SidekickPitch

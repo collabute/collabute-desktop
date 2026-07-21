@@ -1,15 +1,27 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { CheckListIcon, CheckmarkCircle01Icon, Copy01Icon, Link01Icon } from "@hugeicons/core-free-icons";
+import {
+  CheckListIcon,
+  CheckmarkCircle01Icon,
+  Copy01Icon,
+  Link01Icon,
+} from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "@renderer/lib/utils";
 import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
-import { toast } from "@renderer/lib/toast";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 
 const MCP_URL = "https://api.collabute.ai/api/mcp";
 
-type AgentId = "claude" | "codex" | "cursor" | "opencode" | "openclaw" | "amp";
+type AgentId =
+  | "claude"
+  | "codex"
+  | "hermes"
+  | "cursor"
+  | "opencode"
+  | "openclaw"
+  | "amp";
 
 interface InstructionSnippet {
   id: string;
@@ -28,8 +40,6 @@ interface AgentGuide {
   id: AgentId;
   name: string;
   logo: string;
-  subtitle: string;
-  description: string;
   steps: InstructionStep[];
 }
 
@@ -38,8 +48,6 @@ const AGENT_GUIDES: AgentGuide[] = [
     id: "codex",
     name: "Codex",
     logo: "/mcp-agents/codex.png",
-    subtitle: "CLI",
-    description: "Fastest setup from terminal with OAuth prompt.",
     steps: [
       {
         id: "add-server",
@@ -70,11 +78,52 @@ const AGENT_GUIDES: AgentGuide[] = [
     ],
   },
   {
+    id: "hermes",
+    name: "Hermes Agent",
+    logo: "/mcp-agents/hermes.png",
+    steps: [
+      {
+        id: "config",
+        text: "Add Collabute to ~/.hermes/config.yaml.",
+        snippets: [
+          {
+            id: "hermes-config",
+            label: "Hermes config",
+            code: `mcp_servers:
+  collabute:
+    url: https://api.collabute.ai/api/mcp
+    auth: oauth`,
+          },
+        ],
+      },
+      {
+        id: "oauth",
+        text: "Reload MCP servers, then complete OAuth approval in the browser when Hermes prompts you.",
+        snippets: [
+          {
+            id: "hermes-reload",
+            label: "Inside Hermes",
+            code: "/reload-mcp",
+          },
+        ],
+      },
+      {
+        id: "verify",
+        text: "Test tool discovery after approval.",
+        snippets: [
+          {
+            id: "hermes-test",
+            label: "Verify",
+            code: "hermes mcp test collabute",
+          },
+        ],
+      },
+    ],
+  },
+  {
     id: "claude",
     name: "Claude Code",
     logo: "/mcp-agents/claude.svg",
-    subtitle: "CLI",
-    description: "Remote HTTP MCP setup with Claude command flow.",
     steps: [
       {
         id: "add-server",
@@ -119,8 +168,6 @@ const AGENT_GUIDES: AgentGuide[] = [
     id: "cursor",
     name: "Cursor",
     logo: "/mcp-agents/cursor.png",
-    subtitle: "Desktop app",
-    description: "Configure a remote MCP server in Cursor settings.",
     steps: [
       {
         id: "settings",
@@ -154,8 +201,6 @@ const AGENT_GUIDES: AgentGuide[] = [
     id: "opencode",
     name: "OpenCode",
     logo: "/mcp-agents/opencode.png",
-    subtitle: "CLI",
-    description: "Interactive setup flow with OAuth-first remote MCP.",
     steps: [
       {
         id: "add-server",
@@ -213,8 +258,6 @@ const AGENT_GUIDES: AgentGuide[] = [
     id: "openclaw",
     name: "OpenClaw",
     logo: "/mcp-agents/openclaw.svg",
-    subtitle: "CLI (mcporter)",
-    description: "Configure Collabute MCP in OpenClaw with OAuth login flow.",
     steps: [
       {
         id: "add-server",
@@ -259,8 +302,6 @@ const AGENT_GUIDES: AgentGuide[] = [
     id: "amp",
     name: "Amp",
     logo: "/mcp-agents/amp.svg",
-    subtitle: "CLI",
-    description: "Simple URL-based MCP setup with OAuth approval.",
     steps: [
       {
         id: "add-server",
@@ -299,10 +340,12 @@ async function copyText(value: string) {
 function CommandSnippet({
   snippet,
   isCopied,
+  copyError,
   onCopy,
 }: {
   snippet: InstructionSnippet;
   isCopied: boolean;
+  copyError?: string;
   onCopy: (snippet: InstructionSnippet) => void;
 }) {
   return (
@@ -319,7 +362,10 @@ function CommandSnippet({
           className="h-6 px-2 text-[11px]"
         >
           {isCopied ? (
-            <HugeiconsIcon icon={CheckListIcon} className="h-3 w-3 text-success" />
+            <HugeiconsIcon
+              icon={CheckListIcon}
+              className="h-3 w-3 text-success"
+            />
           ) : (
             <HugeiconsIcon icon={Copy01Icon} className="h-3 w-3" />
           )}
@@ -329,6 +375,11 @@ function CommandSnippet({
       <pre className="p-3 text-xs text-foreground overflow-x-auto">
         <code>{snippet.code}</code>
       </pre>
+      {copyError ? (
+        <InlineNotice tone="error" className="m-3 mt-0">
+          {copyError}
+        </InlineNotice>
+      ) : null}
     </div>
   );
 }
@@ -336,6 +387,10 @@ function CommandSnippet({
 export function McpSettings() {
   const [selectedAgentId, setSelectedAgentId] = useState<AgentId>("codex");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState<{
+    key: string;
+    message: string;
+  } | null>(null);
   const copiedTimeoutRef = useRef<number | null>(null);
 
   const selectedAgent =
@@ -345,8 +400,8 @@ export function McpSettings() {
   const handleCopy = useCallback(async (snippet: InstructionSnippet) => {
     try {
       await copyText(snippet.code);
+      setCopyError(null);
       setCopiedKey(snippet.id);
-      toast.success("Command copied");
       if (copiedTimeoutRef.current) {
         window.clearTimeout(copiedTimeoutRef.current);
       }
@@ -355,15 +410,18 @@ export function McpSettings() {
       }, 1400);
     } catch (error) {
       console.error("[McpSettings] Failed to copy command:", error);
-      toast.error("Failed to copy command");
+      setCopyError({
+        key: snippet.id,
+        message: "Couldn't copy this command. Select it and copy manually.",
+      });
     }
   }, []);
 
   const handleCopyMcpUrl = useCallback(async () => {
     try {
       await copyText(MCP_URL);
+      setCopyError(null);
       setCopiedKey("mcp-url");
-      toast.success("MCP URL copied");
       if (copiedTimeoutRef.current) {
         window.clearTimeout(copiedTimeoutRef.current);
       }
@@ -372,7 +430,10 @@ export function McpSettings() {
       }, 1400);
     } catch (error) {
       console.error("[McpSettings] Failed to copy MCP URL:", error);
-      toast.error("Failed to copy MCP URL");
+      setCopyError({
+        key: "mcp-url",
+        message: "Couldn't copy the MCP URL. Select it and copy manually.",
+      });
     }
   }, []);
 
@@ -396,8 +457,8 @@ export function McpSettings() {
           </Badge>
         </div>
         <p className="text-sm text-muted-foreground max-w-[70ch]">
-          Pick your coding agent, run its setup flow, then approve Collabute
-          OAuth. Static PAT headers are not supported.
+          Pick your coding agent, connect the remote Streamable HTTP server,
+          then approve Collabute OAuth. Static PAT headers are not supported.
         </p>
       </section>
 
@@ -422,7 +483,10 @@ export function McpSettings() {
             onClick={handleCopyMcpUrl}
           >
             {copiedKey === "mcp-url" ? (
-              <HugeiconsIcon icon={CheckListIcon} className="h-3 w-3 text-success" />
+              <HugeiconsIcon
+                icon={CheckListIcon}
+                className="h-3 w-3 text-success"
+              />
             ) : (
               <HugeiconsIcon icon={Copy01Icon} className="h-3 w-3" />
             )}
@@ -432,6 +496,9 @@ export function McpSettings() {
         <div className="rounded-lg bg-background/80 border border-border px-3 py-2 font-mono text-xs text-foreground break-all">
           {MCP_URL}
         </div>
+        {copyError?.key === "mcp-url" ? (
+          <InlineNotice tone="error">{copyError.message}</InlineNotice>
+        ) : null}
       </section>
 
       <section className="space-y-3">
@@ -456,7 +523,7 @@ export function McpSettings() {
                     : "border-border bg-card/40 hover:border-primary/40 hover:bg-card/70"
                 )}
               >
-                <div className="flex items-start gap-3">
+                <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-lg border border-border bg-background flex items-center justify-center overflow-hidden shrink-0">
                     <img
                       src={agent.logo}
@@ -470,15 +537,13 @@ export function McpSettings() {
                         {agent.name}
                       </p>
                       {selected && (
-                        <HugeiconsIcon icon={CheckmarkCircle01Icon} className="h-4 w-4 text-primary shrink-0" weight="fill" />
+                        <HugeiconsIcon
+                          icon={CheckmarkCircle01Icon}
+                          className="h-4 w-4 text-primary shrink-0"
+                          weight="fill"
+                        />
                       )}
                     </div>
-                    <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
-                      {agent.subtitle}
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                      {agent.description}
-                    </p>
                   </div>
                 </div>
               </button>
@@ -510,14 +575,9 @@ export function McpSettings() {
                 alt={`${selectedAgent.name} logo`}
                 className="w-7 h-7 object-contain rounded-md"
               />
-              <div>
-                <p className="text-sm font-medium text-foreground">
-                  {selectedAgent.name}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {selectedAgent.subtitle}
-                </p>
-              </div>
+              <p className="text-sm font-medium text-foreground">
+                {selectedAgent.name}
+              </p>
             </div>
 
             <ol className="space-y-4">
@@ -550,6 +610,11 @@ export function McpSettings() {
                           key={snippet.id}
                           snippet={snippet}
                           isCopied={copiedKey === snippet.id}
+                          copyError={
+                            copyError?.key === snippet.id
+                              ? copyError.message
+                              : undefined
+                          }
                           onCopy={handleCopy}
                         />
                       ))}

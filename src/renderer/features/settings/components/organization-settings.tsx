@@ -12,6 +12,7 @@ import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { Button } from "@renderer/components/ui/button";
 import { Card, CardContent } from "@renderer/components/ui/card";
 import { Input } from "@renderer/components/ui/input";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { Switch } from "@renderer/components/ui/switch";
 import {
   Select,
@@ -29,7 +30,6 @@ import {
 import { OrgPermission, type OrgSettings } from "@shared/types";
 import { PermissionNotice } from "./permission-notice";
 import { cn } from "@renderer/lib/utils";
-import { toast } from "@renderer/lib/toast";
 
 const TIMEZONES = [
   "UTC",
@@ -188,10 +188,12 @@ export function OrganizationSettings() {
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">(
     "idle"
   );
+  const [saveError, setSaveError] = useState<string | null>(null);
   const savedTimerRef = useRef<ReturnType<typeof setTimeout>>();
 
   const handleSave = useCallback(() => {
     if (!draft) return;
+    setSaveError(null);
     setSaveState("saving");
     updateSettings.mutate(
       {
@@ -203,12 +205,11 @@ export function OrganizationSettings() {
       {
         onSuccess: () => {
           setSaveState("saved");
-          toast.success("Settings saved");
           savedTimerRef.current = setTimeout(() => setSaveState("idle"), 1500);
         },
         onError: (err) => {
           setSaveState("idle");
-          toast.error(
+          setSaveError(
             err instanceof Error ? err.message : "Failed to save settings"
           );
         },
@@ -296,6 +297,7 @@ export function OrganizationSettings() {
           </AnimatePresence>
         </Button>
       </div>
+      {saveError ? <InlineNotice tone="error">{saveError}</InlineNotice> : null}
       {/* Org Profile */}
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-2">

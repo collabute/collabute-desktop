@@ -14,6 +14,7 @@ import {
 import type { IntegrationTileStatus } from "@renderer/features/integrations/components/types";
 import { Button } from "@renderer/components/ui/button";
 import { Input } from "@renderer/components/ui/input";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { Textarea } from "@renderer/components/ui/textarea";
 import {
   Dialog,
@@ -49,9 +50,8 @@ import {
   useDisconnectVercel,
 } from "@renderer/features/integrations/hooks/use-vercel-queries";
 import { formatLastSyncedLabel } from "@renderer/features/tasks/lib/external-task-sync-utils";
-import { toast } from "@renderer/lib/toast";
 import { cleanIpcErrorMessage } from "@renderer/lib/ipc-error";
-import { openPaywall, showGateOrErrorToast } from "@renderer/features/paywall";
+import { openPaywall, showPaywallForError } from "@renderer/features/paywall";
 import { toLinearTeamOptions } from "@renderer/features/integrations/lib/linear-team-options";
 import {
   useConnectNotion,
@@ -68,7 +68,6 @@ import {
 import {
   useConnectGithubMcp,
   useConnectPosthogMcp,
-  useDisconnectGithubMcp,
   useDisconnectPosthogMcp,
   usePosthogMcpProjects,
   useSelectPosthogMcpProject,
@@ -145,6 +144,7 @@ function IntegrationAccessControl({
 }) {
   const { data: settingsList } = useIntegrationSettings();
   const updateSettings = useUpdateIntegrationSettings();
+  const [updateError, setUpdateError] = useState<string | null>(null);
   const settings = settingsList?.find(
     (s) => s.integrationType === integrationType
   );
@@ -153,15 +153,16 @@ function IntegrationAccessControl({
   if (!isConnected || !canConfigure) return null;
 
   const handleToggle = (role: string, checked: boolean) => {
+    setUpdateError(null);
     const next = checked
       ? [...new Set([...allowedRoles, role])]
       : allowedRoles.filter((r) => r !== role);
     updateSettings.mutate(
       { integrationType, updates: { allowedRoles: next } },
       {
-        onSuccess: () => toast.success("Access updated"),
+        onSuccess: () => setUpdateError(null),
         onError: (e) =>
-          toast.error(e instanceof Error ? e.message : "Failed to update"),
+          setUpdateError(e instanceof Error ? e.message : "Failed to update"),
       }
     );
   };
@@ -186,6 +187,11 @@ function IntegrationAccessControl({
           </label>
         ))}
       </div>
+      {updateError ? (
+        <InlineNotice tone="error" className="mt-3">
+          {updateError}
+        </InlineNotice>
+      ) : null}
     </div>
   );
 }
@@ -316,7 +322,7 @@ interface IntegrationsSettingsProps {
 }
 
 export function IntegrationsSettings({
-  onOpenBilling,
+  onOpenBilling: _onOpenBilling,
 }: IntegrationsSettingsProps) {
   type IntegrationType =
     | "google"
@@ -331,10 +337,43 @@ export function IntegrationsSettings({
     | "notion";
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [dialogFeedback, setDialogFeedback] = useState<{
+    tone: "success" | "error";
+    message: string;
+  } | null>(null);
   const [providerDialog, setProviderDialog] = useState<"github" | null>(null);
   const [manageDialog, setManageDialog] = useState<IntegrationType | null>(
     null
   );
+
+  const handleIntegrationError = useCallback(
+    (
+      error: unknown,
+      fallback: string,
+      source?: string,
+      scope: "page" | "dialog" = "page"
+    ) => {
+      if (showPaywallForError(error, source)) return;
+
+      const message =
+        error instanceof Error
+          ? cleanIpcErrorMessage(error)
+          : typeof error === "string" && error.trim()
+            ? error
+            : fallback;
+
+      if (scope === "dialog") {
+        setDialogFeedback({ tone: "error", message });
+      } else {
+        setErrorMessage(message);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    setDialogFeedback(null);
+  }, [manageDialog]);
   const [isConnectingGoogle, setIsConnectingGoogle] = useState(false);
   const [isDisconnectingGoogle, setIsDisconnectingGoogle] = useState(false);
   const [isConnectingOutlook, setIsConnectingOutlook] = useState(false);
@@ -472,9 +511,6 @@ export function IntegrationsSettings({
         tenantId: null,
       }
     : teamsStatusFromApi;
-  const githubStatus = optimisticallyDisconnected.github
-    ? { ...githubStatusFromApi, connected: false }
-    : githubStatusFromApi;
   const posthogStatus = optimisticallyDisconnected.posthog
     ? {
         ...posthogStatusFromApi,
@@ -577,7 +613,6 @@ export function IntegrationsSettings({
   const [isConnectingTeams, setIsConnectingTeams] = useState(false);
 
   const connectGithubMcp = useConnectGithubMcp();
-  const disconnectGithubMcp = useDisconnectGithubMcp();
   const connectPosthogMcp = useConnectPosthogMcp();
   const disconnectPosthogMcp = useDisconnectPosthogMcp();
 
@@ -915,22 +950,17 @@ export function IntegrationsSettings({
     setErrorMessage(null);
     connectGithubMcp.mutate(input, {
       onSuccess: () => {
-        toast.success("GitHub connected");
         setProviderDialog(null);
         void invalidateIntegrationsStatus();
       },
-      onError: (error) => {
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : `Failed to connect ${provider}`
-        );
-      },
+      onError: (error) =>
+        handleIntegrationError(error, `Failed to connect ${provider}`),
     });
   };
 
   const handleConnectLinear = () => {
     clearOptimisticDisconnect("linear");
+    setErrorMessage(null);
     trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
       integrationType: "linear",
     });
@@ -940,12 +970,15 @@ export function IntegrationsSettings({
     setIsConnectingLinear(true);
     connectLinear.mutate(undefined, {
       onSuccess: () => {
-        toast.success("Linear connected — syncing your tasks...");
         void invalidateIntegrationsStatus();
         setManageDialog("linear");
       },
       onError: (err) =>
-        showGateOrErrorToast(err, "Failed to connect Linear", "linear-connect"),
+        handleIntegrationError(
+          err,
+          "Failed to connect Linear",
+          "linear-connect"
+        ),
       onSettled: () => setIsConnectingLinear(false),
     });
   };
@@ -965,6 +998,7 @@ export function IntegrationsSettings({
 
   const handleConnectJira = () => {
     clearOptimisticDisconnect("jira");
+    setErrorMessage(null);
     trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
       integrationType: "jira",
     });
@@ -974,12 +1008,11 @@ export function IntegrationsSettings({
     setIsConnectingJira(true);
     connectJira.mutate(undefined, {
       onSuccess: () => {
-        toast.success("Jira connected — syncing your issues...");
         void invalidateIntegrationsStatus();
         setManageDialog("jira");
       },
       onError: (err) =>
-        showGateOrErrorToast(err, "Failed to connect Jira", "jira-connect"),
+        handleIntegrationError(err, "Failed to connect Jira", "jira-connect"),
       onSettled: () => setIsConnectingJira(false),
     });
   };
@@ -999,6 +1032,7 @@ export function IntegrationsSettings({
 
   const handleConnectVercel = () => {
     clearOptimisticDisconnect("vercel");
+    setErrorMessage(null);
     trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
       integrationType: "vercel",
     });
@@ -1009,10 +1043,9 @@ export function IntegrationsSettings({
     connectVercel.mutate(undefined, {
       onSuccess: (result) => {
         if (result.success) {
-          toast.success("Vercel connected");
           void invalidateIntegrationsStatus();
         } else {
-          showGateOrErrorToast(
+          handleIntegrationError(
             result.error,
             "Failed to connect Vercel",
             "vercel-connect"
@@ -1020,7 +1053,11 @@ export function IntegrationsSettings({
         }
       },
       onError: (err) =>
-        showGateOrErrorToast(err, "Failed to connect Vercel", "vercel-connect"),
+        handleIntegrationError(
+          err,
+          "Failed to connect Vercel",
+          "vercel-connect"
+        ),
       onSettled: () => setIsConnectingVercel(false),
     });
   };
@@ -1040,6 +1077,7 @@ export function IntegrationsSettings({
 
   const handleConnectSlack = () => {
     clearOptimisticDisconnect("slack");
+    setErrorMessage(null);
     trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
       integrationType: "slack",
     });
@@ -1052,7 +1090,7 @@ export function IntegrationsSettings({
         void invalidateIntegrationsStatus();
       },
       onError: (err) =>
-        showGateOrErrorToast(err, "Failed to connect Slack", "slack-connect"),
+        handleIntegrationError(err, "Failed to connect Slack", "slack-connect"),
       onSettled: () => setIsConnectingSlack(false),
     });
   };
@@ -1073,6 +1111,7 @@ export function IntegrationsSettings({
 
   const handleConnectTeams = () => {
     clearOptimisticDisconnect("teams");
+    setErrorMessage(null);
     trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
       integrationType: "microsoft_teams",
     });
@@ -1085,7 +1124,7 @@ export function IntegrationsSettings({
         void invalidateIntegrationsStatus();
       },
       onError: (err) =>
-        showGateOrErrorToast(
+        handleIntegrationError(
           err,
           "Failed to connect Microsoft Teams",
           "teams-connect"
@@ -1110,17 +1149,17 @@ export function IntegrationsSettings({
 
   const handleConnectPosthog = () => {
     clearOptimisticDisconnect("posthog");
+    setErrorMessage(null);
     connectPosthogMcp.mutate(undefined, {
       onSuccess: (result) => {
         if (result.success) {
-          toast.success("PostHog connected");
           void invalidateIntegrationsStatus();
         } else {
-          toast.error(result.error ?? "Failed to connect PostHog");
+          setErrorMessage(result.error ?? "Failed to connect PostHog");
         }
       },
       onError: (error) =>
-        toast.error(
+        setErrorMessage(
           error instanceof Error ? error.message : "Failed to connect PostHog"
         ),
     });
@@ -1139,6 +1178,7 @@ export function IntegrationsSettings({
 
   const handleConnectNotion = () => {
     clearOptimisticDisconnect("notion");
+    setErrorMessage(null);
     trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
       integrationType: "notion",
     });
@@ -1151,7 +1191,7 @@ export function IntegrationsSettings({
         void invalidateIntegrationsStatus();
       },
       onError: (err) =>
-        toast.error(
+        setErrorMessage(
           err instanceof Error ? err.message : "Failed to connect Notion"
         ),
       onSettled: () => setIsConnectingNotion(false),
@@ -1393,7 +1433,7 @@ export function IntegrationsSettings({
         {
           id: "jira",
           name: "Jira",
-          description: "Sync Jira issues and track tasks from meetings",
+          description: "Turn meeting action items into Jira issues",
           subtitle: jiraStatus.projectName ?? jiraStatus.siteName ?? undefined,
           logo: <IntegrationProviderLogo src="/jira-logo.png" alt="Jira" />,
           status: jiraTileStatus(),
@@ -1410,7 +1450,7 @@ export function IntegrationsSettings({
         {
           id: "vercel",
           name: "Vercel",
-          description: "Deployments, build logs, and runtime incidents",
+          description: "Bring deployment context into your meetings",
           subtitle: vercelStatus.accountEmail ?? undefined,
           logo: <IntegrationProviderLogo src="/vercel-logo.svg" alt="Vercel" />,
           status: vercelTileStatus(),
@@ -1426,7 +1466,7 @@ export function IntegrationsSettings({
         {
           id: "slack",
           name: "Slack",
-          description: "Share meeting insights and monitor channels",
+          description: "Share meeting outcomes with your team",
           subtitle: slackStatus.workspaceName ?? undefined,
           logo: <IntegrationProviderLogo src="/slack-logo.png" alt="Slack" />,
           status: slackTileStatus(),
@@ -1436,7 +1476,7 @@ export function IntegrationsSettings({
         {
           id: "teams",
           name: "Microsoft Teams",
-          description: "Share meeting insights and monitor channels",
+          description: "Keep everyone aligned after each meeting",
           subtitle: teamsStatus.tenantName ?? undefined,
           logo: (
             <IntegrationProviderLogo
@@ -1492,6 +1532,12 @@ export function IntegrationsSettings({
   const renderManageDialog = () => {
     if (!manageDialog) return null;
 
+    const feedback = dialogFeedback ? (
+      <InlineNotice tone={dialogFeedback.tone}>
+        {dialogFeedback.message}
+      </InlineNotice>
+    ) : null;
+
     const disconnectSection = (
       onDisconnect: () => void,
       isPending: boolean,
@@ -1518,6 +1564,7 @@ export function IntegrationsSettings({
         return (
           <IntegrationManageDialog
             open
+            feedback={feedback}
             onOpenChange={(open) => !open && setManageDialog(null)}
             title="Google Calendar"
             logo={
@@ -1547,6 +1594,7 @@ export function IntegrationsSettings({
         return (
           <IntegrationManageDialog
             open
+            feedback={feedback}
             onOpenChange={(open) => !open && setManageDialog(null)}
             title="Outlook Calendar"
             logo={
@@ -1576,6 +1624,7 @@ export function IntegrationsSettings({
         return (
           <IntegrationManageDialog
             open
+            feedback={feedback}
             onOpenChange={(open) => !open && setManageDialog(null)}
             title="Linear"
             logo={
@@ -1604,14 +1653,16 @@ export function IntegrationsSettings({
                       { providerType: "LINEAR", fullSync },
                       {
                         onSuccess: () =>
-                          toast.success(
-                            "Sync queued — tasks will refresh shortly"
-                          ),
+                          setDialogFeedback({
+                            tone: "success",
+                            message: "Sync queued — tasks will refresh shortly",
+                          }),
                         onError: (err) =>
-                          showGateOrErrorToast(
+                          handleIntegrationError(
                             err,
                             "Sync failed",
-                            "external-task-sync"
+                            "external-task-sync",
+                            "dialog"
                           ),
                       }
                     )
@@ -1679,13 +1730,17 @@ export function IntegrationsSettings({
                       });
                       setDefaultTeam.mutate(teamId, {
                         onSuccess: () => {
-                          toast.success("Linear default team saved");
+                          setDialogFeedback({
+                            tone: "success",
+                            message: "Linear default team saved",
+                          });
                           void invalidateIntegrationsStatus();
                         },
                         onError: (err) => {
-                          toast.error(
-                            `Couldn't save default team: ${cleanIpcErrorMessage(err)}`
-                          );
+                          setDialogFeedback({
+                            tone: "error",
+                            message: `Couldn't save default team: ${cleanIpcErrorMessage(err)}`,
+                          });
                         },
                       });
                     }}
@@ -1730,6 +1785,7 @@ export function IntegrationsSettings({
         return (
           <IntegrationManageDialog
             open
+            feedback={feedback}
             onOpenChange={(open) => !open && setManageDialog(null)}
             title="Jira"
             logo={
@@ -1757,14 +1813,16 @@ export function IntegrationsSettings({
                       { providerType: "JIRA", fullSync },
                       {
                         onSuccess: () =>
-                          toast.success(
-                            "Sync queued — tasks will refresh shortly"
-                          ),
+                          setDialogFeedback({
+                            tone: "success",
+                            message: "Sync queued — tasks will refresh shortly",
+                          }),
                         onError: (err) =>
-                          showGateOrErrorToast(
+                          handleIntegrationError(
                             err,
                             "Sync failed",
-                            "external-task-sync"
+                            "external-task-sync",
+                            "dialog"
                           ),
                       }
                     )
@@ -1875,6 +1933,7 @@ export function IntegrationsSettings({
         return (
           <IntegrationManageDialog
             open
+            feedback={feedback}
             onOpenChange={(open) => !open && setManageDialog(null)}
             title="Vercel"
             logo={
@@ -1924,6 +1983,7 @@ export function IntegrationsSettings({
         return (
           <IntegrationManageDialog
             open
+            feedback={feedback}
             onOpenChange={(open) => !open && setManageDialog(null)}
             title="Slack"
             logo={
@@ -1964,6 +2024,7 @@ export function IntegrationsSettings({
         return (
           <IntegrationManageDialog
             open
+            feedback={feedback}
             onOpenChange={(open) => !open && setManageDialog(null)}
             title="Microsoft Teams"
             logo={
@@ -2004,6 +2065,7 @@ export function IntegrationsSettings({
         return (
           <IntegrationManageDialog
             open
+            feedback={feedback}
             onOpenChange={(open) => !open && setManageDialog(null)}
             title="PostHog"
             logo={
@@ -2055,15 +2117,20 @@ export function IntegrationsSettings({
                     onValueChange={(projectId) => {
                       selectPosthogProject.mutate(projectId, {
                         onSuccess: () => {
-                          toast.success("Default PostHog project updated");
+                          setDialogFeedback({
+                            tone: "success",
+                            message: "Default PostHog project updated",
+                          });
                           void invalidateIntegrationsStatus();
                         },
                         onError: (error) =>
-                          toast.error(
-                            error instanceof Error
-                              ? error.message
-                              : "Failed to update the default PostHog project"
-                          ),
+                          setDialogFeedback({
+                            tone: "error",
+                            message:
+                              error instanceof Error
+                                ? error.message
+                                : "Failed to update the default PostHog project",
+                          }),
                       });
                     }}
                     disabled={selectPosthogProject.isPending}
@@ -2106,6 +2173,7 @@ export function IntegrationsSettings({
         return (
           <IntegrationManageDialog
             open
+            feedback={feedback}
             onOpenChange={(open) => !open && setManageDialog(null)}
             title="Notion"
             logo={

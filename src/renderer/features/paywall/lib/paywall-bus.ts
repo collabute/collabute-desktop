@@ -27,9 +27,9 @@ export function subscribeToPaywall(listener: PaywallListener): () => void {
 
 /**
  * Open the paywall when the error is a subscription gate. Returns true when
- * handled, so call sites can fall back to their normal error toast otherwise:
+ * handled, so call sites can fall back to contextual error feedback otherwise:
  *
- *   if (!showPaywallForError(error, "slack-connect")) toast.error(...)
+ *   if (!showPaywallForError(error, "slack-connect")) setError(...)
  */
 export function showPaywallForError(error: unknown, source?: string): boolean {
   const gate = getSubscriptionGateFromError(error);

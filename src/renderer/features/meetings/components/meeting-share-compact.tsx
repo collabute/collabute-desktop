@@ -11,10 +11,16 @@
  * ───────────────────────────────────────────────────────── */
 
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { Share01Icon, Link02Icon, MentoringIcon, CheckmarkCircle01Icon } from "@hugeicons/core-free-icons";
+import {
+  Share01Icon,
+  Link02Icon,
+  MentoringIcon,
+  CheckmarkCircle01Icon,
+} from "@hugeicons/core-free-icons";
 import { useState, useCallback, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@renderer/lib/utils";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { getSafeAvatarUrl } from "@renderer/lib/avatar-url";
 import type {
   MeetingInternalShareEntry,
@@ -38,6 +44,10 @@ interface MeetingShareCompactProps {
   emptyStateMessage?: string;
   organizationMembers?: TeamMember[];
   internalShares?: MeetingInternalShareEntry[];
+  internalShareFeedback?: {
+    tone: "success" | "error";
+    message: string;
+  } | null;
   onShareToSlack: (input: {
     recipientType: SlackShareToRecipientInput["recipientType"];
     recipientId: string;
@@ -51,7 +61,7 @@ interface MeetingShareCompactProps {
     messageOverride?: string;
   }) => Promise<void>;
   onShareToEmail: (recipientEmail: string, actionItems: string[]) => void;
-  onShareWithOrgMembers?: (recipientUserIds: string[]) => Promise<void>;
+  onShareWithOrgMembers?: (recipientUserIds: string[]) => Promise<boolean>;
   onShareWithOrganization?: () => Promise<void>;
   onRevokeInternalShare?: (entry: MeetingInternalShareEntry) => Promise<void>;
   isInternalShareBusy?: boolean;
@@ -68,6 +78,7 @@ export function MeetingShareCompact({
   emptyStateMessage = "No participants found",
   organizationMembers = [],
   internalShares = [],
+  internalShareFeedback,
   onShareToSlack,
   teamsRecipients = [],
   teamsRecipientError,
@@ -88,6 +99,7 @@ export function MeetingShareCompact({
   const [emailOpen, setEmailOpen] = useState(false);
   const [teamOpen, setTeamOpen] = useState(false);
   const [isCreatingLink, setIsCreatingLink] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
   const [selectedRecipientEmail, setSelectedRecipientEmail] = useState<
     string | null
   >(recipients[0]?.participantEmail ?? null);
@@ -281,9 +293,14 @@ export function MeetingShareCompact({
 
   const handleCopyLink = useCallback(async () => {
     if (!onCopyShareLink || isCreatingLink) return;
+    setLinkError(null);
     setIsCreatingLink(true);
     try {
       await onCopyShareLink("public");
+    } catch (error) {
+      setLinkError(
+        error instanceof Error ? error.message : "Failed to copy share link"
+      );
     } finally {
       setIsCreatingLink(false);
     }
@@ -299,8 +316,8 @@ export function MeetingShareCompact({
 
   const handleShareWithSelectedTeam = useCallback(async () => {
     if (!onShareWithOrgMembers || selectedTeamMemberIds.length === 0) return;
-    await onShareWithOrgMembers(selectedTeamMemberIds);
-    setSelectedTeamMemberIds([]);
+    const shared = await onShareWithOrgMembers(selectedTeamMemberIds);
+    if (shared) setSelectedTeamMemberIds([]);
   }, [onShareWithOrgMembers, selectedTeamMemberIds]);
 
   const trimmedEmail = emailInput.trim();
@@ -344,7 +361,12 @@ export function MeetingShareCompact({
             "text-muted-foreground hover:text-foreground"
           )}
         >
-          <HugeiconsIcon icon={Share01Icon} weight="bold" className="w-4 h-4 shrink-0" aria-hidden />
+          <HugeiconsIcon
+            icon={Share01Icon}
+            weight="bold"
+            className="w-4 h-4 shrink-0"
+            aria-hidden
+          />
           Share
         </span>
 
@@ -378,7 +400,9 @@ export function MeetingShareCompact({
                       "disabled:cursor-not-allowed",
                       isLinkCopied && "text-emerald-400"
                     )}
-                    aria-label={isLinkCopied ? "Link copied" : "Copy share link"}
+                    aria-label={
+                      isLinkCopied ? "Link copied" : "Copy share link"
+                    }
                   >
                     <AnimatePresence mode="wait" initial={false}>
                       {isLinkCopied ? (
@@ -394,7 +418,11 @@ export function MeetingShareCompact({
                           }}
                           className="flex items-center justify-center"
                         >
-                          <HugeiconsIcon icon={CheckmarkCircle01Icon} weight="bold" className="w-4 h-4" />
+                          <HugeiconsIcon
+                            icon={CheckmarkCircle01Icon}
+                            weight="bold"
+                            className="w-4 h-4"
+                          />
                         </motion.span>
                       ) : (
                         <motion.span
@@ -409,7 +437,11 @@ export function MeetingShareCompact({
                           }}
                           className="flex items-center justify-center"
                         >
-                          <HugeiconsIcon icon={Link02Icon} weight="bold" className="w-4 h-4" />
+                          <HugeiconsIcon
+                            icon={Link02Icon}
+                            weight="bold"
+                            className="w-4 h-4"
+                          />
                         </motion.span>
                       )}
                     </AnimatePresence>
@@ -800,7 +832,8 @@ export function MeetingShareCompact({
                       animate={{ scale: 1, opacity: 1 }}
                       transition={{
                         ...ANIMATION.iconSpring,
-                        delay: ANIMATION.iconStagger * (showTeamsButton ? 4 : 3),
+                        delay:
+                          ANIMATION.iconStagger * (showTeamsButton ? 4 : 3),
                       }}
                       className={cn(
                         "flex items-center justify-center size-7 shrink-0 rounded-lg",
@@ -809,7 +842,11 @@ export function MeetingShareCompact({
                       )}
                       aria-label="Share with organization members"
                     >
-                      <HugeiconsIcon icon={MentoringIcon} weight="bold" className="w-4 h-4" />
+                      <HugeiconsIcon
+                        icon={MentoringIcon}
+                        weight="bold"
+                        className="w-4 h-4"
+                      />
                     </motion.button>
 
                     {teamOpen && (
@@ -836,6 +873,14 @@ export function MeetingShareCompact({
                             current organization snapshot.
                           </p>
                         </div>
+                        {internalShareFeedback ? (
+                          <InlineNotice
+                            tone={internalShareFeedback.tone}
+                            className="mb-3"
+                          >
+                            {internalShareFeedback.message}
+                          </InlineNotice>
+                        ) : null}
                         {onShareWithOrgMembers && (
                           <div
                             className={cn(
@@ -848,16 +893,16 @@ export function MeetingShareCompact({
                               </p>
                             </div>
 
-                                  {organizationMembers.length > 0 ? (
-                                    <div>
-                                      <div className="max-h-44 space-y-1 overflow-y-auto pr-1">
-                                      {organizationMembers.map((member) => {
-                                        const safeMemberImage = getSafeAvatarUrl(
-                                          member.image
-                                        );
-                                        const isSelected =
-                                          selectedTeamMemberIds.includes(
-                                            member.userId
+                            {organizationMembers.length > 0 ? (
+                              <div>
+                                <div className="max-h-44 space-y-1 overflow-y-auto pr-1">
+                                  {organizationMembers.map((member) => {
+                                    const safeMemberImage = getSafeAvatarUrl(
+                                      member.image
+                                    );
+                                    const isSelected =
+                                      selectedTeamMemberIds.includes(
+                                        member.userId
                                       );
                                     const displayName =
                                       member.name?.trim() || member.email;
@@ -906,7 +951,11 @@ export function MeetingShareCompact({
                                               : "border-border bg-background text-transparent"
                                           )}
                                         >
-                                          <HugeiconsIcon icon={CheckmarkCircle01Icon} className="h-2.5 w-2.5" weight="bold" />
+                                          <HugeiconsIcon
+                                            icon={CheckmarkCircle01Icon}
+                                            className="h-2.5 w-2.5"
+                                            weight="bold"
+                                          />
                                         </span>
                                         <input
                                           type="checkbox"
@@ -977,6 +1026,11 @@ export function MeetingShareCompact({
           )}
         </AnimatePresence>
       </motion.div>
+      {linkError && !teamOpen ? (
+        <div className="absolute right-0 top-full z-50 mt-2 w-72">
+          <InlineNotice tone="error">{linkError}</InlineNotice>
+        </div>
+      ) : null}
     </div>
   );
 }

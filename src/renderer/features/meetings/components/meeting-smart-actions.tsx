@@ -6,19 +6,23 @@ import {
   HashtagIcon,
   Brain03Icon,
 } from "@hugeicons/core-free-icons";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { DetectedAction } from "@shared/types";
 import {
   useMeetingActions,
   useSetMeetingActionStatus,
   useDispatchMeetingAction,
 } from "@renderer/hooks";
-import { toast } from "sonner";
 import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { cn } from "@renderer/lib/utils";
-import { INTENT_TONE, KIND_DISPLAY } from "@renderer/features/meetings/lib/meeting-action-display";
+import {
+  INTENT_TONE,
+  KIND_DISPLAY,
+} from "@renderer/features/meetings/lib/meeting-action-display";
 import { notifyDispatchResult } from "@renderer/features/meetings/lib/meeting-action-dispatch";
+import type { MeetingActionFeedback } from "@renderer/features/meetings/lib/meeting-action-dispatch";
 
 interface MeetingSmartActionsProps {
   meetingId: string;
@@ -53,6 +57,10 @@ export function MeetingSmartActions({
   const { data } = useMeetingActions(meetingId);
   const setStatus = useSetMeetingActionStatus(meetingId);
   const dispatch = useDispatchMeetingAction(meetingId);
+  const [actionFeedback, setActionFeedback] = useState<{
+    actionId: string;
+    feedback: Exclude<MeetingActionFeedback, null>;
+  } | null>(null);
 
   // Everything except task creation (handled elsewhere) and dismissed items.
   const actions = useMemo(
@@ -72,12 +80,23 @@ export function MeetingSmartActions({
   // Approve dispatches to the destination pipeline; dismiss persists via
   // the backend. Both are optimistic with revert-on-failure in the hooks.
   const handleApprove = (action: DetectedAction) => {
+    setActionFeedback(null);
     dispatch.mutate(action, {
-      onSuccess: (result) => notifyDispatchResult(action, result, onAskAI),
+      onSuccess: (result) => {
+        const feedback = notifyDispatchResult(action, result, onAskAI);
+        if (feedback) setActionFeedback({ actionId: action.id, feedback });
+      },
       onError: (error) =>
-        toast.error(
-          error instanceof Error ? error.message : "Couldn't complete the action"
-        ),
+        setActionFeedback({
+          actionId: action.id,
+          feedback: {
+            tone: "error",
+            message:
+              error instanceof Error
+                ? error.message
+                : "Couldn't complete the action",
+          },
+        }),
     });
   };
   const handleDismiss = (action: DetectedAction) => {
@@ -109,7 +128,8 @@ export function MeetingSmartActions({
           const display = KIND_DISPLAY[action.proposal.kind];
           const tone = INTENT_TONE[action.intent];
           if (!display) return null;
-          const isDone = action.status === "EXECUTED" || action.status === "APPROVED";
+          const isDone =
+            action.status === "EXECUTED" || action.status === "APPROVED";
 
           return (
             <div
@@ -151,7 +171,8 @@ export function MeetingSmartActions({
                   <h4
                     className={cn(
                       "mt-1 text-sm font-medium text-foreground",
-                      isDone && "text-foreground/80 line-through decoration-border"
+                      isDone &&
+                        "text-foreground/80 line-through decoration-border"
                     )}
                   >
                     {action.proposal.title}
@@ -206,6 +227,14 @@ export function MeetingSmartActions({
                   </span>
                 )}
               </div>
+              {actionFeedback?.actionId === action.id ? (
+                <InlineNotice
+                  tone={actionFeedback.feedback.tone}
+                  className="mt-3"
+                >
+                  {actionFeedback.feedback.message}
+                </InlineNotice>
+              ) : null}
             </div>
           );
         })}

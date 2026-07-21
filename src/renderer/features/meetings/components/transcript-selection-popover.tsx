@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { SparklesIcon } from "@hugeicons/core-free-icons";
 import { useDetectSelectionAction } from "@renderer/hooks";
 import { KIND_DISPLAY } from "@renderer/features/meetings/lib/meeting-action-display";
+import type { MeetingActionFeedback } from "@renderer/features/meetings/lib/meeting-action-dispatch";
 
 interface SelectionState {
   text: string;
@@ -22,9 +22,11 @@ const MIN_SELECTION_LENGTH = 8;
 export function TranscriptSelectionPopover({
   containerRef,
   meetingId,
+  onFeedback,
 }: {
   containerRef: React.RefObject<HTMLElement | null>;
   meetingId?: string | null;
+  onFeedback?: (feedback: Exclude<MeetingActionFeedback, null>) => void;
 }) {
   const [selection, setSelection] = useState<SelectionState | null>(null);
   const detect = useDetectSelectionAction(meetingId ?? null);
@@ -42,19 +44,22 @@ export function TranscriptSelectionPopover({
         onSuccess: (action) => {
           const label =
             KIND_DISPLAY[action.proposal.kind]?.label ?? "Smart action";
-          toast.success(`${label} detected`, {
-            description: action.proposal.title,
+          onFeedback?.({
+            tone: "success",
+            message: `${label} detected — ${action.proposal.title}`,
           });
         },
         onError: (error) =>
-          toast.error(
-            error instanceof Error ? error.message : "Detection failed"
-          ),
+          onFeedback?.({
+            tone: "error",
+            message:
+              error instanceof Error ? error.message : "Detection failed",
+          }),
       }
     );
     window.getSelection()?.removeAllRanges();
     setSelection(null);
-  }, [detect]);
+  }, [detect, onFeedback]);
 
   // Capture selection on mouseup, scoped to the transcript container.
   useEffect(() => {
@@ -81,7 +86,8 @@ export function TranscriptSelectionPopover({
         node instanceof Element
           ? node.closest("[data-transcript-block-id]")
           : null;
-      const segmentId = blockEl?.getAttribute("data-transcript-block-id") ?? null;
+      const segmentId =
+        blockEl?.getAttribute("data-transcript-block-id") ?? null;
       const rect = range.getBoundingClientRect();
       setSelection({
         text,

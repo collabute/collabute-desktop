@@ -4,26 +4,22 @@ import {
   Plug01Icon,
   SquareArrowUp01Icon,
 } from "@hugeicons/core-free-icons";
-import { useState, useEffect, useRef, useCallback, useMemo, memo } from "react";
+import { useState, useEffect, useCallback, useMemo, memo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence } from "framer-motion";
-import { cn } from "@renderer/lib/utils";
 import { HomeChatThread } from "@renderer/features/chat/components/home-chat-thread";
 import { Button } from "@renderer/components/ui/button";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import {
   proactiveDeckKeys,
   useCalendarEvents,
   useProactiveDeck,
 } from "@renderer/hooks";
 import { useTeamMembers } from "@renderer/features/settings/hooks/use-team-queries";
-import { trackEvent } from "@renderer/lib/analytics/tracker";
-import { TRANSCRIPT_EVENTS } from "@renderer/lib/analytics/events";
-import { toast } from "@renderer/lib/toast";
 import {
   type AuthUser,
   type RecordingState,
   type RecordingStartOptions,
-  type TranscriptSegment,
   type CalendarEvent,
   type MeetingListItem,
   type ProactiveCard,
@@ -53,10 +49,6 @@ import { MeetingCardMinimal } from "@renderer/features/meetings/components/meeti
 import { ParticipantAvatarStack } from "@renderer/features/meetings/components/participant-avatar-stack";
 import { EnhancedChatInput } from "@renderer/features/chat/components/enhanced-input/enhanced-chat-input";
 import type { ChatSendOptions } from "@renderer/features/chat/components/integration-mentions";
-import {
-  createSpeakerColorMap,
-  formatSpeaker as formatSpeakerLabel,
-} from "@renderer/features/meetings/lib/speaker-colors";
 import {
   buildUpcomingParticipantPreviews,
   type UpcomingMeetingContext,
@@ -263,14 +255,10 @@ export const HomeViewMinimal = memo(
     prefillNonce,
     onPrefillApplied,
   }: HomeViewMinimalProps) {
-    const [liveTranscript, setLiveTranscript] = useState<TranscriptSegment[]>(
-      []
-    );
-    const [showTranscript, setShowTranscript] = useState(false);
     const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(
       null
     );
-    const transcriptScrollRef = useRef<HTMLDivElement>(null);
+    const [navigationError, setNavigationError] = useState<string | null>(null);
     const queryClient = useQueryClient();
 
     // Use cached calendar events with stale-while-revalidate
@@ -369,7 +357,6 @@ export const HomeViewMinimal = memo(
       [onSendMessage, runIntegrationConnect]
     );
 
-    const isRecording = recording?.status === "recording";
     const isStarting = recording?.status === "starting";
     const activeChatAction = useMemo(
       () => getLatestPendingChatAction(messages),
@@ -382,62 +369,6 @@ export const HomeViewMinimal = memo(
         setSelectedEvent(upcomingEvents[0]);
       }
     }, [upcomingEvents, selectedEvent]);
-
-    // Subscribe to live transcript
-    useEffect(() => {
-      if (!isRecording) {
-        setLiveTranscript([]);
-        setShowTranscript(false);
-        return;
-      }
-
-      // Track transcript started streaming
-      trackEvent(TRANSCRIPT_EVENTS.STARTED_STREAMING, {
-        meetingId: recording?.meetingId,
-        contextType: "meeting",
-      });
-
-      let firstSegment = true;
-      const unsubscribe = window.collabute.transcription.onUpdate(
-        (segment: TranscriptSegment) => {
-          if (firstSegment) {
-            firstSegment = false;
-            trackEvent(TRANSCRIPT_EVENTS.UPDATED_REAL_TIME, {
-              meetingId: recording?.meetingId,
-              contextType: "meeting",
-            });
-          }
-          setLiveTranscript((prev) => {
-            const existingIndex = prev.findIndex((s) => s.id === segment.id);
-            if (existingIndex >= 0) {
-              const updated = [...prev];
-              updated[existingIndex] = segment;
-              return updated;
-            }
-            return [...prev, segment];
-          });
-        }
-      );
-
-      return () => unsubscribe();
-    }, [isRecording, recording?.meetingId]);
-
-    useEffect(() => {
-      if (!transcriptScrollRef.current || !showTranscript) return;
-
-      const container = transcriptScrollRef.current;
-      const { scrollTop, scrollHeight, clientHeight } = container;
-      const isNearBottom = scrollHeight - scrollTop - clientHeight < 150;
-
-      if (!isNearBottom) return;
-
-      requestAnimationFrame(() => {
-        container.scrollTo({
-          top: container.scrollHeight,
-          behavior: "smooth",
-        });
-      });
-    }, [liveTranscript, showTranscript]);
 
     const handleStartRecording = useCallback(
       (
@@ -519,6 +450,7 @@ export const HomeViewMinimal = memo(
             (item) => item.id === resolvedTarget.targetId
           );
           if (event) {
+            setNavigationError(null);
             try {
               const response =
                 await window.collabute.meetings.ensureFromCalendarEvent({
@@ -551,7 +483,9 @@ export const HomeViewMinimal = memo(
                 "[HomeViewMinimal] Failed to open proactive calendar card:",
                 error
               );
-              toast.error("Could not open meeting details. Please try again.");
+              setNavigationError(
+                "Could not open meeting details. Please try again."
+              );
               return;
             }
           }
@@ -710,103 +644,6 @@ export const HomeViewMinimal = memo(
       );
     }
 
-    // Recording state
-    if (isRecording) {
-      return (
-        <div className="flex h-full flex-col bg-background">
-          <div className="mx-auto flex w-full max-w-4xl shrink-0 justify-end px-6 pb-3 pt-4">
-            <button
-              type="button"
-              onClick={() => {
-                if (!showTranscript) {
-                  trackEvent(TRANSCRIPT_EVENTS.VIEWED_LIVE, {
-                    meetingId: recording?.meetingId,
-                    contextType: "meeting",
-                  });
-                }
-                setShowTranscript(!showTranscript);
-              }}
-              className={cn(
-                "rounded-md px-3 py-1.5 text-xs transition-colors",
-                showTranscript
-                  ? "bg-accent text-white"
-                  : "bg-muted text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {showTranscript ? "Chat" : "Transcript"}
-            </button>
-          </div>
-
-          {showTranscript ? (
-            <div
-              ref={transcriptScrollRef}
-              className="min-h-0 flex-1 overflow-y-auto px-6 py-4"
-            >
-              <div className="mx-auto max-w-4xl">
-                <TranscriptView
-                  segments={liveTranscript}
-                  audioLevel={recording?.audioLevel || 0}
-                />
-              </div>
-            </div>
-          ) : (
-            <HomeChatThread
-              messages={messages}
-              isLoading={isLoading}
-              currentUserName={currentUserProfile.displayName}
-              onSuggestionClick={onSendMessage}
-              onDisambiguationSelect={onSubmitSelection}
-              onConfirmAction={onConfirmAction}
-              onViewMeeting={onViewMeeting}
-              teamMembers={teamMembers}
-              isRecording={true}
-              onOpenSettings={onOpenSettings}
-              onConnectIntegration={handleConnectIntegrationFromChat}
-            />
-          )}
-
-          <EnhancedChatInput
-            recording={recording}
-            isLoading={isLoading}
-            onSend={handleSendMessage}
-            onStartRecording={handleStartRecording}
-            onStopRecording={onStopRecording}
-            contextType="meeting"
-            meetingId={recording?.meetingId || null}
-            showRecording={true}
-            showAttachments={true}
-            showCommands={true}
-            suppressCommandPalette={Boolean(activeChatAction)}
-            showSuggestions={true}
-            placeholder="Ask about this meeting..."
-            topContent={
-              onSubmitSelection ? (
-                <ChatActionTray
-                  action={activeChatAction}
-                  disabled={isLoading}
-                  teamMembers={teamMembers}
-                  onSubmit={handleActionSubmit}
-                  onConfirmAction={handleConfirmChatAction}
-                  onConnectIntegration={handleConnectIntegrationFromChat}
-                  onRetryFailed={handleRetryFailed}
-                />
-              ) : null
-            }
-            onNavigate={(path, params) => {
-              if (path === "meeting" && params?.id) {
-                onViewMeeting?.(params.id);
-              }
-            }}
-            onAction={(action, _payload) => {
-              if (action === "show-suggestions") {
-                // Could navigate to suggestions view or show modal
-              }
-            }}
-          />
-        </div>
-      );
-    }
-
     // Idle state — chat-focused when a thread is active
     if (messages.length > 0) {
       return (
@@ -819,7 +656,6 @@ export const HomeViewMinimal = memo(
             onConfirmAction={onConfirmAction}
             onViewMeeting={onViewMeeting}
             teamMembers={teamMembers}
-            isRecording={false}
             onOpenSettings={onOpenSettings}
             onConnectIntegration={handleConnectIntegrationFromChat}
           />
@@ -871,6 +707,9 @@ export const HomeViewMinimal = memo(
       <div className="flex h-full flex-col bg-background">
         <div className="flex-1 overflow-y-auto">
           <div className="mx-auto max-w-4xl space-y-6 px-6 py-8">
+            {navigationError ? (
+              <InlineNotice tone="error">{navigationError}</InlineNotice>
+            ) : null}
             <AnimatePresence>
               {showProactiveDeck && proactiveDeck ? (
                 <ProactiveDeck
@@ -1051,6 +890,7 @@ function UpcomingEventsSection({
 }) {
   const [showAll, setShowAll] = useState(false);
   const [openingEventId, setOpeningEventId] = useState<string | null>(null);
+  const [meetingOpenError, setMeetingOpenError] = useState<string | null>(null);
   const [meetingBotAutomationEnabled, setMeetingBotAutomationEnabled] =
     useState(false);
   const displayEvents = showAll ? allEvents : allEvents.slice(0, 5);
@@ -1087,6 +927,7 @@ function UpcomingEventsSection({
   const openMeetingDetail = useCallback(
     async (event: CalendarEvent) => {
       if (!onViewMeeting && !onViewUpcomingMeeting) return;
+      setMeetingOpenError(null);
       setOpeningEventId(event.id);
       try {
         const response =
@@ -1125,7 +966,9 @@ function UpcomingEventsSection({
           "[HomeViewMinimal] Failed to ensure meeting record:",
           error
         );
-        toast.error("Could not open meeting details. Please try again.");
+        setMeetingOpenError(
+          "Could not open meeting details. Please try again."
+        );
       } finally {
         setOpeningEventId((current) => (current === event.id ? null : current));
       }
@@ -1167,6 +1010,11 @@ function UpcomingEventsSection({
           </button>
         )}
       </div>
+      {meetingOpenError ? (
+        <InlineNotice tone="error" className="mb-3">
+          {meetingOpenError}
+        </InlineNotice>
+      ) : null}
 
       {/* Events List */}
       <div className="space-y-2">
@@ -1313,79 +1161,6 @@ function EmptyState({
           </button>
         ))}
       </div>
-    </div>
-  );
-}
-
-// Transcript view
-function TranscriptView({
-  segments,
-  audioLevel,
-}: {
-  segments: TranscriptSegment[];
-  audioLevel: number;
-}) {
-  const colorMapper = useMemo(() => createSpeakerColorMap(), []);
-
-  if (segments.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center py-12">
-        <AudioWaveformLarge level={audioLevel} />
-        <p className="mt-4 text-sm text-muted-foreground">Listening...</p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="max-w-prose space-y-4">
-      {segments.map((segment) => {
-        const speaker = formatSpeakerLabel(segment.speaker);
-        const colorClass = colorMapper.getColor(speaker);
-        return (
-          <div key={segment.id} className="flex gap-3">
-            <span
-              className={cn(
-                "w-16 shrink-0 pt-1 text-xs font-semibold tracking-wide",
-                colorClass
-              )}
-            >
-              {speaker}
-            </span>
-            <p
-              className={cn(
-                "text-sm leading-relaxed",
-                segment.isFinal ? "text-foreground" : "text-muted-foreground"
-              )}
-            >
-              {segment.text}
-            </p>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-// Large audio waveform for transcript
-function AudioWaveformLarge({ level }: { level: number }) {
-  const bars = Array.from({ length: 12 }, (_, i) => {
-    const base = Math.sin(i * 0.5) * 0.3 + 0.5;
-    return base;
-  });
-  const clampedLevel = Math.min(1, Math.max(0, level));
-
-  return (
-    <div className="flex items-center gap-1 h-16">
-      {bars.map((baseHeight, i) => {
-        const height = baseHeight * (0.3 + clampedLevel * 0.7);
-        return (
-          <div
-            key={i}
-            className="w-1.5 bg-accent rounded-full transition-all duration-75"
-            style={{ height: `${height * 100}%` }}
-          />
-        );
-      })}
     </div>
   );
 }

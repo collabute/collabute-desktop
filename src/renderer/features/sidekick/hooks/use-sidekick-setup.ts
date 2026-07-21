@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ImessageAgentStatus } from "@shared/types";
 import { useCreateImessageSetupCode } from "@renderer/features/integrations/hooks/use-imessage-queries";
-import { showGateOrErrorToast } from "@renderer/features/paywall";
+import { showPaywallForError } from "@renderer/features/paywall";
+import { cleanIpcErrorMessage } from "@renderer/lib/ipc-error";
 import {
   isSetupExpired,
   parseStoredSetup,
@@ -63,10 +64,12 @@ export function useSidekickSetup(
     readStoredSetup(storageScope)
   );
   const [now, setNow] = useState(() => new Date());
+  const [error, setError] = useState<string | null>(null);
   const createSetupCode = useCreateImessageSetupCode();
 
   useEffect(() => {
     setLocalSetup(readStoredSetup(storageScope));
+    setError(null);
   }, [storageScope]);
 
   const setup = useMemo(() => {
@@ -102,6 +105,7 @@ export function useSidekickSetup(
   }, [status?.connected, clear]);
 
   const generate = useCallback(() => {
+    setError(null);
     createSetupCode.mutate(undefined, {
       onSuccess: (result) => {
         const stored = toStoredSetup(result, new Date());
@@ -111,12 +115,15 @@ export function useSidekickSetup(
           setNow(new Date());
         }
       },
-      onError: (err) =>
-        showGateOrErrorToast(
-          err,
-          "Couldn't get a setup code. Try again.",
-          "sidekick-setup"
-        ),
+      onError: (err) => {
+        if (showPaywallForError(err, "sidekick-setup")) return;
+        setError(
+          err instanceof Error
+            ? cleanIpcErrorMessage(err) ||
+                "Couldn't get a setup code. Try again."
+            : "Couldn't get a setup code. Try again."
+        );
+      },
     });
   }, [createSetupCode, storageScope]);
 
@@ -126,6 +133,7 @@ export function useSidekickSetup(
     secondsRemaining,
     generate,
     isGenerating: createSetupCode.isPending,
+    error,
     clear,
   };
 }

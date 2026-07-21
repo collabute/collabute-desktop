@@ -7,6 +7,7 @@ import { deepLinkUrl } from "@shared/deep-link";
 import { useCallback, useEffect, useState } from "react";
 import { Card, CardContent } from "@renderer/components/ui/card";
 import { Button } from "@renderer/components/ui/button";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import {
   useBillingEntitlement,
   useBillingStatus,
@@ -18,11 +19,9 @@ import {
   OrgPermission,
   type AuthUser,
   type BillingInterval,
-  type BillingTier,
 } from "@shared/types";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { SETTINGS_EVENTS } from "@renderer/lib/analytics/events";
-import { toast } from "@renderer/lib/toast";
 import {
   getBillingIntervalLabel,
   getDefaultPaidTier,
@@ -66,6 +65,10 @@ export function BillingSettings() {
   const createPortal = useCreatePortal();
   const { data: permissions } = useMyPermissions();
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [billingFeedback, setBillingFeedback] = useState<{
+    tone: "success" | "error";
+    message: string;
+  } | null>(null);
 
   const canManageBilling =
     permissions?.permissions?.includes(OrgPermission.ORG_UPDATE) === true ||
@@ -127,7 +130,7 @@ export function BillingSettings() {
   useEffect(() => {
     const unsub = window.collabute.billing.onSuccess(() => {
       void refetch();
-      toast.success("Billing updated");
+      setBillingFeedback({ tone: "success", message: "Billing updated" });
     });
     return unsub;
   }, [refetch]);
@@ -148,8 +151,12 @@ export function BillingSettings() {
   }, []);
 
   const handleSubscribe = useCallback(async () => {
+    setBillingFeedback(null);
     if (!canManageBilling) {
-      toast.error("Only org admins or owners can manage billing");
+      setBillingFeedback({
+        tone: "error",
+        message: "Only organization admins or owners can manage billing.",
+      });
       return;
     }
 
@@ -169,13 +176,17 @@ export function BillingSettings() {
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Failed to open checkout";
-      toast.error(message);
+      setBillingFeedback({ tone: "error", message });
     }
   }, [billingInterval, canManageBilling, createCheckout, targetTier]);
 
   const handleManageSubscription = useCallback(async () => {
+    setBillingFeedback(null);
     if (!canManageBilling) {
-      toast.error("Only org admins or owners can manage billing");
+      setBillingFeedback({
+        tone: "error",
+        message: "Only organization admins or owners can manage billing.",
+      });
       return;
     }
 
@@ -196,7 +207,7 @@ export function BillingSettings() {
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Failed to open billing portal";
-      toast.error(message);
+      setBillingFeedback({ tone: "error", message });
     }
   }, [
     canManageBilling,
@@ -242,6 +253,12 @@ export function BillingSettings() {
             />
           </Button>
         </div>
+
+        {billingFeedback ? (
+          <InlineNotice tone={billingFeedback.tone} className="mb-3">
+            {billingFeedback.message}
+          </InlineNotice>
+        ) : null}
 
         <Card className="border-border/80">
           <CardContent className="px-0">

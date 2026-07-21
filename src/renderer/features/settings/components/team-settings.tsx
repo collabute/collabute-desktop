@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { deepLinkUrl } from "@shared/deep-link";
 import { Button } from "@renderer/components/ui/button";
 import { Input } from "@renderer/components/ui/input";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import {
   Select,
   SelectContent,
@@ -52,7 +53,6 @@ import type {
   TeamMember,
 } from "@shared/types";
 import { PermissionNotice } from "./permission-notice";
-import { toast } from "@renderer/lib/toast";
 import { getSafeAvatarUrl } from "@renderer/lib/avatar-url";
 import {
   getBillingTierForTeamSize,
@@ -144,6 +144,10 @@ export function TeamSettings() {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [memberToRemove, setMemberToRemove] = useState<TeamMember | null>(null);
   const [updatingMemberId, setUpdatingMemberId] = useState<string | null>(null);
+  const [teamFeedback, setTeamFeedback] = useState<{
+    tone: "success" | "error" | "info";
+    message: string;
+  } | null>(null);
 
   const { data: members = [], isLoading: membersLoading } = useTeamMembers();
   const { data: invitations = [], isLoading: invitationsLoading } =
@@ -238,7 +242,6 @@ export function TeamSettings() {
         setInviteSuccessMessage(msg);
         setInviteSuccess(true);
         setInviteEmail("");
-        toast.success(msg);
         setTimeout(() => setInviteSuccess(false), 4000);
         return;
       }
@@ -313,7 +316,10 @@ export function TeamSettings() {
 
         if (url) {
           await window.collabute.shell.openExternal(url);
-          toast.success(`${actionLabel} to continue inviting teammates.`);
+          setTeamFeedback({
+            tone: "info",
+            message: `${actionLabel} to continue inviting teammates.`,
+          });
         } else {
           setPendingBillingAction(null);
         }
@@ -322,7 +328,6 @@ export function TeamSettings() {
         const message =
           err instanceof Error ? err.message : "Failed to open billing";
         setInviteError(message);
-        toast.error(message);
       }
     },
     [canManageBilling, currentTier, launchBillingForRequiredTier]
@@ -335,14 +340,16 @@ export function TeamSettings() {
       try {
         const result = await approveInvitation.mutateAsync(invitationId);
         if (result.success) {
-          toast.success(`Approved invitation for ${email}`);
+          setTeamFeedback({
+            tone: "success",
+            message: `Approved invitation for ${email}`,
+          });
           return;
         }
 
         if (!result.billingError) {
           const message = result.error ?? "Failed to approve invitation";
-          setInviteError(message);
-          toast.error(message);
+          setTeamFeedback({ tone: "error", message });
           return;
         }
 
@@ -353,8 +360,7 @@ export function TeamSettings() {
         );
 
         if (!requiredTier || !canManageBilling) {
-          setInviteError(billingMessage);
-          toast.error(billingMessage);
+          setTeamFeedback({ tone: "error", message: billingMessage });
           return;
         }
 
@@ -369,9 +375,10 @@ export function TeamSettings() {
           const { url } = await launchBillingForRequiredTier(requiredTier);
           if (url) {
             await window.collabute.shell.openExternal(url);
-            toast.success(
-              `Upgrade to ${getBillingTierLabel(requiredTier)} to approve this invitation.`
-            );
+            setTeamFeedback({
+              tone: "info",
+              message: `Upgrade to ${getBillingTierLabel(requiredTier)} to approve this invitation.`,
+            });
           } else {
             setPendingBillingAction(null);
           }
@@ -379,14 +386,12 @@ export function TeamSettings() {
           setPendingBillingAction(null);
           const message =
             err instanceof Error ? err.message : "Failed to open billing";
-          setInviteError(message);
-          toast.error(message);
+          setTeamFeedback({ tone: "error", message });
         }
       } catch (err) {
         const message =
           err instanceof Error ? err.message : "Failed to approve invitation";
-        setInviteError(message);
-        toast.error(message);
+        setTeamFeedback({ tone: "error", message });
       }
     },
     [
@@ -401,7 +406,7 @@ export function TeamSettings() {
   useEffect(() => {
     const unsub = window.collabute.billing.onSuccess(async () => {
       if (!pendingBillingAction) {
-        toast.success("Billing updated");
+        setTeamFeedback({ tone: "success", message: "Billing updated" });
         return;
       }
 
@@ -413,8 +418,7 @@ export function TeamSettings() {
         setPendingBillingAction(null);
         const message =
           "Billing updated, but workspace limits are still syncing. Try again in a moment.";
-        setInviteError(message);
-        toast.error(message);
+        setTeamFeedback({ tone: "error", message });
         return;
       }
 
@@ -422,12 +426,18 @@ export function TeamSettings() {
       setPendingBillingAction(null);
 
       if (actionToResume.type === "send_invite") {
-        toast.success("Billing updated. Sending invitation...");
+        setTeamFeedback({
+          tone: "info",
+          message: "Billing updated. Sending invitation…",
+        });
         await sendInviteRequest(actionToResume.email);
         return;
       }
 
-      toast.success("Billing updated. Approving invitation...");
+      setTeamFeedback({
+        tone: "info",
+        message: "Billing updated. Approving invitation…",
+      });
       await handleApproveInvitation(
         actionToResume.invitationId,
         actionToResume.email
@@ -546,6 +556,12 @@ export function TeamSettings() {
           </p>
         </section>
       )}
+
+      {teamFeedback ? (
+        <InlineNotice tone={teamFeedback.tone}>
+          {teamFeedback.message}
+        </InlineNotice>
+      ) : null}
 
       {/* Members list */}
       <section className="flex flex-col gap-3">
@@ -815,7 +831,11 @@ export function TeamSettings() {
               onClick={() => {
                 if (!memberToRemove) return;
                 removeMember.mutate(memberToRemove.id, {
-                  onSuccess: () => toast.success("Member removed"),
+                  onSuccess: () =>
+                    setTeamFeedback({
+                      tone: "success",
+                      message: "Member removed",
+                    }),
                   onSettled: () => setMemberToRemove(null),
                 });
               }}

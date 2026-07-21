@@ -24,8 +24,8 @@ import type {
 import { cn } from "@renderer/lib/utils";
 import { trackTicketAction } from "@renderer/lib/analytics/helpers";
 import { getProviderLogo as getProviderLogoFromType } from "@renderer/features/tasks/lib/task-provider-display";
-import { toast } from "@renderer/lib/toast";
 import { Button } from "@renderer/components/ui/button";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { MemoryTraceText } from "@renderer/features/memory/components";
 import { DuplicateWarning } from "./duplicate-warning";
 import { SuggestionEditorPanel } from "./suggestion-editor-panel";
@@ -141,6 +141,7 @@ export function SuggestionCard({
   const [isLocallyUpdating, setIsLocallyUpdating] = useState(false);
   const [aiPrompt, setAiPrompt] = useState("");
   const [modifyError, setModifyError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [modifyClarification, setModifyClarification] = useState<string | null>(
     null
   );
@@ -230,6 +231,7 @@ export function SuggestionCard({
   };
 
   const handleApprove = (modifications?: SuggestionModifications) => {
+    setActionError(null);
     trackTicketAction("SUGGESTION_ACCEPTED", {
       suggestionId: currentSuggestion.id,
       meetingId: currentSuggestion.sourceMeetingId ?? undefined,
@@ -240,7 +242,7 @@ export function SuggestionCard({
 
     void Promise.resolve(onApprove(currentSuggestion.id, modifications)).catch(
       (error) => {
-        toast.error(
+        setActionError(
           error instanceof Error ? error.message : "Failed to create task"
         );
       }
@@ -248,6 +250,7 @@ export function SuggestionCard({
   };
 
   const handleReject = () => {
+    setActionError(null);
     trackTicketAction("SUGGESTION_REJECTED", {
       suggestionId: currentSuggestion.id,
       meetingId: currentSuggestion.sourceMeetingId ?? undefined,
@@ -256,7 +259,7 @@ export function SuggestionCard({
     });
 
     void Promise.resolve(onReject(currentSuggestion.id)).catch((error) => {
-      toast.error(
+      setActionError(
         error instanceof Error ? error.message : "Failed to reject suggestion"
       );
     });
@@ -576,6 +579,12 @@ export function SuggestionCard({
           </div>
         </div>
       </div>
+
+      {actionError ? (
+        <InlineNotice tone="error" className="mt-3">
+          {actionError}
+        </InlineNotice>
+      ) : null}
 
       <AnimatePresence initial={false} mode="wait">
         {showEditor ? (

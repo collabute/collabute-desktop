@@ -72,7 +72,6 @@ import type {
   ExternalTask,
   ExternalTasksListResponse,
   ExternalTaskSyncStatus,
-  ExternalTasksSyncOptions,
   TaskProviderType,
   TaskAIInsightResponse,
   TaskChatMessage,
@@ -422,6 +421,7 @@ export interface CollabuteAPI {
     sync: () => Promise<{ success: boolean }>;
     list: (query?: MeetingListQuery) => Promise<MeetingListResponse>;
     getDetail: (meetingId: string) => Promise<MeetingDetail>;
+    delete: (meetingId: string) => Promise<{ success: true }>;
     getTranscript: (meetingId: string) => Promise<MeetingTranscriptResponse>;
     getNotes: (meetingId: string) => Promise<MeetingNotes>;
     saveNotes: (

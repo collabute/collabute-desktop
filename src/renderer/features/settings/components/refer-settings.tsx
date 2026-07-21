@@ -1,9 +1,14 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { CheckListIcon, Copy01Icon, Link01Icon } from "@hugeicons/core-free-icons";
+import {
+  CheckListIcon,
+  Copy01Icon,
+  Link01Icon,
+} from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useState } from "react";
 import { Card, CardContent } from "@renderer/components/ui/card";
 import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { cn } from "@renderer/lib/utils";
 import {
   useReferralInfo,
@@ -12,7 +17,6 @@ import {
 } from "@renderer/features/settings/hooks/use-referral-queries";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { REFERRAL_EVENTS } from "@renderer/lib/analytics/events";
-import { toast } from "@renderer/lib/toast";
 import type { ReferralHistoryItem } from "@shared/types";
 
 function formatCents(cents: number): string {
@@ -87,14 +91,22 @@ function SkeletonLine({ className }: { className?: string }) {
 function ReferralLinkSection() {
   const { data, isLoading } = useReferralInfo();
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
 
   const handleCopy = useCallback(async () => {
     if (!data?.referralUrl) return;
-    await navigator.clipboard.writeText(data.referralUrl);
-    setCopied(true);
-    trackEvent(REFERRAL_EVENTS.LINK_COPIED, {});
-    toast.success("Referral link copied!");
-    setTimeout(() => setCopied(false), 2000);
+    setCopyError(null);
+    try {
+      await navigator.clipboard.writeText(data.referralUrl);
+      setCopied(true);
+      trackEvent(REFERRAL_EVENTS.LINK_COPIED, {});
+      setTimeout(() => setCopied(false), 2000);
+    } catch (error) {
+      console.error("[ReferralSettings] Failed to copy referral link:", error);
+      setCopyError(
+        "Couldn't copy the referral link. Select it and copy manually."
+      );
+    }
   }, [data?.referralUrl]);
 
   return (
@@ -111,7 +123,10 @@ function ReferralLinkSection() {
           <CardContent className="p-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                <HugeiconsIcon icon={Link01Icon} className="h-4 w-4 text-primary" />
+                <HugeiconsIcon
+                  icon={Link01Icon}
+                  className="h-4 w-4 text-primary"
+                />
               </div>
               <span className="text-sm font-medium text-foreground truncate select-all">
                 {data?.referralUrl ?? "—"}
@@ -125,7 +140,10 @@ function ReferralLinkSection() {
               className="gap-1.5 shrink-0"
             >
               {copied ? (
-                <HugeiconsIcon icon={CheckListIcon} className="h-3.5 w-3.5 text-success" />
+                <HugeiconsIcon
+                  icon={CheckListIcon}
+                  className="h-3.5 w-3.5 text-success"
+                />
               ) : (
                 <HugeiconsIcon icon={Copy01Icon} className="h-3.5 w-3.5" />
               )}
@@ -134,6 +152,7 @@ function ReferralLinkSection() {
           </CardContent>
         </Card>
       )}
+      {copyError ? <InlineNotice tone="error">{copyError}</InlineNotice> : null}
     </section>
   );
 }
