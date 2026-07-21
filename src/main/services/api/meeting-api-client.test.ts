@@ -97,6 +97,43 @@ describe("MeetingApiClient quickStart idempotency", () => {
     );
   });
 
+  it("loads durable capture state for upcoming calendar events", async () => {
+    const client = new MeetingApiClient({
+      baseUrl: "https://api.example.test",
+      token: "access-token",
+    });
+
+    await client.listUpcomingMeetingBotCaptures();
+
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      "https://api.example.test/api/meeting-capture/upcoming?limit=50",
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Authorization: "Bearer access-token",
+        }),
+      })
+    );
+  });
+
+  it("uses an explicit retry endpoint instead of creating another capture", async () => {
+    const client = new MeetingApiClient({
+      baseUrl: "https://api.example.test",
+      token: "access-token",
+    });
+
+    await client.retryMeetingBot("capture-1", "desktop:retry:capture-1");
+
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      "https://api.example.test/api/meeting-capture/capture-1/retry",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({
+          "idempotency-key": "desktop:retry:capture-1",
+        }),
+      })
+    );
+  });
+
   it("renews a session-bound receipt only for the already accepted automatic policy", async () => {
     globalThis.fetch = mock(async (url: string) => {
       if (url.endsWith("/readiness")) {

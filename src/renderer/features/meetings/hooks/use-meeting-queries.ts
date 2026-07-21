@@ -6,6 +6,10 @@ import {
 } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { meetingKeys } from "@renderer/hooks/query-keys";
+import {
+  optimisticallyRemoveMeetingFromCache,
+  restoreMeetingListCache,
+} from "@renderer/features/meetings/lib/meeting-deletion";
 import type {
   MeetingListQuery,
   CreateMeetingInternalShareInput,
@@ -35,6 +39,21 @@ export function getMissingOverviewRefetchInterval(
     return MISSING_OVERVIEW_REFETCH_INTERVAL_MS;
   }
 
+  return false;
+}
+
+export function getMissingTranscriptRefetchInterval(
+  transcript: unknown,
+  meeting: Pick<MeetingDetail, "hasTranscription" | "status"> | null | undefined
+): number | false {
+  if (transcript || !meeting) return false;
+  if (
+    meeting.status === "PROCESSING" ||
+    meeting.status === "TRANSCRIPT_READY" ||
+    (meeting.status === "COMPLETED" && meeting.hasTranscription)
+  ) {
+    return MISSING_OVERVIEW_REFETCH_INTERVAL_MS;
+  }
   return false;
 }
 
@@ -81,23 +100,12 @@ export function useDeleteMeeting() {
   return useMutation({
     mutationFn: (meetingId: string) =>
       window.collabute.meetings.delete(meetingId),
+    onMutate: (meetingId) =>
+      optimisticallyRemoveMeetingFromCache(queryClient, meetingId),
+    onError: (_, __, snapshot) => {
+      restoreMeetingListCache(queryClient, snapshot);
+    },
     onSuccess: (_, meetingId) => {
-      queryClient.setQueriesData<MeetingListResponse>(
-        { queryKey: meetingKeys.lists() },
-        (previous) => {
-          if (!previous) return previous;
-          const meetings = previous.meetings.filter(
-            (meeting) => meeting.id !== meetingId
-          );
-          if (meetings.length === previous.meetings.length) return previous;
-          return {
-            ...previous,
-            meetings,
-            total: Math.max(0, previous.total - 1),
-          };
-        }
-      );
-
       queryClient.removeQueries({ queryKey: meetingKeys.detail(meetingId) });
       queryClient.removeQueries({
         queryKey: meetingKeys.transcript(meetingId),
@@ -107,7 +115,6 @@ export function useDeleteMeeting() {
       queryClient.removeQueries({
         queryKey: meetingKeys.internalShares(meetingId),
       });
-      void queryClient.invalidateQueries({ queryKey: meetingKeys.lists() });
     },
   });
 }
@@ -152,13 +159,19 @@ export function useMeetingModeSync(): void {
 /**
  * Fetch meeting transcript
  */
-export function useMeetingTranscript(meetingId: string | null) {
+export function useMeetingTranscript(
+  meetingId: string | null,
+  meeting?: Pick<MeetingDetail, "hasTranscription" | "status"> | null
+) {
   return useQuery({
     queryKey: meetingKeys.transcript(meetingId ?? ""),
     queryFn: () => window.collabute.meetings.getTranscript(meetingId!),
     enabled: Boolean(meetingId),
     staleTime: 5 * 60 * 1000, // 5 minutes
     gcTime: 30 * 60 * 1000, // 30 minutes
+    refetchInterval: (query) =>
+      getMissingTranscriptRefetchInterval(query.state.data, meeting),
+    refetchOnWindowFocus: true,
   });
 }
 

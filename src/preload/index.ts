@@ -870,6 +870,10 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_CAPTURE_AUTOMATION_GET),
     setAutomation: (input: { enabled: boolean; acceptDisclosure?: boolean }) =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_CAPTURE_AUTOMATION_SET, input),
+    getUpcoming: () =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_CAPTURE_UPCOMING_GET),
+    retry: (captureId: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_CAPTURE_RETRY, captureId),
   },
 
   meetingPrompt: {
