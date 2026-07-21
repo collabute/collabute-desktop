@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Delete02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { Button } from "@renderer/components/ui/button";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import {
   Dialog,
   DialogContent,
@@ -11,6 +12,7 @@ import {
   DialogTitle,
 } from "@renderer/components/ui/dialog";
 import { useDeleteMeeting } from "@renderer/features/meetings/hooks/use-meeting-queries";
+import { getMeetingDeletionErrorMessage } from "@renderer/features/meetings/lib/meeting-deletion";
 
 interface DeleteMeetingDialogProps {
   meetingId: string;
@@ -28,11 +30,15 @@ export function DeleteMeetingDialog({
   onDeleted,
 }: DeleteMeetingDialogProps) {
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
+  const deletionStartedRef = useRef(false);
   const deleteMeeting = useDeleteMeeting();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    if (open) setErrorMessage(null);
+    if (open) {
+      deletionStartedRef.current = false;
+      setErrorMessage(null);
+    }
   }, [open, meetingId]);
 
   const handleOpenChange = (nextOpen: boolean) => {
@@ -41,17 +47,17 @@ export function DeleteMeetingDialog({
   };
 
   const handleDelete = async () => {
+    if (deletionStartedRef.current) return;
+    deletionStartedRef.current = true;
     setErrorMessage(null);
     try {
       await deleteMeeting.mutateAsync(meetingId);
       onOpenChange(false);
       onDeleted?.();
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "The meeting could not be deleted. Please try again."
-      );
+      setErrorMessage(getMeetingDeletionErrorMessage(error));
+    } finally {
+      deletionStartedRef.current = false;
     }
   };
 
@@ -79,12 +85,9 @@ export function DeleteMeetingDialog({
         </DialogHeader>
 
         {errorMessage && (
-          <p
-            role="alert"
-            className="mt-3 rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive"
-          >
+          <InlineNotice tone="error" className="mt-3">
             {errorMessage}
-          </p>
+          </InlineNotice>
         )}
 
         <DialogFooter className="mt-5">
@@ -102,8 +105,19 @@ export function DeleteMeetingDialog({
             variant="destructive"
             onClick={() => void handleDelete()}
             disabled={deleteMeeting.isPending}
+            aria-busy={deleteMeeting.isPending}
           >
-            {deleteMeeting.isPending ? "Deleting…" : "Delete meeting"}
+            {deleteMeeting.isPending && (
+              <span
+                aria-hidden="true"
+                className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-r-transparent"
+              />
+            )}
+            {deleteMeeting.isPending
+              ? "Deleting…"
+              : errorMessage
+                ? "Try again"
+                : "Delete meeting"}
           </Button>
         </DialogFooter>
       </DialogContent>
