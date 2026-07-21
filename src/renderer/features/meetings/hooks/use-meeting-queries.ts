@@ -6,6 +6,10 @@ import {
 } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { meetingKeys } from "@renderer/hooks/query-keys";
+import {
+  optimisticallyRemoveMeetingFromCache,
+  restoreMeetingListCache,
+} from "@renderer/features/meetings/lib/meeting-deletion";
 import type {
   MeetingListQuery,
   CreateMeetingInternalShareInput,
@@ -96,23 +100,12 @@ export function useDeleteMeeting() {
   return useMutation({
     mutationFn: (meetingId: string) =>
       window.collabute.meetings.delete(meetingId),
+    onMutate: (meetingId) =>
+      optimisticallyRemoveMeetingFromCache(queryClient, meetingId),
+    onError: (_, __, snapshot) => {
+      restoreMeetingListCache(queryClient, snapshot);
+    },
     onSuccess: (_, meetingId) => {
-      queryClient.setQueriesData<MeetingListResponse>(
-        { queryKey: meetingKeys.lists() },
-        (previous) => {
-          if (!previous) return previous;
-          const meetings = previous.meetings.filter(
-            (meeting) => meeting.id !== meetingId
-          );
-          if (meetings.length === previous.meetings.length) return previous;
-          return {
-            ...previous,
-            meetings,
-            total: Math.max(0, previous.total - 1),
-          };
-        }
-      );
-
       queryClient.removeQueries({ queryKey: meetingKeys.detail(meetingId) });
       queryClient.removeQueries({
         queryKey: meetingKeys.transcript(meetingId),
@@ -122,7 +115,6 @@ export function useDeleteMeeting() {
       queryClient.removeQueries({
         queryKey: meetingKeys.internalShares(meetingId),
       });
-      void queryClient.invalidateQueries({ queryKey: meetingKeys.lists() });
     },
   });
 }

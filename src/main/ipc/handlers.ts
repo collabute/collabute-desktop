@@ -1218,13 +1218,21 @@ export function registerIpcHandlers(
         { method: "DELETE" }
       );
 
+      // Deletion is idempotent from the UI's perspective. If another client or
+      // a previous retry already removed it, keep the optimistic UI resolved.
+      if (response.status === 404) {
+        return { success: true };
+      }
+
       if (!response.ok) {
         const payload = (await response.json().catch(() => null)) as {
           message?: string | string[];
+          error?: { message?: string | string[] };
         } | null;
-        const message = Array.isArray(payload?.message)
-          ? payload.message.join(" ")
-          : payload?.message;
+        const rawMessage = payload?.message ?? payload?.error?.message;
+        const message = Array.isArray(rawMessage)
+          ? rawMessage.join(" ")
+          : rawMessage;
         console.error("[Meetings] Error deleting meeting:", response.status);
         throw new Error(
           message || `Meeting deletion failed: ${response.status}`
