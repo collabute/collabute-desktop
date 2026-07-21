@@ -1356,10 +1356,28 @@ class CollabuteApp {
           const capture = await client.getMeetingBotCapture(
             reservation.captureId
           );
+          if (["FAILED", "PARTIAL"].includes(capture.status)) {
+            return {
+              success: false,
+              error:
+                "The previous notetaker attempt failed. Use Retry notetaker to try again safely.",
+              code: "BOT_RETRY_REQUIRED",
+              ...(capture.meetingId ? { meetingId: capture.meetingId } : {}),
+            };
+          }
+          if (["CANCELLED", "CANCEL_REQUESTED"].includes(capture.status)) {
+            return {
+              success: false,
+              error:
+                "This notetaker request is being cancelled. Wait a moment before sending it again.",
+              code: "BOT_CANCELLING",
+              ...(capture.meetingId ? { meetingId: capture.meetingId } : {}),
+            };
+          }
           this.showMainWindow();
           return {
             success: true,
-            meetingId: capture.meetingId,
+            ...(capture.meetingId ? { meetingId: capture.meetingId } : {}),
             code: "BOT_RESERVED",
           };
         } catch (error) {
@@ -1488,8 +1506,13 @@ class CollabuteApp {
         result.code === "CAPTURE_REAUTH_REQUIRED" ||
           result.code === "CAPTURE_AUTH_UNTRUSTED"
           ? "Sign in again required"
-          : "Couldn't start recording",
-        result.error ?? "Open Collabute and start recording manually.",
+          : input?.captureMode === "BOT"
+            ? "Couldn't send notetaker"
+            : "Couldn't start recording",
+        result.error ??
+          (input?.captureMode === "BOT"
+            ? "Open Collabute and try sending the notetaker again."
+            : "Open Collabute and start recording manually."),
         { silent: true }
       );
       return result;

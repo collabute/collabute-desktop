@@ -54,6 +54,10 @@ import {
   type UpcomingMeetingContext,
 } from "@renderer/features/meetings/lib/upcoming-meeting";
 import { useIntegrationConnectAction } from "@renderer/features/integrations/hooks/use-integration-connect-action";
+import {
+  getMeetingBotPresentation,
+  isSupportedBotMeetingUrl,
+} from "@renderer/features/meetings/lib/meeting-bot-status";
 interface HomeViewMinimalProps {
   user: AuthUser | null;
   recording: RecordingState | null;
@@ -81,9 +85,13 @@ interface HomeViewMinimalProps {
   onStartRecording: (
     options?: Pick<
       RecordingStartOptions,
-      "title" | "calendarEventId" | "meetingUrl" | "calendarAttendees"
+      | "title"
+      | "calendarEventId"
+      | "meetingUrl"
+      | "calendarAttendees"
+      | "captureMode"
     >
-  ) => void; // Simplified - uses system default microphone
+  ) => Promise<boolean>; // Simplified - uses system default microphone
   onStopRecording: () => void;
   lastCompletedMeeting?: RecentMeetingData | null;
   onViewMeeting?: (meetingId: string) => void;
@@ -374,11 +382,15 @@ export const HomeViewMinimal = memo(
       (
         options?: Pick<
           RecordingStartOptions,
-          "title" | "calendarEventId" | "meetingUrl" | "calendarAttendees"
+          | "title"
+          | "calendarEventId"
+          | "meetingUrl"
+          | "calendarAttendees"
+          | "captureMode"
         >
       ) => {
         // Simplified - no mic selection, uses system default.
-        onStartRecording(options);
+        return onStartRecording(options);
       },
       [onStartRecording]
     );
@@ -841,9 +853,13 @@ function CollapsibleScheduleSection({
   onStartRecording: (
     options?: Pick<
       RecordingStartOptions,
-      "title" | "calendarEventId" | "meetingUrl" | "calendarAttendees"
+      | "title"
+      | "calendarEventId"
+      | "meetingUrl"
+      | "calendarAttendees"
+      | "captureMode"
     >
-  ) => void;
+  ) => Promise<boolean>;
   onViewMeeting?: (meetingId: string) => void;
   onViewUpcomingMeeting?: (context: UpcomingMeetingContext) => void;
   members: TeamMember[];
@@ -881,9 +897,13 @@ function UpcomingEventsSection({
   onStartRecording: (
     options?: Pick<
       RecordingStartOptions,
-      "title" | "calendarEventId" | "meetingUrl" | "calendarAttendees"
+      | "title"
+      | "calendarEventId"
+      | "meetingUrl"
+      | "calendarAttendees"
+      | "captureMode"
     >
-  ) => void;
+  ) => Promise<boolean>;
   onViewMeeting?: (meetingId: string) => void;
   onViewUpcomingMeeting?: (context: UpcomingMeetingContext) => void;
   members: TeamMember[];
@@ -891,19 +911,80 @@ function UpcomingEventsSection({
   const [showAll, setShowAll] = useState(false);
   const [openingEventId, setOpeningEventId] = useState<string | null>(null);
   const [meetingOpenError, setMeetingOpenError] = useState<string | null>(null);
-  const [meetingBotAutomationEnabled, setMeetingBotAutomationEnabled] =
-    useState(false);
+  const [meetingBotAutomation, setMeetingBotAutomation] = useState({
+    enabled: false,
+    available: false,
+    error: undefined as string | undefined,
+  });
+  const [capturesByEvent, setCapturesByEvent] = useState<
+    Record<string, { id: string; status: string }>
+  >({});
+  const [captureActionByEvent, setCaptureActionByEvent] = useState<
+    Record<string, "sending" | "retrying" | undefined>
+  >({});
+  const [captureActionError, setCaptureActionError] = useState<string | null>(
+    null
+  );
   const displayEvents = showAll ? allEvents : allEvents.slice(0, 5);
+
+  const refreshCaptureState = useCallback(async () => {
+    const captures = await window.collabute.meetingCapture.getUpcoming();
+    const next: Record<string, { id: string; status: string }> = {};
+    for (const capture of captures) {
+      if (capture.calendarEventId && !next[capture.calendarEventId]) {
+        next[capture.calendarEventId] = {
+          id: capture.id,
+          status: capture.status,
+        };
+      }
+    }
+    setCapturesByEvent(next);
+  }, []);
 
   useEffect(() => {
     let mounted = true;
-    void window.collabute.meetingCapture.getAutomation().then((automation) => {
-      if (mounted) setMeetingBotAutomationEnabled(automation.enabled);
-    });
+    void window.collabute.meetingCapture
+      .getAutomation()
+      .then((automation) => {
+        if (!mounted) return;
+        setMeetingBotAutomation({
+          enabled: automation.enabled,
+          available: automation.available,
+          error: automation.error,
+        });
+        if (automation.enabled) {
+          void refreshCaptureState().catch((error) => {
+            console.error(
+              "[HomeViewMinimal] Failed to refresh meeting bot status:",
+              error
+            );
+          });
+        }
+      })
+      .catch((error) => {
+        if (!mounted) return;
+        setMeetingBotAutomation({
+          enabled: false,
+          available: false,
+          error:
+            error instanceof Error ? error.message : "Notetaker unavailable",
+        });
+      });
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [refreshCaptureState]);
+
+  useEffect(() => {
+    if (!meetingBotAutomation.enabled) return;
+    const refresh = () => void refreshCaptureState().catch(() => undefined);
+    const interval = window.setInterval(refresh, 10_000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [meetingBotAutomation.enabled, refreshCaptureState]);
 
   const formatTime = (dateStr: string) => {
     const date = new Date(dateStr);
@@ -982,16 +1063,88 @@ function UpcomingEventsSection({
       if (!meetingUrl) return;
 
       onSelectEvent(event);
-      void openMeetingDetail(event);
       void window.collabute.shell.openExternal(meetingUrl);
-      onStartRecording({
-        title: event.title,
-        calendarEventId: event.id,
-        meetingUrl,
-        calendarAttendees: event.attendees,
-      });
     },
-    [onSelectEvent, onStartRecording, openMeetingDetail]
+    [onSelectEvent]
+  );
+
+  const handleCaptureAction = useCallback(
+    async (event: CalendarEvent) => {
+      onSelectEvent(event);
+      setCaptureActionError(null);
+
+      if (!meetingBotAutomation.enabled) {
+        await onStartRecording({
+          title: event.title,
+          calendarEventId: event.id,
+          meetingUrl: event.meetingUrl,
+          calendarAttendees: event.attendees,
+        });
+        return;
+      }
+
+      if (!meetingBotAutomation.available) {
+        setCaptureActionError(
+          meetingBotAutomation.error ||
+            "The meeting notetaker is unavailable for this account right now."
+        );
+        return;
+      }
+
+      const capture = capturesByEvent[event.id];
+      const presentation = getMeetingBotPresentation(capture?.status);
+      setCaptureActionByEvent((current) => ({
+        ...current,
+        [event.id]: presentation.action === "retry" ? "retrying" : "sending",
+      }));
+      try {
+        if (presentation.action === "retry" && capture?.id) {
+          await window.collabute.meetingCapture.retry(capture.id);
+        } else {
+          const success = await onStartRecording({
+            title: event.title,
+            calendarEventId: event.id,
+            meetingUrl: event.meetingUrl,
+            calendarAttendees: event.attendees,
+            captureMode: "BOT",
+          });
+          if (!success) {
+            setCaptureActionError(
+              "The notetaker was not sent. Review the message above and try again."
+            );
+            return;
+          }
+        }
+
+        setCapturesByEvent((current) => ({
+          ...current,
+          [event.id]: {
+            id: capture?.id ?? "",
+            status: "REQUESTED",
+          },
+        }));
+        await refreshCaptureState();
+      } catch (error) {
+        console.error("[HomeViewMinimal] Meeting bot action failed:", error);
+        setCaptureActionError(
+          error instanceof Error
+            ? error.message
+            : "The notetaker action failed. Please try again."
+        );
+      } finally {
+        setCaptureActionByEvent((current) => ({
+          ...current,
+          [event.id]: undefined,
+        }));
+      }
+    },
+    [
+      capturesByEvent,
+      meetingBotAutomation,
+      onSelectEvent,
+      onStartRecording,
+      refreshCaptureState,
+    ]
   );
 
   // List View - shows all upcoming events
@@ -1015,6 +1168,11 @@ function UpcomingEventsSection({
           {meetingOpenError}
         </InlineNotice>
       ) : null}
+      {captureActionError ? (
+        <InlineNotice tone="error" className="mb-3">
+          {captureActionError}
+        </InlineNotice>
+      ) : null}
 
       {/* Events List */}
       <div className="space-y-2">
@@ -1023,6 +1181,24 @@ function UpcomingEventsSection({
             e.attendees,
             members
           );
+          const capture = capturesByEvent[e.id];
+          const captureAction = captureActionByEvent[e.id];
+          const hasMeetingUrl = Boolean(e.meetingUrl?.trim());
+          const hasSupportedBotUrl = isSupportedBotMeetingUrl(e.meetingUrl);
+          const botPresentation = getMeetingBotPresentation(
+            captureAction ? "DISPATCHING" : capture?.status
+          );
+          const captureDisabled =
+            meetingBotAutomation.enabled &&
+            (!meetingBotAutomation.available ||
+              (capture
+                ? botPresentation.disabled
+                : !hasSupportedBotUrl || botPresentation.disabled));
+          const unavailableTitle = !hasMeetingUrl
+            ? "Add a Google Meet or Zoom link to this calendar event first."
+            : !hasSupportedBotUrl
+              ? "The notetaker currently supports Google Meet and Zoom links."
+              : meetingBotAutomation.error || "Notetaker unavailable";
 
           return (
             <MeetingCardMinimal
@@ -1052,7 +1228,8 @@ function UpcomingEventsSection({
                   ) : null}
                   <Button
                     type="button"
-                    onClick={() => {
+                    onClick={(event) => {
+                      event.stopPropagation();
                       void openMeetingDetail(e);
                     }}
                     variant="outline"
@@ -1060,28 +1237,58 @@ function UpcomingEventsSection({
                     className="text-xs"
                     disabled={openingEventId === e.id}
                   >
-                    <HugeiconsIcon icon={Plug01Icon} size={12} weight="bold" />
-                    <span>Notes</span>
+                    {openingEventId === e.id ? (
+                      <SpinnerGapIcon size={12} className="animate-spin" />
+                    ) : (
+                      <HugeiconsIcon
+                        icon={Plug01Icon}
+                        size={12}
+                        weight="bold"
+                      />
+                    )}
+                    <span>
+                      {openingEventId === e.id ? "Opening…" : "Notes"}
+                    </span>
                   </Button>
                   <Button
                     type="button"
-                    onClick={() => {
-                      onSelectEvent(e);
-                      onStartRecording({
-                        title: e.title,
-                        calendarEventId: e.id,
-                        meetingUrl: e.meetingUrl,
-                        calendarAttendees: e.attendees,
-                      });
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void handleCaptureAction(e);
                     }}
                     variant="outline"
                     size="sm"
                     className="group/capture text-xs"
+                    disabled={captureDisabled}
+                    aria-busy={botPresentation.busy}
+                    title={
+                      meetingBotAutomation.enabled &&
+                      !capture &&
+                      (!meetingBotAutomation.available || !hasSupportedBotUrl)
+                        ? unavailableTitle
+                        : undefined
+                    }
                   >
-                    <HugeiconsIcon icon={Video02Icon} size={12} weight="fill" />
-                    <span>
-                      {meetingBotAutomationEnabled
-                        ? "Send notetaker"
+                    {botPresentation.busy ? (
+                      <SpinnerGapIcon size={12} className="animate-spin" />
+                    ) : (
+                      <HugeiconsIcon
+                        icon={Video02Icon}
+                        size={12}
+                        weight="fill"
+                      />
+                    )}
+                    <span aria-live="polite">
+                      {meetingBotAutomation.enabled
+                        ? capture
+                          ? botPresentation.label
+                          : !hasMeetingUrl
+                            ? "Add meeting link"
+                            : !hasSupportedBotUrl
+                              ? "Unsupported meeting"
+                              : meetingBotAutomation.available
+                                ? botPresentation.label
+                                : "Notetaker unavailable"
                         : "Capture"}
                     </span>
                   </Button>

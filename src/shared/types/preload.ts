@@ -224,6 +224,21 @@ export interface CollabuteAPI {
       consentRequired?: boolean;
       error?: string;
     }>;
+    getUpcoming: () => Promise<
+      Array<{
+        id: string;
+        meetingId: string | null;
+        calendarEventId: string | null;
+        status: string;
+        platform: "GOOGLE_MEET" | "ZOOM";
+      }>
+    >;
+    retry: (captureId: string) => Promise<{
+      commandId: string;
+      captureId: string | null;
+      status: string;
+      replayed: boolean;
+    }>;
   };
 
   speechInput: {

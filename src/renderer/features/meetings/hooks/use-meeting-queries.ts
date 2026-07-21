@@ -38,6 +38,21 @@ export function getMissingOverviewRefetchInterval(
   return false;
 }
 
+export function getMissingTranscriptRefetchInterval(
+  transcript: unknown,
+  meeting: Pick<MeetingDetail, "hasTranscription" | "status"> | null | undefined
+): number | false {
+  if (transcript || !meeting) return false;
+  if (
+    meeting.status === "PROCESSING" ||
+    meeting.status === "TRANSCRIPT_READY" ||
+    (meeting.status === "COMPLETED" && meeting.hasTranscription)
+  ) {
+    return MISSING_OVERVIEW_REFETCH_INTERVAL_MS;
+  }
+  return false;
+}
+
 /**
  * Fetch paginated meeting list with stale-while-revalidate
  */
@@ -152,13 +167,19 @@ export function useMeetingModeSync(): void {
 /**
  * Fetch meeting transcript
  */
-export function useMeetingTranscript(meetingId: string | null) {
+export function useMeetingTranscript(
+  meetingId: string | null,
+  meeting?: Pick<MeetingDetail, "hasTranscription" | "status"> | null
+) {
   return useQuery({
     queryKey: meetingKeys.transcript(meetingId ?? ""),
     queryFn: () => window.collabute.meetings.getTranscript(meetingId!),
     enabled: Boolean(meetingId),
     staleTime: 5 * 60 * 1000, // 5 minutes
     gcTime: 30 * 60 * 1000, // 30 minutes
+    refetchInterval: (query) =>
+      getMissingTranscriptRefetchInterval(query.state.data, meeting),
+    refetchOnWindowFocus: true,
   });
 }
 
