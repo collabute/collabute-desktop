@@ -70,6 +70,8 @@ import {
   useConnectPosthogMcp,
   useDisconnectGithubMcp,
   useDisconnectPosthogMcp,
+  usePosthogMcpProjects,
+  useSelectPosthogMcpProject,
 } from "@renderer/features/integrations/hooks/use-mcp-provider-queries";
 import {
   useMyPermissions,
@@ -591,6 +593,17 @@ export function IntegrationsSettings({
   const canConfigureOrgIntegrations =
     permissions?.permissions?.includes("integration:configure") ??
     canConnectOrgIntegrations;
+  const {
+    data: posthogProjects,
+    isLoading: posthogProjectsLoading,
+    isError: posthogProjectsError,
+    refetch: refetchPosthogProjects,
+  } = usePosthogMcpProjects(
+    manageDialog === "posthog" &&
+      posthogStatus.connected &&
+      canConfigureOrgIntegrations
+  );
+  const selectPosthogProject = useSelectPosthogMcpProject();
   const posthogConnectDisabledReason = "Ask your admin to connect";
   const { data: entitlement } = useBillingEntitlement();
   const canUsePremiumIntegrations =
@@ -2007,6 +2020,74 @@ export function IntegrationsSettings({
                   {posthogStatus.lastValidationError}
                 </p>
               ) : null}
+              <div>
+                <label className="mb-2 block text-xs font-medium text-muted-foreground">
+                  Default project
+                </label>
+                {!canConfigureOrgIntegrations ? (
+                  <span className="text-xs text-muted-foreground">
+                    {posthogStatus.projectName ??
+                      "Ask your admin to select a default project"}
+                  </span>
+                ) : posthogProjectsLoading ? (
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <HugeiconsIcon icon={LinerIcon} className="animate-spin" />
+                    Loading projects…
+                  </div>
+                ) : posthogProjectsError ? (
+                  <div className="flex items-center gap-2 text-xs text-destructive">
+                    <HugeiconsIcon
+                      icon={Cancel01Icon}
+                      className="h-3.5 w-3.5"
+                    />
+                    <span>Failed to load projects</span>
+                    <button
+                      type="button"
+                      onClick={() => refetchPosthogProjects()}
+                      className="underline hover:no-underline"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : posthogProjects && posthogProjects.length > 0 ? (
+                  <Select
+                    value={posthogStatus.projectId ?? undefined}
+                    onValueChange={(projectId) => {
+                      selectPosthogProject.mutate(projectId, {
+                        onSuccess: () => {
+                          toast.success("Default PostHog project updated");
+                          void invalidateIntegrationsStatus();
+                        },
+                        onError: (error) =>
+                          toast.error(
+                            error instanceof Error
+                              ? error.message
+                              : "Failed to update the default PostHog project"
+                          ),
+                      });
+                    }}
+                    disabled={selectPosthogProject.isPending}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder="Select a project…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {posthogProjects.map((project) => (
+                        <SelectItem key={project.id} value={project.id}>
+                          {project.name}
+                          {project.organizationName
+                            ? ` (${project.organizationName})`
+                            : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <span className="text-xs text-muted-foreground">
+                    No projects found in the connected PostHog account
+                  </span>
+                )}
+              </div>
               <IntegrationAccessControl
                 integrationType="posthog"
                 isConnected={posthogStatus.connected}
