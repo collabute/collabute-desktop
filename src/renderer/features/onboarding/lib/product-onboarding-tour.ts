@@ -27,6 +27,32 @@ export interface ProductOnboardingTourStorage {
   setItem(key: string, value: string): void;
 }
 
+export interface ProductOnboardingTourRunState {
+  isAuthenticated: boolean;
+  isLoading: boolean;
+  needsOnboarding: boolean;
+  needsPersonalOnboarding: boolean;
+  needsPermissions: boolean;
+  isConnected: boolean;
+  tourStatus: ProductOnboardingTourState["status"] | null | undefined;
+  activeView: string;
+}
+
+export function canRunProductOnboardingTour(
+  state: ProductOnboardingTourRunState
+): boolean {
+  return (
+    state.isAuthenticated &&
+    !state.isLoading &&
+    !state.needsOnboarding &&
+    !state.needsPersonalOnboarding &&
+    !state.needsPermissions &&
+    state.isConnected &&
+    state.tourStatus === "active" &&
+    state.activeView === "home"
+  );
+}
+
 export function getProductOnboardingTourStorageKey(userId: string): string {
   return `collabute:product-onboarding-tour:${PRODUCT_ONBOARDING_TOUR_ID}:${userId}`;
 }
