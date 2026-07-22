@@ -2274,7 +2274,7 @@ export function registerIpcHandlers(
             Authorization: `Bearer ${tokens.accessToken}`,
             "X-Collabute-Timezone":
               Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-            "X-Collabute-UI-Layout": "bento-grid",
+            "X-Collabute-UI-Layout": "mixed-list",
           },
         }
       );
