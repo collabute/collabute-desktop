@@ -121,6 +121,7 @@ import {
 import {
   PRODUCT_ONBOARDING_TOUR_STEPS,
   activateProductOnboardingTour,
+  canRunProductOnboardingTour,
   completeProductOnboardingTourStep,
   readProductOnboardingTourState,
   writeProductOnboardingTourState,
@@ -506,6 +507,10 @@ export function App() {
     meetingId: meetingIdForChat,
     providerType: activeProviderType ?? null,
   });
+  const resetSessionStateRef = useRef(resetSessionState);
+  useEffect(() => {
+    resetSessionStateRef.current = resetSessionState;
+  }, [resetSessionState]);
   const invalidateHomeChatSessions = useInvalidateHomeChatSessions();
 
   const { isConnected } = useConnectivity();
@@ -521,7 +526,7 @@ export function App() {
     }
     queryClient.clear();
     clearPersistedQueryCache();
-    resetSessionState();
+    resetSessionStateRef.current();
 
     setActiveView("home");
     setSelectedMeetingId(null);
@@ -546,7 +551,7 @@ export function App() {
     setNeedsOnboarding(false);
     setNeedsPersonalOnboarding(false);
     setNeedsPermissions(false);
-  }, [queryClient, resetSessionState]);
+  }, [queryClient]);
 
   // Keep meeting cache in sync with recording/transcript events
   useMeetingInvalidation();
@@ -1331,14 +1336,16 @@ export function App() {
     needsPermissions,
   ]);
 
-  const shouldRunProductOnboardingTour =
-    isAuthenticated &&
-    !loading &&
-    !needsOnboarding &&
-    !needsPersonalOnboarding &&
-    !needsPermissions &&
-    isConnected &&
-    productOnboardingTourState?.status === "active";
+  const shouldRunProductOnboardingTour = canRunProductOnboardingTour({
+    isAuthenticated,
+    isLoading: loading,
+    needsOnboarding,
+    needsPersonalOnboarding,
+    needsPermissions,
+    isConnected,
+    tourStatus: productOnboardingTourState?.status,
+    activeView,
+  });
 
   useEffect(() => {
     if (!shouldRunProductOnboardingTour) return;

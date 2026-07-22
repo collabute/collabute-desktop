@@ -1,10 +1,41 @@
 import {
+  canRunProductOnboardingTour,
   activateProductOnboardingTour,
   completeProductOnboardingTourStep,
   getProductOnboardingTourStorageKey,
   readProductOnboardingTourState,
   writeProductOnboardingTourState,
 } from "./product-onboarding-tour";
+
+describe("product onboarding tour routing", () => {
+  const readyState = {
+    isAuthenticated: true,
+    isLoading: false,
+    needsOnboarding: false,
+    needsPersonalOnboarding: false,
+    needsPermissions: false,
+    isConnected: true,
+    tourStatus: "active" as const,
+  };
+
+  it("runs on Home when the account is ready", () => {
+    expect(
+      canRunProductOnboardingTour({
+        ...readyState,
+        activeView: "home",
+      })
+    ).toBe(true);
+  });
+
+  it("pauses instead of redirecting users away from meeting details", () => {
+    expect(
+      canRunProductOnboardingTour({
+        ...readyState,
+        activeView: "meetings",
+      })
+    ).toBe(false);
+  });
+});
 
 class MemoryStorage {
   private values = new Map<string, string>();
