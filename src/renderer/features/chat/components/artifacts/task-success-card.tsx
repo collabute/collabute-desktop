@@ -1,5 +1,5 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { CheckListIcon, SquareArrowUp01Icon } from "@hugeicons/core-free-icons";
+import { CheckmarkCircle01Icon, SquareArrowUp01Icon } from "@hugeicons/core-free-icons";
 import { motion } from "framer-motion";
 import { cn } from "@renderer/lib/utils";
 import { Card, CardContent } from "@renderer/components/ui/card";
@@ -82,7 +82,7 @@ export function TaskSuccessCard({
                 isPartialSuccess ? "text-warning" : "text-success"
               )}
             >
-              <HugeiconsIcon icon={CheckListIcon} className="shrink-0" />
+              <HugeiconsIcon icon={CheckmarkCircle01Icon} className="shrink-0" />
               <span>
                 {isPartialSuccess
                   ? `${created} of ${created + failed} tasks created`
@@ -169,7 +169,7 @@ export function TaskSuccessCard({
         <Card className="border-success/30 bg-success/10 border py-0 overflow-hidden">
           <CardContent className="p-4 space-y-2">
             <div className="flex items-center gap-2 text-xs font-medium text-success">
-              <HugeiconsIcon icon={CheckListIcon} className="shrink-0" />
+              <HugeiconsIcon icon={CheckmarkCircle01Icon} className="shrink-0" />
               <span>
                 {action === "create"
                   ? "Task created"

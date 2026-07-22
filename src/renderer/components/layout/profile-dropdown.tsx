@@ -1,5 +1,5 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { CheckListIcon, GearsIcon, Logout03Icon, QuestionIcon, User02Icon } from "@hugeicons/core-free-icons";
+import { CheckmarkCircle01Icon, GearsIcon, Logout03Icon, QuestionIcon, User02Icon } from "@hugeicons/core-free-icons";
 import { useRef, useEffect } from "react";
 import type { AuthUser } from "@shared/types";
 
@@ -135,7 +135,7 @@ export function ProfileDropdown({
             </span>
           </div>
           <span className="flex-1 text-foreground text-left">{orgName}</span>
-          <HugeiconsIcon icon={CheckListIcon} className="w-3.5 h-3.5 text-emerald-400" />
+          <HugeiconsIcon icon={CheckmarkCircle01Icon} className="w-3.5 h-3.5 text-emerald-400" />
         </button>
       </div>
 

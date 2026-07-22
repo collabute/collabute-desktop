@@ -2,7 +2,7 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   ArrowRight01Icon,
   BalanceScaleIcon,
-  CheckListIcon,
+  CheckmarkCircle01Icon,
   Tag01Icon,
   Target01Icon,
   Video02Icon,
@@ -15,7 +15,7 @@ const ICON_MAP = {
   meeting: Video02Icon,
   decision: BalanceScaleIcon,
   topic: Tag01Icon,
-  task: CheckListIcon,
+  task: CheckmarkCircle01Icon,
   outcome: Target01Icon,
 } as const;
 

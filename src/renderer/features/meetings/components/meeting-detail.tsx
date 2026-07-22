@@ -66,6 +66,7 @@ import {
   useToggleItemFolder,
   useMeeting,
   useMeetingTranscript,
+  useLiveMeetingTranscript,
   useMeetingMessages,
   useMeetingInternalShares,
   useCreateMeetingInternalShares,
@@ -286,6 +287,7 @@ export const MeetingDetail = memo(
     } = useMeeting(meetingId);
     const { data: transcript, isLoading: isTranscriptLoading } =
       useMeetingTranscript(meetingId, meeting);
+    const liveSegments = useLiveMeetingTranscript(meetingId);
     const { data: apiMessages = [] } = useMeetingMessages(meetingId);
     const { data: internalShares = [] } = useMeetingInternalShares(meetingId);
     const { data: meetingConnections } = useMeetingConnections(meetingId);
@@ -483,7 +485,6 @@ export const MeetingDetail = memo(
       tone: "success" | "error";
       message: string;
     } | null>(null);
-    const [liveSegments, setLiveSegments] = useState<TranscriptSegment[]>([]);
     const folderButtonRef = useRef<HTMLButtonElement>(null);
     const currentAssistantIdRef = useRef<string | null>(null);
     const currentSessionIdRef = useRef<string | null>(null);
@@ -747,7 +748,6 @@ export const MeetingDetail = memo(
             ? "transcript"
             : "overview"
       );
-      setLiveSegments([]);
       setActiveTranscriptFocus(null);
       notesVisibleRef.current = false;
       notesEditTrackedRef.current = false;
@@ -839,30 +839,6 @@ export const MeetingDetail = memo(
         setActiveTab("notes");
       }
     }, [activeTab, meeting?.status]);
-
-    // Subscribe to live transcript during active recording
-    useEffect(() => {
-      if (!isLiveRecording) {
-        setLiveSegments([]);
-        return;
-      }
-
-      const unsubscribe = window.collabute.transcription.onUpdate(
-        (segment: TranscriptSegment) => {
-          setLiveSegments((prev) => {
-            const existingIndex = prev.findIndex((s) => s.id === segment.id);
-            if (existingIndex >= 0) {
-              const updated = [...prev];
-              updated[existingIndex] = segment;
-              return updated;
-            }
-            return [...prev, segment];
-          });
-        }
-      );
-
-      return () => unsubscribe();
-    }, [isLiveRecording]);
 
     useEffect(() => {
       overviewSequenceRef.current = 0;

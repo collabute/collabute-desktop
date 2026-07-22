@@ -3,7 +3,7 @@ import type { LinkSafetyConfig, LinkSafetyModalProps } from "streamdown";
 import { HugeiconsIcon } from "./hugeicons";
 import {
   Cancel01Icon,
-  CheckListIcon,
+  CheckmarkCircle01Icon,
   Copy01Icon,
   Link01Icon,
 } from "@hugeicons/core-free-icons";
@@ -99,7 +99,7 @@ function ElectronLinkSafetyModal({
           >
             {copied ? (
               <>
-                <HugeiconsIcon icon={CheckListIcon} className="h-3.5 w-3.5" />
+                <HugeiconsIcon icon={CheckmarkCircle01Icon} className="h-3.5 w-3.5" />
                 Copied
               </>
             ) : (

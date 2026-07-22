@@ -1,7 +1,7 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   Cancel01Icon,
-  CheckListIcon,
+  CheckmarkCircle01Icon,
   LinerIcon,
   NineCircleIcon,
   PencilIcon,
@@ -236,7 +236,7 @@ export function TaskSuggestionItem({
       >
         <div className="flex items-center gap-3">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-emerald-500/25 bg-emerald-500/15 text-emerald-300">
-            <HugeiconsIcon icon={CheckListIcon} size={16} />
+            <HugeiconsIcon icon={CheckmarkCircle01Icon} size={16} />
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-foreground">
@@ -429,7 +429,7 @@ export function TaskSuggestionItem({
             className="rounded-md bg-accent text-accent-foreground hover:bg-accent/90"
             onClick={() => handleApprove(draftModifications)}
           >
-            <HugeiconsIcon icon={CheckListIcon} />
+            <HugeiconsIcon icon={CheckmarkCircle01Icon} />
             Approve
           </Button>
         </div>

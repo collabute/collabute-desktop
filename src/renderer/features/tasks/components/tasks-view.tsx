@@ -1,6 +1,5 @@
 import { HugeiconsIcon, SpinnerIcon } from "@renderer/lib/hugeicons";
 import {
-  CheckListIcon,
   CheckmarkCircle01Icon,
   NineCircleIcon,
   RotateClockwiseIcon,
@@ -427,7 +426,7 @@ export function TasksView({
               <TasksSyncingSkeleton />
             ) : (
               <TasksEmptyState
-                icon={CheckListIcon}
+                icon={CheckmarkCircle01Icon}
                 title="No tasks found"
                 description={
                   syncErrorMessage ??
@@ -437,7 +436,7 @@ export function TasksView({
             )
           ) : visibleTasks.length === 0 ? (
             <TasksEmptyState
-              icon={CheckListIcon}
+              icon={CheckmarkCircle01Icon}
               title="No matching tasks"
               description="Try changing filters or search keywords"
             />
@@ -492,7 +491,7 @@ function TasksEmptyState({
   title,
   description,
 }: {
-  icon: typeof CheckListIcon;
+  icon: typeof CheckmarkCircle01Icon;
   title: string;
   description: string;
 }) {
@@ -570,7 +569,7 @@ function NotConnectedState({
     <div className="flex flex-col items-center justify-center py-16">
       <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
         <HugeiconsIcon
-          icon={CheckListIcon}
+          icon={CheckmarkCircle01Icon}
           size={24}
           className="text-muted-foreground"
         />

@@ -1,7 +1,6 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   Delete02Icon,
-  CheckListIcon,
   CheckmarkCircle01Icon,
   File01Icon,
   LinerIcon,
@@ -298,7 +297,7 @@ function NotificationRow({
             title="Mark as read"
             aria-label="Mark as read"
           >
-            <HugeiconsIcon icon={CheckListIcon} size={14} />
+            <HugeiconsIcon icon={CheckmarkCircle01Icon} size={14} />
           </button>
         )}
         <button

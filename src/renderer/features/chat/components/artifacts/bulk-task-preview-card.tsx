@@ -2,7 +2,6 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   ArrowRight01Icon,
   Cancel01Icon,
-  CheckListIcon,
   CheckmarkCircle01Icon,
   Link01Icon,
   Refresh01Icon,
@@ -1220,7 +1219,7 @@ export function BulkTaskPreviewCard({
                     disabled={invalidRowCount > 0}
                     onClick={handleConfirm}
                   >
-                    <HugeiconsIcon icon={CheckListIcon} />
+                    <HugeiconsIcon icon={CheckmarkCircle01Icon} />
                     {data.action === "update" ? "Approve updates" : "Create all"}
                   </Button>
                 </>

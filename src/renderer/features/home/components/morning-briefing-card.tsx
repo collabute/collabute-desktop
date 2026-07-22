@@ -1,5 +1,7 @@
 import {
   BrainIcon,
+  CalendarIcon,
+  CaretRightIcon,
   ChatCircleIcon,
   FileTextIcon,
 } from "@renderer/lib/hugeicons";
@@ -9,6 +11,11 @@ import type {
   ProactiveCard,
   ProactiveDeckResponse,
 } from "@shared/types";
+import {
+  getBriefingMeetingMeta,
+  type BriefingMeetingItem,
+  type BriefingMeetingProvider,
+} from "../lib/briefing-meeting";
 import { getMorningBriefingCardTitle } from "./morning-briefing-card-title";
 
 function getSourceType(card: ProactiveCard): string {
@@ -188,6 +195,87 @@ function BriefingRow({
   );
 }
 
+const MEETING_PROVIDER_ASSETS: Partial<
+  Record<BriefingMeetingProvider, { src: string; label: string }>
+> = {
+  "google-meet": { src: "/google-meet-logo.svg", label: "Google Meet" },
+  zoom: { src: "/zoom-meeting-logo.svg", label: "Zoom" },
+  teams: { src: "/teams-logo.png", label: "Microsoft Teams" },
+};
+
+function MeetingProviderIcon({
+  provider,
+}: {
+  provider: BriefingMeetingProvider;
+}) {
+  const asset = MEETING_PROVIDER_ASSETS[provider];
+
+  if (asset) {
+    return (
+      <img
+        src={asset.src}
+        alt=""
+        className="h-5 w-5 object-contain"
+        title={asset.label}
+      />
+    );
+  }
+
+  return (
+    <CalendarIcon
+      className="h-5 w-5 text-muted-foreground"
+      strokeWidth={1.7}
+      aria-hidden="true"
+    />
+  );
+}
+
+function BriefingMeetingRows({
+  meetings,
+  onOpen,
+}: {
+  meetings: BriefingMeetingItem[];
+  onOpen?: (meeting: BriefingMeetingItem) => void;
+}) {
+  if (meetings.length === 0) return null;
+
+  return (
+    <div className="mt-8">
+      <SectionTitle>Meetings:</SectionTitle>
+      <ul className="space-y-2" aria-label="Meetings">
+        {meetings.map((meeting) => {
+          const meta = getBriefingMeetingMeta(meeting);
+          return (
+            <li key={`${meeting.kind}:${meeting.id}`}>
+              <button
+                type="button"
+                onClick={() => onOpen?.(meeting)}
+                className="group flex min-h-11 w-full items-center gap-3 rounded-xl bg-muted/60 px-3 py-2.5 text-left outline-none transition-[background-color,box-shadow] duration-200 ease-out hover:bg-muted/85 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-accent/50 motion-reduce:transition-none"
+                aria-label={`Open ${meeting.title}, ${meta}`}
+              >
+                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center">
+                  <MeetingProviderIcon provider={meeting.provider} />
+                </span>
+                <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground/90 group-hover:text-foreground">
+                  {meeting.title}
+                </span>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {meta}
+                </span>
+                <CaretRightIcon
+                  className="h-4 w-4 shrink-0 text-muted-foreground/65 transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none"
+                  strokeWidth={1.7}
+                  aria-hidden="true"
+                />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function EmptyBriefing({
   onSuggestionClick,
 }: {
@@ -217,7 +305,7 @@ function EmptyBriefing({
 }
 
 interface ProactiveDeckProps {
-  deck: ProactiveDeckResponse;
+  deck?: ProactiveDeckResponse | null;
   onCardOpen: (
     card: ProactiveCard,
     target?: ProactiveCard["clickTarget"]
@@ -227,6 +315,8 @@ interface ProactiveDeckProps {
   userName?: string;
   upcomingMeetings?: number;
   tasksDue?: number;
+  meetings?: BriefingMeetingItem[];
+  onMeetingOpen?: (meeting: BriefingMeetingItem) => void;
 }
 
 export function ProactiveDeck({
@@ -236,11 +326,13 @@ export function ProactiveDeck({
   userName = "there",
   upcomingMeetings,
   tasksDue,
+  meetings = [],
+  onMeetingOpen,
 }: ProactiveDeckProps) {
   const cards = [
-    deck.featuredCard,
-    ...deck.cards,
-    ...(deck.projectTaskCards ?? []),
+    deck?.featuredCard,
+    ...(deck?.cards ?? []),
+    ...(deck?.projectTaskCards ?? []),
   ].filter(
     (card): card is ProactiveCard =>
       Boolean(card) && getSourceType(card as ProactiveCard) !== "integration"
@@ -286,6 +378,8 @@ export function ProactiveDeck({
       ) : (
         <EmptyBriefing onSuggestionClick={onSuggestionClick ?? (() => {})} />
       )}
+
+      <BriefingMeetingRows meetings={meetings} onOpen={onMeetingOpen} />
     </section>
   );
 }

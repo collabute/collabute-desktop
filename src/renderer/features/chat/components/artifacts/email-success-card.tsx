@@ -1,5 +1,5 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { CheckListIcon } from "@hugeicons/core-free-icons";
+import { CheckmarkCircle01Icon } from "@hugeicons/core-free-icons";
 import { motion } from "framer-motion";
 import { Card, CardContent } from "@renderer/components/ui/card";
 
@@ -16,7 +16,7 @@ export function EmailSuccessCard({ subject, to = [] }: EmailSuccessCardProps) {
       <Card className="border-success/30 bg-success/10 border py-0 overflow-hidden">
         <CardContent className="p-4 space-y-2">
           <div className="flex items-center gap-2 text-xs font-medium text-success">
-            <HugeiconsIcon icon={CheckListIcon} className="shrink-0 transition-colors" />
+            <HugeiconsIcon icon={CheckmarkCircle01Icon} className="shrink-0 transition-colors" />
             <span>Email sent</span>
           </div>
 

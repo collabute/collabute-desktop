@@ -2,7 +2,7 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   ArrowRight01Icon,
   Cancel01Icon,
-  CheckListIcon,
+  CheckmarkCircle01Icon,
 } from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
@@ -709,7 +709,7 @@ export function TaskPreviewCard({
               disabled={state !== "pending" || Boolean(validationMessage)}
               className="rounded-full"
             >
-              <HugeiconsIcon icon={CheckListIcon} />
+              <HugeiconsIcon icon={CheckmarkCircle01Icon} />
               {data.action === "create"
                 ? "Create task"
                 : data.action === "assign"

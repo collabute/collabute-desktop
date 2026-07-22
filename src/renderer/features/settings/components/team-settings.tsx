@@ -2,7 +2,7 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   Airplane01Icon,
   Cancel01Icon,
-  CheckListIcon,
+  CheckmarkCircle01Icon,
   Clock01Icon,
   Delete02Icon,
   HourglassIcon,
@@ -711,7 +711,7 @@ export function TeamSettings() {
                       className="text-success hover:text-success/90 hover:bg-success/10"
                     >
                       <HugeiconsIcon
-                        icon={CheckListIcon}
+                        icon={CheckmarkCircle01Icon}
                         weight="bold"
                         className="w-3.5 h-3.5 mr-1"
                       />
