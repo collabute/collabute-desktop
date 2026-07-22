@@ -45,6 +45,16 @@ interface ApplyMeetingFiltersAndSortParams {
 const UPCOMING_PAST_TOLERANCE_MS = 2 * 60 * 1000;
 export const NO_PARTICIPANT_FILTER_VALUE = "__no_participants__";
 
+export function applyPendingSuggestionCounts(
+  meetings: MeetingListItem[],
+  countsByMeeting: Record<string, number>
+): MeetingListItem[] {
+  return meetings.map((meeting) => ({
+    ...meeting,
+    taskCount: countsByMeeting[meeting.id] ?? 0,
+  }));
+}
+
 const STATUS_LABELS: Record<MeetingStatus, string> = {
   SCHEDULED: "Scheduled",
   IN_PROGRESS: "In Progress",

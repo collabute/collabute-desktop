@@ -66,6 +66,7 @@ import { useLinearStatus } from "@renderer/features/tasks/hooks/use-external-tas
 import { useJiraStatus } from "@renderer/features/integrations/hooks/use-jira-queries";
 import { useInvalidateHomeChatSessions } from "./use-home-chat-sessions";
 import { mergeCompletedToolResultArtifact } from "./use-chat-artifacts";
+import { OPENMOJI_RESPONSE_STYLE_HINT } from "@renderer/features/chat/lib/openmoji";
 
 function buildPersistableHomeChatMessages(
   messages: ChatMessage[],
@@ -929,6 +930,7 @@ export function useChat({
         assistantHint
           ? `[assistant_hint]\n${assistantHint}\n[/assistant_hint]`
           : "",
+        `[assistant_hint]\n${OPENMOJI_RESPONSE_STYLE_HINT}\n[/assistant_hint]`,
       ]
         .filter(Boolean)
         .join("\n\n");

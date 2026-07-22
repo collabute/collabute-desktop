@@ -3,43 +3,22 @@ import path from "node:path";
 import fs from "node:fs";
 import {
   IPC_CHANNELS,
-  type CalendarEvent,
   type TrayAnalyticsEvent,
   type TrayState,
   type TrayStateInfo,
-  type UiPreferences,
 } from "../../shared/types";
 import { timerRegistry } from "../utils/timer-registry";
+import {
+  buildNativeTrayMenuTemplate,
+  getNativeTrayMenuSignature,
+  getRecordingStatusLabel,
+  type TrayMenuContext,
+} from "./native-tray-menu";
+
+export type { TrayMenuContext } from "./native-tray-menu";
 
 const ICON_SIZE = 22;
 const IS_MAC = process.platform === "darwin";
-
-export interface TrayMenuContext {
-  recordingState: {
-    status: string;
-    meetingName: string | null;
-  } | null;
-  calendarEvents: CalendarEvent[];
-  updateStatus: {
-    status: string;
-    version?: string;
-  };
-  appVersion: string;
-  preferences: UiPreferences | null;
-  onOpenApp: () => void;
-  onOpenSettings: () => void;
-  onStopRecording: () => void;
-  onOpenMeeting: (
-    eventId: string,
-    title: string,
-    meetingUrl: string | null,
-    startTime: string,
-    endTime: string
-  ) => void;
-  onCheckForUpdates: () => void;
-  onToggleHideToTray: () => void;
-  onQuit: () => void;
-}
 
 export class TrayManager {
   private tray: Tray | null = null;
@@ -48,6 +27,8 @@ export class TrayManager {
   private animationFrame = 0;
   private onTrayPressed: () => void;
   private onOpenApp?: () => void;
+  private nativeMenu: Menu | null = null;
+  private nativeMenuSignature: string | null = null;
 
   constructor(
     handlers:
@@ -68,8 +49,51 @@ export class TrayManager {
     this.createTray();
   }
 
-  updateMenu(_context: TrayMenuContext): void {
-    // The macOS tray now uses a custom popover window instead of a native menu.
+  updateMenu(context: TrayMenuContext): void {
+    if (!IS_MAC || !this.tray) {
+      return;
+    }
+
+    const signature = getNativeTrayMenuSignature(context);
+    if (this.nativeMenu && signature === this.nativeMenuSignature) {
+      const recordingStatusItem =
+        this.nativeMenu.getMenuItemById("recording-status");
+      const nextLabel = getRecordingStatusLabel(context);
+      if (recordingStatusItem && nextLabel) {
+        recordingStatusItem.label = nextLabel;
+      }
+      return;
+    }
+
+    const instrumentedContext: TrayMenuContext = {
+      ...context,
+      onStartRecording: () => {
+        this.emitTrayEvent({ type: "start-recording" });
+        context.onStartRecording();
+      },
+      onStopRecording: () => {
+        this.emitTrayEvent({ type: "stop-recording" });
+        context.onStopRecording();
+      },
+      onQuit: () => {
+        this.emitTrayEvent({ type: "quit-requested" });
+        context.onQuit();
+      },
+    };
+    const menu = Menu.buildFromTemplate(
+      buildNativeTrayMenuTemplate(instrumentedContext)
+    );
+    menu.on("menu-will-show", () => {
+      this.emitTrayEvent({ type: "clicked" });
+      this.emitTrayEvent({ type: "menu-opened" });
+    });
+    menu.on("menu-will-close", () => {
+      this.emitTrayEvent({ type: "menu-closed" });
+    });
+
+    this.nativeMenu = menu;
+    this.nativeMenuSignature = signature;
+    this.tray.setContextMenu(menu);
   }
 
   private getIconPath(iconName: string): string {
@@ -202,6 +226,8 @@ export class TrayManager {
     this.stopRecordingAnimation();
 
     if (this.tray) {
+      this.nativeMenu = null;
+      this.nativeMenuSignature = null;
       this.tray.destroy();
       this.tray = null;
     }
