@@ -75,6 +75,7 @@ import type {
   InboxNotification,
   SuggestionCreatedEvent,
   SuggestionStatus,
+  PendingSuggestionCountsByMeeting,
   TaskSuggestion,
   MeetingActionsResponse,
   DetectedAction,
@@ -1261,6 +1262,9 @@ const collabuteAPI = {
 
     getPendingCount: (): Promise<number> =>
       ipcRenderer.invoke(IPC_CHANNELS.SUGGESTIONS_PENDING_COUNT),
+
+    getPendingCountsByMeeting: (): Promise<PendingSuggestionCountsByMeeting> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTIONS_PENDING_COUNTS_BY_MEETING),
 
     approve: (
       suggestionId: string,

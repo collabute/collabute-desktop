@@ -1,92 +1,137 @@
-# Collabute Design System
+# Collabute Desktop Meeting Library Design System
 
 ## Product Context
-Collabute is a desktop AI assistant that integrates with Linear, Slack, Gmail, Calendar, and Vercel. The AI chat interface shows tool call results as inline "artifact" cards within conversation messages. Vercel deployment tool calls are one category of these artifacts.
 
-## Key Pages & Architecture
-- Chat view (`/chat/[conversationId]`) — primary interface where all artifact cards render
-- Artifact cards are embedded inside AI message bubbles, inline within conversation flow
-- Width is constrained by chat message width (typically ~600-700px max)
+Collabute Desktop is a macOS Electron app for recording meetings, displaying transcripts, and turning meeting outcomes into tasks. The meeting library is a dense, frequently scanned history view. A user should be able to identify a meeting, its people, its state, and whether it produced useful follow-up without opening the detail view.
+
+## Target Surface
+
+- Surface: desktop meeting library, dark theme by default.
+- Layout: a full-width scrollable list grouped into Upcoming and Recent sections.
+- Current row anatomy: circular date badge, title, metadata, optional folder control, participant avatar stack, and hover-only delete action.
+- Design goal: retain compact list density while creating clear information groups and keeping every overlay within the viewport.
+- Do not turn the list into oversized cards or a marketing dashboard.
+
+## Data Available on Every Meeting List Item
+
+- Title
+- Source: Manual, Google Meet, or Zoom
+- Status: Scheduled, In progress, Processing, Transcript ready, Completed, or Failed
+- Scheduled and actual start/end timestamps
+- Participant count and participant preview identities/avatars
+- Task count
+- Whether transcription exists
+- Mode: standard meeting or Meeting Room
+- Folder membership loaded by the row
+- Viewer access and shared-by identity
+
+Do not invent summaries, quality scores, topics, or decisions in list-row designs. Those exist only on meeting details and would require an API expansion.
+
+## Core UX Rules
+
+1. Participants belong with participant metadata, never as an isolated far-right action.
+2. A participant hover/focus surface must use collision-aware placement. Prefer a top-aligned popover or a portal that flips left/top near viewport edges.
+3. The row's primary click target remains the meeting title/content. Participant, folder, delete, and overflow controls must remain independently interactive.
+4. Persistent information should not depend on hover. Destructive and secondary controls may appear on hover/focus.
+5. Use progressive disclosure: show the most useful fields in the row and put lower-priority actions in an overflow menu.
+6. Long titles truncate cleanly and must not push participants or status out of view.
+7. Preserve keyboard focus states and reduced-motion support.
+8. At narrower widths, collapse low-priority columns into metadata instead of horizontal scrolling.
+
+## Information Priority
+
+### Primary
+
+- Date/time
+- Meeting title
+- Participant identities/count
+
+### Secondary
+
+- Duration
+- Task count, especially when non-zero
+- Transcript/processing state
+- Source
+
+### Tertiary
+
+- Meeting Room mode
+- Folder
+- Shared-by identity
+- Delete and more actions
 
 ## Design Tokens
 
-### Colors (Dark Theme - Default)
-| Token | Value |
-|-------|-------|
-| `--background` | `#1a1a1a` |
-| `--foreground` | `#e7e7e7` |
-| `--card` | `#232323` |
-| `--muted` | `#262626` |
-| `--muted-foreground` | `#a8a8a8` |
-| `--accent` | `#217ce5` |
-| `--destructive` | `#ef4444` |
-| `--success` | `#22c55e` |
-| `--warning` | `#f59e0b` |
-| `--border` | `#333333` |
-| `--radius` | `0.9rem` |
+### Dark Theme
 
-### Colors (Light Theme)
-| Token | Value |
-|-------|-------|
-| `--background` | `#f6f7f9` |
-| `--foreground` | `#0f172a` |
-| `--card` | `#ffffff` |
-| `--muted` | `#eef2f6` |
-| `--muted-foreground` | `#6b7280` |
-| `--accent` | `#217ce5` |
-| `--destructive` | `#dc2626` |
-| `--success` | `#16a34a` |
-| `--border` | `#e2e8f0` |
+| Token          | Value     |
+| -------------- | --------- |
+| Background     | `#1a1a1a` |
+| Foreground     | `#e7e7e7` |
+| Card / popover | `#232323` |
+| Muted surface  | `#262626` |
+| Muted text     | `#a8a8a8` |
+| Accent         | `#217ce5` |
+| Border         | `#333333` |
+| Destructive    | `#ef4444` |
+| Success        | `#22c55e` |
+| Warning        | `#f59e0b` |
 
-### Vercel Card State Colors
-| State | Background | Text | Border |
-|-------|-------------|------|--------|
-| Ready/Success | `bg-emerald-500/10` | `text-emerald-400` (dark) / `text-emerald-300` | `border-emerald-500/30` |
-| Error/Failed | `bg-red-500/10` | `text-red-400` (dark) / `text-red-300` | `border-red-500/30` |
-| Pending/Warning | `bg-orange-500/10` | `text-orange-400` (dark) / `text-orange-300` | `border-orange-500/30` |
+### Light Theme
+
+| Token          | Value     |
+| -------------- | --------- |
+| Background     | `#f6f7f9` |
+| Foreground     | `#0f172a` |
+| Card / popover | `#ffffff` |
+| Muted surface  | `#eef2f6` |
+| Muted text     | `#6b7280` |
+| Accent         | `#217ce5` |
+| Border         | `#e2e8f0` |
 
 ### Typography
-- **Font**: System stack (`-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`)
-- **Angles**: Card title: `text-xs` medium, Card body: `text-xs` / `text-[11px]` / `text-[10px]`
-- **Label**: `text-[10px] uppercase tracking-wide text-muted-foreground`
 
-### Spacing
-- Card padding: `p-4` (16px)
-- Card gap: `space-y-2.5` (10px)
-- Row padding: `px-2.5 py-1.5` (10px 4px)
-- Row gap: `space-y-1.5` (6px)
-- Section label margin: `mb-1`
+- Font: `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`
+- Section label: 11px, medium, uppercase, wide tracking, muted
+- Row title: 12px, medium, foreground
+- Metadata: 10px, muted
+- Tooltip/popover: 10-11px, foreground on popover
+- Counts/status pills: 9-10px, medium
 
-### Border Radius
-- Card outer: `rounded-xl` (12px)
-- Inner rows: `rounded-lg` (8px)
-- Badges: `rounded-[calc(var(--radius)*0.75)]`
-- Small: `rounded-md` (6px)
+### Spacing and Shape
 
-### Shadows & Effects
-- Card has no explicit shadow, uses `border` for definition
-- Spring animation: `{ type: "spring", stiffness: 320-360, damping: 28-30 }`
-- Entry animation: scale 0.985→1.0, opacity 0→1, y+8→0
+- List viewport padding: 8px horizontal, 16px vertical
+- Section gap: 32px
+- Row vertical gap: 2px
+- Row content padding: 4-8px, depending on direction
+- Date badge: 40px circle, `bg-muted/80`, `border-border`
+- Small avatar: 24px; overlap 10px when stacked
+- Row radius: 6-8px
+- Popover radius: 6-8px with border and restrained shadow
 
-## Component Patterns
+### Hover and Motion
 
-### Card Shell Pattern
-All Vercel cards share a common `Shell` wrapper:
-- Outer: `bg-card rounded-xl p-4 border text-xs` (border switches between `border-border` and `border-red-500/30` for errors)
-- Header: Cloud icon + title (font-medium) + optional count badge (ml-auto)
-- Body: Staggered animated rows with spring physics
+- Row hover uses the existing subtle glass surface: translucent white at 6%, soft inset edge, and minimal shadow.
+- 150-220ms transitions for hover and popover entry.
+- Participant stacks may expand with restrained spring motion, but expansion must not cause the list viewport to overflow.
+- Respect reduced motion by removing spring travel and retaining only immediate state changes.
 
-### Badge Pattern
-Status/state indicators use `<Badge variant="outline">` with state-specific color classes
-- Sizes: `text-[10px]` for status badges
-- States follow semantic color pattern (emerald=success, red=error, orange=warning)
+## Existing Component Patterns to Preserve
 
-### Row Pattern
-Content rows use `<Row index={n}>` with staggered spring animation
-- Default row: `rounded-lg border border-border bg-muted/30 px-2.5 py-1.5 text-muted-foreground`
-- Interactive row (URL): `rounded-lg border border-border bg-muted/40 px-3 py-2` with external link button
+- `DateBadge`: compact circular month/day marker with blue accent text.
+- `ParticipantAvatarStack`: real avatars or initials with border rings and a `+N` overflow count.
+- `MeetingSharedByBadge`: small outlined blue shared-by chip.
+- Hugeicons for metadata and actions.
+- `card-glass-hover` for row hover treatment.
 
-### Mini Bar Chart Pattern (Billing)
-- Container: `flex items-end gap-1 rounded-lg border border-border bg-muted/20 px-2 py-2`
-- Bars: `flex-1 rounded-sm bg-emerald-400/70` with dynamic height
-- Max height: 28px, min: 3px
+## Content Examples for Drafts
+
+Use representative rows from the attached current UI:
+
+- Informal Persian Conversation Setup — 9:21 PM, 1h ago, 1m, 1 participant, 0 tasks, Meeting Room
+- Casual Multilingual Communication Check — 6:15 PM, 4h ago, 0m, 1 participant, 0 tasks
+- DFHQ Investor Series: Why MENA startups struggle with US capital, and how to win in 2026 w/ LvlUp Ventures & Cercli — 5:00 PM, 6h ago, 0 participants, 0 tasks
+- Collaborate Startup Fundraising Reconnection — Jul 14, 10m, 1 participant, 0 tasks
+- Intelico SaaS Management Platform Demo — Jul 10, 47m, 1 participant, 0 tasks
+
+For redesigned rows, also demonstrate realistic non-zero states using fields already available: 4 participants, 3 tasks, Google Meet, transcript ready; and a Processing meeting with no tasks.

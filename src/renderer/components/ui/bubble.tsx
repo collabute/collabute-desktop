@@ -22,9 +22,9 @@ const bubbleFrameVariants = cva(
         end: "self-end",
       },
       width: {
-        default: "max-w-[80%]",
+        default: "max-w-[min(82%,72rem)]",
         wide: "max-w-[min(100%,40rem)]",
-        full: "max-w-full",
+        full: "w-full max-w-full",
       },
     },
     defaultVariants: {
@@ -42,7 +42,7 @@ export const bubbleContentVariants = cva(
       surface: {
         user: "rounded-2xl rounded-br-md bg-accent px-3 py-2 text-[13px] leading-5 text-accent-foreground shadow-sm",
         assistant:
-          "rounded-2xl rounded-bl-md border border-border/50 bg-card px-4 py-3 text-[13px] leading-relaxed text-foreground shadow-sm [&_.chat-markdown]:min-w-0",
+          "w-full overflow-visible text-[13px] leading-relaxed text-foreground [&_.chat-markdown]:min-w-0",
         status:
           "rounded-xl border border-border/40 bg-muted/70 px-3 py-2 text-[11px] leading-none text-muted-foreground",
       },

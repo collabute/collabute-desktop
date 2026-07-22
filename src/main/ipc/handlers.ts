@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { IMESSAGE_AGENT_TONES, IPC_CHANNELS } from "../../shared/types";
 import { deepLinkUrl } from "../../shared/deep-link";
+import { collectPendingSuggestionCountsByMeeting } from "../lib/pending-suggestion-counts";
 import type {
   PermissionType,
   RecordingStartOptions,
@@ -57,6 +58,7 @@ import type {
   SuggestionStatus,
   SuggestionsListResponse,
   SuggestionsPendingCountResponse,
+  PendingSuggestionCountsByMeeting,
   SuggestionApproveResponse,
   SuggestionModifyRequest,
   SuggestionModifyResponse,
@@ -3960,6 +3962,45 @@ export function registerIpcHandlers(
         console.error("[Suggestions] Error fetching pending count:", error);
         return 0;
       }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SUGGESTIONS_PENDING_COUNTS_BY_MEETING,
+    async (): Promise<PendingSuggestionCountsByMeeting> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("SUGGESTIONS_PENDING_COUNTS_BY_MEETING");
+        throw new Error("Offline");
+      }
+
+      return collectPendingSuggestionCountsByMeeting(
+        async ({ limit, offset }) => {
+          const params = new URLSearchParams({
+            status: "PENDING",
+            limit: limit.toString(),
+            offset: offset.toString(),
+          });
+          const response = await fetchWithAuthRetry(
+            `${serverUrl}/api/suggestions?${params.toString()}`
+          );
+
+          if (!response.ok) {
+            throw new Error(
+              `Pending meeting suggestion count fetch failed: ${response.status}`
+            );
+          }
+
+          const data = (await response.json()) as SuggestionsListResponse;
+          return data.suggestions ?? [];
+        }
+      );
     }
   );
 

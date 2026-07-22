@@ -57,7 +57,7 @@ import {
   MessageScrollerViewport,
 } from "@renderer/components/ui/message-scroller";
 
-const CHAT_MARKDOWN_CLASS = "chat-markdown max-w-none";
+const CHAT_MARKDOWN_CLASS = "chat-markdown max-w-none space-y-0";
 
 export interface HomeChatThreadProps {
   messages: ChatMessage[];
@@ -122,7 +122,7 @@ export function HomeChatThread({
           <MessageScrollerViewport>
             <MessageScrollerContent
               aria-busy={isLoading}
-              className="mx-auto max-w-4xl px-6 py-4"
+              className="w-full gap-5 px-[clamp(1.5rem,4vw,4rem)] py-6"
             >
               {visibleMessages.map((message) => (
                 <MessageScrollerItem
@@ -474,7 +474,7 @@ const HomeChatBubble = memo(
               {timelineItems.map((item) => {
                 if (item.kind === "text") {
                   return (
-                    <Bubble key={item.id} align="start" width="wide">
+                    <Bubble key={item.id} align="start" width="full">
                       <BubbleContent surface="assistant">
                         <MessageResponse
                           className={CHAT_MARKDOWN_CLASS}
@@ -513,7 +513,7 @@ const HomeChatBubble = memo(
                 );
               })}
               {connectPromptArtifacts.length > 0 && lastTextId === null ? (
-                <Bubble align="start" width="wide">
+                <Bubble align="start" width="full">
                   <BubbleContent surface="assistant">
                     <InlineConnectPrompts
                       artifacts={connectPromptArtifacts}
@@ -529,7 +529,7 @@ const HomeChatBubble = memo(
               {message.content ||
               message.isStreaming ||
               connectPromptArtifacts.length > 0 ? (
-                <Bubble align="start" width="wide">
+                <Bubble align="start" width="full">
                   <BubbleContent surface="assistant">
                     {message.content ? (
                       <MessageResponse
