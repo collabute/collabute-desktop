@@ -147,13 +147,13 @@ function PrimaryActionCard({
     <button
       type="button"
       onClick={() => onOpen(card, card.cta ?? card.clickTarget)}
-      className="flex min-h-[112px] flex-col justify-between rounded-2xl border border-border/45 bg-muted/60 p-4 text-left outline-none transition-colors hover:bg-muted/80 focus-visible:ring-2 focus-visible:ring-accent/50"
+      className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-border/45 bg-muted/60 p-4 text-left outline-none transition-[transform,background-color,border-color,box-shadow] delay-0 duration-200 ease-out hover:-translate-y-px hover:border-border/70 hover:bg-muted/80 hover:shadow-sm hover:delay-75 focus-visible:border-border/70 focus-visible:bg-muted/80 focus-visible:ring-2 focus-visible:ring-accent/50 motion-reduce:transform-none motion-reduce:transition-none"
       aria-label={`Open ${title}`}
     >
-      <span className="inline-flex h-5 w-5 items-center justify-center text-muted-foreground">
+      <span className="inline-flex h-5 w-5 items-center justify-center text-muted-foreground transition-[color,transform] delay-0 duration-200 ease-out group-hover:scale-[1.04] group-hover:text-foreground/80 group-hover:delay-75 motion-reduce:transform-none motion-reduce:transition-none">
         <SourceIcon card={card} />
       </span>
-      <span className="mt-7 text-sm font-medium leading-5 text-foreground">
+      <span className="mt-7 text-sm font-medium leading-5 text-foreground transition-colors delay-0 duration-200 ease-out group-hover:text-foreground group-hover:delay-75 motion-reduce:transition-none">
         {title}
       </span>
     </button>
@@ -174,13 +174,13 @@ function BriefingRow({
       <button
         type="button"
         onClick={() => onOpen(card, card.cta ?? card.clickTarget)}
-        className="group flex w-full items-center gap-4 rounded-lg py-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+        className="group -mx-2 flex w-[calc(100%+1rem)] items-center gap-4 rounded-xl px-2 py-4 text-left outline-none transition-[background-color,box-shadow] delay-0 duration-200 ease-out hover:bg-muted/55 hover:shadow-sm hover:delay-75 focus-visible:bg-muted/55 focus-visible:ring-2 focus-visible:ring-accent/50 motion-reduce:transition-none"
         aria-label={`Open ${title}`}
       >
-        <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center text-muted-foreground">
+        <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center text-muted-foreground transition-[color,transform] delay-0 duration-200 ease-out group-hover:scale-[1.04] group-hover:text-foreground/80 group-hover:delay-75 motion-reduce:transform-none motion-reduce:transition-none">
           <SourceIcon card={card} />
         </span>
-        <span className="truncate text-sm font-normal text-foreground/90 transition-colors group-hover:text-foreground">
+        <span className="truncate text-sm font-normal text-foreground/90 transition-colors delay-0 duration-200 ease-out group-hover:text-foreground group-hover:delay-75 motion-reduce:transition-none">
           {title}
         </span>
       </button>
@@ -206,7 +206,7 @@ function EmptyBriefing({
             key={suggestion}
             type="button"
             onClick={() => onSuggestionClick(suggestion)}
-            className="rounded-xl border border-border/70 bg-muted/45 px-3 py-2 text-xs font-medium text-foreground outline-none hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-accent/50"
+            className="rounded-xl border border-border/70 bg-muted/45 px-3 py-2 text-xs font-medium text-foreground outline-none transition-[background-color,border-color,box-shadow] delay-0 duration-200 ease-out hover:border-border hover:bg-muted/70 hover:shadow-sm hover:delay-75 focus-visible:border-border focus-visible:bg-muted/70 focus-visible:ring-2 focus-visible:ring-accent/50 motion-reduce:transition-none"
           >
             {suggestion}
           </button>
