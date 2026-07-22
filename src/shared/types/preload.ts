@@ -60,6 +60,7 @@ import type {
   InboxNotification,
   SuggestionCreatedEvent,
   SuggestionStatus,
+  PendingSuggestionCountsByMeeting,
   TaskSuggestion,
   MeetingActionsResponse,
   DetectedAction,
@@ -692,6 +693,7 @@ export interface CollabuteAPI {
     }) => Promise<TaskSuggestion[]>;
     get: (suggestionId: string) => Promise<TaskSuggestion | null>;
     getPendingCount: () => Promise<number>;
+    getPendingCountsByMeeting: () => Promise<PendingSuggestionCountsByMeeting>;
     approve: (
       suggestionId: string,
       modifications?: SuggestionModifications

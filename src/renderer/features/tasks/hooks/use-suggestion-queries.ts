@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   TaskSuggestion,
@@ -17,6 +18,8 @@ export const suggestionKeys = {
     [...suggestionKeys.all, "list", filters] as const,
   detail: (id: string) => [...suggestionKeys.all, "detail", id] as const,
   pendingCount: () => [...suggestionKeys.all, "pending-count"] as const,
+  pendingCountsByMeeting: () =>
+    [...suggestionKeys.all, "pending-counts-by-meeting"] as const,
 };
 
 export function mergeUpdatedSuggestionIntoList(
@@ -27,7 +30,9 @@ export function mergeUpdatedSuggestionIntoList(
     return existing;
   }
 
-  return existing.map((item) => (item.id === suggestion.id ? suggestion : item));
+  return existing.map((item) =>
+    item.id === suggestion.id ? suggestion : item
+  );
 }
 
 export function applySuggestionUpdateToCache(
@@ -93,6 +98,28 @@ export function usePendingSuggestionCount() {
     staleTime: 60 * 1000,
     gcTime: 5 * 60 * 1000,
     refetchInterval: 60000,
+  });
+}
+
+/** Get the pending suggestion count for every meeting in one cached query. */
+export function usePendingSuggestionCountsByMeeting() {
+  const queryClient = useQueryClient();
+
+  useEffect(
+    () =>
+      window.collabute.suggestions.onCreated(() => {
+        void queryClient.invalidateQueries({
+          queryKey: suggestionKeys.pendingCountsByMeeting(),
+        });
+      }),
+    [queryClient]
+  );
+
+  return useQuery({
+    queryKey: suggestionKeys.pendingCountsByMeeting(),
+    queryFn: () => window.collabute.suggestions.getPendingCountsByMeeting(),
+    staleTime: 60 * 1000,
+    gcTime: 10 * 60 * 1000,
   });
 }
 
@@ -215,8 +242,9 @@ export function useTransformSuggestion() {
         queryClient.setQueryData<TaskSuggestion[]>(
           suggestionKeys.list({ status: "PENDING" }),
           (old) =>
-            old?.map((suggestion): TaskSuggestion =>
-              suggestion.id === suggestionId ? updatedSuggestion : suggestion
+            old?.map(
+              (suggestion): TaskSuggestion =>
+                suggestion.id === suggestionId ? updatedSuggestion : suggestion
             )
         );
       }

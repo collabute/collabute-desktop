@@ -81,6 +81,7 @@ export {
   usePendingSuggestions,
   useSuggestion,
   usePendingSuggestionCount,
+  usePendingSuggestionCountsByMeeting,
   useApproveSuggestion,
   useModifySuggestion,
   useRejectSuggestion,

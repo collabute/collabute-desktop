@@ -23,6 +23,10 @@ import { IntegrationMentionChipGroup } from "./integration-mentions";
 import { parseSuggestedActions } from "./parse-suggested-actions";
 import { SuggestedActions } from "./suggested-actions";
 import { STREAMDOWN_LINK_SAFETY } from "@renderer/lib/streamdown-link-safety";
+import {
+  OPENMOJI_REHYPE_PLUGINS,
+  OPENMOJI_STREAMDOWN_COMPONENTS,
+} from "@renderer/features/chat/lib/openmoji";
 
 const MESSAGE_LAYOUT_TRANSITION = {
   type: "spring" as const,
@@ -38,6 +42,10 @@ const STREAMDOWN_ANIMATION = {
   animation: "blurIn",
   duration: 250,
   easing: "ease-out",
+} as const;
+
+const STREAMDOWN_CONTROLS = {
+  table: false,
 } as const;
 
 // Message container
@@ -146,8 +154,11 @@ export const MessageResponse = memo(
             }
             parseIncompleteMarkdown={isStreaming}
             plugins={STREAMDOWN_PLUGINS}
+            components={OPENMOJI_STREAMDOWN_COMPONENTS}
+            rehypePlugins={OPENMOJI_REHYPE_PLUGINS}
             caret="block"
             isAnimating={isStreaming}
+            controls={STREAMDOWN_CONTROLS}
             linkSafety={STREAMDOWN_LINK_SAFETY}
           >
             {markdown}

@@ -1459,6 +1459,8 @@ export const IPC_CHANNELS = {
   // Suggestions (AI task suggestions)
   SUGGESTIONS_LIST: "suggestions:list",
   SUGGESTIONS_PENDING_COUNT: "suggestions:pending-count",
+  SUGGESTIONS_PENDING_COUNTS_BY_MEETING:
+    "suggestions:pending-counts-by-meeting",
   SUGGESTIONS_APPROVE: "suggestions:approve",
   SUGGESTIONS_REJECT: "suggestions:reject",
   SUGGESTIONS_MODIFY: "suggestions:modify",
@@ -2244,6 +2246,8 @@ export interface SuggestionsListResponse {
 export interface SuggestionsPendingCountResponse {
   count: number;
 }
+
+export type PendingSuggestionCountsByMeeting = Record<string, number>;
 
 export interface SuggestionApproveResponse {
   result: {

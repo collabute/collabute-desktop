@@ -2,7 +2,16 @@ import { useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import type { MeetingParticipantPreview } from "@shared/types";
 import { cn } from "@renderer/lib/utils";
-import { Avatar, AvatarFallback, AvatarImage } from "@renderer/components/ui/avatar";
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+} from "@renderer/components/ui/avatar";
+import {
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+} from "@renderer/components/ui/popover";
 
 interface ParticipantAvatarStackProps {
   participants: MeetingParticipantPreview[];
@@ -10,6 +19,7 @@ interface ParticipantAvatarStackProps {
   size?: "xs" | "sm" | "md";
   maxVisible?: number;
   tooltipPlacement?: "right" | "top";
+  variant?: "animated" | "library";
   className?: string;
 }
 
@@ -67,6 +77,7 @@ export function ParticipantAvatarStack({
   size = "sm",
   maxVisible = 5,
   tooltipPlacement = "right",
+  variant = "animated",
   className,
 }: ParticipantAvatarStackProps) {
   const [expanded, setExpanded] = useState(false);
@@ -81,6 +92,18 @@ export function ParticipantAvatarStack({
   );
 
   if (totalCount <= 0 || visibleParticipants.length === 0) return null;
+
+  if (variant === "library") {
+    return (
+      <LibraryParticipantAvatarStack
+        participants={participants}
+        totalCount={totalCount}
+        visibleParticipants={visibleParticipants}
+        size={size}
+        className={className}
+      />
+    );
+  }
 
   const hiddenCount = Math.max(totalCount - visibleParticipants.length, 0);
   const collapsedWidth =
@@ -276,6 +299,141 @@ export function ParticipantAvatarStack({
   );
 }
 
+function LibraryParticipantAvatarStack({
+  participants,
+  totalCount,
+  visibleParticipants,
+  size,
+  className,
+}: {
+  participants: MeetingParticipantPreview[];
+  totalCount: number;
+  visibleParticipants: MeetingParticipantPreview[];
+  size: "xs" | "sm" | "md";
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const avatarSize = SIZE_CONFIG[size].avatarSize;
+  const hiddenCount = Math.max(totalCount - visibleParticipants.length, 0);
+  const unlistedCount = Math.max(totalCount - participants.length, 0);
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverAnchor asChild>
+        <button
+          type="button"
+          aria-label={`View ${totalCount} meeting ${totalCount === 1 ? "participant" : "participants"}`}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={(event) => {
+            event.stopPropagation();
+            setOpen((current) => !current);
+          }}
+          onPointerEnter={() => setOpen(true)}
+          onPointerLeave={() => setOpen(false)}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setOpen(false)}
+          className={cn(
+            "flex items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
+            className
+          )}
+        >
+          <span className="flex -space-x-2">
+            {visibleParticipants.map((participant, index) => {
+              const displayName = getDisplayName(participant, index + 1);
+              return (
+                <Avatar
+                  key={getParticipantKey(participant, index)}
+                  size={avatarSize}
+                  className={cn(
+                    "ring-1 ring-border/90 bg-muted",
+                    size === "md" && "size-7",
+                    size === "sm" && "size-6",
+                    size === "xs" && "size-4"
+                  )}
+                >
+                  {participant.avatarUrl ? (
+                    <AvatarImage
+                      src={participant.avatarUrl}
+                      alt={displayName}
+                    />
+                  ) : null}
+                  <AvatarFallback
+                    className={cn(size === "xs" ? "text-[8px]" : "text-[10px]")}
+                  >
+                    {getInitials(displayName)}
+                  </AvatarFallback>
+                </Avatar>
+              );
+            })}
+            {hiddenCount > 0 ? (
+              <span
+                className={cn(
+                  "relative inline-flex items-center justify-center rounded-full border border-border bg-muted text-[9px] font-medium leading-none text-muted-foreground ring-1 ring-border/90",
+                  size === "md" && "size-7",
+                  size === "sm" && "size-6",
+                  size === "xs" && "size-4"
+                )}
+                aria-hidden="true"
+              >
+                +{hiddenCount}
+              </span>
+            ) : null}
+          </span>
+        </button>
+      </PopoverAnchor>
+
+      <PopoverContent
+        side="top"
+        align="start"
+        sideOffset={8}
+        collisionPadding={12}
+        avoidCollisions
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        onCloseAutoFocus={(event) => event.preventDefault()}
+        className="pointer-events-none !w-60 !rounded-lg !p-2"
+      >
+        <div className="max-h-56 space-y-0.5 overflow-y-auto">
+          {participants.map((participant, index) => {
+            const displayName = getDisplayName(participant, index + 1);
+            const email = participant.email?.trim();
+            return (
+              <div
+                key={getParticipantKey(participant, index)}
+                className="flex items-center gap-2 rounded-md px-1.5 py-1.5"
+              >
+                <Avatar size="sm" className="size-6 ring-1 ring-border/90">
+                  {participant.avatarUrl ? (
+                    <AvatarImage src={participant.avatarUrl} alt="" />
+                  ) : null}
+                  <AvatarFallback className="text-[9px]">
+                    {getInitials(displayName)}
+                  </AvatarFallback>
+                </Avatar>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[11px] font-medium text-popover-foreground">
+                    {displayName}
+                  </span>
+                  {email && email !== displayName ? (
+                    <span className="block truncate text-[9px] text-muted-foreground">
+                      {email}
+                    </span>
+                  ) : null}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+        {unlistedCount > 0 ? (
+          <p className="mt-1.5 border-t border-border/70 px-1.5 pt-1.5 text-[9px] text-muted-foreground">
+            {pluralize(unlistedCount, "additional participant")}
+          </p>
+        ) : null}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 function getAvatarShiftDelay(
   index: number,
   visibleCount: number,
@@ -329,4 +487,8 @@ function getInitials(name: string): string {
   if (parts.length === 0) return "?";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
+function pluralize(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }

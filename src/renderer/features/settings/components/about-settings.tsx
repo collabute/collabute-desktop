@@ -8,6 +8,7 @@ import { cn } from "@renderer/lib/utils";
 import { useUpdateStatus } from "@renderer/features/settings/hooks/use-update-status";
 
 const releaseNotesUrl = "https://collabute.com/releases";
+const openMojiUrl = "https://openmoji.org/";
 
 type UpdateBadgeConfig = {
   label: string;
@@ -97,6 +98,10 @@ export function AboutSettings() {
 
   const handleOpenReleaseNotes = useCallback(() => {
     void window.collabute.shell.openExternal(releaseNotesUrl);
+  }, []);
+
+  const handleOpenOpenMoji = useCallback(() => {
+    void window.collabute.shell.openExternal(openMojiUrl);
   }, []);
 
   return (
@@ -225,6 +230,27 @@ export function AboutSettings() {
               Release notes
               <HugeiconsIcon icon={SquareArrowUp01Icon} className="h-3 w-3" />
             </button>
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="flex flex-col gap-3">
+        <h3 className="text-label">Credits</h3>
+        <Card className="border-border py-0">
+          <CardContent className="p-4">
+            <p className="text-xs leading-5 text-muted-foreground">
+              Emoji artwork designed by{" "}
+              <button
+                type="button"
+                onClick={handleOpenOpenMoji}
+                className="font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              >
+                OpenMoji
+              </button>{" "}
+              — the open-source emoji and icon project, licensed under CC
+              BY-SA 4.0. Artwork is rendered as tinted monochrome masks to match
+              Collabute's interface.
+            </p>
           </CardContent>
         </Card>
       </div>

@@ -220,6 +220,184 @@
     @apply text-lg font-semibold;
   }
 
+  /* Linear-style issue documents: quiet canvas, document typography, and no card chrome. */
+  .task-description-document > :first-child,
+  .task-description-editor > :first-child {
+    margin-top: 0;
+  }
+
+  .task-description-document > :last-child,
+  .task-description-editor > :last-child {
+    margin-bottom: 0;
+  }
+
+  .task-description-document p,
+  .task-description-editor p,
+  .task-description-editor div {
+    min-height: 1.75rem;
+    margin: 0 0 0.75rem;
+    white-space: pre-wrap;
+  }
+
+  .task-description-document h1,
+  .task-description-editor h1 {
+    margin: 1.75rem 0 0.75rem;
+    font-size: 1.5rem;
+    font-weight: 650;
+    letter-spacing: -0.025em;
+    line-height: 2rem;
+  }
+
+  .task-description-document h2,
+  .task-description-editor h2 {
+    margin: 1.5rem 0 0.625rem;
+    font-size: 1.2rem;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+    line-height: 1.75rem;
+  }
+
+  .task-description-document h3,
+  .task-description-editor h3,
+  .task-description-document h4,
+  .task-description-editor h4 {
+    margin: 1.25rem 0 0.5rem;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.5rem;
+  }
+
+  .task-description-document a,
+  .task-description-editor a {
+    color: var(--accent);
+    text-decoration: none;
+  }
+
+  .task-description-document a:hover,
+  .task-description-editor a:hover {
+    text-decoration: underline;
+  }
+
+  .task-description-document ul,
+  .task-description-editor ul,
+  .task-description-document ol,
+  .task-description-editor ol {
+    margin: 0 0 0.75rem;
+    padding-left: 1.4rem;
+  }
+
+  .task-description-document li,
+  .task-description-editor li {
+    min-height: 1.75rem;
+    padding-left: 0.2rem;
+  }
+
+  .task-description-document li:has(input[type="checkbox"]),
+  .task-description-editor li:has(input[type="checkbox"]) {
+    margin-left: -1.4rem;
+    list-style: none;
+  }
+
+  .task-description-document input[type="checkbox"],
+  .task-description-editor input[type="checkbox"] {
+    width: 0.9rem;
+    height: 0.9rem;
+    margin: 0 0.45rem 0 0;
+    accent-color: var(--accent);
+    vertical-align: -0.08rem;
+  }
+
+  .task-description-document blockquote,
+  .task-description-editor blockquote {
+    margin: 0 0 0.75rem;
+    border-left: 2px solid var(--border);
+    padding-left: 0.9rem;
+    color: var(--muted-foreground);
+  }
+
+  .task-description-document pre,
+  .task-description-editor pre {
+    margin: 0 0 0.75rem;
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    background: color-mix(in srgb, var(--muted) 70%, transparent);
+    padding: 0.75rem 0.9rem;
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    font-size: 0.8125rem;
+    line-height: 1.4rem;
+  }
+
+  .task-description-document code,
+  .task-description-editor code {
+    border-radius: 0.25rem;
+    background: color-mix(in srgb, var(--muted) 85%, transparent);
+    padding: 0.08rem 0.25rem;
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    font-size: 0.85em;
+  }
+
+  .task-description-document pre code,
+  .task-description-editor pre code {
+    background: transparent;
+    padding: 0;
+  }
+
+  .task-description-document hr,
+  .task-description-editor hr {
+    margin: 1.25rem 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .task-description-document img,
+  .task-description-editor img {
+    display: block;
+    max-width: min(100%, 42rem);
+    margin: 0.75rem 0;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+  }
+
+  .task-description-document table,
+  .task-description-editor table {
+    width: 100%;
+    margin: 0 0 0.875rem;
+    border-collapse: separate;
+    border-spacing: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    font-size: 0.875rem;
+  }
+
+  .task-description-document th,
+  .task-description-document td,
+  .task-description-editor th,
+  .task-description-editor td {
+    border-bottom: 1px solid var(--border);
+    padding: 0.5rem 0.65rem;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .task-description-document th,
+  .task-description-editor th {
+    background: color-mix(in srgb, var(--muted) 55%, transparent);
+    font-weight: 600;
+  }
+
+  .task-description-document tr:last-child td,
+  .task-description-editor tr:last-child td {
+    border-bottom: 0;
+  }
+
+  .task-description-editor:empty::before {
+    content: attr(data-placeholder);
+    color: color-mix(in srgb, var(--muted-foreground) 65%, transparent);
+    pointer-events: none;
+  }
+
   .drag-region {
     -webkit-app-region: drag;
   }
@@ -379,9 +557,32 @@
     border-color: color-mix(in srgb, var(--border) 60%, transparent);
   }
 
-  /* Home chat markdown — label/value spacing inside assistant bubbles */
+  /* Home chat markdown — compact reading rhythm with wide data surfaces. */
+  .chat-markdown {
+    width: 100%;
+  }
+
+  .openmoji-inline {
+    display: inline-block;
+    width: 1.05em;
+    height: 1.05em;
+    margin-right: 0.22em;
+    vertical-align: -0.12em;
+    flex: none;
+    background-color: currentColor;
+    -webkit-mask-position: center;
+    mask-position: center;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-size: contain;
+    mask-size: contain;
+  }
+
   .chat-markdown [data-streamdown="paragraph"] {
-    @apply mb-3 leading-relaxed last:mb-0;
+    margin: 0 0 0.75rem;
+    max-width: 76ch;
+    font-size: 0.875rem;
+    line-height: 1.55rem;
   }
 
   .chat-markdown [data-streamdown="paragraph"] > strong:first-child {
@@ -391,17 +592,94 @@
 
   .chat-markdown [data-streamdown="unordered-list"],
   .chat-markdown [data-streamdown="ordered-list"] {
-    @apply mb-3 mt-1.5 pl-5;
+    margin: 0.25rem 0 0.875rem;
+    max-width: 80ch;
+    padding-left: 1.25rem;
   }
 
   .chat-markdown [data-streamdown="list-item"] {
-    @apply mb-2 leading-relaxed last:mb-0;
+    margin-bottom: 0.375rem;
+    line-height: 1.5rem;
   }
 
-  .chat-markdown [data-streamdown="heading-1"],
-  .chat-markdown [data-streamdown="heading-2"],
+  .chat-markdown [data-streamdown="heading-1"] {
+    margin: 1.25rem 0 0.5rem;
+    max-width: 76ch;
+    font-size: 1.125rem;
+    font-weight: 600;
+    line-height: 1.5rem;
+    letter-spacing: -0.012em;
+  }
+
+  .chat-markdown [data-streamdown="heading-2"] {
+    margin: 1.125rem 0 0.375rem;
+    max-width: 76ch;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.5rem;
+    letter-spacing: -0.008em;
+  }
+
   .chat-markdown [data-streamdown="heading-3"] {
-    @apply mb-2 mt-4 first:mt-0;
+    margin: 1rem 0 0.375rem;
+    max-width: 76ch;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.35rem;
+  }
+
+  .chat-markdown [data-streamdown="heading-1"]:first-child,
+  .chat-markdown [data-streamdown="heading-2"]:first-child,
+  .chat-markdown [data-streamdown="heading-3"]:first-child {
+    margin-top: 0;
+  }
+
+  .chat-markdown [data-streamdown="horizontal-rule"] {
+    margin: 1.25rem 0;
+    border-color: color-mix(in srgb, var(--border) 55%, transparent);
+  }
+
+  .chat-markdown [data-streamdown="table-wrapper"] {
+    margin: 0.875rem 0 1rem;
+    display: block;
+    width: 100%;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    padding: 0;
+  }
+
+  .chat-markdown [data-streamdown="table-wrapper"] > div {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+    border-radius: 0.75rem;
+    background: color-mix(in srgb, var(--card) 35%, transparent);
+  }
+
+  .chat-markdown [data-streamdown="table"] {
+    width: 100%;
+    table-layout: auto;
+  }
+
+  .chat-markdown [data-streamdown="table-header-cell"],
+  .chat-markdown [data-streamdown="table-cell"] {
+    min-width: 0;
+    padding: 0.625rem 0.75rem;
+    vertical-align: top;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .chat-markdown [data-streamdown="table-header-cell"] {
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+
+  .chat-markdown [data-streamdown="table-cell"] {
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
   }
 }
 

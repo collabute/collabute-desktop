@@ -510,6 +510,7 @@ class CollabuteApp {
       recordingState: {
         status: recordingState.status,
         meetingName: recordingState.meetingName,
+        elapsedSeconds: recordingState.elapsedSeconds,
       },
       calendarEvents: this.trayCalendarEvents
         .filter((event) => new Date(event.endTime).getTime() > Date.now())
@@ -522,6 +523,14 @@ class CollabuteApp {
       preferences,
       onOpenApp: () => this.showMainWindow(),
       onOpenSettings: () => this.openSettingsFromTray(),
+      onStartRecording: () => {
+        void this.startRecordingFromMeetingPrompt({
+          captureMode: "LOCAL_SYSTEM_AUDIO",
+          captureOrigin: "TRAY",
+        });
+      },
+      onPauseRecording: () => void this.recordingService.pause(),
+      onResumeRecording: () => void this.recordingService.resume(),
       onStopRecording: () => void this.recordingService.stop(),
       onOpenMeeting: (_eventId, _title, meetingUrl, startTime, endTime) => {
         this.showMainWindow();
