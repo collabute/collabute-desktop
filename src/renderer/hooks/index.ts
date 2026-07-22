@@ -12,6 +12,7 @@ export {
   useMeetings,
   useMeeting,
   useMeetingTranscript,
+  useLiveMeetingTranscript,
   useMeetingMessages,
   useMeetingInternalShares,
   useCreateMeetingInternalShares,

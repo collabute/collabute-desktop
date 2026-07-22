@@ -1,6 +1,5 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
-  CheckListIcon,
   CheckmarkCircle01Icon,
   Copy01Icon,
   Link01Icon,
@@ -363,7 +362,7 @@ function CommandSnippet({
         >
           {isCopied ? (
             <HugeiconsIcon
-              icon={CheckListIcon}
+              icon={CheckmarkCircle01Icon}
               className="h-3 w-3 text-success"
             />
           ) : (
@@ -484,7 +483,7 @@ export function McpSettings() {
           >
             {copiedKey === "mcp-url" ? (
               <HugeiconsIcon
-                icon={CheckListIcon}
+                icon={CheckmarkCircle01Icon}
                 className="h-3 w-3 text-success"
               />
             ) : (

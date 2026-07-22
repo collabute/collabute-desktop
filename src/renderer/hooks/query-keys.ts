@@ -12,6 +12,9 @@ export const meetingKeys = {
   detail: (id: string) => [...meetingKeys.details(), id] as const,
   transcripts: () => [...meetingKeys.all, "transcript"] as const,
   transcript: (id: string) => [...meetingKeys.transcripts(), id] as const,
+  liveTranscripts: () => [...meetingKeys.all, "live-transcript"] as const,
+  liveTranscript: (id: string) =>
+    [...meetingKeys.liveTranscripts(), id] as const,
   notes: (id: string) => [...meetingKeys.all, "notes", id] as const,
   messages: (id: string) => [...meetingKeys.all, "messages", id] as const,
   internalShares: (id: string) =>

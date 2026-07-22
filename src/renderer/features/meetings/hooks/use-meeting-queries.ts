@@ -19,6 +19,7 @@ import type {
   MeetingListItem,
   MeetingListResponse,
   MeetingModeChangedEvent,
+  TranscriptSegment,
 } from "@shared/types";
 
 export const MISSING_OVERVIEW_REFETCH_INTERVAL_MS = 5_000;
@@ -110,6 +111,9 @@ export function useDeleteMeeting() {
       queryClient.removeQueries({
         queryKey: meetingKeys.transcript(meetingId),
       });
+      queryClient.removeQueries({
+        queryKey: meetingKeys.liveTranscript(meetingId),
+      });
       queryClient.removeQueries({ queryKey: meetingKeys.notes(meetingId) });
       queryClient.removeQueries({ queryKey: meetingKeys.messages(meetingId) });
       queryClient.removeQueries({
@@ -173,6 +177,24 @@ export function useMeetingTranscript(
       getMissingTranscriptRefetchInterval(query.state.data, meeting),
     refetchOnWindowFocus: true,
   });
+}
+
+/**
+ * Read live segments captured by the app-level transcript subscription. The
+ * cache remains available while MeetingDetail is unmounted, so navigating
+ * away cannot discard earlier speech or miss updates received in the interim.
+ */
+export function useLiveMeetingTranscript(meetingId: string | null) {
+  const { data = [] } = useQuery<TranscriptSegment[]>({
+    queryKey: meetingKeys.liveTranscript(meetingId ?? ""),
+    queryFn: async () => [],
+    enabled: false,
+    initialData: [],
+    staleTime: Infinity,
+    gcTime: Infinity,
+  });
+
+  return data;
 }
 
 export interface MeetingMessage {

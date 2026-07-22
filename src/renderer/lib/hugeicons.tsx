@@ -11,7 +11,6 @@ import {
   CancelCircleIcon as CancelCircleSvg,
   Chat01Icon as Chat01Svg,
   ChatIcon as ChatSvg,
-  CheckListIcon as CheckListSvg,
   CheckmarkCircle01Icon as CheckmarkCircle01Svg,
   CheckmarkSquare01Icon as CheckmarkSquare01Svg,
   Clock01Icon as Clock01Svg,
@@ -140,7 +139,7 @@ export const ListBulletsIcon = createIconComponent(
   "ListBulletsIcon"
 );
 export const ListChecksIcon = createIconComponent(
-  CheckListSvg,
+  CheckmarkCircle01Svg,
   "ListChecksIcon"
 );
 export const MagnifyingGlassIcon = createIconComponent(

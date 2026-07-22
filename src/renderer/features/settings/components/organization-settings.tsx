@@ -1,7 +1,7 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   Building01Icon,
-  CheckListIcon,
+  CheckmarkCircle01Icon,
   FloppyDiskIcon,
   Refresh01Icon,
   RootCircleIcon,
@@ -290,7 +290,7 @@ export function OrganizationSettings() {
                 transition={SPRING.saveButton}
                 className="absolute inset-0 flex items-center justify-center gap-1.5"
               >
-                <HugeiconsIcon icon={CheckListIcon} />
+                <HugeiconsIcon icon={CheckmarkCircle01Icon} />
                 Saved
               </motion.span>
             )}

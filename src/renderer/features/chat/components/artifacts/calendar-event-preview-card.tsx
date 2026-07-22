@@ -1,5 +1,5 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { Cancel01Icon, CheckListIcon } from "@hugeicons/core-free-icons";
+import { Cancel01Icon, CheckmarkCircle01Icon } from "@hugeicons/core-free-icons";
 import { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import type { CalendarEventPreviewArtifactData } from "@renderer/features/chat/components/types";
@@ -317,7 +317,7 @@ export function CalendarEventPreviewCard({
               }
               className="flex-1"
             >
-              <HugeiconsIcon icon={CheckListIcon} />
+              <HugeiconsIcon icon={CheckmarkCircle01Icon} />
               Confirm
             </Button>
             <Button

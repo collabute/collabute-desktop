@@ -1,7 +1,7 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { LoadingCubes } from "@renderer/components/loading";
 import {
-  CheckListIcon,
+  CheckmarkCircle01Icon,
   Folder01Icon,
   Home01Icon,
   InboxIcon,
@@ -105,6 +105,10 @@ import { cn } from "@renderer/lib/utils";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { clearPersistedQueryCache } from "@renderer/lib/cache-keys";
 import { RecordingConflictDialog } from "@renderer/features/recording/components/recording-conflict-dialog";
+import {
+  advanceActiveRecordingNavigation,
+  type ActiveRecordingNavigationState,
+} from "@renderer/features/recording/lib/active-recording-navigation";
 import { isMacPlatform } from "@renderer/lib/platform";
 import type { UpcomingMeetingContext } from "@renderer/features/meetings/lib/upcoming-meeting";
 import {
@@ -260,6 +264,9 @@ export function App() {
     useState<TranscriptFocus | null>(null);
   const prevRecordingStatus = useRef<string | null>(null);
   const recordingStateRef = useRef<RecordingState | null>(null);
+  const activeRecordingNavigationRef = useRef<ActiveRecordingNavigationState>({
+    handledMeetingId: null,
+  });
   const userRef = useRef<AuthUser | null>(null);
   const currentContextTargetRef = useRef<"meeting" | "task" | null>(null);
   const previousMeetingSelectionRef = useRef<string | null>(null);
@@ -441,20 +448,23 @@ export function App() {
     [selectMeeting]
   );
 
-  // The home view has no recording-specific surface. As soon as an active
-  // recording has a meeting ID (including after hydration or a delayed ID
-  // update), open the canonical meeting detail view instead.
+  // Open the canonical detail once when a recording starts or hydrates. Keep
+  // that decision separate from activeView so an explicit Home click is not
+  // immediately overridden while the same recording remains active.
   useEffect(() => {
-    if (
-      activeView !== "home" ||
-      recording?.status !== "recording" ||
-      !recording.meetingId
-    ) {
-      return;
-    }
+    const update = advanceActiveRecordingNavigation(
+      activeRecordingNavigationRef.current,
+      {
+        status: recording?.status ?? "idle",
+        meetingId: recording?.meetingId ?? null,
+      }
+    );
+    activeRecordingNavigationRef.current = update.state;
 
-    selectMeeting(recording.meetingId, { activateMeetings: true });
-  }, [activeView, recording?.meetingId, recording?.status, selectMeeting]);
+    if (update.meetingIdToOpen) {
+      selectMeeting(update.meetingIdToOpen, { activateMeetings: true });
+    }
+  }, [recording?.meetingId, recording?.status, selectMeeting]);
 
   const hydrateRecordingState = useCallback(async () => {
     try {
@@ -926,7 +936,7 @@ export function App() {
           if (meetingIdToFetch) {
             lastRecordingMeetingId = null;
 
-            // Fetch details in background for RecentMeetingCard
+            // Fetch details in the background for the briefing meeting row.
             const fetchMeetingDetails = async (retryCount = 0) => {
               try {
                 console.log(
@@ -1967,7 +1977,7 @@ export function App() {
     [selectMeeting]
   );
 
-  // Handler for viewing a meeting from chat artifacts or recent meeting card
+  // Handler for viewing a meeting from chat artifacts or the briefing.
   const handleViewMeeting = useCallback(
     (id: string, transcriptFocus?: TranscriptFocus | null) => {
       selectMeeting(id, {
@@ -2010,33 +2020,6 @@ export function App() {
     [selectMeeting]
   );
 
-  // Handler for "Ask AI about this meeting" from recent meeting card
-  const handleAskAboutMeeting = useCallback(
-    (id: string) => {
-      if (
-        entitlement &&
-        !isBillingEntitlementUnavailable(entitlement) &&
-        !entitlement.gates.canUseAI
-      ) {
-        showSubscriptionGate(
-          entitlement.gates.reason,
-          entitlement.requiredTier
-        );
-        return;
-      }
-      setChatMeetingId(id);
-      clearMessages(); // Clear previous messages when switching to a new meeting
-      sendMessage("Summarize this meeting"); // Pre-fill with a helpful prompt
-    },
-    [clearMessages, entitlement, sendMessage, showSubscriptionGate]
-  );
-
-  // Handler for dismissing the recent meeting card
-  const handleDismissLastMeeting = useCallback(() => {
-    setLastCompletedMeeting(null);
-    setChatMeetingId(null); // Also clear the chat meeting context
-  }, []);
-
   const handleGlobalBack = useCallback(() => {
     if (selectedTaskId) {
       setSelectedTaskId(null);
@@ -2078,7 +2061,7 @@ export function App() {
         title: "Task",
         icon: (
           <HugeiconsIcon
-            icon={CheckListIcon}
+            icon={CheckmarkCircle01Icon}
             size={iconSize}
             weight="regular"
           />
@@ -2135,7 +2118,7 @@ export function App() {
           title: "Tasks",
           icon: (
             <HugeiconsIcon
-              icon={CheckListIcon}
+              icon={CheckmarkCircle01Icon}
               size={iconSize}
               weight="regular"
             />
@@ -2472,8 +2455,6 @@ export function App() {
                         onViewTask={handleViewTask}
                         onViewProjectTasks={handleViewProjectTasks}
                         onViewUpcomingMeeting={handleViewUpcomingMeeting}
-                        onAskAboutMeeting={handleAskAboutMeeting}
-                        onDismissLastMeeting={handleDismissLastMeeting}
                         onOpenSettings={() => setActiveView("settings")}
                         onConnectIntegration={() => {
                           setSettingsTab("integrations");

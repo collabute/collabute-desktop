@@ -1,7 +1,7 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   Cancel01Icon,
-  CheckListIcon,
+  CheckmarkCircle01Icon,
   CheckmarkCircle02Icon,
   LinkSquare02Icon,
 } from "@hugeicons/core-free-icons";
@@ -299,7 +299,7 @@ export function NotionPagePreviewCard({
               disabled={state !== "pending"}
               className="flex-1"
             >
-              <HugeiconsIcon icon={CheckListIcon} />
+              <HugeiconsIcon icon={CheckmarkCircle01Icon} />
               Confirm
             </Button>
             <Button

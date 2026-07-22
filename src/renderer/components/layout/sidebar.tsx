@@ -2,7 +2,7 @@ import { HugeiconsIcon, MagnifyingGlassIcon } from "@renderer/lib/hugeicons";
 import {
   ArrowRight01Icon,
   Chat01Icon,
-  CheckListIcon,
+  CheckmarkCircle01Icon,
   CustomerSupportIcon,
   Folder01Icon,
   GearsIcon,
@@ -303,7 +303,7 @@ export function Sidebar({
                 : "text-muted-foreground hover:text-foreground"
             )}
           >
-            <HugeiconsIcon icon={CheckListIcon} className="w-4 h-4" />
+            <HugeiconsIcon icon={CheckmarkCircle01Icon} className="w-4 h-4" />
             Tasks
             {activeView === "tasks" && (
               <div className="ml-auto w-1.5 h-1.5 rounded-full bg-primary" />

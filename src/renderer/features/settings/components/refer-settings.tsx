@@ -1,6 +1,6 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
-  CheckListIcon,
+  CheckmarkCircle01Icon,
   Copy01Icon,
   Link01Icon,
 } from "@hugeicons/core-free-icons";
@@ -141,7 +141,7 @@ function ReferralLinkSection() {
             >
               {copied ? (
                 <HugeiconsIcon
-                  icon={CheckListIcon}
+                  icon={CheckmarkCircle01Icon}
                   className="h-3.5 w-3.5 text-success"
                 />
               ) : (
