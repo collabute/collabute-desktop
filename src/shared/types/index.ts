@@ -1247,9 +1247,6 @@ export const IPC_CHANNELS = {
   TRAY_START_RECORDING: "tray:start-recording",
   TRAY_STOP_RECORDING: "tray:stop-recording",
   TRAY_NAVIGATE: "tray:navigate",
-  TRAY_OPEN_SETTINGS: "tray:open-settings",
-  TRAY_OPEN_MEETING: "tray:open-meeting",
-  TRAY_RESIZE_POPOVER: "tray:resize-popover",
 
   // Calendar
   CALENDAR_SYNC: "calendar:sync",

@@ -65,9 +65,6 @@ const debugCalendarMatching =
 
 const TRAY_CALENDAR_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
 const TRAY_CALENDAR_HOURS_AHEAD = 48;
-const TRAY_POPOVER_WIDTH = 392;
-const TRAY_POPOVER_MIN_HEIGHT = 196;
-const TRAY_POPOVER_MAX_HEIGHT = 520;
 
 app.commandLine.appendSwitch("disable-gpu-sandbox");
 app.commandLine.appendSwitch("ignore-gpu-blocklist");
@@ -121,7 +118,6 @@ class CollabuteApp {
   private mainWindow: BrowserWindow | null = null;
   private recordingPillWindow: BrowserWindow | null = null;
   private meetingPromptWindow: BrowserWindow | null = null;
-  private trayPopoverWindow: BrowserWindow | null = null;
   private trayManager: TrayManager | null = null;
   private permissionsService: PermissionsService;
   private storageService: StorageService;
@@ -143,7 +139,6 @@ class CollabuteApp {
   private trayCalendarEvents: CalendarEvent[] = [];
   private trayCalendarRefreshTimer: NodeJS.Timeout | null = null;
   private trayCalendarRefreshing = false;
-  private trayPopoverHeight = 360;
   private isQuitting = false;
   private logStream: fs.WriteStream | null = null;
 
@@ -2213,15 +2208,6 @@ class CollabuteApp {
         onWindowToggle: () => {
           this.toggleMainWindow();
         },
-        onTrayOpenSettings: (tab) => {
-          this.openSettingsFromTray(tab);
-        },
-        onTrayOpenMeeting: (payload) => {
-          this.openMeetingFromTray(payload);
-        },
-        onTrayResizePopover: (height) => {
-          this.resizeTrayPopover(height);
-        },
       }
     );
 
@@ -2340,14 +2326,7 @@ class CollabuteApp {
     this.initializeUpdater();
 
     this.trayManager = new TrayManager({
-      onTrayPressed: () => {
-        if (process.platform === "darwin") {
-          this.toggleTrayPopover();
-          return;
-        }
-
-        this.toggleMainWindow();
-      },
+      onTrayPressed: () => this.toggleMainWindow(),
       onOpenApp: () => {
         this.showMainWindow();
       },
@@ -2608,171 +2587,6 @@ class CollabuteApp {
     this.mainWindow.hide();
   }
 
-  private getTrayPopoverBounds(requestedHeight?: number) {
-    const trayBounds = this.trayManager?.getBounds();
-    const anchor = trayBounds
-      ? {
-          x: Math.round(trayBounds.x + trayBounds.width / 2),
-          y: Math.round(trayBounds.y + trayBounds.height),
-        }
-      : screen.getCursorScreenPoint();
-    const workArea = screen.getDisplayNearestPoint(anchor).workArea;
-    const width = Math.min(TRAY_POPOVER_WIDTH, workArea.width - 24);
-    const height = Math.min(
-      TRAY_POPOVER_MAX_HEIGHT,
-      Math.max(
-        TRAY_POPOVER_MIN_HEIGHT,
-        requestedHeight ?? this.trayPopoverHeight,
-        0
-      )
-    );
-    const clampedHeight = Math.min(height, workArea.height - 24);
-    const minX = workArea.x + 12;
-    const maxX = workArea.x + workArea.width - width - 12;
-    const x = Math.max(minX, Math.min(maxX, Math.round(anchor.x - width / 2)));
-    const y = Math.max(workArea.y + 8, Math.round(anchor.y + 6));
-
-    return { x, y, width, height: clampedHeight };
-  }
-
-  private createTrayPopoverWindow(): void {
-    if (this.trayPopoverWindow && !this.trayPopoverWindow.isDestroyed()) {
-      return;
-    }
-
-    const { x, y, width, height } = this.getTrayPopoverBounds();
-    const isProd = !MAIN_WINDOW_VITE_DEV_SERVER_URL;
-    const preloadPath = isProd
-      ? path.join(
-          app.getAppPath(),
-          MAIN_WINDOW_VITE_BUNDLE_DIR,
-          "build",
-          "preload.js"
-        )
-      : path.join(__dirname, "preload.js");
-
-    this.trayPopoverWindow = new BrowserWindow({
-      width,
-      height,
-      x,
-      y,
-      minWidth: width,
-      minHeight: height,
-      maxWidth: width,
-      maxHeight: height,
-      frame: false,
-      transparent: true,
-      hasShadow: true,
-      resizable: false,
-      movable: false,
-      fullscreenable: false,
-      minimizable: false,
-      maximizable: false,
-      closable: false,
-      focusable: true,
-      alwaysOnTop: true,
-      skipTaskbar: true,
-      show: false,
-      webPreferences: {
-        preload: preloadPath,
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true,
-      },
-    });
-
-    this.trayPopoverWindow.setAlwaysOnTop(true, "floating");
-    this.trayPopoverWindow.setVisibleOnAllWorkspaces(true, {
-      visibleOnFullScreen: true,
-    });
-
-    this.trayPopoverWindow.on("blur", () => {
-      timerRegistry.setTimeout(() => {
-        if (
-          this.trayPopoverWindow &&
-          !this.trayPopoverWindow.isDestroyed() &&
-          !this.trayPopoverWindow.isFocused()
-        ) {
-          this.hideTrayPopover();
-        }
-      }, 120);
-    });
-
-    this.trayPopoverWindow.on("closed", () => {
-      this.trayPopoverWindow = null;
-    });
-
-    if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
-      this.trayPopoverWindow.loadURL(
-        `${MAIN_WINDOW_VITE_DEV_SERVER_URL}?overlay=tray-popover`
-      );
-    } else {
-      this.trayPopoverWindow.loadURL(
-        "collabute-app://./index.html?overlay=tray-popover"
-      );
-    }
-  }
-
-  private showTrayPopover(): void {
-    if (process.platform !== "darwin") {
-      this.toggleMainWindow();
-      return;
-    }
-
-    this.createTrayPopoverWindow();
-    if (!this.trayPopoverWindow || this.trayPopoverWindow.isDestroyed()) {
-      return;
-    }
-
-    const { x, y } = this.getTrayPopoverBounds();
-    this.trayPopoverWindow.setPosition(x, y, false);
-    this.trayPopoverWindow.show();
-    this.trayPopoverWindow.focus();
-  }
-
-  private resizeTrayPopover(height: number): void {
-    this.trayPopoverHeight = Math.min(
-      TRAY_POPOVER_MAX_HEIGHT,
-      Math.max(TRAY_POPOVER_MIN_HEIGHT, Math.round(height))
-    );
-
-    if (!this.trayPopoverWindow || this.trayPopoverWindow.isDestroyed()) {
-      return;
-    }
-
-    const {
-      x,
-      y,
-      width,
-      height: nextHeight,
-    } = this.getTrayPopoverBounds(this.trayPopoverHeight);
-    this.trayPopoverWindow.setBounds(
-      { x, y, width, height: nextHeight },
-      false
-    );
-  }
-
-  private hideTrayPopover(): void {
-    if (!this.trayPopoverWindow || this.trayPopoverWindow.isDestroyed()) {
-      return;
-    }
-
-    this.trayPopoverWindow.hide();
-  }
-
-  private toggleTrayPopover(): void {
-    if (
-      this.trayPopoverWindow &&
-      !this.trayPopoverWindow.isDestroyed() &&
-      this.trayPopoverWindow.isVisible()
-    ) {
-      this.hideTrayPopover();
-      return;
-    }
-
-    this.showTrayPopover();
-  }
-
   private emitTrayNavigation(event: TrayNavigationEvent): void {
     if (!this.mainWindow || this.mainWindow.isDestroyed()) {
       this.createMainWindow();
@@ -2814,8 +2628,6 @@ class CollabuteApp {
   }
 
   private toggleMainWindow(): void {
-    this.hideTrayPopover();
-
     if (!this.mainWindow || this.mainWindow.isDestroyed()) {
       this.createMainWindow();
       return;
@@ -2830,8 +2642,6 @@ class CollabuteApp {
   }
 
   private showMainWindow(): void {
-    this.hideTrayPopover();
-
     if (!this.mainWindow || this.mainWindow.isDestroyed()) {
       this.createMainWindow();
       return;
@@ -2879,10 +2689,6 @@ class CollabuteApp {
       ipcBroadcaster.cleanup();
     }
 
-    if (this.trayPopoverWindow && !this.trayPopoverWindow.isDestroyed()) {
-      this.trayPopoverWindow.destroy();
-      this.trayPopoverWindow = null;
-    }
   }
 
   private setupApplicationMenu(): void {
@@ -3061,10 +2867,6 @@ class CollabuteApp {
     if (this.meetingPromptWindow && !this.meetingPromptWindow.isDestroyed()) {
       this.meetingPromptWindow.destroy();
       this.meetingPromptWindow = null;
-    }
-    if (this.trayPopoverWindow && !this.trayPopoverWindow.isDestroyed()) {
-      this.trayPopoverWindow.destroy();
-      this.trayPopoverWindow = null;
     }
     if (this.trayCalendarRefreshTimer) {
       timerRegistry.clearInterval(this.trayCalendarRefreshTimer);

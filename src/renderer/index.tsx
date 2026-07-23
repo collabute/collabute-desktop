@@ -6,7 +6,6 @@ import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persist
 import { App } from "./App";
 import { RecordingPillOverlay } from "@renderer/features/recording/components/recording-pill-overlay";
 import { MeetingDetectedOverlay } from "@renderer/features/recording/components/meeting-detected-overlay";
-import { TrayPopoverOverlay } from "@renderer/features/tray/components/tray-popover-overlay";
 import { initPostHog, shutdownPostHog } from "@renderer/lib/posthog";
 import { trackEvent, trackFatalError } from "@renderer/lib/analytics/tracker";
 import { APP_EVENTS } from "@renderer/lib/analytics/events";
@@ -22,11 +21,9 @@ import "./index.css";
 const overlayMode = new URLSearchParams(window.location.search).get("overlay");
 const isOverlayMode =
   overlayMode === "recording-pill" ||
-  overlayMode === "meeting-detected" ||
-  overlayMode === "tray-popover";
+  overlayMode === "meeting-detected";
 const isRecordingPillOverlay = overlayMode === "recording-pill";
 const isMeetingDetectedOverlay = overlayMode === "meeting-detected";
-const isTrayPopoverOverlay = overlayMode === "tray-popover";
 
 document.documentElement.style.background = "transparent";
 document.body.style.background = "transparent";
@@ -205,14 +202,6 @@ if (isRecordingPillOverlay) {
         <ThemeProvider>
           <MeetingDetectedOverlay />
         </ThemeProvider>
-      </RootErrorBoundary>
-    </StrictMode>
-  );
-} else if (isTrayPopoverOverlay) {
-  root.render(
-    <StrictMode>
-      <RootErrorBoundary>
-        <TrayPopoverOverlay />
       </RootErrorBoundary>
     </StrictMode>
   );

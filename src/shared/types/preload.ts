@@ -162,8 +162,6 @@ import type {
   BehaviorEventInput,
   BehaviorRecordResponse,
   TrayNavigationEvent,
-  SettingsTabId,
-  UpcomingMeetingContext,
 } from "./index";
 
 type UnsubscribeFn = () => void;
@@ -420,16 +418,6 @@ export interface CollabuteAPI {
     onNavigate: (
       callback: (event: TrayNavigationEvent) => void
     ) => UnsubscribeFn;
-    openSettings: (
-      tab?: SettingsTabId
-    ) => Promise<{ success: boolean; error?: string }>;
-    openMeeting: (payload: {
-      meetingId: string;
-      upcomingContext?: UpcomingMeetingContext | null;
-    }) => Promise<{ success: boolean; error?: string }>;
-    resizePopover: (
-      height: number
-    ) => Promise<{ success: boolean; error?: string }>;
   };
 
   meetings: {
