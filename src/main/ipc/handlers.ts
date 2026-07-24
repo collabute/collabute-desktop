@@ -127,6 +127,7 @@ import {
   createJsonStatusFetcher,
   pollIntegrationStatus,
 } from "../lib/poll-integration-status";
+import { readIntegrationApiError } from "../lib/read-integration-api-error";
 import type { NotificationService } from "../services/notification.service";
 import type { NetworkMonitor } from "../services/network-monitor";
 import {
@@ -6001,18 +6002,24 @@ export function registerIpcHandlers(
       // Get OAuth URL from the API (returns JSON with url)
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 30_000);
-      const response = await fetch(`${serverUrl}/api/linear/oauth/url`, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-        signal: controller.signal,
-      });
+      const response = await fetch(
+        `${serverUrl}/api/linear/oauth/url?returnTo=desktop`,
+        {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+          signal: controller.signal,
+        }
+      );
       clearTimeout(timeoutId);
 
       if (!response.ok) {
-        const text = await response.text();
-        console.error("[Linear] OAuth error:", text);
-        throw new Error(`Error: ${response.status}`);
+        const message = await readIntegrationApiError(
+          response,
+          "Linear connection failed"
+        );
+        console.error("[Linear] OAuth error:", message);
+        throw new Error(message);
       }
 
       const data = (await response.json()) as { url: string };
@@ -6860,9 +6867,12 @@ export function registerIpcHandlers(
       clearTimeout(timeoutId);
 
       if (!response.ok) {
-        const text = await response.text();
-        console.error("[Slack] OAuth error:", text);
-        throw new Error(`Error: ${response.status}`);
+        const message = await readIntegrationApiError(
+          response,
+          "Slack connection failed"
+        );
+        console.error("[Slack] OAuth error:", message);
+        throw new Error(message);
       }
 
       const data = (await response.json()) as { url: string };

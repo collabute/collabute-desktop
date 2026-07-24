@@ -1388,6 +1388,18 @@ const collabuteAPI = {
     connect: (): Promise<{ success: boolean; error?: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.LINEAR_CONNECT),
 
+    onCallback: (
+      callback: (result: { success: boolean; error?: string }) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        result: { success: boolean; error?: string }
+      ) => callback(result);
+      ipcRenderer.on(IPC_CHANNELS.LINEAR_CALLBACK, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.LINEAR_CALLBACK, handler);
+    },
+
     disconnect: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.LINEAR_DISCONNECT),
 
