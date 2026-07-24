@@ -1,6 +1,6 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { Cancel01Icon, LinerIcon } from "@hugeicons/core-free-icons";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "@renderer/lib/utils";
 import { Badge } from "@renderer/components/ui/badge";
@@ -53,6 +53,7 @@ import { formatLastSyncedLabel } from "@renderer/features/tasks/lib/external-tas
 import { cleanIpcErrorMessage } from "@renderer/lib/ipc-error";
 import { openPaywall, showPaywallForError } from "@renderer/features/paywall";
 import { toLinearTeamOptions } from "@renderer/features/integrations/lib/linear-team-options";
+import { getPremiumIntegrationAccess } from "@renderer/features/integrations/lib/premium-integration-access";
 import {
   useConnectNotion,
   useDisconnectNotion,
@@ -337,6 +338,8 @@ export function IntegrationsSettings({
     | "notion";
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const linearOAuthErrorRef = useRef<string | null>(null);
+  const slackOAuthErrorRef = useRef<string | null>(null);
   const [dialogFeedback, setDialogFeedback] = useState<{
     tone: "success" | "error";
     message: string;
@@ -640,9 +643,17 @@ export function IntegrationsSettings({
   );
   const selectPosthogProject = useSelectPosthogMcpProject();
   const posthogConnectDisabledReason = "Ask your admin to connect";
-  const { data: entitlement } = useBillingEntitlement();
-  const canUsePremiumIntegrations =
-    entitlement?.gates.canUsePremiumIntegrations !== false;
+  const {
+    data: entitlement,
+    isLoading: entitlementLoading,
+    isError: entitlementError,
+  } = useBillingEntitlement();
+  const premiumIntegrationAccess = getPremiumIntegrationAccess({
+    isLoading: entitlementLoading,
+    isError: entitlementError,
+    canUsePremiumIntegrations: entitlement?.gates.canUsePremiumIntegrations,
+  });
+  const canUsePremiumIntegrations = premiumIntegrationAccess === "allowed";
   const requiredIntegrationTier = entitlement
     ? entitlement.currentTier === "starter"
       ? getDefaultPaidTier(entitlement.requiredTier)
@@ -651,7 +662,9 @@ export function IntegrationsSettings({
   const requiredIntegrationTierLabel = getBillingTierLabel(
     requiredIntegrationTier
   );
-  const premiumDisabledReason = `Upgrade to ${requiredIntegrationTierLabel} to unlock Linear, Slack, and Vercel`;
+  const premiumDisabledReason = `Upgrade to ${requiredIntegrationTierLabel} to unlock premium integrations`;
+  const premiumUnavailableReason =
+    "Your plan could not be verified. Check your connection and try again.";
   const openIntegrationPaywall = () =>
     openPaywall({
       reason: "PREMIUM_FEATURE_REQUIRES_PAID_PLAN",
@@ -754,6 +767,46 @@ export function IntegrationsSettings({
         void invalidateIntegrationsStatus();
       }
     );
+
+    return () => {
+      unsubscribe();
+    };
+  }, [invalidateIntegrationsStatus]);
+
+  useEffect(() => {
+    const unsubscribe = window.collabute.linear.onCallback((result) => {
+      if (!result.success) {
+        const message =
+          result.error ?? "Linear could not be connected. Please try again.";
+        linearOAuthErrorRef.current = message;
+        setErrorMessage(message);
+      } else {
+        linearOAuthErrorRef.current = null;
+        setErrorMessage(null);
+      }
+      setIsConnectingLinear(false);
+      void invalidateIntegrationsStatus();
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [invalidateIntegrationsStatus]);
+
+  useEffect(() => {
+    const unsubscribe = window.collabute.slack.onCallback((result) => {
+      if (!result.success) {
+        const message =
+          result.error ?? "Slack could not be connected. Please try again.";
+        slackOAuthErrorRef.current = message;
+        setErrorMessage(message);
+      } else {
+        slackOAuthErrorRef.current = null;
+        setErrorMessage(null);
+      }
+      setIsConnectingSlack(false);
+      void invalidateIntegrationsStatus();
+    });
 
     return () => {
       unsubscribe();
@@ -960,6 +1013,7 @@ export function IntegrationsSettings({
 
   const handleConnectLinear = () => {
     clearOptimisticDisconnect("linear");
+    linearOAuthErrorRef.current = null;
     setErrorMessage(null);
     trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
       integrationType: "linear",
@@ -973,12 +1027,17 @@ export function IntegrationsSettings({
         void invalidateIntegrationsStatus();
         setManageDialog("linear");
       },
-      onError: (err) =>
+      onError: (err) => {
+        if (linearOAuthErrorRef.current) {
+          setErrorMessage(linearOAuthErrorRef.current);
+          return;
+        }
         handleIntegrationError(
           err,
           "Failed to connect Linear",
           "linear-connect"
-        ),
+        );
+      },
       onSettled: () => setIsConnectingLinear(false),
     });
   };
@@ -1077,6 +1136,7 @@ export function IntegrationsSettings({
 
   const handleConnectSlack = () => {
     clearOptimisticDisconnect("slack");
+    slackOAuthErrorRef.current = null;
     setErrorMessage(null);
     trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
       integrationType: "slack",
@@ -1089,8 +1149,13 @@ export function IntegrationsSettings({
       onSuccess: () => {
         void invalidateIntegrationsStatus();
       },
-      onError: (err) =>
-        handleIntegrationError(err, "Failed to connect Slack", "slack-connect"),
+      onError: (err) => {
+        if (slackOAuthErrorRef.current) {
+          setErrorMessage(slackOAuthErrorRef.current);
+          return;
+        }
+        handleIntegrationError(err, "Failed to connect Slack", "slack-connect");
+      },
       onSettled: () => setIsConnectingSlack(false),
     });
   };
@@ -1244,6 +1309,19 @@ export function IntegrationsSettings({
       return { kind: "needs_setup" };
     }
     if (linearConnected) return { kind: "connected" };
+    if (premiumIntegrationAccess === "loading") {
+      return { kind: "pending", action: "connect" };
+    }
+    if (premiumIntegrationAccess === "unavailable") {
+      return { kind: "disabled", reason: premiumUnavailableReason };
+    }
+    if (!canUsePremiumIntegrations) {
+      return {
+        kind: "disabled",
+        reason: premiumDisabledReason,
+        onUpgrade: openIntegrationPaywall,
+      };
+    }
     if (!canConnectOrgIntegrations) {
       return { kind: "disabled", reason: "Ask your admin to connect" };
     }
@@ -1267,6 +1345,12 @@ export function IntegrationsSettings({
       return { kind: "needs_setup" };
     }
     if (jiraConnected) return { kind: "connected" };
+    if (premiumIntegrationAccess === "loading") {
+      return { kind: "pending", action: "connect" };
+    }
+    if (premiumIntegrationAccess === "unavailable") {
+      return { kind: "disabled", reason: premiumUnavailableReason };
+    }
     if (!canUsePremiumIntegrations) {
       return {
         kind: "disabled",
@@ -1288,6 +1372,12 @@ export function IntegrationsSettings({
       );
     }
     if (vercelStatus.connected) return { kind: "connected" };
+    if (premiumIntegrationAccess === "loading") {
+      return { kind: "pending", action: "connect" };
+    }
+    if (premiumIntegrationAccess === "unavailable") {
+      return { kind: "disabled", reason: premiumUnavailableReason };
+    }
     if (!canUsePremiumIntegrations) {
       return {
         kind: "disabled",
@@ -1309,6 +1399,12 @@ export function IntegrationsSettings({
       );
     }
     if (slackStatus.connected) return { kind: "connected" };
+    if (premiumIntegrationAccess === "loading") {
+      return { kind: "pending", action: "connect" };
+    }
+    if (premiumIntegrationAccess === "unavailable") {
+      return { kind: "disabled", reason: premiumUnavailableReason };
+    }
     if (!canUsePremiumIntegrations) {
       return {
         kind: "disabled",
@@ -1330,6 +1426,12 @@ export function IntegrationsSettings({
       );
     }
     if (teamsStatus.connected) return { kind: "connected" };
+    if (premiumIntegrationAccess === "loading") {
+      return { kind: "pending", action: "connect" };
+    }
+    if (premiumIntegrationAccess === "unavailable") {
+      return { kind: "disabled", reason: premiumUnavailableReason };
+    }
     if (!canUsePremiumIntegrations) {
       return {
         kind: "disabled",
