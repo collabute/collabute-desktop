@@ -307,6 +307,8 @@ package_macos_with_forge() {
     zip_path="out/make/zip/darwin/${mac_arch}/${zip_name}"
   fi
 
+  bun run scripts/verify-packaged-os-bridge.ts "$packaged_app"
+
   write_mac_artifact_metadata "$zip_path" "$mac_arch"
 
   if [ "${COLLABUTE_MAC_STAGE_ONLY:-false}" != "true" ]; then

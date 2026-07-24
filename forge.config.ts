@@ -28,6 +28,12 @@ const extraResources = ["./assets"];
 if (process.platform === "darwin") {
   extraResources.push("./resources/bin/collabute-audio");
   extraResources.push("./resources/helpers/CollabuteSpeechHelper.app");
+  // Vite cannot bundle native Node addons and Forge's packaged app contains no
+  // node_modules. Copy the current architecture's bridge beside app.asar so the
+  // main-process loader can read the real macOS notification status.
+  extraResources.push(
+    `./node_modules/@ban-dal/os-bridge-darwin-${process.arch}`
+  );
 }
 
 const config: ForgeConfig = {

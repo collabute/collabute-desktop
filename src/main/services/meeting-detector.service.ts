@@ -13,6 +13,7 @@ const DEBUG_MEETING_DETECTOR =
 
 const CHROMIUM_BROWSERS = new Set([
   "Google Chrome",
+  "Helium",
   "Brave Browser",
   "Microsoft Edge",
   "Arc",
@@ -289,6 +290,7 @@ end tell
     const replacements: Array<[RegExp, string]> = [
       [/\s*[-|]\s*Google Meet$/i, ""],
       [/\s*[-|]\s*Google Chrome$/i, ""],
+      [/\s*[-|]\s*Helium$/i, ""],
       [/\s*[-|]\s*Microsoft Edge$/i, ""],
       [/\s*[-|]\s*Brave$/i, ""],
       [/\s*[-|]\s*Vivaldi$/i, ""],

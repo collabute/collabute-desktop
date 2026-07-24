@@ -1,34 +1,6 @@
-import type { NotificationPermissionStatus } from "@ban-dal/os-bridge";
 import type { PermissionStatus } from "../../shared/types";
+import { loadOsBridge } from "./load-os-bridge";
 import { mapMacNotificationAuthStatus } from "./map-mac-notification-auth-status";
-
-type OsBridgeModule = {
-  requestMacNotificationPermission: () => NotificationPermissionStatus;
-};
-
-let cachedOsBridge: OsBridgeModule | null | undefined;
-
-function loadOsBridge(): OsBridgeModule | null {
-  if (cachedOsBridge !== undefined) {
-    return cachedOsBridge;
-  }
-
-  try {
-    const bridge = require("@ban-dal/os-bridge") as Partial<OsBridgeModule>;
-    if (typeof bridge.requestMacNotificationPermission !== "function") {
-      cachedOsBridge = null;
-      return null;
-    }
-    cachedOsBridge = {
-      requestMacNotificationPermission: bridge.requestMacNotificationPermission,
-    };
-    return cachedOsBridge;
-  } catch (error) {
-    console.warn("[Permissions] macOS notification bridge unavailable:", error);
-    cachedOsBridge = null;
-    return null;
-  }
-}
 
 /**
  * Performs the real macOS notification authorization request via
