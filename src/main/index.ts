@@ -56,6 +56,7 @@ import {
   isSafeExternalUrl,
   safeOpenExternal,
 } from "./utils/safe-open-external";
+import { parseIntegrationOAuthCompletion } from "./lib/integration-oauth-completion";
 
 const debugElectron =
   process.env.DEBUG_ELECTRON === "1" ||
@@ -1886,6 +1887,21 @@ class CollabuteApp {
       if (route === "open") {
         if (parsed.searchParams.get("integration") === "teams") {
           this.handleTeamsOAuthComplete(parsed);
+          return;
+        }
+
+        const integrationCompletion = parseIntegrationOAuthCompletion(parsed);
+        if (integrationCompletion && this.mainWindow) {
+          const channel =
+            integrationCompletion.provider === "linear"
+              ? IPC_CHANNELS.LINEAR_CALLBACK
+              : IPC_CHANNELS.SLACK_CALLBACK;
+          this.mainWindow.webContents.send(channel, {
+            success: integrationCompletion.success,
+            error: integrationCompletion.error,
+          });
+          this.mainWindow.show();
+          this.mainWindow.focus();
           return;
         }
 

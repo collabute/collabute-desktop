@@ -622,6 +622,7 @@ export interface TranscriptSegmentResponse {
   endTime: number;
   speakerLabel: string | null;
   speakerId: string | null;
+  speakerDisplayName?: string | null;
 }
 
 export interface MeetingTranscriptResponse {
@@ -682,6 +683,7 @@ export interface TranscriptSegment {
   meetingId: string;
   text: string;
   speaker: SpeakerLabel;
+  speakerDisplayName?: string;
   startTime: number;
   endTime: number;
   confidence: number;
@@ -1410,6 +1412,7 @@ export const IPC_CHANNELS = {
   // Linear Integration
   LINEAR_STATUS: "linear:status",
   LINEAR_CONNECT: "linear:connect",
+  LINEAR_CALLBACK: "linear:callback",
   LINEAR_DISCONNECT: "linear:disconnect",
   LINEAR_TEAMS: "linear:teams",
   LINEAR_SET_DEFAULT_TEAM: "linear:set-default-team",

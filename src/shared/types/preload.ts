@@ -750,6 +750,9 @@ export interface CollabuteAPI {
   linear: {
     getStatus: () => Promise<LinearIntegrationStatus>;
     connect: () => Promise<{ success: boolean; error?: string }>;
+    onCallback: (
+      callback: (result: { success: boolean; error?: string }) => void
+    ) => UnsubscribeFn;
     disconnect: () => Promise<{ success: boolean }>;
     getTeams: () => Promise<LinearTeam[]>;
     setDefaultTeam: (teamId: string) => Promise<{ success: boolean }>;
