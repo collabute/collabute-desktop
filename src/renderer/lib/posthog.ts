@@ -10,6 +10,40 @@ import posthog from "posthog-js/dist/module.full.js";
 
 let isInitialized = false;
 
+/**
+ * Detect benign AbortErrors from aborted in-flight requests (e.g. an
+ * AbortController cancelling a fetch on navigation/unmount, such as the
+ * /healthz connectivity probe or posthog-js's own requests). These are not
+ * real crashes and should be kept out of error tracking to avoid noise.
+ */
+export function isAbortError(error: unknown): boolean {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+
+  return (error as { name?: unknown }).name === "AbortError";
+}
+
+/**
+ * Decide whether a captured `$exception` event is purely benign AbortErrors
+ * and should be dropped before it reaches error tracking.
+ */
+function isAbortExceptionEvent(
+  properties: Record<string, unknown> | undefined
+): boolean {
+  const exceptionList = properties?.["$exception_list"];
+  if (!Array.isArray(exceptionList) || exceptionList.length === 0) {
+    return false;
+  }
+
+  return exceptionList.every(
+    (exception) =>
+      exception !== null &&
+      typeof exception === "object" &&
+      (exception as { type?: unknown }).type === "AbortError"
+  );
+}
+
 type PostHogConversationsApi = {
   show: () => void;
   hide: () => void;
@@ -506,6 +540,18 @@ export function initPostHog(): void {
       capture_exceptions: true,
       // Enable dead clicks tracking (clicks that don't do anything)
       capture_dead_clicks: true,
+      // Drop benign aborted-request exceptions (AbortError) so they never
+      // reach error tracking. Covers both posthog-js's own unhandled-rejection
+      // autocapture and our manual captureException path.
+      before_send: (event) => {
+        if (
+          event?.event === "$exception" &&
+          isAbortExceptionEvent(event.properties)
+        ) {
+          return null;
+        }
+        return event;
+      },
       loaded: (ph) => {
         // Force start replay to avoid silent skips from sampling/linked-flag triggers.
         ph.startSessionRecording({
@@ -768,6 +814,11 @@ export function captureException(
   if (!ph) return;
 
   const errorObj = typeof error === "string" ? new Error(error) : error;
+
+  // Skip benign aborted-request errors so they don't pollute error tracking.
+  if (isAbortError(errorObj)) {
+    return;
+  }
 
   // Use PostHog's native exception API so issues appear in Error Tracking.
   ph.captureException(errorObj, {
