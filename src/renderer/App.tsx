@@ -193,6 +193,34 @@ type ActiveView =
   | "insights"
   | "settings";
 
+// The auth methods the bootstrap flow relies on. If the preload `collabute`
+// bridge is exposed only partially (e.g. a renderer/preload version skew where
+// a stale renderer bundle mounts against a newer preload, or vice versa), one
+// of these can resolve to `undefined` and throw
+// "window.collabute.auth.getToken is not a function", breaking the whole
+// authenticated bootstrap. We detect that up front and recover gracefully
+// instead of letting a raw TypeError escape.
+const REQUIRED_AUTH_BRIDGE_METHODS = [
+  "validateSession",
+  "getUser",
+  "getToken",
+] as const;
+
+// Session-scoped flag so the one-time self-healing reload cannot loop.
+const AUTH_BRIDGE_RELOAD_FLAG = "collabute:auth-bridge-reload-attempted";
+
+function getMissingAuthBridgeMethods(): string[] {
+  const auth = (
+    window.collabute as { auth?: Record<string, unknown> } | undefined
+  )?.auth;
+  if (!auth) {
+    return [...REQUIRED_AUTH_BRIDGE_METHODS];
+  }
+  return REQUIRED_AUTH_BRIDGE_METHODS.filter(
+    (method) => typeof auth[method] !== "function"
+  );
+}
+
 export function App() {
   const queryClient = useQueryClient();
   const { providerType: activeProviderType } = useActiveTaskProvider();
@@ -634,6 +662,49 @@ export function App() {
 
     async function initialize() {
       try {
+        // Guard against a partially-exposed preload bridge. When the
+        // `collabute.auth` bridge is missing methods the bootstrap would
+        // otherwise call `auth.getToken()` and throw a fatal TypeError. This
+        // shows up in production as a renderer/preload version skew. Attempt a
+        // single, bounded reload to re-run the preload and re-expose the
+        // bridge; if it is still broken after that, degrade to a recoverable
+        // unauthenticated state instead of crashing the flow.
+        const missingAuthMethods = getMissingAuthBridgeMethods();
+        if (missingAuthMethods.length > 0) {
+          const alreadyReloaded =
+            sessionStorage.getItem(AUTH_BRIDGE_RELOAD_FLAG) === "1";
+          console.error(
+            `[App] collabute.auth bridge is incomplete (missing: ${missingAuthMethods.join(
+              ", "
+            )}). This usually indicates a renderer/preload version skew.` +
+              (alreadyReloaded
+                ? " Reload already attempted; degrading to unauthenticated state."
+                : " Attempting a one-time reload to re-expose the bridge.")
+          );
+          trackEvent(AUTH_EVENTS.BRIDGE_UNAVAILABLE, {
+            missingMethods: missingAuthMethods,
+            recovered: !alreadyReloaded,
+            timestamp: Date.now(),
+          });
+
+          if (!alreadyReloaded) {
+            sessionStorage.setItem(AUTH_BRIDGE_RELOAD_FLAG, "1");
+            window.location.reload();
+            return;
+          }
+
+          // Recovery failed - keep the app usable and let the user re-auth
+          // instead of surfacing a fatal error.
+          setIsAuthenticated(false);
+          setUser(null);
+          setShowOnboardingChecklist(false);
+          return;
+        }
+
+        // Bridge is healthy - clear any prior recovery marker so a future skew
+        // can trigger a fresh reload attempt.
+        sessionStorage.removeItem(AUTH_BRIDGE_RELOAD_FLAG);
+
         const [permState] = await Promise.all([
           window.collabute.permissions.check(),
         ]);

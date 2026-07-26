@@ -40,6 +40,7 @@ export const AUTH_EVENTS = {
   REFRESHED_TOKEN: "Auth_Refreshed_Token",
   FAILED_INVALID_CREDENTIALS: "Auth_Failed_InvalidCredentials",
   FAILED_NETWORK_ERROR: "Auth_Failed_NetworkError",
+  BRIDGE_UNAVAILABLE: "Auth_Bridge_Unavailable",
 } as const;
 
 // Onboarding
