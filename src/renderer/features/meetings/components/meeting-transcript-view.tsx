@@ -895,18 +895,9 @@ function TranscriptTimelineView({
   );
 }
 
-function MeetingRoomTranscriptBody({ text }: { text: string }) {
-  return (
-    <p className="break-words text-sm leading-relaxed text-foreground">
-      {normalizeTranscriptText(text)}
-    </p>
-  );
-}
-
 export function TranscriptContent({
   transcript,
   meetingId,
-  mode,
   participantLabelsById,
   selfName,
   externalCounterpartLabel,
@@ -916,6 +907,10 @@ export function TranscriptContent({
 }: {
   transcript: MeetingTranscriptResponse;
   meetingId?: string | null;
+  /**
+   * Meeting mode intentionally does not alter transcript presentation.
+   * Conference-room meetings use the same speaker timeline as standard ones.
+   */
   mode?: MeetingMode | null;
   participantLabelsById?: Map<string, string>;
   selfName?: string;
@@ -1014,15 +1009,6 @@ export function TranscriptContent({
   }, [blocks, transcriptFocus]);
 
   const scrollToBlockId = highlightedBlockId;
-
-  if (mode === "MEETING_ROOM") {
-    const flatText = blocks.map((b) => b.texts.join(" ")).join(" ");
-    return (
-      <div className="w-full min-w-0">
-        <MeetingRoomTranscriptBody text={flatText} />
-      </div>
-    );
-  }
 
   const durationSeconds = hasSegments ? transcript.durationSeconds : null;
   const timelineBlocks: TimelineBlock[] = blocks.map((block) =>
@@ -1131,11 +1117,14 @@ function estimateDurationSeconds(
 export function LiveTranscriptContent({
   segments,
   selfName,
-  mode,
   meetingStartAt,
 }: {
   segments: TranscriptSegment[];
   selfName?: string;
+  /**
+   * Meeting mode intentionally does not alter transcript presentation.
+   * Conference-room meetings use the same speaker timeline as standard ones.
+   */
   mode?: MeetingMode | null;
   meetingStartAt?: string | null;
 }) {
@@ -1154,37 +1143,6 @@ export function LiveTranscriptContent({
           <div className="absolute inset-0 animate-ping rounded-full border-2 border-muted-foreground/20" />
         </div>
         <p className="text-sm text-muted-foreground">Listening...</p>
-      </div>
-    );
-  }
-
-  if (mode === "MEETING_ROOM") {
-    const lastIdx = segments.length - 1;
-    return (
-      <div className="w-full min-w-0">
-        <p className="break-words text-sm leading-relaxed text-foreground">
-          {segments.map((seg, idx) => {
-            const isLast = idx === lastIdx;
-            if (isLast && !seg.isFinal) {
-              return (
-                <AnimatedWords
-                  key={seg.id}
-                  text={seg.text}
-                  className="text-foreground/50"
-                />
-              );
-            }
-            return (
-              <span
-                key={seg.id}
-                className={cn(!seg.isFinal && "text-foreground/50")}
-              >
-                {seg.text}
-                {idx < lastIdx ? " " : ""}
-              </span>
-            );
-          })}
-        </p>
       </div>
     );
   }
