@@ -74,7 +74,10 @@ import {
   type PermissionState,
 } from "@shared/types";
 import { getBillingTierLabel, getDefaultPaidTier } from "@shared/lib/billing";
-import type { AppEnvironmentInfo } from "@shared/lib/release-environment";
+import {
+  shouldShowAppEnvironmentBadge,
+  type AppEnvironmentInfo,
+} from "@shared/lib/release-environment";
 import { useHomeChatSessions } from "@renderer/features/chat/hooks/use-home-chat-sessions";
 
 type ActiveView =
@@ -739,27 +742,26 @@ export function SidebarMinimal({
                   <span className="truncate font-medium text-foreground">
                     {orgName}
                   </span>
-                  {appEnvironment && (
-                    <span
-                      className={cn(
-                        "shrink-0 rounded px-1.5 py-0.5 text-[9px] font-semibold tracking-[0.08em]",
-                        appEnvironment.isConfigurationConsistent
-                          ? appEnvironment.environment === "production"
-                            ? "bg-muted text-muted-foreground"
-                            : "bg-amber-500/15 text-amber-500"
-                          : "bg-destructive/15 text-destructive"
-                      )}
-                      title={
-                        appEnvironment.isConfigurationConsistent
-                          ? `${appEnvironment.productName} · ${appEnvironment.apiOrigin}`
-                          : `Configuration mismatch: ${appEnvironment.productName} is connected to ${appEnvironment.apiOrigin}`
-                      }
-                    >
-                      {appEnvironment.isConfigurationConsistent
-                        ? appEnvironment.label
-                        : `${appEnvironment.label} MISMATCH`}
-                    </span>
-                  )}
+                  {appEnvironment &&
+                    shouldShowAppEnvironmentBadge(appEnvironment) && (
+                      <span
+                        className={cn(
+                          "shrink-0 rounded px-1.5 py-0.5 text-[9px] font-semibold tracking-[0.08em]",
+                          appEnvironment.isConfigurationConsistent
+                            ? "bg-amber-500/15 text-amber-500"
+                            : "bg-destructive/15 text-destructive"
+                        )}
+                        title={
+                          appEnvironment.isConfigurationConsistent
+                            ? `${appEnvironment.productName} · ${appEnvironment.apiOrigin}`
+                            : `Configuration mismatch: ${appEnvironment.productName} is connected to ${appEnvironment.apiOrigin}`
+                        }
+                      >
+                        {appEnvironment.isConfigurationConsistent
+                          ? appEnvironment.label
+                          : `${appEnvironment.label} MISMATCH`}
+                      </span>
+                    )}
                 </>
               )}
             </button>
