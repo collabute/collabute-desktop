@@ -6,9 +6,18 @@ import { join } from "node:path";
 
 const ENV = process.argv[2] ?? "production";
 const VALID_ENVS = ["dev", "uat", "production"] as const;
+const MODE = process.argv[3] ?? "all";
+const VALID_MODES = ["all", "artifacts-only", "manifest-only"] as const;
 
 if (!VALID_ENVS.includes(ENV as (typeof VALID_ENVS)[number])) {
   console.error(`Invalid environment: ${ENV}. Use: dev, uat, production`);
+  process.exit(1);
+}
+
+if (!VALID_MODES.includes(MODE as (typeof VALID_MODES)[number])) {
+  console.error(
+    `Invalid upload mode: ${MODE}. Use: all, artifacts-only, manifest-only`
+  );
   process.exit(1);
 }
 
@@ -32,14 +41,20 @@ function loadEnvRelease(): void {
 }
 
 function isUploadableFile(name: string): boolean {
-  return (
+  const uploadable =
     name === "latest-mac.yml" ||
     name === "latest.yml" ||
     name.endsWith(".zip") ||
     name.endsWith(".dmg") ||
     name.endsWith(".exe") ||
-    name.endsWith(".blockmap")
-  );
+    name.endsWith(".blockmap");
+
+  if (!uploadable) return false;
+
+  const isManifest = name === "latest-mac.yml" || name === "latest.yml";
+  if (MODE === "artifacts-only") return !isManifest;
+  if (MODE === "manifest-only") return isManifest;
+  return true;
 }
 
 function contentTypeFor(name: string): string {
@@ -79,7 +94,9 @@ if (files.length === 0) {
   process.exit(1);
 }
 
-console.log(`Uploading ${ENV} release artifacts from ${BUILD_OUT_DIR}...`);
+console.log(
+  `Uploading ${ENV} release files (${MODE}) from ${BUILD_OUT_DIR}...`
+);
 
 const pathPrefix = `${ENV}/`;
 const options = {
