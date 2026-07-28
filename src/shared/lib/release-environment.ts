@@ -8,6 +8,13 @@ export interface AppEnvironmentInfo {
   isConfigurationConsistent: boolean;
 }
 
+export function shouldShowAppEnvironmentBadge({
+  environment,
+  isConfigurationConsistent,
+}: AppEnvironmentInfo): boolean {
+  return environment !== "production" || !isConfigurationConsistent;
+}
+
 interface ResolveAppEnvironmentInfoInput {
   releaseEnvironment: string | undefined;
   productName: string;
