@@ -40,6 +40,10 @@ let package = Package(
                     "-L\(whisperBuildDir)/ggml/src/ggml-metal",
                 ]),
             ]
+        ),
+        .testTarget(
+            name: "CollabuteAudioTests",
+            dependencies: ["CollabuteAudio"]
         )
     ]
 )

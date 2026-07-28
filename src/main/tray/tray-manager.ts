@@ -8,6 +8,7 @@ import {
   type TrayStateInfo,
 } from "../../shared/types";
 import { timerRegistry } from "../utils/timer-registry";
+import { shouldDispatchTrayPress } from "./tray-interaction";
 import {
   buildNativeTrayMenuTemplate,
   getNativeTrayMenuSignature,
@@ -175,7 +176,9 @@ export class TrayManager {
     this.tray.on("click", () => {
       this.emitTrayEvent({ type: "clicked" });
       this.emitToWindows(IPC_CHANNELS.TRAY_CLICKED);
-      this.onTrayPressed();
+      if (shouldDispatchTrayPress()) {
+        this.onTrayPressed();
+      }
     });
   }
 

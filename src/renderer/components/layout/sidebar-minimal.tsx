@@ -74,6 +74,7 @@ import {
   type PermissionState,
 } from "@shared/types";
 import { getBillingTierLabel, getDefaultPaidTier } from "@shared/lib/billing";
+import type { AppEnvironmentInfo } from "@shared/lib/release-environment";
 import { useHomeChatSessions } from "@renderer/features/chat/hooks/use-home-chat-sessions";
 
 type ActiveView =
@@ -193,6 +194,8 @@ export function SidebarMinimal({
   const [calendarStatus, setCalendarStatus] = useState<{
     connected: boolean;
   }>({ connected: false });
+  const [appEnvironment, setAppEnvironment] =
+    useState<AppEnvironmentInfo | null>(null);
   const integrationsPanelId = useId();
   const recentChatsPanelId = useId();
   const billingCardTrackedRef = useRef(false);
@@ -259,6 +262,23 @@ export function SidebarMinimal({
     localStorage.setItem(onboardingDismissedStorageKey, "true");
     setOnboardingDismissed(true);
   };
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void window.collabute.app
+      .getEnvironment()
+      .then((environment) => {
+        if (!cancelled) setAppEnvironment(environment);
+      })
+      .catch((error) => {
+        console.error("Failed to resolve app environment:", error);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     setOnboardingDismissed(
@@ -715,9 +735,32 @@ export function SidebarMinimal({
             >
               <OrgLogo user={user} alt="" />
               {!isCompact && (
-                <span className="truncate font-medium text-foreground">
-                  {orgName}
-                </span>
+                <>
+                  <span className="truncate font-medium text-foreground">
+                    {orgName}
+                  </span>
+                  {appEnvironment && (
+                    <span
+                      className={cn(
+                        "shrink-0 rounded px-1.5 py-0.5 text-[9px] font-semibold tracking-[0.08em]",
+                        appEnvironment.isConfigurationConsistent
+                          ? appEnvironment.environment === "production"
+                            ? "bg-muted text-muted-foreground"
+                            : "bg-amber-500/15 text-amber-500"
+                          : "bg-destructive/15 text-destructive"
+                      )}
+                      title={
+                        appEnvironment.isConfigurationConsistent
+                          ? `${appEnvironment.productName} · ${appEnvironment.apiOrigin}`
+                          : `Configuration mismatch: ${appEnvironment.productName} is connected to ${appEnvironment.apiOrigin}`
+                      }
+                    >
+                      {appEnvironment.isConfigurationConsistent
+                        ? appEnvironment.label
+                        : `${appEnvironment.label} MISMATCH`}
+                    </span>
+                  )}
+                </>
               )}
             </button>
             {onSelectMeeting && onViewAllResults && (

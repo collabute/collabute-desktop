@@ -174,6 +174,32 @@ export class ChatClient {
     const decoder = new TextDecoder();
     let buffer = "";
 
+    const processLine = (line: string): boolean => {
+      if (line.trim() === "") return false;
+
+      if (line.startsWith("data: ")) {
+        try {
+          const event = JSON.parse(line.slice(6)) as ChatStreamEvent;
+          onEvent(event);
+          return event.type === "done" || event.type === "error";
+        } catch (parseError) {
+          console.warn(
+            "[ChatClient] Failed to parse SSE line:",
+            line,
+            parseError
+          );
+          return false;
+        }
+      }
+
+      if (line.startsWith(":")) {
+        return false;
+      }
+
+      console.warn("[ChatClient] Unexpected SSE line:", line.substring(0, 100));
+      return false;
+    };
+
     try {
       let done = false;
       while (!done) {
@@ -192,36 +218,24 @@ export class ChatClient {
 
         // Process all complete lines immediately
         for (const line of lines) {
-          if (line.trim() === "") continue; // Skip empty lines
-
-          if (line.startsWith("data: ")) {
-            try {
-              const event = JSON.parse(line.slice(6)) as ChatStreamEvent;
-
-              onEvent(event);
-
-              if (event.type === "done" || event.type === "error") {
-                return;
-              }
-            } catch (parseError) {
-              console.warn(
-                "[ChatClient] Failed to parse SSE line:",
-                line,
-                parseError
-              );
-            }
-          } else if (line.startsWith(":")) {
-            // SSE comment line, ignore
-            continue;
-          } else if (line.trim() !== "") {
-            // Log unexpected lines for debugging
-            console.warn(
-              "[ChatClient] Unexpected SSE line:",
-              line.substring(0, 100)
-            );
+          if (processLine(line)) {
+            return;
           }
         }
       }
+
+      // Flush a final SSE frame even when the server closes without a trailing
+      // newline. If no terminal frame exists, surface an error so the renderer
+      // always clears its streaming/loading state.
+      buffer += decoder.decode();
+      if (buffer.trim() && processLine(buffer)) {
+        return;
+      }
+
+      onEvent({
+        type: "error",
+        error: "Chat stream ended before completion. Please try again.",
+      });
     } catch (error) {
       if ((error as Error).name !== "AbortError") {
         console.error("[ChatClient] Stream error:", error);
@@ -251,7 +265,9 @@ export class ChatClient {
       throw new Error(errorText);
     }
 
-    const result = (await response.json()) as { sessions: HomeChatSessionSummary[] };
+    const result = (await response.json()) as {
+      sessions: HomeChatSessionSummary[];
+    };
     return result.sessions;
   }
 

@@ -91,7 +91,9 @@ export const TranscriptPopover = memo(
           setSegments((prev) => {
             const displaySegment: DisplaySegment = {
               id: segment.id,
-              speaker: formatSpeaker(segment.speaker, segment.source),
+              speaker:
+                segment.speakerDisplayName?.trim() ||
+                formatSpeaker(segment.speaker, segment.source),
               text: segment.text,
               timestamp: segment.startTime,
               isFinal: segment.isFinal,

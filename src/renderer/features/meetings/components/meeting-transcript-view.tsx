@@ -41,10 +41,14 @@ import {
 export function resolveSavedSpeakerLabel(input: {
   speakerId?: string | null;
   speakerLabel?: string | null;
+  speakerDisplayName?: string | null;
   participantLabelsById?: Map<string, string>;
   selfName?: string;
   externalCounterpartLabel?: string | null;
 }): string {
+  if (input.speakerDisplayName?.trim()) {
+    return input.speakerDisplayName.trim();
+  }
   const matchedParticipantLabel = input.speakerId
     ? input.participantLabelsById?.get(input.speakerId)
     : null;
@@ -294,6 +298,7 @@ function groupSavedSegments(
     const speaker = resolveSavedSpeakerLabel({
       speakerId: seg.speakerId,
       speakerLabel: seg.speakerLabel,
+      speakerDisplayName: seg.speakerDisplayName,
       participantLabelsById,
       selfName,
       externalCounterpartLabel,
@@ -363,7 +368,9 @@ function groupConsecutiveSegments(
   const blocks: SpeakerBlock[] = [];
 
   for (const seg of segments) {
-    const speaker = formatSpeakerLabel(seg.speaker, seg.source, selfName);
+    const speaker =
+      seg.speakerDisplayName?.trim() ||
+      formatSpeakerLabel(seg.speaker, seg.source, selfName);
     const last = blocks.at(-1);
 
     if (last && last.speaker === speaker) {
@@ -517,6 +524,7 @@ export function getTranscriptDisplayStats(input: {
           resolveSavedSpeakerLabel({
             speakerId: segment.speakerId,
             speakerLabel: segment.speakerLabel,
+            speakerDisplayName: segment.speakerDisplayName,
             participantLabelsById: input.participantLabelsById,
             selfName: input.selfName,
             externalCounterpartLabel: input.externalCounterpartLabel,

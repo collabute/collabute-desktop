@@ -9,6 +9,13 @@ final class SystemAudioCapture: NSObject, SCStreamDelegate, SCStreamOutput {
     private var isCapturing = false
     private let sampleRate: Int
     private let onChunk: (Data, AudioChunk) -> Void
+    private let sampleHandlerQueue = DispatchQueue(
+        label: "com.collabute.audio.system-capture",
+        qos: .userInteractive
+    )
+    private let formatConverter: PCMFormatConverter
+    private var hasLoggedInputFormat = false
+    private var consecutiveSilentBuffers = 0
     
     private var chunkBuffer = Data()
     private var chunkStartTime: Double = 0
@@ -19,6 +26,7 @@ final class SystemAudioCapture: NSObject, SCStreamDelegate, SCStreamOutput {
         self.sampleRate = sampleRate
         self.samplesPerChunk = (sampleRate * chunkDurationMs) / 1000
         self.onChunk = onChunk
+        self.formatConverter = PCMFormatConverter(sampleRate: Double(sampleRate))
         super.init()
     }
     
@@ -29,7 +37,13 @@ final class SystemAudioCapture: NSObject, SCStreamDelegate, SCStreamOutput {
             throw CaptureError.noDisplayFound
         }
         
-        let filter = SCContentFilter(display: display, excludingWindows: [])
+        // Match Apple's ScreenCaptureKit sample: an empty application exclusion
+        // captures audio from every application on the selected display.
+        let filter = SCContentFilter(
+            display: display,
+            excludingApplications: [],
+            exceptingWindows: []
+        )
         let config = SCStreamConfiguration()
         
         config.capturesAudio = true
@@ -44,7 +58,11 @@ final class SystemAudioCapture: NSObject, SCStreamDelegate, SCStreamOutput {
         
         stream = SCStream(filter: filter, configuration: config, delegate: self)
         
-        try stream?.addStreamOutput(self, type: .audio, sampleHandlerQueue: .global(qos: .userInteractive))
+        try stream?.addStreamOutput(
+            self,
+            type: .audio,
+            sampleHandlerQueue: sampleHandlerQueue
+        )
         
         try await stream?.startCapture()
         isCapturing = true
@@ -67,29 +85,84 @@ final class SystemAudioCapture: NSObject, SCStreamDelegate, SCStreamOutput {
     }
     
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .audio, isCapturing else { return }
-        
-        guard let blockBuffer = sampleBuffer.dataBuffer else { return }
-        
-        var length = 0
-        var dataPointer: UnsafeMutablePointer<Int8>?
-        
-        let status = CMBlockBufferGetDataPointer(blockBuffer, atOffset: 0, lengthAtOffsetOut: nil, totalLengthOut: &length, dataPointerOut: &dataPointer)
-        
-        guard status == kCMBlockBufferNoErr, let dataPointer = dataPointer else { return }
-        
-        let data = Data(bytes: dataPointer, count: length)
-        processAudioData(data)
+        guard type == .audio, isCapturing, sampleBuffer.isValid else { return }
+
+        do {
+            try sampleBuffer.withAudioBufferList { audioBufferList, _ in
+                guard
+                    let description = sampleBuffer.formatDescription?.audioStreamBasicDescription,
+                    let inputFormat = AVAudioFormat(
+                        standardFormatWithSampleRate: description.mSampleRate,
+                        channels: description.mChannelsPerFrame
+                    ),
+                    let inputBuffer = AVAudioPCMBuffer(
+                        pcmFormat: inputFormat,
+                        bufferListNoCopy: audioBufferList.unsafePointer
+                    )
+                else {
+                    Logger.error("Unable to read ScreenCaptureKit audio format")
+                    return
+                }
+
+                if !hasLoggedInputFormat {
+                    Logger.info(
+                        "System audio input format: \(inputFormat.sampleRate)Hz, " +
+                        "\(inputFormat.channelCount) channels, " +
+                        "interleaved: \(inputFormat.isInterleaved)"
+                    )
+                    hasLoggedInputFormat = true
+                }
+
+                guard let convertedBuffer = formatConverter.convert(inputBuffer) else {
+                    Logger.error("System audio conversion failed")
+                    return
+                }
+                appendBufferToChunk(convertedBuffer)
+            }
+        } catch {
+            Logger.error("Unable to extract ScreenCaptureKit audio: \(error.localizedDescription)")
+        }
     }
-    
-    private func processAudioData(_ data: Data) {
+
+    private func appendBufferToChunk(_ buffer: AVAudioPCMBuffer) {
+        guard
+            buffer.frameLength > 0,
+            let channelData = buffer.floatChannelData?[0]
+        else {
+            return
+        }
+
+        let frameCount = Int(buffer.frameLength)
+        let data = Data(
+            bytes: channelData,
+            count: frameCount * MemoryLayout<Float>.size
+        )
+        trackSignal(in: channelData, frameCount: frameCount)
         chunkBuffer.append(data)
-        
-        let bytesPerSample = 4
-        samplesInChunk = chunkBuffer.count / bytesPerSample
-        
+        samplesInChunk += frameCount
+
         if samplesInChunk >= samplesPerChunk {
             flushBuffer()
+        }
+    }
+
+    private func trackSignal(in samples: UnsafePointer<Float>, frameCount: Int) {
+        var peak: Float = 0
+        for index in 0..<frameCount {
+            peak = max(peak, abs(samples[index]))
+        }
+
+        if peak > 0.000_01 {
+            consecutiveSilentBuffers = 0
+            return
+        }
+
+        consecutiveSilentBuffers += 1
+        if consecutiveSilentBuffers == 20 {
+            Logger.error(
+                "System audio has remained silent for 20 buffers; " +
+                "verify that the source application is playing audio"
+            )
         }
     }
     

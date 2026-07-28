@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { IMESSAGE_AGENT_TONES, IPC_CHANNELS } from "../../shared/types";
 import { deepLinkUrl } from "../../shared/deep-link";
+import { resolveAppEnvironmentInfo } from "../../shared/lib/release-environment";
 import { collectPendingSuggestionCountsByMeeting } from "../lib/pending-suggestion-counts";
 import type {
   PermissionType,
@@ -100,8 +101,6 @@ import type {
   UpdateAiBehaviorPreferencesInput,
   BehaviorEventInput,
   BehaviorRecordResponse,
-  SettingsTabId,
-  UpcomingMeetingContext,
 } from "../../shared/types";
 
 type TaskSuggestionWire = Omit<TaskSuggestion, "inferredLabels"> & {
@@ -193,12 +192,6 @@ export function registerIpcHandlers(
     onWindowShow?: () => void;
     onWindowHide?: () => void;
     onWindowToggle?: () => void;
-    onTrayOpenSettings?: (tab?: SettingsTabId) => void;
-    onTrayOpenMeeting?: (payload: {
-      meetingId: string;
-      upcomingContext?: UpcomingMeetingContext | null;
-    }) => void;
-    onTrayResizePopover?: (height: number) => void;
   }
 ): void {
   const UI_PREFERENCES_KEY = "ui_preferences";
@@ -690,6 +683,14 @@ export function registerIpcHandlers(
     return app.getVersion();
   });
 
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.APP_ENVIRONMENT, () => {
+    return resolveAppEnvironmentInfo({
+      releaseEnvironment: process.env.COLLABUTE_RELEASE_ENV,
+      productName: process.env.COLLABUTE_PRODUCT_NAME ?? app.getName(),
+      apiUrl: storageService.getResolvedApiUrl(),
+    });
+  });
+
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.APP_QUIT, () => {
     app.quit();
     return { success: true };
@@ -709,36 +710,6 @@ export function registerIpcHandlers(
     options?.onWindowToggle?.();
     return { success: true };
   });
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.TRAY_OPEN_SETTINGS,
-    (_, tab?: SettingsTabId) => {
-      options?.onTrayOpenSettings?.(tab);
-      return { success: true };
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.TRAY_OPEN_MEETING,
-    (
-      _,
-      payload: {
-        meetingId: string;
-        upcomingContext?: UpcomingMeetingContext | null;
-      }
-    ) => {
-      options?.onTrayOpenMeeting?.(payload);
-      return { success: true };
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.TRAY_RESIZE_POPOVER,
-    (_, height: number) => {
-      options?.onTrayResizePopover?.(height);
-      return { success: true };
-    }
-  );
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UI_PREFERENCES_GET, () => {
     return parseUiPreferences(storageService.getSecure(UI_PREFERENCES_KEY));

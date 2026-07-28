@@ -3,6 +3,19 @@ import * as meetingDetailModule from "./meeting-detail";
 import { resolveSavedSpeakerLabel } from "./meeting-transcript-view";
 
 describe("meeting-detail transcript labeling", () => {
+  it("prefers an attributed speaker display name over generic diarization", () => {
+    expect(
+      resolveSavedSpeakerLabel({
+        speakerId: null,
+        speakerLabel: "them-0",
+        speakerDisplayName: "Alice Chen",
+        participantLabelsById: new Map(),
+        selfName: "Behrooz",
+        externalCounterpartLabel: "Generic Counterpart",
+      })
+    ).toBe("Alice Chen");
+  });
+
   it("falls back to the single known external counterpart display name", () => {
     expect(
       resolveSavedSpeakerLabel({
@@ -19,16 +32,14 @@ describe("meeting-detail transcript labeling", () => {
     const resolveParticipantEmailLabel = (
       meetingDetailModule as Record<string, unknown>
     ).resolveParticipantEmailLabel as
-      | ((
-          input: {
-            email?: string | null;
-            participantPreviewByEmail?: Map<
-              string,
-              { displayName?: string | null; email?: string | null }
-            >;
-            fallbackDisplayName?: string | null;
-          }
-        ) => string | null)
+      | ((input: {
+          email?: string | null;
+          participantPreviewByEmail?: Map<
+            string,
+            { displayName?: string | null; email?: string | null }
+          >;
+          fallbackDisplayName?: string | null;
+        }) => string | null)
       | undefined;
 
     expect(

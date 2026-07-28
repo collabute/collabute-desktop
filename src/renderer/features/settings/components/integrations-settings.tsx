@@ -1520,13 +1520,7 @@ export function IntegrationsSettings({
           name: "Linear",
           description: "Sync tasks and create issues from meetings",
           subtitle: linearStatus.teamName ?? undefined,
-          logo: (
-            <IntegrationProviderLogo
-              src="/linear-dark.webp"
-              darkSrc="/linear-icon.png"
-              alt="Linear"
-            />
-          ),
+          logo: <IntegrationProviderLogo src="/linear-icon.png" alt="Linear" />,
           status: linearTileStatus(),
           onConnect: handleConnectLinear,
           onManage: () => setManageDialog("linear"),
@@ -1731,8 +1725,7 @@ export function IntegrationsSettings({
             title="Linear"
             logo={
               <IntegrationProviderLogo
-                src="/linear-dark.webp"
-                darkSrc="/linear-icon.png"
+                src="/linear-icon.png"
                 alt="Linear"
                 className="mb-0 mt-0 h-8 w-8"
               />

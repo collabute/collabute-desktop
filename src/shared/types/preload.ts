@@ -162,9 +162,8 @@ import type {
   BehaviorEventInput,
   BehaviorRecordResponse,
   TrayNavigationEvent,
-  SettingsTabId,
-  UpcomingMeetingContext,
 } from "./index";
+import type { AppEnvironmentInfo } from "../lib/release-environment";
 
 type UnsubscribeFn = () => void;
 
@@ -420,16 +419,6 @@ export interface CollabuteAPI {
     onNavigate: (
       callback: (event: TrayNavigationEvent) => void
     ) => UnsubscribeFn;
-    openSettings: (
-      tab?: SettingsTabId
-    ) => Promise<{ success: boolean; error?: string }>;
-    openMeeting: (payload: {
-      meetingId: string;
-      upcomingContext?: UpcomingMeetingContext | null;
-    }) => Promise<{ success: boolean; error?: string }>;
-    resizePopover: (
-      height: number
-    ) => Promise<{ success: boolean; error?: string }>;
   };
 
   meetings: {
@@ -485,6 +474,7 @@ export interface CollabuteAPI {
 
   app: {
     getVersion: () => Promise<string>;
+    getEnvironment: () => Promise<AppEnvironmentInfo>;
     quit: () => void;
   };
 

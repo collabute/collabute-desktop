@@ -166,8 +166,6 @@ import type {
   BehaviorEventInput,
   BehaviorRecordResponse,
   TrayNavigationEvent,
-  SettingsTabId,
-  UpcomingMeetingContext,
 } from "../shared/types";
 
 type UnsubscribeFn = () => void;
@@ -709,22 +707,6 @@ const collabuteAPI = {
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.TRAY_NAVIGATE, handler);
     },
-
-    openSettings: (
-      tab?: SettingsTabId
-    ): Promise<{ success: boolean; error?: string }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.TRAY_OPEN_SETTINGS, tab),
-
-    openMeeting: (payload: {
-      meetingId: string;
-      upcomingContext?: UpcomingMeetingContext | null;
-    }): Promise<{ success: boolean; error?: string }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.TRAY_OPEN_MEETING, payload),
-
-    resizePopover: (
-      height: number
-    ): Promise<{ success: boolean; error?: string }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.TRAY_RESIZE_POPOVER, height),
   },
 
   meetings: {
@@ -846,6 +828,8 @@ const collabuteAPI = {
   app: {
     getVersion: (): Promise<string> =>
       ipcRenderer.invoke(IPC_CHANNELS.APP_VERSION),
+
+    getEnvironment: () => ipcRenderer.invoke(IPC_CHANNELS.APP_ENVIRONMENT),
 
     quit: (): void => {
       void ipcRenderer.invoke(IPC_CHANNELS.APP_QUIT);

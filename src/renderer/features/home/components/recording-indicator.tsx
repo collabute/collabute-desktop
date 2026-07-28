@@ -6,7 +6,10 @@ import type { RecordingState, TranscriptSegment } from "@shared/types";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { FLOAT_EVENTS } from "@renderer/lib/analytics/events";
 import { useThrottledAudioLevel } from "@renderer/features/recording/hooks/use-throttled-audio-level";
-import { createSpeakerColorMap, formatSpeaker } from "@renderer/features/meetings/lib/speaker-colors";
+import {
+  createSpeakerColorMap,
+  formatSpeaker,
+} from "@renderer/features/meetings/lib/speaker-colors";
 
 interface RecordingIndicatorProps {
   recording: RecordingState | null;
@@ -80,7 +83,9 @@ export const RecordingIndicator = memo(
           setSegments((prev) => {
             const displaySegment: DisplaySegment = {
               id: segment.id,
-              speaker: formatSpeaker(segment.speaker, segment.source),
+              speaker:
+                segment.speakerDisplayName?.trim() ||
+                formatSpeaker(segment.speaker, segment.source),
               text: segment.text,
               timestamp: segment.startTime,
               isFinal: segment.isFinal,
@@ -271,7 +276,11 @@ export const RecordingIndicator = memo(
                 onClick={() => setIsOverlayOpen(false)}
                 className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
               >
-                <HugeiconsIcon icon={Cancel01Icon} weight="fill" className="w-4 h-4" />
+                <HugeiconsIcon
+                  icon={Cancel01Icon}
+                  weight="fill"
+                  className="w-4 h-4"
+                />
               </button>
             </div>
 

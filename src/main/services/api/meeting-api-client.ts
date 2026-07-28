@@ -78,6 +78,20 @@ export interface MeetingCaptureReadiness {
   supportedPlatforms: Array<"GOOGLE_MEET" | "ZOOM">;
 }
 
+export interface BrowserSpeakerSession {
+  id: string;
+  meetingUrl: string;
+  detectorVersion: string;
+  participantCount: number | null;
+  lastActiveSpeakerAt: string | null;
+  lastObservedAt: string;
+}
+
+export interface BrowserSpeakerSessionResolution {
+  session: BrowserSpeakerSession | null;
+  reason: "NOT_FOUND" | "AMBIGUOUS" | null;
+}
+
 export class MeetingApiClient {
   private config: ApiClientConfig;
 
@@ -220,6 +234,31 @@ export class MeetingApiClient {
         method: "POST",
         body: JSON.stringify({}),
         headers: { "idempotency-key": idempotencyKey },
+      }
+    );
+  }
+
+  async resolveBrowserSpeakerSession(
+    meetingUrl?: string | null
+  ): Promise<BrowserSpeakerSessionResolution> {
+    return this.request<BrowserSpeakerSessionResolution>(
+      "/api/meeting-capture/browser/speaker-sessions/resolve",
+      {
+        method: "POST",
+        body: JSON.stringify(meetingUrl ? { meetingUrl } : {}),
+      }
+    );
+  }
+
+  async bindBrowserSpeakerSession(
+    sessionId: string,
+    meetingId: string
+  ): Promise<{ sessionId: string; meetingId: string; bound: true }> {
+    return this.request(
+      `/api/meeting-capture/browser/speaker-sessions/${encodeURIComponent(sessionId)}/bind`,
+      {
+        method: "POST",
+        body: JSON.stringify({ meetingId }),
       }
     );
   }
