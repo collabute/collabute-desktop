@@ -236,6 +236,31 @@ apply_release_identity() {
   export COLLABUTE_AUTH_CLIENT="${COLLABUTE_AUTH_CLIENT:-desktop}"
 }
 
+ensure_macos_forge_native_abi() {
+  local node_abi node_gyp_script node_version
+
+  if node -e "require('macos-alias')" >/dev/null 2>&1; then
+    return
+  fi
+
+  node_version="$(node -p 'process.version')"
+  node_abi="$(node -p 'process.versions.modules')"
+  echo "Rebuilding macos-alias for ${node_version} (ABI ${node_abi})..."
+
+  node_gyp_script="$(node -p 'require.resolve("node-gyp/bin/node-gyp.js")' 2>/dev/null || true)"
+  if [ -z "$node_gyp_script" ]; then
+    echo "node-gyp is required to rebuild the macos-alias native module for Electron Forge" >&2
+    exit 1
+  fi
+
+  node "$node_gyp_script" rebuild --directory node_modules/macos-alias
+
+  if ! node -e "require('macos-alias')" >/dev/null 2>&1; then
+    echo "macos-alias still cannot load with ${node_version} after rebuilding" >&2
+    exit 1
+  fi
+}
+
 package_macos_with_forge() {
   local app_path dmg_name zip_name dmg_file zip_file zip_path version
   local product_name packaged_dir packaged_app mac_arch
@@ -505,6 +530,9 @@ echo ""
 echo "Installing dependencies..."
 bun install --frozen-lockfile
 bun run scripts/prepare-electron-builder-deps.ts
+if [ "$TARGET_PLATFORM" = "darwin" ]; then
+  ensure_macos_forge_native_abi
+fi
 
 ENV_BACKUP=""
 if [ "$ENVIRONMENT" != "local" ] && [ -f .env ]; then
