@@ -134,6 +134,40 @@ describe("MeetingApiClient quickStart idempotency", () => {
     );
   });
 
+  it("resolves and binds the browser speaker occurrence for a local meeting", async () => {
+    const client = new MeetingApiClient({
+      baseUrl: "https://api.example.test",
+      token: "access-token",
+    });
+
+    await client.resolveBrowserSpeakerSession(
+      "https://meet.google.com/abc-defg-hij"
+    );
+    await client.bindBrowserSpeakerSession(
+      "748c9a9e-b6c7-4e0c-b50d-a1565420f601",
+      "meeting-1"
+    );
+
+    expect(globalThis.fetch).toHaveBeenNthCalledWith(
+      1,
+      "https://api.example.test/api/meeting-capture/browser/speaker-sessions/resolve",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          meetingUrl: "https://meet.google.com/abc-defg-hij",
+        }),
+      })
+    );
+    expect(globalThis.fetch).toHaveBeenNthCalledWith(
+      2,
+      "https://api.example.test/api/meeting-capture/browser/speaker-sessions/748c9a9e-b6c7-4e0c-b50d-a1565420f601/bind",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ meetingId: "meeting-1" }),
+      })
+    );
+  });
+
   it("renews a session-bound receipt only for the already accepted automatic policy", async () => {
     globalThis.fetch = mock(async (url: string) => {
       if (url.endsWith("/readiness")) {

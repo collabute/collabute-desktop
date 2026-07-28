@@ -163,6 +163,7 @@ import type {
   BehaviorRecordResponse,
   TrayNavigationEvent,
 } from "./index";
+import type { AppEnvironmentInfo } from "../lib/release-environment";
 
 type UnsubscribeFn = () => void;
 
@@ -473,6 +474,7 @@ export interface CollabuteAPI {
 
   app: {
     getVersion: () => Promise<string>;
+    getEnvironment: () => Promise<AppEnvironmentInfo>;
     quit: () => void;
   };
 

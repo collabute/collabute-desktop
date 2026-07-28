@@ -1307,6 +1307,7 @@ export const IPC_CHANNELS = {
 
   // App
   APP_VERSION: "app:version",
+  APP_ENVIRONMENT: "app:environment",
   APP_QUIT: "app:quit",
   UI_PREFERENCES_GET: "ui:preferences:get",
   UI_PREFERENCES_SET: "ui:preferences:set",

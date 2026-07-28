@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { IMESSAGE_AGENT_TONES, IPC_CHANNELS } from "../../shared/types";
 import { deepLinkUrl } from "../../shared/deep-link";
+import { resolveAppEnvironmentInfo } from "../../shared/lib/release-environment";
 import { collectPendingSuggestionCountsByMeeting } from "../lib/pending-suggestion-counts";
 import type {
   PermissionType,
@@ -680,6 +681,14 @@ export function registerIpcHandlers(
   // App handlers
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.APP_VERSION, () => {
     return app.getVersion();
+  });
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.APP_ENVIRONMENT, () => {
+    return resolveAppEnvironmentInfo({
+      releaseEnvironment: process.env.COLLABUTE_RELEASE_ENV,
+      productName: process.env.COLLABUTE_PRODUCT_NAME ?? app.getName(),
+      apiUrl: storageService.getResolvedApiUrl(),
+    });
   });
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.APP_QUIT, () => {

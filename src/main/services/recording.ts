@@ -13,7 +13,11 @@ import type { AudioChunkWithData, CaptureConfig } from "./audio/types";
 import { DEFAULT_CAPTURE_CONFIG } from "./audio/types";
 import { AudioStreamClient } from "./websocket/audio-stream-client";
 import type { SocketGetToken } from "./websocket/socket-auth";
-import { MeetingApiClient, MeetingApiError } from "./api/meeting-api-client";
+import {
+  MeetingApiClient,
+  MeetingApiError,
+  type BrowserSpeakerSession,
+} from "./api/meeting-api-client";
 import { MeetingRoomDetector } from "./meeting-room-detector";
 import { timerRegistry } from "../utils/timer-registry";
 import { ipcBroadcaster } from "../utils/ipc-broadcaster";
@@ -146,8 +150,6 @@ export class RecordingService {
     } = options;
     this.tokenProvider = options.getToken ?? null;
     const token = await this.resolveAccessToken(options.token);
-    const meetingSource = inferMeetingSourceFromUrl(meetingUrl);
-
     if (enableStreaming && (!serverUrl || !token)) {
       return {
         success: false,
@@ -202,6 +204,20 @@ export class RecordingService {
           this.apiClient.updateToken(token);
         }
 
+        const browserSpeakerSession =
+          await this.resolveActiveBrowserSpeakerSession(meetingUrl);
+        const effectiveMeetingUrl =
+          meetingUrl ?? browserSpeakerSession?.meetingUrl ?? null;
+        const quickStartRequest = {
+          title,
+          source: inferMeetingSourceFromUrl(effectiveMeetingUrl),
+          calendarEventId,
+          meetingUrl: effectiveMeetingUrl,
+          calendarAttendees,
+          calendarAttendeeDetails,
+          calendarCounterpartEmail,
+          twoAttendeeSpeakerAttribution,
+        };
         const t0 = Date.now();
         let meeting: Meeting;
 
@@ -210,16 +226,7 @@ export class RecordingService {
           this.audioBridge = this.sharedAudioBridge;
           this.setupAudioBridgeHandlers();
           meeting = await this.apiClient.quickStart(
-            {
-              title,
-              source: meetingSource,
-              calendarEventId,
-              meetingUrl,
-              calendarAttendees,
-              calendarAttendeeDetails,
-              calendarCounterpartEmail,
-              twoAttendeeSpeakerAttribution,
-            },
+            quickStartRequest,
             idempotencyKey
           );
         } else {
@@ -227,19 +234,7 @@ export class RecordingService {
           this.audioBridge = this.createAudioBridge();
           this.setupAudioBridgeHandlers();
           const [m] = await Promise.all([
-            this.apiClient.quickStart(
-              {
-                title,
-                source: meetingSource,
-                calendarEventId,
-                meetingUrl,
-                calendarAttendees,
-                calendarAttendeeDetails,
-                calendarCounterpartEmail,
-                twoAttendeeSpeakerAttribution,
-              },
-              idempotencyKey
-            ),
+            this.apiClient.quickStart(quickStartRequest, idempotencyKey),
             this.audioBridge.warmup(),
           ]);
           meeting = m;
@@ -257,6 +252,12 @@ export class RecordingService {
         meetingId = meeting.id;
         this.currentMeeting = meeting;
         this.updateState({ meetingId: meeting.id, meetingName: meeting.title });
+        if (browserSpeakerSession) {
+          await this.bindBrowserSpeakerSession(
+            browserSpeakerSession,
+            meeting.id
+          );
+        }
 
         // Phase 2: WebSocket connect + AudioBridge start (parallel)
         const t1 = Date.now();
@@ -313,6 +314,40 @@ export class RecordingService {
 
       this.cleanup();
       return normalizedError;
+    }
+  }
+
+  private async resolveActiveBrowserSpeakerSession(
+    meetingUrl?: string | null
+  ): Promise<BrowserSpeakerSession | null> {
+    if (!this.apiClient) return null;
+    try {
+      const resolution =
+        await this.apiClient.resolveBrowserSpeakerSession(meetingUrl);
+      return resolution.session;
+    } catch (error) {
+      console.warn(
+        "[RecordingService] Participant labeling session is unavailable:",
+        error instanceof Error ? error.message : String(error)
+      );
+      return null;
+    }
+  }
+
+  private async bindBrowserSpeakerSession(
+    session: BrowserSpeakerSession,
+    meetingId: string
+  ): Promise<void> {
+    if (!this.apiClient) return;
+    try {
+      await this.apiClient.bindBrowserSpeakerSession(session.id, meetingId);
+    } catch (error) {
+      // Recording is the primary action. A transient labeling failure must not
+      // discard captured audio; the URL-based server matcher remains available.
+      console.warn(
+        "[RecordingService] Participant labeling could not be attached:",
+        error instanceof Error ? error.message : String(error)
+      );
     }
   }
 

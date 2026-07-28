@@ -707,7 +707,6 @@ const collabuteAPI = {
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.TRAY_NAVIGATE, handler);
     },
-
   },
 
   meetings: {
@@ -829,6 +828,8 @@ const collabuteAPI = {
   app: {
     getVersion: (): Promise<string> =>
       ipcRenderer.invoke(IPC_CHANNELS.APP_VERSION),
+
+    getEnvironment: () => ipcRenderer.invoke(IPC_CHANNELS.APP_ENVIRONMENT),
 
     quit: (): void => {
       void ipcRenderer.invoke(IPC_CHANNELS.APP_QUIT);
