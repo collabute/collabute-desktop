@@ -1,10 +1,16 @@
 import type {
+  HomeChatAssistantConfirmationArtifactType,
+  HomeChatAssistantConfirmationDisplayPart,
   HomeChatDisplayPart,
   HomeChatMessage,
   HomeChatSyncMessage,
 } from "@shared/types";
-import type { ChatMessage } from "@renderer/features/chat/components/types";
+import type {
+  Artifact,
+  ChatMessage,
+} from "@renderer/features/chat/components/types";
 import type { PastedTextContext } from "./pasted-text";
+import { getStaleReviewTextChunkIds } from "./chat-confirmation";
 
 export function buildPastedTextDisplayParts(
   pastedTexts?: PastedTextContext[]
@@ -23,7 +29,172 @@ function cloneDisplayParts(
 ): HomeChatDisplayPart[] | undefined {
   if (!displayParts?.length) return undefined;
 
-  return displayParts.map((part) => ({ ...part }));
+  return displayParts.map((part) =>
+    part.type === "assistant_confirmation"
+      ? { ...part, preview: { ...part.preview } }
+      : { ...part }
+  );
+}
+
+const PERSISTABLE_CONFIRMATION_ARTIFACT_TYPES =
+  new Set<HomeChatAssistantConfirmationArtifactType>([
+    "company_brain_preview",
+    "task_preview",
+    "bulk_task_preview",
+    "calendar_event_preview",
+    "email_preview",
+    "notion_page_preview",
+  ]);
+
+const PERSISTABLE_CONFIRMATION_ACTIONS = new Set<
+  NonNullable<HomeChatAssistantConfirmationDisplayPart["preview"]["action"]>
+>([
+  "ingest",
+  "correct",
+  "remove",
+  "create",
+  "update",
+  "assign",
+  "append",
+  "update_properties",
+]);
+
+export const RESTORED_APPROVAL_REGENERATION_MESSAGE =
+  "This approval cannot be resumed safely after reload. Ask the assistant to regenerate the preview.";
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function getString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim().length > 0
+    ? value.trim()
+    : undefined;
+}
+
+function getPendingConfirmationDisplayPart(
+  artifact: Artifact
+): HomeChatAssistantConfirmationDisplayPart | undefined {
+  if (
+    artifact.status !== "complete" ||
+    !PERSISTABLE_CONFIRMATION_ARTIFACT_TYPES.has(
+      artifact.type as HomeChatAssistantConfirmationArtifactType
+    )
+  ) {
+    return undefined;
+  }
+
+  const data = asRecord(artifact.data);
+  const pendingId = getString(data?.pendingId);
+  const state = getString(data?.confirmationState);
+  if (
+    !data ||
+    !pendingId ||
+    (state !== undefined && state !== "pending" && state !== "executing")
+  ) {
+    return undefined;
+  }
+
+  const actionCandidate = getString(data.action);
+  const action =
+    actionCandidate &&
+    PERSISTABLE_CONFIRMATION_ACTIONS.has(
+      actionCandidate as NonNullable<
+        HomeChatAssistantConfirmationDisplayPart["preview"]["action"]
+      >
+    )
+      ? (actionCandidate as NonNullable<
+          HomeChatAssistantConfirmationDisplayPart["preview"]["action"]
+        >)
+      : undefined;
+  const source = asRecord(data.source) ?? asRecord(data.proposed);
+  const task = asRecord(data.task);
+  const event = asRecord(data.event);
+  const email = asRecord(data.email);
+  const page = asRecord(data.page);
+  const tasks = Array.isArray(data.tasks)
+    ? data.tasks.map(asRecord).filter(Boolean)
+    : [];
+  const title =
+    getString(source?.title) ??
+    getString(task?.title) ??
+    getString(event?.title) ??
+    getString(email?.subject) ??
+    getString(page?.title) ??
+    getString(page?.pageTitle) ??
+    getString(tasks[0]?.title) ??
+    getString(data.taskIdentifier);
+  const description =
+    getString(data.description) ??
+    getString(task?.description) ??
+    (tasks.length > 1 ? `${tasks.length} pending items` : undefined);
+
+  return {
+    type: "assistant_confirmation",
+    pendingId,
+    artifactType: artifact.type as HomeChatAssistantConfirmationArtifactType,
+    toolName: artifact.toolName,
+    preview: {
+      ...(action ? { action } : {}),
+      ...(title ? { title } : {}),
+      ...(description ? { description } : {}),
+      ...(getString(data.providerType)
+        ? { providerType: getString(data.providerType) }
+        : {}),
+      ...(data.destructive === true ? { destructive: true } : {}),
+      requiresConfirmation: true,
+    },
+    confirmationState: "pending",
+  };
+}
+
+function buildPendingConfirmationDisplayParts(
+  message: ChatMessage
+): HomeChatAssistantConfirmationDisplayPart[] | undefined {
+  if (message.role !== "assistant" || !message.artifacts?.length) {
+    return undefined;
+  }
+
+  const parts = message.artifacts
+    .map(getPendingConfirmationDisplayPart)
+    .filter((part): part is HomeChatAssistantConfirmationDisplayPart =>
+      Boolean(part)
+    );
+  return parts.length > 0 ? parts : undefined;
+}
+
+function restorePendingConfirmationArtifact(
+  part: HomeChatAssistantConfirmationDisplayPart
+): Artifact | undefined {
+  if (part.artifactType !== "company_brain_preview") {
+    return undefined;
+  }
+
+  const commonData: Record<string, unknown> = {
+    type: part.artifactType,
+    pendingId: part.pendingId,
+    confirmationState: "pending",
+    requiresConfirmation: true,
+    ...(part.preview.action ? { action: part.preview.action } : {}),
+    ...(part.preview.providerType
+      ? { providerType: part.preview.providerType }
+      : {}),
+    ...(part.preview.destructive ? { destructive: true } : {}),
+  };
+
+  commonData.source = part.preview.title
+    ? { title: part.preview.title }
+    : undefined;
+
+  return {
+    id: `restored-confirmation-${part.pendingId}`,
+    type: part.artifactType,
+    status: "complete",
+    toolName: part.toolName,
+    data: commonData,
+  };
 }
 
 export function buildPersistableHomeChatMessages(
@@ -47,35 +218,90 @@ export function buildPersistableHomeChatMessages(
       }
       return message;
     })
-    .filter(
-      (message) =>
-        (message.role === "user" || message.role === "assistant") &&
-        message.content.trim().length > 0
-    )
+    .map((message) => {
+      if (message.role !== "assistant" || !message.assistantParts?.length) {
+        return message;
+      }
+
+      const staleTextChunkIds = getStaleReviewTextChunkIds(message);
+      if (staleTextChunkIds.size === 0) {
+        return message;
+      }
+
+      const visibleText = message.assistantParts
+        .filter(
+          (
+            part
+          ): part is Extract<
+            NonNullable<ChatMessage["assistantParts"]>[number],
+            { type: "text_chunk" }
+          > => part.type === "text_chunk" && !staleTextChunkIds.has(part.id)
+        )
+        .map((part) => part.text)
+        .join("");
+
+      return {
+        ...message,
+        content: visibleText,
+      };
+    })
     .map((message) => {
       const displayParts =
         message.role === "user"
           ? cloneDisplayParts(message.displayParts)
-          : undefined;
+          : buildPendingConfirmationDisplayParts(message);
 
       return {
         role: message.role,
         content: message.content.trim(),
         ...(displayParts ? { displayParts } : {}),
       };
-    });
+    })
+    .filter(
+      (message) =>
+        (message.role === "user" || message.role === "assistant") &&
+        (message.content.length > 0 || Boolean(message.displayParts?.length))
+    );
 }
 
 export function buildLoadedHomeChatMessages(
   messages: HomeChatMessage[]
 ): ChatMessage[] {
-  return messages.map((message) => ({
-    id: `${message.role}-${message.id}`,
-    role: message.role,
-    content: message.content,
-    ...(message.displayParts?.length
-      ? { displayParts: cloneDisplayParts(message.displayParts) }
-      : {}),
-    timestamp: new Date(message.createdAt).getTime(),
-  }));
+  return messages.map((message) => {
+    const displayParts = cloneDisplayParts(message.displayParts);
+    const pendingArtifacts =
+      message.role === "assistant"
+        ? (displayParts
+            ?.filter(
+              (part): part is HomeChatAssistantConfirmationDisplayPart =>
+                part.type === "assistant_confirmation"
+            )
+            .map(restorePendingConfirmationArtifact)
+            .filter((artifact): artifact is Artifact => Boolean(artifact)) ??
+          [])
+        : [];
+    const hasLossyPendingApproval =
+      message.role === "assistant" &&
+      Boolean(
+        displayParts?.some(
+          (part) =>
+            part.type === "assistant_confirmation" &&
+            part.artifactType !== "company_brain_preview"
+        )
+      );
+    const content = hasLossyPendingApproval
+      ? [message.content.trim(), RESTORED_APPROVAL_REGENERATION_MESSAGE]
+          .filter(Boolean)
+          .join("\n\n")
+      : message.content;
+
+    return {
+      id: `${message.role}-${message.id}`,
+      role: message.role,
+      content,
+      ...(displayParts?.length ? { displayParts } : {}),
+      ...(pendingArtifacts.length ? { artifacts: pendingArtifacts } : {}),
+      timestamp: new Date(message.createdAt).getTime(),
+    };
+  });
 }

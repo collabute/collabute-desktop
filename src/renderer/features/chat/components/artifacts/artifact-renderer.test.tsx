@@ -24,7 +24,9 @@ describe("ArtifactRenderer task execution results", () => {
 
     const html = renderToStaticMarkup(<ArtifactRenderer artifact={artifact} />);
 
-    expect(html).toContain("Completed automatically based on your trust setting.");
+    expect(html).toContain(
+      "Completed automatically based on your trust setting."
+    );
     expect(html).toContain("Trust bank model");
   });
 
@@ -48,5 +50,100 @@ describe("ArtifactRenderer task execution results", () => {
 
     expect(html).toContain("Set a default Linear team");
     expect(html).toContain("Default team missing");
+  });
+
+  it("renders a non-retryable confirmation failure instead of a cancelled card", () => {
+    const artifact: Artifact = {
+      id: "tool-1",
+      type: "task_preview",
+      status: "complete",
+      toolName: "prepareCreateTask",
+      data: {
+        type: "task_preview",
+        action: "create",
+        pendingId: "pending-1",
+        requiresConfirmation: true,
+        confirmationState: "cancelled",
+        confirmationError: "You no longer have permission to create this task.",
+      },
+    };
+
+    const html = renderToStaticMarkup(<ArtifactRenderer artifact={artifact} />);
+
+    expect(html).toContain("Action could not be completed");
+    expect(html).toContain(
+      "You no longer have permission to create this task."
+    );
+    expect(html).not.toContain("Task action cancelled");
+  });
+
+  it("keeps terminal confirmation failures visible across every review surface", () => {
+    const artifactTypes = [
+      "task_preview",
+      "bulk_task_preview",
+      "calendar_event_preview",
+      "email_preview",
+      "notion_page_preview",
+    ] as const;
+
+    for (const type of artifactTypes) {
+      const artifact: Artifact = {
+        id: `tool-${type}`,
+        type,
+        status: "complete",
+        toolName: "confirmAction",
+        data: {
+          type,
+          pendingId: `pending-${type}`,
+          confirmationState: "cancelled",
+          confirmationError: `Terminal ${type} failure`,
+        },
+      };
+
+      const html = renderToStaticMarkup(
+        <ArtifactRenderer artifact={artifact} />
+      );
+
+      expect(html).toContain("Action could not be completed");
+      expect(html).toContain(`Terminal ${type} failure`);
+      expect(html).not.toContain("<button");
+    }
+  });
+});
+
+describe("ArtifactRenderer company-brain confirmation results", () => {
+  it("renders a durable success state after an approved import executes", () => {
+    const artifact: Artifact = {
+      id: "tool-company-brain-1",
+      type: "company_brain_preview",
+      status: "complete",
+      toolName: "prepareCompanyBrainIngestion",
+      defaultExpanded: true,
+      data: {
+        type: "company_brain_preview",
+        action: "ingest",
+        pendingId: "pending-company-brain-1",
+        requiresConfirmation: true,
+        confirmationState: "done",
+        confirmationResult: {
+          type: "company_brain_executed",
+          action: "ingest",
+          status: "ready",
+          source: {
+            id: "source-1",
+            title: "Planning transcript",
+            sourceType: "meeting_transcript",
+            characterCount: 4210,
+            chunkCount: 8,
+            version: 1,
+          },
+        },
+      },
+    };
+
+    const html = renderToStaticMarkup(<ArtifactRenderer artifact={artifact} />);
+
+    expect(html).toContain("Saved to company brain");
+    expect(html).toContain("Planning transcript");
   });
 });
