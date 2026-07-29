@@ -58,20 +58,21 @@ export class ChatClient {
 
   /**
    * Send a chat message with SSE streaming response
-   * Returns a cleanup function to abort the stream
+   * The caller owns the AbortController so IPC cancellation can interrupt the
+   * request before response headers arrive as well as during body streaming.
    */
   async sendMessage(
     request: ChatRequest,
-    onEvent: ChatStreamCallback
-  ): Promise<() => void> {
-    const controller = new AbortController();
+    onEvent: ChatStreamCallback,
+    signal: AbortSignal
+  ): Promise<void> {
     const url = `${this.config.baseUrl}/api/chat/stream`;
 
     const response = await fetch(url, {
       method: "POST",
       headers: this.headers,
       body: JSON.stringify(request),
-      signal: controller.signal,
+      signal,
     });
 
     if (!response.ok) {
@@ -80,31 +81,20 @@ export class ChatClient {
       throw new Error(errorText);
     }
 
-    this.processStream(response, onEvent).catch((error) => {
-      console.error("[ChatClient] Stream processing error:", error);
-      onEvent({
-        type: "error",
-        error:
-          error instanceof Error ? error.message : "Stream processing error",
-      });
-    });
-
-    return () => {
-      controller.abort();
-    };
+    await this.processStream(response, onEvent);
   }
 
   /**
    * Send a chat message with file attachments using JSON with parts array
    * Files are sent as data URLs in the parts array (Vercel AI SDK format)
-   * Returns a cleanup function to abort the stream
+   * The caller owns the AbortController.
    */
   async sendMessageWithFiles(
     request: ChatRequest,
     fileParts: FilePart[],
-    onEvent?: ChatStreamCallback
-  ): Promise<() => void> {
-    const controller = new AbortController();
+    onEvent: ChatStreamCallback,
+    signal: AbortSignal
+  ): Promise<void> {
     const url = `${this.config.baseUrl}/api/chat/stream`;
 
     // Build parts array with request parts + file parts
@@ -135,7 +125,7 @@ export class ChatClient {
       method: "POST",
       headers: this.headers,
       body: JSON.stringify(body),
-      signal: controller.signal,
+      signal,
     });
 
     if (!response.ok) {
@@ -144,20 +134,7 @@ export class ChatClient {
       throw new Error(errorText);
     }
 
-    if (onEvent) {
-      this.processStream(response, onEvent).catch((error) => {
-        console.error("[ChatClient] Stream processing error:", error);
-        onEvent({
-          type: "error",
-          error:
-            error instanceof Error ? error.message : "Stream processing error",
-        });
-      });
-    }
-
-    return () => {
-      controller.abort();
-    };
+    await this.processStream(response, onEvent);
   }
 
   private async processStream(

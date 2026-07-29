@@ -509,6 +509,7 @@ export function App() {
     sendMessage,
     confirmAction,
     submitSelection,
+    stopGenerating,
     clearMessages,
     resetSessionState,
     loadHomeSession,
@@ -2446,6 +2447,7 @@ export function App() {
                         messages={messages}
                         isLoading={isChatLoading}
                         onSendMessage={handleSendMessage}
+                        onStopGenerating={stopGenerating}
                         onConfirmAction={confirmAction}
                         onSubmitSelection={submitSelection}
                         onStartRecording={startRecordingIntent}

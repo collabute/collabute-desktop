@@ -69,6 +69,7 @@ export interface EnhancedChatInputProps extends Omit<
     options?: ChatSendOptions
   ) => void;
   isLoading: boolean;
+  onStopGenerating?: () => void;
 
   // Recording (simplified - no mic selector)
   recording?: RecordingState | null;
@@ -104,6 +105,7 @@ export function EnhancedChatInput({
   recording,
   isLoading,
   onSend,
+  onStopGenerating,
   onStartRecording,
   onStopRecording,
   meetingId,
@@ -196,6 +198,7 @@ export function EnhancedChatInput({
   );
 
   const status: ChatStatus = isLoading ? "streaming" : "idle";
+  const inputBlocked = isLoading && !onStopGenerating;
 
   const {
     isSpeechSupported,
@@ -222,7 +225,7 @@ export function EnhancedChatInput({
     setValue: setInput,
     textareaRef,
     options: integrationMentionOptions,
-    disabled: isLoading || speechReadOnly,
+    disabled: inputBlocked || speechReadOnly,
   });
   const inlineMentionOverlayActive =
     mentionComposer.integrationMentions.length > 0 && !showOverlay;
@@ -261,7 +264,7 @@ export function EnhancedChatInput({
     (e?: FormEvent) => {
       e?.preventDefault();
       const serializedMessage = mentionComposer.serializeValue(displayValue);
-      if ((!serializedMessage && pastedTexts.length === 0) || isLoading) {
+      if ((!serializedMessage && pastedTexts.length === 0) || inputBlocked) {
         return;
       }
 
@@ -293,12 +296,19 @@ export function EnhancedChatInput({
         // Don't clear input on error so user can retry
       }
     },
-    [attachments, displayValue, isLoading, mentionComposer, onSend, pastedTexts]
+    [
+      attachments,
+      displayValue,
+      inputBlocked,
+      mentionComposer,
+      onSend,
+      pastedTexts,
+    ]
   );
 
   const handlePaste = useCallback(
     (event: ClipboardEvent<HTMLTextAreaElement>) => {
-      if (isLoading || speechReadOnly) return;
+      if (inputBlocked || speechReadOnly) return;
 
       const text = event.clipboardData.getData("text/plain");
       if (!shouldCollapsePastedText(text)) return;
@@ -336,7 +346,7 @@ export function EnhancedChatInput({
         },
       ]);
     },
-    [isLoading, pastedTexts.length, speechReadOnly]
+    [inputBlocked, pastedTexts.length, speechReadOnly]
   );
 
   const handleRemovePastedText = useCallback((id: string) => {
@@ -719,7 +729,7 @@ export function EnhancedChatInput({
               <button
                 type="button"
                 onClick={handleAttachmentClick}
-                disabled={isLoading || attachments.length >= 5}
+                disabled={inputBlocked || attachments.length >= 5}
                 className={cn(
                   "p-1.5 rounded-md transition-colors shrink-0",
                   "text-muted-foreground hover:text-foreground hover:bg-muted/50",
@@ -773,7 +783,7 @@ export function EnhancedChatInput({
                 onClick={() => mentionComposer.updateTrigger()}
                 onScroll={handleEditorScroll}
                 placeholder={defaultPlaceholder}
-                disabled={isLoading}
+                disabled={inputBlocked}
                 readOnly={speechReadOnly}
                 rows={1}
                 className={cn(
@@ -822,10 +832,12 @@ export function EnhancedChatInput({
               <SubmitButton
                 disabled={
                   (!sendableValue && pastedTexts.length === 0) ||
-                  isLoading ||
+                  inputBlocked ||
                   speechReadOnly
                 }
                 status={status}
+                hasContent={Boolean(sendableValue || pastedTexts.length > 0)}
+                onStop={onStopGenerating}
               />
             </div>
           </div>
@@ -1140,9 +1152,32 @@ function DictationOverlay({
 interface SubmitButtonProps {
   disabled: boolean;
   status: ChatStatus;
+  hasContent: boolean;
+  onStop?: () => void;
 }
 
-function SubmitButton({ disabled, status }: SubmitButtonProps) {
+function SubmitButton({
+  disabled,
+  status,
+  hasContent,
+  onStop,
+}: SubmitButtonProps) {
+  if (status === "streaming" && !hasContent && onStop) {
+    return (
+      <motion.button
+        type="button"
+        onClick={onStop}
+        whileHover={{ scale: 1.05 }}
+        whileTap={{ scale: 0.95 }}
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-destructive/10 text-destructive transition-colors hover:bg-destructive/20"
+        aria-label="Stop generating"
+        title="Stop generating"
+      >
+        <HugeiconsIcon icon={StopIcon} size={16} weight="fill" />
+      </motion.button>
+    );
+  }
+
   return (
     <motion.button
       type="submit"
@@ -1158,7 +1193,7 @@ function SubmitButton({ disabled, status }: SubmitButtonProps) {
       aria-label="Send message"
     >
       <AnimatePresence mode="wait">
-        {status === "streaming" || status === "submitted" ? (
+        {status === "submitted" || (status === "streaming" && !onStop) ? (
           <motion.div
             key="spinner"
             initial={{ rotate: 0 }}

@@ -1,11 +1,17 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
+  ArrowDown01Icon,
   File01Icon,
   Image01Icon,
+  ScanIcon,
   SparklesIcon,
 } from "@hugeicons/core-free-icons";
 import { memo, useCallback, useMemo } from "react";
-import type { LinearTeamMember, RetrievalSummaryPayload } from "@shared/types";
+import type {
+  HomeChatPastedTextDisplayPart,
+  LinearTeamMember,
+  RetrievalSummaryPayload,
+} from "@shared/types";
 import {
   shouldHideArtifact,
   shouldRenderInlineArtifactWithTrace,
@@ -252,6 +258,38 @@ function ChatFileAttachment({
   );
 }
 
+function SentPastedTextCard({ part }: { part: HomeChatPastedTextDisplayPart }) {
+  return (
+    <details className="group w-full min-w-[15rem] max-w-[30rem] overflow-hidden rounded-xl border border-accent-foreground/15 bg-black/10">
+      <summary className="flex cursor-pointer list-none items-center gap-2.5 px-2.5 py-2 outline-none transition-colors hover:bg-black/10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-foreground/40 [&::-webkit-details-marker]:hidden">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-black/10 text-accent-foreground/80">
+          <HugeiconsIcon icon={ScanIcon} size={17} weight="regular" />
+        </span>
+        <span className="min-w-0 flex-1 text-left">
+          <span className="block truncate text-xs font-medium">
+            {part.label}
+          </span>
+          <span className="block text-[10px] text-accent-foreground/65">
+            Show pasted text
+          </span>
+        </span>
+        <HugeiconsIcon
+          icon={ArrowDown01Icon}
+          size={14}
+          weight="regular"
+          className="shrink-0 text-accent-foreground/65 transition-transform group-open:rotate-180"
+          aria-hidden="true"
+        />
+      </summary>
+      <div className="border-t border-accent-foreground/15 bg-black/10 px-3 py-2.5">
+        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words font-sans text-[11px] leading-4 text-accent-foreground/85">
+          {part.text}
+        </pre>
+      </div>
+    </details>
+  );
+}
+
 function StreamingStatusMarker({ message }: { message: ChatMessage }) {
   const status = selectChatStatus({
     traceSteps: message.traceSteps,
@@ -358,6 +396,15 @@ const HomeChatBubble = memo(
           part.type === "text"
       )?.text ?? message.content;
 
+    const pastedTextParts = useMemo(
+      () =>
+        message.displayParts?.filter(
+          (part): part is HomeChatPastedTextDisplayPart =>
+            part.type === "pasted_text"
+        ) ?? [],
+      [message.displayParts]
+    );
+
     if (message.role === "user") {
       return (
         <Message align="end">
@@ -365,7 +412,10 @@ const HomeChatBubble = memo(
             <MessageHeader className="justify-end px-0 text-accent/90">
               {currentUserName}
             </MessageHeader>
-            <Bubble align="end">
+            <Bubble
+              align="end"
+              width={pastedTextParts.length > 0 ? "wide" : "default"}
+            >
               {message.integrationMentions &&
               message.integrationMentions.length > 0 ? (
                 <IntegrationMentionChipGroup
@@ -386,6 +436,12 @@ const HomeChatBubble = memo(
                       ))}
                     </AttachmentGroup>
                   ) : null}
+                  {pastedTextParts.map((part, index) => (
+                    <SentPastedTextCard
+                      key={`${message.id}-pasted-text-${index}`}
+                      part={part}
+                    />
+                  ))}
                   {textContent ? (
                     <span className="whitespace-pre-wrap">{textContent}</span>
                   ) : null}

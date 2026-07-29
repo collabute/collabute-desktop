@@ -1103,10 +1103,23 @@ export interface HomeChatSessionSummary {
   updatedAt: string;
 }
 
+export interface HomeChatPastedTextDisplayPart {
+  type: "pasted_text";
+  label: string;
+  text: string;
+}
+
+/**
+ * Presentation-only message metadata. These parts are deliberately separate
+ * from `content` so large pasted context is not replayed into model history.
+ */
+export type HomeChatDisplayPart = HomeChatPastedTextDisplayPart;
+
 export interface HomeChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
+  displayParts?: HomeChatDisplayPart[];
   createdAt: string;
 }
 
@@ -1118,6 +1131,7 @@ export interface HomeChatSessionMessagesResponse {
 export interface HomeChatSyncMessage {
   role: "user" | "assistant";
   content: string;
+  displayParts?: HomeChatDisplayPart[];
 }
 
 export type ChatMessagePart =
@@ -1277,6 +1291,7 @@ export const IPC_CHANNELS = {
   // General Chat
   CHAT_SEND: "chat:send",
   CHAT_SEND_WITH_FILES: "chat:send-with-files",
+  CHAT_CANCEL: "chat:cancel",
   CHAT_STREAM: "chat:stream",
   CHAT_CONFIRM_ACTION: "chat:confirm-action",
   HOME_CHAT_SESSIONS_LIST: "home-chat:sessions-list",
