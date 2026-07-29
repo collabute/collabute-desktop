@@ -18,6 +18,10 @@ final class PCMFormatConverter {
 
     func convert(_ inputBuffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
         let inputFormat = inputBuffer.format
+        if inputFormat == outputFormat {
+            return inputBuffer
+        }
+
         if converter == nil || converterInputFormat != inputFormat {
             converter = AVAudioConverter(from: inputFormat, to: outputFormat)
             converterInputFormat = inputFormat
