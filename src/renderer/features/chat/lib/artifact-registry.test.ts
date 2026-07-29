@@ -32,6 +32,9 @@ const EXPECTED_ALWAYS_VISIBLE_TOOLS = [
   "prepareCreateEmail",
   "prepareCreateNotionPage",
   "prepareUpdateNotionPage",
+  "prepareCompanyBrainIngestion",
+  "prepareCompanyBrainCorrection",
+  "prepareCompanyBrainRemoval",
   "requestDisambiguation",
   "resolveDisambiguationSelection",
 ];
@@ -42,6 +45,7 @@ const EXPECTED_ALWAYS_VISIBLE_RESULT_TYPES = [
   "calendar_event_preview",
   "email_preview",
   "notion_page_preview",
+  "company_brain_preview",
   "disambiguation_prompt",
   "connect_prompt",
 ];
@@ -56,6 +60,7 @@ const EXPECTED_INLINE_ARTIFACT_TYPES_WITH_TRACE = [
   "calendar_event_preview",
   "email_preview",
   "notion_page_preview",
+  "company_brain_preview",
   "connect_prompt",
   "disambiguation_prompt",
   "vercel_deployment_status",
@@ -74,6 +79,7 @@ const EXPECTED_RENDERABLE_ARTIFACT_TYPES = [
   "calendar_event_preview",
   "email_preview",
   "notion_page_preview",
+  "company_brain_preview",
   "connect_prompt",
   "vercel_project_selection",
   "vercel_deployment_status",
@@ -110,9 +116,7 @@ describe("artifact-registry derived sets match pre-refactor membership", () => {
   });
 
   it("provider_result is the only type hidden as generic background noise", () => {
-    for (const type of Object.keys(
-      ARTIFACT_TYPE_REGISTRY
-    ) as ArtifactType[]) {
+    for (const type of Object.keys(ARTIFACT_TYPE_REGISTRY) as ArtifactType[]) {
       expect(isHiddenAsProviderResult(type)).toBe(type === "provider_result");
     }
   });

@@ -39,6 +39,23 @@ describe("chat action tray artifact suppression", () => {
       })
     ).toBe(false);
   });
+
+  it("promotes a company-brain preview to the confirmation tray", () => {
+    expect(
+      shouldSuppressInlineChatActionArtifact({
+        type: "company_brain_preview",
+        toolName: "prepareCompanyBrainIngestion",
+        status: "complete",
+        data: {
+          type: "company_brain_preview",
+          pendingId: "pending-brain-1",
+          action: "ingest",
+          source: { title: "Planning transcript" },
+          requiresConfirmation: true,
+        },
+      })
+    ).toBe(true);
+  });
 });
 
 describe("isResolvedReviewArtifact", () => {
