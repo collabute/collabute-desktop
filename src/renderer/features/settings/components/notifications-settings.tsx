@@ -1,13 +1,10 @@
-import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { CheckmarkCircle01Icon } from "@hugeicons/core-free-icons";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   NotificationCategory,
   NotificationDeliveryMode,
+  UpdateNotificationPreferencesInput,
 } from "@shared/types";
-import { Button } from "@renderer/components/ui/button";
 import { Card, CardContent } from "@renderer/components/ui/card";
-import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { cn } from "@renderer/lib/utils";
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
@@ -19,6 +16,8 @@ import {
   useNotificationPreferences,
   useUpdateNotificationPreferences,
 } from "@renderer/features/settings/hooks/use-notification-preferences";
+import { useSettingsAutosave } from "@renderer/features/settings/hooks/use-settings-autosave";
+import { AutosaveError } from "./autosave-error";
 
 type NotificationDraft = Record<NotificationCategory, NotificationDeliveryMode>;
 
@@ -34,114 +33,52 @@ function toDraft(
   ) as NotificationDraft;
 }
 
-function hasChanges(
-  left: NotificationDraft,
-  right: NotificationDraft
-): boolean {
-  return NOTIFICATION_CATEGORY_OPTIONS.some(
-    (option) => left[option.id] !== right[option.id]
-  );
+function toInput(draft: NotificationDraft): UpdateNotificationPreferencesInput {
+  return {
+    preferences: NOTIFICATION_CATEGORY_OPTIONS.map((option) => ({
+      category: option.id,
+      deliveryMode: draft[option.id],
+    })),
+  };
 }
 
 export function NotificationsSettings() {
   const { data, isLoading, isError, error } = useNotificationPreferences();
   const updatePreferences = useUpdateNotificationPreferences();
-  const saved = useMemo(() => toDraft(data), [data]);
   const [draft, setDraft] = useState<NotificationDraft>(() => toDraft());
-  const [saveState, setSaveState] = useState<"idle" | "saved">("idle");
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const savedTimerRef = useRef<number | null>(null);
+  const initializedRef = useRef(false);
+  const autosave = useSettingsAutosave<UpdateNotificationPreferencesInput>(
+    (input) => updatePreferences.mutateAsync(input),
+    { fallbackError: "Failed to save notification preferences" }
+  );
 
   useEffect(() => {
-    if (data) {
+    if (data && !initializedRef.current) {
+      initializedRef.current = true;
       setDraft(toDraft(data));
     }
   }, [data]);
-
-  useEffect(
-    () => () => {
-      if (savedTimerRef.current) {
-        window.clearTimeout(savedTimerRef.current);
-      }
-    },
-    []
-  );
-
-  const changed = hasChanges(draft, saved);
 
   const setDeliveryMode = (
     category: NotificationCategory,
     deliveryMode: NotificationDeliveryMode
   ) => {
-    setSaveState("idle");
-    setSaveError(null);
-    setDraft((current) => ({ ...current, [category]: deliveryMode }));
-  };
-
-  const handleSave = async () => {
-    setSaveError(null);
-    try {
-      await updatePreferences.mutateAsync({
-        preferences: NOTIFICATION_CATEGORY_OPTIONS.map((option) => ({
-          category: option.id,
-          deliveryMode: draft[option.id],
-        })),
-      });
-      setSaveState("saved");
-      if (savedTimerRef.current) {
-        window.clearTimeout(savedTimerRef.current);
-      }
-      savedTimerRef.current = window.setTimeout(
-        () => setSaveState("idle"),
-        1600
-      );
-    } catch (saveError) {
-      setSaveState("idle");
-      setSaveError(
-        saveError instanceof Error
-          ? saveError.message
-          : "Failed to save notification preferences"
-      );
-    }
+    if (draft[category] === deliveryMode) return;
+    const next = { ...draft, [category]: deliveryMode };
+    setDraft(next);
+    autosave.saveNow(toInput(next));
   };
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h3 className="text-label">Notifications</h3>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Control how smart notifications appear across inbox and digests.
-          </p>
-        </div>
-        <Button
-          onClick={handleSave}
-          disabled={
-            isLoading ||
-            updatePreferences.isPending ||
-            saveState === "saved" ||
-            !changed
-          }
-          className={cn(
-            "min-w-[112px] gap-1.5",
-            saveState === "saved" &&
-              "border-success bg-success text-success-foreground disabled:opacity-100"
-          )}
-        >
-          <HugeiconsIcon
-            icon={CheckmarkCircle01Icon}
-            weight="regular"
-            className="h-4 w-4"
-          />
-          {updatePreferences.isPending
-            ? "Saving..."
-            : saveState === "saved"
-              ? "Saved"
-              : "Save changes"}
-        </Button>
+      <div>
+        <h3 className="text-label">Notifications</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Control how smart notifications appear across inbox and digests.
+        </p>
       </div>
 
-      {saveError ? <InlineNotice tone="error">{saveError}</InlineNotice> : null}
+      <AutosaveError message={autosave.error} onRetry={autosave.retry} />
 
       {isError && (
         <Card className="border-destructive/30 bg-destructive/5 py-0">
@@ -182,7 +119,7 @@ export function NotificationsSettings() {
                       role="radio"
                       aria-checked={active}
                       title={option.description}
-                      disabled={isLoading || updatePreferences.isPending}
+                      disabled={isLoading}
                       onClick={() => setDeliveryMode(category.id, option.id)}
                       className={cn(
                         "h-8 rounded-lg px-2 text-xs font-medium transition-all",

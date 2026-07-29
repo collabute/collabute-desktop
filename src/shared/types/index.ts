@@ -807,6 +807,8 @@ export interface OrgSettings {
   timezone: string | null;
   allowMemberInvites: boolean;
   requireAdminApproval: boolean;
+  meetingAutoShareMode: "off" | "organization" | "selected";
+  meetingAutoShareUserIds: string[];
   createdAt: string;
   updatedAt: string;
 }

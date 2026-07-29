@@ -2,17 +2,15 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   Building01Icon,
   CheckmarkCircle01Icon,
-  FloppyDiskIcon,
   Refresh01Icon,
-  RootCircleIcon,
+  Share01Icon,
   Shield01Icon,
 } from "@hugeicons/core-free-icons";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { Button } from "@renderer/components/ui/button";
 import { Card, CardContent } from "@renderer/components/ui/card";
 import { Input } from "@renderer/components/ui/input";
-import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { Switch } from "@renderer/components/ui/switch";
 import {
   Select,
@@ -27,24 +25,54 @@ import {
   useOrgSettings,
   useUpdateOrgSettings,
 } from "@renderer/features/settings/hooks/use-org-settings";
+import { useSettingsAutosave } from "@renderer/features/settings/hooks/use-settings-autosave";
+import { useTeamMembers } from "@renderer/features/settings/hooks/use-team-queries";
+import {
+  getDeviceTimezone,
+  getTimezoneOptions,
+} from "@renderer/features/settings/lib/timezone";
 import { OrgPermission, type OrgSettings } from "@shared/types";
+import { AutosaveError } from "./autosave-error";
 import { PermissionNotice } from "./permission-notice";
-import { cn } from "@renderer/lib/utils";
 
-const TIMEZONES = [
-  "UTC",
-  "America/Los_Angeles",
-  "America/Denver",
-  "America/Chicago",
-  "America/New_York",
-  "Europe/London",
-  "Europe/Berlin",
-  "Asia/Dubai",
-  "Asia/Kolkata",
-  "Asia/Singapore",
-  "Asia/Tokyo",
-  "Australia/Sydney",
-];
+const AUTOMATIC_TIMEZONE_VALUE = "__automatic_timezone__";
+type TimezoneMode = "automatic" | "manual";
+
+function getTimezoneModeStorageKey(organizationId: string) {
+  return `collabute:organization-timezone-mode:${organizationId}`;
+}
+
+function readTimezoneMode(
+  settings: OrgSettings,
+  deviceTimezone: string
+): TimezoneMode {
+  try {
+    const saved = window.localStorage.getItem(
+      getTimezoneModeStorageKey(settings.organizationId)
+    );
+    if (saved === "automatic" || saved === "manual") {
+      return saved;
+    }
+  } catch {
+    // Fall back to the server value when renderer storage is unavailable.
+  }
+
+  return !settings.timezone ||
+    (settings.timezone === "UTC" && deviceTimezone !== "UTC")
+    ? "automatic"
+    : "manual";
+}
+
+function writeTimezoneMode(organizationId: string, mode: TimezoneMode) {
+  try {
+    window.localStorage.setItem(
+      getTimezoneModeStorageKey(organizationId),
+      mode
+    );
+  } catch {
+    // The selected timezone itself is still persisted by the API.
+  }
+}
 
 function formatTimestamp(value: string) {
   return new Date(value).toLocaleString("en-US", {
@@ -70,17 +98,13 @@ function formatActorName(actorName: string | null, actorEmail: string | null) {
  * ───────────────────────────────────────────────────────── */
 
 const SPRING = {
-  saveButton: { type: "spring" as const, stiffness: 400, damping: 25 },
   pageEntrance: { type: "spring" as const, stiffness: 300, damping: 30 },
 };
 
 function OrganizationSettingsSkeleton() {
   return (
     <div className="flex flex-col gap-6 animate-pulse">
-      <div className="flex items-center justify-between">
-        <div className="h-6 w-48 bg-muted rounded" />
-        <div className="h-8 w-28 bg-muted rounded" />
-      </div>
+      <div className="h-6 w-48 bg-muted rounded" />
       <div className="flex flex-col gap-4">
         <div className="flex items-center gap-2">
           <div className="h-4 w-4 bg-muted rounded" />
@@ -149,6 +173,8 @@ export function OrganizationSettings() {
   const { data: settings, isLoading: settingsLoading } = useOrgSettings();
   const updateSettings = useUpdateOrgSettings();
   const { data: permissions } = useMyPermissions();
+  const { data: teamMembers = [], isLoading: teamMembersLoading } =
+    useTeamMembers();
 
   const canUpdateOrg =
     permissions?.permissions?.includes(OrgPermission.ORG_UPDATE) ?? false;
@@ -162,6 +188,15 @@ export function OrganizationSettings() {
   const canEditPolicies = canUpdatePolicies || isAdmin;
 
   const [draft, setDraft] = useState<OrgSettings | null>(null);
+  const [timezoneMode, setTimezoneMode] = useState<TimezoneMode>("automatic");
+  const timezoneModeRef = useRef<TimezoneMode>("automatic");
+  const initializedSettingsIdRef = useRef<string | null>(null);
+  const syncedAutomaticTimezoneRef = useRef<string | null>(null);
+  const deviceTimezone = useMemo(getDeviceTimezone, []);
+  const timezoneOptions = useMemo(
+    () => getTimezoneOptions(deviceTimezone),
+    [deviceTimezone]
+  );
   const [activityLimit, setActivityLimit] = useState(20);
   const { data: activityLog = [], isLoading: activityLoading } = useActivityLog(
     {
@@ -169,56 +204,120 @@ export function OrganizationSettings() {
     }
   );
 
-  useEffect(() => {
-    if (settings) {
-      setDraft(settings);
+  const autosave = useSettingsAutosave<Partial<OrgSettings>>(
+    (updates) => updateSettings.mutateAsync(updates),
+    {
+      debounceMs: 500,
+      fallbackError: "Failed to save organization settings",
+      mergePending: (current, next) => ({ ...current, ...next }),
     }
-  }, [settings]);
-
-  const isDirty = useMemo(() => {
-    if (!settings || !draft) return false;
-    return (
-      settings.displayName !== draft.displayName ||
-      settings.timezone !== draft.timezone ||
-      settings.allowMemberInvites !== draft.allowMemberInvites ||
-      settings.requireAdminApproval !== draft.requireAdminApproval
-    );
-  }, [settings, draft]);
-
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">(
-    "idle"
   );
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const savedTimerRef = useRef<ReturnType<typeof setTimeout>>();
 
-  const handleSave = useCallback(() => {
+  useEffect(() => {
+    if (!settings || initializedSettingsIdRef.current === settings.id) return;
+
+    const mode = readTimezoneMode(settings, deviceTimezone);
+    initializedSettingsIdRef.current = settings.id;
+    timezoneModeRef.current = mode;
+    setTimezoneMode(mode);
+    setDraft({
+      ...settings,
+      timezone:
+        mode === "automatic"
+          ? deviceTimezone
+          : (settings.timezone ?? deviceTimezone),
+    });
+  }, [deviceTimezone, settings]);
+
+  useEffect(() => {
+    if (
+      !settings ||
+      !canEditOrg ||
+      timezoneModeRef.current !== "automatic" ||
+      settings.timezone === deviceTimezone ||
+      syncedAutomaticTimezoneRef.current === settings.id
+    ) {
+      return;
+    }
+
+    syncedAutomaticTimezoneRef.current = settings.id;
+    writeTimezoneMode(settings.organizationId, "automatic");
+    autosave.saveNow({ timezone: deviceTimezone });
+  }, [autosave, canEditOrg, deviceTimezone, settings, timezoneMode]);
+
+  const handleDisplayNameChange = (displayName: string) => {
+    setDraft((current) => (current ? { ...current, displayName } : current));
+    autosave.saveSoon({ displayName });
+  };
+
+  const handleTimezoneChange = (value: string) => {
     if (!draft) return;
-    setSaveError(null);
-    setSaveState("saving");
-    updateSettings.mutate(
-      {
-        displayName: draft.displayName,
-        timezone: draft.timezone,
-        allowMemberInvites: draft.allowMemberInvites,
-        requireAdminApproval: draft.requireAdminApproval,
-      },
-      {
-        onSuccess: () => {
-          setSaveState("saved");
-          savedTimerRef.current = setTimeout(() => setSaveState("idle"), 1500);
-        },
-        onError: (err) => {
-          setSaveState("idle");
-          setSaveError(
-            err instanceof Error ? err.message : "Failed to save settings"
-          );
-        },
-      }
-    );
-  }, [draft, updateSettings]);
 
-  // Cleanup timer on unmount
-  useEffect(() => () => clearTimeout(savedTimerRef.current), []);
+    const mode: TimezoneMode =
+      value === AUTOMATIC_TIMEZONE_VALUE ? "automatic" : "manual";
+    const timezone = mode === "automatic" ? deviceTimezone : value;
+    timezoneModeRef.current = mode;
+    setTimezoneMode(mode);
+    writeTimezoneMode(draft.organizationId, mode);
+    setDraft((current) => (current ? { ...current, timezone } : current));
+    autosave.saveNow({ timezone });
+  };
+
+  const handlePolicyChange = (
+    updates: Pick<
+      Partial<OrgSettings>,
+      "allowMemberInvites" | "requireAdminApproval"
+    >
+  ) => {
+    setDraft((current) => (current ? { ...current, ...updates } : current));
+    autosave.saveNow(updates);
+  };
+
+  const handleMeetingAccessEnabled = (enabled: boolean) => {
+    const meetingAutoShareMode = enabled
+      ? draft?.meetingAutoShareUserIds.length
+        ? draft.meetingAutoShareMode === "selected"
+          ? "selected"
+          : "organization"
+        : "organization"
+      : "off";
+    setDraft((current) =>
+      current ? { ...current, meetingAutoShareMode } : current
+    );
+    autosave.saveNow({ meetingAutoShareMode });
+  };
+
+  const handleMeetingAccessMode = (value: "organization" | "selected") => {
+    if (!draft) return;
+    setDraft((current) =>
+      current ? { ...current, meetingAutoShareMode: value } : current
+    );
+    if (value === "organization" || draft.meetingAutoShareUserIds.length > 0) {
+      autosave.saveNow({ meetingAutoShareMode: value });
+    }
+  };
+
+  const toggleMeetingRecipient = (userId: string) => {
+    if (!draft) return;
+    const selected = draft.meetingAutoShareUserIds.includes(userId);
+    if (selected && draft.meetingAutoShareUserIds.length === 1) return;
+    const meetingAutoShareUserIds = selected
+      ? draft.meetingAutoShareUserIds.filter((id) => id !== userId)
+      : [...draft.meetingAutoShareUserIds, userId];
+    setDraft((current) =>
+      current
+        ? {
+            ...current,
+            meetingAutoShareMode: "selected",
+            meetingAutoShareUserIds,
+          }
+        : current
+    );
+    autosave.saveNow({
+      meetingAutoShareMode: "selected",
+      meetingAutoShareUserIds,
+    });
+  };
 
   if (settingsLoading) {
     return <OrganizationSettingsSkeleton />;
@@ -241,63 +340,8 @@ export function OrganizationSettings() {
       animate={{ opacity: 1, y: 0 }}
       transition={shouldReduceMotion ? { duration: 0 } : SPRING.pageEntrance}
     >
-      <div className="flex items-center justify-between gap-4">
-        <h2 className={sectionHeading}>Organization</h2>
-        <Button
-          size="sm"
-          onClick={handleSave}
-          disabled={!canEditOrg || saveState !== "idle" || !isDirty}
-          className={cn(
-            "relative min-w-[110px] overflow-hidden",
-            saveState !== "idle" && "disabled:opacity-100",
-            saveState === "saved" &&
-              "bg-success hover:bg-success border-success text-success-foreground"
-          )}
-        >
-          <AnimatePresence mode="wait">
-            {saveState === "idle" && (
-              <motion.span
-                key="idle"
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                transition={SPRING.saveButton}
-                className="absolute inset-0 flex items-center justify-center gap-1.5"
-              >
-                <HugeiconsIcon icon={FloppyDiskIcon} />
-                Save changes
-              </motion.span>
-            )}
-            {saveState === "saving" && (
-              <motion.span
-                key="saving"
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                transition={SPRING.saveButton}
-                className="absolute inset-0 flex items-center justify-center gap-1.5"
-              >
-                <HugeiconsIcon icon={RootCircleIcon} className="animate-spin" />
-                Saving...
-              </motion.span>
-            )}
-            {saveState === "saved" && (
-              <motion.span
-                key="saved"
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                transition={SPRING.saveButton}
-                className="absolute inset-0 flex items-center justify-center gap-1.5"
-              >
-                <HugeiconsIcon icon={CheckmarkCircle01Icon} />
-                Saved
-              </motion.span>
-            )}
-          </AnimatePresence>
-        </Button>
-      </div>
-      {saveError ? <InlineNotice tone="error">{saveError}</InlineNotice> : null}
+      <h2 className={sectionHeading}>Organization</h2>
+      <AutosaveError message={autosave.error} onRetry={autosave.retry} />
       {/* Org Profile */}
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-2">
@@ -317,12 +361,11 @@ export function OrganizationSettings() {
               <Input
                 value={draft.displayName ?? ""}
                 onChange={(event) =>
-                  setDraft((prev) =>
-                    prev ? { ...prev, displayName: event.target.value } : prev
-                  )
+                  handleDisplayNameChange(event.target.value)
                 }
+                onBlur={autosave.flush}
                 placeholder="Organization name"
-                disabled={!canEditOrg || updateSettings.isPending}
+                disabled={!canEditOrg}
               />
             </div>
             <div className="space-y-2">
@@ -330,27 +373,164 @@ export function OrganizationSettings() {
                 Timezone
               </label>
               <Select
-                value={draft.timezone ?? "UTC"}
-                onValueChange={(value) =>
-                  setDraft((prev) =>
-                    prev ? { ...prev, timezone: value } : prev
-                  )
+                value={
+                  timezoneMode === "automatic"
+                    ? AUTOMATIC_TIMEZONE_VALUE
+                    : (draft.timezone ?? deviceTimezone)
                 }
-                disabled={!canEditOrg || updateSettings.isPending}
+                onValueChange={handleTimezoneChange}
+                disabled={!canEditOrg}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder="Select timezone" />
                 </SelectTrigger>
                 <SelectContent>
-                  {TIMEZONES.map((zone) => (
+                  <SelectItem value={AUTOMATIC_TIMEZONE_VALUE}>
+                    Automatic ({deviceTimezone})
+                  </SelectItem>
+                  {timezoneOptions.map((zone) => (
                     <SelectItem key={zone} value={zone}>
                       {zone}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              <p className="text-[11px] text-muted-foreground">
+                {timezoneMode === "automatic"
+                  ? "Detected from this Mac. Choose a timezone to override it."
+                  : "Custom timezone. Select Automatic to follow this Mac."}
+              </p>
             </div>
             {!canEditOrg && <PermissionNotice />}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Meeting context access */}
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-2">
+          <HugeiconsIcon
+            icon={Share01Icon}
+            weight="regular"
+            className="h-4 w-4 text-muted-foreground"
+          />
+          <h3 className={sectionHeading}>Meeting Context Access</h3>
+        </div>
+        <Card className="border-border py-0">
+          <CardContent className="p-4 space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <p className="text-sm font-medium text-foreground">
+                  Share meeting context with teammates
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Lets approved teammates ask the agent about meeting summaries,
+                  decisions, action items, and transcripts—even when they did not
+                  attend.
+                </p>
+              </div>
+              <Switch
+                checked={draft.meetingAutoShareMode !== "off"}
+                onCheckedChange={handleMeetingAccessEnabled}
+                disabled={!canEditPolicies}
+                aria-label="Share meeting context with teammates"
+              />
+            </div>
+
+            {draft.meetingAutoShareMode !== "off" && (
+              <div className="space-y-3 border-t border-border pt-4">
+                <div className="space-y-2">
+                  <label className="text-xs font-medium text-muted-foreground">
+                    Who gets access
+                  </label>
+                  <Select
+                    value={draft.meetingAutoShareMode}
+                    onValueChange={(value) =>
+                      handleMeetingAccessMode(
+                        value as "organization" | "selected"
+                      )
+                    }
+                    disabled={!canEditPolicies}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="organization">
+                        Everyone in the organization
+                      </SelectItem>
+                      <SelectItem value="selected">
+                        Selected teammates
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {draft.meetingAutoShareMode === "selected" && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-medium text-muted-foreground">
+                      Teammates with ongoing access
+                    </p>
+                    <div className="max-h-56 overflow-y-auto rounded-lg border border-border divide-y divide-border">
+                      {teamMembersLoading ? (
+                        <p className="px-3 py-4 text-xs text-muted-foreground">
+                          Loading teammates...
+                        </p>
+                      ) : teamMembers.length === 0 ? (
+                        <p className="px-3 py-4 text-xs text-muted-foreground">
+                          No teammates are available.
+                        </p>
+                      ) : (
+                        teamMembers.map((member) => {
+                          const selected =
+                            draft.meetingAutoShareUserIds.includes(member.userId);
+                          return (
+                            <button
+                              key={member.id}
+                              type="button"
+                              className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-muted/60 disabled:cursor-not-allowed disabled:opacity-60"
+                              onClick={() =>
+                                toggleMeetingRecipient(member.userId)
+                              }
+                              disabled={!canEditPolicies}
+                              aria-pressed={selected}
+                            >
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-medium text-foreground">
+                                  {member.name || member.email}
+                                </p>
+                                <p className="truncate text-xs text-muted-foreground">
+                                  {member.name ? member.email : member.role}
+                                </p>
+                              </div>
+                              <HugeiconsIcon
+                                icon={CheckmarkCircle01Icon}
+                                className={
+                                  selected
+                                    ? "h-4 w-4 text-primary"
+                                    : "h-4 w-4 text-muted-foreground/30"
+                                }
+                              />
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                    {draft.meetingAutoShareUserIds.length === 0 && (
+                      <p className="text-xs text-warning">
+                        Select at least one teammate to activate this option.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <p className="text-[11px] text-muted-foreground">
+                  This applies immediately to existing and future meetings.
+                  Participants and people with direct shares keep their access.
+                </p>
+              </div>
+            )}
+            {!canEditPolicies && <PermissionNotice />}
           </CardContent>
         </Card>
       </div>
@@ -380,12 +560,10 @@ export function OrganizationSettings() {
               </div>
               <Switch
                 checked={draft.allowMemberInvites}
-                onCheckedChange={(checked) =>
-                  setDraft((prev) =>
-                    prev ? { ...prev, allowMemberInvites: checked } : prev
-                  )
+                onCheckedChange={(allowMemberInvites) =>
+                  handlePolicyChange({ allowMemberInvites })
                 }
-                disabled={!canEditPolicies || updateSettings.isPending}
+                disabled={!canEditPolicies}
               />
             </div>
             <div className="flex items-center justify-between gap-4">
@@ -401,16 +579,10 @@ export function OrganizationSettings() {
               </div>
               <Switch
                 checked={draft.requireAdminApproval}
-                onCheckedChange={(checked) =>
-                  setDraft((prev) =>
-                    prev ? { ...prev, requireAdminApproval: checked } : prev
-                  )
+                onCheckedChange={(requireAdminApproval) =>
+                  handlePolicyChange({ requireAdminApproval })
                 }
-                disabled={
-                  !canEditPolicies ||
-                  updateSettings.isPending ||
-                  !draft.allowMemberInvites
-                }
+                disabled={!canEditPolicies || !draft.allowMemberInvites}
               />
             </div>
             {!draft.allowMemberInvites && draft.requireAdminApproval && (

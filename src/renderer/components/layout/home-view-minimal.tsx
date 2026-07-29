@@ -35,8 +35,10 @@ import type { RecentMeetingData } from "@renderer/features/chat/components/recen
 import { ProactiveDeck } from "@renderer/features/home/components/morning-briefing-card";
 import {
   getBriefingMeetingProvider,
+  resolveBriefingMeetingStatus,
   type BriefingMeetingItem,
 } from "@renderer/features/home/lib/briefing-meeting";
+import { useMeeting } from "@renderer/features/meetings/hooks/use-meeting-queries";
 import { EnhancedChatInput } from "@renderer/features/chat/components/enhanced-input/enhanced-chat-input";
 import type { ChatSendOptions } from "@renderer/features/chat/components/integration-mentions";
 import {
@@ -258,6 +260,9 @@ export const HomeViewMinimal = memo(
       userId: user?.id,
       profile: briefingProfile,
     });
+    const { data: refreshedLastCompletedMeeting } = useMeeting(
+      lastCompletedMeeting?.id ?? null
+    );
     const showProactiveDeck = canLoadProactiveDeck && Boolean(proactiveDeck);
     const briefingMeetings = useMemo<BriefingMeetingItem[]>(() => {
       const meetings: BriefingMeetingItem[] = upcomingEvents.map((event) => ({
@@ -269,18 +274,29 @@ export const HomeViewMinimal = memo(
       }));
 
       if (lastCompletedMeeting) {
+        const refreshedMeeting =
+          refreshedLastCompletedMeeting?.id === lastCompletedMeeting.id
+            ? refreshedLastCompletedMeeting
+            : null;
         meetings.push({
           id: lastCompletedMeeting.id,
-          title: lastCompletedMeeting.title?.trim() || "Untitled meeting",
+          title:
+            refreshedMeeting?.title?.trim() ||
+            lastCompletedMeeting.title?.trim() ||
+            "Untitled meeting",
           kind: "completed",
           provider: "calendar",
-          startTime: lastCompletedMeeting.actualStart,
-          status: lastCompletedMeeting.status,
+          startTime:
+            refreshedMeeting?.actualStart ?? lastCompletedMeeting.actualStart,
+          status: resolveBriefingMeetingStatus(
+            lastCompletedMeeting,
+            refreshedMeeting
+          ),
         });
       }
 
       return meetings;
-    }, [lastCompletedMeeting, upcomingEvents]);
+    }, [lastCompletedMeeting, refreshedLastCompletedMeeting, upcomingEvents]);
     const calendarQuickCheckKey = useMemo(
       () =>
         upcomingEvents
