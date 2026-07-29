@@ -178,3 +178,53 @@ describe("HomeChatThread sent pasted text", () => {
     );
   });
 });
+
+describe("HomeChatThread confirmation receipts", () => {
+  it("shows one live completion receipt instead of duplicating the resolved card", () => {
+    const completion = "Saved to company brain: Planning transcript.";
+    const html = renderToStaticMarkup(
+      <HomeChatThread
+        messages={[
+          {
+            id: "assistant-preview",
+            role: "assistant",
+            content: "Review the company-brain import preview.",
+            timestamp: 1,
+            artifacts: [
+              {
+                id: "tool-brain-1",
+                type: "company_brain_preview",
+                status: "complete",
+                toolName: "prepareCompanyBrainIngestion",
+                data: {
+                  type: "company_brain_preview",
+                  action: "ingest",
+                  pendingId: "pending-brain-1",
+                  confirmationState: "done",
+                  confirmationResult: {
+                    type: "company_brain_executed",
+                    action: "ingest",
+                    status: "ready",
+                    source: { title: "Planning transcript" },
+                  },
+                },
+              },
+            ],
+          },
+          {
+            id: "assistant-confirmation-pending-brain-1-succeeded",
+            role: "assistant",
+            content: completion,
+            timestamp: 2,
+          },
+        ]}
+        isLoading={false}
+        currentUserName="Behrooz"
+        onSuggestionClick={() => {}}
+      />
+    );
+
+    expect(html.split("Saved to company brain").length - 1).toBe(1);
+    expect(html).toContain(completion);
+  });
+});

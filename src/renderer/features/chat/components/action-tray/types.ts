@@ -400,6 +400,7 @@ const REVIEW_ARTIFACT_TYPES = new Set<string>([
   "calendar_event_preview",
   "email_preview",
   "notion_page_preview",
+  "company_brain_preview",
 ]);
 
 /**
