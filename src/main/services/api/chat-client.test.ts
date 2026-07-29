@@ -64,4 +64,44 @@ describe("ChatClient SSE completion", () => {
       },
     ]);
   });
+
+  it("uses the caller signal so cancellation can stop a request before headers", async () => {
+    const originalFetch = globalThis.fetch;
+    const controller = new AbortController();
+    let receivedSignal: AbortSignal | null = null;
+
+    globalThis.fetch = ((
+      _input: RequestInfo | URL,
+      init?: RequestInit
+    ): Promise<Response> => {
+      receivedSignal = init?.signal as AbortSignal;
+      return new Promise((_resolve, reject) => {
+        receivedSignal?.addEventListener(
+          "abort",
+          () =>
+            reject(new DOMException("The operation was aborted", "AbortError")),
+          { once: true }
+        );
+      });
+    }) as typeof fetch;
+
+    try {
+      const client = new ChatClient({
+        baseUrl: "https://example.test",
+        token: "test-token",
+      });
+      const request = client.sendMessage(
+        { message: "Hello", retrieval: {} as never },
+        () => {},
+        controller.signal
+      );
+
+      controller.abort();
+
+      await expect(request).rejects.toMatchObject({ name: "AbortError" });
+      expect(receivedSignal).toBe(controller.signal);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });

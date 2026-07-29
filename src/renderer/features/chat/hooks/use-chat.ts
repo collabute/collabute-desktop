@@ -62,44 +62,27 @@ import {
   shouldAttachTaskOperationContext,
 } from "@renderer/features/tasks/lib/task-chat-context";
 import { buildChatRequestHistory } from "@renderer/features/chat/lib/chat-history";
+import {
+  buildLoadedHomeChatMessages,
+  buildPersistableHomeChatMessages,
+  buildPastedTextDisplayParts,
+} from "@renderer/features/chat/lib/home-chat-persistence";
 import { useLinearStatus } from "@renderer/features/tasks/hooks/use-external-task-queries";
 import { useJiraStatus } from "@renderer/features/integrations/hooks/use-jira-queries";
 import { useInvalidateHomeChatSessions } from "./use-home-chat-sessions";
 import { mergeCompletedToolResultArtifact } from "./use-chat-artifacts";
 import { OPENMOJI_RESPONSE_STYLE_HINT } from "@renderer/features/chat/lib/openmoji";
 import { buildRequestWithPastedText } from "@renderer/features/chat/lib/pasted-text";
+import {
+  finalizeChatMessages,
+  hasSendableHomeChatContent,
+  isEventForActiveChatSession,
+  type ChatStreamFinalState,
+} from "@renderer/features/chat/lib/chat-stream-lifecycle";
 
-function buildPersistableHomeChatMessages(
-  messages: ChatMessage[],
-  pendingAssistantText: Record<string, string>,
-  activeAssistantId?: string | null
-): Array<{ role: "user" | "assistant"; content: string }> {
-  return messages
-    .map((message) => {
-      if (
-        message.role === "assistant" &&
-        activeAssistantId &&
-        message.id === activeAssistantId &&
-        pendingAssistantText[message.id]
-      ) {
-        return {
-          ...message,
-          content: `${message.content}${pendingAssistantText[message.id]}`,
-          isStreaming: false,
-        };
-      }
-      return message;
-    })
-    .filter(
-      (message) =>
-        (message.role === "user" || message.role === "assistant") &&
-        message.content.trim().length > 0
-    )
-    .map((message) => ({
-      role: message.role as "user" | "assistant",
-      content: message.content.trim(),
-    }));
-}
+const HOME_CHAT_STREAM_TIMEOUT_MS = 90_000;
+const HOME_CHAT_STREAM_TIMEOUT_MESSAGE =
+  "The response stopped making progress. Please send your message again.";
 
 interface UseChatOptions {
   meetingId: string | null;
@@ -129,6 +112,7 @@ interface UseChatReturn {
     optionId: string,
     optionLabel?: string
   ) => Promise<void>;
+  stopGenerating: () => void;
   clearMessages: () => void;
   resetSessionState: () => void;
   loadHomeSession: (sessionId: string) => Promise<void>;
@@ -180,6 +164,8 @@ export function useChat({
   >(new Map());
   const pendingAssistantTextRef = useRef<Record<string, string>>({});
   const pendingAssistantTextFlushTimerRef = useRef<number | null>(null);
+  const streamWatchdogTimerRef = useRef<number | null>(null);
+  const sendGenerationRef = useRef(0);
   const currentResumeContextRef = useRef<{
     message: string;
     options?: ChatSendOptions;
@@ -303,6 +289,91 @@ export function useChat({
       }
     },
     [appendAssistantText]
+  );
+
+  const clearStreamWatchdog = useCallback(() => {
+    if (streamWatchdogTimerRef.current !== null) {
+      window.clearTimeout(streamWatchdogTimerRef.current);
+      streamWatchdogTimerRef.current = null;
+    }
+  }, []);
+
+  const finalizeActiveStream = useCallback(
+    ({
+      sessionId,
+      state,
+      error: streamError,
+    }: {
+      sessionId: string;
+      state: ChatStreamFinalState;
+      error?: string;
+    }): string | null => {
+      if (currentSessionIdRef.current !== sessionId) {
+        return null;
+      }
+
+      clearStreamWatchdog();
+      const assistantId = currentAssistantIdRef.current;
+      if (assistantId) {
+        flushPendingAssistantText(assistantId);
+        setMessages((previous) =>
+          finalizeChatMessages({
+            messages: previous,
+            assistantId,
+            state,
+            error: streamError,
+          })
+        );
+        hasTrackedStreamingRef.current.delete(assistantId);
+      }
+
+      setIsLoading(false);
+      currentAssistantIdRef.current = null;
+      currentSessionIdRef.current = null;
+      activeConversationContextRef.current = null;
+
+      if (state === "error") {
+        setError(streamError ?? "The response could not be completed.");
+      }
+
+      return assistantId;
+    },
+    [clearStreamWatchdog, flushPendingAssistantText]
+  );
+
+  const cancelActiveStream = useCallback(
+    (state: "interrupted" | "error" = "interrupted", streamError?: string) => {
+      const sessionId = currentSessionIdRef.current;
+      if (!sessionId) return;
+
+      void window.collabute.chat.cancel(sessionId).catch((cancelError) => {
+        console.warn("[useChat] Failed to cancel active stream:", cancelError);
+      });
+      finalizeActiveStream({
+        sessionId,
+        state,
+        error: streamError,
+      });
+    },
+    [finalizeActiveStream]
+  );
+
+  const armStreamWatchdog = useCallback(
+    (sessionId: string) => {
+      clearStreamWatchdog();
+      streamWatchdogTimerRef.current = window.setTimeout(() => {
+        if (currentSessionIdRef.current !== sessionId) return;
+
+        trackEvent(AI_CHAT_EVENTS.RESPONSE_FAILED, {
+          meetingId: meetingId ?? undefined,
+          contextType: meetingId ? "meeting" : "home",
+          errorType: "stream_timeout",
+          errorMessage: HOME_CHAT_STREAM_TIMEOUT_MESSAGE,
+        });
+        cancelActiveStream("error", HOME_CHAT_STREAM_TIMEOUT_MESSAGE);
+      }, HOME_CHAT_STREAM_TIMEOUT_MS);
+    },
+    [cancelActiveStream, clearStreamWatchdog, meetingId]
   );
 
   const persistHomeChatSessionToServer = useCallback(
@@ -491,16 +562,12 @@ export function useChat({
   // Helper to handle stream events (shared between QA and Chat)
   const handleStreamEvent = useCallback(
     (event: ChatStreamEvent) => {
-      // Filter by sessionId - only process events for our session
       const currentSessionId = currentSessionIdRef.current;
-      if (
-        event.sessionId &&
-        currentSessionId &&
-        event.sessionId !== currentSessionId
-      ) {
-        // Event is for a different session, ignore silently
+      if (!isEventForActiveChatSession(event, currentSessionId)) {
         return;
       }
+      const eventSessionId = event.sessionId!;
+      armStreamWatchdog(eventSessionId);
 
       if (event.type === "conversation_id") {
         const contextKey =
@@ -556,27 +623,24 @@ export function useChat({
           }
         }
 
-        const assistantId = currentAssistantIdRef.current;
-        if (assistantId) {
-          flushPendingAssistantText(assistantId);
-          setMessages((prev) => {
-            const assistantMsg = prev.find((m) => m.id === assistantId);
-            trackEvent(AI_CHAT_EVENTS.RESPONSE_COMPLETED, {
-              meetingId: meetingId ?? undefined,
-              contextType: meetingId ? "meeting" : "home",
-              responseLength: assistantMsg?.content?.length ?? 0,
-            });
-            hasTrackedStreamingRef.current.delete(assistantId);
-            return prev.map((msg) =>
-              msg.id === assistantId ? { ...msg, isStreaming: false } : msg
-            );
-          });
-        }
+        const activeAssistantId = currentAssistantIdRef.current;
+        const assistantMessage = messagesRef.current.find(
+          (message) => message.id === activeAssistantId
+        );
+        const pendingResponseLength = activeAssistantId
+          ? (pendingAssistantTextRef.current[activeAssistantId]?.length ?? 0)
+          : 0;
+        trackEvent(AI_CHAT_EVENTS.RESPONSE_COMPLETED, {
+          meetingId: meetingId ?? undefined,
+          contextType: meetingId ? "meeting" : "home",
+          responseLength:
+            (assistantMessage?.content.length ?? 0) + pendingResponseLength,
+        });
+        const assistantId = finalizeActiveStream({
+          sessionId: eventSessionId,
+          state: "done",
+        });
 
-        setIsLoading(false);
-        currentAssistantIdRef.current = null;
-        currentSessionIdRef.current = null;
-        activeConversationContextRef.current = null;
         if (!meetingId) {
           const sessionId =
             doneConversationId ??
@@ -616,32 +680,11 @@ export function useChat({
           errorMessage,
         });
 
-        const assistantId = currentAssistantIdRef.current;
-        if (assistantId) {
-          flushPendingAssistantText(assistantId);
-          setMessages((prev) =>
-            prev.map((msg) =>
-              msg.id === assistantId
-                ? {
-                    ...msg,
-                    isStreaming: false,
-                    error: errorMessage,
-                    // Tools that never got a result would otherwise sit in
-                    // "loading" forever (invisible card + stuck status line).
-                    artifacts: msg.artifacts?.filter(
-                      (artifact) => artifact.status !== "loading"
-                    ),
-                  }
-                : msg
-            )
-          );
-        }
-
-        setError(errorMessage);
-        setIsLoading(false);
-        currentAssistantIdRef.current = null;
-        currentSessionIdRef.current = null;
-        activeConversationContextRef.current = null;
+        finalizeActiveStream({
+          sessionId: eventSessionId,
+          state: "error",
+          error: errorMessage,
+        });
         return;
       }
 
@@ -847,6 +890,8 @@ export function useChat({
     },
     [
       appendAssistantPart,
+      armStreamWatchdog,
+      finalizeActiveStream,
       flushPendingAssistantText,
       invalidateHomeChatSessions,
       meetingId,
@@ -868,19 +913,22 @@ export function useChat({
       attachments?: File[],
       options?: ChatSendOptions
     ) => {
-      if (isLoading) {
-        console.warn("[useChat] Cannot send message: already loading");
-        return;
-      }
-
       const trimmedQuestion = question.trim();
-      if (!trimmedQuestion && (!attachments || attachments.length === 0)) {
+      if (
+        !hasSendableHomeChatContent({
+          question,
+          attachmentCount: attachments?.length ?? 0,
+          pastedTextCount: options?.pastedTexts?.length ?? 0,
+        })
+      ) {
         console.warn(
-          "[useChat] Cannot send message: question is empty and no attachments"
+          "[useChat] Cannot send message: question is empty and no context is attached"
         );
         return;
       }
 
+      const sendGeneration = ++sendGenerationRef.current;
+      cancelActiveStream();
       setError(null);
 
       // Separate text files (.md, .txt) from binary files (images, PDFs)
@@ -943,6 +991,9 @@ export function useChat({
         convertFilesToDataURLs(binaryFiles),
         convertFilesToDataURLs(textFiles),
       ]);
+      if (sendGenerationRef.current !== sendGeneration) {
+        return;
+      }
 
       // Build message parts array for UI display (file parts only)
       const messageParts: MessagePart[] = [];
@@ -952,10 +1003,11 @@ export function useChat({
       // Add user message with parts array
       // Display original question (without inlined file content) for cleaner UI
       const userMessage: ChatMessage = {
-        id: `user-${Date.now()}`,
+        id: `user-${crypto.randomUUID()}`,
         role: "user",
         content: trimmedQuestion, // Display text (without inlined files)
         parts: messageParts.length > 0 ? messageParts : undefined,
+        displayParts: buildPastedTextDisplayParts(options?.pastedTexts),
         integrationMentions: options?.integrationMentions,
         timestamp: Date.now(),
       };
@@ -963,7 +1015,7 @@ export function useChat({
       // Add placeholder assistant message with empty artifacts array
       const assistantTraceId = crypto.randomUUID();
       const assistantMessage: ChatMessage = {
-        id: `assistant-${Date.now()}`,
+        id: `assistant-${crypto.randomUUID()}`,
         traceId: assistantTraceId,
         role: "assistant",
         content: "",
@@ -974,8 +1026,9 @@ export function useChat({
         traceSteps: [],
       };
 
+      const sessionId = crypto.randomUUID();
       currentAssistantIdRef.current = assistantMessage.id;
-      currentSessionIdRef.current = crypto.randomUUID();
+      currentSessionIdRef.current = sessionId;
       currentResumeContextRef.current = {
         message: trimmedQuestion,
         options,
@@ -983,7 +1036,7 @@ export function useChat({
       setMessages((prev) => [...prev, userMessage, assistantMessage]);
       setIsLoading(true);
 
-      const sessionId = currentSessionIdRef.current;
+      armStreamWatchdog(sessionId);
       const visibleMessages = messagesRef.current;
       const contextKey = getConversationContextKey(meetingId);
       const contextConversationId = getConversationIdForContext(
@@ -1109,58 +1162,71 @@ export function useChat({
         }
 
         if (!result.success) {
+          if (currentSessionIdRef.current !== sessionId) {
+            return;
+          }
           console.error("[useChat] API returned failure:", result.error);
           const errorMessage = result.error ?? "Failed to get response";
-          flushPendingAssistantText(assistantMessage.id);
-          setMessages((prev) =>
-            prev.map((msg) =>
-              msg.id === assistantMessage.id
-                ? { ...msg, isStreaming: false, error: errorMessage }
-                : msg
-            )
-          );
-          setError(
-            isRetrievalContractErrorMessage(errorMessage)
-              ? `Retrieval contract validation failed: ${errorMessage}`
-              : errorMessage
-          );
-          setIsLoading(false);
-          currentAssistantIdRef.current = null;
-          currentSessionIdRef.current = null;
+          const surfacedError = isRetrievalContractErrorMessage(errorMessage)
+            ? `Retrieval contract validation failed: ${errorMessage}`
+            : errorMessage;
+          finalizeActiveStream({
+            sessionId,
+            state: "error",
+            error: surfacedError,
+          });
         }
         // Success case is handled by the stream subscription
       } catch (err) {
+        if (currentSessionIdRef.current !== sessionId) {
+          return;
+        }
         console.error("[useChat] API threw exception:", err);
         const errorMessage =
           err instanceof Error ? err.message : "Unknown error";
         const surfacedError = isRetrievalContractErrorMessage(errorMessage)
           ? `Retrieval contract validation failed: ${errorMessage}`
           : errorMessage;
-        flushPendingAssistantText(assistantMessage.id);
-        setMessages((prev) =>
-          prev.map((msg) =>
-            msg.id === assistantMessage.id
-              ? { ...msg, isStreaming: false, error: surfacedError }
-              : msg
-          )
-        );
-        setError(surfacedError);
-        setIsLoading(false);
-        currentAssistantIdRef.current = null;
-        currentSessionIdRef.current = null;
+        finalizeActiveStream({
+          sessionId,
+          state: "error",
+          error: surfacedError,
+        });
       }
     },
     [
+      armStreamWatchdog,
+      cancelActiveStream,
+      finalizeActiveStream,
       flushPendingAssistantText,
       getCachedLinearMemberDirectoryContext,
       getLinearMemberDirectoryContext,
-      isLoading,
       meetingId,
       providerType,
     ]
   );
 
+  const stopGenerating = useCallback(() => {
+    sendGenerationRef.current += 1;
+    cancelActiveStream();
+  }, [cancelActiveStream]);
+
+  useEffect(() => {
+    return () => {
+      sendGenerationRef.current += 1;
+      clearStreamWatchdog();
+      const sessionId = currentSessionIdRef.current;
+      currentSessionIdRef.current = null;
+      currentAssistantIdRef.current = null;
+      if (sessionId) {
+        void window.collabute.chat.cancel(sessionId).catch(() => {});
+      }
+    };
+  }, [clearStreamWatchdog]);
+
   const clearMessages = useCallback(() => {
+    sendGenerationRef.current += 1;
+    cancelActiveStream();
     const contextKey = getConversationContextKey(meetingId);
     conversationIdByContextRef.current = clearConversationContext(
       conversationIdByContextRef.current,
@@ -1169,6 +1235,7 @@ export function useChat({
     messagesRef.current = [];
     setMessages([]);
     setError(null);
+    setIsLoading(false);
     flushPendingAssistantText();
     currentAssistantIdRef.current = null;
     currentSessionIdRef.current = null;
@@ -1177,13 +1244,15 @@ export function useChat({
     if (!meetingId) {
       homeActiveSessionIdRef.current = null;
     }
-  }, [meetingId]);
+  }, [cancelActiveStream, meetingId]);
 
   const clearError = useCallback(() => {
     setError(null);
   }, []);
 
   const resetSessionState = useCallback(() => {
+    sendGenerationRef.current += 1;
+    cancelActiveStream();
     messagesRef.current = [];
     setMessages([]);
     setError(null);
@@ -1196,18 +1265,15 @@ export function useChat({
     activeConversationContextRef.current = null;
     conversationIdByContextRef.current = resetConversationContext();
     currentContextKeyRef.current = getConversationContextKey(meetingId);
-  }, [flushPendingAssistantText, meetingId]);
+  }, [cancelActiveStream, flushPendingAssistantText, meetingId]);
 
   const loadHomeSession = useCallback(
     async (sessionId: string) => {
+      sendGenerationRef.current += 1;
+      cancelActiveStream();
       const result =
         await window.collabute.chat.getHomeSessionMessages(sessionId);
-      const loadedMessages: ChatMessage[] = result.messages.map((message) => ({
-        id: `${message.role}-${message.id}`,
-        role: message.role,
-        content: message.content,
-        timestamp: new Date(message.createdAt).getTime(),
-      }));
+      const loadedMessages = buildLoadedHomeChatMessages(result.messages);
 
       const contextKey = getConversationContextKey(null);
       conversationIdByContextRef.current = {
@@ -1228,7 +1294,7 @@ export function useChat({
       setError(null);
       setIsLoading(false);
     },
-    [flushPendingAssistantText]
+    [cancelActiveStream, flushPendingAssistantText]
   );
 
   const finalizeHomeChatSession = useCallback(async () => {
@@ -1292,6 +1358,7 @@ export function useChat({
     error,
     sendMessage,
     confirmAction,
+    stopGenerating,
     submitSelection: async (
       pendingId: string,
       optionId: string,
@@ -1306,7 +1373,7 @@ export function useChat({
       };
       const assistantTraceId = crypto.randomUUID();
       const assistantMessage: ChatMessage = {
-        id: `assistant-${Date.now()}`,
+        id: `assistant-${crypto.randomUUID()}`,
         traceId: assistantTraceId,
         role: "assistant",
         content: "",
@@ -1316,11 +1383,13 @@ export function useChat({
         assistantParts: [],
         traceSteps: [],
       };
+      const selectionSessionId = crypto.randomUUID();
       currentAssistantIdRef.current = assistantMessage.id;
-      currentSessionIdRef.current = crypto.randomUUID();
+      currentSessionIdRef.current = selectionSessionId;
       setMessages((prev) => [...prev, userSelectionMessage, assistantMessage]);
       setIsLoading(true);
       setError(null);
+      armStreamWatchdog(selectionSessionId);
 
       const visibleMessages = messagesRef.current;
       const contextKey = getConversationContextKey(meetingId);
@@ -1356,43 +1425,28 @@ export function useChat({
       };
       try {
         const result = await withTimeout(
-          window.collabute.chat.sendMessage(
-            request,
-            currentSessionIdRef.current
-          ),
+          window.collabute.chat.sendMessage(request, selectionSessionId),
           15000,
           "Selection timed out. Please try again."
         );
 
         if (!result.success) {
           const errorMessage = result.error ?? "Failed to apply selection";
-          setMessages((prev) =>
-            prev.map((msg) =>
-              msg.id === assistantMessage.id
-                ? { ...msg, isStreaming: false, error: errorMessage }
-                : msg
-            )
-          );
-          setError(errorMessage);
-          setIsLoading(false);
-          currentAssistantIdRef.current = null;
-          currentSessionIdRef.current = null;
+          finalizeActiveStream({
+            sessionId: selectionSessionId,
+            state: "error",
+            error: errorMessage,
+          });
           throw new Error(errorMessage);
         }
       } catch (error) {
         const errorMessage =
           error instanceof Error ? error.message : "Failed to apply selection";
-        setMessages((prev) =>
-          prev.map((msg) =>
-            msg.id === assistantMessage.id
-              ? { ...msg, isStreaming: false, error: errorMessage }
-              : msg
-          )
-        );
-        setError(errorMessage);
-        setIsLoading(false);
-        currentAssistantIdRef.current = null;
-        currentSessionIdRef.current = null;
+        finalizeActiveStream({
+          sessionId: selectionSessionId,
+          state: "error",
+          error: errorMessage,
+        });
         throw new Error(errorMessage);
       }
     },

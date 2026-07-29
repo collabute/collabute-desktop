@@ -54,6 +54,7 @@ interface HomeViewMinimalProps {
     attachments?: File[],
     options?: ChatSendOptions
   ) => void;
+  onStopGenerating: () => void;
   onConfirmAction?: (
     pendingId: string,
     confirmed: boolean,
@@ -228,6 +229,7 @@ export const HomeViewMinimal = memo(
     messages,
     isLoading,
     onSendMessage,
+    onStopGenerating,
     onConfirmAction,
     onStartRecording,
     onStopRecording,
@@ -695,6 +697,7 @@ export const HomeViewMinimal = memo(
             recording={recording}
             isLoading={isLoading}
             onSend={handleSendMessage}
+            onStopGenerating={onStopGenerating}
             onStartRecording={handleStartRecording}
             onStopRecording={onStopRecording}
             contextType="home"
@@ -767,6 +770,7 @@ export const HomeViewMinimal = memo(
           recording={recording}
           isLoading={isLoading}
           onSend={handleSendMessage}
+          onStopGenerating={onStopGenerating}
           onStartRecording={handleStartRecording}
           onStopRecording={onStopRecording}
           contextType="home"

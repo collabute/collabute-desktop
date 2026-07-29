@@ -502,7 +502,7 @@ const collabuteAPI = {
   chat: {
     sendMessage: (
       request: ChatRequest,
-      sessionId?: string
+      sessionId: string
     ): Promise<{ success: boolean; error?: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.CHAT_SEND, request, sessionId),
 
@@ -514,7 +514,7 @@ const collabuteAPI = {
         url: string;
         filename?: string;
       }>,
-      sessionId?: string
+      sessionId: string
     ): Promise<{ success: boolean; error?: string }> => {
       // FileParts are already data URLs from the useChat hook
       // Pass them directly to the IPC handler
@@ -525,6 +525,11 @@ const collabuteAPI = {
         sessionId
       );
     },
+
+    cancel: (
+      sessionId: string
+    ): Promise<{ success: boolean; cancelled: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CHAT_CANCEL, sessionId),
 
     onStream: (callback: (event: ChatStreamEvent) => void): UnsubscribeFn => {
       const handler = (_: Electron.IpcRendererEvent, event: ChatStreamEvent) =>
