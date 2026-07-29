@@ -1,6 +1,7 @@
 import type {
   ChatProviderContext,
   AutonomyDecision,
+  HomeChatDisplayPart,
   IntegrationMentionProvider,
   MemoryTrace,
   RetrievalSummaryPayload,
@@ -504,6 +505,7 @@ export interface ChatMessage {
   role: "user" | "assistant";
   content: string; // Legacy text content (kept for backward compatibility)
   parts?: MessagePart[]; // New format: array of text and file parts
+  displayParts?: HomeChatDisplayPart[]; // UI-only metadata, excluded from model history
   integrationMentions?: IntegrationMention[];
   timestamp: number;
   isStreaming?: boolean;

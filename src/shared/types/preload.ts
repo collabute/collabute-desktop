@@ -313,7 +313,7 @@ export interface CollabuteAPI {
   chat: {
     sendMessage: (
       request: ChatRequest,
-      sessionId?: string
+      sessionId: string
     ) => Promise<{ success: boolean; error?: string }>;
     sendMessageWithFiles: (
       request: ChatRequest,
@@ -323,8 +323,11 @@ export interface CollabuteAPI {
         url: string;
         filename?: string;
       }>,
-      sessionId?: string
+      sessionId: string
     ) => Promise<{ success: boolean; error?: string }>;
+    cancel: (
+      sessionId: string
+    ) => Promise<{ success: boolean; cancelled: boolean }>;
     onStream: (callback: (event: ChatStreamEvent) => void) => UnsubscribeFn;
     confirmAction: (payload: {
       pendingId: string;

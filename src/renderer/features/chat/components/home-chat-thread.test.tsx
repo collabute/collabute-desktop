@@ -134,3 +134,47 @@ describe("HomeChatThread user message integration mentions", () => {
     );
   });
 });
+
+describe("HomeChatThread sent pasted text", () => {
+  it("renders pasted context as ordered collapsed cards in the user message", () => {
+    const firstBody =
+      "Speaker 1: Keep the exact transcript.\n\nSpeaker 2: Yes.";
+    const secondBody = "Decision: ship the company-brain ingestion.";
+    const html = renderToStaticMarkup(
+      <HomeChatThread
+        messages={[
+          {
+            id: "user-paste",
+            role: "user",
+            content: "Attach this to my memory",
+            timestamp: 0,
+            displayParts: [
+              {
+                type: "pasted_text",
+                label: "Product meeting transcript",
+                text: firstBody,
+              },
+              {
+                type: "pasted_text",
+                label: "Decision log",
+                text: secondBody,
+              },
+            ],
+          },
+        ]}
+        isLoading={false}
+        currentUserName="Behrooz"
+        onSuggestionClick={() => {}}
+      />
+    );
+
+    expect(html).toContain("<details");
+    expect(html).toContain("Show pasted text");
+    expect(html).toContain("Attach this to my memory");
+    expect(html).toContain(firstBody);
+    expect(html).toContain(secondBody);
+    expect(html.indexOf("Product meeting transcript")).toBeLessThan(
+      html.indexOf("Decision log")
+    );
+  });
+});

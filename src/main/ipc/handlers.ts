@@ -101,6 +101,7 @@ import type {
   UpdateAiBehaviorPreferencesInput,
   BehaviorEventInput,
   BehaviorRecordResponse,
+  HomeChatSyncMessage,
 } from "../../shared/types";
 
 type TaskSuggestionWire = Omit<TaskSuggestion, "inferredLabels"> & {
@@ -145,6 +146,7 @@ import {
 import { QAClient } from "../services/api/qa-client";
 import { MeetingApiClient } from "../services/api/meeting-api-client";
 import { ChatClient } from "../services/api/chat-client";
+import { ChatRequestRegistry } from "../services/api/chat-request-registry";
 import { TaskChatClient } from "../services/api/task-chat-client";
 import { TaskListChatClient } from "../services/api/task-list-chat-client";
 import { OAuthCallbackServer } from "../services/oauth-callback-server";
@@ -194,6 +196,7 @@ export function registerIpcHandlers(
     onWindowToggle?: () => void;
   }
 ): void {
+  const activeChatRequests = new ChatRequestRegistry();
   const UI_PREFERENCES_KEY = "ui_preferences";
   const DEFAULT_UI_PREFERENCES: UiPreferences = {
     recordingPillEnabled: true,
@@ -1815,9 +1818,13 @@ export function registerIpcHandlers(
   // General Chat handler (context-aware AI chat)
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.CHAT_SEND,
-    async (event, request: ChatRequest, sessionId?: string) => {
+    async (event, request: ChatRequest, sessionId: string) => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
+
+      if (!sessionId) {
+        return { success: false, error: "Chat session ID is required" };
+      }
 
       if (!tokens?.accessToken) {
         return { success: false, error: "Not authenticated" };
@@ -1833,31 +1840,43 @@ export function registerIpcHandlers(
         token: tokens.accessToken,
       });
       const sender = event.sender;
+      const controller = new AbortController();
+      const senderId = sender.id;
+      activeChatRequests.register(senderId, sessionId, controller);
+      const cancelWhenDestroyed = () => {
+        activeChatRequests.cancelSender(senderId);
+      };
+      sender.once("destroyed", cancelWhenDestroyed);
 
-      try {
-        void chatClient
-          .sendMessage(request, (streamEvent: ChatStreamEvent) => {
+      void chatClient
+        .sendMessage(
+          request,
+          (streamEvent: ChatStreamEvent) => {
+            if (sender.isDestroyed()) return;
             sender.send(IPC_CHANNELS.CHAT_STREAM, {
               ...streamEvent,
               sessionId,
             });
-          })
-          .catch((error) => {
-            console.error("[Chat] Stream startup error:", error);
+          },
+          controller.signal
+        )
+        .catch((error) => {
+          if (controller.signal.aborted) return;
+          console.error("[Chat] Stream error:", error);
+          if (!sender.isDestroyed()) {
             sender.send(IPC_CHANNELS.CHAT_STREAM, {
               type: "error",
               sessionId,
               error: error instanceof Error ? error.message : "Unknown error",
             });
-          });
-        return { success: true };
-      } catch (error) {
-        console.error("[Chat] Error:", error);
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : "Unknown error",
-        };
-      }
+          }
+        })
+        .finally(() => {
+          sender.removeListener("destroyed", cancelWhenDestroyed);
+          activeChatRequests.complete(senderId, sessionId, controller);
+        });
+
+      return { success: true };
     }
   );
 
@@ -1873,10 +1892,14 @@ export function registerIpcHandlers(
         url: string;
         filename?: string;
       }>,
-      sessionId?: string
+      sessionId: string
     ) => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
+
+      if (!sessionId) {
+        return { success: false, error: "Chat session ID is required" };
+      }
 
       if (!tokens?.accessToken) {
         return { success: false, error: "Not authenticated" };
@@ -1892,38 +1915,58 @@ export function registerIpcHandlers(
         token: tokens.accessToken,
       });
       const sender = event.sender;
+      const controller = new AbortController();
+      const senderId = sender.id;
+      activeChatRequests.register(senderId, sessionId, controller);
+      const cancelWhenDestroyed = () => {
+        activeChatRequests.cancelSender(senderId);
+      };
+      sender.once("destroyed", cancelWhenDestroyed);
 
-      try {
-        // Pass file parts directly to the ChatClient.
-        // Startup happens in the background so the renderer can keep showing
-        // the pending assistant state without waiting for response headers.
-        void chatClient
-          .sendMessageWithFiles(
-            request,
-            fileParts,
-            (streamEvent: ChatStreamEvent) => {
-              sender.send(IPC_CHANNELS.CHAT_STREAM, {
-                ...streamEvent,
-                sessionId,
-              });
-            }
-          )
-          .catch((error) => {
-            console.error("[Chat] File stream startup error:", error);
+      // Pass file parts directly to the ChatClient. Startup happens in the
+      // background so the renderer remains responsive before response headers.
+      void chatClient
+        .sendMessageWithFiles(
+          request,
+          fileParts,
+          (streamEvent: ChatStreamEvent) => {
+            if (sender.isDestroyed()) return;
+            sender.send(IPC_CHANNELS.CHAT_STREAM, {
+              ...streamEvent,
+              sessionId,
+            });
+          },
+          controller.signal
+        )
+        .catch((error) => {
+          if (controller.signal.aborted) return;
+          console.error("[Chat] File stream error:", error);
+          if (!sender.isDestroyed()) {
             sender.send(IPC_CHANNELS.CHAT_STREAM, {
               type: "error",
               sessionId,
               error: error instanceof Error ? error.message : "Unknown error",
             });
-          });
-        return { success: true };
-      } catch (error) {
-        console.error("[Chat] Error with files:", error);
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : "Unknown error",
-        };
+          }
+        })
+        .finally(() => {
+          sender.removeListener("destroyed", cancelWhenDestroyed);
+          activeChatRequests.complete(senderId, sessionId, controller);
+        });
+
+      return { success: true };
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.CHAT_CANCEL,
+    (event, sessionId: string) => {
+      if (!sessionId) {
+        return { success: false, cancelled: false };
       }
+
+      const cancelled = activeChatRequests.cancel(event.sender.id, sessionId);
+      return { success: true, cancelled };
     }
   );
 
@@ -2158,11 +2201,7 @@ export function registerIpcHandlers(
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.HOME_CHAT_SESSION_SYNC,
-    async (
-      _,
-      sessionId: string,
-      messages: Array<{ role: "user" | "assistant"; content: string }>
-    ) => {
+    async (_, sessionId: string, messages: HomeChatSyncMessage[]) => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
 

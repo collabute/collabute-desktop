@@ -40,4 +40,25 @@ describe("buildChatRequestHistory", () => {
 
     expect(history).toEqual([{ role: "user", content: "hello" }]);
   });
+
+  it("keeps pasted display context out of model history", () => {
+    const history = buildChatRequestHistory([
+      message({
+        role: "user",
+        content: "Attach this to my memory",
+        displayParts: [
+          {
+            type: "pasted_text",
+            label: "Private meeting transcript",
+            text: "This exact pasted body must not be replayed in history.",
+          },
+        ],
+      }),
+    ]);
+
+    expect(history).toEqual([
+      { role: "user", content: "Attach this to my memory" },
+    ]);
+    expect(JSON.stringify(history)).not.toContain("exact pasted body");
+  });
 });
