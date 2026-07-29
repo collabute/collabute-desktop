@@ -98,6 +98,13 @@ export const TOOL_LABELS: Record<string, string> = {
   queryNotionDataSource: "Querying Notion database",
   prepareCreateNotionPage: "Drafting Notion page",
   prepareUpdateNotionPage: "Drafting Notion update",
+  searchCompanyBrain: "Searching company brain",
+  getCompanyBrainSource: "Reading company brain source",
+  listCompanyBrainImports: "Loading company brain imports",
+  getCompanyBrainIngestionStatus: "Checking company brain ingestion",
+  prepareCompanyBrainIngestion: "Preparing company brain import",
+  prepareCompanyBrainCorrection: "Preparing company brain correction",
+  prepareCompanyBrainRemoval: "Preparing company brain removal",
   requestDisambiguation: "Needs your selection",
   resolveDisambiguationSelection: "Applying your selection",
   // Web
@@ -206,10 +213,16 @@ const TOOL_ICONS: Record<string, ToolIconConfig> = {
   fetchVercelUrl: { icon: VercelLogoIcon, className: "h-8 w-8" },
   githubSearchIssues: { icon: ListChecksIcon, className: "text-foreground" },
   githubGetIssue: { icon: ListChecksIcon, className: "text-foreground" },
-  githubSearchPullRequests: { icon: ListChecksIcon, className: "text-foreground" },
+  githubSearchPullRequests: {
+    icon: ListChecksIcon,
+    className: "text-foreground",
+  },
   githubGetPullRequest: { icon: ListChecksIcon, className: "text-foreground" },
   githubGetFile: { icon: ListChecksIcon, className: "text-foreground" },
-  githubListWorkflowRuns: { icon: ListChecksIcon, className: "text-foreground" },
+  githubListWorkflowRuns: {
+    icon: ListChecksIcon,
+    className: "text-foreground",
+  },
   githubProposeAction: { icon: ListChecksIcon, className: "text-foreground" },
   posthogListProjects: { icon: SparkleIcon, className: "text-orange-400" },
   posthogProjectStatus: { icon: SparkleIcon, className: "text-orange-400" },
@@ -222,7 +235,10 @@ const TOOL_ICONS: Record<string, ToolIconConfig> = {
   posthogRunQuery: { icon: SparkleIcon, className: "text-orange-400" },
   posthogListErrors: { icon: SparkleIcon, className: "text-orange-400" },
   posthogGetError: { icon: SparkleIcon, className: "text-orange-400" },
-  posthogWebAnalyticsDigest: { icon: SparkleIcon, className: "text-orange-400" },
+  posthogWebAnalyticsDigest: {
+    icon: SparkleIcon,
+    className: "text-orange-400",
+  },
   posthogLlmCostSummary: { icon: SparkleIcon, className: "text-orange-400" },
   posthogSearchDocs: { icon: SparkleIcon, className: "text-orange-400" },
   searchNotion: { icon: NotionLogoIcon, className: "h-8 w-8" },
@@ -331,6 +347,13 @@ export const TOOL_TO_ARTIFACT_TYPE: Record<string, ArtifactType> = {
   queryNotionDataSource: "provider_result",
   prepareCreateNotionPage: "notion_page_preview",
   prepareUpdateNotionPage: "notion_page_preview",
+  searchCompanyBrain: "provider_result",
+  getCompanyBrainSource: "provider_result",
+  listCompanyBrainImports: "provider_result",
+  getCompanyBrainIngestionStatus: "provider_result",
+  prepareCompanyBrainIngestion: "company_brain_preview",
+  prepareCompanyBrainCorrection: "company_brain_preview",
+  prepareCompanyBrainRemoval: "company_brain_preview",
   requestDisambiguation: "disambiguation_prompt",
   resolveDisambiguationSelection: "disambiguation_prompt",
   fetchWorkspaceContext: "provider_result",
@@ -361,11 +384,23 @@ const TOOL_LABEL_TRANSFORMS: Array<{
   { active: "Preparing", complete: "Prepared", error: "Couldn't prepare" },
   { active: "Updating", complete: "Updated", error: "Couldn't update" },
   { active: "Assigning", complete: "Assigned", error: "Couldn't assign" },
-  { active: "Waiting for", complete: "Waiting for", error: "Couldn't complete" },
+  {
+    active: "Waiting for",
+    complete: "Waiting for",
+    error: "Couldn't complete",
+  },
   { active: "Fetching", complete: "Fetched", error: "Couldn't fetch" },
   { active: "Sending", complete: "Sent", error: "Couldn't send" },
-  { active: "Summarizing", complete: "Summarized", error: "Couldn't summarize" },
-  { active: "Investigating", complete: "Investigated", error: "Couldn't investigate" },
+  {
+    active: "Summarizing",
+    complete: "Summarized",
+    error: "Couldn't summarize",
+  },
+  {
+    active: "Investigating",
+    complete: "Investigated",
+    error: "Couldn't investigate",
+  },
   { active: "Diagnosing", complete: "Diagnosed", error: "Couldn't diagnose" },
   { active: "Drafting", complete: "Drafted", error: "Couldn't draft" },
   { active: "Setting up", complete: "Set up", error: "Couldn't set up" },
@@ -419,7 +454,8 @@ function humanizeToolName(toolName: string): string {
   if (!match) return "Working on it";
 
   const [, prefix, rest] = match;
-  const verb = verbMap[prefix] ?? `${prefix.charAt(0).toUpperCase()}${prefix.slice(1)}ing`;
+  const verb =
+    verbMap[prefix] ?? `${prefix.charAt(0).toUpperCase()}${prefix.slice(1)}ing`;
   const noun = rest
     .replace(/([a-z])([A-Z])/g, "$1 $2")
     .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
@@ -429,7 +465,10 @@ function humanizeToolName(toolName: string): string {
 }
 
 // Get human-readable label for a tool
-export function getToolLabel(toolName: string, state: ToolLabelState = "active"): string {
+export function getToolLabel(
+  toolName: string,
+  state: ToolLabelState = "active"
+): string {
   const baseLabel = TOOL_LABELS[toolName] || humanizeToolName(toolName);
   return applyToolLabelState(baseLabel, state);
 }

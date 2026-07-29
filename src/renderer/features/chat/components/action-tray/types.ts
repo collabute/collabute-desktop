@@ -300,6 +300,48 @@ function toChatAction(artifact: Artifact): ChatAction | null {
     };
   }
 
+  if (artifact.type === "company_brain_preview") {
+    const brainData = artifact.data as {
+      pendingId?: string;
+      action?: "ingest" | "correct" | "remove";
+      source?: { title?: string };
+      proposed?: { title?: string };
+      destructive?: boolean;
+    };
+    if (!brainData.pendingId) {
+      return null;
+    }
+
+    const action = brainData.action ?? "ingest";
+    const title =
+      action === "remove"
+        ? "Remove source from the company brain?"
+        : action === "correct"
+          ? "Apply this company brain correction?"
+          : "Add this source to the company brain?";
+    const sourceTitle =
+      brainData.source?.title ??
+      brainData.proposed?.title ??
+      "Review the organization-wide memory change before continuing.";
+
+    return {
+      kind: "confirm",
+      pendingId: brainData.pendingId,
+      title,
+      description: sourceTitle,
+      sourceTool: artifact.toolName,
+      confirmLabel:
+        action === "remove"
+          ? "Remove source"
+          : action === "correct"
+            ? "Apply correction"
+            : "Add source",
+      cancelLabel: "Cancel",
+      tone:
+        action === "remove" || brainData.destructive ? "warning" : "default",
+    };
+  }
+
   if (artifact.type === "connect_prompt") {
     return null;
   }
@@ -386,6 +428,7 @@ export function isResolvedReviewArtifact(artifact: {
 
   return (
     Boolean(data.pendingId) &&
-    (data.confirmationState === "done" || data.confirmationState === "cancelled")
+    (data.confirmationState === "done" ||
+      data.confirmationState === "cancelled")
   );
 }
