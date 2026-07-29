@@ -1512,6 +1512,26 @@ export function App() {
         });
         return true;
       } else {
+        // Expected preconditions (e.g. no supported meeting link, or local
+        // capture disabled because auto-notetaker is on) are surfaced to the
+        // user as validation. They are not application faults, so we must not
+        // log them via console.error — console-error autocapture would turn
+        // them into misleading error-tracking exceptions.
+        const EXPECTED_PRECONDITION_CODES = [
+          "LOCAL_CAPTURE_DISABLED",
+          "BOT_MEETING_URL_REQUIRED",
+        ];
+        if (result.code && EXPECTED_PRECONDITION_CODES.includes(result.code)) {
+          setRecordingError(
+            result.error ||
+              "Add a Google Meet or Zoom link to send the meeting notetaker."
+          );
+          trackRecordingAction("STOPPED_ERROR", {
+            errorType: "precondition_not_met",
+            errorMessage: result.error,
+          });
+          return false;
+        }
         console.error("Failed to start recording:", result.error);
         if (result.code === "UNSUPPORTED_PLATFORM") {
           trackRecordingAction("STOPPED_ERROR", {
