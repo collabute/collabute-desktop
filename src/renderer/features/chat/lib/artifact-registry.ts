@@ -93,6 +93,16 @@ export const ARTIFACT_TYPE_REGISTRY: Record<ArtifactType, ArtifactTypeMeta> = {
     alwaysVisible: true,
     tools: ["prepareCreateNotionPage", "prepareUpdateNotionPage"],
   },
+  company_brain_preview: {
+    renderable: true,
+    inlineWithTrace: true,
+    alwaysVisible: true,
+    tools: [
+      "prepareCompanyBrainIngestion",
+      "prepareCompanyBrainCorrection",
+      "prepareCompanyBrainRemoval",
+    ],
+  },
   connect_prompt: {
     renderable: true,
     inlineWithTrace: true,

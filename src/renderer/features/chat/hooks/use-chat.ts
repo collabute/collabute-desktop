@@ -67,6 +67,7 @@ import { useJiraStatus } from "@renderer/features/integrations/hooks/use-jira-qu
 import { useInvalidateHomeChatSessions } from "./use-home-chat-sessions";
 import { mergeCompletedToolResultArtifact } from "./use-chat-artifacts";
 import { OPENMOJI_RESPONSE_STYLE_HINT } from "@renderer/features/chat/lib/openmoji";
+import { buildRequestWithPastedText } from "@renderer/features/chat/lib/pasted-text";
 
 function buildPersistableHomeChatMessages(
   messages: ChatMessage[],
@@ -727,7 +728,8 @@ export function useChat({
                   ? {
                       message: currentResumeContextRef.current.message,
                       providerContext:
-                        currentResumeContextRef.current.options?.providerContext,
+                        currentResumeContextRef.current.options
+                          ?.providerContext,
                     }
                   : undefined,
               });
@@ -735,7 +737,8 @@ export function useChat({
                 typeof normalizedResult === "object" &&
                 normalizedResult !== null &&
                 "openByDefault" in normalizedResult &&
-                (normalizedResult as { openByDefault?: boolean }).openByDefault === true;
+                (normalizedResult as { openByDefault?: boolean })
+                  .openByDefault === true;
               const shouldHide = shouldHideArtifact(
                 existingArtifact.toolName,
                 normalizedResult
@@ -1076,9 +1079,13 @@ export function useChat({
           throw new Error(retrievalError);
         }
 
-        const chatRequest = {
+        const structuredRequestContent = buildRequestWithPastedText({
           message: augmentedMessageForApi,
-          parts: requestParts.length > 0 ? requestParts : undefined,
+          parts: requestParts,
+          pastedTexts: options?.pastedTexts,
+        });
+        const chatRequest = {
+          ...structuredRequestContent,
           conversationId: conversationIdRef.current ?? undefined,
           meetingId: meetingId ?? undefined,
           providerType: providerType ?? undefined,
@@ -1245,7 +1252,10 @@ export function useChat({
     try {
       await persistHomeChatSessionToServer(sessionId);
     } catch (syncError) {
-      console.warn("[useChat] Failed to finalize home chat session:", syncError);
+      console.warn(
+        "[useChat] Failed to finalize home chat session:",
+        syncError
+      );
     }
   }, [meetingId, persistHomeChatSessionToServer]);
 

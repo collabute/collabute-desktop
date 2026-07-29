@@ -1,9 +1,11 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   Attachment01Icon,
+  ArrowRight01Icon,
   Cancel01Icon,
   Mic02Icon,
   RecordIcon,
+  ScanIcon,
   SentIcon,
   StopIcon,
 } from "@hugeicons/core-free-icons";
@@ -15,6 +17,7 @@ import {
   useMemo,
   type FormEvent,
   type KeyboardEvent,
+  type ClipboardEvent,
   type HTMLAttributes,
   type ReactNode,
 } from "react";
@@ -42,8 +45,18 @@ import {
   type ChatSendOptions,
   useIntegrationMentionComposer,
 } from "@renderer/features/chat/components/integration-mentions";
+import {
+  getPastedTextLabel,
+  MAX_PASTED_TEXT_ATTACHMENTS,
+  MAX_PASTED_TEXT_CHARACTERS,
+  MAX_TOTAL_PASTED_TEXT_CHARACTERS,
+  shouldCollapsePastedText,
+  type PastedTextAttachment,
+} from "@renderer/features/chat/lib/pasted-text";
 
 type ChatStatus = "idle" | "submitted" | "streaming" | "error";
+const PASTED_TEXT_ONLY_PROMPT =
+  "Use the attached pasted text as my request and context.";
 
 export interface EnhancedChatInputProps extends Omit<
   HTMLAttributes<HTMLFormElement>,
@@ -114,6 +127,8 @@ export function EnhancedChatInput({
 }: EnhancedChatInputProps) {
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState<File[]>([]);
+  const [pastedTexts, setPastedTexts] = useState<PastedTextAttachment[]>([]);
+  const [pastedTextError, setPastedTextError] = useState<string | null>(null);
   const [mentionOverlayScroll, setMentionOverlayScroll] = useState({
     top: 0,
     left: 0,
@@ -245,24 +260,111 @@ export function EnhancedChatInput({
   const handleSubmit = useCallback(
     (e?: FormEvent) => {
       e?.preventDefault();
-      const message = mentionComposer.serializeValue(displayValue);
-      if (!message || isLoading) return;
+      const serializedMessage = mentionComposer.serializeValue(displayValue);
+      if ((!serializedMessage && pastedTexts.length === 0) || isLoading) {
+        return;
+      }
+
+      const message = serializedMessage || PASTED_TEXT_ONLY_PROMPT;
+      const sendOptions: ChatSendOptions | undefined =
+        pastedTexts.length > 0
+          ? {
+              ...mentionComposer.sendOptions,
+              pastedTexts: pastedTexts.map(({ label, text }) => ({
+                label,
+                text,
+              })),
+            }
+          : mentionComposer.sendOptions;
 
       try {
         onSend(
           message,
           attachments.length > 0 ? attachments : undefined,
-          mentionComposer.sendOptions
+          sendOptions
         );
         setInput("");
         setAttachments([]);
+        setPastedTexts([]);
+        setPastedTextError(null);
         mentionComposer.clearMentions();
       } catch (error) {
         console.error("[EnhancedChatInput] Error submitting message:", error);
         // Don't clear input on error so user can retry
       }
     },
-    [attachments, displayValue, isLoading, mentionComposer, onSend]
+    [attachments, displayValue, isLoading, mentionComposer, onSend, pastedTexts]
+  );
+
+  const handlePaste = useCallback(
+    (event: ClipboardEvent<HTMLTextAreaElement>) => {
+      if (isLoading || speechReadOnly) return;
+
+      const text = event.clipboardData.getData("text/plain");
+      if (!shouldCollapsePastedText(text)) return;
+
+      event.preventDefault();
+      if (text.length > MAX_PASTED_TEXT_CHARACTERS) {
+        setPastedTextError(
+          `Pasted text is larger than the ${MAX_PASTED_TEXT_CHARACTERS.toLocaleString()} character limit. Split it into smaller sections.`
+        );
+        return;
+      }
+      if (pastedTexts.length >= MAX_PASTED_TEXT_ATTACHMENTS) {
+        setPastedTextError(
+          `You can add up to ${MAX_PASTED_TEXT_ATTACHMENTS} pasted text sections.`
+        );
+        return;
+      }
+      const totalCharacters =
+        pastedTexts.reduce((total, item) => total + item.text.length, 0) +
+        text.length;
+      if (totalCharacters > MAX_TOTAL_PASTED_TEXT_CHARACTERS) {
+        setPastedTextError(
+          `Pasted text is limited to ${MAX_TOTAL_PASTED_TEXT_CHARACTERS.toLocaleString()} characters per message.`
+        );
+        return;
+      }
+
+      setPastedTextError(null);
+      setPastedTexts((current) => [
+        ...current,
+        {
+          id: crypto.randomUUID(),
+          label: getPastedTextLabel(text),
+          text,
+        },
+      ]);
+    },
+    [isLoading, pastedTexts.length, speechReadOnly]
+  );
+
+  const handleRemovePastedText = useCallback((id: string) => {
+    setPastedTexts((current) => current.filter((item) => item.id !== id));
+    setPastedTextError(null);
+  }, []);
+
+  const handleRestorePastedText = useCallback(
+    (id: string) => {
+      const pastedText = pastedTexts.find((item) => item.id === id);
+      if (!pastedText) return;
+
+      const nextInput = input
+        ? `${input}\n\n${pastedText.text}`
+        : pastedText.text;
+      setInput(nextInput);
+      setPastedTexts((current) => current.filter((item) => item.id !== id));
+      setPastedTextError(null);
+
+      requestAnimationFrame(() => {
+        const textarea = textareaRef.current;
+        if (!textarea) return;
+        textarea.focus();
+        textarea.setSelectionRange(nextInput.length, nextInput.length);
+        mentionComposer.updateTrigger(nextInput, nextInput.length);
+      });
+    },
+    [input, mentionComposer, pastedTexts]
   );
 
   const handleKeyDown = useCallback(
@@ -352,7 +454,6 @@ export function EnhancedChatInput({
         handleSubmit();
         return;
       }
-
     },
     [
       isCommandMode,
@@ -513,7 +614,6 @@ export function EnhancedChatInput({
         className
       )}
     >
-
       {/* Drag overlay */}
       {isDragActive && showAttachments && (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-accent/10 backdrop-blur-sm rounded-lg">
@@ -589,6 +689,29 @@ export function EnhancedChatInput({
               onHover={mentionComposer.setSelectedIndex}
             />
           )}
+          {pastedTexts.length > 0 && (
+            <div
+              className="flex flex-wrap gap-2 border-b border-border/70 px-3 py-3"
+              aria-label="Pasted text attachments"
+            >
+              {pastedTexts.map((pastedText) => (
+                <PastedTextPreview
+                  key={pastedText.id}
+                  pastedText={pastedText}
+                  onRemove={() => handleRemovePastedText(pastedText.id)}
+                  onRestore={() => handleRestorePastedText(pastedText.id)}
+                />
+              ))}
+            </div>
+          )}
+          {pastedTextError && (
+            <p
+              role="alert"
+              className="border-b border-border/70 px-3 py-2 text-xs text-destructive"
+            >
+              {pastedTextError}
+            </p>
+          )}
           {/* Main input row */}
           <div className="flex items-center gap-2 px-3 py-2.5">
             {/* Attachment button */}
@@ -645,6 +768,7 @@ export function EnhancedChatInput({
                   );
                 }}
                 onKeyDown={handleKeyDown}
+                onPaste={handlePaste}
                 onKeyUp={() => mentionComposer.updateTrigger()}
                 onClick={() => mentionComposer.updateTrigger()}
                 onScroll={handleEditorScroll}
@@ -696,58 +820,113 @@ export function EnhancedChatInput({
 
               {/* Submit button */}
               <SubmitButton
-                disabled={!sendableValue || isLoading || speechReadOnly}
+                disabled={
+                  (!sendableValue && pastedTexts.length === 0) ||
+                  isLoading ||
+                  speechReadOnly
+                }
                 status={status}
               />
             </div>
           </div>
-
         </motion.div>
 
         {/* Footer row - floating hints below the input card */}
         <div className="mt-2 flex items-center justify-between gap-4 px-1.5 text-xs text-muted-foreground">
-            <div className="flex min-w-0 items-center gap-4">
-              {showCommands && !isCommandMode && (
-                <span className="flex items-center gap-1.5">
-                  <kbd className="px-1.5 py-0.5 bg-muted/60 rounded text-[10px] font-medium">
-                    /
-                  </kbd>
-                  <span>for commands</span>
-                </span>
-              )}
-              {isCommandMode && suggestions.length > 0 && (
-                <span className="text-muted-foreground">
-                  {suggestions.length} command
-                  {suggestions.length !== 1 ? "s" : ""} available
-                </span>
-              )}
-              {showRecording && onStartRecording && !isCommandMode && (
-                <span className="flex items-center gap-1.5">
-                  <kbd className="px-1.5 py-0.5 bg-muted/60 rounded text-[10px] font-medium">
-                    ⌃
-                  </kbd>
-                  <span>+</span>
-                  <kbd className="px-1.5 py-0.5 bg-muted/60 rounded text-[10px] font-medium">
-                    R
-                  </kbd>
-                  <span>to record</span>
-                </span>
-              )}
-            </div>
-            <span
-              className={cn(
-                "min-w-0 truncate text-[10px]",
-                speechState.status === "error" && "text-destructive",
-                speechState.status === "listening" && "text-accent"
-              )}
-            >
-              {speechFeedback ||
-                (isCommandMode
-                  ? "↑↓ navigate • Enter select • Esc cancel"
-                  : "\u00A0")}
-            </span>
+          <div className="flex min-w-0 items-center gap-4">
+            {showCommands && !isCommandMode && (
+              <span className="flex items-center gap-1.5">
+                <kbd className="px-1.5 py-0.5 bg-muted/60 rounded text-[10px] font-medium">
+                  /
+                </kbd>
+                <span>for commands</span>
+              </span>
+            )}
+            {isCommandMode && suggestions.length > 0 && (
+              <span className="text-muted-foreground">
+                {suggestions.length} command
+                {suggestions.length !== 1 ? "s" : ""} available
+              </span>
+            )}
+            {showRecording && onStartRecording && !isCommandMode && (
+              <span className="flex items-center gap-1.5">
+                <kbd className="px-1.5 py-0.5 bg-muted/60 rounded text-[10px] font-medium">
+                  ⌃
+                </kbd>
+                <span>+</span>
+                <kbd className="px-1.5 py-0.5 bg-muted/60 rounded text-[10px] font-medium">
+                  R
+                </kbd>
+                <span>to record</span>
+              </span>
+            )}
           </div>
+          <span
+            className={cn(
+              "min-w-0 truncate text-[10px]",
+              speechState.status === "error" && "text-destructive",
+              speechState.status === "listening" && "text-accent"
+            )}
+          >
+            {speechFeedback ||
+              (isCommandMode
+                ? "↑↓ navigate • Enter select • Esc cancel"
+                : "\u00A0")}
+          </span>
+        </div>
       </form>
+    </div>
+  );
+}
+
+interface PastedTextPreviewProps {
+  pastedText: PastedTextAttachment;
+  onRemove: () => void;
+  onRestore: () => void;
+}
+
+function PastedTextPreview({
+  pastedText,
+  onRemove,
+  onRestore,
+}: PastedTextPreviewProps) {
+  return (
+    <div className="flex min-w-0 max-w-full items-center gap-3 rounded-2xl border border-border bg-muted/40 p-2 pr-2.5 sm:w-[28rem]">
+      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-background text-muted-foreground shadow-sm">
+        <HugeiconsIcon icon={ScanIcon} size={24} weight="regular" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium text-foreground">
+          {pastedText.label}
+        </p>
+        <button
+          type="button"
+          onClick={onRestore}
+          className="mt-0.5 inline-flex items-center gap-1 text-xs text-muted-foreground underline decoration-muted-foreground/70 underline-offset-2 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+        >
+          Show in text field
+          <HugeiconsIcon
+            icon={ArrowRight01Icon}
+            size={13}
+            weight="regular"
+            aria-hidden="true"
+          />
+        </button>
+      </div>
+      <button
+        type="button"
+        onClick={onRemove}
+        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+        aria-label={`Remove pasted text: ${pastedText.label}`}
+        title="Remove pasted text"
+      >
+        <HugeiconsIcon
+          icon={Cancel01Icon}
+          size={16}
+          weight="bold"
+          aria-hidden="true"
+        />
+      </button>
     </div>
   );
 }

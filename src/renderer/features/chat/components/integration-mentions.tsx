@@ -9,7 +9,10 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from "react";
-import type { ChatProviderContext, IntegrationMentionProvider } from "@shared/types";
+import type {
+  ChatProviderContext,
+  IntegrationMentionProvider,
+} from "@shared/types";
 import {
   filterIntegrationMentionOptions,
   findIntegrationMentionTrigger,
@@ -24,11 +27,13 @@ import {
 } from "@renderer/features/chat/lib/integration-mentions";
 import { cn } from "@renderer/lib/utils";
 import type { IntegrationMention } from "./types";
+import type { PastedTextContext } from "@renderer/features/chat/lib/pasted-text";
 
 export interface ChatSendOptions {
   integrationMentions?: IntegrationMention[];
   providerContext?: ChatProviderContext;
   assistantHint?: string;
+  pastedTexts?: PastedTextContext[];
 }
 
 interface UseIntegrationMentionComposerOptions {
@@ -47,7 +52,9 @@ export function useIntegrationMentionComposer({
   disabled = false,
 }: UseIntegrationMentionComposerOptions) {
   const [mentions, setMentions] = useState<IntegrationMentionOption[]>([]);
-  const [trigger, setTrigger] = useState<IntegrationMentionTrigger | null>(null);
+  const [trigger, setTrigger] = useState<IntegrationMentionTrigger | null>(
+    null
+  );
   const [selectedIndex, setSelectedIndex] = useState(0);
   const triggerRef = useRef<IntegrationMentionTrigger | null>(null);
 
@@ -65,7 +72,11 @@ export function useIntegrationMentionComposer({
   const filteredOptions = useMemo(
     () =>
       trigger
-        ? filterIntegrationMentionOptions(options, trigger.query, activeMentions)
+        ? filterIntegrationMentionOptions(
+            options,
+            trigger.query,
+            activeMentions
+          )
         : [],
     [activeMentions, options, trigger]
   );
@@ -79,7 +90,8 @@ export function useIntegrationMentionComposer({
       }
 
       const textarea = textareaRef.current;
-      const cursor = cursorIndex ?? textarea?.selectionStart ?? nextValue.length;
+      const cursor =
+        cursorIndex ?? textarea?.selectionStart ?? nextValue.length;
       const nextTrigger = findIntegrationMentionTrigger(nextValue, cursor);
 
       // Same trigger as before (e.g. keyup after arrow-key navigation):

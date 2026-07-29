@@ -73,6 +73,7 @@ export type ArtifactType =
   | "calendar_event_preview"
   | "email_preview"
   | "notion_page_preview"
+  | "company_brain_preview"
   | "connect_prompt"
   | "vercel_project_selection"
   | "vercel_deployment_status"
@@ -89,8 +90,7 @@ export type ConfirmationState =
   | "cancelled"
   | "failed";
 
-export type IntegrationType =
-  | IntegrationRequirementProvider;
+export type IntegrationType = IntegrationRequirementProvider;
 
 export interface CalendarEventArtifactData {
   id: string;
