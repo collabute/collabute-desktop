@@ -5,9 +5,11 @@ import type {
   ChatMessage,
 } from "@renderer/features/chat/components/types";
 import {
+  appendConfirmationContinuationMessage,
   assertConfirmActionSucceeded,
   getNextConfirmationState,
   getStaleReviewTextChunkIds,
+  normalizeChatConfirmationContinuation,
   patchArtifactsByPendingId,
   runChatConfirmation,
   type ChatConfirmActionResponse,
@@ -166,6 +168,182 @@ describe("patchArtifactsByPendingId", () => {
   });
 });
 
+describe("confirmation continuations", () => {
+  it("prefers the canonical backend continuation contract", () => {
+    expect(
+      normalizeChatConfirmationContinuation(
+        {
+          success: true,
+          result: {
+            type: "company_brain_executed",
+            status: "ready",
+            message: "Legacy fallback",
+            continuation: {
+              pendingId: "pending-brain-1",
+              state: "succeeded",
+              message: "Saved to company brain: Planning transcript.",
+              retryable: false,
+              completedAt: "2026-07-29T20:00:00.000Z",
+            },
+          },
+        },
+        "pending-brain-1",
+        true
+      )
+    ).toEqual({
+      pendingId: "pending-brain-1",
+      state: "succeeded",
+      message: "Saved to company brain: Planning transcript.",
+      retryable: false,
+      completedAt: "2026-07-29T20:00:00.000Z",
+    });
+  });
+
+  it("normalizes a legacy company-brain result into a visible completion", () => {
+    expect(
+      normalizeChatConfirmationContinuation(
+        {
+          success: true,
+          result: {
+            type: "company_brain_executed",
+            action: "ingest",
+            status: "ready",
+            source: { title: "Planning transcript" },
+          },
+        },
+        "pending-brain-1",
+        true
+      )
+    ).toEqual({
+      pendingId: "pending-brain-1",
+      state: "succeeded",
+      message: "Saved to company brain: Planning transcript.",
+      retryable: false,
+    });
+  });
+
+  it("appends one durable assistant message per outcome", () => {
+    const continuation = {
+      pendingId: "pending-brain-1",
+      state: "succeeded" as const,
+      message: "Saved to company brain: Planning transcript.",
+      retryable: false,
+      completedAt: "2026-07-29T20:00:00.000Z",
+    };
+    const first = appendConfirmationContinuationMessage(
+      [buildMessage()],
+      "pending-brain-1",
+      continuation,
+      1
+    );
+    const duplicate = appendConfirmationContinuationMessage(
+      first,
+      "pending-brain-1",
+      continuation,
+      2
+    );
+    const updated = appendConfirmationContinuationMessage(
+      first,
+      "pending-brain-1",
+      {
+        ...continuation,
+        message: "Saved to company brain: Updated transcript title.",
+      },
+      3
+    );
+
+    expect(first.at(-1)).toMatchObject({
+      id: "assistant-confirmation-pending-brain-1-succeeded",
+      role: "assistant",
+      content: "Saved to company brain: Planning transcript.",
+      timestamp: Date.parse("2026-07-29T20:00:00.000Z"),
+      isStreaming: false,
+    });
+    expect(duplicate).toBe(first);
+    expect(updated).toHaveLength(first.length);
+    expect(updated.at(-1)).toMatchObject({
+      content: "Saved to company brain: Updated transcript title.",
+      timestamp: 3,
+    });
+  });
+
+  it("replaces an in-progress receipt with the final receipt for the same action", () => {
+    const inProgress = appendConfirmationContinuationMessage(
+      [buildMessage()],
+      "pending-brain-1",
+      {
+        pendingId: "pending-brain-1",
+        state: "in_progress",
+        message: "Still saving to company brain.",
+        retryable: true,
+      },
+      1
+    );
+    const succeeded = appendConfirmationContinuationMessage(
+      inProgress,
+      "pending-brain-1",
+      {
+        pendingId: "pending-brain-1",
+        state: "succeeded",
+        message: "Saved to company brain.",
+        retryable: false,
+      },
+      2
+    );
+
+    expect(succeeded).toHaveLength(inProgress.length);
+    expect(
+      succeeded.filter((message) =>
+        message.id.startsWith("assistant-confirmation-pending-brain-1-")
+      )
+    ).toEqual([
+      expect.objectContaining({
+        id: "assistant-confirmation-pending-brain-1-succeeded",
+        content: "Saved to company brain.",
+        timestamp: 2,
+      }),
+    ]);
+  });
+
+  it("replaces a failed receipt when the user cancels the same action", () => {
+    const failed = appendConfirmationContinuationMessage(
+      [buildMessage()],
+      "pending-brain-1",
+      {
+        pendingId: "pending-brain-1",
+        state: "failed",
+        message: "Saving failed. You can retry or cancel.",
+        retryable: true,
+      },
+      1
+    );
+    const cancelled = appendConfirmationContinuationMessage(
+      failed,
+      "pending-brain-1",
+      {
+        pendingId: "pending-brain-1",
+        state: "cancelled",
+        message: "Company-brain import cancelled.",
+        retryable: false,
+      },
+      2
+    );
+
+    expect(cancelled).toHaveLength(failed.length);
+    expect(
+      cancelled.filter((message) =>
+        message.id.startsWith("assistant-confirmation-pending-brain-1-")
+      )
+    ).toEqual([
+      expect.objectContaining({
+        id: "assistant-confirmation-pending-brain-1-cancelled",
+        content: "Company-brain import cancelled.",
+        timestamp: 2,
+      }),
+    ]);
+  });
+});
+
 describe("runChatConfirmation", () => {
   it("applies executing then done patches on success", async () => {
     const patches: Array<{ confirmationState: string }> = [];
@@ -177,7 +355,10 @@ describe("runChatConfirmation", () => {
         success: true,
         result: { type: "task_executed" },
       }),
-      inFlightConfirmations: new Map<string, Promise<ChatConfirmActionResponse>>(),
+      inFlightConfirmations: new Map<
+        string,
+        Promise<ChatConfirmActionResponse>
+      >(),
       applyPatch: (patch) => patches.push(patch),
     });
 
@@ -214,7 +395,10 @@ describe("runChatConfirmation", () => {
           code: "default_team_missing",
         },
       }),
-      inFlightConfirmations: new Map<string, Promise<ChatConfirmActionResponse>>(),
+      inFlightConfirmations: new Map<
+        string,
+        Promise<ChatConfirmActionResponse>
+      >(),
       applyPatch: (patch) => patches.push(patch),
     });
 
@@ -228,6 +412,143 @@ describe("runChatConfirmation", () => {
         code: "default_team_missing",
       },
       confirmationError: "Default team missing",
+    });
+  });
+
+  it("emits the canonical continuation exactly once for a confirmed action", async () => {
+    const continuations: Array<{
+      state: string;
+      message: string;
+    }> = [];
+
+    const response = await runChatConfirmation({
+      pendingId: "pending-brain-1",
+      confirmed: true,
+      confirmAction: async () => ({
+        success: true,
+        result: {
+          type: "company_brain_executed",
+          action: "ingest",
+          status: "ready",
+          source: { title: "Planning transcript" },
+          continuation: {
+            pendingId: "pending-brain-1",
+            state: "succeeded",
+            message: "Saved to company brain: Planning transcript.",
+            retryable: false,
+          },
+        },
+      }),
+      inFlightConfirmations: new Map<
+        string,
+        Promise<ChatConfirmActionResponse>
+      >(),
+      applyPatch: () => {},
+      onContinuation: (continuation) =>
+        continuations.push({
+          state: continuation.state,
+          message: continuation.message,
+        }),
+    });
+
+    expect(response.success).toBe(true);
+    expect(response.continuation?.state).toBe("succeeded");
+    expect(continuations).toEqual([
+      {
+        state: "succeeded",
+        message: "Saved to company brain: Planning transcript.",
+      },
+    ]);
+  });
+
+  it("resolves a non-retryable canonical failure while preserving its visible message", async () => {
+    const patches: Array<{
+      confirmationState: string;
+      confirmationError?: string;
+    }> = [];
+    const continuations: string[] = [];
+
+    const response = await runChatConfirmation({
+      pendingId: "pending-brain-1",
+      confirmed: true,
+      confirmAction: async () => ({
+        success: true,
+        result: {
+          type: "company_brain_executed",
+          error: "You no longer have permission to update company memory.",
+          continuation: {
+            pendingId: "pending-brain-1",
+            state: "failed",
+            message: "You no longer have permission to update company memory.",
+            retryable: false,
+          },
+        },
+      }),
+      inFlightConfirmations: new Map<
+        string,
+        Promise<ChatConfirmActionResponse>
+      >(),
+      applyPatch: (patch) => patches.push(patch),
+      onContinuation: (continuation) =>
+        continuations.push(continuation.message),
+    });
+
+    expect(response.success).toBe(false);
+    expect(patches.at(-1)).toMatchObject({
+      confirmationState: "cancelled",
+      confirmationError:
+        "You no longer have permission to update company memory.",
+    });
+    expect(continuations).toEqual([
+      "You no longer have permission to update company memory.",
+    ]);
+  });
+
+  it("surfaces an expired pending action instead of silently treating approval as cancellation", async () => {
+    const patches: Array<{
+      confirmationState: string;
+      confirmationResult?: Record<string, unknown>;
+      confirmationError?: string;
+    }> = [];
+
+    const response = await runChatConfirmation({
+      pendingId: "pending-1",
+      confirmed: true,
+      confirmAction: async () => ({
+        success: true,
+        result: {
+          type: "task_cancelled",
+          message: "This action has expired. Please try again.",
+        },
+      }),
+      inFlightConfirmations: new Map<
+        string,
+        Promise<ChatConfirmActionResponse>
+      >(),
+      applyPatch: (patch) => patches.push(patch),
+    });
+
+    expect(response).toEqual({
+      success: false,
+      error: "This action has expired. Please try again.",
+      continuation: {
+        pendingId: "pending-1",
+        state: "failed",
+        message: "This action has expired. Please try again.",
+        retryable: true,
+      },
+      result: {
+        type: "task_cancelled",
+        message: "This action has expired. Please try again.",
+      },
+    });
+    expect(patches.at(-1)).toEqual({
+      confirmationState: "pending",
+      confirmationResult: {
+        type: "task_cancelled",
+        message: "This action has expired. Please try again.",
+      },
+      confirmationError: "This action has expired. Please try again.",
     });
   });
 
@@ -313,8 +634,16 @@ describe("getStaleReviewTextChunkIds", () => {
         toolCallId: "tool-1",
         toolName: "prepareCreateTask",
       },
-      { id: "text-1", type: "text_chunk", text: "Here's a summary of what changed." },
-      { id: "text-2", type: "text_chunk", text: "Want me to go ahead and create it?" },
+      {
+        id: "text-1",
+        type: "text_chunk",
+        text: "Here's a summary of what changed.",
+      },
+      {
+        id: "text-2",
+        type: "text_chunk",
+        text: "Want me to go ahead and create it?",
+      },
     ];
 
     const staleIds = getStaleReviewTextChunkIds({

@@ -1,14 +1,30 @@
 import type {
   Artifact,
   AssistantMessagePart,
+  ChatMessage,
   ConfirmationState,
 } from "@renderer/features/chat/components/types";
-import { isResolvedReviewArtifact } from "@renderer/features/chat/components/action-tray";
+import { isResolvedReviewArtifact } from "@renderer/features/chat/components/action-tray/types";
 
 export interface ChatConfirmActionResponse {
   success: boolean;
   result?: Record<string, unknown>;
   error?: string;
+  continuation?: ChatConfirmationContinuation;
+}
+
+export type ChatConfirmationContinuationState =
+  | "succeeded"
+  | "failed"
+  | "cancelled"
+  | "in_progress";
+
+export interface ChatConfirmationContinuation {
+  pendingId: string;
+  state: ChatConfirmationContinuationState;
+  message: string;
+  retryable: boolean;
+  completedAt?: string;
 }
 
 export type ChatConfirmActionFn = (
@@ -35,6 +51,10 @@ export interface RunChatConfirmationOptions {
   confirmAction: ChatConfirmActionFn | undefined;
   inFlightConfirmations: Map<string, Promise<ChatConfirmActionResponse>>;
   applyPatch: (patch: ConfirmationArtifactPatch) => void;
+  onContinuation?: (
+    continuation: ChatConfirmationContinuation,
+    response: ChatConfirmActionResponse
+  ) => void;
 }
 
 export function patchArtifactsByPendingId<T extends { artifacts?: Artifact[] }>(
@@ -71,6 +91,71 @@ export function patchArtifactsByPendingId<T extends { artifacts?: Artifact[] }>(
   });
 }
 
+export function appendConfirmationContinuationMessage(
+  messages: ChatMessage[],
+  pendingId: string,
+  continuation: ChatConfirmationContinuation,
+  now: number = Date.now()
+): ChatMessage[] {
+  const receiptPrefix = `assistant-confirmation-${pendingId}-`;
+  const messageId = `assistant-confirmation-${pendingId}-${continuation.state}`;
+  const receiptStates: ChatConfirmationContinuationState[] = [
+    "succeeded",
+    "failed",
+    "cancelled",
+    "in_progress",
+  ];
+  const isReceiptForPendingAction = (message: ChatMessage): boolean =>
+    receiptStates.some((state) => message.id === `${receiptPrefix}${state}`);
+  const existingReceipts = messages.filter(isReceiptForPendingAction);
+
+  if (
+    existingReceipts.length === 1 &&
+    existingReceipts[0]?.id === messageId &&
+    existingReceipts[0].content === continuation.message
+  ) {
+    return messages;
+  }
+
+  if (existingReceipts.length > 0) {
+    let replaced = false;
+    return messages.flatMap((message) => {
+      if (!isReceiptForPendingAction(message)) {
+        return [message];
+      }
+      if (replaced) {
+        return [];
+      }
+
+      replaced = true;
+      return [
+        {
+          ...message,
+          id: messageId,
+          content: continuation.message,
+          timestamp: now,
+          isStreaming: false,
+        },
+      ];
+    });
+  }
+
+  const completedAt = continuation.completedAt
+    ? Date.parse(continuation.completedAt)
+    : Number.NaN;
+
+  return [
+    ...messages,
+    {
+      id: messageId,
+      role: "assistant",
+      content: continuation.message,
+      timestamp: Number.isFinite(completedAt) ? completedAt : now,
+      isStreaming: false,
+    },
+  ];
+}
+
 export function getConfirmActionError(
   response: ChatConfirmActionResponse
 ): string | undefined {
@@ -97,7 +182,10 @@ export function getConfirmActionErrorInfo(
 
   return response.success
     ? undefined
-    : { message: "Failed to confirm action", code: getConfirmActionErrorCode(response.result) };
+    : {
+        message: "Failed to confirm action",
+        code: getConfirmActionErrorCode(response.result),
+      };
 }
 
 export function assertConfirmActionSucceeded(
@@ -132,6 +220,7 @@ export async function runChatConfirmation({
   confirmAction,
   inFlightConfirmations,
   applyPatch,
+  onContinuation,
 }: RunChatConfirmationOptions): Promise<ChatConfirmActionResponse> {
   const existingConfirmation = inFlightConfirmations.get(pendingId);
   if (existingConfirmation) {
@@ -151,37 +240,67 @@ export async function runChatConfirmation({
   const confirmationPromise = (async () => {
     try {
       const response = await confirmAction(pendingId, confirmed, modifications);
-      const failure = getConfirmActionErrorInfo(response);
+      const continuation = normalizeChatConfirmationContinuation(
+        response,
+        pendingId,
+        confirmed
+      );
+      const normalizedResponse = {
+        ...response,
+        continuation,
+      };
+      const failure =
+        getContinuationFailure(continuation) ??
+        getConfirmActionErrorInfo(response);
 
       if (failure) {
-        applyPatch({
-          confirmationState: "pending",
-          confirmationResult: mergeErrorCode(response.result, failure.code),
-          confirmationError: failure.message,
-        });
-
-        return {
+        const failureResult = mergeErrorCode(response.result, failure.code);
+        const failedResponse = {
+          ...normalizedResponse,
           success: false,
           error: failure.message,
-          result: mergeErrorCode(response.result, failure.code),
+          result: failureResult,
         };
+        applyPatch({
+          confirmationState: continuation.retryable ? "pending" : "cancelled",
+          confirmationResult: failureResult,
+          confirmationError: failure.message,
+        });
+        onContinuation?.(continuation, failedResponse);
+
+        return failedResponse;
       }
 
       applyPatch({
-        confirmationState: getNextConfirmationState(confirmed, response.result),
+        confirmationState:
+          continuation.state === "cancelled" ? "cancelled" : "done",
         confirmationResult: response.result,
         confirmationError: undefined,
       });
-      return response;
+      onContinuation?.(continuation, normalizedResponse);
+      return normalizedResponse;
     } catch (error) {
       const errorMessage =
         error instanceof Error ? error.message : "Unknown error";
+      const failedResponse: ChatConfirmActionResponse = {
+        success: false,
+        error: errorMessage,
+      };
+      const continuation = normalizeChatConfirmationContinuation(
+        failedResponse,
+        pendingId,
+        confirmed
+      );
       applyPatch({
         confirmationState: "pending",
         confirmationResult: undefined,
         confirmationError: errorMessage,
       });
-      return { success: false, error: errorMessage };
+      onContinuation?.(continuation, failedResponse);
+      return {
+        ...failedResponse,
+        continuation,
+      };
     } finally {
       inFlightConfirmations.delete(pendingId);
     }
@@ -189,6 +308,187 @@ export async function runChatConfirmation({
 
   inFlightConfirmations.set(pendingId, confirmationPromise);
   return confirmationPromise;
+}
+
+export function normalizeChatConfirmationContinuation(
+  response: ChatConfirmActionResponse,
+  pendingId: string,
+  confirmed: boolean
+): ChatConfirmationContinuation {
+  const canonical = getCanonicalContinuation(response);
+  if (canonical) {
+    return {
+      pendingId: canonical.pendingId || pendingId,
+      state: canonical.state,
+      message: canonical.message,
+      retryable: canonical.retryable,
+      completedAt: canonical.completedAt,
+    };
+  }
+
+  const result = response.result;
+  const resultType = typeof result?.type === "string" ? result.type : undefined;
+  const explicitError = getConfirmActionError(response);
+  const resultMessage =
+    typeof result?.message === "string" && result.message.trim()
+      ? result.message.trim()
+      : undefined;
+
+  if (!response.success || explicitError) {
+    return {
+      pendingId,
+      state: "failed",
+      message: explicitError ?? "The action could not be completed.",
+      retryable: true,
+    };
+  }
+
+  if (resultType === "confirmation_in_progress") {
+    return {
+      pendingId,
+      state: "in_progress",
+      message:
+        resultMessage ??
+        "This action is still processing. Please retry shortly.",
+      retryable: true,
+    };
+  }
+
+  if (resultType === "task_cancelled") {
+    if (confirmed) {
+      return {
+        pendingId,
+        state: "failed",
+        message:
+          resultMessage ??
+          "This action is no longer available. Please try again.",
+        retryable: true,
+      };
+    }
+    return {
+      pendingId,
+      state: "cancelled",
+      message: resultMessage ?? "Action cancelled.",
+      retryable: false,
+    };
+  }
+
+  if (!confirmed) {
+    return {
+      pendingId,
+      state: "cancelled",
+      message: resultMessage ?? "Action cancelled.",
+      retryable: false,
+    };
+  }
+
+  return {
+    pendingId,
+    state: "succeeded",
+    message: resultMessage ?? getLegacySuccessMessage(result),
+    retryable: false,
+  };
+}
+
+function getCanonicalContinuation(
+  response: ChatConfirmActionResponse
+): ChatConfirmationContinuation | undefined {
+  const candidate =
+    response.continuation ??
+    (response.result?.continuation as ChatConfirmationContinuation | undefined);
+  if (!candidate || typeof candidate !== "object") {
+    return undefined;
+  }
+
+  const state = candidate.state;
+  if (
+    state !== "succeeded" &&
+    state !== "failed" &&
+    state !== "cancelled" &&
+    state !== "in_progress"
+  ) {
+    return undefined;
+  }
+
+  if (
+    typeof candidate.message !== "string" ||
+    candidate.message.trim().length === 0
+  ) {
+    return undefined;
+  }
+
+  return {
+    pendingId:
+      typeof candidate.pendingId === "string" ? candidate.pendingId : "",
+    state,
+    message: candidate.message.trim(),
+    retryable: candidate.retryable === true,
+    completedAt:
+      typeof candidate.completedAt === "string"
+        ? candidate.completedAt
+        : undefined,
+  };
+}
+
+function getContinuationFailure(
+  continuation: ChatConfirmationContinuation
+): ConfirmationErrorInfo | undefined {
+  return continuation.state === "failed" || continuation.state === "in_progress"
+    ? { message: continuation.message }
+    : undefined;
+}
+
+function getLegacySuccessMessage(result?: Record<string, unknown>): string {
+  if (!result) {
+    return "Action completed.";
+  }
+
+  if (result.type === "company_brain_executed") {
+    const action =
+      result.action === "correct" || result.action === "remove"
+        ? result.action
+        : "ingest";
+    const source =
+      result.source &&
+      typeof result.source === "object" &&
+      !Array.isArray(result.source)
+        ? (result.source as Record<string, unknown>)
+        : undefined;
+    const title =
+      typeof source?.title === "string" && source.title.trim()
+        ? source.title.trim()
+        : undefined;
+
+    if (action === "remove") {
+      return "Removed the source from the company brain.";
+    }
+    if (action === "correct") {
+      return title
+        ? `Updated company brain source: ${title}.`
+        : "Updated the company brain source.";
+    }
+    return title
+      ? `Saved to company brain: ${title}.`
+      : "Saved to company brain.";
+  }
+
+  if (result.type === "task_executed") {
+    return "Task action completed.";
+  }
+  if (result.type === "bulk_task_executed") {
+    return "Task actions completed.";
+  }
+  if (result.type === "calendar_executed") {
+    return "Calendar action completed.";
+  }
+  if (result.type === "notion_executed") {
+    return "Notion action completed.";
+  }
+  if (result.type === "email_executed") {
+    return "Email action completed.";
+  }
+
+  return "Action completed.";
 }
 
 export function getNextConfirmationState(
@@ -272,7 +572,10 @@ export function getStaleReviewTextChunkIds(message: {
 
   for (let i = 0; i < parts.length; i += 1) {
     const part = parts[i];
-    if (part.type !== "tool_result" || !resolvedToolCallIds.has(part.toolCallId)) {
+    if (
+      part.type !== "tool_result" ||
+      !resolvedToolCallIds.has(part.toolCallId)
+    ) {
       continue;
     }
 

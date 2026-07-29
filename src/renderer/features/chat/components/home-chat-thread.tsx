@@ -120,6 +120,8 @@ export function HomeChatThread({
   }
 
   const visibleMessages = messages.slice(-100);
+  const confirmationReceiptPendingIds =
+    getConfirmationReceiptPendingIds(visibleMessages);
 
   return (
     <MessageScrollerProvider autoScroll>
@@ -149,6 +151,9 @@ export function HomeChatThread({
                     onRetryFailed={handleRetryFailed}
                     onDisambiguationSelect={onDisambiguationSelect}
                     onSuggestionSelect={onSuggestionClick}
+                    confirmationReceiptPendingIds={
+                      confirmationReceiptPendingIds
+                    }
                   />
                 </MessageScrollerItem>
               ))}
@@ -158,6 +163,35 @@ export function HomeChatThread({
         </MessageScroller>
       </div>
     </MessageScrollerProvider>
+  );
+}
+
+function getConfirmationReceiptPendingIds(
+  messages: ChatMessage[]
+): Set<string> {
+  const ids = new Set<string>();
+  const prefix = "assistant-confirmation-";
+  const states = ["succeeded", "failed", "cancelled", "in_progress"];
+
+  for (const message of messages) {
+    if (!message.id.startsWith(prefix)) continue;
+    const state = states.find((candidate) =>
+      message.id.endsWith(`-${candidate}`)
+    );
+    if (!state) continue;
+    const pendingId = message.id.slice(prefix.length, -(state.length + 1));
+    if (pendingId) {
+      ids.add(pendingId);
+    }
+  }
+
+  return ids;
+}
+
+function areStringSetsEqual(left: Set<string>, right: Set<string>): boolean {
+  return (
+    left.size === right.size &&
+    [...left].every((candidate) => right.has(candidate))
   );
 }
 
@@ -356,6 +390,7 @@ const HomeChatBubble = memo(
     onRetryFailed,
     onDisambiguationSelect,
     onSuggestionSelect,
+    confirmationReceiptPendingIds,
   }: {
     message: ChatMessage;
     currentUserName: string;
@@ -380,6 +415,7 @@ const HomeChatBubble = memo(
       optionId: string
     ) => Promise<void>;
     onSuggestionSelect?: (text: string) => void;
+    confirmationReceiptPendingIds: Set<string>;
   }) {
     const fileParts = useMemo(
       () =>
@@ -468,6 +504,26 @@ const HomeChatBubble = memo(
           })
         ) {
           return false;
+        }
+
+        if (
+          artifact.status === "complete" &&
+          artifact.data &&
+          typeof artifact.data === "object" &&
+          !Array.isArray(artifact.data)
+        ) {
+          const data = artifact.data as {
+            pendingId?: string;
+            confirmationState?: string;
+          };
+          if (
+            data.pendingId &&
+            (data.confirmationState === "done" ||
+              data.confirmationState === "cancelled") &&
+            confirmationReceiptPendingIds.has(data.pendingId)
+          ) {
+            return false;
+          }
         }
 
         if (artifact.status === "complete" && artifact.data) {
@@ -638,7 +694,11 @@ const HomeChatBubble = memo(
     prev.onConfirmAction === next.onConfirmAction &&
     prev.onRetryFailed === next.onRetryFailed &&
     prev.onDisambiguationSelect === next.onDisambiguationSelect &&
-    prev.onSuggestionSelect === next.onSuggestionSelect
+    prev.onSuggestionSelect === next.onSuggestionSelect &&
+    areStringSetsEqual(
+      prev.confirmationReceiptPendingIds,
+      next.confirmationReceiptPendingIds
+    )
 );
 
 HomeChatBubble.displayName = "HomeChatBubble";

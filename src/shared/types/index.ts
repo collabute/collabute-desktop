@@ -1109,11 +1109,45 @@ export interface HomeChatPastedTextDisplayPart {
   text: string;
 }
 
+export type HomeChatAssistantConfirmationArtifactType =
+  | "company_brain_preview"
+  | "task_preview"
+  | "bulk_task_preview"
+  | "calendar_event_preview"
+  | "email_preview"
+  | "notion_page_preview";
+
+export interface HomeChatAssistantConfirmationDisplayPart {
+  type: "assistant_confirmation";
+  pendingId: string;
+  artifactType: HomeChatAssistantConfirmationArtifactType;
+  toolName: string;
+  preview: {
+    action?:
+      | "ingest"
+      | "correct"
+      | "remove"
+      | "create"
+      | "update"
+      | "assign"
+      | "append"
+      | "update_properties";
+    title?: string;
+    description?: string;
+    providerType?: string;
+    destructive?: boolean;
+    requiresConfirmation?: boolean;
+  };
+  confirmationState: "pending";
+}
+
 /**
  * Presentation-only message metadata. These parts are deliberately separate
  * from `content` so large pasted context is not replayed into model history.
  */
-export type HomeChatDisplayPart = HomeChatPastedTextDisplayPart;
+export type HomeChatDisplayPart =
+  | HomeChatPastedTextDisplayPart
+  | HomeChatAssistantConfirmationDisplayPart;
 
 export interface HomeChatMessage {
   id: string;
