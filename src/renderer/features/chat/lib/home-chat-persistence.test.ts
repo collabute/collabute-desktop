@@ -4,7 +4,10 @@ import {
   buildLoadedHomeChatMessages,
   buildPersistableHomeChatMessages,
   buildPastedTextDisplayParts,
+  RESTORED_APPROVAL_REGENERATION_MESSAGE,
 } from "./home-chat-persistence";
+import { appendConfirmationContinuationMessage } from "./chat-confirmation";
+import { getLatestPendingChatAction } from "@renderer/features/chat/components/action-tray/types";
 
 describe("home chat display-part persistence", () => {
   it("builds exact optimistic sent-state metadata from pasted text", () => {
@@ -130,5 +133,188 @@ describe("home chat display-part persistence", () => {
     expect(buildPersistableHomeChatMessages(messages, {})).toEqual([
       { role: "assistant", content: "Done" },
     ]);
+  });
+
+  it("persists the post-confirmation assistant receipt for reload", () => {
+    const messages = appendConfirmationContinuationMessage(
+      [
+        {
+          id: "assistant-preview",
+          role: "assistant",
+          content: "Review the company-brain import preview.",
+          timestamp: 1,
+          assistantParts: [
+            {
+              id: "tool-result-brain-1",
+              type: "tool_result",
+              toolCallId: "tool-brain-1",
+              toolName: "prepareCompanyBrainIngestion",
+            },
+            {
+              id: "text-review-brain-1",
+              type: "text_chunk",
+              text: "Review the company-brain import preview.",
+            },
+          ],
+          artifacts: [
+            {
+              id: "tool-brain-1",
+              type: "company_brain_preview",
+              status: "complete",
+              toolName: "prepareCompanyBrainIngestion",
+              data: {
+                type: "company_brain_preview",
+                pendingId: "pending-brain-1",
+                confirmationState: "done",
+                confirmationResult: {
+                  type: "company_brain_executed",
+                  status: "ready",
+                },
+              },
+            },
+          ],
+        },
+      ],
+      "pending-brain-1",
+      {
+        pendingId: "pending-brain-1",
+        state: "succeeded",
+        message: "Saved to company brain: Planning transcript.",
+        retryable: false,
+        completedAt: "2026-07-29T20:00:00.000Z",
+      }
+    );
+
+    expect(buildPersistableHomeChatMessages(messages, {})).toEqual([
+      {
+        role: "assistant",
+        content: "Saved to company brain: Planning transcript.",
+      },
+    ]);
+  });
+
+  it("persists and restores a minimal pending assistant confirmation", () => {
+    const persisted = buildPersistableHomeChatMessages(
+      [
+        {
+          id: "assistant-preview",
+          role: "assistant",
+          content: "Review the company-brain import preview.",
+          timestamp: 1,
+          artifacts: [
+            {
+              id: "tool-brain-1",
+              type: "company_brain_preview",
+              status: "complete",
+              toolName: "prepareCompanyBrainIngestion",
+              data: {
+                type: "company_brain_preview",
+                action: "ingest",
+                pendingId: "pending-brain-1",
+                source: { title: "Planning transcript" },
+                requiresConfirmation: true,
+              },
+            },
+          ],
+        },
+      ],
+      {}
+    );
+
+    expect(persisted).toEqual([
+      {
+        role: "assistant",
+        content: "Review the company-brain import preview.",
+        displayParts: [
+          {
+            type: "assistant_confirmation",
+            pendingId: "pending-brain-1",
+            artifactType: "company_brain_preview",
+            toolName: "prepareCompanyBrainIngestion",
+            preview: {
+              action: "ingest",
+              title: "Planning transcript",
+              requiresConfirmation: true,
+            },
+            confirmationState: "pending",
+          },
+        ],
+      },
+    ]);
+
+    const loaded = buildLoadedHomeChatMessages([
+      {
+        id: "server-assistant-preview",
+        role: "assistant",
+        content: persisted[0]!.content,
+        displayParts: persisted[0]!.displayParts,
+        createdAt: "2026-07-29T20:00:00.000Z",
+      },
+    ]);
+
+    expect(loaded[0]?.artifacts).toEqual([
+      {
+        id: "restored-confirmation-pending-brain-1",
+        type: "company_brain_preview",
+        status: "complete",
+        toolName: "prepareCompanyBrainIngestion",
+        data: {
+          type: "company_brain_preview",
+          action: "ingest",
+          pendingId: "pending-brain-1",
+          confirmationState: "pending",
+          requiresConfirmation: true,
+          source: { title: "Planning transcript" },
+        },
+      },
+    ]);
+    expect(getLatestPendingChatAction(loaded)).toMatchObject({
+      kind: "confirm",
+      pendingId: "pending-brain-1",
+      title: "Add this source to the company brain?",
+      description: "Planning transcript",
+    });
+  });
+
+  it("never restores lossy task, calendar, email, or Notion approvals as actionable", () => {
+    const lossyTypes = [
+      "task_preview",
+      "bulk_task_preview",
+      "calendar_event_preview",
+      "email_preview",
+      "notion_page_preview",
+    ] as const;
+
+    for (const artifactType of lossyTypes) {
+      const loaded = buildLoadedHomeChatMessages([
+        {
+          id: `server-${artifactType}`,
+          role: "assistant",
+          content: "Review this preview.",
+          displayParts: [
+            {
+              type: "assistant_confirmation",
+              pendingId: `pending-${artifactType}`,
+              artifactType,
+              toolName: `prepare-${artifactType}`,
+              preview: {
+                action:
+                  artifactType === "notion_page_preview" ? "append" : "create",
+                title: `Pending ${artifactType}`,
+                requiresConfirmation: true,
+              },
+              confirmationState: "pending",
+            },
+          ],
+          createdAt: "2026-07-29T20:00:00.000Z",
+        },
+      ]);
+
+      expect(getLatestPendingChatAction(loaded)).toBeNull();
+      expect(loaded[0]?.artifacts).toBeUndefined();
+      expect(loaded[0]?.content).toBe(
+        `Review this preview.\n\n${RESTORED_APPROVAL_REGENERATION_MESSAGE}`
+      );
+    }
   });
 });

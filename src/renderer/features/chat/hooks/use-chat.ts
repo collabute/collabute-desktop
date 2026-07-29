@@ -48,9 +48,11 @@ import {
   type ConversationContextMap,
 } from "./conversation-context";
 import {
+  appendConfirmationContinuationMessage,
   patchArtifactsByPendingId,
   runChatConfirmation,
   type ChatConfirmActionResponse,
+  type ChatConfirmationContinuation,
 } from "@renderer/features/chat/lib/chat-confirmation";
 import { normalizeConnectPromptResult } from "@renderer/features/chat/lib/connect-prompt-artifacts";
 import {
@@ -67,6 +69,10 @@ import {
   buildPersistableHomeChatMessages,
   buildPastedTextDisplayParts,
 } from "@renderer/features/chat/lib/home-chat-persistence";
+import {
+  createCoalescedHomeSessionSync,
+  type CoalescedHomeSessionSync,
+} from "@renderer/features/chat/lib/home-chat-sync";
 import { useLinearStatus } from "@renderer/features/tasks/hooks/use-external-task-queries";
 import { useJiraStatus } from "@renderer/features/integrations/hooks/use-jira-queries";
 import { useInvalidateHomeChatSessions } from "./use-home-chat-sessions";
@@ -170,6 +176,13 @@ export function useChat({
     message: string;
     options?: ChatSendOptions;
   } | null>(null);
+  const homeSessionSyncRef = useRef<CoalescedHomeSessionSync | null>(null);
+  if (!homeSessionSyncRef.current) {
+    homeSessionSyncRef.current = createCoalescedHomeSessionSync(
+      (sessionId, syncMessages) =>
+        window.collabute.chat.syncHomeSession(sessionId, syncMessages)
+    );
+  }
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -184,7 +197,13 @@ export function useChat({
         confirmationError?: string;
       }
     ) => {
-      setMessages((prev) => patchArtifactsByPendingId(prev, pendingId, patch));
+      const nextMessages = patchArtifactsByPendingId(
+        messagesRef.current,
+        pendingId,
+        patch
+      );
+      messagesRef.current = nextMessages;
+      setMessages(nextMessages);
     },
     []
   );
@@ -396,10 +415,7 @@ export function useChat({
         return;
       }
 
-      await window.collabute.chat.syncHomeSession(
-        sessionId,
-        persistableMessages
-      );
+      await homeSessionSyncRef.current!.sync(sessionId, persistableMessages);
       homeActiveSessionIdRef.current = sessionId;
     },
     [flushPendingAssistantText]
@@ -1325,6 +1341,54 @@ export function useChat({
     }
   }, [meetingId, persistHomeChatSessionToServer]);
 
+  const appendConfirmationContinuation = useCallback(
+    (pendingId: string, continuation: ChatConfirmationContinuation) => {
+      const nextMessages = appendConfirmationContinuationMessage(
+        messagesRef.current,
+        pendingId,
+        continuation
+      );
+      if (nextMessages !== messagesRef.current) {
+        messagesRef.current = nextMessages;
+        setMessages(nextMessages);
+      }
+
+      if (meetingId) {
+        return;
+      }
+
+      const sessionId =
+        homeActiveSessionIdRef.current ??
+        getConversationIdForContext(
+          conversationIdByContextRef.current,
+          getConversationContextKey(null)
+        ) ??
+        conversationIdRef.current ??
+        lastConversationIdRef.current;
+
+      if (!sessionId) {
+        console.warn(
+          "[useChat] Confirmation completed without a home session id:",
+          pendingId
+        );
+        return;
+      }
+
+      void persistHomeChatSessionToServer(sessionId)
+        .then(() => {
+          invalidateHomeChatSessions();
+        })
+        .catch((syncError) => {
+          console.warn(
+            "[useChat] Failed to persist confirmation continuation:",
+            syncError
+          );
+          invalidateHomeChatSessions();
+        });
+    },
+    [invalidateHomeChatSessions, meetingId, persistHomeChatSessionToServer]
+  );
+
   const confirmAction = useCallback(
     async (
       pendingId: string,
@@ -1347,9 +1411,11 @@ export function useChat({
           }),
         inFlightConfirmations: inFlightConfirmationsRef.current,
         applyPatch: (patch) => updateArtifactByPendingId(pendingId, patch),
+        onContinuation: (continuation) =>
+          appendConfirmationContinuation(pendingId, continuation),
       });
     },
-    [updateArtifactByPendingId]
+    [appendConfirmationContinuation, updateArtifactByPendingId]
   );
 
   return {

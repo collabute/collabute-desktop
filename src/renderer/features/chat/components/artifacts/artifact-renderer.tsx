@@ -44,6 +44,7 @@ import {
   VercelRuntimeIncidentSummaryCard,
 } from "./vercel-artifact-cards";
 import { DisambiguationPromptCard } from "./disambiguation-prompt-card";
+import { CompanyBrainResultCard } from "./company-brain-result-card";
 import { getToolLabel } from "./types";
 import { normalizeConnectPromptData } from "@renderer/features/integrations/lib/integration-requirements";
 import { parseTaskError } from "@renderer/features/tasks/lib/task-error-parse";
@@ -87,7 +88,9 @@ interface ArtifactRendererProps {
   hasPrecedingText?: boolean;
 }
 
-function getExecutedTaskAction(action: unknown): "create" | "update" | "assign" | null {
+function getExecutedTaskAction(
+  action: unknown
+): "create" | "update" | "assign" | null {
   return action === "create" || action === "update" || action === "assign"
     ? action
     : null;
@@ -111,7 +114,9 @@ function getTaskExecutionError(data: Record<string, unknown>): string | null {
     : null;
 }
 
-function getTaskExecutionErrorCode(data: Record<string, unknown>): string | undefined {
+function getTaskExecutionErrorCode(
+  data: Record<string, unknown>
+): string | undefined {
   const code =
     typeof data.errorCode === "string"
       ? data.errorCode
@@ -231,6 +236,34 @@ export function ArtifactRenderer({
 
   // Complete state - render based on type with smooth reveal animation
   const renderCompleteArtifact = () => {
+    const completeData =
+      artifact.data &&
+      typeof artifact.data === "object" &&
+      !Array.isArray(artifact.data)
+        ? (artifact.data as Record<string, unknown>)
+        : undefined;
+    const terminalConfirmationError =
+      completeData?.confirmationState === "cancelled" &&
+      typeof completeData.confirmationError === "string" &&
+      completeData.confirmationError.trim().length > 0
+        ? completeData.confirmationError.trim()
+        : undefined;
+
+    if (
+      terminalConfirmationError &&
+      artifact.type !== "company_brain_preview"
+    ) {
+      return (
+        <div className="rounded-xl border border-destructive/20 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          <span className="font-medium">Action could not be completed</span>
+          <span className="text-destructive/80">
+            {" "}
+            — {terminalConfirmationError}
+          </span>
+        </div>
+      );
+    }
+
     switch (artifact.type) {
       case "calendar_events": {
         // Extract events from the result data
@@ -249,7 +282,9 @@ export function ArtifactRenderer({
           <CalendarEventsCard
             events={events}
             error={Array.isArray(resultData) ? undefined : resultData?.error}
-            message={Array.isArray(resultData) ? undefined : resultData?.message}
+            message={
+              Array.isArray(resultData) ? undefined : resultData?.message
+            }
           />
         );
       }
@@ -334,7 +369,11 @@ export function ArtifactRenderer({
           return (
             <TaskSuccessCard
               action={action}
-              task={artifact.data.task as Parameters<typeof TaskSuccessCard>[0]["task"]}
+              task={
+                artifact.data.task as Parameters<
+                  typeof TaskSuccessCard
+                >[0]["task"]
+              }
               subtitle="Completed automatically based on your trust setting."
             />
           );
@@ -445,6 +484,17 @@ export function ArtifactRenderer({
         );
       }
 
+      case "company_brain_preview": {
+        const companyBrainData = artifact.data as Record<string, unknown>;
+        if (
+          companyBrainData.confirmationState !== "done" &&
+          companyBrainData.confirmationState !== "cancelled"
+        ) {
+          return null;
+        }
+        return <CompanyBrainResultCard data={companyBrainData} />;
+      }
+
       case "disambiguation_prompt": {
         const promptData = artifact.data as DisambiguationPromptArtifactData;
         if (!promptData?.pendingId) return null;
@@ -493,7 +543,11 @@ export function ArtifactRenderer({
             hasPrecedingText={hasPrecedingText}
             onConnect={
               onConnectIntegration
-                ? () => onConnectIntegration(connectData.integrationType, connectData)
+                ? () =>
+                    onConnectIntegration(
+                      connectData.integrationType,
+                      connectData
+                    )
                 : undefined
             }
           />

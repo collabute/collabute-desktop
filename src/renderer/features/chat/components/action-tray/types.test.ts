@@ -89,6 +89,19 @@ describe("isResolvedReviewArtifact", () => {
     ).toBe(true);
   });
 
+  it("is true once a company-brain confirmation has completed", () => {
+    expect(
+      isResolvedReviewArtifact({
+        type: "company_brain_preview",
+        status: "complete",
+        data: {
+          pendingId: "pending-brain-1",
+          confirmationState: "done",
+        },
+      })
+    ).toBe(true);
+  });
+
   it("is false for artifact types that were never suppressed inline", () => {
     expect(
       isResolvedReviewArtifact({
