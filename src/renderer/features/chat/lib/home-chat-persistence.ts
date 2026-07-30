@@ -1,6 +1,7 @@
 import type {
   HomeChatAssistantConfirmationArtifactType,
   HomeChatAssistantConfirmationDisplayPart,
+  HomeChatAssistantConfirmationReceiptDisplayPart,
   HomeChatDisplayPart,
   HomeChatMessage,
   HomeChatSyncMessage,
@@ -10,7 +11,10 @@ import type {
   ChatMessage,
 } from "@renderer/features/chat/components/types";
 import type { PastedTextContext } from "./pasted-text";
-import { getStaleReviewTextChunkIds } from "./chat-confirmation";
+import {
+  getConfirmationReceiptMetadata,
+  getStaleReviewTextChunkIds,
+} from "./chat-confirmation";
 
 export function buildPastedTextDisplayParts(
   pastedTexts?: PastedTextContext[]
@@ -246,14 +250,25 @@ export function buildPersistableHomeChatMessages(
       };
     })
     .map((message) => {
+      const content = message.content.trim();
+      const confirmationReceipt =
+        message.role === "assistant"
+          ? getConfirmationReceiptMetadata(message)
+          : undefined;
+      const receiptDisplayParts: HomeChatAssistantConfirmationReceiptDisplayPart[] =
+        confirmationReceipt
+          ? [{ type: "assistant_confirmation_receipt", ...confirmationReceipt }]
+          : [];
       const displayParts =
         message.role === "user"
           ? cloneDisplayParts(message.displayParts)
-          : buildPendingConfirmationDisplayParts(message);
+          : receiptDisplayParts.length > 0
+            ? receiptDisplayParts
+            : buildPendingConfirmationDisplayParts(message);
 
       return {
         role: message.role,
-        content: message.content.trim(),
+        content,
         ...(displayParts ? { displayParts } : {}),
       };
     })
@@ -269,6 +284,13 @@ export function buildLoadedHomeChatMessages(
 ): ChatMessage[] {
   return messages.map((message) => {
     const displayParts = cloneDisplayParts(message.displayParts);
+    const confirmationReceipt =
+      message.role === "assistant"
+        ? displayParts?.find(
+            (part): part is HomeChatAssistantConfirmationReceiptDisplayPart =>
+              part.type === "assistant_confirmation_receipt"
+          )
+        : undefined;
     const pendingArtifacts =
       message.role === "assistant"
         ? (displayParts
@@ -299,6 +321,15 @@ export function buildLoadedHomeChatMessages(
       id: `${message.role}-${message.id}`,
       role: message.role,
       content,
+      ...(confirmationReceipt
+        ? {
+            confirmationReceipt: {
+              pendingId: confirmationReceipt.pendingId,
+              state: confirmationReceipt.state,
+              retryable: confirmationReceipt.retryable,
+            },
+          }
+        : {}),
       ...(displayParts?.length ? { displayParts } : {}),
       ...(pendingArtifacts.length ? { artifacts: pendingArtifacts } : {}),
       timestamp: new Date(message.createdAt).getTime(),

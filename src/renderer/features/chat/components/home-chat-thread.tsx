@@ -24,8 +24,14 @@ import {
 import { selectChatStatus } from "@renderer/features/chat/lib/chat-status";
 import { serializeBulkRetryPrompt } from "@renderer/features/tasks/lib/linear-task-review";
 import { ArtifactRenderer } from "@renderer/features/chat/components/artifacts";
-import { shouldSuppressInlineChatActionArtifact } from "@renderer/features/chat/components/action-tray";
-import { getStaleReviewTextChunkIds } from "@renderer/features/chat/lib/chat-confirmation";
+import {
+  isResolvedReviewArtifact,
+  shouldSuppressInlineChatActionArtifact,
+} from "@renderer/features/chat/components/action-tray";
+import {
+  getConfirmationReceiptMetadata,
+  getStaleReviewTextChunkIds,
+} from "@renderer/features/chat/lib/chat-confirmation";
 import {
   buildAssistantTimeline,
   lastTextItemId,
@@ -119,9 +125,20 @@ export function HomeChatThread({
     return <HomeChatEmptyState onSuggestionClick={onSuggestionClick} />;
   }
 
-  const visibleMessages = messages.slice(-100);
-  const confirmationReceiptPendingIds =
-    getConfirmationReceiptPendingIds(visibleMessages);
+  const recentMessages = messages.slice(-100);
+  const terminalConfirmationArtifactPendingIds =
+    getTerminalConfirmationArtifactPendingIds(recentMessages);
+  const visibleMessages = recentMessages.filter((message) => {
+    const receiptPendingId = getConfirmationReceiptMetadata(message)?.pendingId;
+    if (
+      receiptPendingId &&
+      terminalConfirmationArtifactPendingIds.has(receiptPendingId)
+    ) {
+      return false;
+    }
+
+    return hasRenderableMessageContent(message);
+  });
 
   return (
     <MessageScrollerProvider autoScroll>
@@ -151,9 +168,6 @@ export function HomeChatThread({
                     onRetryFailed={handleRetryFailed}
                     onDisambiguationSelect={onDisambiguationSelect}
                     onSuggestionSelect={onSuggestionClick}
-                    confirmationReceiptPendingIds={
-                      confirmationReceiptPendingIds
-                    }
                   />
                 </MessageScrollerItem>
               ))}
@@ -166,32 +180,45 @@ export function HomeChatThread({
   );
 }
 
-function getConfirmationReceiptPendingIds(
+function getTerminalConfirmationArtifactPendingIds(
   messages: ChatMessage[]
 ): Set<string> {
   const ids = new Set<string>();
-  const prefix = "assistant-confirmation-";
-  const states = ["succeeded", "failed", "cancelled", "in_progress"];
 
   for (const message of messages) {
-    if (!message.id.startsWith(prefix)) continue;
-    const state = states.find((candidate) =>
-      message.id.endsWith(`-${candidate}`)
-    );
-    if (!state) continue;
-    const pendingId = message.id.slice(prefix.length, -(state.length + 1));
-    if (pendingId) {
-      ids.add(pendingId);
+    for (const artifact of message.artifacts ?? []) {
+      if (!isResolvedReviewArtifact(artifact)) {
+        continue;
+      }
+
+      if (
+        !artifact.data ||
+        typeof artifact.data !== "object" ||
+        Array.isArray(artifact.data)
+      ) {
+        continue;
+      }
+
+      const pendingId = (artifact.data as { pendingId?: unknown }).pendingId;
+      if (typeof pendingId === "string" && pendingId.trim().length > 0) {
+        ids.add(pendingId);
+      }
     }
   }
 
   return ids;
 }
 
-function areStringSetsEqual(left: Set<string>, right: Set<string>): boolean {
-  return (
-    left.size === right.size &&
-    [...left].every((candidate) => right.has(candidate))
+function hasRenderableMessageContent(message: ChatMessage): boolean {
+  return Boolean(
+    message.role === "user" ||
+    message.content ||
+    message.error ||
+    message.isStreaming ||
+    message.parts?.length ||
+    message.assistantParts?.length ||
+    message.artifacts?.length ||
+    message.retrievalSummary
   );
 }
 
@@ -390,7 +417,6 @@ const HomeChatBubble = memo(
     onRetryFailed,
     onDisambiguationSelect,
     onSuggestionSelect,
-    confirmationReceiptPendingIds,
   }: {
     message: ChatMessage;
     currentUserName: string;
@@ -415,7 +441,6 @@ const HomeChatBubble = memo(
       optionId: string
     ) => Promise<void>;
     onSuggestionSelect?: (text: string) => void;
-    confirmationReceiptPendingIds: Set<string>;
   }) {
     const fileParts = useMemo(
       () =>
@@ -504,26 +529,6 @@ const HomeChatBubble = memo(
           })
         ) {
           return false;
-        }
-
-        if (
-          artifact.status === "complete" &&
-          artifact.data &&
-          typeof artifact.data === "object" &&
-          !Array.isArray(artifact.data)
-        ) {
-          const data = artifact.data as {
-            pendingId?: string;
-            confirmationState?: string;
-          };
-          if (
-            data.pendingId &&
-            (data.confirmationState === "done" ||
-              data.confirmationState === "cancelled") &&
-            confirmationReceiptPendingIds.has(data.pendingId)
-          ) {
-            return false;
-          }
         }
 
         if (artifact.status === "complete" && artifact.data) {
@@ -678,7 +683,10 @@ const HomeChatBubble = memo(
             <p className="mt-2 text-xs text-red-400">{message.error}</p>
           ) : null}
 
-          {!message.isStreaming && !message.error && message.content ? (
+          {!message.isStreaming &&
+          !message.error &&
+          message.content &&
+          !getConfirmationReceiptMetadata(message) ? (
             <LlmFeedback traceId={message.traceId ?? message.id} />
           ) : null}
         </MessageContent>
@@ -694,11 +702,7 @@ const HomeChatBubble = memo(
     prev.onConfirmAction === next.onConfirmAction &&
     prev.onRetryFailed === next.onRetryFailed &&
     prev.onDisambiguationSelect === next.onDisambiguationSelect &&
-    prev.onSuggestionSelect === next.onSuggestionSelect &&
-    areStringSetsEqual(
-      prev.confirmationReceiptPendingIds,
-      next.confirmationReceiptPendingIds
-    )
+    prev.onSuggestionSelect === next.onSuggestionSelect
 );
 
 HomeChatBubble.displayName = "HomeChatBubble";

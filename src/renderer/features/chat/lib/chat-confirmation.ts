@@ -27,6 +27,64 @@ export interface ChatConfirmationContinuation {
   completedAt?: string;
 }
 
+const CONFIRMATION_RECEIPT_ID_PREFIX = "assistant-confirmation-";
+const CONFIRMATION_RECEIPT_STATES: ChatConfirmationContinuationState[] = [
+  "succeeded",
+  "failed",
+  "cancelled",
+  "in_progress",
+];
+
+function isConfirmationReceiptMetadata(
+  value: unknown
+): value is NonNullable<ChatMessage["confirmationReceipt"]> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+
+  const candidate = value as Partial<
+    NonNullable<ChatMessage["confirmationReceipt"]>
+  >;
+  return (
+    typeof candidate.pendingId === "string" &&
+    candidate.pendingId.trim().length > 0 &&
+    CONFIRMATION_RECEIPT_STATES.includes(
+      candidate.state as ChatConfirmationContinuationState
+    ) &&
+    typeof candidate.retryable === "boolean"
+  );
+}
+
+export function getConfirmationReceiptMetadata(
+  message: Pick<ChatMessage, "id" | "confirmationReceipt">
+): NonNullable<ChatMessage["confirmationReceipt"]> | undefined {
+  if (isConfirmationReceiptMetadata(message.confirmationReceipt)) {
+    return message.confirmationReceipt;
+  }
+  if (!message.id.startsWith(CONFIRMATION_RECEIPT_ID_PREFIX)) {
+    return undefined;
+  }
+
+  const state = CONFIRMATION_RECEIPT_STATES.find((candidate) =>
+    message.id.endsWith(`-${candidate}`)
+  );
+  if (!state) {
+    return undefined;
+  }
+
+  const pendingId = message.id.slice(
+    CONFIRMATION_RECEIPT_ID_PREFIX.length,
+    -(state.length + 1)
+  );
+  return pendingId
+    ? {
+        pendingId,
+        state,
+        retryable: state === "failed" || state === "in_progress",
+      }
+    : undefined;
+}
+
 export type ChatConfirmActionFn = (
   pendingId: string,
   confirmed: boolean,
@@ -133,6 +191,11 @@ export function appendConfirmationContinuationMessage(
           ...message,
           id: messageId,
           content: continuation.message,
+          confirmationReceipt: {
+            pendingId,
+            state: continuation.state,
+            retryable: continuation.retryable,
+          },
           timestamp: now,
           isStreaming: false,
         },
@@ -150,6 +213,11 @@ export function appendConfirmationContinuationMessage(
       id: messageId,
       role: "assistant",
       content: continuation.message,
+      confirmationReceipt: {
+        pendingId,
+        state: continuation.state,
+        retryable: continuation.retryable,
+      },
       timestamp: Number.isFinite(completedAt) ? completedAt : now,
       isStreaming: false,
     },
