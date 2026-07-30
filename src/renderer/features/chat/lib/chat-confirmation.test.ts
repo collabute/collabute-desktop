@@ -256,6 +256,11 @@ describe("confirmation continuations", () => {
       id: "assistant-confirmation-pending-brain-1-succeeded",
       role: "assistant",
       content: "Saved to company brain: Planning transcript.",
+      confirmationReceipt: {
+        pendingId: "pending-brain-1",
+        state: "succeeded",
+        retryable: false,
+      },
       timestamp: Date.parse("2026-07-29T20:00:00.000Z"),
       isStreaming: false,
     });

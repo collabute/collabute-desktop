@@ -61,4 +61,34 @@ describe("buildChatRequestHistory", () => {
     ]);
     expect(JSON.stringify(history)).not.toContain("exact pasted body");
   });
+
+  it("keeps confirmation receipt metadata out of model history", () => {
+    const history = buildChatRequestHistory([
+      message({
+        role: "assistant",
+        content: "Saved to company brain: Planning transcript.",
+        displayParts: [
+          {
+            type: "assistant_confirmation_receipt",
+            pendingId: "pending-brain-1",
+            state: "succeeded",
+            retryable: false,
+          },
+        ],
+        confirmationReceipt: {
+          pendingId: "pending-brain-1",
+          state: "succeeded",
+          retryable: false,
+        },
+      }),
+    ]);
+
+    expect(history).toEqual([
+      {
+        role: "assistant",
+        content: "Saved to company brain: Planning transcript.",
+      },
+    ]);
+    expect(JSON.stringify(history)).not.toContain("pending-brain-1");
+  });
 });

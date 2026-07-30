@@ -3,6 +3,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { Artifact, ChatMessage } from "./types";
 import { getArtifactType } from "./artifacts/types";
 import { HomeChatThread } from "./home-chat-thread";
+import { appendConfirmationContinuationMessage } from "../lib/chat-confirmation";
+import {
+  buildLoadedHomeChatMessages,
+  buildPersistableHomeChatMessages,
+} from "../lib/home-chat-persistence";
 
 const PREAMBLE = "Let me pull up the latest from your Teams channels.";
 const ANSWER = "Latest activity from your Collabute Teams channel.";
@@ -180,7 +185,7 @@ describe("HomeChatThread sent pasted text", () => {
 });
 
 describe("HomeChatThread confirmation receipts", () => {
-  it("shows one live completion receipt instead of duplicating the resolved card", () => {
+  it("keeps the resolved approval in its original turn and hides the live receipt", () => {
     const completion = "Saved to company brain: Planning transcript.";
     const html = renderToStaticMarkup(
       <HomeChatThread
@@ -212,9 +217,14 @@ describe("HomeChatThread confirmation receipts", () => {
             ],
           },
           {
-            id: "assistant-confirmation-pending-brain-1-succeeded",
+            id: "assistant-server-receipt-1",
             role: "assistant",
             content: completion,
+            confirmationReceipt: {
+              pendingId: "pending-brain-1",
+              state: "succeeded",
+              retryable: false,
+            },
             timestamp: 2,
           },
         ]}
@@ -225,6 +235,178 @@ describe("HomeChatThread confirmation receipts", () => {
     );
 
     expect(html.split("Saved to company brain").length - 1).toBe(1);
+    expect(html).not.toContain(completion);
+    expect(html).toContain("Planning transcript");
+    expect(html.split(">Collabute<").length - 1).toBe(1);
+    expect(html.split('aria-label="Mark response as helpful"').length - 1).toBe(
+      1
+    );
+  });
+
+  it("shows the persisted receipt on reload when the original artifact is absent", () => {
+    const completion = "Saved to company brain: Planning transcript.";
+    const receipt = appendConfirmationContinuationMessage(
+      [],
+      "pending-brain-1",
+      {
+        pendingId: "pending-brain-1",
+        state: "succeeded",
+        message: completion,
+        retryable: false,
+      },
+      2
+    );
+    const persisted = buildPersistableHomeChatMessages(receipt, {});
+    const loaded = buildLoadedHomeChatMessages(
+      persisted.map((message, index) => ({
+        id: `server-message-${index}`,
+        ...message,
+        createdAt: "2026-07-29T20:00:00.000Z",
+      }))
+    );
+    const html = renderToStaticMarkup(
+      <HomeChatThread
+        messages={loaded}
+        isLoading={false}
+        currentUserName="Behrooz"
+        onSuggestionClick={() => {}}
+      />
+    );
+
     expect(html).toContain(completion);
+    expect(loaded[0]?.id).toBe("assistant-server-message-0");
+    expect(loaded[0]?.confirmationReceipt).toEqual({
+      pendingId: "pending-brain-1",
+      state: "succeeded",
+      retryable: false,
+    });
+    expect(html).not.toContain('aria-label="Mark response as helpful"');
+  });
+
+  it("keeps a retryable failure visible while the original artifact remains pending", () => {
+    const failure = "Company brain is temporarily unavailable. Try again.";
+    const html = renderToStaticMarkup(
+      <HomeChatThread
+        messages={[
+          {
+            id: "assistant-preview",
+            role: "assistant",
+            content: "Review the company-brain import preview.",
+            timestamp: 1,
+            artifacts: [
+              {
+                id: "tool-brain-1",
+                type: "company_brain_preview",
+                status: "complete",
+                toolName: "prepareCompanyBrainIngestion",
+                data: {
+                  type: "company_brain_preview",
+                  action: "ingest",
+                  pendingId: "pending-brain-1",
+                  confirmationState: "pending",
+                  confirmationError: failure,
+                },
+              },
+            ],
+          },
+          {
+            id: "assistant-server-receipt-failed",
+            role: "assistant",
+            content: failure,
+            confirmationReceipt: {
+              pendingId: "pending-brain-1",
+              state: "failed",
+              retryable: true,
+            },
+            timestamp: 2,
+          },
+        ]}
+        isLoading={false}
+        currentUserName="Behrooz"
+        onSuggestionClick={() => {}}
+      />
+    );
+
+    expect(html).toContain(failure);
+    expect(html.split(">Collabute<").length - 1).toBe(2);
+    expect(html.split('aria-label="Mark response as helpful"').length - 1).toBe(
+      1
+    );
+  });
+
+  it("keeps an in-progress receipt visible while the artifact has no terminal outcome", () => {
+    const progress = "The import is still being indexed.";
+    const html = renderToStaticMarkup(
+      <HomeChatThread
+        messages={[
+          {
+            id: "assistant-preview",
+            role: "assistant",
+            content: "Review the company-brain import preview.",
+            timestamp: 1,
+            artifacts: [
+              {
+                id: "tool-brain-1",
+                type: "company_brain_preview",
+                status: "complete",
+                toolName: "prepareCompanyBrainIngestion",
+                data: {
+                  type: "company_brain_preview",
+                  action: "ingest",
+                  pendingId: "pending-brain-1",
+                  confirmationState: "pending",
+                },
+              },
+            ],
+          },
+          {
+            id: "assistant-server-receipt-progress",
+            role: "assistant",
+            content: progress,
+            confirmationReceipt: {
+              pendingId: "pending-brain-1",
+              state: "in_progress",
+              retryable: true,
+            },
+            timestamp: 2,
+          },
+        ]}
+        isLoading={false}
+        currentUserName="Behrooz"
+        onSuggestionClick={() => {}}
+      />
+    );
+
+    expect(html).toContain(progress);
+    expect(html.split(">Collabute<").length - 1).toBe(2);
+    expect(html.split('aria-label="Mark response as helpful"').length - 1).toBe(
+      1
+    );
+  });
+
+  it("does not render an empty assistant bubble for an empty receipt", () => {
+    const html = renderToStaticMarkup(
+      <HomeChatThread
+        messages={[
+          {
+            id: "assistant-server-empty-receipt",
+            role: "assistant",
+            content: "",
+            confirmationReceipt: {
+              pendingId: "pending-brain-1",
+              state: "succeeded",
+              retryable: false,
+            },
+            timestamp: 2,
+          },
+        ]}
+        isLoading={false}
+        currentUserName="Behrooz"
+        onSuggestionClick={() => {}}
+      />
+    );
+
+    expect(html).not.toContain(">Collabute<");
+    expect(html).not.toContain('data-slot="bubble-content"');
   });
 });
