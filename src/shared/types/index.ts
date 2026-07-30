@@ -1139,13 +1139,21 @@ export interface HomeChatAssistantConfirmationDisplayPart {
   confirmationState: "pending";
 }
 
+export interface HomeChatAssistantConfirmationReceiptDisplayPart {
+  type: "assistant_confirmation_receipt";
+  pendingId: string;
+  state: "succeeded" | "failed" | "cancelled" | "in_progress";
+  retryable: boolean;
+}
+
 /**
  * Presentation-only message metadata. These parts are deliberately separate
  * from `content` so large pasted context is not replayed into model history.
  */
 export type HomeChatDisplayPart =
   | HomeChatPastedTextDisplayPart
-  | HomeChatAssistantConfirmationDisplayPart;
+  | HomeChatAssistantConfirmationDisplayPart
+  | HomeChatAssistantConfirmationReceiptDisplayPart;
 
 export interface HomeChatMessage {
   id: string;

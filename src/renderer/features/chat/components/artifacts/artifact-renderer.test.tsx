@@ -109,6 +109,36 @@ describe("ArtifactRenderer task execution results", () => {
       expect(html).not.toContain("<button");
     }
   });
+
+  it("announces the executing state without requiring motion", () => {
+    const artifact: Artifact = {
+      id: "tool-task-executing",
+      type: "task_preview",
+      status: "complete",
+      toolName: "prepareCreateTask",
+      data: {
+        type: "task_preview",
+        action: "create",
+        pendingId: "pending-task-executing",
+        confirmationState: "executing",
+        task: { title: "Persist meeting decisions" },
+      },
+    };
+
+    const html = renderToStaticMarkup(
+      <ArtifactRenderer
+        artifact={artifact}
+        onConfirmAction={async () => ({ success: true })}
+      />
+    );
+
+    expect(html).toContain('role="status"');
+    expect(html).toContain('aria-live="polite"');
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain('data-confirmation-state="executing"');
+    expect(html).toContain("motion-reduce:animate-none");
+    expect(html).toContain("Creating task in Linear...");
+  });
 });
 
 describe("ArtifactRenderer company-brain confirmation results", () => {
@@ -143,7 +173,45 @@ describe("ArtifactRenderer company-brain confirmation results", () => {
 
     const html = renderToStaticMarkup(<ArtifactRenderer artifact={artifact} />);
 
+    expect(html).toContain('role="status"');
+    expect(html).toContain('aria-live="polite"');
+    expect(html).toContain('aria-atomic="true"');
+    expect(html).toContain('data-confirmation-state="succeeded"');
+    expect(html).toContain("motion-reduce:transition-none");
     expect(html).toContain("Saved to company brain");
     expect(html).toContain("Planning transcript");
+  });
+
+  it("animates and announces a failed approval in the original result card", () => {
+    const artifact: Artifact = {
+      id: "tool-company-brain-failed",
+      type: "company_brain_preview",
+      status: "complete",
+      toolName: "prepareCompanyBrainIngestion",
+      data: {
+        type: "company_brain_preview",
+        action: "ingest",
+        pendingId: "pending-company-brain-failed",
+        requiresConfirmation: true,
+        confirmationState: "cancelled",
+        confirmationResult: {
+          continuation: {
+            pendingId: "pending-company-brain-failed",
+            state: "failed",
+            message: "The transcript could not be saved.",
+            retryable: false,
+          },
+        },
+      },
+    };
+
+    const html = renderToStaticMarkup(<ArtifactRenderer artifact={artifact} />);
+
+    expect(html).toContain('role="status"');
+    expect(html).toContain('aria-live="polite"');
+    expect(html).toContain('data-confirmation-state="failed"');
+    expect(html).toContain("Company brain change failed");
+    expect(html).toContain("The transcript could not be saved.");
+    expect(html).toContain("border-destructive");
   });
 });

@@ -185,10 +185,50 @@ describe("home chat display-part persistence", () => {
       }
     );
 
-    expect(buildPersistableHomeChatMessages(messages, {})).toEqual([
+    const persisted = buildPersistableHomeChatMessages(messages, {});
+    expect(persisted).toEqual([
       {
         role: "assistant",
         content: "Saved to company brain: Planning transcript.",
+        displayParts: [
+          {
+            type: "assistant_confirmation_receipt",
+            pendingId: "pending-brain-1",
+            state: "succeeded",
+            retryable: false,
+          },
+        ],
+      },
+    ]);
+
+    const loaded = buildLoadedHomeChatMessages([
+      {
+        id: "server-receipt-1",
+        role: "assistant",
+        content: persisted[0]!.content,
+        displayParts: persisted[0]!.displayParts,
+        createdAt: "2026-07-29T20:00:00.000Z",
+      },
+    ]);
+    expect(loaded).toEqual([
+      {
+        id: "assistant-server-receipt-1",
+        role: "assistant",
+        content: "Saved to company brain: Planning transcript.",
+        displayParts: [
+          {
+            type: "assistant_confirmation_receipt",
+            pendingId: "pending-brain-1",
+            state: "succeeded",
+            retryable: false,
+          },
+        ],
+        confirmationReceipt: {
+          pendingId: "pending-brain-1",
+          state: "succeeded",
+          retryable: false,
+        },
+        timestamp: Date.parse("2026-07-29T20:00:00.000Z"),
       },
     ]);
   });
