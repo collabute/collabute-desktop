@@ -1,6 +1,6 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { LinerIcon } from "@hugeicons/core-free-icons";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { Card, CardContent } from "@renderer/components/ui/card";
 
 interface TaskExecutionProgressProps {
@@ -17,16 +17,30 @@ export function TaskExecutionProgress({
   progress,
   taskStatuses,
 }: TaskExecutionProgressProps) {
+  const shouldReduceMotion = useReducedMotion();
   const progressPercent = progress
     ? Math.round((progress.current / progress.total) * 100)
     : undefined;
 
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+    <motion.div
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      aria-busy="true"
+      data-confirmation-state="executing"
+      initial={shouldReduceMotion ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: shouldReduceMotion ? 0 : 0.16 }}
+      className="motion-reduce:transition-none"
+    >
       <Card className="border-border py-0 overflow-hidden">
         <CardContent className="p-4 space-y-3">
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <HugeiconsIcon icon={LinerIcon} className="animate-spin shrink-0" />
+            <HugeiconsIcon
+              icon={LinerIcon}
+              className="animate-spin shrink-0 motion-reduce:animate-none"
+            />
             <span>{message}</span>
           </div>
           {progressPercent !== undefined && (

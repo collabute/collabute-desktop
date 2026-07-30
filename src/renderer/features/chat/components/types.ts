@@ -1,6 +1,7 @@
 import type {
   ChatProviderContext,
   AutonomyDecision,
+  HomeChatAssistantConfirmationReceiptDisplayPart,
   HomeChatDisplayPart,
   IntegrationMentionProvider,
   MemoryTrace,
@@ -504,6 +505,10 @@ export interface ChatMessage {
   traceId?: string;
   role: "user" | "assistant";
   content: string; // Legacy text content (kept for backward compatibility)
+  confirmationReceipt?: Omit<
+    HomeChatAssistantConfirmationReceiptDisplayPart,
+    "type"
+  >;
   parts?: MessagePart[]; // New format: array of text and file parts
   displayParts?: HomeChatDisplayPart[]; // UI-only metadata, excluded from model history
   integrationMentions?: IntegrationMention[];
