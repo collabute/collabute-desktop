@@ -53,6 +53,7 @@ import { mainProcessMonitor } from "./utils/performance-monitor";
 import { consumeOAuthState } from "./utils/oauth-state-store";
 import { posthogLogger } from "./services/posthog-logger";
 import {
+  isHostnameAllowed,
   isSafeExternalUrl,
   safeOpenExternal,
 } from "./utils/safe-open-external";
@@ -67,7 +68,6 @@ const debugCalendarMatching =
 const TRAY_CALENDAR_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
 const TRAY_CALENDAR_HOURS_AHEAD = 48;
 
-app.commandLine.appendSwitch("disable-gpu-sandbox");
 app.commandLine.appendSwitch("ignore-gpu-blocklist");
 app.commandLine.appendSwitch("disable-software-rasterizer");
 if (debugElectron) {
@@ -2509,7 +2509,7 @@ class CollabuteApp {
       try {
         const urlObj = new URL(url);
         if (
-          oauthDomains.some((domain) => urlObj.hostname.includes(domain)) &&
+          isHostnameAllowed(urlObj.hostname, oauthDomains) &&
           isSafeExternalUrl(url)
         ) {
           void safeOpenExternal(url);
@@ -2540,7 +2540,7 @@ class CollabuteApp {
         }
         event.preventDefault();
         if (
-          oauthDomains.some((domain) => urlObj.hostname.includes(domain)) &&
+          isHostnameAllowed(urlObj.hostname, oauthDomains) &&
           isSafeExternalUrl(url)
         ) {
           void safeOpenExternal(url);
@@ -2704,7 +2704,6 @@ class CollabuteApp {
       ipcHandlerRegistry.cleanupWindow(this.mainWindow.id);
       ipcBroadcaster.cleanup();
     }
-
   }
 
   private setupApplicationMenu(): void {
