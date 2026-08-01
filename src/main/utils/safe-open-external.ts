@@ -52,6 +52,17 @@ export function isSafeExternalUrl(input: string): boolean {
   return ALLOWED_CUSTOM_PROTOCOLS.has(parsed.protocol);
 }
 
+export function isHostnameAllowed(
+  hostname: string,
+  allowedDomains: readonly string[]
+): boolean {
+  const normalized = hostname.toLowerCase().replace(/\.$/, "");
+  return allowedDomains.some((domain) => {
+    const allowed = domain.toLowerCase().replace(/\.$/, "");
+    return normalized === allowed || normalized.endsWith(`.${allowed}`);
+  });
+}
+
 export async function safeOpenExternal(input: string): Promise<boolean> {
   if (!isSafeExternalUrl(input)) {
     console.warn("[Security] Blocked unsafe external URL:", input);
