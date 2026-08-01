@@ -96,7 +96,13 @@ const CAPTURE_SCRIPT = String.raw`
   };
 
   const bufferToBase64 = (floatData) => {
-    return Buffer.from(floatData.buffer, floatData.byteOffset, floatData.byteLength).toString('base64');
+    const bytes = new Uint8Array(floatData.buffer, floatData.byteOffset, floatData.byteLength);
+    let binary = '';
+    const batchSize = 0x8000;
+    for (let offset = 0; offset < bytes.length; offset += batchSize) {
+      binary += String.fromCharCode(...bytes.subarray(offset, offset + batchSize));
+    }
+    return btoa(binary);
   };
 
   const flushIfReady = (source) => {
@@ -468,9 +474,9 @@ export class WindowsAudioBridge extends EventEmitter<WindowsAudioBridgeEvents> {
       frame: false,
       transparent: true,
       webPreferences: {
-        nodeIntegration: true,
-        contextIsolation: false,
-        sandbox: false,
+        nodeIntegration: false,
+        contextIsolation: true,
+        sandbox: true,
         backgroundThrottling: false,
       },
     });
@@ -479,6 +485,13 @@ export class WindowsAudioBridge extends EventEmitter<WindowsAudioBridgeEvents> {
       this.window = null;
       this.isRunning = false;
       this.stopPolling();
+    });
+
+    this.window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    this.window.webContents.on("will-navigate", (event, url) => {
+      if (url !== this.getCaptureWindowUrl()) {
+        event.preventDefault();
+      }
     });
 
     this.window.webContents.session.setDisplayMediaRequestHandler(
