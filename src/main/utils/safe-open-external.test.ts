@@ -5,7 +5,8 @@ mock.module("electron", () => ({
   shell: { openExternal: mock(async () => undefined) },
 }));
 
-const { isSafeExternalUrl } = await import("./safe-open-external");
+const { isHostnameAllowed, isSafeExternalUrl } =
+  await import("./safe-open-external");
 
 describe("isSafeExternalUrl sms links", () => {
   it("allows a single phone recipient and bounded message body", () => {
@@ -25,5 +26,21 @@ describe("isSafeExternalUrl sms links", () => {
     expect(
       isSafeExternalUrl("sms:+15551234567?body=ABC123%0Asecond-line")
     ).toBe(false);
+  });
+});
+
+describe("isHostnameAllowed", () => {
+  const allowed = ["accounts.google.com", "auth.workos.com"];
+
+  it("allows exact hosts and their subdomains", () => {
+    expect(isHostnameAllowed("accounts.google.com", allowed)).toBe(true);
+    expect(isHostnameAllowed("region.auth.workos.com", allowed)).toBe(true);
+  });
+
+  it("rejects crafted superdomains and lookalikes", () => {
+    expect(
+      isHostnameAllowed("accounts.google.com.attacker.example", allowed)
+    ).toBe(false);
+    expect(isHostnameAllowed("notaccounts.google.com", allowed)).toBe(false);
   });
 });

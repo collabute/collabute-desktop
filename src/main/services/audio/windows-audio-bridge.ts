@@ -9,6 +9,7 @@ import type {
   StatusResponse,
 } from "./types";
 import { DEFAULT_CAPTURE_CONFIG } from "./types";
+import { float32ToBase64 } from "./windows-audio-sandbox";
 
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string;
 
@@ -95,9 +96,7 @@ const CAPTURE_SCRIPT = String.raw`
     return output;
   };
 
-  const bufferToBase64 = (floatData) => {
-    return Buffer.from(floatData.buffer, floatData.byteOffset, floatData.byteLength).toString('base64');
-  };
+  const bufferToBase64 = ${float32ToBase64.toString()};
 
   const flushIfReady = (source) => {
     const sourceBuffer = state.buffers[source];
@@ -323,6 +322,7 @@ export class WindowsAudioBridge extends EventEmitter<WindowsAudioBridgeEvents> {
   private isRunning = false;
   private isDestroyed = false;
   private pollTimer: NodeJS.Timeout | null = null;
+  private consecutivePollFailures = 0;
 
   hasProcess(): boolean {
     return (
@@ -364,6 +364,7 @@ export class WindowsAudioBridge extends EventEmitter<WindowsAudioBridgeEvents> {
     }
 
     this.isRunning = true;
+    this.consecutivePollFailures = 0;
     this.startPolling();
   }
 
@@ -441,18 +442,57 @@ export class WindowsAudioBridge extends EventEmitter<WindowsAudioBridgeEvents> {
         >("drain");
 
       if (!Array.isArray(chunks) || chunks.length === 0) {
+        this.consecutivePollFailures = 0;
         return;
       }
 
+      this.consecutivePollFailures = 0;
       for (const item of chunks) {
         const buffer = Buffer.from(item.dataBase64, "base64");
         this.emit("chunk", { chunk: item.chunk, data: buffer });
       }
     } catch (error) {
-      this.emit(
-        "error",
-        error instanceof Error ? error : new Error(String(error))
-      );
+      this.consecutivePollFailures += 1;
+      if (this.consecutivePollFailures >= 3) {
+        this.handleCaptureWindowFailure(
+          new Error(
+            `Windows capture renderer stopped responding after ${this.consecutivePollFailures} polling failures: ${
+              error instanceof Error ? error.message : String(error)
+            }`
+          )
+        );
+      }
+    }
+  }
+
+  private handleCaptureWindowFailure(error: Error): void {
+    if (this.isDestroyed) return;
+
+    const wasRunning = this.isRunning;
+    this.isRunning = false;
+    this.consecutivePollFailures = 0;
+    this.stopPolling();
+
+    if (this.listenerCount("error") > 0) {
+      this.emit("error", error);
+    } else {
+      console.error("[WindowsAudioBridge]", error.message);
+    }
+
+    if (wasRunning) {
+      this.emit("status", {
+        status: "stopped",
+        isCapturing: false,
+        error: error.message,
+        code: "WINDOWS_CAPTURE_RENDERER_FAILED",
+      });
+      this.emit("stopped");
+    }
+
+    const failedWindow = this.window;
+    this.window = null;
+    if (failedWindow && !failedWindow.isDestroyed()) {
+      failedWindow.destroy();
     }
   }
 
@@ -468,9 +508,9 @@ export class WindowsAudioBridge extends EventEmitter<WindowsAudioBridgeEvents> {
       frame: false,
       transparent: true,
       webPreferences: {
-        nodeIntegration: true,
-        contextIsolation: false,
-        sandbox: false,
+        nodeIntegration: false,
+        contextIsolation: true,
+        sandbox: true,
         backgroundThrottling: false,
       },
     });
@@ -478,7 +518,29 @@ export class WindowsAudioBridge extends EventEmitter<WindowsAudioBridgeEvents> {
     this.window.on("closed", () => {
       this.window = null;
       this.isRunning = false;
+      this.consecutivePollFailures = 0;
       this.stopPolling();
+    });
+
+    this.window.on("unresponsive", () => {
+      this.handleCaptureWindowFailure(
+        new Error("Windows capture renderer became unresponsive")
+      );
+    });
+
+    this.window.webContents.on("render-process-gone", (_event, details) => {
+      this.handleCaptureWindowFailure(
+        new Error(
+          `Windows capture renderer exited (${details.reason}, code ${details.exitCode})`
+        )
+      );
+    });
+
+    this.window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    this.window.webContents.on("will-navigate", (event, url) => {
+      if (url !== this.getCaptureWindowUrl()) {
+        event.preventDefault();
+      }
     });
 
     this.window.webContents.session.setDisplayMediaRequestHandler(
@@ -500,8 +562,17 @@ export class WindowsAudioBridge extends EventEmitter<WindowsAudioBridgeEvents> {
       }
     );
 
-    await this.window.loadURL(this.getCaptureWindowUrl());
-    await this.window.webContents.executeJavaScript(CAPTURE_SCRIPT, true);
+    try {
+      await this.window.loadURL(this.getCaptureWindowUrl());
+      await this.window.webContents.executeJavaScript(CAPTURE_SCRIPT, true);
+    } catch (error) {
+      const failedWindow = this.window;
+      this.window = null;
+      if (failedWindow && !failedWindow.isDestroyed()) {
+        failedWindow.destroy();
+      }
+      throw error;
+    }
 
     const handleConsoleMessage = (
       _event: Electron.Event,
@@ -560,6 +631,7 @@ export class WindowsAudioBridge extends EventEmitter<WindowsAudioBridgeEvents> {
 
     this.window = null;
     this.isRunning = false;
+    this.consecutivePollFailures = 0;
     this.removeAllListeners();
   }
 }
