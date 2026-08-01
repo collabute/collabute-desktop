@@ -880,9 +880,7 @@ export interface CollabuteAPI {
 
   org: {
     getSettings: () => Promise<OrgSettings | null>;
-    updateSettings: (
-      updates: Partial<OrgSettings>
-    ) => Promise<OrgSettings | null>;
+    updateSettings: (updates: Partial<OrgSettings>) => Promise<OrgSettings>;
     getMyPermissions: () => Promise<{
       role: string | null;
       permissions: string[];

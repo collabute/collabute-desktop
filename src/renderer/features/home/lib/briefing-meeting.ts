@@ -1,3 +1,5 @@
+import type { MeetingStatus } from "@shared/types";
+
 export type BriefingMeetingProvider =
   | "google-meet"
   | "zoom"
@@ -12,6 +14,38 @@ export type BriefingMeetingItem = {
   startTime?: string | null;
   status?: "PROCESSING" | "TRANSCRIPT_READY" | "COMPLETED" | "FAILED";
 };
+
+type BriefingMeetingStatusSnapshot = {
+  id: string;
+  status?: MeetingStatus | null;
+};
+
+export function resolveBriefingMeetingStatus(
+  snapshot: BriefingMeetingStatusSnapshot,
+  refreshedMeeting?: BriefingMeetingStatusSnapshot | null
+): BriefingMeetingItem["status"] {
+  if (refreshedMeeting?.id !== snapshot.id)
+    return toBriefingStatus(snapshot.status);
+
+  return (
+    toBriefingStatus(refreshedMeeting.status) ??
+    toBriefingStatus(snapshot.status)
+  );
+}
+
+function toBriefingStatus(
+  status: MeetingStatus | null | undefined
+): BriefingMeetingItem["status"] {
+  switch (status) {
+    case "PROCESSING":
+    case "TRANSCRIPT_READY":
+    case "COMPLETED":
+    case "FAILED":
+      return status;
+    default:
+      return undefined;
+  }
+}
 
 export function getBriefingMeetingProvider(
   meetingUrl: string | null | undefined

@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   getBriefingMeetingMeta,
   getBriefingMeetingProvider,
+  resolveBriefingMeetingStatus,
   type BriefingMeetingItem,
 } from "./briefing-meeting";
 
@@ -47,5 +48,25 @@ describe("getBriefingMeetingMeta", () => {
         status: "TRANSCRIPT_READY",
       })
     ).toBe("Transcript ready");
+  });
+});
+
+describe("resolveBriefingMeetingStatus", () => {
+  it("prefers a refreshed terminal status over the stale post-recording snapshot", () => {
+    expect(
+      resolveBriefingMeetingStatus(
+        { id: "meeting-1", status: "PROCESSING" },
+        { id: "meeting-1", status: "COMPLETED" }
+      )
+    ).toBe("COMPLETED");
+  });
+
+  it("does not apply placeholder detail from a different meeting", () => {
+    expect(
+      resolveBriefingMeetingStatus(
+        { id: "meeting-2", status: "PROCESSING" },
+        { id: "meeting-1", status: "COMPLETED" }
+      )
+    ).toBe("PROCESSING");
   });
 });

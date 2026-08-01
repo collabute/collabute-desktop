@@ -29,11 +29,11 @@ export function useUpdateOrgSettings() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (updates: Partial<OrgSettings>) => {
+    mutationFn: async (updates: Partial<OrgSettings>): Promise<OrgSettings> => {
       return window.collabute.org.updateSettings(updates);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ORG_QUERY_KEYS.orgSettings });
+    onSuccess: (settings) => {
+      queryClient.setQueryData(ORG_QUERY_KEYS.orgSettings, settings);
     },
   });
 }

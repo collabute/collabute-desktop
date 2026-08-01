@@ -4,6 +4,7 @@ import { EventEmitter } from "node:events";
 import type { AuthUser, AuthTokens } from "../../shared/types";
 import { IPC_CHANNELS } from "../../shared/types";
 import type { StorageService } from "./storage";
+import { shouldSyncDeviceTimezone } from "../lib/should-sync-device-timezone";
 import { timerRegistry } from "../utils/timer-registry";
 import { safeOpenExternal } from "../utils/safe-open-external";
 
@@ -714,10 +715,8 @@ export class AuthService extends EventEmitter<AuthEvents> {
 
   private async syncUserTimezone(accessToken: string): Promise<void> {
     const timezone = this.getDeviceTimezone();
-    if (!timezone) return;
-
     const existingUser = this.storageService.getUser();
-    if (existingUser?.timezone === timezone) return;
+    if (!shouldSyncDeviceTimezone(existingUser?.timezone, timezone)) return;
 
     try {
       const apiUrl = this.storageService.getResolvedApiUrl();

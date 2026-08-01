@@ -9159,13 +9159,10 @@ export function registerIpcHandlers(
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
-        return { success: false, error: "Not authenticated" };
+        throw new Error("Not authenticated");
       }
 
-      if (isOffline()) {
-        warnOffline("ORG_UPDATE_SETTINGS");
-        return { success: false, error: "Offline" };
-      }
+      ensureOnlineOrThrow("ORG_UPDATE_SETTINGS");
 
       try {
         const response = await fetch(`${serverUrl}/api/team/settings`, {
@@ -9178,17 +9175,13 @@ export function registerIpcHandlers(
         });
 
         if (!response.ok) {
-          const error = await response.json().catch(() => ({}));
-          return {
-            success: false,
-            error: error.message || "Failed to update settings",
-          };
+          throw new Error(await parseApiError(response));
         }
 
-        return { success: true, settings: await response.json() };
+        return await response.json();
       } catch (error) {
         console.error("[Org] Error updating settings:", error);
-        return { success: false, error: "Network error" };
+        throw error;
       }
     }
   );

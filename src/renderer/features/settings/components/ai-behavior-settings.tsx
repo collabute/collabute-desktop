@@ -5,7 +5,7 @@ import {
   Refresh01Icon,
   SparklesIcon,
 } from "@hugeicons/core-free-icons";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   AuthUser,
   AiBehaviorFocusDomain,
@@ -13,11 +13,10 @@ import type {
   AiBehaviorProactivityLevel,
   AiBehaviorResponseStyle,
   BehaviorAdaptationProfile,
+  UpdateAiBehaviorPreferencesInput,
 } from "@shared/types";
-import { Button } from "@renderer/components/ui/button";
 import { Card, CardContent } from "@renderer/components/ui/card";
 import { Badge } from "@renderer/components/ui/badge";
-import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { cn } from "@renderer/lib/utils";
 import {
   AI_BEHAVIOR_FOCUS_DOMAIN_OPTIONS,
@@ -35,29 +34,21 @@ import {
   useAiBehaviorPreferences,
   useUpdateAiBehaviorPreferences,
 } from "@renderer/features/settings/hooks/use-ai-behavior-preferences";
+import { useSettingsAutosave } from "@renderer/features/settings/hooks/use-settings-autosave";
+import { AutosaveError } from "./autosave-error";
 
 interface AiBehaviorSettingsProps {
   user: AuthUser | null;
 }
 
-function sameFocusDomains(
-  left: AiBehaviorFocusDomain[],
-  right: AiBehaviorFocusDomain[]
-): boolean {
-  if (left.length !== right.length) return false;
-  const rightSet = new Set(right);
-  return left.every((domain) => rightSet.has(domain));
-}
-
-function hasPreferenceChanges(
-  draft: AiBehaviorPreferences,
-  saved: AiBehaviorPreferences
-): boolean {
-  return (
-    draft.proactivityLevel !== saved.proactivityLevel ||
-    draft.responseStyle !== saved.responseStyle ||
-    !sameFocusDomains(draft.focusDomains, saved.focusDomains)
-  );
+function toUpdateInput(
+  preferences: AiBehaviorPreferences
+): UpdateAiBehaviorPreferencesInput {
+  return {
+    proactivityLevel: preferences.proactivityLevel,
+    responseStyle: preferences.responseStyle,
+    focusDomains: preferences.focusDomains,
+  };
 }
 
 export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
@@ -74,12 +65,15 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
   const [behaviorProfile, setBehaviorProfile] =
     useState<BehaviorAdaptationProfile | null>(null);
   const [isTrustLoading, setIsTrustLoading] = useState(true);
-  const [saveState, setSaveState] = useState<"idle" | "saved">("idle");
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const savedTimerRef = useRef<number | null>(null);
+  const initializedRef = useRef(false);
+  const autosave = useSettingsAutosave<UpdateAiBehaviorPreferencesInput>(
+    (input) => updatePreferences.mutateAsync(input),
+    { fallbackError: "Failed to save AI behavior preferences" }
+  );
 
   useEffect(() => {
-    if (preferences) {
+    if (preferences && !initializedRef.current) {
+      initializedRef.current = true;
       setDraft(normalizeAiBehaviorPreferences(preferences));
     }
   }, [preferences]);
@@ -110,73 +104,33 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
     };
   }, [user?.id]);
 
-  useEffect(
-    () => () => {
-      if (savedTimerRef.current) {
-        window.clearTimeout(savedTimerRef.current);
-      }
-    },
-    []
-  );
-
-  const saved = useMemo(
-    () => normalizeAiBehaviorPreferences(preferences),
-    [preferences]
-  );
-  const hasChanges = hasPreferenceChanges(draft, saved);
   const trust = behaviorProfile?.trust ?? null;
   const trustReasons = trust ? getTrustReasonLines(trust) : [];
 
   const setProactivity = (proactivityLevel: AiBehaviorProactivityLevel) => {
-    setSaveState("idle");
-    setSaveError(null);
-    setDraft((current) => ({ ...current, proactivityLevel }));
+    if (draft.proactivityLevel === proactivityLevel) return;
+    const next = { ...draft, proactivityLevel };
+    setDraft(next);
+    autosave.saveNow(toUpdateInput(next));
   };
 
   const setResponseStyle = (responseStyle: AiBehaviorResponseStyle) => {
-    setSaveState("idle");
-    setSaveError(null);
-    setDraft((current) => ({ ...current, responseStyle }));
+    if (draft.responseStyle === responseStyle) return;
+    const next = { ...draft, responseStyle };
+    setDraft(next);
+    autosave.saveNow(toUpdateInput(next));
   };
 
   const toggleFocusDomain = (domain: AiBehaviorFocusDomain) => {
-    setSaveState("idle");
-    setSaveError(null);
-    setDraft((current) => {
-      const hasDomain = current.focusDomains.includes(domain);
-      return {
-        ...current,
-        focusDomains: hasDomain
-          ? current.focusDomains.filter((item) => item !== domain)
-          : [...current.focusDomains, domain],
-      };
-    });
-  };
-
-  const handleSave = async () => {
-    setSaveError(null);
-    try {
-      await updatePreferences.mutateAsync({
-        proactivityLevel: draft.proactivityLevel,
-        responseStyle: draft.responseStyle,
-        focusDomains: draft.focusDomains,
-      });
-      setSaveState("saved");
-      if (savedTimerRef.current) {
-        window.clearTimeout(savedTimerRef.current);
-      }
-      savedTimerRef.current = window.setTimeout(
-        () => setSaveState("idle"),
-        1600
-      );
-    } catch (saveError) {
-      setSaveState("idle");
-      setSaveError(
-        saveError instanceof Error
-          ? saveError.message
-          : "Failed to save AI behavior preferences"
-      );
-    }
+    const hasDomain = draft.focusDomains.includes(domain);
+    const next = {
+      ...draft,
+      focusDomains: hasDomain
+        ? draft.focusDomains.filter((item) => item !== domain)
+        : [...draft.focusDomains, domain],
+    };
+    setDraft(next);
+    autosave.saveNow(toUpdateInput(next));
   };
 
   if (!user) {
@@ -189,41 +143,14 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h3 className="text-label">AI Behavior</h3>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Personalize how Collabute answers, suggests, and prioritizes.
-          </p>
-        </div>
-        <Button
-          onClick={handleSave}
-          disabled={
-            !hasChanges ||
-            updatePreferences.isPending ||
-            isLoading ||
-            saveState === "saved"
-          }
-          className={cn(
-            "min-w-[112px] gap-1.5",
-            saveState === "saved" &&
-              "border-success bg-success text-success-foreground disabled:opacity-100"
-          )}
-        >
-          <HugeiconsIcon
-            icon={CheckmarkCircle01Icon}
-            weight="regular"
-            className="h-4 w-4"
-          />
-          {updatePreferences.isPending
-            ? "Saving..."
-            : saveState === "saved"
-              ? "Saved"
-              : "Save changes"}
-        </Button>
+      <div>
+        <h3 className="text-label">AI Behavior</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Personalize how Collabute answers, suggests, and prioritizes.
+        </p>
       </div>
 
-      {saveError ? <InlineNotice tone="error">{saveError}</InlineNotice> : null}
+      <AutosaveError message={autosave.error} onRetry={autosave.retry} />
 
       {isError && (
         <Card className="border-destructive/30 bg-destructive/5 py-0">
@@ -252,7 +179,7 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
                 role="radio"
                 aria-checked={isActive}
                 onClick={() => setProactivity(option.id)}
-                disabled={isLoading || updatePreferences.isPending}
+                disabled={isLoading}
                 className={cn(
                   "rounded-lg border px-3 py-2.5 text-left transition-all",
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
@@ -295,7 +222,7 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
                 role="radio"
                 aria-checked={isActive}
                 onClick={() => setResponseStyle(option.id)}
-                disabled={isLoading || updatePreferences.isPending}
+                disabled={isLoading}
                 className={cn(
                   "rounded-lg border px-3 py-2.5 text-left transition-all",
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
@@ -333,7 +260,7 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => toggleFocusDomain(option.id)}
-                disabled={isLoading || updatePreferences.isPending}
+                disabled={isLoading}
                 className={cn(
                   "flex min-h-[74px] items-start gap-3 rounded-lg border p-3 text-left transition-colors",
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
