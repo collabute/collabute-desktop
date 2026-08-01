@@ -188,6 +188,9 @@ jobs:
         with:
           bun-version: latest
 
+      - name: Verify macOS runner architecture (arm64)
+        run: test "$(uname -m)" = "arm64"
+
       - name: Install macOS signing certificate
         if: ${{ env.MAC_CSC_LINK != '' }}
         run: |
@@ -234,7 +237,9 @@ jobs:
   build-macos-x64:
     needs:
       - prepare-release
-    runs-on: blacksmith-6vcpu-macos-15
+    # Blacksmith macOS runners are Apple Silicon only. Keep the Intel artifact
+    # on GitHub's x64 runner so this job cannot emit a second arm64 manifest.
+    runs-on: macos-15-intel
     permissions:
       contents: read
     outputs:
@@ -265,6 +270,9 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
+
+      - name: Verify macOS runner architecture (x64)
+        run: test "$(uname -m)" = "x86_64"
 
       - name: Install macOS signing certificate
         if: ${{ env.MAC_CSC_LINK != '' }}
