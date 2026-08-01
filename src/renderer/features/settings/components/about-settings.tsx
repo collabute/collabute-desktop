@@ -1,5 +1,5 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { ArrowDown01Icon, ArrowUp01Icon, CheckmarkCircle01Icon, NineCircleIcon, RotateClockwiseIcon, SquareArrowUp01Icon } from "@hugeicons/core-free-icons";
+import { ArrowDown01Icon, ArrowUp01Icon, CheckmarkCircle01Icon, NineCircleIcon, RotateClockwiseIcon } from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@renderer/components/ui/button";
 import { Badge } from "@renderer/components/ui/badge";
@@ -7,7 +7,6 @@ import { Card, CardContent } from "@renderer/components/ui/card";
 import { cn } from "@renderer/lib/utils";
 import { useUpdateStatus } from "@renderer/features/settings/hooks/use-update-status";
 
-const releaseNotesUrl = "https://collabute.com/releases";
 const openMojiUrl = "https://openmoji.org/";
 
 type UpdateBadgeConfig = {
@@ -95,10 +94,6 @@ export function AboutSettings() {
       setIsChecking(false);
     }
   }, [check]);
-
-  const handleOpenReleaseNotes = useCallback(() => {
-    void window.collabute.shell.openExternal(releaseNotesUrl);
-  }, []);
 
   const handleOpenOpenMoji = useCallback(() => {
     void window.collabute.shell.openExternal(openMojiUrl);
@@ -221,15 +216,6 @@ export function AboutSettings() {
                 </span>
               </div>
             )}
-
-            <button
-              type="button"
-              onClick={handleOpenReleaseNotes}
-              className="flex items-center gap-1 text-xs text-primary hover:underline"
-            >
-              Release notes
-              <HugeiconsIcon icon={SquareArrowUp01Icon} className="h-3 w-3" />
-            </button>
           </CardContent>
         </Card>
       </div>
