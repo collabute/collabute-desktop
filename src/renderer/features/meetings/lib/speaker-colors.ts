@@ -34,7 +34,6 @@ const SPEAKER_DOT_BY_TEXT: Record<SpeakerColorClass, string> = {
   ) as Record<(typeof SPEAKER_IDENTIFIER_COLORS)[number]["text"], string>,
 };
 
-const DEFAULT_SPEAKER_COLOR = SPEAKER_IDENTIFIER_COLORS[0].text;
 const DEFAULT_SPEAKER_DOT = SPEAKER_IDENTIFIER_COLORS[0].dot;
 
 /**
