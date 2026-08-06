@@ -640,6 +640,15 @@ export const ERROR_EVENTS = {
   REPORTED_USER: "Error_Reported_User",
 } as const;
 
+// Connectivity & Offline Overlay
+export const CONNECTIVITY_EVENTS = {
+  OVERLAY_SHOWN: "Connectivity_Overlay_Shown",
+  OVERLAY_CLEARED: "Connectivity_Overlay_Cleared",
+  API_UNREACHABLE: "Connectivity_Api_Unreachable",
+  API_RESTORED: "Connectivity_Api_Restored",
+  RETRY_CLICKED: "Connectivity_Retry_Clicked",
+} as const;
+
 export const PERFORMANCE_EVENTS = {
   SLOW_LOAD: "Performance_Slow_Load",
   SLOW_SEARCH: "Performance_Slow_Search",
@@ -691,4 +700,5 @@ export type AnalyticsEventName =
   | (typeof SETTINGS_EVENTS)[keyof typeof SETTINGS_EVENTS]
   | (typeof REFERRAL_EVENTS)[keyof typeof REFERRAL_EVENTS]
   | (typeof ERROR_EVENTS)[keyof typeof ERROR_EVENTS]
+  | (typeof CONNECTIVITY_EVENTS)[keyof typeof CONNECTIVITY_EVENTS]
   | (typeof PERFORMANCE_EVENTS)[keyof typeof PERFORMANCE_EVENTS];

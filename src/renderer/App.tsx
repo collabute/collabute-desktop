@@ -524,7 +524,8 @@ export function App() {
   }, [resetSessionState]);
   const invalidateHomeChatSessions = useInvalidateHomeChatSessions();
 
-  const { isConnected } = useConnectivity();
+  const { isConnected, isMachineOnline, isChecking: isConnectivityChecking, retry: retryConnectivity } =
+    useConnectivity();
 
   const resetRendererSessionState = useCallback(async () => {
     try {
@@ -2210,16 +2211,24 @@ export function App() {
     message?: string;
   }) => <LoadingCubes message={message} />;
 
+  // Only the genuine "no internet" case (per the main-process NetworkMonitor)
+  // hard-blocks the UI. An unreachable API while the machine is online degrades
+  // to the non-blocking ConnectionStatusBanner instead of a full-screen lockout.
   const withOfflineOverlay = (content: React.ReactNode) => (
     <div
       className={cn(
         "relative h-screen w-full",
-        !isConnected && "pointer-events-none select-none"
+        !isMachineOnline && "pointer-events-none select-none"
       )}
-      aria-hidden={!isConnected}
+      aria-hidden={!isMachineOnline}
     >
       {content}
-      <OfflineOverlay isVisible={!isConnected} />
+      <ConnectionStatusBanner isOnline={isConnected} />
+      <OfflineOverlay
+        isVisible={!isMachineOnline}
+        isRetrying={isConnectivityChecking}
+        onRetry={retryConnectivity}
+      />
     </div>
   );
 
@@ -2317,9 +2326,9 @@ export function App() {
       <div
         className={cn(
           "flex flex-col min-h-0 flex-1",
-          !isConnected && "pointer-events-none select-none"
+          !isMachineOnline && "pointer-events-none select-none"
         )}
-        aria-hidden={!isConnected}
+        aria-hidden={!isMachineOnline}
       >
         {/* Main content area with sidebar */}
         <div className="flex flex-1 overflow-hidden">
@@ -2619,7 +2628,11 @@ export function App() {
         onNavigateToStep={navigateToProductTourStep}
         onDismiss={dismissProductTour}
       />
-      <OfflineOverlay isVisible={!isConnected} />
+      <OfflineOverlay
+        isVisible={!isMachineOnline}
+        isRetrying={isConnectivityChecking}
+        onRetry={retryConnectivity}
+      />
     </div>
   );
 }

@@ -1,14 +1,24 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   Loading03Icon,
+  Refresh01Icon,
   Wifi01Icon,
 } from "@hugeicons/core-free-icons";
+import { Button } from "@renderer/components/ui/button";
 
 interface OfflineOverlayProps {
   isVisible: boolean;
+  /** A connectivity re-check is currently in flight. */
+  isRetrying?: boolean;
+  /** Invoked when the user clicks "Try again". */
+  onRetry?: () => void;
 }
 
-export function OfflineOverlay({ isVisible }: OfflineOverlayProps) {
+export function OfflineOverlay({
+  isVisible,
+  isRetrying = false,
+  onRetry,
+}: OfflineOverlayProps) {
   if (!isVisible) return null;
 
   return (
@@ -18,7 +28,7 @@ export function OfflineOverlay({ isVisible }: OfflineOverlayProps) {
       aria-live="assertive"
       aria-modal="true"
     >
-      <div className="flex w-full max-w-sm flex-col items-center gap-3 rounded-xl border border-border bg-card px-6 py-5 text-center shadow-lg">
+      <div className="flex w-full max-w-sm flex-col items-center gap-4 rounded-xl border border-border bg-card px-6 py-5 text-center shadow-lg">
         <div className="flex h-10 w-10 items-center justify-center rounded-full bg-muted">
           <HugeiconsIcon
             icon={Wifi01Icon}
@@ -29,14 +39,34 @@ export function OfflineOverlay({ isVisible }: OfflineOverlayProps) {
           <p className="text-sm font-semibold text-foreground">
             No internet connection
           </p>
+          <p className="text-xs text-muted-foreground">
+            Check your network. We&apos;ll reconnect automatically, or you can
+            retry now.
+          </p>
         </div>
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <HugeiconsIcon
-            icon={Loading03Icon}
-            className="h-3.5 w-3.5 animate-spin"
-          />
-          Trying to reconnect...
-        </div>
+        {onRetry ? (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onRetry}
+            disabled={isRetrying}
+            className="gap-2"
+          >
+            <HugeiconsIcon
+              icon={isRetrying ? Loading03Icon : Refresh01Icon}
+              className={isRetrying ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
+            />
+            {isRetrying ? "Reconnecting..." : "Try again"}
+          </Button>
+        ) : (
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <HugeiconsIcon
+              icon={Loading03Icon}
+              className="h-3.5 w-3.5 animate-spin"
+            />
+            Trying to reconnect...
+          </div>
+        )}
       </div>
     </div>
   );

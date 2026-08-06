@@ -12,7 +12,20 @@ export class NetworkOfflineError extends Error {
 }
 
 export const getApiUrl = (): string => {
-  return import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8080";
+  const configured = import.meta.env.VITE_API_URL;
+  if (configured) return configured;
+
+  // In local development an unset VITE_API_URL legitimately means "talk to the
+  // dev server on localhost". In a packaged build it means the base URL was
+  // never baked in, and silently probing 127.0.0.1 can never succeed - which
+  // previously trapped users behind a full-screen "No internet connection"
+  // overlay that blamed their network. Fail loudly instead so the
+  // misconfiguration surfaces in logs/error tracking rather than as a lockout.
+  if (import.meta.env.DEV) return "http://127.0.0.1:8080";
+
+  throw new Error(
+    "VITE_API_URL is not defined in this build. The API base URL must be provided at build time."
+  );
 };
 
 const getAuthToken = async (): Promise<string | null> => {
