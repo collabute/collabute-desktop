@@ -1381,6 +1381,9 @@ export const IPC_CHANNELS = {
   MEETING_PROMPT_START_RECORDING: "meeting-prompt:start-recording",
   MEETING_PROMPT_DISMISS: "meeting-prompt:dismiss",
   MEETING_PROMPT_SHOW_ACTIONS: "meeting-prompt:show-actions",
+  MEETING_END_PROMPT_SHOW: "meeting-end-prompt:show",
+  MEETING_END_PROMPT_HIDE: "meeting-end-prompt:hide",
+  MEETING_END_PROMPT_CANCEL: "meeting-end-prompt:cancel",
 
   // Network
   NETWORK_STATUS: "network:status",
@@ -1804,8 +1807,21 @@ export interface MeetingDetectedPromptPayload {
   meetingUrl: string | null;
   sourceLabel: string;
   sourceApp?: string;
+  /** Fingerprint from MeetingDetectorService for auto-end watching. */
+  detectionId?: string;
   detectedAt: string;
   calendarAttendees?: string[];
+}
+
+export type MeetingEndedPromptReason = "left_signal" | "absent";
+
+export interface MeetingEndedPromptPayload {
+  detectionId: string;
+  title: string;
+  meetingUrl: string | null;
+  sourceApp: string;
+  reason: MeetingEndedPromptReason;
+  endsAt: string;
 }
 
 export interface ApiConfig {

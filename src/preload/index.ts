@@ -159,6 +159,7 @@ import type {
   UpgradeRequestResult,
   TeamInvitationMutationResult,
   MeetingDetectedPromptPayload,
+  MeetingEndedPromptPayload,
   NativeNotificationEvent,
   BehaviorAdaptationProfile,
   AiBehaviorPreferences,
@@ -874,6 +875,7 @@ const collabuteAPI = {
       calendarEventId?: string;
       calendarAttendees?: string[];
       sourceApp?: string;
+      detectionId?: string;
       captureMode?: RecordingStartOptions["captureMode"];
       captureIdempotencyKey?: string;
     }): Promise<{
@@ -908,6 +910,30 @@ const collabuteAPI = {
       ipcRenderer.on(IPC_CHANNELS.MEETING_PROMPT_HIDE, handler);
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.MEETING_PROMPT_HIDE, handler);
+    },
+  },
+
+  meetingEndPrompt: {
+    cancel: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_END_PROMPT_CANCEL),
+
+    onShow: (
+      callback: (payload: MeetingEndedPromptPayload) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        payload: MeetingEndedPromptPayload
+      ) => callback(payload);
+      ipcRenderer.on(IPC_CHANNELS.MEETING_END_PROMPT_SHOW, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.MEETING_END_PROMPT_SHOW, handler);
+    },
+
+    onHide: (callback: () => void): UnsubscribeFn => {
+      const handler = () => callback();
+      ipcRenderer.on(IPC_CHANNELS.MEETING_END_PROMPT_HIDE, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.MEETING_END_PROMPT_HIDE, handler);
     },
   },
 
