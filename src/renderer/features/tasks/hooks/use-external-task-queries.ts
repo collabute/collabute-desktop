@@ -205,6 +205,8 @@ export function useLinearStatus() {
     staleTime: 3 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
     refetchOnWindowFocus: true,
+    refetchOnMount: "always",
+    retry: 2,
   });
 }
 
