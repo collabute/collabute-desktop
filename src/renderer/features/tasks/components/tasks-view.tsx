@@ -13,17 +13,15 @@ import { TasksAiBar } from "./tasks-ai-bar";
 import {
   useExternalTasksInfinite,
   useSyncExternalTasks,
-  useLinearStatus,
   useExternalTasksSyncStatus,
 } from "@renderer/features/tasks/hooks/use-external-task-queries";
+import { useActiveTaskProvider } from "@renderer/features/tasks/hooks/use-active-task-provider";
 import { formatLastSyncedLabel } from "@renderer/features/tasks/lib/external-task-sync-utils";
-import { useJiraStatus } from "@renderer/features/integrations/hooks/use-jira-queries";
 import { TasksSyncingSkeleton } from "./task-card-skeleton";
 import type {
   ExternalTask,
   NormalizedTaskPriority,
   NormalizedTaskStatus,
-  TaskProviderType,
 } from "@shared/types";
 import { getSubscriptionGateFromError } from "@renderer/lib/subscription-gate";
 import { openPaywall } from "@renderer/features/paywall";
@@ -96,20 +94,11 @@ export function TasksView({
   >(new Set());
 
   // ── Data queries ─────────────────────────────────────────────
-  const { data: linearStatus, isLoading: linearStatusLoading } =
-    useLinearStatus();
-  const { data: jiraStatus, isLoading: jiraStatusLoading } = useJiraStatus();
-  const isLinearConnected = linearStatus?.connected ?? false;
-  const isJiraConnected = jiraStatus?.connected ?? false;
-
-  const isTaskProviderConnected = isLinearConnected || isJiraConnected;
-  const isProviderStatusLoading = linearStatusLoading || jiraStatusLoading;
-
-  const activeProviderType: TaskProviderType | undefined = isLinearConnected
-    ? "LINEAR"
-    : isJiraConnected
-      ? "JIRA"
-      : undefined;
+  const {
+    providerType: activeProviderType,
+    isConnected: isTaskProviderConnected,
+    isLoading: isProviderStatusLoading,
+  } = useActiveTaskProvider();
 
   const {
     data: taskPages,

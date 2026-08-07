@@ -2,6 +2,16 @@ import { EventEmitter } from "node:events";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { timerRegistry } from "../utils/timer-registry";
+import {
+  evaluateWatchedPresence,
+  extractMeetingCode,
+  isLikelyMeetingCode,
+  isLiveMeetingUrl,
+  MeetingEndMissTracker,
+  type MeetingEndedReason,
+  type SourceMeetingContext,
+  type WatchedMeeting,
+} from "./meeting-end-detection";
 
 const execFileAsync = promisify(execFile);
 
@@ -14,6 +24,7 @@ const DEBUG_MEETING_DETECTOR =
 const CHROMIUM_BROWSERS = new Set([
   "Google Chrome",
   "Helium",
+  "Dia",
   "Brave Browser",
   "Microsoft Edge",
   "Arc",
@@ -21,18 +32,41 @@ const CHROMIUM_BROWSERS = new Set([
   "Opera",
 ]);
 
+/** Firefox-family browsers: title heuristics only (no Chromium tab URL scripting). */
+const TITLE_ONLY_BROWSERS = new Set(["Zen", "Zen Browser"]);
+
 const WINDOWS_PROCESS_NAMES = new Map<string, string>([
   ["chrome", "Google Chrome"],
   ["msedge", "Microsoft Edge"],
   ["brave", "Brave Browser"],
   ["vivaldi", "Vivaldi"],
   ["opera", "Opera"],
+  ["helium", "Helium"],
+  ["dia", "Dia"],
+  ["zen", "Zen"],
   ["slack", "Slack"],
   ["teams", "Microsoft Teams"],
   ["ms-teams", "Microsoft Teams"],
   ["zoom", "zoom.us"],
   ["webex", "Webex"],
   ["discord", "Discord"],
+]);
+
+const WINDOWS_APP_TO_PROCESS = new Map<string, string[]>([
+  ["Google Chrome", ["chrome"]],
+  ["Helium", ["helium"]],
+  ["Dia", ["dia"]],
+  ["Zen", ["zen"]],
+  ["Zen Browser", ["zen"]],
+  ["Microsoft Edge", ["msedge"]],
+  ["Brave Browser", ["brave"]],
+  ["Vivaldi", ["vivaldi"]],
+  ["Opera", ["opera"]],
+  ["Slack", ["slack"]],
+  ["Microsoft Teams", ["teams", "ms-teams"]],
+  ["zoom.us", ["zoom"]],
+  ["Webex", ["webex"]],
+  ["Discord", ["discord"]],
 ]);
 
 const NATIVE_MEETING_APPS = new Set([
@@ -56,8 +90,17 @@ export interface MeetingDetectedEvent {
   appName: string;
 }
 
+export interface MeetingEndedEvent {
+  id: string;
+  title: string;
+  meetingUrl: string | null;
+  appName: string;
+  reason: MeetingEndedReason;
+}
+
 type MeetingDetectorEvents = {
   meetingDetected: [MeetingDetectedEvent];
+  meetingEnded: [MeetingEndedEvent];
   error: [Error];
 };
 
@@ -67,6 +110,9 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
   private activeFingerprint: string | null = null;
   private emittedFingerprints = new Map<string, number>();
   private lastErrorAt = 0;
+  private watchedMeeting: WatchedMeeting | null = null;
+  private missTracker = new MeetingEndMissTracker();
+  private endEmitInFlight = false;
 
   start(): void {
     if (!["darwin", "win32"].includes(process.platform) || this.pollTimer) {
@@ -88,6 +134,42 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
     this.isPolling = false;
     this.activeFingerprint = null;
     this.emittedFingerprints.clear();
+    this.clearWatch();
+  }
+
+  watchMeeting(meeting: WatchedMeeting): void {
+    this.watchedMeeting = {
+      id: meeting.id,
+      title: meeting.title,
+      meetingUrl: meeting.meetingUrl,
+      appName: meeting.appName,
+    };
+    this.missTracker.reset();
+    this.endEmitInFlight = false;
+
+    if (DEBUG_MEETING_DETECTOR) {
+      console.log("[MeetingDetector] Watching meeting:", this.watchedMeeting);
+    }
+  }
+
+  clearWatch(): void {
+    this.watchedMeeting = null;
+    this.missTracker.reset();
+    this.endEmitInFlight = false;
+  }
+
+  /** Keep watching after soft-cancel; reset absence streak so we don't re-fire immediately. */
+  acknowledgeEndCanceled(): void {
+    this.missTracker.reset();
+    this.endEmitInFlight = false;
+  }
+
+  isWatching(): boolean {
+    return this.watchedMeeting !== null;
+  }
+
+  getWatchedMeeting(): WatchedMeeting | null {
+    return this.watchedMeeting ? { ...this.watchedMeeting } : null;
   }
 
   private async poll(): Promise<void> {
@@ -95,6 +177,10 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
     this.isPolling = true;
 
     try {
+      if (this.watchedMeeting && !this.endEmitInFlight) {
+        await this.pollWatchedMeeting(this.watchedMeeting);
+      }
+
       const context = await this.getFrontmostContext();
       const detection = context ? this.toMeetingDetection(context) : null;
 
@@ -136,6 +222,61 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
     }
   }
 
+  private async pollWatchedMeeting(watched: WatchedMeeting): Promise<void> {
+    const contexts = await this.getSourceAppContexts(watched.appName);
+    const presence = evaluateWatchedPresence(
+      contexts,
+      watched,
+      NATIVE_MEETING_APPS
+    );
+
+    if (DEBUG_MEETING_DETECTOR) {
+      console.log("[MeetingDetector] Watched presence:", {
+        watched,
+        contexts,
+        presence,
+        misses: this.missTracker.getMissCount(),
+      });
+    }
+
+    if (presence.kind === "present") {
+      this.missTracker.recordHit();
+      return;
+    }
+
+    if (presence.kind === "left_signal") {
+      this.emitMeetingEnded(watched, "left_signal");
+      return;
+    }
+
+    if (this.missTracker.recordMiss()) {
+      this.emitMeetingEnded(watched, "absent");
+    }
+  }
+
+  private emitMeetingEnded(
+    watched: WatchedMeeting,
+    reason: MeetingEndedReason
+  ): void {
+    if (this.endEmitInFlight) return;
+    this.endEmitInFlight = true;
+    this.missTracker.reset();
+
+    const event: MeetingEndedEvent = {
+      id: watched.id,
+      title: watched.title,
+      meetingUrl: watched.meetingUrl,
+      appName: watched.appName,
+      reason,
+    };
+
+    if (DEBUG_MEETING_DETECTOR) {
+      console.log("[MeetingDetector] Meeting ended:", event);
+    }
+
+    this.emit("meetingEnded", event);
+  }
+
   private shouldEmitFingerprint(fingerprint: string): boolean {
     const now = Date.now();
 
@@ -152,6 +293,33 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
 
     this.emittedFingerprints.set(fingerprint, now);
     return true;
+  }
+
+  private isSupportedBrowser(appName: string): boolean {
+    return (
+      appName === "Safari" ||
+      CHROMIUM_BROWSERS.has(appName) ||
+      TITLE_ONLY_BROWSERS.has(appName)
+    );
+  }
+
+  private async getSourceAppContexts(
+    appName: string
+  ): Promise<SourceMeetingContext[]> {
+    if (process.platform === "win32") {
+      return this.getWindowsAppContexts(appName);
+    }
+
+    if (CHROMIUM_BROWSERS.has(appName)) {
+      return this.getChromiumTabContexts(appName);
+    }
+
+    if (appName === "Safari") {
+      return this.getSafariTabContexts();
+    }
+
+    // Zen (Firefox-family) and native meeting apps: window titles only.
+    return this.getNativeAppWindowContexts(appName);
   }
 
   private async getFrontmostContext(): Promise<FrontmostContext | null> {
@@ -176,7 +344,7 @@ end tell
     }
 
     const [appNameRaw, windowTitleRaw] = appAndTitleRaw.split("||");
-    const appName = (appNameRaw ?? "").trim();
+    const appName = this.normalizeAppName((appNameRaw ?? "").trim());
     const windowTitle = (windowTitleRaw ?? "").trim();
 
     if (!appName) {
@@ -193,6 +361,20 @@ end tell
     return { appName, windowTitle, meetingUrl };
   }
 
+  private normalizeAppName(appName: string): string {
+    const lower = appName.toLowerCase();
+    if (lower === "zen" || lower === "zen browser") {
+      return "Zen";
+    }
+    if (lower === "dia") {
+      return "Dia";
+    }
+    if (lower === "helium") {
+      return "Helium";
+    }
+    return appName;
+  }
+
   private async getWindowsFrontmostContext(): Promise<FrontmostContext | null> {
     const raw = await this.runWindowsForegroundWindowQuery();
     if (!raw) {
@@ -207,9 +389,12 @@ end tell
       return null;
     }
 
-    const appName =
+    const appName = this.normalizeAppName(
       WINDOWS_PROCESS_NAMES.get(processName) ??
-      (processName ? processName.charAt(0).toUpperCase() + processName.slice(1) : "");
+        (processName
+          ? processName.charAt(0).toUpperCase() + processName.slice(1)
+          : "")
+    );
 
     if (!appName) {
       return null;
@@ -230,12 +415,11 @@ end tell
 
     const hasMeetingUrl =
       typeof context.meetingUrl === "string" &&
-      this.isMeetingUrl(context.meetingUrl);
+      isLiveMeetingUrl(context.meetingUrl);
     const hasMeetingTitle = this.isMeetingTitle(context.windowTitle);
-    const hasMeetingCode = this.isLikelyMeetingCode(context.windowTitle);
+    const hasMeetingCode = isLikelyMeetingCode(context.windowTitle);
     const isMeetingApp = NATIVE_MEETING_APPS.has(context.appName);
-    const isSupportedBrowser =
-      context.appName === "Safari" || CHROMIUM_BROWSERS.has(context.appName);
+    const isSupportedBrowser = this.isSupportedBrowser(context.appName);
 
     const isMeetingContext =
       hasMeetingUrl ||
@@ -271,10 +455,10 @@ end tell
   }
 
   private buildFingerprint(context: FrontmostContext, title: string): string {
-    if (context.meetingUrl && this.isMeetingUrl(context.meetingUrl)) {
+    if (context.meetingUrl && isLiveMeetingUrl(context.meetingUrl)) {
       return context.meetingUrl.toLowerCase().trim();
     }
-    const meetingCode = this.extractMeetingCode(context.windowTitle);
+    const meetingCode = extractMeetingCode(context.windowTitle);
     if (meetingCode) {
       return `${context.appName.toLowerCase()}::${meetingCode}`;
     }
@@ -291,6 +475,9 @@ end tell
       [/\s*[-|]\s*Google Meet$/i, ""],
       [/\s*[-|]\s*Google Chrome$/i, ""],
       [/\s*[-|]\s*Helium$/i, ""],
+      [/\s*[-|]\s*Dia$/i, ""],
+      [/\s*[-|]\s*Zen Browser$/i, ""],
+      [/\s*[-|]\s*Zen$/i, ""],
       [/\s*[-|]\s*Microsoft Edge$/i, ""],
       [/\s*[-|]\s*Brave$/i, ""],
       [/\s*[-|]\s*Vivaldi$/i, ""],
@@ -306,21 +493,6 @@ end tell
     }
 
     return cleaned || title;
-  }
-
-  private isMeetingUrl(url: string): boolean {
-    const value = url.toLowerCase();
-
-    const patterns = [
-      /https?:\/\/meet\.google\.com\//,
-      /https?:\/\/([a-z0-9-]+\.)?zoom\.us\/(j|w|wc)\//,
-      /https?:\/\/teams\.microsoft\.com\/.*meetup-join/,
-      /https?:\/\/([a-z0-9-]+\.)?webex\.com\/(meet|join)\//,
-      /https?:\/\/([a-z0-9-]+\.)?slack\.com\/huddle/,
-      /https?:\/\/discord\.com\/channels\//,
-    ];
-
-    return patterns.some((pattern) => pattern.test(value));
   }
 
   private isMeetingTitle(title: string): boolean {
@@ -339,34 +511,6 @@ end tell
     ];
 
     return patterns.some((pattern) => pattern.test(value));
-  }
-
-  private isLikelyMeetingCode(title: string): boolean {
-    const value = title.trim().toLowerCase();
-    if (!value) {
-      return false;
-    }
-
-    const patterns = [
-      /\b[a-z]{3}-[a-z]{4}-[a-z]{3}\b/,
-      /\b[a-z]{3}-[a-z]{3}-[a-z]{4}\b/,
-      /\bmeeting id[:\s]+\d{9,12}\b/,
-    ];
-
-    return patterns.some((pattern) => pattern.test(value));
-  }
-
-  private extractMeetingCode(title: string): string | null {
-    const value = title.trim().toLowerCase();
-    if (!value) {
-      return null;
-    }
-
-    const code =
-      value.match(/\b([a-z]{3}-[a-z]{4}-[a-z]{3})\b/)?.[1] ??
-      value.match(/\b([a-z]{3}-[a-z]{3}-[a-z]{4})\b/)?.[1];
-
-    return code ?? null;
   }
 
   private async getChromiumActiveTabUrl(
@@ -405,6 +549,139 @@ end tell
 
     const trimmed = url?.trim() ?? "";
     return trimmed.length > 0 ? trimmed : null;
+  }
+
+  private async getChromiumTabContexts(
+    appName: string
+  ): Promise<SourceMeetingContext[]> {
+    const raw = await this.runAppleScript(`
+tell application "${appName}"
+  set output to ""
+  if (count of windows) is 0 then return output
+  repeat with w in windows
+    try
+      repeat with t in tabs of w
+        try
+          set tabTitle to title of t as text
+          set tabUrl to ""
+          try
+            set tabUrl to URL of t as text
+          end try
+          set output to output & tabTitle & "|||" & tabUrl & linefeed
+        end try
+      end repeat
+    end try
+  end repeat
+  return output
+end tell
+`);
+
+    return this.parseTitleUrlLines(raw, "|||");
+  }
+
+  private async getSafariTabContexts(): Promise<SourceMeetingContext[]> {
+    const raw = await this.runAppleScript(`
+tell application "Safari"
+  set output to ""
+  if (count of windows) is 0 then return output
+  repeat with w in windows
+    try
+      repeat with t in tabs of w
+        try
+          set tabTitle to name of t as text
+          set tabUrl to ""
+          try
+            set tabUrl to URL of t as text
+          end try
+          set output to output & tabTitle & "|||" & tabUrl & linefeed
+        end try
+      end repeat
+    end try
+  end repeat
+  return output
+end tell
+`);
+
+    return this.parseTitleUrlLines(raw, "|||");
+  }
+
+  private async getNativeAppWindowContexts(
+    appName: string
+  ): Promise<SourceMeetingContext[]> {
+    const processCandidates =
+      appName === "Zen"
+        ? ["Zen", "zen", "Zen Browser"]
+        : [appName];
+
+    for (const processName of processCandidates) {
+      const raw = await this.runAppleScript(`
+tell application "System Events"
+  if not (exists process "${processName}") then return ""
+  tell process "${processName}"
+    set output to ""
+    repeat with w in windows
+      try
+        set output to output & (name of w as text) & linefeed
+      end try
+    end repeat
+    return output
+  end tell
+end tell
+`);
+
+      if (!raw) continue;
+
+      return raw
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0)
+        .map((windowTitle) => ({ windowTitle, meetingUrl: null }));
+    }
+
+    return [];
+  }
+
+  private async getWindowsAppContexts(
+    appName: string
+  ): Promise<SourceMeetingContext[]> {
+    const processNames = [...(WINDOWS_APP_TO_PROCESS.get(appName) ?? [])];
+    if (processNames.length === 0) {
+      // Fall back to lowercase token of app name.
+      processNames.push(appName.toLowerCase().replace(/\s+/g, ""));
+    }
+
+    const raw = await this.runWindowsProcessWindowsQuery(processNames);
+    if (!raw) return [];
+
+    return raw
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0)
+      .map((windowTitle) => ({ windowTitle, meetingUrl: null }));
+  }
+
+  private parseTitleUrlLines(
+    raw: string | null,
+    separator: string
+  ): SourceMeetingContext[] {
+    if (!raw) return [];
+
+    return raw
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0)
+      .map((line) => {
+        const idx = line.indexOf(separator);
+        if (idx < 0) {
+          return { windowTitle: line, meetingUrl: null };
+        }
+        const windowTitle = line.slice(0, idx).trim();
+        const meetingUrlRaw = line.slice(idx + separator.length).trim();
+        return {
+          windowTitle,
+          meetingUrl: meetingUrlRaw.length > 0 ? meetingUrlRaw : null,
+        };
+      });
   }
 
   private async runAppleScript(script: string): Promise<string | null> {
@@ -455,6 +732,77 @@ try {
   $processName = $proc.ProcessName
 } catch {}
 Write-Output ("{0}||{1}" -f $processName, $title)
+`;
+
+    try {
+      const { stdout } = await execFileAsync(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-Command",
+          script,
+        ],
+        { timeout: SCRIPT_TIMEOUT_MS }
+      );
+      const value = stdout.trim();
+      return value.length > 0 ? value : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async runWindowsProcessWindowsQuery(
+    processNames: string[]
+  ): Promise<string | null> {
+    if (process.platform !== "win32" || processNames.length === 0) {
+      return null;
+    }
+
+    const namesLiteral = processNames
+      .map((name) => `"${name.replace(/"/g, '`"')}"`)
+      .join(",");
+
+    const script = `
+$targetNames = @(${namesLiteral}) | ForEach-Object { $_.ToLowerInvariant() }
+$signature = @"
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Collections.Generic;
+public static class Win32Enum {
+  public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+  [DllImport("user32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
+  public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
+  [DllImport("user32.dll", SetLastError=true)]
+  public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+}
+"@
+Add-Type -TypeDefinition $signature | Out-Null
+$titles = New-Object System.Collections.Generic.List[string]
+$callback = [Win32Enum+EnumWindowsProc]{
+  param([IntPtr]$hWnd, [IntPtr]$lParam)
+  if (-not [Win32Enum]::IsWindowVisible($hWnd)) { return $true }
+  $builder = New-Object System.Text.StringBuilder 2048
+  [void][Win32Enum]::GetWindowText($hWnd, $builder, $builder.Capacity)
+  $title = $builder.ToString()
+  if ([string]::IsNullOrWhiteSpace($title)) { return $true }
+  [uint32]$processId = 0
+  [void][Win32Enum]::GetWindowThreadProcessId($hWnd, [ref]$processId)
+  try {
+    $proc = Get-Process -Id $processId -ErrorAction Stop
+    if ($targetNames -contains $proc.ProcessName.ToLowerInvariant()) {
+      $titles.Add($title) | Out-Null
+    }
+  } catch {}
+  return $true
+}
+[void][Win32Enum]::EnumWindows($callback, [IntPtr]::Zero)
+$titles | ForEach-Object { Write-Output $_ }
 `;
 
     try {

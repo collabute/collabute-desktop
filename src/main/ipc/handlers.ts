@@ -178,6 +178,7 @@ export function registerIpcHandlers(
       title?: string;
       meetingUrl?: string | null;
       sourceApp?: string;
+      detectionId?: string;
       calendarEventId?: string;
       calendarAttendees?: string[];
       captureMode?: RecordingStartOptions["captureMode"];
@@ -191,6 +192,7 @@ export function registerIpcHandlers(
         }>
       | { success: boolean; error?: string; code?: string; meetingId?: string };
     onMeetingPromptDismiss?: () => void;
+    onMeetingEndPromptCancel?: () => void;
     onWindowShow?: () => void;
     onWindowHide?: () => void;
     onWindowToggle?: () => void;
@@ -888,6 +890,7 @@ export function registerIpcHandlers(
         title?: string;
         meetingUrl?: string | null;
         sourceApp?: string;
+        detectionId?: string;
         calendarEventId?: string;
         calendarAttendees?: string[];
         captureMode?: RecordingStartOptions["captureMode"];
@@ -905,6 +908,14 @@ export function registerIpcHandlers(
     IPC_CHANNELS.MEETING_PROMPT_DISMISS,
     () => {
       options?.onMeetingPromptDismiss?.();
+      return { success: true };
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_END_PROMPT_CANCEL,
+    () => {
+      options?.onMeetingEndPromptCancel?.();
       return { success: true };
     }
   );
@@ -5934,6 +5945,7 @@ export function registerIpcHandlers(
     const serverUrl = storageService.getResolvedApiUrl();
     const tokens = authService.getTokens();
 
+    // Truly logged out — safe to report disconnected (not a transient failure).
     if (!tokens?.accessToken) {
       return {
         connected: false,
@@ -5945,54 +5957,32 @@ export function registerIpcHandlers(
 
     if (isOffline()) {
       warnOffline("LINEAR_STATUS");
-      return {
-        connected: false,
-        teamId: null,
-        teamName: null,
-        lastSyncedAt: null,
-      };
+      // Throw so React Query does not cache a false-negative as success.
+      throw new Error("Offline");
     }
 
-    try {
-      const response = await fetch(`${serverUrl}/api/linear/status`, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
+    const response = await fetchWithAuthRetry(`${serverUrl}/api/linear/status`);
 
-      if (!response.ok) {
-        return {
-          connected: false,
-          teamId: null,
-          teamName: null,
-          lastSyncedAt: null,
-        };
-      }
-
-      // Transform backend response (isConnected) to desktop format (connected)
-      const data = (await response.json()) as {
-        isConnected: boolean;
-        organizationName?: string;
-        defaultTeamId?: string;
-        defaultTeamName?: string;
-        lastSyncedAt?: string | null;
-      };
-
-      return {
-        connected: data.isConnected,
-        teamId: data.defaultTeamId ?? null,
-        teamName: data.defaultTeamName ?? null,
-        lastSyncedAt: data.lastSyncedAt ?? null,
-      };
-    } catch (error) {
-      console.error("[Linear] Error fetching status:", error);
-      return {
-        connected: false,
-        teamId: null,
-        teamName: null,
-        lastSyncedAt: null,
-      };
+    if (!response.ok) {
+      console.error("[Linear] Error fetching status:", response.status);
+      throw new Error(`Linear status fetch failed: ${response.status}`);
     }
+
+    // Transform backend response (isConnected) to desktop format (connected)
+    const data = (await response.json()) as {
+      isConnected: boolean;
+      organizationName?: string;
+      defaultTeamId?: string;
+      defaultTeamName?: string;
+      lastSyncedAt?: string | null;
+    };
+
+    return {
+      connected: data.isConnected,
+      teamId: data.defaultTeamId ?? null,
+      teamName: data.defaultTeamName ?? null,
+      lastSyncedAt: data.lastSyncedAt ?? null,
+    };
   });
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LINEAR_CONNECT, async () => {
@@ -6354,49 +6344,43 @@ export function registerIpcHandlers(
     const serverUrl = storageService.getResolvedApiUrl();
     const tokens = authService.getTokens();
 
+    // Truly logged out — safe to report disconnected (not a transient failure).
     if (!tokens?.accessToken) {
       return JIRA_DISCONNECTED_STATUS;
     }
 
     if (isOffline()) {
       warnOffline("JIRA_STATUS");
-      return JIRA_DISCONNECTED_STATUS;
+      // Throw so React Query does not cache a false-negative as success.
+      throw new Error("Offline");
     }
 
-    try {
-      const response = await fetch(`${serverUrl}/api/jira/status`, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
+    const response = await fetchWithAuthRetry(`${serverUrl}/api/jira/status`);
 
-      if (!response.ok) {
-        return JIRA_DISCONNECTED_STATUS;
-      }
-
-      const data = (await response.json()) as {
-        isConnected: boolean;
-        cloudId?: string;
-        siteUrl?: string;
-        siteName?: string;
-        defaultProjectId?: string;
-        defaultProjectName?: string;
-        lastSyncedAt?: string | null;
-      };
-
-      return {
-        connected: data.isConnected,
-        cloudId: data.cloudId ?? null,
-        siteUrl: data.siteUrl ?? null,
-        siteName: data.siteName ?? null,
-        projectId: data.defaultProjectId ?? null,
-        projectName: data.defaultProjectName ?? null,
-        lastSyncedAt: data.lastSyncedAt ?? null,
-      };
-    } catch (error) {
-      console.error("[Jira] Error fetching status:", error);
-      return JIRA_DISCONNECTED_STATUS;
+    if (!response.ok) {
+      console.error("[Jira] Error fetching status:", response.status);
+      throw new Error(`Jira status fetch failed: ${response.status}`);
     }
+
+    const data = (await response.json()) as {
+      isConnected: boolean;
+      cloudId?: string;
+      siteUrl?: string;
+      siteName?: string;
+      defaultProjectId?: string;
+      defaultProjectName?: string;
+      lastSyncedAt?: string | null;
+    };
+
+    return {
+      connected: data.isConnected,
+      cloudId: data.cloudId ?? null,
+      siteUrl: data.siteUrl ?? null,
+      siteName: data.siteName ?? null,
+      projectId: data.defaultProjectId ?? null,
+      projectName: data.defaultProjectName ?? null,
+      lastSyncedAt: data.lastSyncedAt ?? null,
+    };
   });
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.JIRA_CONNECT, async () => {

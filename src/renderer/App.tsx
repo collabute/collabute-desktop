@@ -65,10 +65,12 @@ import {
   slackKeys,
   teamsKeys,
   externalTaskKeys,
+  linearKeys,
   integrationsStatusKeys,
   fetchIntegrationsStatus,
   useIntegrationsStatus,
 } from "@renderer/hooks";
+import { jiraKeys } from "@renderer/features/integrations/hooks/use-jira-queries";
 import { ExternalTaskSyncManager } from "@renderer/features/tasks/components/external-task-sync-manager";
 import { identifyUser, resetUser } from "@renderer/lib/posthog";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
@@ -709,6 +711,14 @@ export function App() {
               ]);
 
               const integrations = await fetchIntegrationsStatus();
+              // Seed dedicated Linear/Jira status caches so Tasks/sidebar
+              // don't race a cold status fetch against a stale disconnected value.
+              queryClient.setQueryData(
+                linearKeys.status(),
+                integrations.linear
+              );
+              queryClient.setQueryData(jiraKeys.status(), integrations.jira);
+
               const providerType = integrations.linear.connected
                 ? ("LINEAR" as const)
                 : integrations.jira.connected
