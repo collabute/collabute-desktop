@@ -3,22 +3,26 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { timerRegistry } from "../utils/timer-registry";
 import {
-  absenceMissThresholdFor,
   evaluateWatchedPresence,
   extractMeetingCode,
   isLikelyMeetingCode,
   isLiveMeetingUrl,
+  ABSENCE_MISS_THRESHOLD,
+  LEAVE_SIGNAL_CONFIRMATIONS,
   MeetingEndMissTracker,
   type MeetingEndedReason,
   type SourceMeetingContext,
   type WatchedMeeting,
 } from "./meeting-end-detection";
+import {
+  evaluateGranolaEnd,
+  type GranolaPowerState,
+} from "./granola-end-policy";
 
 const execFileAsync = promisify(execFile);
 
-/** Discovery polls can be slower; watching needs snappy end detection. */
-const DISCOVERY_POLL_INTERVAL_MS = 5000;
-const WATCH_POLL_INTERVAL_MS = 2000;
+/** Same cadence as the pre-#115 detector that was stable in production. */
+const POLL_INTERVAL_MS = 5000;
 /** Active-tab / frontmost probes stay short; full tab dumps need more headroom. */
 const SCRIPT_TIMEOUT_MS = 1800;
 const TAB_ENUM_SCRIPT_TIMEOUT_MS = 4500;
@@ -117,6 +121,19 @@ type SourceContextsProbe =
 /** Raw script execution: empty stdout is success; timeout/error is failure. */
 type ScriptProbeResult = { ok: true; value: string } | { ok: false };
 
+export interface MeetingDetectorAudioSnapshot {
+  lastSpeechAt: number | null;
+  hasHeardSpeech: boolean;
+}
+
+export interface MeetingDetectorOptions {
+  /**
+   * Granola-style call-audio snapshot from the live recording stream
+   * (Screen Recording–backed system audio + mic).
+   */
+  getCallAudioSnapshot?: () => MeetingDetectorAudioSnapshot;
+}
+
 export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> {
   private pollTimer: NodeJS.Timeout | null = null;
   private isPolling = false;
@@ -124,9 +141,20 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
   private emittedFingerprints = new Map<string, number>();
   private lastErrorAt = 0;
   private watchedMeeting: WatchedMeeting | null = null;
-  private missTracker = new MeetingEndMissTracker();
+  private missTracker = new MeetingEndMissTracker(ABSENCE_MISS_THRESHOLD);
+  private leaveTracker = new MeetingEndMissTracker(LEAVE_SIGNAL_CONFIRMATIONS);
   private endEmitInFlight = false;
   private started = false;
+  private watchStartedAt = 0;
+  private powerState: GranolaPowerState = "awake";
+  private readonly getCallAudioSnapshot:
+    | (() => MeetingDetectorAudioSnapshot)
+    | null;
+
+  constructor(options: MeetingDetectorOptions = {}) {
+    super();
+    this.getCallAudioSnapshot = options.getCallAudioSnapshot ?? null;
+  }
 
   start(): void {
     if (!["darwin", "win32"].includes(process.platform) || this.started) {
@@ -134,7 +162,7 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
     }
 
     this.started = true;
-    this.schedulePollTimer(DISCOVERY_POLL_INTERVAL_MS);
+    this.schedulePollTimer();
     void this.poll();
   }
 
@@ -153,12 +181,13 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
       title: meeting.title,
       meetingUrl: meeting.meetingUrl,
       appName: meeting.appName,
+      scheduledEnd: meeting.scheduledEnd ?? null,
     };
-    this.missTracker = new MeetingEndMissTracker(
-      absenceMissThresholdFor(this.watchedMeeting)
-    );
+    this.missTracker = new MeetingEndMissTracker(ABSENCE_MISS_THRESHOLD);
+    this.leaveTracker = new MeetingEndMissTracker(LEAVE_SIGNAL_CONFIRMATIONS);
     this.endEmitInFlight = false;
-    this.schedulePollTimer(WATCH_POLL_INTERVAL_MS);
+    this.watchStartedAt = Date.now();
+    this.powerState = "awake";
 
     if (DEBUG_MEETING_DETECTOR) {
       console.log("[MeetingDetector] Watching meeting:", this.watchedMeeting);
@@ -167,27 +196,41 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
 
   clearWatch(): void {
     this.watchedMeeting = null;
-    this.missTracker = new MeetingEndMissTracker();
+    this.missTracker = new MeetingEndMissTracker(ABSENCE_MISS_THRESHOLD);
+    this.leaveTracker = new MeetingEndMissTracker(LEAVE_SIGNAL_CONFIRMATIONS);
     this.endEmitInFlight = false;
-    if (this.started) {
-      this.schedulePollTimer(DISCOVERY_POLL_INTERVAL_MS);
-    }
+    this.watchStartedAt = 0;
+    this.powerState = "awake";
   }
 
   /** Keep watching after soft-cancel; reset absence streak so we don't re-fire immediately. */
   acknowledgeEndCanceled(): void {
     this.missTracker.reset();
+    this.leaveTracker.reset();
     this.endEmitInFlight = false;
   }
 
-  private schedulePollTimer(intervalMs: number): void {
+  /** Granola: computer sleep ends transcription. */
+  notifySystemSleeping(): void {
+    this.powerState = "sleeping";
+    if (!this.watchedMeeting || this.endEmitInFlight) {
+      return;
+    }
+    this.emitMeetingEnded(this.watchedMeeting, "sleep");
+  }
+
+  notifySystemAwake(): void {
+    this.powerState = "awake";
+  }
+
+  private schedulePollTimer(): void {
     this.clearPollTimer();
     if (!this.started) {
       return;
     }
     this.pollTimer = timerRegistry.setInterval(() => {
       void this.poll();
-    }, intervalMs);
+    }, POLL_INTERVAL_MS);
   }
 
   private clearPollTimer(): void {
@@ -212,6 +255,9 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
     try {
       if (this.watchedMeeting && !this.endEmitInFlight) {
         await this.pollWatchedMeeting(this.watchedMeeting);
+        // While watching an active recording, skip join discovery so title
+        // churn cannot re-prompt a "new meeting" mid-call.
+        return;
       }
 
       const context = await this.getFrontmostContext();
@@ -264,6 +310,10 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
           "[MeetingDetector] Ignoring failed presence probe for watched meeting"
         );
       }
+      // Keep trackers stable on probe failure; still allow silence/sleep ends.
+      this.evaluateAndMaybeEnd(watched, { kind: "present" }, {
+        skipTrackerUpdate: true,
+      });
       return;
     }
 
@@ -279,21 +329,69 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
         contexts: probe.contexts,
         presence,
         misses: this.missTracker.getMissCount(),
+        leaveConfirms: this.leaveTracker.getMissCount(),
       });
     }
 
-    if (presence.kind === "present") {
-      this.missTracker.recordHit();
-      return;
+    this.evaluateAndMaybeEnd(watched, presence);
+  }
+
+  private evaluateAndMaybeEnd(
+    watched: WatchedMeeting,
+    presence: ReturnType<typeof evaluateWatchedPresence>,
+    options: { skipTrackerUpdate?: boolean } = {}
+  ): void {
+    if (!options.skipTrackerUpdate) {
+      if (presence.kind === "present") {
+        this.missTracker.recordHit();
+        this.leaveTracker.recordHit();
+      } else if (presence.kind === "left_signal") {
+        this.missTracker.recordHit();
+        this.leaveTracker.recordMiss();
+      } else {
+        this.leaveTracker.recordHit();
+        this.missTracker.recordMiss();
+      }
     }
 
-    if (presence.kind === "left_signal") {
-      this.emitMeetingEnded(watched, "left_signal");
-      return;
+    const audio = this.readCallAudioSnapshot();
+    const decision = evaluateGranolaEnd({
+      presence,
+      now: Date.now(),
+      watchStartedAt: this.watchStartedAt,
+      leaveConfirmations: this.leaveTracker.getMissCount(),
+      absenceMisses: this.missTracker.getMissCount(),
+      lastSpeechAt: audio.lastSpeechAt,
+      hasHeardSpeech: audio.hasHeardSpeech,
+      scheduledEndIso: watched.scheduledEnd ?? null,
+      powerState: this.powerState,
+    });
+
+    if (DEBUG_MEETING_DETECTOR) {
+      console.log("[MeetingDetector] Granola end decision:", decision);
     }
 
-    if (this.missTracker.recordMiss()) {
-      this.emitMeetingEnded(watched, "absent");
+    if (decision.action === "end") {
+      this.emitMeetingEnded(watched, decision.reason);
+    }
+  }
+
+  private readCallAudioSnapshot(): MeetingDetectorAudioSnapshot {
+    try {
+      return (
+        this.getCallAudioSnapshot?.() ?? {
+          lastSpeechAt: null,
+          hasHeardSpeech: false,
+        }
+      );
+    } catch (error) {
+      if (DEBUG_MEETING_DETECTOR) {
+        console.warn(
+          "[MeetingDetector] getCallAudioSnapshot failed:",
+          error instanceof Error ? error.message : error
+        );
+      }
+      return { lastSpeechAt: null, hasHeardSpeech: false };
     }
   }
 
@@ -304,6 +402,7 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
     if (this.endEmitInFlight) return;
     this.endEmitInFlight = true;
     this.missTracker.reset();
+    this.leaveTracker.reset();
 
     const event: MeetingEndedEvent = {
       id: watched.id,

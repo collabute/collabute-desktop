@@ -1,10 +1,17 @@
-export type MeetingEndedReason = "left_signal" | "absent";
+export type MeetingEndedReason =
+  | "left_signal"
+  | "absent"
+  | "silence"
+  | "calendar_end"
+  | "sleep";
 
 export interface WatchedMeeting {
   id: string;
   title: string;
   meetingUrl: string | null;
   appName: string;
+  /** Calendar event end (ISO), when known — Granola calendar boost. */
+  scheduledEnd?: string | null;
 }
 
 export interface SourceMeetingContext {
@@ -17,10 +24,17 @@ export type WatchedPresence =
   | { kind: "left_signal" }
   | { kind: "absent" };
 
-/** Consecutive successful absences before ending a title-only (native app) watch. */
-export const ABSENCE_MISS_THRESHOLD = 3;
-/** URL-backed browser watches: tab close is a strong signal — confirm twice. */
-export const URL_ABSENCE_MISS_THRESHOLD = 2;
+/** Consecutive successful absences before declaring the meeting ended (~20s at 5s poll). */
+export const ABSENCE_MISS_THRESHOLD = 4;
+/** Leave titles/URLs must hold across this many polls — never fire on a single glance. */
+export const LEAVE_SIGNAL_CONFIRMATIONS = 3;
+/** No auto-end right after watch starts (join interstitial / title churn). */
+export const WATCH_END_GRACE_MS = 90_000;
+/**
+ * Recent mic/system speech blocks auto-end (Granola-style: call audio still flowing).
+ * Screen Recording permission already powers this via system-audio capture.
+ */
+export const AUDIO_END_VETO_MS = 45_000;
 export const SOFT_CANCEL_MS = 8000;
 
 const LEAVE_TITLE_PATTERNS = [
@@ -41,11 +55,6 @@ const LEAVE_TITLE_PATTERNS = [
   /meeting quality/i,
   /post[- ]meeting/i,
 ];
-
-/** Threshold used while watching a meeting (URL watches end faster on tab close). */
-export function absenceMissThresholdFor(watched: WatchedMeeting): number {
-  return watched.meetingUrl ? URL_ABSENCE_MISS_THRESHOLD : ABSENCE_MISS_THRESHOLD;
-}
 
 const LIVE_TITLE_PATTERNS = [
   /google meet/,
@@ -97,7 +106,8 @@ export function isMeetingLeaveUrl(
   if (!watched) return false;
 
   const current = normalizeMeetingUrl(currentUrl);
-  if (!current) return true;
+  // Missing/empty URL is common during tab churn — not evidence of leave.
+  if (!current) return false;
 
   if (current === watched) return false;
 
