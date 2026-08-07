@@ -18,9 +18,18 @@ export type WatchedPresence =
   | { kind: "absent" };
 
 /** Consecutive successful absences before ending a title-only (native app) watch. */
-export const ABSENCE_MISS_THRESHOLD = 3;
-/** URL-backed browser watches: tab close is a strong signal — confirm twice. */
-export const URL_ABSENCE_MISS_THRESHOLD = 2;
+export const ABSENCE_MISS_THRESHOLD = 4;
+/** URL-backed browser watches: confirm tab gone a few times (still gated by audio). */
+export const URL_ABSENCE_MISS_THRESHOLD = 3;
+/** Leave titles/URLs must hold across this many polls — never fire on a single glance. */
+export const LEAVE_SIGNAL_CONFIRMATIONS = 3;
+/** No auto-end right after watch starts (join interstitial / title churn). */
+export const WATCH_END_GRACE_MS = 90_000;
+/**
+ * Recent mic/system speech blocks auto-end (Granola-style: call audio still flowing).
+ * Screen Recording permission already powers this via system-audio capture.
+ */
+export const AUDIO_END_VETO_MS = 45_000;
 export const SOFT_CANCEL_MS = 8000;
 
 const LEAVE_TITLE_PATTERNS = [
@@ -97,7 +106,8 @@ export function isMeetingLeaveUrl(
   if (!watched) return false;
 
   const current = normalizeMeetingUrl(currentUrl);
-  if (!current) return true;
+  // Missing/empty URL is common during tab churn — not evidence of leave.
+  if (!current) return false;
 
   if (current === watched) return false;
 

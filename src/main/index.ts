@@ -159,7 +159,9 @@ class CollabuteApp {
     );
     this.notificationService = new NotificationService(this.storageService);
     this.userNotificationClient = new UserNotificationClient();
-    this.meetingDetector = new MeetingDetectorService();
+    this.meetingDetector = new MeetingDetectorService({
+      isCallAudioActive: () => this.recordingService.hasRecentCallAudio(),
+    });
     this.networkMonitor = new NetworkMonitor();
     this.speechInputService = new SpeechInputService(
       this.permissionsService,

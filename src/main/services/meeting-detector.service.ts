@@ -8,7 +8,9 @@ import {
   extractMeetingCode,
   isLikelyMeetingCode,
   isLiveMeetingUrl,
+  LEAVE_SIGNAL_CONFIRMATIONS,
   MeetingEndMissTracker,
+  WATCH_END_GRACE_MS,
   type MeetingEndedReason,
   type SourceMeetingContext,
   type WatchedMeeting,
@@ -117,6 +119,14 @@ type SourceContextsProbe =
 /** Raw script execution: empty stdout is success; timeout/error is failure. */
 type ScriptProbeResult = { ok: true; value: string } | { ok: false };
 
+export interface MeetingDetectorOptions {
+  /**
+   * Granola-style gate: when call audio (mic/system) was recently heard,
+   * do not auto-end even if tab metadata looks gone.
+   */
+  isCallAudioActive?: () => boolean;
+}
+
 export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> {
   private pollTimer: NodeJS.Timeout | null = null;
   private isPolling = false;
@@ -125,8 +135,16 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
   private lastErrorAt = 0;
   private watchedMeeting: WatchedMeeting | null = null;
   private missTracker = new MeetingEndMissTracker();
+  private leaveTracker = new MeetingEndMissTracker(LEAVE_SIGNAL_CONFIRMATIONS);
   private endEmitInFlight = false;
   private started = false;
+  private watchStartedAt = 0;
+  private readonly isCallAudioActive: (() => boolean) | null;
+
+  constructor(options: MeetingDetectorOptions = {}) {
+    super();
+    this.isCallAudioActive = options.isCallAudioActive ?? null;
+  }
 
   start(): void {
     if (!["darwin", "win32"].includes(process.platform) || this.started) {
@@ -157,7 +175,9 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
     this.missTracker = new MeetingEndMissTracker(
       absenceMissThresholdFor(this.watchedMeeting)
     );
+    this.leaveTracker = new MeetingEndMissTracker(LEAVE_SIGNAL_CONFIRMATIONS);
     this.endEmitInFlight = false;
+    this.watchStartedAt = Date.now();
     this.schedulePollTimer(WATCH_POLL_INTERVAL_MS);
 
     if (DEBUG_MEETING_DETECTOR) {
@@ -168,7 +188,9 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
   clearWatch(): void {
     this.watchedMeeting = null;
     this.missTracker = new MeetingEndMissTracker();
+    this.leaveTracker = new MeetingEndMissTracker(LEAVE_SIGNAL_CONFIRMATIONS);
     this.endEmitInFlight = false;
+    this.watchStartedAt = 0;
     if (this.started) {
       this.schedulePollTimer(DISCOVERY_POLL_INTERVAL_MS);
     }
@@ -177,6 +199,7 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
   /** Keep watching after soft-cancel; reset absence streak so we don't re-fire immediately. */
   acknowledgeEndCanceled(): void {
     this.missTracker.reset();
+    this.leaveTracker.reset();
     this.endEmitInFlight = false;
   }
 
@@ -279,22 +302,62 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
         contexts: probe.contexts,
         presence,
         misses: this.missTracker.getMissCount(),
+        leaveConfirms: this.leaveTracker.getMissCount(),
       });
     }
 
     if (presence.kind === "present") {
       this.missTracker.recordHit();
+      this.leaveTracker.recordHit();
+      return;
+    }
+
+    // Granola-style: never auto-end during join grace or while call audio flows.
+    if (this.shouldDeferMeetingEnd()) {
+      this.missTracker.recordHit();
+      this.leaveTracker.recordHit();
+      if (DEBUG_MEETING_DETECTOR) {
+        console.log("[MeetingDetector] Deferring meeting end (grace/audio)");
+      }
       return;
     }
 
     if (presence.kind === "left_signal") {
-      this.emitMeetingEnded(watched, "left_signal");
+      this.missTracker.recordHit();
+      if (this.leaveTracker.recordMiss()) {
+        this.emitMeetingEnded(watched, "left_signal");
+      }
       return;
     }
 
+    this.leaveTracker.recordHit();
     if (this.missTracker.recordMiss()) {
       this.emitMeetingEnded(watched, "absent");
     }
+  }
+
+  private shouldDeferMeetingEnd(): boolean {
+    if (this.watchStartedAt > 0) {
+      const elapsed = Date.now() - this.watchStartedAt;
+      if (elapsed < WATCH_END_GRACE_MS) {
+        return true;
+      }
+    }
+
+    try {
+      if (this.isCallAudioActive?.()) {
+        return true;
+      }
+    } catch (error) {
+      if (DEBUG_MEETING_DETECTOR) {
+        console.warn(
+          "[MeetingDetector] isCallAudioActive failed:",
+          error instanceof Error ? error.message : error
+        );
+      }
+    }
+
+    return false;
   }
 
   private emitMeetingEnded(

@@ -2,13 +2,16 @@ import { describe, expect, it } from "bun:test";
 import {
   ABSENCE_MISS_THRESHOLD,
   absenceMissThresholdFor,
+  AUDIO_END_VETO_MS,
   evaluateWatchedPresence,
   extractMeetingCode,
   isMeetingLeaveTitle,
   isMeetingLeaveUrl,
+  LEAVE_SIGNAL_CONFIRMATIONS,
   MeetingEndMissTracker,
   normalizeMeetingUrl,
   URL_ABSENCE_MISS_THRESHOLD,
+  WATCH_END_GRACE_MS,
   type WatchedMeeting,
 } from "./meeting-end-detection";
 
@@ -76,6 +79,16 @@ describe("meeting-end-detection helpers", () => {
         "https://meet.google.com/abc-defg-hij"
       )
     ).toBe(false);
+    // Empty/missing URL during tab churn is not a leave.
+    expect(
+      isMeetingLeaveUrl(null, "https://meet.google.com/abc-defg-hij")
+    ).toBe(false);
+  });
+
+  it("exposes Granola-style end gates", () => {
+    expect(WATCH_END_GRACE_MS).toBeGreaterThanOrEqual(60_000);
+    expect(AUDIO_END_VETO_MS).toBeGreaterThanOrEqual(30_000);
+    expect(LEAVE_SIGNAL_CONFIRMATIONS).toBeGreaterThanOrEqual(2);
   });
 
   it("extracts Meet-style codes", () => {
@@ -188,7 +201,9 @@ describe("MeetingEndMissTracker", () => {
 
   it("supports a tighter URL-backed threshold", () => {
     const tracker = new MeetingEndMissTracker(URL_ABSENCE_MISS_THRESHOLD);
-    expect(tracker.recordMiss()).toBe(false);
+    for (let i = 0; i < URL_ABSENCE_MISS_THRESHOLD - 1; i += 1) {
+      expect(tracker.recordMiss()).toBe(false);
+    }
     expect(tracker.recordMiss()).toBe(true);
   });
 

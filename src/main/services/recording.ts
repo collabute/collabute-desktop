@@ -19,6 +19,8 @@ import {
   type BrowserSpeakerSession,
 } from "./api/meeting-api-client";
 import { MeetingRoomDetector } from "./meeting-room-detector";
+import { AudioActivityTracker } from "./audio-activity-tracker";
+import { AUDIO_END_VETO_MS } from "./meeting-end-detection";
 import { timerRegistry } from "../utils/timer-registry";
 import { ipcBroadcaster } from "../utils/ipc-broadcaster";
 
@@ -85,9 +87,18 @@ export class RecordingService {
   private chunkHandlers: Set<ChunkHandler> = new Set();
   private stateChangeHandlers: Set<(state: RecordingState) => void> = new Set();
   private modeDetector: MeetingRoomDetector | null = null;
+  private audioActivity = new AudioActivityTracker();
 
   getState(): RecordingState {
     return { ...this.state };
+  }
+
+  /**
+   * Granola-style end gate: recent mic/system speech means the call is still live.
+   * Uses the same Screen Recording–backed system audio stream we already capture.
+   */
+  hasRecentCallAudio(windowMs: number = AUDIO_END_VETO_MS): boolean {
+    return this.audioActivity.hadSpeechWithin(windowMs);
   }
 
   getCurrentMeeting(): Meeting | null {
@@ -573,6 +584,7 @@ export class RecordingService {
   private handleAudioChunk(chunkWithData: AudioChunkWithData): void {
     const rmsLevel = this.calculateRmsLevel(chunkWithData.data);
     this.updateAudioLevel(rmsLevel);
+    this.audioActivity.ingest(rmsLevel, chunkWithData.chunk.timestamp);
     this.feedModeDetector(chunkWithData, rmsLevel);
 
     const sequenceNum = this.streamClient?.getSequenceNumber() ?? 0;
@@ -908,6 +920,7 @@ export class RecordingService {
     this.currentMeeting = null;
     this.tokenProvider = null;
     this.modeDetector = null;
+    this.audioActivity.reset();
   }
 
   private async resolveAccessToken(
