@@ -24,6 +24,7 @@ const DEBUG_MEETING_DETECTOR =
 const CHROMIUM_BROWSERS = new Set([
   "Google Chrome",
   "Helium",
+  "Dia",
   "Brave Browser",
   "Microsoft Edge",
   "Arc",
@@ -31,12 +32,18 @@ const CHROMIUM_BROWSERS = new Set([
   "Opera",
 ]);
 
+/** Firefox-family browsers: title heuristics only (no Chromium tab URL scripting). */
+const TITLE_ONLY_BROWSERS = new Set(["Zen", "Zen Browser"]);
+
 const WINDOWS_PROCESS_NAMES = new Map<string, string>([
   ["chrome", "Google Chrome"],
   ["msedge", "Microsoft Edge"],
   ["brave", "Brave Browser"],
   ["vivaldi", "Vivaldi"],
   ["opera", "Opera"],
+  ["helium", "Helium"],
+  ["dia", "Dia"],
+  ["zen", "Zen"],
   ["slack", "Slack"],
   ["teams", "Microsoft Teams"],
   ["ms-teams", "Microsoft Teams"],
@@ -47,6 +54,10 @@ const WINDOWS_PROCESS_NAMES = new Map<string, string>([
 
 const WINDOWS_APP_TO_PROCESS = new Map<string, string[]>([
   ["Google Chrome", ["chrome"]],
+  ["Helium", ["helium"]],
+  ["Dia", ["dia"]],
+  ["Zen", ["zen"]],
+  ["Zen Browser", ["zen"]],
   ["Microsoft Edge", ["msedge"]],
   ["Brave Browser", ["brave"]],
   ["Vivaldi", ["vivaldi"]],
@@ -284,6 +295,14 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
     return true;
   }
 
+  private isSupportedBrowser(appName: string): boolean {
+    return (
+      appName === "Safari" ||
+      CHROMIUM_BROWSERS.has(appName) ||
+      TITLE_ONLY_BROWSERS.has(appName)
+    );
+  }
+
   private async getSourceAppContexts(
     appName: string
   ): Promise<SourceMeetingContext[]> {
@@ -299,6 +318,7 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
       return this.getSafariTabContexts();
     }
 
+    // Zen (Firefox-family) and native meeting apps: window titles only.
     return this.getNativeAppWindowContexts(appName);
   }
 
@@ -324,7 +344,7 @@ end tell
     }
 
     const [appNameRaw, windowTitleRaw] = appAndTitleRaw.split("||");
-    const appName = (appNameRaw ?? "").trim();
+    const appName = this.normalizeAppName((appNameRaw ?? "").trim());
     const windowTitle = (windowTitleRaw ?? "").trim();
 
     if (!appName) {
@@ -341,6 +361,20 @@ end tell
     return { appName, windowTitle, meetingUrl };
   }
 
+  private normalizeAppName(appName: string): string {
+    const lower = appName.toLowerCase();
+    if (lower === "zen" || lower === "zen browser") {
+      return "Zen";
+    }
+    if (lower === "dia") {
+      return "Dia";
+    }
+    if (lower === "helium") {
+      return "Helium";
+    }
+    return appName;
+  }
+
   private async getWindowsFrontmostContext(): Promise<FrontmostContext | null> {
     const raw = await this.runWindowsForegroundWindowQuery();
     if (!raw) {
@@ -355,11 +389,12 @@ end tell
       return null;
     }
 
-    const appName =
+    const appName = this.normalizeAppName(
       WINDOWS_PROCESS_NAMES.get(processName) ??
-      (processName
-        ? processName.charAt(0).toUpperCase() + processName.slice(1)
-        : "");
+        (processName
+          ? processName.charAt(0).toUpperCase() + processName.slice(1)
+          : "")
+    );
 
     if (!appName) {
       return null;
@@ -384,8 +419,7 @@ end tell
     const hasMeetingTitle = this.isMeetingTitle(context.windowTitle);
     const hasMeetingCode = isLikelyMeetingCode(context.windowTitle);
     const isMeetingApp = NATIVE_MEETING_APPS.has(context.appName);
-    const isSupportedBrowser =
-      context.appName === "Safari" || CHROMIUM_BROWSERS.has(context.appName);
+    const isSupportedBrowser = this.isSupportedBrowser(context.appName);
 
     const isMeetingContext =
       hasMeetingUrl ||
@@ -441,6 +475,9 @@ end tell
       [/\s*[-|]\s*Google Meet$/i, ""],
       [/\s*[-|]\s*Google Chrome$/i, ""],
       [/\s*[-|]\s*Helium$/i, ""],
+      [/\s*[-|]\s*Dia$/i, ""],
+      [/\s*[-|]\s*Zen Browser$/i, ""],
+      [/\s*[-|]\s*Zen$/i, ""],
       [/\s*[-|]\s*Microsoft Edge$/i, ""],
       [/\s*[-|]\s*Brave$/i, ""],
       [/\s*[-|]\s*Vivaldi$/i, ""],
@@ -571,10 +608,16 @@ end tell
   private async getNativeAppWindowContexts(
     appName: string
   ): Promise<SourceMeetingContext[]> {
-    const raw = await this.runAppleScript(`
+    const processCandidates =
+      appName === "Zen"
+        ? ["Zen", "zen", "Zen Browser"]
+        : [appName];
+
+    for (const processName of processCandidates) {
+      const raw = await this.runAppleScript(`
 tell application "System Events"
-  if not (exists process "${appName}") then return ""
-  tell process "${appName}"
+  if not (exists process "${processName}") then return ""
+  tell process "${processName}"
     set output to ""
     repeat with w in windows
       try
@@ -586,13 +629,16 @@ tell application "System Events"
 end tell
 `);
 
-    if (!raw) return [];
+      if (!raw) continue;
 
-    return raw
-      .split("\n")
-      .map((line) => line.trim())
-      .filter((line) => line.length > 0)
-      .map((windowTitle) => ({ windowTitle, meetingUrl: null }));
+      return raw
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0)
+        .map((windowTitle) => ({ windowTitle, meetingUrl: null }));
+    }
+
+    return [];
   }
 
   private async getWindowsAppContexts(
