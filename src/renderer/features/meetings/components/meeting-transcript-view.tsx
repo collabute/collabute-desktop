@@ -1118,6 +1118,7 @@ export function LiveTranscriptContent({
   segments,
   selfName,
   meetingStartAt,
+  connectionPhase = "live",
 }: {
   segments: TranscriptSegment[];
   selfName?: string;
@@ -1127,6 +1128,8 @@ export function LiveTranscriptContent({
    */
   mode?: MeetingMode | null;
   meetingStartAt?: string | null;
+  /** Soften empty state while audio/WS are still connecting. */
+  connectionPhase?: "connecting" | "live";
 }) {
   const blocks = useMemo(
     () => groupConsecutiveSegments(segments, selfName),
@@ -1135,14 +1138,30 @@ export function LiveTranscriptContent({
 
   if (segments.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-16">
+      <div className="flex flex-col items-center justify-center py-16 motion-safe:animate-fade-in">
         <div className="relative mb-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted/60">
-            <LiveWaveformIcon className="h-6 w-6 text-muted-foreground/60" />
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted/40">
+            <LiveWaveformIcon
+              className={cn(
+                "h-6 w-6 text-muted-foreground/70",
+                connectionPhase === "live" && "motion-safe:animate-pulse"
+              )}
+            />
           </div>
-          <div className="absolute inset-0 animate-ping rounded-full border-2 border-muted-foreground/20" />
+          <div
+            className={cn(
+              "absolute inset-0 rounded-full border border-muted-foreground/15",
+              connectionPhase === "connecting"
+                ? "motion-safe:animate-pulse"
+                : "motion-safe:animate-ping"
+            )}
+          />
         </div>
-        <p className="text-sm text-muted-foreground">Listening...</p>
+        <p className="text-sm text-muted-foreground/80">
+          {connectionPhase === "connecting"
+            ? "Getting ready…"
+            : "Speak to begin the transcript"}
+        </p>
       </div>
     );
   }

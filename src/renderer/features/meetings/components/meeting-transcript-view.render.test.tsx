@@ -66,4 +66,18 @@ describe("conference-room transcript presentation", () => {
     expect(html).toContain("Conference room");
     expect(html).toContain("This is a live conference-room transcript.");
   });
+
+  it("renders a calm empty live state instead of a loading spinner", () => {
+    const connecting = renderToStaticMarkup(
+      <LiveTranscriptContent segments={[]} connectionPhase="connecting" />
+    );
+    const live = renderToStaticMarkup(
+      <LiveTranscriptContent segments={[]} connectionPhase="live" />
+    );
+
+    expect(connecting).toContain("Getting ready");
+    expect(connecting).not.toContain("Listening...");
+    expect(live).toContain("Speak to begin the transcript");
+    expect(live).not.toContain("Listening...");
+  });
 });

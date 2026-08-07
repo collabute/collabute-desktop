@@ -1,4 +1,3 @@
-import { SpinnerGapIcon } from "@renderer/lib/hugeicons";
 import { useState, useEffect, useCallback, useMemo, memo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence } from "framer-motion";
@@ -384,7 +383,6 @@ export const HomeViewMinimal = memo(
       [onSendMessage, runIntegrationConnect]
     );
 
-    const isStarting = recording?.status === "starting";
     const activeChatAction = useMemo(
       () => getLatestPendingChatAction(messages),
       [messages]
@@ -678,23 +676,9 @@ export const HomeViewMinimal = memo(
       ]
     );
 
-    // Starting state
-    if (isStarting) {
-      return (
-        <div className="flex flex-col h-full bg-background">
-          <div className="flex-1 flex flex-col items-center justify-center">
-            <SpinnerGapIcon
-              size={48}
-              weight="bold"
-              className="text-accent animate-spin mb-4"
-            />
-            <p className="text-muted-foreground">Starting recording...</p>
-          </div>
-        </div>
-      );
-    }
-
-    // Idle state — chat-focused when a thread is active
+    // Idle state — chat-focused when a thread is active.
+    // Recording start navigates to the live transcript as soon as meetingId
+    // arrives; keep home interactive (no full-screen starting spinner).
     if (messages.length > 0) {
       return (
         <div className="flex h-full flex-col bg-background">

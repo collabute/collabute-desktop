@@ -109,6 +109,8 @@ import {
   advanceActiveRecordingNavigation,
   type ActiveRecordingNavigationState,
 } from "@renderer/features/recording/lib/active-recording-navigation";
+import { isLiveRecordingForMeeting } from "@renderer/features/recording/lib/is-live-recording-session";
+import { seedOptimisticLiveMeeting } from "@renderer/features/meetings/lib/optimistic-live-meeting";
 import { isMacPlatform } from "@renderer/lib/platform";
 import type { UpcomingMeetingContext } from "@renderer/features/meetings/lib/upcoming-meeting";
 import {
@@ -422,18 +424,35 @@ export function App() {
         activateMeetings?: boolean;
         upcomingContext?: UpcomingMeetingContext | null;
         transcriptFocus?: TranscriptFocus | null;
+        /** Skip startTransition so live recording nav paints immediately. */
+        urgent?: boolean;
       }
     ) => {
-      startTransition(() => {
+      const apply = () => {
         setUpcomingMeetingContext(options?.upcomingContext ?? null);
         setSelectedMeetingId(meetingId);
         setPendingTranscriptFocus(options?.transcriptFocus ?? null);
         if (options?.activateMeetings) {
           setActiveView("meetings");
         }
-      });
+      };
+
+      if (options?.urgent) {
+        apply();
+        return;
+      }
+
+      startTransition(apply);
     },
     []
+  );
+
+  const openLiveMeetingTranscript = useCallback(
+    (meetingId: string, meetingName?: string | null) => {
+      seedOptimisticLiveMeeting(queryClient, meetingId, meetingName ?? null);
+      selectMeeting(meetingId, { activateMeetings: true, urgent: true });
+    },
+    [queryClient, selectMeeting]
   );
 
   const openCurrentMeeting = useCallback(
@@ -442,10 +461,13 @@ export function App() {
       if (!targetMeetingId) {
         return false;
       }
-      selectMeeting(targetMeetingId, { activateMeetings: true });
+      openLiveMeetingTranscript(
+        targetMeetingId,
+        recordingStateRef.current?.meetingName
+      );
       return true;
     },
-    [selectMeeting]
+    [openLiveMeetingTranscript]
   );
 
   // Open the canonical detail once when a recording starts or hydrates. Keep
@@ -462,9 +484,22 @@ export function App() {
     activeRecordingNavigationRef.current = update.state;
 
     if (update.meetingIdToOpen) {
-      selectMeeting(update.meetingIdToOpen, { activateMeetings: true });
+      openLiveMeetingTranscript(
+        update.meetingIdToOpen,
+        recording?.meetingName ?? null
+      );
     }
-  }, [recording?.meetingId, recording?.status, selectMeeting]);
+  }, [
+    openLiveMeetingTranscript,
+    recording?.meetingId,
+    recording?.meetingName,
+    recording?.status,
+  ]);
+
+  // Prefetch MeetingDetail chunk so Start → transcript does not hit Suspense.
+  useEffect(() => {
+    void import("@renderer/features/meetings/components");
+  }, []);
 
   const hydrateRecordingState = useCallback(async () => {
     try {
@@ -912,13 +947,21 @@ export function App() {
           }
         }
 
-        // Navigate to meeting detail when recording starts (fallback for tray-initiated recordings)
-        if (
-          state.status === "recording" &&
-          state.meetingId &&
-          previousStatus !== "recording"
-        ) {
-          selectMeeting(state.meetingId, { activateMeetings: true });
+        // Open live transcript as soon as meetingId exists (including mid-start).
+        // Uses the same dedupe helper as the recording-state effect.
+        const navigationUpdate = advanceActiveRecordingNavigation(
+          activeRecordingNavigationRef.current,
+          {
+            status: state.status,
+            meetingId: state.meetingId,
+          }
+        );
+        activeRecordingNavigationRef.current = navigationUpdate.state;
+        if (navigationUpdate.meetingIdToOpen) {
+          openLiveMeetingTranscript(
+            navigationUpdate.meetingIdToOpen,
+            state.meetingName
+          );
         }
 
         setRecording(state);
@@ -1498,7 +1541,7 @@ export function App() {
           timestamp: Date.now(),
         });
         if (result.meetingId) {
-          selectMeeting(result.meetingId, { activateMeetings: true });
+          openLiveMeetingTranscript(result.meetingId, recordingOptions?.title);
         }
         trackRecordingAction("STARTED_MANUAL", {
           meetingId: result.meetingId,
@@ -1570,6 +1613,7 @@ export function App() {
       permissions,
       showSubscriptionGate,
       buildRecordingConflictPayload,
+      openLiveMeetingTranscript,
     ]
   );
 
@@ -2210,6 +2254,55 @@ export function App() {
     message?: string;
   }) => <LoadingCubes message={message} />;
 
+  const LiveMeetingSuspenseFallback = ({
+    title,
+    isLive,
+  }: {
+    title?: string | null;
+    isLive: boolean;
+  }) => {
+    if (!isLive) {
+      return <LoadingFallback message="Loading meeting..." />;
+    }
+
+    return (
+      <div className="flex h-full flex-col motion-safe:animate-live-meeting-enter">
+        <div className="flex-1 overflow-hidden px-6 py-5">
+          <div className="mx-auto w-full max-w-3xl">
+            <header className="mb-6">
+              {title?.trim() ? (
+                <h1 className="truncate text-xl font-semibold tracking-tight text-foreground">
+                  {title.trim()}
+                </h1>
+              ) : (
+                <div className="h-6 w-3/4 animate-pulse rounded bg-muted/60" />
+              )}
+            </header>
+            <div className="mb-5 flex border-b border-border/60">
+              <div className="border-b-2 border-transparent px-4 py-3 text-sm text-muted-foreground">
+                Overview
+              </div>
+              <div className="border-b-2 border-primary px-4 py-3 text-sm font-medium text-foreground">
+                Transcript
+              </div>
+            </div>
+            <div className="flex flex-col items-center justify-center py-16">
+              <div className="relative mb-4">
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted/40">
+                  <HugeiconsIcon
+                    icon={Video02Icon}
+                    className="h-5 w-5 text-muted-foreground/70 motion-safe:animate-pulse"
+                  />
+                </div>
+              </div>
+              <p className="text-sm text-muted-foreground/80">Getting ready…</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   const withOfflineOverlay = (content: React.ReactNode) => (
     <div
       className={cn(
@@ -2401,7 +2494,20 @@ export function App() {
                   selectedMeetingId ? (
                     <Suspense
                       fallback={
-                        <LoadingFallback message="Loading meeting..." />
+                        <LiveMeetingSuspenseFallback
+                          title={
+                            isLiveRecordingForMeeting(
+                              recording,
+                              selectedMeetingId
+                            )
+                              ? recording?.meetingName
+                              : null
+                          }
+                          isLive={isLiveRecordingForMeeting(
+                            recording,
+                            selectedMeetingId
+                          )}
+                        />
                       }
                     >
                       <MeetingDetail
@@ -2413,10 +2519,10 @@ export function App() {
                           handleTranscriptFocusConsumed
                         }
                         onViewMeeting={handleViewMeeting}
-                        isLiveRecording={
-                          recording?.status === "recording" &&
-                          recording?.meetingId === selectedMeetingId
-                        }
+                        isLiveRecording={isLiveRecordingForMeeting(
+                          recording,
+                          selectedMeetingId
+                        )}
                         userName={user?.name}
                         recording={recording}
                         onStartRecording={startRecordingIntent}
@@ -2475,7 +2581,20 @@ export function App() {
                       (selectedMeetingId ? (
                         <Suspense
                           fallback={
-                            <LoadingFallback message="Loading meeting..." />
+                            <LiveMeetingSuspenseFallback
+                              title={
+                                isLiveRecordingForMeeting(
+                                  recording,
+                                  selectedMeetingId
+                                )
+                                  ? recording?.meetingName
+                                  : null
+                              }
+                              isLive={isLiveRecordingForMeeting(
+                                recording,
+                                selectedMeetingId
+                              )}
+                            />
                           }
                         >
                           <MeetingDetail
@@ -2487,10 +2606,10 @@ export function App() {
                               handleTranscriptFocusConsumed
                             }
                             onViewMeeting={handleViewMeeting}
-                            isLiveRecording={
-                              recording?.status === "recording" &&
-                              recording?.meetingId === selectedMeetingId
-                            }
+                            isLiveRecording={isLiveRecordingForMeeting(
+                              recording,
+                              selectedMeetingId
+                            )}
                             userName={user?.name}
                             recording={recording}
                             onStartRecording={startRecordingIntent}
