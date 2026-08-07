@@ -3,11 +3,11 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { timerRegistry } from "../utils/timer-registry";
 import {
-  absenceMissThresholdFor,
   evaluateWatchedPresence,
   extractMeetingCode,
   isLikelyMeetingCode,
   isLiveMeetingUrl,
+  ABSENCE_MISS_THRESHOLD,
   LEAVE_SIGNAL_CONFIRMATIONS,
   MeetingEndMissTracker,
   WATCH_END_GRACE_MS,
@@ -18,9 +18,8 @@ import {
 
 const execFileAsync = promisify(execFile);
 
-/** Discovery polls can be slower; watching needs snappy end detection. */
-const DISCOVERY_POLL_INTERVAL_MS = 5000;
-const WATCH_POLL_INTERVAL_MS = 2000;
+/** Same cadence as the pre-#115 detector that was stable in production. */
+const POLL_INTERVAL_MS = 5000;
 /** Active-tab / frontmost probes stay short; full tab dumps need more headroom. */
 const SCRIPT_TIMEOUT_MS = 1800;
 const TAB_ENUM_SCRIPT_TIMEOUT_MS = 4500;
@@ -152,7 +151,7 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
     }
 
     this.started = true;
-    this.schedulePollTimer(DISCOVERY_POLL_INTERVAL_MS);
+    this.schedulePollTimer();
     void this.poll();
   }
 
@@ -172,13 +171,10 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
       meetingUrl: meeting.meetingUrl,
       appName: meeting.appName,
     };
-    this.missTracker = new MeetingEndMissTracker(
-      absenceMissThresholdFor(this.watchedMeeting)
-    );
+    this.missTracker = new MeetingEndMissTracker(ABSENCE_MISS_THRESHOLD);
     this.leaveTracker = new MeetingEndMissTracker(LEAVE_SIGNAL_CONFIRMATIONS);
     this.endEmitInFlight = false;
     this.watchStartedAt = Date.now();
-    this.schedulePollTimer(WATCH_POLL_INTERVAL_MS);
 
     if (DEBUG_MEETING_DETECTOR) {
       console.log("[MeetingDetector] Watching meeting:", this.watchedMeeting);
@@ -187,13 +183,10 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
 
   clearWatch(): void {
     this.watchedMeeting = null;
-    this.missTracker = new MeetingEndMissTracker();
+    this.missTracker = new MeetingEndMissTracker(ABSENCE_MISS_THRESHOLD);
     this.leaveTracker = new MeetingEndMissTracker(LEAVE_SIGNAL_CONFIRMATIONS);
     this.endEmitInFlight = false;
     this.watchStartedAt = 0;
-    if (this.started) {
-      this.schedulePollTimer(DISCOVERY_POLL_INTERVAL_MS);
-    }
   }
 
   /** Keep watching after soft-cancel; reset absence streak so we don't re-fire immediately. */
@@ -203,14 +196,14 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
     this.endEmitInFlight = false;
   }
 
-  private schedulePollTimer(intervalMs: number): void {
+  private schedulePollTimer(): void {
     this.clearPollTimer();
     if (!this.started) {
       return;
     }
     this.pollTimer = timerRegistry.setInterval(() => {
       void this.poll();
-    }, intervalMs);
+    }, POLL_INTERVAL_MS);
   }
 
   private clearPollTimer(): void {
@@ -235,6 +228,9 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
     try {
       if (this.watchedMeeting && !this.endEmitInFlight) {
         await this.pollWatchedMeeting(this.watchedMeeting);
+        // While watching an active recording, skip join discovery so title
+        // churn cannot re-prompt a "new meeting" mid-call.
+        return;
       }
 
       const context = await this.getFrontmostContext();

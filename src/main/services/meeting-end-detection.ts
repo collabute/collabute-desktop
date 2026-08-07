@@ -17,10 +17,8 @@ export type WatchedPresence =
   | { kind: "left_signal" }
   | { kind: "absent" };
 
-/** Consecutive successful absences before ending a title-only (native app) watch. */
+/** Consecutive successful absences before declaring the meeting ended (~20s at 5s poll). */
 export const ABSENCE_MISS_THRESHOLD = 4;
-/** URL-backed browser watches: confirm tab gone a few times (still gated by audio). */
-export const URL_ABSENCE_MISS_THRESHOLD = 3;
 /** Leave titles/URLs must hold across this many polls — never fire on a single glance. */
 export const LEAVE_SIGNAL_CONFIRMATIONS = 3;
 /** No auto-end right after watch starts (join interstitial / title churn). */
@@ -50,11 +48,6 @@ const LEAVE_TITLE_PATTERNS = [
   /meeting quality/i,
   /post[- ]meeting/i,
 ];
-
-/** Threshold used while watching a meeting (URL watches end faster on tab close). */
-export function absenceMissThresholdFor(watched: WatchedMeeting): number {
-  return watched.meetingUrl ? URL_ABSENCE_MISS_THRESHOLD : ABSENCE_MISS_THRESHOLD;
-}
 
 const LIVE_TITLE_PATTERNS = [
   /google meet/,
