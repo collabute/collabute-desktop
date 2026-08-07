@@ -1,14 +1,15 @@
 import { describe, expect, it } from "bun:test";
 import {
   ABSENCE_MISS_THRESHOLD,
-  absenceMissThresholdFor,
+  AUDIO_END_VETO_MS,
   evaluateWatchedPresence,
   extractMeetingCode,
   isMeetingLeaveTitle,
   isMeetingLeaveUrl,
+  LEAVE_SIGNAL_CONFIRMATIONS,
   MeetingEndMissTracker,
   normalizeMeetingUrl,
-  URL_ABSENCE_MISS_THRESHOLD,
+  WATCH_END_GRACE_MS,
   type WatchedMeeting,
 } from "./meeting-end-detection";
 
@@ -51,12 +52,6 @@ describe("meeting-end-detection helpers", () => {
     expect(isMeetingLeaveTitle("How to rejoin a gym membership")).toBe(false);
   });
 
-  it("picks a lower absence threshold for URL-backed watches", () => {
-    expect(absenceMissThresholdFor(watchedMeet)).toBe(URL_ABSENCE_MISS_THRESHOLD);
-    expect(absenceMissThresholdFor(watchedZoom)).toBe(ABSENCE_MISS_THRESHOLD);
-    expect(URL_ABSENCE_MISS_THRESHOLD).toBeLessThan(ABSENCE_MISS_THRESHOLD);
-  });
-
   it("detects leave by URL navigation away from the watched meeting", () => {
     expect(
       isMeetingLeaveUrl(
@@ -76,6 +71,17 @@ describe("meeting-end-detection helpers", () => {
         "https://meet.google.com/abc-defg-hij"
       )
     ).toBe(false);
+    // Empty/missing URL during tab churn is not a leave.
+    expect(
+      isMeetingLeaveUrl(null, "https://meet.google.com/abc-defg-hij")
+    ).toBe(false);
+  });
+
+  it("keeps pre-#115 absence timing and Granola-style end gates", () => {
+    expect(ABSENCE_MISS_THRESHOLD).toBe(4);
+    expect(WATCH_END_GRACE_MS).toBeGreaterThanOrEqual(60_000);
+    expect(AUDIO_END_VETO_MS).toBeGreaterThanOrEqual(30_000);
+    expect(LEAVE_SIGNAL_CONFIRMATIONS).toBeGreaterThanOrEqual(2);
   });
 
   it("extracts Meet-style codes", () => {
@@ -183,12 +189,6 @@ describe("MeetingEndMissTracker", () => {
     for (let i = 0; i < ABSENCE_MISS_THRESHOLD - 1; i += 1) {
       expect(tracker.recordMiss()).toBe(false);
     }
-    expect(tracker.recordMiss()).toBe(true);
-  });
-
-  it("supports a tighter URL-backed threshold", () => {
-    const tracker = new MeetingEndMissTracker(URL_ABSENCE_MISS_THRESHOLD);
-    expect(tracker.recordMiss()).toBe(false);
     expect(tracker.recordMiss()).toBe(true);
   });
 

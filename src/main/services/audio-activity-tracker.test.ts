@@ -1,0 +1,27 @@
+import { describe, expect, it } from "bun:test";
+import { AudioActivityTracker } from "./audio-activity-tracker";
+
+describe("AudioActivityTracker", () => {
+  it("ignores sub-threshold RMS", () => {
+    const tracker = new AudioActivityTracker(0.02);
+    tracker.ingest(0.01, 1_000);
+    expect(tracker.hasHeardSpeech()).toBe(false);
+    expect(tracker.hadSpeechWithin(45_000, 2_000)).toBe(false);
+  });
+
+  it("vetoes while speech is recent", () => {
+    const tracker = new AudioActivityTracker(0.02);
+    tracker.ingest(0.05, 1_000);
+    expect(tracker.hasHeardSpeech()).toBe(true);
+    expect(tracker.hadSpeechWithin(45_000, 20_000)).toBe(true);
+    expect(tracker.hadSpeechWithin(45_000, 50_000)).toBe(false);
+  });
+
+  it("resets cleanly", () => {
+    const tracker = new AudioActivityTracker();
+    tracker.ingest(0.1, 1_000);
+    tracker.reset();
+    expect(tracker.hasHeardSpeech()).toBe(false);
+    expect(tracker.getLastSpeechAt()).toBeNull();
+  });
+});

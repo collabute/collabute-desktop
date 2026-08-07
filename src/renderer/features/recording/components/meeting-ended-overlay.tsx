@@ -1,5 +1,24 @@
 import { useEffect, useState } from "react";
-import type { MeetingEndedPromptPayload } from "@shared/types";
+import type {
+  MeetingEndedPromptPayload,
+  MeetingEndedPromptReason,
+} from "@shared/types";
+
+function endReasonLabel(reason: MeetingEndedPromptReason): string {
+  switch (reason) {
+    case "silence":
+      return "No call audio for a while";
+    case "calendar_end":
+      return "Past calendar end";
+    case "sleep":
+      return "Computer slept";
+    case "left_signal":
+      return "Left the call";
+    case "absent":
+    default:
+      return "Call app closed";
+  }
+}
 
 export function MeetingEndedOverlay() {
   const [prompt, setPrompt] = useState<MeetingEndedPromptPayload | null>(null);
@@ -73,7 +92,10 @@ export function MeetingEndedOverlay() {
             Meeting ended — stopping notes
           </p>
           <p className="mt-0.5 truncate text-[11px] leading-tight text-[#66666f]">
-            {prompt.sourceApp || prompt.title}
+            {endReasonLabel(prompt.reason)}
+            {prompt.sourceApp || prompt.title
+              ? ` · ${prompt.sourceApp || prompt.title}`
+              : ""}
             {secondsLeft > 0 ? ` · ${secondsLeft}s` : ""}
           </p>
         </div>

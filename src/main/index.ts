@@ -9,6 +9,7 @@ import {
   protocol,
   net,
   Menu,
+  powerMonitor,
 } from "electron";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
@@ -159,7 +160,12 @@ class CollabuteApp {
     );
     this.notificationService = new NotificationService(this.storageService);
     this.userNotificationClient = new UserNotificationClient();
-    this.meetingDetector = new MeetingDetectorService();
+    this.meetingDetector = new MeetingDetectorService({
+      getCallAudioSnapshot: () => ({
+        lastSpeechAt: this.recordingService.getLastSpeechAt(),
+        hasHeardSpeech: this.recordingService.hasHeardCallAudio(),
+      }),
+    });
     this.networkMonitor = new NetworkMonitor();
     this.speechInputService = new SpeechInputService(
       this.permissionsService,
@@ -956,6 +962,7 @@ class CollabuteApp {
     calendarAttendees?: string[];
   }): Promise<{
     calendarEventId?: string;
+    scheduledEnd?: string | null;
     meetingUrl?: string | null;
     calendarAttendees?: string[];
     calendarAttendeeDetails?: Array<{
@@ -984,6 +991,7 @@ class CollabuteApp {
     const fallbackCalendarEventId = input.eventId;
     const fallbackContext = {
       calendarEventId: fallbackCalendarEventId,
+      scheduledEnd: null as string | null,
       meetingUrl: input.meetingUrl ?? null,
       calendarAttendees: fallbackAttendees,
       calendarAttendeeDetails: fallbackAttendeeDetails,
@@ -1030,6 +1038,7 @@ class CollabuteApp {
 
     return {
       calendarEventId: matchedEvent.id,
+      scheduledEnd: matchedEvent.endTime ?? null,
       meetingUrl: matchedEvent.meetingUrl ?? input.meetingUrl ?? null,
       calendarAttendees: attendees,
       calendarAttendeeDetails: attendeeDetails,
@@ -1461,6 +1470,7 @@ class CollabuteApp {
             : undefined);
         let calendarContext: {
           calendarEventId?: string;
+          scheduledEnd?: string | null;
           meetingUrl?: string | null;
           calendarAttendees?: string[];
           calendarAttendeeDetails?: Array<{
@@ -1482,6 +1492,7 @@ class CollabuteApp {
             attendees.length === 2 && nonSelf.length === 1 ? nonSelf[0] : null;
           return {
             calendarEventId: fallbackCalendarEventId,
+            scheduledEnd: null as string | null,
             meetingUrl: input?.meetingUrl ?? null,
             calendarAttendees: attendees,
             calendarAttendeeDetails: attendees.map((email) => ({
@@ -1535,6 +1546,7 @@ class CollabuteApp {
             this.authService.getFreshAccessToken({ forceRefresh }),
           enableStreaming: true,
           calendarEventId: calendarContext.calendarEventId,
+          scheduledEnd: calendarContext.scheduledEnd ?? null,
           meetingUrl: calendarContext.meetingUrl ?? input?.meetingUrl ?? null,
           calendarAttendees: calendarContext.calendarAttendees ?? [],
           calendarAttendeeDetails:
@@ -1576,6 +1588,7 @@ class CollabuteApp {
         meetingUrl: input?.meetingUrl ?? null,
         sourceApp: input?.sourceApp,
         eventId: input?.eventId,
+        scheduledEnd: this.recordingService.getScheduledEnd(),
       });
     }
 
@@ -1588,6 +1601,7 @@ class CollabuteApp {
     meetingUrl?: string | null;
     sourceApp?: string;
     eventId?: string;
+    scheduledEnd?: string | null;
   }): void {
     const detectionId =
       input.detectionId?.trim() ||
@@ -1604,6 +1618,8 @@ class CollabuteApp {
       title: input.title?.trim() || "Meeting",
       meetingUrl: input.meetingUrl ?? null,
       appName: sourceApp,
+      scheduledEnd:
+        input.scheduledEnd ?? this.recordingService.getScheduledEnd(),
     });
   }
 
@@ -1633,6 +1649,7 @@ class CollabuteApp {
       title: input.title,
       meetingUrl: input.meetingUrl,
       appName: input.sourceApp,
+      scheduledEnd: watched.scheduledEnd ?? this.recordingService.getScheduledEnd(),
     });
   }
 
@@ -1641,7 +1658,7 @@ class CollabuteApp {
     title: string;
     meetingUrl: string | null;
     appName: string;
-    reason: "left_signal" | "absent";
+    reason: MeetingEndedPromptPayload["reason"];
   }): void {
     const status = this.recordingService.getState().status;
     if (status !== "recording" && status !== "paused") {
@@ -2670,6 +2687,13 @@ class CollabuteApp {
 
     this.syncRecordingPillVisibility();
     this.meetingDetector.start();
+
+    powerMonitor.on("suspend", () => {
+      this.meetingDetector.notifySystemSleeping();
+    });
+    powerMonitor.on("resume", () => {
+      this.meetingDetector.notifySystemAwake();
+    });
   }
 
   private createMainWindow(): void {
