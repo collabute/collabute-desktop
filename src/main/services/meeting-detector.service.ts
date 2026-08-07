@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { timerRegistry } from "../utils/timer-registry";
 import {
+  absenceMissThresholdFor,
   evaluateWatchedPresence,
   extractMeetingCode,
   isLikelyMeetingCode,
@@ -15,8 +16,12 @@ import {
 
 const execFileAsync = promisify(execFile);
 
-const POLL_INTERVAL_MS = 5000;
+/** Discovery polls can be slower; watching needs snappy end detection. */
+const DISCOVERY_POLL_INTERVAL_MS = 5000;
+const WATCH_POLL_INTERVAL_MS = 2000;
+/** Active-tab / frontmost probes stay short; full tab dumps need more headroom. */
 const SCRIPT_TIMEOUT_MS = 1800;
+const TAB_ENUM_SCRIPT_TIMEOUT_MS = 4500;
 const EMIT_COOLDOWN_MS = 20 * 60 * 1000;
 const DEBUG_MEETING_DETECTOR =
   process.env.COLLABUTE_MEETING_DETECTOR_DEBUG === "1";
@@ -104,6 +109,14 @@ type MeetingDetectorEvents = {
   error: [Error];
 };
 
+/** Outcome of probing an app's windows/tabs for meeting presence. */
+type SourceContextsProbe =
+  | { ok: true; contexts: SourceMeetingContext[] }
+  | { ok: false };
+
+/** Raw script execution: empty stdout is success; timeout/error is failure. */
+type ScriptProbeResult = { ok: true; value: string } | { ok: false };
+
 export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> {
   private pollTimer: NodeJS.Timeout | null = null;
   private isPolling = false;
@@ -113,24 +126,21 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
   private watchedMeeting: WatchedMeeting | null = null;
   private missTracker = new MeetingEndMissTracker();
   private endEmitInFlight = false;
+  private started = false;
 
   start(): void {
-    if (!["darwin", "win32"].includes(process.platform) || this.pollTimer) {
+    if (!["darwin", "win32"].includes(process.platform) || this.started) {
       return;
     }
 
-    this.pollTimer = timerRegistry.setInterval(() => {
-      void this.poll();
-    }, POLL_INTERVAL_MS);
-
+    this.started = true;
+    this.schedulePollTimer(DISCOVERY_POLL_INTERVAL_MS);
     void this.poll();
   }
 
   stop(): void {
-    if (this.pollTimer) {
-      timerRegistry.clearInterval(this.pollTimer);
-      this.pollTimer = null;
-    }
+    this.clearPollTimer();
+    this.started = false;
     this.isPolling = false;
     this.activeFingerprint = null;
     this.emittedFingerprints.clear();
@@ -144,8 +154,11 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
       meetingUrl: meeting.meetingUrl,
       appName: meeting.appName,
     };
-    this.missTracker.reset();
+    this.missTracker = new MeetingEndMissTracker(
+      absenceMissThresholdFor(this.watchedMeeting)
+    );
     this.endEmitInFlight = false;
+    this.schedulePollTimer(WATCH_POLL_INTERVAL_MS);
 
     if (DEBUG_MEETING_DETECTOR) {
       console.log("[MeetingDetector] Watching meeting:", this.watchedMeeting);
@@ -154,14 +167,34 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
 
   clearWatch(): void {
     this.watchedMeeting = null;
-    this.missTracker.reset();
+    this.missTracker = new MeetingEndMissTracker();
     this.endEmitInFlight = false;
+    if (this.started) {
+      this.schedulePollTimer(DISCOVERY_POLL_INTERVAL_MS);
+    }
   }
 
   /** Keep watching after soft-cancel; reset absence streak so we don't re-fire immediately. */
   acknowledgeEndCanceled(): void {
     this.missTracker.reset();
     this.endEmitInFlight = false;
+  }
+
+  private schedulePollTimer(intervalMs: number): void {
+    this.clearPollTimer();
+    if (!this.started) {
+      return;
+    }
+    this.pollTimer = timerRegistry.setInterval(() => {
+      void this.poll();
+    }, intervalMs);
+  }
+
+  private clearPollTimer(): void {
+    if (this.pollTimer) {
+      timerRegistry.clearInterval(this.pollTimer);
+      this.pollTimer = null;
+    }
   }
 
   isWatching(): boolean {
@@ -223,9 +256,19 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
   }
 
   private async pollWatchedMeeting(watched: WatchedMeeting): Promise<void> {
-    const contexts = await this.getSourceAppContexts(watched.appName);
+    const probe = await this.probeSourceAppContexts(watched.appName);
+    if (!probe.ok) {
+      // Script timeout/failure is not evidence the meeting ended.
+      if (DEBUG_MEETING_DETECTOR) {
+        console.log(
+          "[MeetingDetector] Ignoring failed presence probe for watched meeting"
+        );
+      }
+      return;
+    }
+
     const presence = evaluateWatchedPresence(
-      contexts,
+      probe.contexts,
       watched,
       NATIVE_MEETING_APPS
     );
@@ -233,7 +276,7 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
     if (DEBUG_MEETING_DETECTOR) {
       console.log("[MeetingDetector] Watched presence:", {
         watched,
-        contexts,
+        contexts: probe.contexts,
         presence,
         misses: this.missTracker.getMissCount(),
       });
@@ -303,23 +346,23 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
     );
   }
 
-  private async getSourceAppContexts(
+  private async probeSourceAppContexts(
     appName: string
-  ): Promise<SourceMeetingContext[]> {
+  ): Promise<SourceContextsProbe> {
     if (process.platform === "win32") {
-      return this.getWindowsAppContexts(appName);
+      return this.probeWindowsAppContexts(appName);
     }
 
     if (CHROMIUM_BROWSERS.has(appName)) {
-      return this.getChromiumTabContexts(appName);
+      return this.probeChromiumTabContexts(appName);
     }
 
     if (appName === "Safari") {
-      return this.getSafariTabContexts();
+      return this.probeSafariTabContexts();
     }
 
     // Zen (Firefox-family) and native meeting apps: window titles only.
-    return this.getNativeAppWindowContexts(appName);
+    return this.probeNativeAppWindowContexts(appName);
   }
 
   private async getFrontmostContext(): Promise<FrontmostContext | null> {
@@ -327,7 +370,7 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
       return this.getWindowsFrontmostContext();
     }
 
-    const appAndTitleRaw = await this.runAppleScript(`
+    const appAndTitleResult = await this.runAppleScript(`
 tell application "System Events"
   set frontProc to first process whose frontmost is true
   set appName to name of frontProc
@@ -339,11 +382,11 @@ tell application "System Events"
 end tell
 `);
 
-    if (!appAndTitleRaw) {
+    if (!appAndTitleResult.ok || !appAndTitleResult.value) {
       return null;
     }
 
-    const [appNameRaw, windowTitleRaw] = appAndTitleRaw.split("||");
+    const [appNameRaw, windowTitleRaw] = appAndTitleResult.value.split("||");
     const appName = this.normalizeAppName((appNameRaw ?? "").trim());
     const windowTitle = (windowTitleRaw ?? "").trim();
 
@@ -516,7 +559,7 @@ end tell
   private async getChromiumActiveTabUrl(
     appName: string
   ): Promise<string | null> {
-    const url = await this.runAppleScript(`
+    const result = await this.runAppleScript(`
 tell application "${appName}"
   if (count of windows) is 0 then return ""
   try
@@ -529,12 +572,15 @@ tell application "${appName}"
 end tell
 `);
 
-    const trimmed = url?.trim() ?? "";
+    if (!result.ok) {
+      return null;
+    }
+    const trimmed = result.value.trim();
     return trimmed.length > 0 ? trimmed : null;
   }
 
   private async getSafariActiveTabUrl(): Promise<string | null> {
-    const url = await this.runAppleScript(`
+    const result = await this.runAppleScript(`
 tell application "Safari"
   if (count of windows) is 0 then return ""
   try
@@ -547,14 +593,18 @@ tell application "Safari"
 end tell
 `);
 
-    const trimmed = url?.trim() ?? "";
+    if (!result.ok) {
+      return null;
+    }
+    const trimmed = result.value.trim();
     return trimmed.length > 0 ? trimmed : null;
   }
 
-  private async getChromiumTabContexts(
+  private async probeChromiumTabContexts(
     appName: string
-  ): Promise<SourceMeetingContext[]> {
-    const raw = await this.runAppleScript(`
+  ): Promise<SourceContextsProbe> {
+    const result = await this.runAppleScript(
+      `
 tell application "${appName}"
   set output to ""
   if (count of windows) is 0 then return output
@@ -574,13 +624,20 @@ tell application "${appName}"
   end repeat
   return output
 end tell
-`);
+`,
+      TAB_ENUM_SCRIPT_TIMEOUT_MS
+    );
 
-    return this.parseTitleUrlLines(raw, "|||");
+    if (!result.ok) {
+      return { ok: false };
+    }
+
+    return { ok: true, contexts: this.parseTitleUrlLines(result.value, "|||") };
   }
 
-  private async getSafariTabContexts(): Promise<SourceMeetingContext[]> {
-    const raw = await this.runAppleScript(`
+  private async probeSafariTabContexts(): Promise<SourceContextsProbe> {
+    const result = await this.runAppleScript(
+      `
 tell application "Safari"
   set output to ""
   if (count of windows) is 0 then return output
@@ -600,21 +657,27 @@ tell application "Safari"
   end repeat
   return output
 end tell
-`);
+`,
+      TAB_ENUM_SCRIPT_TIMEOUT_MS
+    );
 
-    return this.parseTitleUrlLines(raw, "|||");
+    if (!result.ok) {
+      return { ok: false };
+    }
+
+    return { ok: true, contexts: this.parseTitleUrlLines(result.value, "|||") };
   }
 
-  private async getNativeAppWindowContexts(
+  private async probeNativeAppWindowContexts(
     appName: string
-  ): Promise<SourceMeetingContext[]> {
+  ): Promise<SourceContextsProbe> {
     const processCandidates =
-      appName === "Zen"
-        ? ["Zen", "zen", "Zen Browser"]
-        : [appName];
+      appName === "Zen" ? ["Zen", "zen", "Zen Browser"] : [appName];
+
+    let sawSuccessfulProbe = false;
 
     for (const processName of processCandidates) {
-      const raw = await this.runAppleScript(`
+      const result = await this.runAppleScript(`
 tell application "System Events"
   if not (exists process "${processName}") then return ""
   tell process "${processName}"
@@ -629,43 +692,51 @@ tell application "System Events"
 end tell
 `);
 
-      if (!raw) continue;
+      if (!result.ok) {
+        continue;
+      }
 
-      return raw
+      sawSuccessfulProbe = true;
+      const contexts = result.value
         .split("\n")
         .map((line) => line.trim())
         .filter((line) => line.length > 0)
         .map((windowTitle) => ({ windowTitle, meetingUrl: null }));
+
+      if (contexts.length > 0) {
+        return { ok: true, contexts };
+      }
     }
 
-    return [];
+    return sawSuccessfulProbe ? { ok: true, contexts: [] } : { ok: false };
   }
 
-  private async getWindowsAppContexts(
+  private async probeWindowsAppContexts(
     appName: string
-  ): Promise<SourceMeetingContext[]> {
+  ): Promise<SourceContextsProbe> {
     const processNames = [...(WINDOWS_APP_TO_PROCESS.get(appName) ?? [])];
     if (processNames.length === 0) {
-      // Fall back to lowercase token of app name.
       processNames.push(appName.toLowerCase().replace(/\s+/g, ""));
     }
 
-    const raw = await this.runWindowsProcessWindowsQuery(processNames);
-    if (!raw) return [];
+    const result = await this.runWindowsProcessWindowsQuery(processNames);
+    if (!result.ok) {
+      return { ok: false };
+    }
 
-    return raw
+    const contexts = result.value
       .split("\n")
       .map((line) => line.trim())
       .filter((line) => line.length > 0)
       .map((windowTitle) => ({ windowTitle, meetingUrl: null }));
+
+    return { ok: true, contexts };
   }
 
   private parseTitleUrlLines(
-    raw: string | null,
+    raw: string,
     separator: string
   ): SourceMeetingContext[] {
-    if (!raw) return [];
-
     return raw
       .split("\n")
       .map((line) => line.trim())
@@ -684,19 +755,21 @@ end tell
       });
   }
 
-  private async runAppleScript(script: string): Promise<string | null> {
+  private async runAppleScript(
+    script: string,
+    timeoutMs: number = SCRIPT_TIMEOUT_MS
+  ): Promise<ScriptProbeResult> {
     if (process.platform !== "darwin") {
-      return null;
+      return { ok: false };
     }
 
     try {
       const { stdout } = await execFileAsync("osascript", ["-e", script], {
-        timeout: SCRIPT_TIMEOUT_MS,
+        timeout: timeoutMs,
       });
-      const value = stdout.trim();
-      return value.length > 0 ? value : null;
+      return { ok: true, value: stdout.trim() };
     } catch {
-      return null;
+      return { ok: false };
     }
   }
 
@@ -756,9 +829,9 @@ Write-Output ("{0}||{1}" -f $processName, $title)
 
   private async runWindowsProcessWindowsQuery(
     processNames: string[]
-  ): Promise<string | null> {
+  ): Promise<ScriptProbeResult> {
     if (process.platform !== "win32" || processNames.length === 0) {
-      return null;
+      return { ok: false };
     }
 
     const namesLiteral = processNames
@@ -816,12 +889,11 @@ $titles | ForEach-Object { Write-Output $_ }
           "-Command",
           script,
         ],
-        { timeout: SCRIPT_TIMEOUT_MS }
+        { timeout: TAB_ENUM_SCRIPT_TIMEOUT_MS }
       );
-      const value = stdout.trim();
-      return value.length > 0 ? value : null;
+      return { ok: true, value: stdout.trim() };
     } catch {
-      return null;
+      return { ok: false };
     }
   }
 }

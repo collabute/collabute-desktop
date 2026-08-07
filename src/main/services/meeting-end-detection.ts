@@ -17,7 +17,10 @@ export type WatchedPresence =
   | { kind: "left_signal" }
   | { kind: "absent" };
 
-export const ABSENCE_MISS_THRESHOLD = 4;
+/** Consecutive successful absences before ending a title-only (native app) watch. */
+export const ABSENCE_MISS_THRESHOLD = 3;
+/** URL-backed browser watches: tab close is a strong signal — confirm twice. */
+export const URL_ABSENCE_MISS_THRESHOLD = 2;
 export const SOFT_CANCEL_MS = 8000;
 
 const LEAVE_TITLE_PATTERNS = [
@@ -26,7 +29,10 @@ const LEAVE_TITLE_PATTERNS = [
   /left the meeting/i,
   /left the call/i,
   /left the huddle/i,
-  /\brejoin\b/i,
+  // Zoom/Meet leave screens — avoid bare "rejoin" matching unrelated pages.
+  /^\s*rejoin(\b|\s*\|)/i,
+  /\brejoin (the )?(meeting|call|huddle)\b/i,
+  /\brejoin\b.*\b(zoom|meet|teams|webex)\b/i,
   /how was (the )?(meeting|call|quality)/i,
   /\bcall ended\b/i,
   /\bmeeting ended\b/i,
@@ -35,6 +41,11 @@ const LEAVE_TITLE_PATTERNS = [
   /meeting quality/i,
   /post[- ]meeting/i,
 ];
+
+/** Threshold used while watching a meeting (URL watches end faster on tab close). */
+export function absenceMissThresholdFor(watched: WatchedMeeting): number {
+  return watched.meetingUrl ? URL_ABSENCE_MISS_THRESHOLD : ABSENCE_MISS_THRESHOLD;
+}
 
 const LIVE_TITLE_PATTERNS = [
   /google meet/,

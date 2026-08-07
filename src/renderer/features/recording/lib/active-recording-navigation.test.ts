@@ -1,3 +1,4 @@
+import { describe, expect, it } from "bun:test";
 import {
   advanceActiveRecordingNavigation,
   type ActiveRecordingNavigationState,
@@ -28,6 +29,36 @@ describe("active recording navigation", () => {
     expect(updateAfterUserLeaves.state).toEqual({
       handledMeetingId: "meeting-1",
     });
+  });
+
+  it("opens as soon as meetingId arrives during starting", () => {
+    const update = advanceActiveRecordingNavigation(
+      { handledMeetingId: null },
+      { status: "starting", meetingId: "meeting-1" }
+    );
+
+    expect(update.meetingIdToOpen).toBe("meeting-1");
+    expect(update.state.handledMeetingId).toBe("meeting-1");
+
+    const stillStarting = advanceActiveRecordingNavigation(update.state, {
+      status: "starting",
+      meetingId: "meeting-1",
+    });
+    expect(stillStarting.meetingIdToOpen).toBeNull();
+
+    const becomesRecording = advanceActiveRecordingNavigation(update.state, {
+      status: "recording",
+      meetingId: "meeting-1",
+    });
+    expect(becomesRecording.meetingIdToOpen).toBeNull();
+  });
+
+  it("waits for meetingId while status is starting", () => {
+    const withoutId = advanceActiveRecordingNavigation(
+      { handledMeetingId: null },
+      { status: "starting", meetingId: null }
+    );
+    expect(withoutId.meetingIdToOpen).toBeNull();
   });
 
   it("auto-opens again for the next recording", () => {

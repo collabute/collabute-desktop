@@ -9,6 +9,12 @@ export interface ActiveRecordingNavigationUpdate {
   meetingIdToOpen: string | null;
 }
 
+function canOpenLiveMeeting(status: RecordingStatus): boolean {
+  // Navigate as soon as quickStart returns a meetingId (still "starting"),
+  // so the transcript surface appears before audio/WS finish connecting.
+  return status === "starting" || status === "recording";
+}
+
 export function advanceActiveRecordingNavigation(
   state: ActiveRecordingNavigationState,
   recording: {
@@ -23,7 +29,7 @@ export function advanceActiveRecordingNavigation(
     };
   }
 
-  if (recording.status !== "recording") {
+  if (!canOpenLiveMeeting(recording.status)) {
     return { state, meetingIdToOpen: null };
   }
 
