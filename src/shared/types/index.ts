@@ -324,6 +324,8 @@ export interface RecordingStartOptions {
   enableStreaming?: boolean;
   captureConfig?: CaptureConfig;
   calendarEventId?: string;
+  /** Calendar event scheduled end (ISO), used for Granola-like auto-end. */
+  scheduledEnd?: string | null;
   meetingUrl?: string | null;
   calendarAttendees?: string[];
   calendarAttendeeDetails?: CalendarAttendeeDetail[];
@@ -1813,7 +1815,12 @@ export interface MeetingDetectedPromptPayload {
   calendarAttendees?: string[];
 }
 
-export type MeetingEndedPromptReason = "left_signal" | "absent";
+export type MeetingEndedPromptReason =
+  | "left_signal"
+  | "absent"
+  | "silence"
+  | "calendar_end"
+  | "sleep";
 
 export interface MeetingEndedPromptPayload {
   detectionId: string;

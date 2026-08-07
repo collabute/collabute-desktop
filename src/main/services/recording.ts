@@ -37,6 +37,8 @@ export interface RecordingOptions {
   getToken?: TokenProvider;
   enableStreaming?: boolean;
   calendarEventId?: string;
+  /** Calendar event scheduled end (ISO), used for Granola-like auto-end. */
+  scheduledEnd?: string | null;
   meetingUrl?: string | null;
   calendarAttendees?: string[];
   calendarAttendeeDetails?: Array<{
@@ -88,6 +90,7 @@ export class RecordingService {
   private stateChangeHandlers: Set<(state: RecordingState) => void> = new Set();
   private modeDetector: MeetingRoomDetector | null = null;
   private audioActivity = new AudioActivityTracker();
+  private scheduledEnd: string | null = null;
 
   getState(): RecordingState {
     return { ...this.state };
@@ -99,6 +102,18 @@ export class RecordingService {
    */
   hasRecentCallAudio(windowMs: number = AUDIO_END_VETO_MS): boolean {
     return this.audioActivity.hadSpeechWithin(windowMs);
+  }
+
+  getLastSpeechAt(): number | null {
+    return this.audioActivity.getLastSpeechAt();
+  }
+
+  hasHeardCallAudio(): boolean {
+    return this.audioActivity.hasHeardSpeech();
+  }
+
+  getScheduledEnd(): string | null {
+    return this.scheduledEnd;
   }
 
   getCurrentMeeting(): Meeting | null {
@@ -152,6 +167,7 @@ export class RecordingService {
       wsUrl,
       enableStreaming = true,
       calendarEventId,
+      scheduledEnd,
       meetingUrl,
       calendarAttendees,
       calendarAttendeeDetails,
@@ -160,6 +176,8 @@ export class RecordingService {
       idempotencyKey,
     } = options;
     this.tokenProvider = options.getToken ?? null;
+    this.scheduledEnd = scheduledEnd?.trim() || null;
+    this.audioActivity.reset();
     const token = await this.resolveAccessToken(options.token);
     if (enableStreaming && (!serverUrl || !token)) {
       return {
@@ -921,6 +939,7 @@ export class RecordingService {
     this.tokenProvider = null;
     this.modeDetector = null;
     this.audioActivity.reset();
+    this.scheduledEnd = null;
   }
 
   private async resolveAccessToken(

@@ -1,10 +1,17 @@
-export type MeetingEndedReason = "left_signal" | "absent";
+export type MeetingEndedReason =
+  | "left_signal"
+  | "absent"
+  | "silence"
+  | "calendar_end"
+  | "sleep";
 
 export interface WatchedMeeting {
   id: string;
   title: string;
   meetingUrl: string | null;
   appName: string;
+  /** Calendar event end (ISO), when known — Granola calendar boost. */
+  scheduledEnd?: string | null;
 }
 
 export interface SourceMeetingContext {
