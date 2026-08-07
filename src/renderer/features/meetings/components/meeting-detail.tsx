@@ -1840,6 +1840,10 @@ export const MeetingDetail = memo(
         <MeetingDetailSkeleton
           liveSegments={liveSegments}
           selfName={userName?.split(" ")[0] ?? undefined}
+          title={recording?.meetingName}
+          connectionPhase={
+            recording?.status === "starting" ? "connecting" : "live"
+          }
         />
       );
     }
@@ -1998,6 +2002,9 @@ export const MeetingDetail = memo(
                 selfName={userName?.split(" ")[0] ?? undefined}
                 mode={meeting.mode}
                 meetingStartAt={meetingStartAt}
+                connectionPhase={
+                  recording?.status === "starting" ? "connecting" : "live"
+                }
               />
             ) : transcript ? (
               <TranscriptContent
@@ -2053,7 +2060,12 @@ export const MeetingDetail = memo(
     });
 
     return (
-      <div className={MEETING_DETAIL_VIEWPORT_CLASS}>
+      <div
+        className={cn(
+          MEETING_DETAIL_VIEWPORT_CLASS,
+          isLiveRecording && "motion-safe:animate-live-meeting-enter"
+        )}
+      >
         <div className={MEETING_DETAIL_PANEL_CLASS}>
           {/* Scrollable content */}
           <div ref={contentRef} className="flex-1 min-h-0 overflow-y-auto">
@@ -2766,21 +2778,36 @@ function FailedState({ onRetry }: { onRetry: () => void }) {
 function MeetingDetailSkeleton({
   liveSegments,
   selfName,
+  title,
+  connectionPhase = "live",
 }: {
   liveSegments: TranscriptSegment[];
   selfName?: string;
+  title?: string | null;
+  connectionPhase?: "connecting" | "live";
 }) {
   return (
-    <div className={MEETING_DETAIL_VIEWPORT_CLASS}>
+    <div
+      className={cn(
+        MEETING_DETAIL_VIEWPORT_CLASS,
+        "motion-safe:animate-live-meeting-enter"
+      )}
+    >
       <div className={MEETING_DETAIL_PANEL_CLASS}>
         <div className="flex-1 overflow-y-auto">
           <div className="px-6 py-5">
             <div className={MEETING_DETAIL_CONTENT_CLASS}>
-              {/* Header skeleton */}
+              {/* Header — prefer known title over pulse bars */}
               <header className="mb-6">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex-1 min-w-0 space-y-2">
-                    <div className="h-6 w-3/4 bg-muted/60 rounded animate-pulse" />
+                    {title?.trim() ? (
+                      <h1 className="text-xl font-semibold tracking-tight text-foreground truncate">
+                        {title.trim()}
+                      </h1>
+                    ) : (
+                      <div className="h-6 w-3/4 bg-muted/60 rounded animate-pulse" />
+                    )}
                   </div>
                 </div>
                 <div className="flex items-center gap-3 mt-3">
@@ -2819,6 +2846,7 @@ function MeetingDetailSkeleton({
                   <LiveTranscriptContent
                     segments={liveSegments}
                     selfName={selfName}
+                    connectionPhase={connectionPhase}
                   />
                 </div>
                 <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-24 bg-gradient-to-t from-background to-transparent" />
