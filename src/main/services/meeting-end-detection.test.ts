@@ -1,12 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import {
   ABSENCE_MISS_THRESHOLD,
+  absenceMissThresholdFor,
   evaluateWatchedPresence,
   extractMeetingCode,
   isMeetingLeaveTitle,
   isMeetingLeaveUrl,
   MeetingEndMissTracker,
   normalizeMeetingUrl,
+  URL_ABSENCE_MISS_THRESHOLD,
   type WatchedMeeting,
 } from "./meeting-end-detection";
 
@@ -42,8 +44,17 @@ describe("meeting-end-detection helpers", () => {
   it("detects leave titles", () => {
     expect(isMeetingLeaveTitle("You've left the meeting")).toBe(true);
     expect(isMeetingLeaveTitle("Rejoin | Zoom")).toBe(true);
+    expect(isMeetingLeaveTitle("Rejoin the meeting")).toBe(true);
     expect(isMeetingLeaveTitle("How was the meeting quality?")).toBe(true);
     expect(isMeetingLeaveTitle("Product sync | Google Meet")).toBe(false);
+    // Bare "rejoin" in unrelated copy should not fire.
+    expect(isMeetingLeaveTitle("How to rejoin a gym membership")).toBe(false);
+  });
+
+  it("picks a lower absence threshold for URL-backed watches", () => {
+    expect(absenceMissThresholdFor(watchedMeet)).toBe(URL_ABSENCE_MISS_THRESHOLD);
+    expect(absenceMissThresholdFor(watchedZoom)).toBe(ABSENCE_MISS_THRESHOLD);
+    expect(URL_ABSENCE_MISS_THRESHOLD).toBeLessThan(ABSENCE_MISS_THRESHOLD);
   });
 
   it("detects leave by URL navigation away from the watched meeting", () => {
@@ -172,6 +183,12 @@ describe("MeetingEndMissTracker", () => {
     for (let i = 0; i < ABSENCE_MISS_THRESHOLD - 1; i += 1) {
       expect(tracker.recordMiss()).toBe(false);
     }
+    expect(tracker.recordMiss()).toBe(true);
+  });
+
+  it("supports a tighter URL-backed threshold", () => {
+    const tracker = new MeetingEndMissTracker(URL_ABSENCE_MISS_THRESHOLD);
+    expect(tracker.recordMiss()).toBe(false);
     expect(tracker.recordMiss()).toBe(true);
   });
 
