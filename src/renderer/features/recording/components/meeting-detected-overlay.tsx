@@ -45,6 +45,7 @@ export function MeetingDetectedOverlay() {
         title: prompt.title,
         meetingUrl: prompt.meetingUrl,
         sourceApp: prompt.sourceApp,
+        detectionId: prompt.detectionId,
         calendarAttendees: prompt.calendarAttendees,
       });
       if (result.success) {
@@ -68,6 +69,7 @@ export function MeetingDetectedOverlay() {
         title: prompt.title,
         meetingUrl: prompt.meetingUrl,
         sourceApp: prompt.sourceApp,
+        detectionId: prompt.detectionId,
         calendarAttendees: prompt.calendarAttendees,
         captureMode: "BOT",
         captureIdempotencyKey: `desktop:bot:${prompt.eventId}`,

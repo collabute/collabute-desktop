@@ -29,6 +29,8 @@ import { NotificationService } from "./services/notification.service";
 import { UserNotificationClient } from "./services/websocket/user-notification-client";
 import { NetworkMonitor } from "./services/network-monitor";
 import { MeetingDetectorService } from "./services/meeting-detector.service";
+import { MeetingEndSoftCancel } from "./services/meeting-end-soft-cancel";
+import { SOFT_CANCEL_MS } from "./services/meeting-end-detection";
 import { TrayManager } from "./tray/tray-manager";
 import { updaterService } from "./services/updater";
 import {
@@ -38,6 +40,7 @@ import {
   type DesktopCaptureMode,
   type DesktopCaptureOrigin,
   type MeetingDetectedPromptPayload,
+  type MeetingEndedPromptPayload,
   type RecordingStartResponse,
   type RecordingState,
   type SettingsTabId,
@@ -119,6 +122,7 @@ class CollabuteApp {
   private mainWindow: BrowserWindow | null = null;
   private recordingPillWindow: BrowserWindow | null = null;
   private meetingPromptWindow: BrowserWindow | null = null;
+  private meetingEndPromptWindow: BrowserWindow | null = null;
   private trayManager: TrayManager | null = null;
   private permissionsService: PermissionsService;
   private storageService: StorageService;
@@ -129,6 +133,7 @@ class CollabuteApp {
   private notificationService: NotificationService;
   private userNotificationClient: UserNotificationClient;
   private meetingDetector: MeetingDetectorService;
+  private meetingEndSoftCancel = new MeetingEndSoftCancel();
   private networkMonitor: NetworkMonitor;
   private uiPreferences: UiPreferences;
   private recordingPillDismissed = false;
@@ -137,6 +142,7 @@ class CollabuteApp {
   private meetingSoonResetTimer: NodeJS.Timeout | null = null;
   private meetingPromptAutoHideTimer: NodeJS.Timeout | null = null;
   private pendingMeetingPrompt: MeetingDetectedPromptPayload | null = null;
+  private pendingMeetingEndPrompt: MeetingEndedPromptPayload | null = null;
   private trayCalendarEvents: CalendarEvent[] = [];
   private trayCalendarRefreshTimer: NodeJS.Timeout | null = null;
   private trayCalendarRefreshing = false;
@@ -420,6 +426,7 @@ class CollabuteApp {
       }
       if (!isActive) {
         this.recordingPillDismissed = false;
+        this.clearDetectedMeetingWatch();
       }
       this.previousRecordingStatus = state.status;
       this.syncRecordingPillVisibility(state);
@@ -435,12 +442,38 @@ class CollabuteApp {
         title: meeting.title,
         meetingUrl: meeting.meetingUrl,
       });
+
+      const recordingStatus = this.recordingService.getState().status;
+      if (
+        recordingStatus === "recording" ||
+        recordingStatus === "paused" ||
+        recordingStatus === "starting"
+      ) {
+        this.refreshWatchedMeetingIfRelated({
+          detectionId: meeting.id,
+          title: meeting.title,
+          meetingUrl: meeting.meetingUrl,
+          sourceApp: meeting.appName,
+        });
+        return;
+      }
+
       this.maybePromptRecordingAfterJoin({
         eventId: `detected:${meeting.id}`,
         title: meeting.title,
         meetingUrl: meeting.meetingUrl,
         sourceApp: meeting.appName,
+        detectionId: meeting.id,
       });
+    });
+
+    this.meetingDetector.on("meetingEnded", (meeting) => {
+      console.log("[MeetingDetector] Meeting ended:", {
+        appName: meeting.appName,
+        title: meeting.title,
+        reason: meeting.reason,
+      });
+      this.handleDetectedMeetingEnded(meeting);
     });
 
     this.meetingDetector.on("error", (error) => {
@@ -1154,6 +1187,7 @@ class CollabuteApp {
     title?: string;
     meetingUrl?: string | null;
     sourceApp?: string;
+    detectionId?: string;
   }): void {
     if (this.recordingService.getState().status !== "idle") {
       return;
@@ -1176,6 +1210,7 @@ class CollabuteApp {
           title: input.title ?? "Current meeting",
           meetingUrl: input.meetingUrl ?? null,
           sourceApp: input.sourceApp,
+          detectionId: input.detectionId,
         },
         key
       );
@@ -1189,10 +1224,17 @@ class CollabuteApp {
       title?: string;
       meetingUrl?: string | null;
       sourceApp?: string;
+      detectionId?: string;
       calendarAttendees?: string[];
     },
     fallbackEventId: string
   ): MeetingDetectedPromptPayload {
+    const detectionId =
+      input.detectionId?.trim() ||
+      (input.eventId?.startsWith("detected:")
+        ? input.eventId.slice("detected:".length)
+        : undefined);
+
     return {
       eventId: input.eventId ?? fallbackEventId,
       title: input.title?.trim() || "Current meeting",
@@ -1202,6 +1244,7 @@ class CollabuteApp {
         input.sourceApp
       ),
       sourceApp: input.sourceApp,
+      detectionId,
       detectedAt: new Date().toISOString(),
       calendarAttendees: input.calendarAttendees,
     };
@@ -1293,6 +1336,7 @@ class CollabuteApp {
     calendarEventId?: string;
     calendarAttendees?: string[];
     sourceApp?: string;
+    detectionId?: string;
     captureMode?: DesktopCaptureMode;
     captureOrigin?: DesktopCaptureOrigin;
     captureIdempotencyKey?: string;
@@ -1523,7 +1567,272 @@ class CollabuteApp {
       return result;
     }
 
+    const isBotCapture =
+      input?.captureMode === "BOT" || result.code === "BOT_RESERVED";
+    if (!isBotCapture) {
+      this.beginWatchingDetectedMeeting({
+        detectionId: input?.detectionId,
+        title: input?.title,
+        meetingUrl: input?.meetingUrl ?? null,
+        sourceApp: input?.sourceApp,
+        eventId: input?.eventId,
+      });
+    }
+
     return result;
+  }
+
+  private beginWatchingDetectedMeeting(input: {
+    detectionId?: string;
+    title?: string;
+    meetingUrl?: string | null;
+    sourceApp?: string;
+    eventId?: string;
+  }): void {
+    const detectionId =
+      input.detectionId?.trim() ||
+      (input.eventId?.startsWith("detected:")
+        ? input.eventId.slice("detected:".length).trim()
+        : "");
+    const sourceApp = input.sourceApp?.trim();
+    if (!detectionId || !sourceApp) {
+      return;
+    }
+
+    this.meetingDetector.watchMeeting({
+      id: detectionId,
+      title: input.title?.trim() || "Meeting",
+      meetingUrl: input.meetingUrl ?? null,
+      appName: sourceApp,
+    });
+  }
+
+  private refreshWatchedMeetingIfRelated(input: {
+    detectionId: string;
+    title: string;
+    meetingUrl: string | null;
+    sourceApp: string;
+  }): void {
+    const watched = this.meetingDetector.getWatchedMeeting();
+    if (!watched) {
+      return;
+    }
+
+    const sameId = watched.id === input.detectionId;
+    const sameUrl =
+      Boolean(watched.meetingUrl) &&
+      Boolean(input.meetingUrl) &&
+      watched.meetingUrl?.toLowerCase() === input.meetingUrl?.toLowerCase();
+
+    if (!sameId && !sameUrl) {
+      return;
+    }
+
+    this.meetingDetector.watchMeeting({
+      id: input.detectionId,
+      title: input.title,
+      meetingUrl: input.meetingUrl,
+      appName: input.sourceApp,
+    });
+  }
+
+  private handleDetectedMeetingEnded(meeting: {
+    id: string;
+    title: string;
+    meetingUrl: string | null;
+    appName: string;
+    reason: "left_signal" | "absent";
+  }): void {
+    const status = this.recordingService.getState().status;
+    if (status !== "recording" && status !== "paused") {
+      this.clearDetectedMeetingWatch();
+      return;
+    }
+
+    if (this.meetingEndSoftCancel.isPending()) {
+      return;
+    }
+
+    const endsAt = new Date(Date.now() + SOFT_CANCEL_MS).toISOString();
+    const payload: MeetingEndedPromptPayload = {
+      detectionId: meeting.id,
+      title: meeting.title,
+      meetingUrl: meeting.meetingUrl,
+      sourceApp: meeting.appName,
+      reason: meeting.reason,
+      endsAt,
+    };
+
+    this.showMeetingEndPromptOverlay(payload);
+    this.meetingEndSoftCancel.start(() => {
+      void this.confirmDetectedMeetingEndStop();
+    });
+  }
+
+  private async confirmDetectedMeetingEndStop(): Promise<void> {
+    this.hideMeetingEndPromptOverlay();
+    const status = this.recordingService.getState().status;
+    if (status !== "recording" && status !== "paused") {
+      this.clearDetectedMeetingWatch();
+      return;
+    }
+
+    try {
+      await this.recordingService.stop();
+    } catch (error) {
+      console.error("[MeetingDetector] Failed to auto-stop recording:", error);
+    } finally {
+      this.clearDetectedMeetingWatch();
+    }
+  }
+
+  private cancelDetectedMeetingEndStop(): void {
+    this.meetingEndSoftCancel.cancel();
+    this.hideMeetingEndPromptOverlay();
+    this.meetingDetector.acknowledgeEndCanceled();
+  }
+
+  private clearDetectedMeetingWatch(): void {
+    this.meetingEndSoftCancel.cancel();
+    this.hideMeetingEndPromptOverlay();
+    this.meetingDetector.clearWatch();
+  }
+
+  private showMeetingEndPromptOverlay(
+    payload: MeetingEndedPromptPayload
+  ): void {
+    this.pendingMeetingEndPrompt = payload;
+
+    if (
+      !this.meetingEndPromptWindow ||
+      this.meetingEndPromptWindow.isDestroyed()
+    ) {
+      this.createMeetingEndPromptWindow();
+      return;
+    }
+
+    this.emitMeetingEndPromptToOverlay(payload);
+    this.positionMeetingEndPromptWindow();
+    this.meetingEndPromptWindow.showInactive();
+  }
+
+  private emitMeetingEndPromptToOverlay(
+    payload: MeetingEndedPromptPayload
+  ): void {
+    if (
+      !this.meetingEndPromptWindow ||
+      this.meetingEndPromptWindow.isDestroyed()
+    ) {
+      return;
+    }
+    this.pendingMeetingEndPrompt = payload;
+    this.meetingEndPromptWindow.webContents.send(
+      IPC_CHANNELS.MEETING_END_PROMPT_SHOW,
+      payload
+    );
+  }
+
+  private hideMeetingEndPromptOverlay(): void {
+    this.pendingMeetingEndPrompt = null;
+    if (
+      !this.meetingEndPromptWindow ||
+      this.meetingEndPromptWindow.isDestroyed()
+    ) {
+      return;
+    }
+    this.meetingEndPromptWindow.webContents.send(
+      IPC_CHANNELS.MEETING_END_PROMPT_HIDE
+    );
+    this.meetingEndPromptWindow.hide();
+  }
+
+  private positionMeetingEndPromptWindow(): void {
+    if (
+      !this.meetingEndPromptWindow ||
+      this.meetingEndPromptWindow.isDestroyed()
+    ) {
+      return;
+    }
+    const bounds = this.getMeetingPromptBounds();
+    this.meetingEndPromptWindow.setBounds(bounds, false);
+  }
+
+  private createMeetingEndPromptWindow(): void {
+    if (
+      this.meetingEndPromptWindow &&
+      !this.meetingEndPromptWindow.isDestroyed()
+    ) {
+      return;
+    }
+
+    const { width, height, x, y } = this.getMeetingPromptBounds();
+
+    const isProd = !MAIN_WINDOW_VITE_DEV_SERVER_URL;
+    const preloadPath = isProd
+      ? path.join(
+          app.getAppPath(),
+          MAIN_WINDOW_VITE_BUNDLE_DIR,
+          "build",
+          "preload.js"
+        )
+      : path.join(__dirname, "preload.js");
+
+    this.meetingEndPromptWindow = new BrowserWindow({
+      width,
+      height,
+      x,
+      y,
+      minWidth: width,
+      minHeight: height,
+      maxWidth: width,
+      maxHeight: height,
+      frame: false,
+      transparent: true,
+      hasShadow: true,
+      resizable: false,
+      movable: false,
+      fullscreenable: false,
+      minimizable: false,
+      maximizable: false,
+      closable: false,
+      focusable: true,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      show: false,
+      webPreferences: {
+        preload: preloadPath,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
+    });
+
+    this.meetingEndPromptWindow.setAlwaysOnTop(true, "floating");
+    this.meetingEndPromptWindow.setVisibleOnAllWorkspaces(true, {
+      visibleOnFullScreen: true,
+    });
+    this.meetingEndPromptWindow.setContentProtection(true);
+
+    this.meetingEndPromptWindow.on("closed", () => {
+      this.meetingEndPromptWindow = null;
+    });
+
+    this.meetingEndPromptWindow.webContents.on("did-finish-load", () => {
+      if (this.pendingMeetingEndPrompt) {
+        this.emitMeetingEndPromptToOverlay(this.pendingMeetingEndPrompt);
+      }
+      this.meetingEndPromptWindow?.showInactive();
+    });
+
+    if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
+      this.meetingEndPromptWindow.loadURL(
+        `${MAIN_WINDOW_VITE_DEV_SERVER_URL}?overlay=meeting-ended`
+      );
+    } else {
+      this.meetingEndPromptWindow.loadURL(
+        "collabute-app://./index.html?overlay=meeting-ended"
+      );
+    }
   }
 
   private loadUiPreferences(): UiPreferences {
@@ -2215,6 +2524,9 @@ class CollabuteApp {
         onMeetingPromptDismiss: () => {
           this.hideMeetingPromptOverlay();
         },
+        onMeetingEndPromptCancel: () => {
+          this.cancelDetectedMeetingEndStop();
+        },
         onWindowShow: () => {
           this.showMainWindow();
         },
@@ -2875,6 +3187,7 @@ class CollabuteApp {
     // Mark that we're quitting - this allows window close to proceed on macOS
     this.isQuitting = true;
     this.hideMeetingPromptOverlay();
+    this.clearDetectedMeetingWatch();
     if (this.recordingPillWindow && !this.recordingPillWindow.isDestroyed()) {
       this.recordingPillWindow.destroy();
       this.recordingPillWindow = null;
@@ -2882,6 +3195,13 @@ class CollabuteApp {
     if (this.meetingPromptWindow && !this.meetingPromptWindow.isDestroyed()) {
       this.meetingPromptWindow.destroy();
       this.meetingPromptWindow = null;
+    }
+    if (
+      this.meetingEndPromptWindow &&
+      !this.meetingEndPromptWindow.isDestroyed()
+    ) {
+      this.meetingEndPromptWindow.destroy();
+      this.meetingEndPromptWindow = null;
     }
     if (this.trayCalendarRefreshTimer) {
       timerRegistry.clearInterval(this.trayCalendarRefreshTimer);

@@ -178,6 +178,7 @@ export function registerIpcHandlers(
       title?: string;
       meetingUrl?: string | null;
       sourceApp?: string;
+      detectionId?: string;
       calendarEventId?: string;
       calendarAttendees?: string[];
       captureMode?: RecordingStartOptions["captureMode"];
@@ -191,6 +192,7 @@ export function registerIpcHandlers(
         }>
       | { success: boolean; error?: string; code?: string; meetingId?: string };
     onMeetingPromptDismiss?: () => void;
+    onMeetingEndPromptCancel?: () => void;
     onWindowShow?: () => void;
     onWindowHide?: () => void;
     onWindowToggle?: () => void;
@@ -888,6 +890,7 @@ export function registerIpcHandlers(
         title?: string;
         meetingUrl?: string | null;
         sourceApp?: string;
+        detectionId?: string;
         calendarEventId?: string;
         calendarAttendees?: string[];
         captureMode?: RecordingStartOptions["captureMode"];
@@ -905,6 +908,14 @@ export function registerIpcHandlers(
     IPC_CHANNELS.MEETING_PROMPT_DISMISS,
     () => {
       options?.onMeetingPromptDismiss?.();
+      return { success: true };
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_END_PROMPT_CANCEL,
+    () => {
+      options?.onMeetingEndPromptCancel?.();
       return { success: true };
     }
   );

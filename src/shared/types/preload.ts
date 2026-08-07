@@ -155,6 +155,7 @@ import type {
   UpgradeRequestResult,
   TeamInvitationMutationResult,
   MeetingDetectedPromptPayload,
+  MeetingEndedPromptPayload,
   NativeNotificationEvent,
   BehaviorAdaptationProfile,
   AiBehaviorPreferences,
@@ -494,6 +495,7 @@ export interface CollabuteAPI {
       title?: string;
       meetingUrl?: string | null;
       sourceApp?: string;
+      detectionId?: string;
       calendarEventId?: string;
       calendarAttendees?: string[];
       captureMode?: RecordingStartOptions["captureMode"];
@@ -510,6 +512,14 @@ export interface CollabuteAPI {
     }>;
     onShow: (
       callback: (payload: MeetingDetectedPromptPayload) => void
+    ) => UnsubscribeFn;
+    onHide: (callback: () => void) => UnsubscribeFn;
+  };
+
+  meetingEndPrompt: {
+    cancel: () => Promise<{ success: boolean }>;
+    onShow: (
+      callback: (payload: MeetingEndedPromptPayload) => void
     ) => UnsubscribeFn;
     onHide: (callback: () => void) => UnsubscribeFn;
   };
