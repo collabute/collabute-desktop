@@ -723,6 +723,7 @@ export interface AuthUser {
   id: string;
   email: string;
   name: string | null;
+  image?: string | null;
   organizationId: string | null;
   organizationName: string | null;
   needsOnboarding?: boolean;

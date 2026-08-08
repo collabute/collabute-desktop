@@ -24,6 +24,7 @@ import {
   PlayIcon,
   Plug01Icon,
   PlusSignIcon,
+  RecordIcon,
   RotateClockwiseIcon,
   Chat01Icon,
   Setting07Icon,
@@ -131,6 +132,7 @@ interface SidebarMinimalProps {
   onViewAllResults?: () => void;
   isCompact?: boolean;
   recording?: RecordingState | null;
+  onStartRecording?: () => void;
   onStopRecording?: () => void;
   onPauseRecording?: () => void;
   onResumeRecording?: () => void;
@@ -178,6 +180,7 @@ export function SidebarMinimal({
   onViewAllResults,
   isCompact = false,
   recording,
+  onStartRecording,
   onStopRecording,
   onPauseRecording,
   onResumeRecording,
@@ -675,7 +678,8 @@ export function SidebarMinimal({
     );
 
   const showUtilityActions =
-    !isSettingsView && (onNewChat || onOpenHomeChatSession);
+    !isSettingsView &&
+    (onStartRecording || onNewChat || onOpenHomeChatSession);
 
   return (
     <>
@@ -787,6 +791,29 @@ export function SidebarMinimal({
         {!isSettingsView && showUtilityActions && (
           <>
             <div className={cn("space-y-0.5", isCompact ? "px-2" : "px-2")}>
+              {!isRecordingActive && onStartRecording && (
+                <button
+                  type="button"
+                  onClick={onStartRecording}
+                  className={sidebarRowClass}
+                  data-tour="capture-first-meeting"
+                  title={isCompact ? "Record" : undefined}
+                  aria-label="Start a new meeting"
+                >
+                  <HugeiconsIcon
+                    icon={RecordIcon}
+                    size={16}
+                    className="text-recording"
+                  />
+                  {!isCompact && (
+                    <span
+                      className={cn("flex-1 text-left", sidebarHoverTextClass)}
+                    >
+                      Record
+                    </span>
+                  )}
+                </button>
+              )}
               {onNewChat && (
                 <button
                   type="button"

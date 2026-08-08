@@ -1,10 +1,9 @@
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   Calendar01Icon,
   Link01Icon,
   SparklesIcon,
-  SquareArrowUp01Icon,
   User02Icon,
 } from "@hugeicons/core-free-icons";
 import { useState } from "react";
@@ -23,12 +22,15 @@ import {
   useAutoAssignSuggestions,
   useAssignTask,
 } from "@renderer/features/tasks/hooks/use-external-task-queries";
-import { getProviderLogo } from "@renderer/features/tasks/lib/task-provider-display";
+import {
+  getProviderLogo,
+  isNativeCollabuteProvider,
+  getTaskActivityTimestamp,
+} from "@renderer/features/tasks/lib/task-provider-display";
 import type { AssigneeSuggestion, ExternalTask } from "@shared/types";
 import {
   getSuggestionPriorityTone,
   SuggestionBadge,
-  SuggestionSection,
 } from "./suggestion-card-design";
 
 const CARD_STATE_TRANSITION = {
@@ -93,7 +95,6 @@ export function ExternalTaskCard({
   onClick,
   onSettingsClick,
 }: ExternalTaskCardProps) {
-  const [expanded, setExpanded] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [assignedId, setAssignedId] = useState<string | null>(null);
   const [assignedName, setAssignedName] = useState<string | null>(null);
@@ -112,7 +113,6 @@ export function ExternalTaskCard({
 
   const providerLogo = getProviderLogo(task.providerType);
   const description = normalizeDescription(task.description);
-  const hasExpandedContent = Boolean(description);
   const showAutoAssignButton = !task.assigneeExternalId && !assignedId;
   const displayAssigneeName = assignedName ?? task.assigneeName;
   const displayAssigneeAvatar = task.assigneeAvatarUrl;
@@ -144,9 +144,20 @@ export function ExternalTaskCard({
     ) : null,
   ].filter(Boolean);
   const hasBadgeMeta = badgeItems.length > 0;
-  const summaryDisabled = !hasExpandedContent;
-  const summaryDisabledClassName =
-    "disabled:cursor-default disabled:opacity-100";
+  const isNativeTask = isNativeCollabuteProvider(task.providerType);
+  const activityTimestamp = getTaskActivityTimestamp(task);
+
+  const handleCardClick = () => {
+    onClick?.();
+  };
+
+  const handleCardKeyDown = (event: React.KeyboardEvent) => {
+    if (!onClick) return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      handleCardClick();
+    }
+  };
 
   const handleAutoAssign = async (event: React.MouseEvent) => {
     event.stopPropagation();
@@ -206,25 +217,21 @@ export function ExternalTaskCard({
     await window.collabute.shell.openExternal(task.externalUrl);
   };
 
-  const handleViewTask = (event: React.MouseEvent) => {
-    event.stopPropagation();
-    onClick?.();
-  };
-
   return (
     <motion.div
       layout
       transition={CARD_STATE_TRANSITION}
-      className="card-glass-hover relative overflow-hidden rounded-xl border border-border bg-card p-4"
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onClick={onClick ? handleCardClick : undefined}
+      onKeyDown={onClick ? handleCardKeyDown : undefined}
+      className={cn(
+        "card-glass-hover relative overflow-hidden rounded-xl border border-border bg-card p-4",
+        onClick && "cursor-pointer"
+      )}
     >
       <div className="min-w-0 space-y-2">
-        <button
-          type="button"
-          disabled={summaryDisabled}
-          onClick={() => setExpanded((current) => !current)}
-          aria-expanded={hasExpandedContent ? expanded : undefined}
-          className={cn("w-full text-left", summaryDisabledClassName)}
-        >
+        <div className="w-full text-left">
           <div className="flex items-start justify-between gap-3">
             <h3 className="min-w-0 flex-1 text-sm font-semibold tracking-tight text-foreground">
               {task.title}
@@ -242,19 +249,10 @@ export function ExternalTaskCard({
               {description}
             </p>
           ) : null}
-        </button>
+        </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <button
-            type="button"
-            disabled={summaryDisabled}
-            onClick={() => setExpanded((current) => !current)}
-            aria-expanded={hasExpandedContent ? expanded : undefined}
-            className={cn(
-              "flex min-w-0 flex-wrap items-center gap-3 text-left text-[11px] text-muted-foreground",
-              summaryDisabledClassName
-            )}
-          >
+          <div className="flex min-w-0 flex-wrap items-center gap-3 text-left text-[11px] text-muted-foreground">
             {hasAssignee && displayAssigneeName ? (
               <span className="flex min-w-0 items-center gap-1.5">
                 <Avatar size="xs" className="shrink-0">
@@ -298,11 +296,20 @@ export function ExternalTaskCard({
                 })}
               </span>
             ) : null}
-            <span>Synced {formatRelativeTime(task.lastSyncedAt)}</span>
-          </button>
+            {activityTimestamp ? (
+              <span>
+                {isNativeTask ? "Updated" : "Synced"}{" "}
+                {formatRelativeTime(activityTimestamp)}
+              </span>
+            ) : null}
+          </div>
 
-          <div className="flex shrink-0 items-center gap-1">
-            {task.externalUrl ? (
+          <div
+            className="flex shrink-0 items-center gap-1"
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.stopPropagation()}
+          >
+            {task.externalUrl && !isNativeTask ? (
               <Button
                 variant="ghost"
                 size="sm"
@@ -327,48 +334,15 @@ export function ExternalTaskCard({
                 </span>
               </Button>
             ) : null}
-            {onClick ? (
-              <Button
-                variant="default"
-                size="sm"
-                onClick={handleViewTask}
-                className="ml-1 h-7 gap-1 rounded-md bg-accent px-3 text-accent-foreground hover:bg-accent/90"
-              >
-                <HugeiconsIcon icon={SquareArrowUp01Icon} size={12} />
-                <span className="text-[11px]">View Task</span>
-              </Button>
-            ) : null}
           </div>
         </div>
       </div>
 
-      <AnimatePresence initial={false}>
-        {expanded && hasExpandedContent ? (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={CARD_STATE_TRANSITION}
-            className="mt-4 border-t border-border pt-4"
-          >
-            <SuggestionSection title="Description">
-              <p className="whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground">
-                {description}
-              </p>
-            </SuggestionSection>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {showSuggestions ? (
-          <div
-            className={cn(
-              "overflow-hidden",
-              expanded && hasExpandedContent ? "mt-4" : "mt-3 border-t border-border pt-4"
-            )}
-            onClick={(event) => event.stopPropagation()}
-          >
+      {showSuggestions ? (
+        <div
+          className="mt-3 overflow-hidden border-t border-border pt-4"
+          onClick={(event) => event.stopPropagation()}
+        >
             <AutoAssignRow
               suggestions={suggestions ?? []}
               isLoading={isFetching}
@@ -377,9 +351,8 @@ export function ExternalTaskCard({
               isAssigning={assignMutation.isPending}
               onSelect={handleSelectAssignee}
             />
-          </div>
-        ) : null}
-      </AnimatePresence>
+        </div>
+      ) : null}
 
       {assignError ? (
         <InlineNotice

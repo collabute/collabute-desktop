@@ -18,9 +18,10 @@ import type {
 } from "@shared/types";
 import { Button } from "@renderer/components/ui/button";
 import { Card, CardContent } from "@renderer/components/ui/card";
-import { Avatar, AvatarFallback } from "@renderer/components/ui/avatar";
 import { Badge } from "@renderer/components/ui/badge";
 import { Switch } from "@renderer/components/ui/switch";
+import { UserAvatar } from "@renderer/components/user-avatar";
+import { useTeamMembers } from "@renderer/features/settings/hooks/use-team-queries";
 import { useTheme, type ThemeMode } from "@renderer/lib/theme/theme-provider";
 import { cn } from "@renderer/lib/utils";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
@@ -120,6 +121,11 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
   const { mode, setMode } = useTheme();
   const isMac = isMacPlatform();
   const isWindows = isWindowsPlatform();
+  const { data: teamMembers = [] } = useTeamMembers({ enabled: Boolean(user?.id) });
+  const profileImage =
+    user?.image ??
+    teamMembers.find((member) => member.userId === user?.id)?.image ??
+    null;
 
   const loadPermissions = useCallback(async () => {
     const perms = await window.collabute.permissions.check();
@@ -347,11 +353,13 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
         <Card className="border-border py-0">
           <CardContent className="p-4">
             <div className="flex items-center gap-4">
-              <Avatar className="h-14 w-14">
-                <AvatarFallback className="bg-gradient-to-br from-primary to-accent text-primary-foreground text-xl font-semibold">
-                  {user.name?.[0]?.toUpperCase() || user.email[0].toUpperCase()}
-                </AvatarFallback>
-              </Avatar>
+              <UserAvatar
+                name={user.name}
+                email={user.email}
+                image={profileImage}
+                className="h-14 w-14"
+                fallbackClassName="bg-gradient-to-br from-primary to-accent text-primary-foreground text-xl font-semibold"
+              />
               <div className="flex flex-col gap-1">
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-medium text-foreground">

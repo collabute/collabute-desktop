@@ -1,5 +1,5 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { User02Icon, ValidationIcon } from "@hugeicons/core-free-icons";
+import { User02Icon, CheckmarkCircle01Icon } from "@hugeicons/core-free-icons";
 import {
   useDeferredValue,
   useEffect,
@@ -19,8 +19,9 @@ interface LinearAssigneePickerProps {
   fallbackLabel?: string;
   fallbackAvatarUrl?: string | null;
   errorMessage?: string;
+  emptyMembersMessage?: string;
   disabled?: boolean;
-  size?: "default" | "toolbar";
+  size?: "default" | "toolbar" | "chip";
   triggerClassName?: string;
   contentClassName?: string;
 }
@@ -34,6 +35,7 @@ export function LinearAssigneePicker({
   fallbackLabel,
   fallbackAvatarUrl,
   errorMessage,
+  emptyMembersMessage,
   disabled = false,
   size = "default",
   triggerClassName,
@@ -91,10 +93,11 @@ export function LinearAssigneePicker({
 
   const emptyStateMessage = errorMessage
     ? errorMessage
-    : deferredSearchQuery
+      : deferredSearchQuery
       ? "No assignees match your search."
-      : "No Linear team members found.";
+      : (emptyMembersMessage ?? "No assignees found.");
   const isToolbar = size === "toolbar";
+  const isChip = size === "chip";
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -103,7 +106,7 @@ export function LinearAssigneePicker({
           type="button"
           disabled={disabled}
           className={cn(
-            isToolbar ? "w-auto max-w-[180px]" : "w-full",
+            isToolbar || isChip ? "w-auto max-w-[240px]" : "w-full",
             "disabled:cursor-not-allowed disabled:opacity-50",
             triggerClassName
           )}
@@ -111,24 +114,37 @@ export function LinearAssigneePicker({
           <div
             className={cn(
               "flex min-w-0 items-center",
-              isToolbar ? "gap-1.5 px-1.5 py-1" : "gap-2.5 px-2.5 py-1.5"
+              isChip
+                ? "gap-1.5"
+                : isToolbar
+                  ? "gap-1.5 px-1.5 py-1"
+                  : "gap-2.5 px-2.5 py-1.5"
             )}
           >
             <span
               className={cn(
                 "flex shrink-0 items-center justify-center text-muted-foreground",
-                isToolbar ? "h-4 w-4" : "h-6 w-6"
+                isChip ? "h-4 w-4" : isToolbar ? "h-4 w-4" : "h-6 w-6"
               )}
             >
               {value === null ? (
-                <HugeiconsIcon icon={User02Icon} size={isToolbar ? 12 : 18} />
+                <HugeiconsIcon
+                  icon={User02Icon}
+                  size={isChip ? 12 : isToolbar ? 12 : 18}
+                />
               ) : selectedAvatarUrl ? (
-                <Avatar size={isToolbar ? "xs" : "sm"}>
+                <Avatar
+                  size={isChip ? "sm" : isToolbar ? "xs" : "sm"}
+                  className={isChip ? "rounded-md" : undefined}
+                >
                   <AvatarImage src={selectedAvatarUrl} />
                   <AvatarFallback>{getInitials(selectedLabel)}</AvatarFallback>
                 </Avatar>
               ) : (
-                <Avatar size={isToolbar ? "xs" : "sm"}>
+                <Avatar
+                  size={isChip ? "sm" : isToolbar ? "xs" : "sm"}
+                  className={isChip ? "rounded-md" : undefined}
+                >
                   <AvatarFallback>{getInitials(selectedLabel)}</AvatarFallback>
                 </Avatar>
               )}
@@ -136,7 +152,11 @@ export function LinearAssigneePicker({
             <span
               className={cn(
                 "truncate text-foreground",
-                isToolbar ? "text-[11px] font-medium" : "text-[13px]"
+                isChip
+                  ? "text-sm font-normal"
+                  : isToolbar
+                    ? "text-xs font-medium"
+                    : "text-[13px]"
               )}
             >
               {selectedLabel}
@@ -239,7 +259,9 @@ export function LinearAssigneePicker({
 function SelectionGutter({ active }: { active: boolean }) {
   return (
     <span className="mr-2 flex h-8 w-4 shrink-0 items-center justify-center text-foreground">
-      {active ? <HugeiconsIcon icon={ValidationIcon} size={14} weight="bold" /> : null}
+      {active ? (
+        <HugeiconsIcon icon={CheckmarkCircle01Icon} size={14} weight="fill" />
+      ) : null}
     </span>
   );
 }

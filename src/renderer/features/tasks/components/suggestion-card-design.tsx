@@ -1,4 +1,8 @@
 import type { ReactNode } from "react";
+import type {
+  NormalizedTaskPriority,
+  NormalizedTaskStatus,
+} from "@shared/types";
 import { cn } from "@renderer/lib/utils";
 import { Badge } from "@renderer/components/ui/badge";
 
@@ -27,6 +31,8 @@ const BADGE_TONE_CLASSNAMES: Record<SuggestionBadgeTone, string> = {
   success: "border-emerald-500/30 bg-emerald-500/5 text-emerald-400",
 };
 
+export { BADGE_TONE_CLASSNAMES };
+
 export function getSuggestionLabelTone(
   label: string | null | undefined
 ): SuggestionBadgeTone {
@@ -46,6 +52,31 @@ export function getSuggestionPriorityTone(
   if (normalized === "MEDIUM") return "priority-medium";
   if (normalized === "LOW") return "priority-low";
   return "muted";
+}
+
+const TASK_STATUS_BADGE_TONES: Record<NormalizedTaskStatus, SuggestionBadgeTone> = {
+  BACKLOG: "muted",
+  TODO: "feature",
+  IN_PROGRESS: "priority-medium",
+  IN_REVIEW: "refactor",
+  DONE: "success",
+  CANCELLED: "bug",
+};
+
+export function getTaskStatusBadgeClassName(
+  status: NormalizedTaskStatus
+): string {
+  return BADGE_TONE_CLASSNAMES[TASK_STATUS_BADGE_TONES[status]];
+}
+
+export function getTaskPriorityBadgeClassName(
+  priority: NormalizedTaskPriority
+): string {
+  if (priority === "NONE") {
+    return BADGE_TONE_CLASSNAMES.muted;
+  }
+
+  return BADGE_TONE_CLASSNAMES[getSuggestionPriorityTone(priority)];
 }
 
 export function SuggestionBadge({

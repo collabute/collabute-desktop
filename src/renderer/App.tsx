@@ -2470,6 +2470,11 @@ export function App() {
             onSelectMeeting={handleViewMeeting}
             onViewAllResults={() => setActiveView("meetings")}
             recording={recording}
+            onStartRecording={
+              !recording || recording.status === "idle"
+                ? startRecordingIntent
+                : undefined
+            }
             onStopRecording={stopRecordingIntent}
             onPauseRecording={pauseRecordingIntent}
             onResumeRecording={resumeRecordingIntent}
@@ -2484,11 +2489,6 @@ export function App() {
           <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
             <MainContentHeader
               recording={recording}
-              onStartRecording={
-                !recording || recording.status === "idle"
-                  ? startRecordingIntent
-                  : undefined
-              }
               onStopRecording={stopRecordingIntent}
               pageTitle={pageHeader.title}
               pageIcon={pageHeader.icon}

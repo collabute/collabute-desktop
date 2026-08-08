@@ -82,3 +82,23 @@ export function getProviderLogo(
 ): string | null {
   return getTaskProviderDisplay(providerType).logo;
 }
+
+export function isNativeCollabuteProvider(
+  providerType: TaskProviderType | string | null | undefined
+): boolean {
+  if (!providerType) return false;
+  return providerType.toUpperCase() === "COLLABUTE";
+}
+
+export function getTaskActivityTimestamp(task: {
+  providerType?: TaskProviderType | string | null;
+  externalUpdatedAt?: string | null;
+  updatedAt?: string | null;
+  lastSyncedAt?: string | null;
+}): string | null {
+  if (isNativeCollabuteProvider(task.providerType)) {
+    return task.externalUpdatedAt ?? task.updatedAt ?? null;
+  }
+
+  return task.externalUpdatedAt ?? task.updatedAt ?? task.lastSyncedAt ?? null;
+}

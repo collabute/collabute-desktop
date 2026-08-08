@@ -150,12 +150,16 @@ export function TasksView({
     tasks.length;
   const hasMoreTasksToLoad = hasNextPage && tasks.length < taskTotal;
 
-  const syncTasks = useSyncExternalTasks(activeProviderType);
-  const { data: syncStatus } = useExternalTasksSyncStatus(
-    isTaskProviderConnected,
-    activeProviderType
+  const syncTasks = useSyncExternalTasks(
+    isNativeTasks ? undefined : activeProviderType
   );
-  const isSyncing = syncTasks.isPending || (syncStatus?.inProgress ?? false);
+  const { data: syncStatus } = useExternalTasksSyncStatus(
+    isTaskProviderConnected && !isNativeTasks,
+    isNativeTasks ? undefined : activeProviderType
+  );
+  const isSyncing =
+    !isNativeTasks &&
+    (syncTasks.isPending || (syncStatus?.inProgress ?? false));
   const lastSyncedLabel = formatLastSyncedLabel(
     syncStatus?.lastSyncedAt ?? null
   );

@@ -117,14 +117,20 @@ export function useExternalTasksInfinite(
 }
 
 /** Get external task by ID */
-export function useExternalTask(taskId: string) {
+export function useExternalTask(
+  taskId: string,
+  options?: { pollWhileOpen?: boolean }
+) {
   return useQuery({
     queryKey: externalTaskKeys.detail(taskId),
     queryFn: () => window.collabute.externalTasks.get(taskId),
     enabled: Boolean(taskId),
-    staleTime: 60 * 1000,
+    staleTime: 15_000,
     gcTime: 10 * 60 * 1000,
     retry: 1,
+    refetchInterval: options?.pollWhileOpen ? 15_000 : false,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
   });
 }
 
