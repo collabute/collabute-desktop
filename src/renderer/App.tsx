@@ -1,10 +1,10 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { LoadingCubes } from "@renderer/components/loading";
 import {
-  CheckmarkCircle01Icon,
   Folder01Icon,
   Home01Icon,
   InboxIcon,
+  TaskDaily02Icon,
   Video02Icon,
 } from "@hugeicons/core-free-icons";
 import {
@@ -36,6 +36,10 @@ import type {
 } from "@shared/types";
 import type { RecentMeetingData } from "@renderer/features/chat/components/recent-meeting-card";
 import type { ChatSendOptions } from "@renderer/features/chat/components/integration-mentions";
+import type {
+  PendingHomeChatSend,
+  RedirectHomeChatContext,
+} from "@renderer/features/chat/lib/redirect-home-chat";
 import {
   Sidebar,
   SidebarMinimal,
@@ -268,6 +272,8 @@ export function App() {
   const [isRestartingRecording, setIsRestartingRecording] = useState(false);
   const [homeInputPrefill, setHomeInputPrefill] = useState<string | null>(null);
   const [homeInputPrefillNonce, setHomeInputPrefillNonce] = useState(0);
+  const [pendingHomeChatSend, setPendingHomeChatSend] =
+    useState<PendingHomeChatSend | null>(null);
   const [pendingTranscriptFocus, setPendingTranscriptFocus] =
     useState<TranscriptFocus | null>(null);
   const prevRecordingStatus = useRef<string | null>(null);
@@ -1843,7 +1849,35 @@ export function App() {
     setChatMeetingId(null);
     clearMessages();
     invalidateHomeChatSessions();
+    setPendingHomeChatSend(null);
   }, [clearMessages, finalizeHomeChatSession, invalidateHomeChatSessions]);
+
+  const handleRedirectToHomeChat = useCallback(
+    async (
+      message: string,
+      attachments?: File[],
+      options?: ChatSendOptions,
+      context?: RedirectHomeChatContext
+    ) => {
+      const trimmedMessage = message.trim();
+      if (!trimmedMessage && (!attachments || attachments.length === 0)) {
+        return;
+      }
+
+      await finalizeHomeChatSession();
+      clearMessages();
+      setActiveView("home");
+      setSelectedFolder(null);
+      setSelectedMeetingId(null);
+      setUpcomingMeetingContext(null);
+      setSelectedTaskId(null);
+      setChatMeetingId(context?.meetingId ?? null);
+      setHomeInputPrefill(null);
+      invalidateHomeChatSessions();
+      setPendingHomeChatSend({ message, attachments, options });
+    },
+    [clearMessages, finalizeHomeChatSession, invalidateHomeChatSessions]
+  );
 
   const handleOpenHomeChatSession = useCallback(
     async (sessionId: string) => {
@@ -1916,6 +1950,16 @@ export function App() {
     },
     [entitlement, sendMessage, showSubscriptionGate]
   );
+
+  useEffect(() => {
+    if (activeView !== "home" || !pendingHomeChatSend) {
+      return;
+    }
+
+    const payload = pendingHomeChatSend;
+    setPendingHomeChatSend(null);
+    handleSendMessage(payload.message, payload.attachments, payload.options);
+  }, [activeView, handleSendMessage, pendingHomeChatSend]);
 
   const refreshPostOnboardingState = useCallback(async () => {
     try {
@@ -2138,7 +2182,7 @@ export function App() {
         title: "Task",
         icon: (
           <HugeiconsIcon
-            icon={CheckmarkCircle01Icon}
+            icon={TaskDaily02Icon}
             size={iconSize}
             weight="regular"
           />
@@ -2195,7 +2239,7 @@ export function App() {
           title: "Tasks",
           icon: (
             <HugeiconsIcon
-              icon={CheckmarkCircle01Icon}
+              icon={TaskDaily02Icon}
               size={iconSize}
               weight="regular"
             />
@@ -2559,6 +2603,7 @@ export function App() {
                         recording={recording}
                         onStartRecording={startRecordingIntent}
                         onStopRecording={stopRecordingIntent}
+                        onRedirectToHomeChat={handleRedirectToHomeChat}
                         onConnectIntegration={() => {
                           setSettingsTab("integrations");
                           setActiveView("settings");
@@ -2646,6 +2691,7 @@ export function App() {
                             recording={recording}
                             onStartRecording={startRecordingIntent}
                             onStopRecording={stopRecordingIntent}
+                            onRedirectToHomeChat={handleRedirectToHomeChat}
                             onConnectIntegration={() => {
                               setSettingsTab("integrations");
                               setActiveView("settings");
@@ -2682,6 +2728,12 @@ export function App() {
                               setSettingsTab("integrations");
                               setActiveView("settings");
                             }}
+                            onBackToTasks={() => setSelectedTaskId(null)}
+                            onViewProjectTasks={handleViewProjectTasks}
+                            onRedirectToHomeChat={handleRedirectToHomeChat}
+                            recording={recording}
+                            onStartRecording={startRecordingIntent}
+                            onStopRecording={stopRecordingIntent}
                           />
                         ) : (
                           <TasksView
@@ -2695,6 +2747,10 @@ export function App() {
                             onClearProjectFilter={() =>
                               setTasksProjectFilterId(null)
                             }
+                            onRedirectToHomeChat={handleRedirectToHomeChat}
+                            recording={recording}
+                            onStartRecording={startRecordingIntent}
+                            onStopRecording={stopRecordingIntent}
                           />
                         )}
                       </Suspense>

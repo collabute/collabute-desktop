@@ -39,7 +39,7 @@ describe("integration requirement artifacts", () => {
     );
   });
 
-  it("renders generic task-provider setup prompts as direct Linear connect CTAs", () => {
+  it("renders generic task-provider setup prompts as open settings CTAs", () => {
     const prompt = normalizeConnectPromptData({
       type: "connect_prompt",
       notConnected: true,
@@ -50,9 +50,9 @@ describe("integration requirement artifacts", () => {
       message: "Connect Linear or Jira to continue.",
     });
 
-    expect(prompt.integrationName).toBe("Linear");
-    expect(prompt.requiredAction).toBe("connect");
-    expect(getConnectPromptActionLabel(prompt)).toBe("Connect Linear");
+    expect(prompt.integrationName).toBe("Linear or Jira");
+    expect(prompt.requiredAction).toBe("open_settings");
+    expect(getConnectPromptActionLabel(prompt)).toBe("Open task settings");
   });
 
   it("keeps connect prompt artifacts visible", () => {

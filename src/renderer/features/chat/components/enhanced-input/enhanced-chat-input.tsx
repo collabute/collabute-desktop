@@ -1,12 +1,13 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
+  ArrowUp02Icon,
   Attachment01Icon,
   ArrowRight01Icon,
   Cancel01Icon,
   Mic02Icon,
+  PlusSignIcon,
   RecordIcon,
   ScanIcon,
-  SentIcon,
   StopIcon,
 } from "@hugeicons/core-free-icons";
 import {
@@ -87,6 +88,7 @@ export interface EnhancedChatInputProps extends Omit<
   showAttachments?: boolean;
   showRecording?: boolean;
   showSpeechInput?: boolean;
+  showFooterHints?: boolean;
 
   // Placeholder
   placeholder?: string;
@@ -116,6 +118,7 @@ export function EnhancedChatInput({
   showAttachments = true,
   showRecording = true,
   showSpeechInput = true,
+  showFooterHints = true,
   placeholder,
   prefillMessage,
   prefillNonce = 0,
@@ -190,7 +193,6 @@ export function EnhancedChatInput({
   const isRecording = recording?.status === "recording";
   const isProcessing =
     recording?.status === "starting" || recording?.status === "stopping";
-  const audioLevel = recording?.audioLevel ?? 0;
   const meetingRecordingActive = Boolean(
     recording &&
     recording.status !== "idle" &&
@@ -626,7 +628,7 @@ export function EnhancedChatInput({
     >
       {/* Drag overlay */}
       {isDragActive && showAttachments && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-accent/10 backdrop-blur-sm rounded-lg">
+        <div className="absolute inset-0 z-50 flex items-center justify-center rounded-full bg-accent/10 backdrop-blur-sm">
           <div className="flex flex-col items-center gap-2 text-accent">
             <HugeiconsIcon icon={Attachment01Icon} size={32} weight="fill" />
             <p className="text-sm font-medium">Drop files here to attach</p>
@@ -658,15 +660,16 @@ export function EnhancedChatInput({
             ))}
           </div>
         )}
-        <motion.div
-          className={cn(
-            "relative flex flex-col rounded-xl border border-border bg-card shadow-sm",
-            "transition-[border-color,box-shadow] duration-150",
-            "focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/15",
-            isDragActive && showAttachments && "border-accent/60"
-          )}
-          transition={{ duration: 0.15 }}
-        >
+        <div className="flex items-stretch gap-1.5">
+          <motion.div
+            className={cn(
+              "relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-full border border-border bg-card shadow-sm",
+              "transition-[border-color,box-shadow] duration-150",
+              "focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/15",
+              isDragActive && showAttachments && "border-accent/60"
+            )}
+            transition={{ duration: 0.15 }}
+          >
           {/* Command Palette - positioned above input */}
           {showCommands && isCommandMode && !suppressCommandPalette && (
             <CommandPalette
@@ -723,7 +726,7 @@ export function EnhancedChatInput({
             </p>
           )}
           {/* Main input row */}
-          <div className="flex items-center gap-2 px-3 py-2.5">
+          <div className="flex items-center gap-1.5 px-2 py-2">
             {/* Attachment button */}
             {showAttachments && (
               <button
@@ -731,7 +734,7 @@ export function EnhancedChatInput({
                 onClick={handleAttachmentClick}
                 disabled={inputBlocked || attachments.length >= 5}
                 className={cn(
-                  "p-1.5 rounded-md transition-colors shrink-0",
+                  "p-1 rounded-full transition-colors shrink-0",
                   "text-muted-foreground hover:text-foreground hover:bg-muted/50",
                   "disabled:opacity-40 disabled:cursor-not-allowed"
                 )}
@@ -739,7 +742,7 @@ export function EnhancedChatInput({
                 title="Attach file"
               >
                 <HugeiconsIcon
-                  icon={Attachment01Icon}
+                  icon={PlusSignIcon}
                   size={18}
                   weight="regular"
                 />
@@ -765,7 +768,7 @@ export function EnhancedChatInput({
                 active={inlineMentionOverlayActive}
                 scrollTop={mentionOverlayScroll.top}
                 scrollLeft={mentionOverlayScroll.left}
-                className="px-2 py-1.5 text-sm leading-relaxed"
+                className="px-0 py-1 text-sm leading-relaxed"
               />
               <textarea
                 ref={textareaRef}
@@ -787,10 +790,10 @@ export function EnhancedChatInput({
                 readOnly={speechReadOnly}
                 rows={1}
                 className={cn(
-                  "block w-full resize-none bg-transparent px-2 py-1.5 text-sm leading-relaxed",
+                  "block w-full resize-none bg-transparent px-0 py-1 text-sm leading-relaxed",
                   "text-foreground placeholder:text-muted-foreground",
                   "focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
-                  "transition-colors min-h-[36px] max-h-[200px]",
+                  "transition-colors min-h-[32px] max-h-[200px]",
                   inlineMentionOverlayActive &&
                     "text-transparent placeholder:text-transparent caret-foreground selection:bg-accent/30",
                   showOverlay &&
@@ -807,43 +810,39 @@ export function EnhancedChatInput({
               )}
             </div>
 
-            {/* Action buttons container */}
-            <div className="flex items-center gap-1 shrink-0">
-              {showSpeechInput && isSpeechSupported && (
-                <SpeechInputButton
-                  state={speechState}
-                  disabled={isSpeechDisabled}
-                  disabledReason={speechDisabledReason}
-                  onToggle={onToggleSpeechInput}
-                />
-              )}
-
-              {/* Recording button (simplified - no mic selector) */}
-              {showRecording && onStartRecording && onStopRecording && (
-                <RecordingButton
-                  isRecording={isRecording}
-                  isProcessing={isProcessing}
-                  audioLevel={audioLevel}
-                  onToggleRecording={handleRecordingToggle}
-                />
-              )}
-
-              {/* Submit button */}
-              <SubmitButton
-                disabled={
-                  (!sendableValue && pastedTexts.length === 0) ||
-                  inputBlocked ||
-                  speechReadOnly
-                }
-                status={status}
-                hasContent={Boolean(sendableValue || pastedTexts.length > 0)}
-                onStop={onStopGenerating}
-              />
-            </div>
+            {/* Action button — STT when empty, submit when typed */}
+            <InputActionSlot
+              showSubmit={
+                Boolean(sendableValue.trim() || pastedTexts.length > 0) ||
+                status !== "idle"
+              }
+              showSpeech={showSpeechInput && isSpeechSupported}
+              submitDisabled={
+                (!sendableValue && pastedTexts.length === 0) ||
+                inputBlocked ||
+                speechReadOnly
+              }
+              status={status}
+              hasContent={Boolean(sendableValue || pastedTexts.length > 0)}
+              onStop={onStopGenerating}
+              speechState={speechState}
+              isSpeechDisabled={isSpeechDisabled}
+              speechDisabledReason={speechDisabledReason}
+              onToggleSpeechInput={onToggleSpeechInput}
+            />
           </div>
         </motion.div>
+          {showRecording && onStartRecording && onStopRecording && (
+            <ExternalRecordButton
+              isRecording={isRecording}
+              isProcessing={isProcessing}
+              onToggleRecording={handleRecordingToggle}
+            />
+          )}
+        </div>
 
         {/* Footer row - floating hints below the input card */}
+        {showFooterHints ? (
         <div className="mt-2 flex items-center justify-between gap-4 px-1.5 text-xs text-muted-foreground">
           <div className="flex min-w-0 items-center gap-4">
             {showCommands && !isCommandMode && (
@@ -886,6 +885,7 @@ export function EnhancedChatInput({
                 : "\u00A0")}
           </span>
         </div>
+        ) : null}
       </form>
     </div>
   );
@@ -943,67 +943,120 @@ function PastedTextPreview({
   );
 }
 
-// Recording button component (simplified)
-interface RecordingButtonProps {
+// External record button — sits beside the chat input card
+interface ExternalRecordButtonProps {
   isRecording: boolean;
   isProcessing: boolean;
-  audioLevel: number;
   onToggleRecording: () => void;
 }
 
-function RecordingButton({
+function ExternalRecordButton({
   isRecording,
   isProcessing,
-  audioLevel: _audioLevel,
   onToggleRecording,
-}: RecordingButtonProps) {
+}: ExternalRecordButtonProps) {
   if (isProcessing) {
     return (
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        className="flex h-8 items-center gap-2 rounded-[var(--radius)] px-3 text-sm font-medium text-muted-foreground"
-      >
+      <div className="flex shrink-0 items-center justify-center rounded-full border border-border bg-card px-2.5 py-2 shadow-sm">
         <LoadingSpinner />
-      </motion.div>
+      </div>
     );
   }
 
-  if (!isRecording) {
-    return (
-      <motion.button
-        type="button"
-        onClick={onToggleRecording}
-        whileHover={{ scale: 1.05 }}
-        whileTap={{ scale: 0.95 }}
-        className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted/50 hover:text-destructive transition-colors shrink-0"
-        aria-label="Start recording"
-        title="Start recording (⌘R)"
-      >
-        <HugeiconsIcon icon={RecordIcon} size={18} weight="fill" />
-      </motion.button>
-    );
-  }
-
-  // Recording state: only the stop button, red background on hover only
   return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.9 }}
-      animate={{ opacity: 1, scale: 1 }}
-      className="flex items-center gap-1 shrink-0"
+    <motion.button
+      type="button"
+      onClick={onToggleRecording}
+      whileHover={{ scale: 1.02 }}
+      whileTap={{ scale: 0.98 }}
+      className={cn(
+        "flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-2 shadow-sm transition-colors",
+        isRecording
+          ? "text-destructive hover:bg-destructive/10"
+          : "text-muted-foreground hover:bg-muted/30 hover:text-foreground"
+      )}
+      aria-label={isRecording ? "Stop recording" : "Start recording"}
+      title={isRecording ? "Stop recording" : "Start recording (⌃R)"}
     >
-      <motion.button
-        type="button"
-        onClick={onToggleRecording}
-        whileHover={{ scale: 1.05 }}
-        whileTap={{ scale: 0.95 }}
-        className="flex h-8 w-8 items-center justify-center rounded-md text-destructive hover:bg-destructive/20 transition-colors"
-        aria-label="Stop recording"
-        title="Stop recording"
-      >
-        <HugeiconsIcon icon={StopIcon} size={14} weight="fill" />
-      </motion.button>
-    </motion.div>
+      <HugeiconsIcon
+        icon={isRecording ? StopIcon : RecordIcon}
+        size={16}
+        weight="fill"
+        className={isRecording ? "text-destructive" : "text-recording"}
+      />
+      <span className="text-sm font-medium">{isRecording ? "Stop" : "Record"}</span>
+    </motion.button>
+  );
+}
+
+interface InputActionSlotProps {
+  showSubmit: boolean;
+  showSpeech: boolean;
+  submitDisabled: boolean;
+  status: ChatStatus;
+  hasContent: boolean;
+  onStop?: () => void;
+  speechState: ReturnType<typeof useSpeechDictation>["speechState"];
+  isSpeechDisabled: boolean;
+  speechDisabledReason?: string;
+  onToggleSpeechInput: () => void | Promise<void>;
+}
+
+function InputActionSlot({
+  showSubmit,
+  showSpeech,
+  submitDisabled,
+  status,
+  hasContent,
+  onStop,
+  speechState,
+  isSpeechDisabled,
+  speechDisabledReason,
+  onToggleSpeechInput,
+}: InputActionSlotProps) {
+  const actionTransition = {
+    duration: 0.15,
+    ease: "easeOut" as const,
+  };
+
+  return (
+    <div className="relative h-8 w-8 shrink-0">
+      <AnimatePresence mode="wait" initial={false}>
+        {showSubmit ? (
+          <motion.div
+            key="submit"
+            initial={{ opacity: 0, scale: 0.82 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.82 }}
+            transition={actionTransition}
+            className="absolute inset-0"
+          >
+            <SubmitButton
+              disabled={submitDisabled}
+              status={status}
+              hasContent={hasContent}
+              onStop={onStop}
+            />
+          </motion.div>
+        ) : showSpeech ? (
+          <motion.div
+            key="speech"
+            initial={{ opacity: 0, scale: 0.82 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.82 }}
+            transition={actionTransition}
+            className="absolute inset-0"
+          >
+            <SpeechInputButton
+              state={speechState}
+              disabled={isSpeechDisabled}
+              disabledReason={speechDisabledReason}
+              onToggle={onToggleSpeechInput}
+            />
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    </div>
   );
 }
 
@@ -1041,7 +1094,7 @@ function SpeechInputButton({
         isError ? { duration: 0.28 } : { duration: 0.18, ease: "easeOut" }
       }
       className={cn(
-        "relative flex h-8 w-8 items-center justify-center rounded-md transition-colors shrink-0",
+        "relative flex h-8 w-8 items-center justify-center rounded-full transition-colors shrink-0",
         disabled
           ? "cursor-not-allowed text-muted-foreground/50"
           : isListening
@@ -1054,7 +1107,7 @@ function SpeechInputButton({
       <AnimatePresence>
         {isListening && (
           <motion.span
-            className="absolute inset-0 rounded-md border border-accent/30"
+            className="absolute inset-0 rounded-full border border-accent/30"
             initial={{ opacity: 0.3, scale: 0.9 }}
             animate={{ opacity: [0.25, 0.7, 0.25], scale: [0.9, 1.12, 0.9] }}
             exit={{ opacity: 0, scale: 0.9 }}
@@ -1107,7 +1160,7 @@ function DictationOverlay({
       ref={overlayRef}
       aria-hidden="true"
       className={cn(
-        "pointer-events-none absolute inset-0 overflow-hidden px-2 py-1.5 text-sm leading-relaxed",
+        "pointer-events-none absolute inset-0 overflow-hidden px-0 py-1 text-sm leading-relaxed",
         "whitespace-pre-wrap break-words text-foreground"
       )}
     >
@@ -1169,7 +1222,7 @@ function SubmitButton({
         onClick={onStop}
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.95 }}
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-destructive/10 text-destructive transition-colors hover:bg-destructive/20"
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-destructive/10 text-destructive transition-colors hover:bg-destructive/20"
         aria-label="Stop generating"
         title="Stop generating"
       >
@@ -1185,10 +1238,10 @@ function SubmitButton({
       whileHover={disabled ? {} : { scale: 1.1 }}
       whileTap={disabled ? {} : { scale: 0.9 }}
       className={cn(
-        "flex h-8 w-8 items-center justify-center rounded-md transition-colors shrink-0",
+        "flex h-8 w-8 items-center justify-center rounded-full transition-colors shrink-0",
         disabled
           ? "cursor-not-allowed text-muted-foreground"
-          : "bg-primary text-primary-foreground hover:bg-primary/90"
+          : "bg-accent text-accent-foreground hover:bg-accent/90"
       )}
       aria-label="Send message"
     >
@@ -1210,7 +1263,7 @@ function SubmitButton({
             exit={{ scale: 0 }}
             transition={{ duration: 0.15 }}
           >
-            <HugeiconsIcon icon={SentIcon} size={16} />
+            <HugeiconsIcon icon={ArrowUp02Icon} size={16} strokeWidth={1.5} />
           </motion.div>
         )}
       </AnimatePresence>

@@ -2,6 +2,7 @@ import { HugeiconsIcon, SpinnerGapIcon } from "@renderer/lib/hugeicons";
 import {
   CheckmarkCircle01Icon,
   CircleIcon,
+  Copy01Icon,
   Link01Icon,
   NineCircleIcon,
   RotateClockwiseIcon,
@@ -21,8 +22,10 @@ import type {
   LinearTeamMember,
   NormalizedTaskPriority,
   NormalizedTaskStatus,
+  RecordingState,
   TeamMember,
 } from "@shared/types";
+import type { RedirectToHomeChatHandler } from "@renderer/features/chat/lib/redirect-home-chat";
 import {
   useExternalTask,
   useLinearTeamMembers,
@@ -38,6 +41,14 @@ import { useJiraTeamMembers } from "@renderer/features/integrations/hooks/use-ji
 import { useTeamMembers } from "@renderer/features/settings/hooks/use-team-queries";
 import { cn } from "@renderer/lib/utils";
 import { Button } from "@renderer/components/ui/button";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@renderer/components/ui/breadcrumb";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { DatePicker } from "@renderer/components/ui/date-picker";
 import { Input } from "@renderer/components/ui/input";
@@ -45,7 +56,6 @@ import { LinearAssigneePicker } from "./linear-assignee-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@renderer/components/ui/select";
 import { TaskDetailAiBar } from "./task-detail-ai-bar";
 import {
-  TaskDetailBreadcrumbs,
   TaskDetailChecklistCard,
   TaskDetailPageContent,
   TaskDetailPropertiesList,
@@ -63,11 +73,16 @@ import {
   taskDetailTonePillTriggerClassName,
   toggleTaskChecklistItem,
 } from "./task-detail-layout";
-import { getTaskProviderDisplay } from "@renderer/features/tasks/lib/task-provider-display";
 
 interface TaskDetailProps {
   taskId: string;
   onOpenSettings?: () => void;
+  onBackToTasks?: () => void;
+  onViewProjectTasks?: (projectId: string) => void;
+  onRedirectToHomeChat: RedirectToHomeChatHandler;
+  recording?: RecordingState | null;
+  onStartRecording?: () => void;
+  onStopRecording?: () => void;
 }
 
 type ActionKey = "copyKey" | "open";
@@ -184,7 +199,16 @@ function mapOrgMemberToAssigneePickerMember(
   };
 }
 
-export function TaskDetail({ taskId, onOpenSettings }: TaskDetailProps) {
+export function TaskDetail({
+  taskId,
+  onOpenSettings,
+  onBackToTasks,
+  onViewProjectTasks,
+  onRedirectToHomeChat,
+  recording,
+  onStartRecording,
+  onStopRecording,
+}: TaskDetailProps) {
   const shouldReduceMotion = useReducedMotion() ?? false;
   const {
     data: task,
@@ -323,7 +347,6 @@ export function TaskDetail({ taskId, onOpenSettings }: TaskDetailProps) {
     () => parseTaskChecklistItems(draft?.description ?? ""),
     [draft?.description]
   );
-  const providerLabel = getTaskProviderDisplay(task?.providerType).name;
 
   const clearActionResetTimer = (key: ActionKey) => {
     const timer = actionResetTimersRef.current[key];
@@ -528,21 +551,39 @@ export function TaskDetail({ taskId, onOpenSettings }: TaskDetailProps) {
           >
             <div className={TASK_DETAIL_LAYOUT.headerBlock}>
               <div className="flex items-start justify-between gap-6">
-                <TaskDetailBreadcrumbs
-                  items={[
-                    { label: "Tasks" },
-                    {
-                      label: task.projectName ?? providerLabel,
-                      muted: true,
-                    },
-                    {
-                      label: task.externalKey || "Task",
-                      muted: true,
-                      mono: true,
-                      onClick: task.externalKey ? handleCopyKey : undefined,
-                    },
-                  ]}
-                />
+                <Breadcrumb className="min-w-0">
+                  <BreadcrumbList>
+                    <BreadcrumbItem>
+                      <BreadcrumbLink onClick={onBackToTasks}>Tasks</BreadcrumbLink>
+                    </BreadcrumbItem>
+                    {task.projectId && task.projectName ? (
+                      <>
+                        <BreadcrumbSeparator />
+                        <BreadcrumbItem>
+                          <BreadcrumbLink
+                            onClick={() =>
+                              onViewProjectTasks?.(task.projectId!)
+                            }
+                            className="max-w-[200px] truncate"
+                          >
+                            {task.projectName}
+                          </BreadcrumbLink>
+                        </BreadcrumbItem>
+                      </>
+                    ) : null}
+                    <BreadcrumbSeparator />
+                    <BreadcrumbItem>
+                      <BreadcrumbPage
+                        className={cn(
+                          "max-w-[160px] truncate",
+                          task.externalKey && "font-mono tabular-nums"
+                        )}
+                      >
+                        {task.externalKey || "Task"}
+                      </BreadcrumbPage>
+                    </BreadcrumbItem>
+                  </BreadcrumbList>
+                </Breadcrumb>
 
                 <TaskDetailToolbar>
                   {isSaving ? (
@@ -554,6 +595,55 @@ export function TaskDetail({ taskId, onOpenSettings }: TaskDetailProps) {
                       />
                       Saving…
                     </span>
+                  ) : null}
+                  {task.externalKey ? (
+                    <ActionStatusButton
+                      feedback={actionFeedback.copyKey}
+                      states={{
+                        idle: {
+                          label: "Copy key",
+                          icon: <HugeiconsIcon icon={Copy01Icon} size={14} />,
+                        },
+                        pending: {
+                          label: actionFeedback.copyKey.label ?? "Copying…",
+                          icon: (
+                            <SpinnerGapIcon
+                              size={14}
+                              weight="bold"
+                              className="animate-spin"
+                            />
+                          ),
+                        },
+                        success: {
+                          label: actionFeedback.copyKey.label ?? "Copied",
+                          icon: (
+                            <HugeiconsIcon
+                              icon={CheckmarkCircle01Icon}
+                              size={14}
+                              weight="fill"
+                            />
+                          ),
+                        },
+                        error: {
+                          label: actionFeedback.copyKey.label ?? "Copy failed",
+                          icon: (
+                            <HugeiconsIcon
+                              icon={NineCircleIcon}
+                              size={14}
+                              weight="fill"
+                            />
+                          ),
+                        },
+                      }}
+                      shouldReduceMotion={shouldReduceMotion}
+                      variant="ghost"
+                      size="icon-xs"
+                      iconOnly
+                      onClick={() => void handleCopyKey()}
+                      disabled={actionFeedback.copyKey.phase === "pending"}
+                      aria-label="Copy task key"
+                      title="Copy task key"
+                    />
                   ) : null}
                   {!isNativeTask ? (
                     <ActionStatusButton
@@ -839,9 +929,10 @@ export function TaskDetail({ taskId, onOpenSettings }: TaskDetailProps) {
 
       {(isLinear || isJira) && (
         <TaskDetailAiBar
-          taskId={taskId}
-          providerType={task.providerType}
-          onOpenSettings={onOpenSettings}
+          onRedirectToHomeChat={onRedirectToHomeChat}
+          recording={recording}
+          onStartRecording={onStartRecording}
+          onStopRecording={onStopRecording}
         />
       )}
     </div>

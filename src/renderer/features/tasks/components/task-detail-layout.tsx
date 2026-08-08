@@ -44,60 +44,6 @@ export function TaskDetailPageContent({
   );
 }
 
-export function TaskDetailBreadcrumbs({
-  items,
-}: {
-  items: Array<{
-    label: string;
-    muted?: boolean;
-    mono?: boolean;
-    onClick?: () => void;
-  }>;
-}) {
-  return (
-    <nav
-      aria-label="Task location"
-      className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] leading-none text-muted-foreground"
-    >
-      {items.map((item, index) => (
-        <span
-          key={`${item.label}-${index}`}
-          className="inline-flex min-w-0 items-center gap-1.5"
-        >
-          {index > 0 ? (
-            <span aria-hidden className="text-muted-foreground/40">
-              /
-            </span>
-          ) : null}
-          {item.onClick ? (
-            <button
-              type="button"
-              onClick={item.onClick}
-              className={cn(
-                "truncate rounded px-1 py-0.5 transition-colors hover:bg-muted/50 hover:text-foreground",
-                item.mono && "font-mono tabular-nums",
-                item.muted ? "text-muted-foreground/80" : "text-muted-foreground"
-              )}
-            >
-              {item.label}
-            </button>
-          ) : (
-            <span
-              className={cn(
-                "truncate",
-                item.mono && "font-mono tabular-nums",
-                item.muted ? "text-muted-foreground/80" : "text-muted-foreground"
-              )}
-            >
-              {item.label}
-            </span>
-          )}
-        </span>
-      ))}
-    </nav>
-  );
-}
-
 export function TaskDetailPropertyRow({
   label,
   children,

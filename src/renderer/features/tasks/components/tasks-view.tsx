@@ -25,7 +25,10 @@ import type {
   ExternalTask,
   NormalizedTaskPriority,
   NormalizedTaskStatus,
+  RecordingState,
+  TaskSuggestion,
 } from "@shared/types";
+import type { RedirectToHomeChatHandler } from "@renderer/features/chat/lib/redirect-home-chat";
 import { getSubscriptionGateFromError } from "@renderer/lib/subscription-gate";
 import { openPaywall } from "@renderer/features/paywall";
 import {
@@ -43,7 +46,6 @@ import {
 } from "./tasks-listing";
 import { usePendingSuggestionCount } from "@renderer/features/tasks/hooks/use-suggestion-queries";
 import { getTaskProviderDisplay } from "@renderer/features/tasks/lib/task-provider-display";
-import type { TaskSuggestion } from "@shared/types";
 
 type TasksPageTab = "action-items" | "tasks";
 
@@ -78,6 +80,10 @@ type TasksViewProps = {
   onOpenMeetingSource?: (suggestion: TaskSuggestion) => void;
   projectFilterId?: string | null;
   onClearProjectFilter?: () => void;
+  onRedirectToHomeChat: RedirectToHomeChatHandler;
+  recording?: RecordingState | null;
+  onStartRecording?: () => void;
+  onStopRecording?: () => void;
 };
 
 export function TasksView({
@@ -86,6 +92,10 @@ export function TasksView({
   onOpenMeetingSource,
   projectFilterId,
   onClearProjectFilter,
+  onRedirectToHomeChat,
+  recording,
+  onStartRecording,
+  onStopRecording,
 }: TasksViewProps) {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [activeTab, setActiveTab] = useState<TasksPageTab>("action-items");
@@ -346,6 +356,7 @@ export function TasksView({
               activeTab={activeTab}
               onChange={setActiveTab}
               ariaLabel="Tasks sections"
+              variant="segmented"
             />
           </div>
 
@@ -514,8 +525,10 @@ export function TasksView({
 
       {/* ── Bottom: AI Chat Bar ────────────────────────── */}
       <TasksAiBar
-        providerType={activeProviderType}
-        onOpenSettings={() => onSettingsClick?.("integrations")}
+        onRedirectToHomeChat={onRedirectToHomeChat}
+        recording={recording}
+        onStartRecording={onStartRecording}
+        onStopRecording={onStopRecording}
       />
     </div>
   );

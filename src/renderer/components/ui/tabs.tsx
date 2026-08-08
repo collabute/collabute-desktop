@@ -7,12 +7,15 @@ export interface TabItem<T extends string = string> {
   badge?: number | string;
 }
 
+type TabsVariant = "segmented" | "underline";
+
 interface TabsProps<T extends string> {
   tabs: TabItem<T>[];
   activeTab: T;
   onChange: (tabId: T) => void;
   ariaLabel: string;
   className?: string;
+  variant?: TabsVariant;
 }
 
 export function Tabs<T extends string>({
@@ -21,6 +24,7 @@ export function Tabs<T extends string>({
   onChange,
   ariaLabel,
   className,
+  variant = "underline",
 }: TabsProps<T>) {
   const activeIndex = tabs.findIndex((t) => t.id === activeTab);
 
@@ -43,42 +47,70 @@ export function Tabs<T extends string>({
     }
   };
 
+  const isSegmented = variant === "segmented";
+
   return (
     <div
-      role="tablist"
-      aria-label={ariaLabel}
-      className={cn("flex gap-1.5", className)}
-      onKeyDown={handleKeyDown}
+      className={cn(
+        isSegmented
+          ? "inline-flex rounded-lg bg-muted p-1"
+          : "border-b border-border",
+        className
+      )}
     >
-      {tabs.map((tab) => (
-        <button
-          key={tab.id}
-          type="button"
-          role="tab"
-          aria-selected={activeTab === tab.id}
-          tabIndex={activeTab === tab.id ? 0 : -1}
-          onClick={() => onChange(tab.id)}
-          className={cn(
-            "flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-            activeTab === tab.id
-              ? "bg-muted text-foreground"
-              : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
-          )}
-        >
-          {tab.icon && (
-            <span className="[&>svg]:w-3.5 [&>svg]:h-3.5 shrink-0">
-              {tab.icon}
-            </span>
-          )}
-          {tab.label}
-          {tab.badge != null && (
-            <span className="ml-0.5 text-[11px] text-muted-foreground tabular-nums">
-              {tab.badge}
-            </span>
-          )}
-        </button>
-      ))}
+      <div
+        role="tablist"
+        aria-label={ariaLabel}
+        className={cn(
+          "flex",
+          isSegmented ? "gap-0.5" : "-mb-px gap-6"
+        )}
+        onKeyDown={handleKeyDown}
+      >
+        {tabs.map((tab) => {
+          const isActive = activeTab === tab.id;
+
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              tabIndex={isActive ? 0 : -1}
+              onClick={() => onChange(tab.id)}
+              className={cn(
+                "relative flex items-center gap-1.5 text-sm font-medium transition-colors",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                isSegmented
+                  ? cn(
+                      "rounded-md px-3 py-1.5",
+                      isActive
+                        ? "bg-background text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    )
+                  : cn(
+                      "border-b-2 pb-2.5 pt-1",
+                      isActive
+                        ? "border-foreground text-foreground"
+                        : "border-transparent text-muted-foreground hover:text-foreground"
+                    )
+              )}
+            >
+              {tab.icon && (
+                <span className="shrink-0 [&>svg]:h-4 [&>svg]:w-4">
+                  {tab.icon}
+                </span>
+              )}
+              {tab.label}
+              {tab.badge != null && (
+                <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                  {tab.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
