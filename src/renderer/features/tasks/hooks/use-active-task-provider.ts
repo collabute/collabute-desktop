@@ -21,14 +21,6 @@ function resolveTaskProvider(
     return "JIRA";
   }
 
-  if (isLinearConnected) {
-    return "LINEAR";
-  }
-
-  if (isJiraConnected) {
-    return "JIRA";
-  }
-
   return "COLLABUTE";
 }
 

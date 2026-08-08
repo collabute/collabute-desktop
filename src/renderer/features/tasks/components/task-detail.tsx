@@ -52,7 +52,10 @@ import {
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { DatePicker } from "@renderer/components/ui/date-picker";
 import { Input } from "@renderer/components/ui/input";
-import { LinearAssigneePicker } from "./linear-assignee-picker";
+import {
+  buildMemberImageByUserId,
+  resolveTaskAssigneeAvatarUrl,
+} from "@renderer/features/tasks/lib/resolve-task-assignee-avatar";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@renderer/components/ui/select";
 import { TaskDetailAiBar } from "./task-detail-ai-bar";
 import {
@@ -242,6 +245,13 @@ export function TaskDetail({
   const teamMembersError = isNativeTask
     ? orgMembersError
     : linearMembersError;
+  const resolvedTaskAssigneeAvatar = useMemo(() => {
+    if (!task) return null;
+    return resolveTaskAssigneeAvatarUrl(
+      task,
+      buildMemberImageByUserId(orgMembers)
+    );
+  }, [task, orgMembers]);
   const updateTask = useUpdateExternalTask();
   const [draft, setDraft] = useState<TaskDetailDraft | null>(null);
   const [draftTaskId, setDraftTaskId] = useState<string | null>(null);
@@ -797,7 +807,7 @@ export function TaskDetail({
                     }
                     fallbackAvatarUrl={
                       task?.assigneeExternalId === draft.assigneeExternalId
-                        ? task.assigneeAvatarUrl
+                        ? resolvedTaskAssigneeAvatar
                         : null
                     }
                     errorMessage={

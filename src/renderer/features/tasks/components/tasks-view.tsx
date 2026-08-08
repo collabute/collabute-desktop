@@ -46,6 +46,8 @@ import {
 } from "./tasks-listing";
 import { usePendingSuggestionCount } from "@renderer/features/tasks/hooks/use-suggestion-queries";
 import { getTaskProviderDisplay } from "@renderer/features/tasks/lib/task-provider-display";
+import { enrichTasksAssigneeAvatars } from "@renderer/features/tasks/lib/resolve-task-assignee-avatar";
+import { useTeamMembers } from "@renderer/features/settings/hooks/use-team-queries";
 
 type TasksPageTab = "action-items" | "tasks";
 
@@ -137,11 +139,13 @@ export function TasksView({
     { providerType: activeProviderType },
     isTaskProviderConnected && !isProviderStatusLoading
   );
+  const { data: orgMembers = [] } = useTeamMembers({ enabled: isNativeTasks });
 
-  const tasks = useMemo(
-    () => taskPages?.pages.flatMap((page) => page.tasks) ?? [],
-    [taskPages]
-  );
+  const tasks = useMemo(() => {
+    const rawTasks = taskPages?.pages.flatMap((page) => page.tasks) ?? [];
+    if (!isNativeTasks) return rawTasks;
+    return enrichTasksAssigneeAvatars(rawTasks, orgMembers);
+  }, [taskPages, isNativeTasks, orgMembers]);
 
   // Tasks live behind the gateway's premium gate: when a connected provider's
   // reads start 403ing (trial ended, downgrade, past due), show the pricing
