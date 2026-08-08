@@ -135,7 +135,7 @@ export function ActiveFilterPills({
   if (pills.length === 0) return null;
 
   return (
-    <div className="flex items-center justify-between gap-2 px-2 pb-2">
+    <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="flex flex-wrap items-center gap-1.5">
         {pills.map((pill) => (
           <Button
@@ -183,7 +183,7 @@ export function UnifiedTaskControls({
   const activeFilterCount = countActiveFilters(filters, todayOnly);
 
   return (
-    <div className="flex items-center gap-2 px-2 pb-2">
+    <div className="flex flex-wrap items-center gap-2">
       <Button
         type="button"
         variant="outline"

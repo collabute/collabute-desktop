@@ -17,6 +17,13 @@ export interface TaskProviderDisplayInfo {
 }
 
 const PROVIDER_DISPLAY: Record<TaskProviderType, TaskProviderDisplayInfo> = {
+  COLLABUTE: {
+    name: "Collabute",
+    analyticsKey: "collabute",
+    logo: null,
+    createdAction: "CREATED_TASK",
+    issueBaseUrl: null,
+  },
   LINEAR: {
     name: "Linear",
     analyticsKey: "linear",

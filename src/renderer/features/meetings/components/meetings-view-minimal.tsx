@@ -2,6 +2,7 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { Calendar01Icon, LinerIcon } from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { EmptyState } from "@renderer/components/ui/empty-state";
+import { PageScrollLayout } from "@renderer/components/layout/page-container";
 import { Button } from "@renderer/components/ui/button";
 import {
   useMeetings,
@@ -229,26 +230,28 @@ export function MeetingsViewMinimal({
   };
 
   return (
-    <div className="flex h-full flex-col bg-background">
-      <MeetingsListControls
-        sort={sort}
-        onSortChange={setSort}
-        filters={filters}
-        onFiltersChange={setFilters}
-        labelOptions={labelOptions}
-        participantOptions={participantOptions}
-        localSearch={localSearch}
-        onLocalSearchChange={setLocalSearch}
-        isSearchExpanded={isSearchExpanded}
-        onSearchExpandedChange={setIsSearchExpanded}
-        searchInputRef={localSearchInputRef}
-      />
-      <MeetingsActiveFilterPills
-        pills={activeFilterPills}
-        onClearAll={clearAllFilters}
-      />
+    <PageScrollLayout>
+      <div className="space-y-3">
+        <MeetingsListControls
+          sort={sort}
+          onSortChange={setSort}
+          filters={filters}
+          onFiltersChange={setFilters}
+          labelOptions={labelOptions}
+          participantOptions={participantOptions}
+          localSearch={localSearch}
+          onLocalSearchChange={setLocalSearch}
+          isSearchExpanded={isSearchExpanded}
+          onSearchExpandedChange={setIsSearchExpanded}
+          searchInputRef={localSearchInputRef}
+        />
+        <MeetingsActiveFilterPills
+          pills={activeFilterPills}
+          onClearAll={clearAllFilters}
+        />
+      </div>
 
-      <div className="flex-1 overflow-y-auto px-2 py-4">
+      <div>
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-16">
             <HugeiconsIcon
@@ -433,7 +436,7 @@ export function MeetingsViewMinimal({
           }}
         />
       )}
-    </div>
+    </PageScrollLayout>
   );
 }
 

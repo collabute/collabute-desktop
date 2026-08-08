@@ -9,7 +9,10 @@ import { cn } from "@renderer/lib/utils";
 import { Button } from "@renderer/components/ui/button";
 import { EmptyState } from "@renderer/components/ui/empty-state";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
+import { PAGE_CONTENT_CLASS } from "@renderer/components/layout/page-container";
+import { Tabs, type TabItem } from "@renderer/components/ui/tabs";
 import { TasksAiBar } from "./tasks-ai-bar";
+import { TasksActionItemsPanel } from "./tasks-action-items-panel";
 import {
   useExternalTasksInfinite,
   useSyncExternalTasks,
@@ -38,6 +41,11 @@ import {
   buildTaskAssigneeOptions,
   type TaskSortOption,
 } from "./tasks-listing";
+import { usePendingSuggestionCount } from "@renderer/features/tasks/hooks/use-suggestion-queries";
+import { getTaskProviderDisplay } from "@renderer/features/tasks/lib/task-provider-display";
+import type { TaskSuggestion } from "@shared/types";
+
+type TasksPageTab = "action-items" | "tasks";
 
 const LINEAR_RECONNECT_ERROR_CODE = "[LINEAR_RECONNECT_REQUIRED]";
 const LINEAR_RECONNECT_MESSAGE =
@@ -67,6 +75,7 @@ type TasksViewProps = {
       | "about"
   ) => void;
   onSelectTask?: (taskId: string) => void;
+  onOpenMeetingSource?: (suggestion: TaskSuggestion) => void;
   projectFilterId?: string | null;
   onClearProjectFilter?: () => void;
 };
@@ -74,10 +83,12 @@ type TasksViewProps = {
 export function TasksView({
   onSettingsClick,
   onSelectTask,
+  onOpenMeetingSource,
   projectFilterId,
   onClearProjectFilter,
 }: TasksViewProps) {
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const [activeTab, setActiveTab] = useState<TasksPageTab>("action-items");
 
   // ── Unified filter state ─────────────────────────────────────
   const [sort, setSort] = useState<TaskSortOption>("newest");
@@ -97,6 +108,9 @@ export function TasksView({
   const {
     providerType: activeProviderType,
     isConnected: isTaskProviderConnected,
+    isNativeTasks,
+    needsExternalIntegration,
+    taskDestination,
     isLoading: isProviderStatusLoading,
   } = useActiveTaskProvider();
 
@@ -110,8 +124,8 @@ export function TasksView({
     hasNextPage,
     isFetchingNextPage,
   } = useExternalTasksInfinite(
-    activeProviderType ? { providerType: activeProviderType } : undefined,
-    isTaskProviderConnected
+    { providerType: activeProviderType },
+    isTaskProviderConnected && !isProviderStatusLoading
   );
 
   const tasks = useMemo(
@@ -146,6 +160,26 @@ export function TasksView({
     syncStatus?.lastSyncedAt ?? null
   );
   const syncErrorMessage = syncStatus?.lastSyncError ?? null;
+  const { data: pendingSuggestionCount = 0 } = usePendingSuggestionCount();
+  const taskProviderLabel =
+    getTaskProviderDisplay(activeProviderType).name;
+
+  const taskTabs = useMemo<TabItem<TasksPageTab>[]>(
+    () => [
+      {
+        id: "action-items",
+        label: "Action items",
+        badge:
+          pendingSuggestionCount > 0
+            ? pendingSuggestionCount > 99
+              ? "99+"
+              : pendingSuggestionCount
+            : undefined,
+      },
+      { id: "tasks", label: "Tasks" },
+    ],
+    [pendingSuggestionCount]
+  );
 
   // ── Assignee options (merged from both sources) ──────────────
   const taskAssigneeOptions = useMemo(
@@ -296,105 +330,116 @@ export function TasksView({
 
   // ── Determine what to show ───────────────────────────────────
   const showLoadingState = tasksLoading && tasks.length === 0;
-  const showNotConnected = !isTaskProviderConnected && !isProviderStatusLoading;
-  const showProviderLoading =
-    isProviderStatusLoading && !isTaskProviderConnected;
+  const showProviderLoading = isProviderStatusLoading && !isTaskProviderConnected;
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col">
-      {/* ── Task list ──────────────────────────────────── */}
-      {/* ── Header: Controls + Sync ─────────────────────────── */}
-      <div className="border-b border-border">
-        <div className="flex items-center justify-between px-2 py-2">
-          <h2 className="text-base font-medium text-foreground px-1">Tasks</h2>
+    <div className="relative flex h-full min-h-0 flex-col bg-background">
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        <div className={cn(PAGE_CONTENT_CLASS, "pb-20")}>
+          <div className="mb-4 flex justify-center">
+            <Tabs
+              tabs={taskTabs}
+              activeTab={activeTab}
+              onChange={setActiveTab}
+              ariaLabel="Tasks sections"
+            />
+          </div>
 
-          {isTaskProviderConnected && (
-            <div className="flex items-center gap-2">
-              {(lastSyncedLabel || syncErrorMessage) && (
-                <span
-                  className={cn(
-                    "hidden text-xs sm:inline",
-                    syncErrorMessage
-                      ? "text-destructive"
-                      : "text-muted-foreground"
+          {activeTab === "action-items" ? (
+            <TasksActionItemsPanel
+              onOpenMeetingSource={onOpenMeetingSource}
+              onSettingsClick={() => onSettingsClick?.("integrations")}
+            />
+          ) : (
+            <div className="space-y-3">
+              {needsExternalIntegration ? (
+                <InlineNotice tone="warning">
+                  Your organization prefers{" "}
+                  {getTaskProviderDisplay(taskDestination).name} for tasks. Connect
+                  it in Settings to send approved action items there instead of
+                  Collabute.
+                </InlineNotice>
+              ) : null}
+              {!isNativeTasks ? (
+                <div className="flex items-center justify-end gap-2">
+                  {(lastSyncedLabel || syncErrorMessage) && (
+                    <span
+                      className={cn(
+                        "hidden text-xs sm:inline",
+                        syncErrorMessage
+                          ? "text-destructive"
+                          : "text-muted-foreground"
+                      )}
+                    >
+                      {syncErrorMessage ?? lastSyncedLabel}
+                    </span>
                   )}
-                >
-                  {syncErrorMessage ?? lastSyncedLabel}
-                </span>
-              )}
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleSync}
-                disabled={isSyncing}
-                className="gap-1.5"
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleSync}
+                    disabled={isSyncing}
+                    className="gap-1.5"
+                  >
+                    <HugeiconsIcon
+                      icon={RotateClockwiseIcon}
+                      size={14}
+                      className={cn(isSyncing && "animate-spin")}
+                    />
+                    {isSyncing ? "Syncing..." : "Sync"}
+                  </Button>
+                </div>
+              ) : null}
+
+              <UnifiedTaskControls
+                sort={sort}
+                onSortChange={setSort}
+                todayOnly={todayOnly}
+                onTodayToggle={() => setTodayOnly((p) => !p)}
+                filters={filters}
+                onFiltersChange={setFilters}
+                assigneeOptions={taskAssigneeOptions}
+                search={search}
+                onSearchChange={setSearch}
+                isSearchExpanded={isSearchExpanded}
+                onSearchExpandedChange={setIsSearchExpanded}
+                searchInputRef={searchInputRef}
+              />
+              <ActiveFilterPills
+                pills={activePills}
+                onClearAll={clearAllFilters}
+              />
+              <p
+                className="text-xs text-muted-foreground"
+                aria-live="polite"
               >
-                <HugeiconsIcon
-                  icon={RotateClockwiseIcon}
-                  size={14}
-                  className={cn(isSyncing && "animate-spin")}
-                />
-                {isSyncing ? "Syncing..." : "Sync"}
-              </Button>
+                {countSummary}
+              </p>
             </div>
           )}
-        </div>
 
-        {/* Controls — show when provider connected */}
-        {isTaskProviderConnected && (
-          <>
-            <UnifiedTaskControls
-              sort={sort}
-              onSortChange={setSort}
-              todayOnly={todayOnly}
-              onTodayToggle={() => setTodayOnly((p) => !p)}
-              filters={filters}
-              onFiltersChange={setFilters}
-              assigneeOptions={taskAssigneeOptions}
-              search={search}
-              onSearchChange={setSearch}
-              isSearchExpanded={isSearchExpanded}
-              onSearchExpandedChange={setIsSearchExpanded}
-              searchInputRef={searchInputRef}
-            />
-            <ActiveFilterPills
-              pills={activePills}
-              onClearAll={clearAllFilters}
-            />
-            <p
-              className="px-2 pb-2 text-xs text-muted-foreground"
-              aria-live="polite"
-            >
-              {countSummary}
-            </p>
-          </>
-        )}
-        {manualSyncError ? (
-          <InlineNotice tone="error" className="mx-2 mb-2">
-            <span>{manualSyncError}</span>
-            {(manualSyncError === LINEAR_RECONNECT_MESSAGE ||
-              manualSyncError === JIRA_RECONNECT_MESSAGE) && (
-              <button
-                type="button"
-                className="ml-2 font-medium underline underline-offset-2 hover:no-underline"
-                onClick={() => onSettingsClick?.("integrations")}
-              >
-                Open integrations
-              </button>
-            )}
-          </InlineNotice>
-        ) : null}
-      </div>
+          {activeTab === "tasks" && manualSyncError ? (
+            <InlineNotice tone="error">
+              <span>{manualSyncError}</span>
+              {(manualSyncError === LINEAR_RECONNECT_MESSAGE ||
+                manualSyncError === JIRA_RECONNECT_MESSAGE) && (
+                <button
+                  type="button"
+                  className="ml-2 font-medium underline underline-offset-2 hover:no-underline"
+                  onClick={() => onSettingsClick?.("integrations")}
+                >
+                  Open integrations
+                </button>
+              )}
+            </InlineNotice>
+          ) : null}
 
-      {/* ── Content ─────────────────────────────────────────── */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-2 py-4 pb-20">
-        <div className="w-full space-y-2">
+          {activeTab === "tasks" ? (
+          <div className="w-full space-y-2">
           {showLoadingState ? (
             <LoadingState message="Loading tasks..." />
           ) : showProviderLoading ? (
             <LoadingState message="Checking task provider connection..." />
-          ) : showNotConnected ? (
-            <NotConnectedState onSettingsClick={onSettingsClick} />
           ) : tasksGate && tasks.length === 0 ? (
             <TasksGatedState
               onViewPlans={() =>
@@ -411,7 +456,13 @@ export function TasksView({
               onRetry={() => refetchTasks()}
             />
           ) : tasks.length === 0 ? (
-            isSyncing || (!syncStatus?.lastSyncedAt && !syncErrorMessage) ? (
+            isNativeTasks ? (
+              <TasksEmptyState
+                icon={CheckmarkCircle01Icon}
+                title="No tasks yet"
+                description="Approved action items will appear here."
+              />
+            ) : isSyncing || (!syncStatus?.lastSyncedAt && !syncErrorMessage) ? (
               <TasksSyncingSkeleton />
             ) : (
               <TasksEmptyState
@@ -419,7 +470,7 @@ export function TasksView({
                 title="No tasks found"
                 description={
                   syncErrorMessage ??
-                  `Tasks from ${isJiraConnected ? "Jira" : "Linear"} will appear here after syncing`
+                  `Tasks from ${taskProviderLabel} will appear here after syncing`
                 }
               />
             )
@@ -452,12 +503,14 @@ export function TasksView({
               ) : null}
             </>
           )}
+          </div>
+          ) : null}
         </div>
       </div>
 
       {/* ── Bottom: AI Chat Bar ────────────────────────── */}
       <TasksAiBar
-        providerType={activeProviderType ?? null}
+        providerType={activeProviderType}
         onOpenSettings={() => onSettingsClick?.("integrations")}
       />
     </div>

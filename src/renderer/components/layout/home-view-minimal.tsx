@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence } from "framer-motion";
 import { HomeChatThread } from "@renderer/features/chat/components/home-chat-thread";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
+import { PAGE_CONTENT_CLASS } from "@renderer/components/layout/page-container";
 import {
   proactiveDeckKeys,
   useCalendarEvents,
@@ -741,7 +742,7 @@ export const HomeViewMinimal = memo(
     return (
       <div className="flex h-full flex-col bg-background">
         <div className="flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-4xl space-y-6 px-6 py-8">
+          <div className={PAGE_CONTENT_CLASS}>
             {navigationError ? (
               <InlineNotice tone="error">{navigationError}</InlineNotice>
             ) : null}

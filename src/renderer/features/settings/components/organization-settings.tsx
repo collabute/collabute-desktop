@@ -31,7 +31,7 @@ import {
   getDeviceTimezone,
   getTimezoneOptions,
 } from "@renderer/features/settings/lib/timezone";
-import { OrgPermission, type OrgSettings } from "@shared/types";
+import { OrgPermission, type OrgSettings, type TaskDestination } from "@shared/types";
 import { AutosaveError } from "./autosave-error";
 import { PermissionNotice } from "./permission-notice";
 
@@ -222,6 +222,7 @@ export function OrganizationSettings() {
     setTimezoneMode(mode);
     setDraft({
       ...settings,
+      defaultTaskDestination: settings.defaultTaskDestination ?? "COLLABUTE",
       timezone:
         mode === "automatic"
           ? deviceTimezone
@@ -266,11 +267,15 @@ export function OrganizationSettings() {
   const handlePolicyChange = (
     updates: Pick<
       Partial<OrgSettings>,
-      "allowMemberInvites" | "requireAdminApproval"
+      "allowMemberInvites" | "requireAdminApproval" | "defaultTaskDestination"
     >
   ) => {
     setDraft((current) => (current ? { ...current, ...updates } : current));
     autosave.saveNow(updates);
+  };
+
+  const handleTaskDestinationChange = (defaultTaskDestination: TaskDestination) => {
+    handlePolicyChange({ defaultTaskDestination });
   };
 
   const handleMeetingAccessEnabled = (enabled: boolean) => {
@@ -402,6 +407,46 @@ export function OrganizationSettings() {
               </p>
             </div>
             {!canEditOrg && <PermissionNotice />}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Task destination */}
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-2">
+          <HugeiconsIcon
+            icon={CheckmarkCircle01Icon}
+            weight="regular"
+            className="h-4 w-4 text-muted-foreground"
+          />
+          <h3 className={sectionHeading}>Approved Action Items</h3>
+        </div>
+        <Card className="border-border py-0">
+          <CardContent className="p-4 space-y-2">
+            <label className="text-xs font-medium text-muted-foreground">
+              Default task destination
+            </label>
+            <Select
+              value={draft.defaultTaskDestination ?? "COLLABUTE"}
+              onValueChange={(value) =>
+                handleTaskDestinationChange(value as TaskDestination)
+              }
+              disabled={!canEditPolicies}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder="Select destination" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="COLLABUTE">Collabute (built-in)</SelectItem>
+                <SelectItem value="LINEAR">Linear</SelectItem>
+                <SelectItem value="JIRA">Jira</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-[11px] text-muted-foreground">
+              Where approved meeting action items are created. Linear and Jira
+              require a connected integration; otherwise items stay in Collabute.
+            </p>
+            {!canEditPolicies && <PermissionNotice />}
           </CardContent>
         </Card>
       </div>

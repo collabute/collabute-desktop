@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { UploadIcon, ChartBarIcon, LightbulbIcon } from "@renderer/lib/hugeicons";
 import { cn } from "@renderer/lib/utils";
+import { PageScrollLayout } from "@renderer/components/layout/page-container";
 import { FeedbackUpload } from "@renderer/features/feedback/components/feedback-upload";
 import { InsightsDashboard } from "@renderer/features/feedback/components/insights-dashboard";
 import { BuildRecommendationsView } from "@renderer/features/feedback/components/build-recommendations-view";
@@ -61,36 +62,32 @@ export function InsightsContainerView() {
   ];
 
   return (
-    <div className="flex flex-col h-full bg-background">
-      {/* Tab Navigation */}
-      <div className="border-b border-border px-6">
-        <div className="flex gap-1">
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={cn(
-                  "flex items-center gap-2 px-4 py-3 text-sm font-medium transition-colors border-b-2",
-                  activeTab === tab.id
-                    ? "border-primary text-foreground"
-                    : "border-transparent text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <Icon
-                  size={16}
-                  weight={activeTab === tab.id ? "fill" : "regular"}
-                />
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+    <PageScrollLayout contentClassName="space-y-8">
+      <div className="flex flex-wrap gap-1">
+        {tabs.map((tab) => {
+          const Icon = tab.icon;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={cn(
+                "flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                activeTab === tab.id
+                  ? "bg-muted text-foreground"
+                  : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+              )}
+            >
+              <Icon
+                size={16}
+                weight={activeTab === tab.id ? "fill" : "regular"}
+              />
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
-      {/* Tab Content */}
-      <div className="flex-1 overflow-y-auto">
+      <div>
         {activeTab === "upload" && (
           <FeedbackUpload onUploadComplete={handleUploadComplete} />
         )}
@@ -113,6 +110,6 @@ export function InsightsContainerView() {
           />
         )}
       </div>
-    </div>
+    </PageScrollLayout>
   );
 }

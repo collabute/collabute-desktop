@@ -32,6 +32,7 @@ import type {
   TrayAnalyticsEvent,
   SettingsTabId,
   TrayNavigationEvent,
+  TaskSuggestion,
 } from "@shared/types";
 import type { RecentMeetingData } from "@renderer/features/chat/components/recent-meeting-card";
 import type { ChatSendOptions } from "@renderer/features/chat/components/integration-mentions";
@@ -102,7 +103,10 @@ import { flushSync } from "react-dom";
 import { performanceMetrics } from "@renderer/lib/performance/metrics";
 import { ORG_QUERY_KEYS } from "@renderer/features/settings/hooks/use-org-settings";
 import { useActiveTaskProvider } from "@renderer/features/tasks/hooks/use-active-task-provider";
-import type { TranscriptFocus } from "@renderer/features/meetings/lib/transcript-focus";
+import {
+  buildTranscriptFocusFromSuggestion,
+  type TranscriptFocus,
+} from "@renderer/features/meetings/lib/transcript-focus";
 import { cn } from "@renderer/lib/utils";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { clearPersistedQueryCache } from "@renderer/lib/cache-keys";
@@ -2043,6 +2047,24 @@ export function App() {
     [selectMeeting]
   );
 
+  const handleOpenTaskSuggestionSource = useCallback(
+    (suggestion: TaskSuggestion) => {
+      if (!suggestion.sourceMeetingId) return;
+
+      selectMeeting(suggestion.sourceMeetingId, {
+        activateMeetings: true,
+        transcriptFocus: buildTranscriptFocusFromSuggestion({
+          suggestionId: suggestion.id,
+          sourceSegmentId: suggestion.sourceSegmentId,
+          sourceStartTime: suggestion.sourceStartTime,
+          sourceEndTime: suggestion.sourceEndTime,
+          sourceContext: suggestion.sourceContext,
+        }),
+      });
+    },
+    [selectMeeting]
+  );
+
   const handleTranscriptFocusConsumed = useCallback(() => {
     setPendingTranscriptFocus(null);
   }, []);
@@ -2668,6 +2690,7 @@ export function App() {
                               setActiveView("settings");
                             }}
                             onSelectTask={(taskId) => setSelectedTaskId(taskId)}
+                            onOpenMeetingSource={handleOpenTaskSuggestionSource}
                             projectFilterId={tasksProjectFilterId}
                             onClearProjectFilter={() =>
                               setTasksProjectFilterId(null)

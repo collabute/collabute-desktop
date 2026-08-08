@@ -811,9 +811,12 @@ export interface OrgSettings {
   requireAdminApproval: boolean;
   meetingAutoShareMode: "off" | "organization" | "selected";
   meetingAutoShareUserIds: string[];
+  defaultTaskDestination: TaskDestination;
   createdAt: string;
   updatedAt: string;
 }
+
+export type TaskDestination = "COLLABUTE" | "LINEAR" | "JIRA";
 
 export interface IntegrationSettings {
   id: string;
@@ -2148,7 +2151,12 @@ export type NormalizedTaskPriority =
   | "HIGH"
   | "URGENT";
 
-export type TaskProviderType = "LINEAR" | "JIRA" | "ASANA" | "MONDAY";
+export type TaskProviderType =
+  | "LINEAR"
+  | "JIRA"
+  | "ASANA"
+  | "MONDAY"
+  | "COLLABUTE";
 
 export interface TaskSuggestion {
   id: string;
