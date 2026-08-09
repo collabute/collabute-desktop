@@ -1,10 +1,9 @@
 import { HugeiconsIcon, SpinnerGapIcon } from "@renderer/lib/hugeicons";
 import {
-  BarChartIcon,
-  Cancel01Icon,
   CheckmarkCircle01Icon,
   CircleIcon,
-  FloppyDiskIcon,
+  Copy01Icon,
+  Link01Icon,
   NineCircleIcon,
   RotateClockwiseIcon,
 } from "@hugeicons/core-free-icons";
@@ -20,42 +19,77 @@ import {
 import type { ReactNode } from "react";
 import type {
   ExternalTask,
+  LinearTeamMember,
   NormalizedTaskPriority,
   NormalizedTaskStatus,
+  RecordingState,
+  TeamMember,
 } from "@shared/types";
+import type { RedirectToHomeChatHandler } from "@renderer/features/chat/lib/redirect-home-chat";
 import {
   useExternalTask,
   useLinearTeamMembers,
   useUpdateExternalTask,
 } from "@renderer/features/tasks/hooks/use-external-task-queries";
+import {
+  createTaskDetailDraft,
+  taskDetailDraftHasChanges,
+  type TaskDetailDraft,
+  useTaskDetailAutosave,
+} from "@renderer/features/tasks/hooks/use-task-detail-autosave";
 import { useJiraTeamMembers } from "@renderer/features/integrations/hooks/use-jira-queries";
-import { trackShortcutUsage } from "@renderer/lib/analytics/helpers";
+import { useTeamMembers } from "@renderer/features/settings/hooks/use-team-queries";
 import { cn } from "@renderer/lib/utils";
-import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@renderer/components/ui/breadcrumb";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { DatePicker } from "@renderer/components/ui/date-picker";
 import { Input } from "@renderer/components/ui/input";
 import { LinearAssigneePicker } from "./linear-assignee-picker";
+import {
+  buildMemberImageByUserId,
+  resolveTaskAssigneeAvatarUrl,
+} from "@renderer/features/tasks/lib/resolve-task-assignee-avatar";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@renderer/components/ui/select";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { TaskDetailAiBar } from "./task-detail-ai-bar";
+import {
+  TaskDetailChecklistCard,
+  TaskDetailPageContent,
+  TaskDetailPropertiesList,
+  TaskDetailPropertyRow,
+  TaskDetailSection,
+  TaskDetailToolbar,
+  TASK_DETAIL_LAYOUT,
+  getTaskPriorityToneClassName,
+  getTaskStatusToneClassName,
+  mergeProseWithChecklistLines,
+  parseTaskChecklistItems,
+  stripChecklistLines,
+  taskDetailAssigneeTriggerClassName,
+  taskDetailDateTriggerClassName,
+  taskDetailTonePillTriggerClassName,
+  toggleTaskChecklistItem,
+} from "./task-detail-layout";
 
 interface TaskDetailProps {
   taskId: string;
   onOpenSettings?: () => void;
+  onBackToTasks?: () => void;
+  onViewProjectTasks?: (projectId: string) => void;
+  onRedirectToHomeChat: RedirectToHomeChatHandler;
+  recording?: RecordingState | null;
+  onStartRecording?: () => void;
+  onStopRecording?: () => void;
 }
 
-type TaskDraft = {
-  title: string;
-  description: string;
-  status: NormalizedTaskStatus;
-  priority: NormalizedTaskPriority;
-  assigneeExternalId: string | null;
-  dueDate: string;
-};
-
-type ActionKey = "copyKey" | "refresh" | "open" | "save" | "discard";
+type ActionKey = "copyKey" | "open";
 type ActionFeedbackPhase = "idle" | "pending" | "success" | "error" | "info";
 
 type ActionFeedback = {
@@ -144,78 +178,41 @@ const MOTION = {
   shakeTransition: { duration: 0.34, ease: [0.2, 0.8, 0.2, 1] as const },
 };
 
-const ACTION_KEYS: ActionKey[] = [
-  "copyKey",
-  "refresh",
-  "open",
-  "save",
-  "discard",
-];
+const ACTION_KEYS: ActionKey[] = ["copyKey", "open"];
 
 function createActionFeedbackState(): Record<ActionKey, ActionFeedback> {
   return {
     copyKey: { phase: "idle", version: 0 },
-    refresh: { phase: "idle", version: 0 },
     open: { phase: "idle", version: 0 },
-    save: { phase: "idle", version: 0 },
-    discard: { phase: "idle", version: 0 },
   };
 }
 
-function createDraft(task: ExternalTask): TaskDraft {
+function mapOrgMemberToAssigneePickerMember(
+  member: TeamMember
+): LinearTeamMember {
+  const label = member.name?.trim() || member.email;
+
   return {
-    title: task.title ?? "",
-    description: task.description ?? "",
-    status: task.status,
-    priority: task.priority,
-    assigneeExternalId: task.assigneeExternalId,
-    dueDate: task.dueDate?.slice(0, 10) ?? "",
+    id: member.userId,
+    name: label,
+    email: member.email,
+    displayName: label,
+    avatarUrl: member.image ?? undefined,
+    active: true,
+    externalId: member.userId,
   };
 }
 
-function draftHasChanges(task: ExternalTask, draft: TaskDraft): boolean {
-  return (
-    draft.title !== (task.title ?? "") ||
-    draft.description !== (task.description ?? "") ||
-    draft.status !== task.status ||
-    draft.priority !== task.priority ||
-    draft.assigneeExternalId !== task.assigneeExternalId ||
-    draft.dueDate !== (task.dueDate?.slice(0, 10) ?? "")
-  );
-}
-
-function buildTaskUpdates(task: ExternalTask, draft: TaskDraft) {
-  const updates: Record<string, unknown> = {};
-  const normalizedDescription = draft.description.trim();
-
-  if (draft.title !== (task.title ?? "")) {
-    updates.title = draft.title.trim();
-  }
-
-  if (draft.description !== (task.description ?? "")) {
-    updates.description = normalizedDescription ? draft.description : null;
-  }
-
-  if (draft.status !== task.status) {
-    updates.status = draft.status;
-  }
-
-  if (draft.priority !== task.priority) {
-    updates.priority = draft.priority;
-  }
-
-  if (draft.assigneeExternalId !== task.assigneeExternalId) {
-    updates.assigneeExternalId = draft.assigneeExternalId;
-  }
-
-  if (draft.dueDate !== (task.dueDate?.slice(0, 10) ?? "")) {
-    updates.dueDate = draft.dueDate ? `${draft.dueDate}T12:00:00.000Z` : null;
-  }
-
-  return updates;
-}
-
-export function TaskDetail({ taskId, onOpenSettings }: TaskDetailProps) {
+export function TaskDetail({
+  taskId,
+  onOpenSettings,
+  onBackToTasks,
+  onViewProjectTasks,
+  onRedirectToHomeChat,
+  recording,
+  onStartRecording,
+  onStopRecording,
+}: TaskDetailProps) {
   const shouldReduceMotion = useReducedMotion() ?? false;
   const {
     data: task,
@@ -223,26 +220,41 @@ export function TaskDetail({ taskId, onOpenSettings }: TaskDetailProps) {
     isError,
     error,
     refetch,
-  } = useExternalTask(taskId);
+  } = useExternalTask(taskId, { pollWhileOpen: true });
   const isLinear = task?.providerType?.toUpperCase() === "LINEAR";
   const isJira = task?.providerType?.toUpperCase() === "JIRA";
+  const isNativeTask = task?.providerType?.toUpperCase() === "COLLABUTE";
   const { data: linearMembers = [], error: linearMembersError } =
     useLinearTeamMembers(isLinear);
   const { data: jiraMembers = [] } = useJiraTeamMembers(isJira);
-  const teamMembers = isJira
-    ? jiraMembers.map((m) => ({
-        id: m.accountId,
-        name: m.displayName,
-        email: m.emailAddress ?? "",
-        displayName: m.displayName,
-        avatarUrl: m.avatarUrls?.["48x48"],
-        active: m.active,
-        externalId: m.accountId,
-      }))
-    : linearMembers;
-  const teamMembersError = linearMembersError;
+  const { data: orgMembers = [], error: orgMembersError } = useTeamMembers({
+    enabled: isNativeTask,
+  });
+  const teamMembers = isNativeTask
+    ? orgMembers.map(mapOrgMemberToAssigneePickerMember)
+    : isJira
+      ? jiraMembers.map((m) => ({
+          id: m.accountId,
+          name: m.displayName,
+          email: m.emailAddress ?? "",
+          displayName: m.displayName,
+          avatarUrl: m.avatarUrls?.["48x48"],
+          active: m.active,
+          externalId: m.accountId,
+        }))
+      : linearMembers;
+  const teamMembersError = isNativeTask
+    ? orgMembersError
+    : linearMembersError;
+  const resolvedTaskAssigneeAvatar = useMemo(() => {
+    if (!task) return null;
+    return resolveTaskAssigneeAvatarUrl(
+      task,
+      buildMemberImageByUserId(orgMembers)
+    );
+  }, [task, orgMembers]);
   const updateTask = useUpdateExternalTask();
-  const [draft, setDraft] = useState<TaskDraft | null>(null);
+  const [draft, setDraft] = useState<TaskDetailDraft | null>(null);
   const [draftTaskId, setDraftTaskId] = useState<string | null>(null);
   const [actionFeedback, setActionFeedback] = useState<
     Record<ActionKey, ActionFeedback>
@@ -253,6 +265,13 @@ export function TaskDetail({ taskId, onOpenSettings }: TaskDetailProps) {
   const titleResetTimerRef = useRef<number | null>(null);
   const previousTaskRef = useRef<ExternalTask | null>(null);
 
+  const { autosave, isSaving } = useTaskDetailAutosave({
+    task: task ?? undefined,
+    draft,
+    updateTask,
+    onDraftSynced: setDraft,
+  });
+
   useEffect(() => {
     if (!task) return;
 
@@ -260,7 +279,10 @@ export function TaskDetail({ taskId, onOpenSettings }: TaskDetailProps) {
     const isSameTask = draftTaskId === task.id;
 
     if (isSameTask && draft !== null) {
-      const draftDiffersFromTask = draftHasChanges(task, draft);
+      const draftDiffersFromTask = taskDetailDraftHasChanges(
+        createTaskDetailDraft(task),
+        draft
+      );
       if (!draftDiffersFromTask) {
         previousTaskRef.current = task;
         return;
@@ -269,9 +291,9 @@ export function TaskDetail({ taskId, onOpenSettings }: TaskDetailProps) {
       const hasLocalDraftChanges =
         previousTask !== null &&
         draftTaskId === previousTask.id &&
-        draftHasChanges(previousTask, draft);
+        taskDetailDraftHasChanges(createTaskDetailDraft(previousTask), draft);
 
-      if (hasLocalDraftChanges) {
+      if (hasLocalDraftChanges || isSaving) {
         previousTaskRef.current = task;
         return;
       }
@@ -289,10 +311,10 @@ export function TaskDetail({ taskId, onOpenSettings }: TaskDetailProps) {
       setActionFeedback(createActionFeedbackState());
     }
 
-    setDraft(createDraft(task));
+    setDraft(createTaskDetailDraft(task));
     setDraftTaskId(task.id);
     previousTaskRef.current = task;
-  }, [task, draft, draftTaskId]);
+  }, [task, draft, draftTaskId, isSaving]);
 
   useEffect(
     () => () => {
@@ -310,7 +332,6 @@ export function TaskDetail({ taskId, onOpenSettings }: TaskDetailProps) {
     []
   );
 
-  const hasChanges = Boolean(task && draft && draftHasChanges(task, draft));
   const statusStyle = useMemo(
     () =>
       STATUS_OPTIONS.find(
@@ -328,34 +349,21 @@ export function TaskDetail({ taskId, onOpenSettings }: TaskDetailProps) {
   const teamMembersErrorMessage =
     teamMembersError instanceof Error
       ? teamMembersError.message
-      : "Failed to load Linear team members.";
+      : isNativeTask
+        ? "Failed to load organization members."
+        : "Failed to load Linear team members.";
 
   const isLinearTask = isLinear;
-  const saveShortcutLabel =
-    typeof navigator !== "undefined" &&
-    /Mac|iPhone|iPad/.test(navigator.platform)
-      ? "Cmd+S"
-      : "Ctrl+S";
-  const showSaveButton = hasChanges || actionFeedback.save.phase !== "idle";
-  const showDiscardButton =
-    hasChanges || actionFeedback.discard.phase !== "idle";
+  const checklistItems = useMemo(
+    () => parseTaskChecklistItems(draft?.description ?? ""),
+    [draft?.description]
+  );
 
   const clearActionResetTimer = (key: ActionKey) => {
     const timer = actionResetTimersRef.current[key];
     if (!timer) return;
     window.clearTimeout(timer);
     delete actionResetTimersRef.current[key];
-  };
-
-  const resetActionFeedback = (key: ActionKey) => {
-    clearActionResetTimer(key);
-    setActionFeedback((current) => ({
-      ...current,
-      [key]: {
-        phase: "idle",
-        version: current[key].version + 1,
-      },
-    }));
   };
 
   const setTimedActionFeedback = (
@@ -418,49 +426,10 @@ export function TaskDetail({ taskId, onOpenSettings }: TaskDetailProps) {
   };
 
   useEffect(() => {
-    if (!hasChanges) return;
-
-    if (actionFeedback.save.phase === "success") {
-      resetActionFeedback("save");
+    if (autosave.error === "Title is required") {
+      triggerTitleError();
     }
-
-    if (actionFeedback.discard.phase === "success") {
-      resetActionFeedback("discard");
-    }
-  }, [actionFeedback.discard.phase, actionFeedback.save.phase, hasChanges]);
-
-  const handleRefresh = async () => {
-    setImmediateActionFeedback("refresh", {
-      phase: "pending",
-      label: "Refreshing",
-    });
-
-    const result = await refetch();
-    if (result.error) {
-      setTimedActionFeedback(
-        "refresh",
-        {
-          phase: "error",
-          label: "Refresh failed",
-          detail:
-            result.error instanceof Error
-              ? result.error.message
-              : "Failed to refresh task details",
-        },
-        TIMING.actionHoldError
-      );
-      return;
-    }
-
-    setTimedActionFeedback(
-      "refresh",
-      {
-        phase: "success",
-        label: "Updated",
-      },
-      TIMING.actionHoldSuccess
-    );
-  };
+  }, [autosave.error]);
 
   const handleOpenExternal = async () => {
     if (!task?.externalUrl) return;
@@ -540,147 +509,6 @@ export function TaskDetail({ taskId, onOpenSettings }: TaskDetailProps) {
     }
   };
 
-  const handleDiscard = () => {
-    if (!task) return;
-
-    clearTitleError();
-    setDraft(createDraft(task));
-    setTimedActionFeedback(
-      "discard",
-      {
-        phase: "success",
-        label: "Discarded",
-      },
-      TIMING.actionHoldSuccess
-    );
-  };
-
-  const handleSave = async () => {
-    if (!task || !draft) return;
-
-    if (!draft.title.trim()) {
-      triggerTitleError();
-      setTimedActionFeedback(
-        "save",
-        {
-          phase: "error",
-          label: "Fix title",
-          detail: "Title is required",
-        },
-        TIMING.actionHoldError
-      );
-      return;
-    }
-
-    const updates = buildTaskUpdates(task, draft);
-
-    if (Object.keys(updates).length === 0) {
-      setTimedActionFeedback(
-        "save",
-        {
-          phase: "info",
-          label: "No changes",
-        },
-        TIMING.actionHoldInfo
-      );
-      return;
-    }
-
-    setImmediateActionFeedback("save", {
-      phase: "pending",
-      label: "Saving…",
-    });
-
-    try {
-      const updatedTask = await updateTask.mutateAsync({
-        taskId: task.id,
-        updates,
-      });
-
-      if (!updatedTask) {
-        setTimedActionFeedback(
-          "save",
-          {
-            phase: "error",
-            label: "Save failed",
-            detail: "Task update did not return a task",
-          },
-          TIMING.actionHoldError
-        );
-        return;
-      }
-
-      clearTitleError();
-      // Provider PATCH may not echo back all fields (e.g. Jira drops description).
-      // Merge what we sent so the draft doesn't revert to empty.
-      const mergedTask = { ...updatedTask };
-      if (
-        "description" in updates &&
-        updates.description != null &&
-        mergedTask.description == null
-      ) {
-        mergedTask.description = updates.description as string;
-      }
-      setDraft(createDraft(mergedTask));
-      setTimedActionFeedback(
-        "save",
-        {
-          phase: "success",
-          label: "Saved",
-        },
-        TIMING.actionHoldSuccess
-      );
-    } catch (saveError) {
-      setTimedActionFeedback(
-        "save",
-        {
-          phase: "error",
-          label: "Save failed",
-          detail:
-            saveError instanceof Error
-              ? saveError.message
-              : "Failed to update task",
-        },
-        TIMING.actionHoldError
-      );
-    }
-  };
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
-        event.preventDefault();
-        if (!hasChanges || updateTask.isPending) return;
-        trackShortcutUsage("USED", {
-          feature: "ticket",
-          shortcut: event.metaKey ? "meta+s" : "ctrl+s",
-          taskId,
-        });
-        void handleSave();
-      }
-
-      if (event.key === "Escape" && hasChanges) {
-        event.preventDefault();
-        trackShortcutUsage("USED", {
-          feature: "ticket",
-          shortcut: "escape",
-          taskId,
-        });
-        handleDiscard();
-      }
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [
-    draft,
-    handleDiscard,
-    handleSave,
-    hasChanges,
-    taskId,
-    updateTask.isPending,
-  ]);
-
   if (isError || !task) {
     return (
       <div className="flex h-full items-center justify-center px-4">
@@ -722,497 +550,400 @@ export function TaskDetail({ taskId, onOpenSettings }: TaskDetailProps) {
 
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-background">
-      <motion.header
-        initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{
-          ...MOTION.transition,
-          delay: shouldReduceMotion ? 0 : TIMING.headerEnter / 1000,
-        }}
-        className="shrink-0 px-4 pt-3 pb-2"
-      >
-        <div className="flex flex-col gap-2">
-          {/* ── Row 1: Key + actions ────────────────────────── */}
-          <div className="flex items-center justify-between gap-2">
-            <ActionStatusButton
-              feedback={actionFeedback.copyKey}
-              states={{
-                idle: { label: task.externalKey || "—" },
-                success: {
-                  label: "Copied",
-                  icon: (
-                    <HugeiconsIcon
-                      icon={CheckmarkCircle01Icon}
-                      size={12}
-                      weight="fill"
-                    />
-                  ),
-                },
-                error: {
-                  label: actionFeedback.copyKey.label ?? "Copy failed",
-                  icon: (
-                    <HugeiconsIcon
-                      icon={NineCircleIcon}
-                      size={12}
-                      weight="fill"
-                    />
-                  ),
-                },
-              }}
-              shouldReduceMotion={shouldReduceMotion}
-              variant="outline"
-              size="xs"
-              minWidthClassName="min-w-[72px]"
-              className="font-mono tabular-nums text-primary"
-              onClick={handleCopyKey}
-              disabled={!task.externalKey}
-              title={task.externalKey ?? undefined}
-            />
-
-            <div className="flex items-center gap-1.5">
-              <ActionStatusButton
-                feedback={actionFeedback.refresh}
-                states={{
-                  idle: {
-                    label: "Refresh",
-                    icon: (
-                      <HugeiconsIcon icon={RotateClockwiseIcon} size={14} />
-                    ),
-                  },
-                  pending: {
-                    label: actionFeedback.refresh.label ?? "Refreshing",
-                    icon: (
-                      <SpinnerGapIcon
-                        size={14}
-                        weight="bold"
-                        className="animate-spin"
-                      />
-                    ),
-                  },
-                  success: {
-                    label: actionFeedback.refresh.label ?? "Updated",
-                    icon: (
-                      <HugeiconsIcon
-                        icon={CheckmarkCircle01Icon}
-                        size={14}
-                        weight="fill"
-                      />
-                    ),
-                  },
-                  error: {
-                    label: actionFeedback.refresh.label ?? "Refresh failed",
-                    icon: (
-                      <HugeiconsIcon
-                        icon={NineCircleIcon}
-                        size={14}
-                        weight="fill"
-                      />
-                    ),
-                  },
-                }}
-                shouldReduceMotion={shouldReduceMotion}
-                variant="ghost"
-                size="xs"
-                onClick={() => void handleRefresh()}
-                disabled={
-                  updateTask.isPending ||
-                  actionFeedback.refresh.phase === "pending"
-                }
-              />
-              <ActionStatusButton
-                feedback={actionFeedback.open}
-                states={{
-                  idle: {
-                    label: "Open",
-                    icon: isLinearTask ? <LinearLogoMark /> : undefined,
-                  },
-                  pending: {
-                    label: actionFeedback.open.label ?? "Opening…",
-                    icon: (
-                      <SpinnerGapIcon
-                        size={14}
-                        weight="bold"
-                        className="animate-spin"
-                      />
-                    ),
-                  },
-                  success: {
-                    label: actionFeedback.open.label ?? "Opened",
-                    icon: (
-                      <HugeiconsIcon
-                        icon={CheckmarkCircle01Icon}
-                        size={14}
-                        weight="fill"
-                      />
-                    ),
-                  },
-                  error: {
-                    label: actionFeedback.open.label ?? "Open failed",
-                    icon: (
-                      <HugeiconsIcon
-                        icon={NineCircleIcon}
-                        size={14}
-                        weight="fill"
-                      />
-                    ),
-                  },
-                }}
-                shouldReduceMotion={shouldReduceMotion}
-                variant="ghost"
-                size="xs"
-                onClick={() => void handleOpenExternal()}
-                disabled={
-                  !task.externalUrl || actionFeedback.open.phase === "pending"
-                }
-                aria-label={isLinearTask ? "Open in Linear" : "Open task"}
-              />
-
-              <AnimatePresence initial={false}>
-                {showDiscardButton || showSaveButton ? (
-                  <motion.div
-                    initial={
-                      shouldReduceMotion
-                        ? { opacity: 1 }
-                        : { opacity: 0, x: 10, scale: 0.98 }
-                    }
-                    animate={{ opacity: 1, x: 0, scale: 1 }}
-                    exit={
-                      shouldReduceMotion
-                        ? { opacity: 0 }
-                        : { opacity: 0, x: 10, scale: 0.98 }
-                    }
-                    transition={MOTION.spring}
-                    className="flex items-center gap-1.5 ml-1 pl-1.5 border-l border-border/40"
-                  >
-                    <AnimatePresence initial={false}>
-                      {showDiscardButton ? (
-                        <ActionStatusButton
-                          feedback={actionFeedback.discard}
-                          states={{
-                            idle: {
-                              label: "Discard",
-                              icon: (
-                                <HugeiconsIcon icon={Cancel01Icon} size={14} />
-                              ),
-                            },
-                            success: {
-                              label: "Discarded",
-                              icon: (
-                                <HugeiconsIcon
-                                  icon={CheckmarkCircle01Icon}
-                                  size={14}
-                                  weight="fill"
-                                />
-                              ),
-                            },
-                          }}
-                          shouldReduceMotion={shouldReduceMotion}
-                          variant="ghost"
-                          size="sm"
-                          minWidthClassName="min-w-[92px]"
-                          onClick={handleDiscard}
-                          disabled={updateTask.isPending}
-                          title="Discard changes (Esc)"
-                        />
-                      ) : null}
-                    </AnimatePresence>
-
-                    <AnimatePresence initial={false}>
-                      {showSaveButton ? (
-                        <ActionStatusButton
-                          feedback={actionFeedback.save}
-                          states={{
-                            idle: {
-                              label: "Save",
-                              icon: (
-                                <HugeiconsIcon
-                                  icon={FloppyDiskIcon}
-                                  size={14}
-                                />
-                              ),
-                            },
-                            pending: {
-                              label: actionFeedback.save.label ?? "Saving…",
-                              icon: (
-                                <SpinnerGapIcon
-                                  size={14}
-                                  weight="bold"
-                                  className="animate-spin"
-                                />
-                              ),
-                            },
-                            success: {
-                              label: actionFeedback.save.label ?? "Saved",
-                              icon: (
-                                <HugeiconsIcon
-                                  icon={CheckmarkCircle01Icon}
-                                  size={14}
-                                  weight="fill"
-                                />
-                              ),
-                            },
-                            error: {
-                              label: actionFeedback.save.label ?? "Save failed",
-                              icon: (
-                                <HugeiconsIcon
-                                  icon={NineCircleIcon}
-                                  size={14}
-                                  weight="fill"
-                                />
-                              ),
-                            },
-                            info: {
-                              label: actionFeedback.save.label ?? "No changes",
-                              icon: (
-                                <HugeiconsIcon
-                                  icon={FloppyDiskIcon}
-                                  size={14}
-                                />
-                              ),
-                            },
-                          }}
-                          shouldReduceMotion={shouldReduceMotion}
-                          size="sm"
-                          minWidthClassName="min-w-[102px]"
-                          onClick={() => void handleSave()}
-                          disabled={updateTask.isPending}
-                          title={`Save changes (${saveShortcutLabel})`}
-                        />
-                      ) : null}
-                    </AnimatePresence>
-                  </motion.div>
-                ) : null}
-              </AnimatePresence>
-            </div>
-          </div>
-
-          {/* ── Row 2: Title (prominent) ────────────────────── */}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <TaskDetailPageContent withAiBar={isLinear || isJira}>
           <motion.div
-            key={titleErrorVersion}
-            className={cn(
-              "rounded-[calc(var(--radius)+2px)] transition-[background-color,box-shadow] duration-200",
-              titleHasError && "bg-destructive/5 ring-1 ring-destructive/35"
-            )}
-            animate={
-              titleHasError && !shouldReduceMotion
-                ? { x: MOTION.shake }
-                : { x: 0 }
-            }
-            transition={
-              titleHasError && !shouldReduceMotion
-                ? MOTION.shakeTransition
-                : MOTION.feedbackTransition
-            }
-          >
-            <Input
-              value={draft.title}
-              onChange={(event) => {
-                if (titleHasError) {
-                  clearTitleError();
-                }
-                setDraft((current) =>
-                  current
-                    ? { ...current, title: event.target.value }
-                    : current
-                );
-              }}
-              placeholder="Untitled task"
-              className={cn(
-                "h-auto border-transparent bg-transparent px-0 py-0 text-xl font-semibold tracking-[-0.02em] shadow-none focus-visible:border-transparent focus-visible:ring-0",
-                titleHasError &&
-                  "text-destructive placeholder:text-destructive/70"
-              )}
-            />
-          </motion.div>
-
-          {/* ── Row 3: Metadata controls ────────────────────── */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Select
-                value={draft.status}
-                onValueChange={(value) =>
-                  setDraft((current) =>
-                    current
-                      ? {
-                          ...current,
-                          status: value as NormalizedTaskStatus,
-                        }
-                      : current
-                  )
-                }
-              >
-                <SelectTrigger
-                  className={cn(toolbarControlClassName, "max-w-[132px]")}
-                >
-                  <ToolbarPropertyValue
-                    icon={<HugeiconsIcon icon={CircleIcon} size={12} />}
-                    value={statusStyle?.label ?? "Backlog"}
-                    valueClassName={statusStyle?.className}
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  {STATUS_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <Select
-                value={draft.priority}
-                onValueChange={(value) =>
-                  setDraft((current) =>
-                    current
-                      ? {
-                          ...current,
-                          priority: value as NormalizedTaskPriority,
-                        }
-                      : current
-                  )
-                }
-              >
-                <SelectTrigger
-                  className={cn(toolbarControlClassName, "max-w-[132px]")}
-                >
-                  <ToolbarPropertyValue
-                    icon={<HugeiconsIcon icon={BarChartIcon} size={12} />}
-                    value={priorityStyle?.label ?? "No priority"}
-                    valueClassName={
-                      priorityStyle?.className ?? "text-foreground"
-                    }
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  {PRIORITY_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <LinearAssigneePicker
-                members={teamMembers}
-                value={draft.assigneeExternalId}
-                onValueChange={(value) =>
-                  setDraft((current) =>
-                    current
-                      ? {
-                          ...current,
-                          assigneeExternalId: value,
-                        }
-                      : current
-                  )
-                }
-                fallbackLabel={
-                  task?.assigneeExternalId === draft.assigneeExternalId
-                    ? (task.assigneeName ?? undefined)
-                    : undefined
-                }
-                fallbackAvatarUrl={
-                  task?.assigneeExternalId === draft.assigneeExternalId
-                    ? task.assigneeAvatarUrl
-                    : null
-                }
-                errorMessage={
-                  teamMembersError ? teamMembersErrorMessage : undefined
-                }
-                size="toolbar"
-                triggerClassName={cn(toolbarControlClassName, "max-w-[180px]")}
-              />
-
-              <DatePicker
-                value={draft.dueDate || undefined}
-                onChange={(value) =>
-                  setDraft((current) =>
-                    current ? { ...current, dueDate: value } : current
-                  )
-                }
-                onClear={() =>
-                  setDraft((current) =>
-                    current ? { ...current, dueDate: "" } : current
-                  )
-                }
-                displayFormat="MMM d"
-                placeholder="No date"
-                className={cn(
-                  toolbarControlClassName,
-                  "max-w-[108px] justify-start gap-1.5 px-1.5 py-1 text-[11px] font-medium text-foreground [&>svg]:h-3.5 [&>svg]:w-3.5"
-                )}
-              />
-
-              <AnimatePresence initial={false}>
-                {hasChanges ? (
-                  <motion.div
-                    initial={
-                      shouldReduceMotion
-                        ? { opacity: 1 }
-                        : { opacity: 0, scale: 0.96, y: 2 }
-                    }
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={
-                      shouldReduceMotion
-                        ? { opacity: 0 }
-                        : { opacity: 0, scale: 0.96, y: -2 }
-                    }
-                    transition={MOTION.spring}
-                  >
-                    <Badge
-                      variant="outline"
-                      className="border-warning/30 bg-warning/10 text-warning"
-                    >
-                      Unsaved changes
-                    </Badge>
-                  </motion.div>
-                ) : null}
-              </AnimatePresence>
-            </div>
-          </div>
-      </motion.header>
-
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-28 pt-3">
-        {/* ── Task content ──────────────────────────── */}
-
-          <motion.div
-            initial={
-              shouldReduceMotion
-                ? { opacity: 1 }
-                : { opacity: 0, y: MOTION.offsetY }
-            }
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{
               ...MOTION.transition,
-              delay: shouldReduceMotion ? 0 : TIMING.contentEnter / 1000,
+              delay: shouldReduceMotion ? 0 : TIMING.headerEnter / 1000,
             }}
-            className="flex min-h-full w-full max-w-[48rem] min-w-0 flex-1 flex-col"
           >
-            <motion.section
-              initial={shouldReduceMotion ? false : { opacity: 0, y: 6 }}
+            <div className={TASK_DETAIL_LAYOUT.headerBlock}>
+              <div className="flex items-start justify-between gap-6">
+                <Breadcrumb className="min-w-0">
+                  <BreadcrumbList>
+                    <BreadcrumbItem>
+                      <BreadcrumbLink onClick={onBackToTasks}>Tasks</BreadcrumbLink>
+                    </BreadcrumbItem>
+                    {task.projectId && task.projectName ? (
+                      <>
+                        <BreadcrumbSeparator />
+                        <BreadcrumbItem>
+                          <BreadcrumbLink
+                            onClick={() =>
+                              onViewProjectTasks?.(task.projectId!)
+                            }
+                            className="max-w-[200px] truncate"
+                          >
+                            {task.projectName}
+                          </BreadcrumbLink>
+                        </BreadcrumbItem>
+                      </>
+                    ) : null}
+                    <BreadcrumbSeparator />
+                    <BreadcrumbItem>
+                      <BreadcrumbPage
+                        className={cn(
+                          "max-w-[160px] truncate",
+                          task.externalKey && "font-mono tabular-nums"
+                        )}
+                      >
+                        {task.externalKey || "Task"}
+                      </BreadcrumbPage>
+                    </BreadcrumbItem>
+                  </BreadcrumbList>
+                </Breadcrumb>
+
+                <TaskDetailToolbar>
+                  {isSaving ? (
+                    <span className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
+                      <SpinnerGapIcon
+                        size={14}
+                        weight="bold"
+                        className="animate-spin"
+                      />
+                      Saving…
+                    </span>
+                  ) : null}
+                  {task.externalKey ? (
+                    <ActionStatusButton
+                      feedback={actionFeedback.copyKey}
+                      states={{
+                        idle: {
+                          label: "Copy key",
+                          icon: <HugeiconsIcon icon={Copy01Icon} size={14} />,
+                        },
+                        pending: {
+                          label: actionFeedback.copyKey.label ?? "Copying…",
+                          icon: (
+                            <SpinnerGapIcon
+                              size={14}
+                              weight="bold"
+                              className="animate-spin"
+                            />
+                          ),
+                        },
+                        success: {
+                          label: actionFeedback.copyKey.label ?? "Copied",
+                          icon: (
+                            <HugeiconsIcon
+                              icon={CheckmarkCircle01Icon}
+                              size={14}
+                              weight="fill"
+                            />
+                          ),
+                        },
+                        error: {
+                          label: actionFeedback.copyKey.label ?? "Copy failed",
+                          icon: (
+                            <HugeiconsIcon
+                              icon={NineCircleIcon}
+                              size={14}
+                              weight="fill"
+                            />
+                          ),
+                        },
+                      }}
+                      shouldReduceMotion={shouldReduceMotion}
+                      variant="ghost"
+                      size="icon-xs"
+                      iconOnly
+                      onClick={() => void handleCopyKey()}
+                      disabled={actionFeedback.copyKey.phase === "pending"}
+                      aria-label="Copy task key"
+                      title="Copy task key"
+                    />
+                  ) : null}
+                  {!isNativeTask ? (
+                    <ActionStatusButton
+                      feedback={actionFeedback.open}
+                      states={{
+                        idle: {
+                          label: "Open",
+                          icon: isLinearTask ? (
+                            <LinearLogoMark />
+                          ) : (
+                            <HugeiconsIcon icon={Link01Icon} size={14} />
+                          ),
+                        },
+                        pending: {
+                          label: actionFeedback.open.label ?? "Opening…",
+                          icon: (
+                            <SpinnerGapIcon
+                              size={14}
+                              weight="bold"
+                              className="animate-spin"
+                            />
+                          ),
+                        },
+                        success: {
+                          label: actionFeedback.open.label ?? "Opened",
+                          icon: (
+                            <HugeiconsIcon
+                              icon={CheckmarkCircle01Icon}
+                              size={14}
+                              weight="fill"
+                            />
+                          ),
+                        },
+                        error: {
+                          label: actionFeedback.open.label ?? "Open failed",
+                          icon: (
+                            <HugeiconsIcon
+                              icon={NineCircleIcon}
+                              size={14}
+                              weight="fill"
+                            />
+                          ),
+                        },
+                      }}
+                      shouldReduceMotion={shouldReduceMotion}
+                      variant="ghost"
+                      size="icon-xs"
+                      iconOnly
+                      onClick={() => void handleOpenExternal()}
+                      disabled={
+                        !task.externalUrl ||
+                        actionFeedback.open.phase === "pending"
+                      }
+                      aria-label={isLinearTask ? "Open in Linear" : "Open task"}
+                      title={isLinearTask ? "Open in Linear" : "Open task"}
+                    />
+                  ) : null}
+                </TaskDetailToolbar>
+              </div>
+
+              <motion.div
+                key={titleErrorVersion}
+                className={cn(
+                  "rounded-[calc(var(--radius)+2px)] transition-[background-color,box-shadow] duration-200",
+                  titleHasError && "bg-destructive/5 ring-1 ring-destructive/35"
+                )}
+                animate={
+                  titleHasError && !shouldReduceMotion
+                    ? { x: MOTION.shake }
+                    : { x: 0 }
+                }
+                transition={
+                  titleHasError && !shouldReduceMotion
+                    ? MOTION.shakeTransition
+                    : MOTION.feedbackTransition
+                }
+              >
+                <Input
+                  value={draft.title}
+                  onChange={(event) => {
+                    if (titleHasError) {
+                      clearTitleError();
+                    }
+                    setDraft((current) =>
+                      current
+                        ? { ...current, title: event.target.value }
+                        : current
+                    );
+                  }}
+                  placeholder="Untitled task"
+                  className={cn(
+                    "h-auto border-transparent bg-transparent px-0 py-0 text-[1.625rem] font-semibold leading-tight tracking-[-0.03em] shadow-none focus-visible:border-transparent focus-visible:ring-0 sm:text-[1.875rem]",
+                    titleHasError &&
+                      "text-destructive placeholder:text-destructive/70"
+                  )}
+                />
+              </motion.div>
+
+              <TaskDetailPropertiesList>
+                <TaskDetailPropertyRow label="Status">
+                  <Select
+                    value={draft.status}
+                    onValueChange={(value) =>
+                      setDraft((current) =>
+                        current
+                          ? {
+                              ...current,
+                              status: value as NormalizedTaskStatus,
+                            }
+                          : current
+                      )
+                    }
+                  >
+                    <SelectTrigger
+                      className={cn(
+                        taskDetailTonePillTriggerClassName,
+                        getTaskStatusToneClassName(draft.status)
+                      )}
+                    >
+                      <HugeiconsIcon icon={CircleIcon} size={12} />
+                      {statusStyle?.label ?? "Backlog"}
+                    </SelectTrigger>
+                    <SelectContent>
+                      {STATUS_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </TaskDetailPropertyRow>
+
+                <TaskDetailPropertyRow label="Assignee">
+                  <LinearAssigneePicker
+                    members={teamMembers}
+                    value={draft.assigneeExternalId}
+                    onValueChange={(value) =>
+                      setDraft((current) =>
+                        current
+                          ? {
+                              ...current,
+                              assigneeExternalId: value,
+                            }
+                          : current
+                      )
+                    }
+                    fallbackLabel={
+                      task?.assigneeExternalId === draft.assigneeExternalId
+                        ? (task.assigneeName ?? undefined)
+                        : undefined
+                    }
+                    fallbackAvatarUrl={
+                      task?.assigneeExternalId === draft.assigneeExternalId
+                        ? resolvedTaskAssigneeAvatar
+                        : null
+                    }
+                    errorMessage={
+                      teamMembersError ? teamMembersErrorMessage : undefined
+                    }
+                    emptyMembersMessage={
+                      isNativeTask
+                        ? "No organization members found."
+                        : undefined
+                    }
+                    size="chip"
+                    triggerClassName={taskDetailAssigneeTriggerClassName}
+                  />
+                </TaskDetailPropertyRow>
+
+                <TaskDetailPropertyRow label="Date">
+                  <DatePicker
+                    value={draft.dueDate || undefined}
+                    onChange={(value) =>
+                      setDraft((current) =>
+                        current ? { ...current, dueDate: value } : current
+                      )
+                    }
+                    onClear={() =>
+                      setDraft((current) =>
+                        current ? { ...current, dueDate: "" } : current
+                      )
+                    }
+                    displayFormat="MMM d, yyyy"
+                    placeholder="No date"
+                    className={taskDetailDateTriggerClassName}
+                  />
+                </TaskDetailPropertyRow>
+
+                <TaskDetailPropertyRow label="Priority">
+                  <Select
+                    value={draft.priority}
+                    onValueChange={(value) =>
+                      setDraft((current) =>
+                        current
+                          ? {
+                              ...current,
+                              priority: value as NormalizedTaskPriority,
+                            }
+                          : current
+                      )
+                    }
+                  >
+                    <SelectTrigger
+                      className={cn(
+                        taskDetailTonePillTriggerClassName,
+                        getTaskPriorityToneClassName(draft.priority)
+                      )}
+                    >
+                      {priorityStyle?.label ?? "No priority"}
+                    </SelectTrigger>
+                    <SelectContent>
+                      {PRIORITY_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </TaskDetailPropertyRow>
+              </TaskDetailPropertiesList>
+
+              {autosave.error && autosave.error !== "Title is required" ? (
+                <InlineNotice tone="error" className="max-w-xl">
+                  {autosave.error}
+                  <button
+                    type="button"
+                    className="ml-2 underline underline-offset-2"
+                    onClick={() => autosave.retry()}
+                  >
+                    Retry
+                  </button>
+                </InlineNotice>
+              ) : null}
+            </div>
+
+            <motion.div
+              initial={
+                shouldReduceMotion
+                  ? { opacity: 1 }
+                  : { opacity: 0, y: MOTION.offsetY }
+              }
               animate={{ opacity: 1, y: 0 }}
               transition={{
                 ...MOTION.transition,
                 delay: shouldReduceMotion ? 0 : TIMING.contentEnter / 1000,
               }}
-              className="flex min-h-full flex-1 flex-col"
+              className={TASK_DETAIL_LAYOUT.bodyBlock}
             >
-              <LinearDescriptionEditor
-                value={draft.description}
-                onChange={(description) =>
-                  setDraft((current) =>
-                    current ? { ...current, description } : current
-                  )
-                }
-              />
-            </motion.section>
+              <TaskDetailSection title="Description">
+                <LinearDescriptionEditor
+                  value={draft.description}
+                  onChange={(description) =>
+                    setDraft((current) =>
+                      current ? { ...current, description } : current
+                    )
+                  }
+                  hideChecklistsInEditor={checklistItems.length > 0}
+                />
+              </TaskDetailSection>
+
+              {checklistItems.length > 0 ? (
+                <TaskDetailChecklistCard
+                  items={checklistItems}
+                  onToggleItem={(index) =>
+                    setDraft((current) =>
+                      current
+                        ? {
+                            ...current,
+                            description: toggleTaskChecklistItem(
+                              current.description,
+                              index
+                            ),
+                          }
+                        : current
+                    )
+                  }
+                />
+              ) : null}
+            </motion.div>
           </motion.div>
+        </TaskDetailPageContent>
       </div>
 
-      {/* ── Bottom: AI Chat Bar ─────────────────────────────── */}
       {(isLinear || isJira) && (
         <TaskDetailAiBar
-          taskId={taskId}
-          providerType={task.providerType}
-          onOpenSettings={onOpenSettings}
+          onRedirectToHomeChat={onRedirectToHomeChat}
+          recording={recording}
+          onStartRecording={onStartRecording}
+          onStopRecording={onStopRecording}
         />
       )}
     </div>
@@ -1251,20 +982,34 @@ const DESCRIPTION_COMMANDS: Array<{
 function LinearDescriptionEditor({
   value,
   onChange,
+  hideChecklistsInEditor = false,
 }: {
   value: string;
   onChange: (value: string) => void;
+  hideChecklistsInEditor?: boolean;
 }) {
   const editorRef = useRef<HTMLDivElement>(null);
-  const [isEditing, setIsEditing] = useState(false);
+  const isFocusedRef = useRef(false);
+  const [isFocused, setIsFocused] = useState(false);
   const [showSelectionToolbar, setShowSelectionToolbar] = useState(false);
   const [showSlashMenu, setShowSlashMenu] = useState(false);
 
+  const editorMarkdown = hideChecklistsInEditor
+    ? stripChecklistLines(value)
+    : value;
+
   useLayoutEffect(() => {
     const editor = editorRef.current;
-    if (!editor || isEditing) return;
-    editor.innerHTML = markdownToEditorHtml(value);
-  }, [isEditing, value]);
+    if (!editor || isFocusedRef.current) return;
+
+    const currentMarkdown = hideChecklistsInEditor
+      ? mergeProseWithChecklistLines(editorHtmlToMarkdown(editor), value)
+      : editorHtmlToMarkdown(editor);
+
+    if (currentMarkdown === value) return;
+
+    editor.innerHTML = markdownToEditorHtml(editorMarkdown);
+  }, [editorMarkdown, hideChecklistsInEditor, value]);
 
   useEffect(() => {
     const updateSelectionToolbar = () => {
@@ -1272,7 +1017,7 @@ function LinearDescriptionEditor({
       const selectedNode = selection?.anchorNode;
       setShowSelectionToolbar(
         Boolean(
-          isEditing &&
+          isFocused &&
             selection &&
             !selection.isCollapsed &&
             selectedNode &&
@@ -1283,17 +1028,19 @@ function LinearDescriptionEditor({
 
     document.addEventListener("selectionchange", updateSelectionToolbar);
     return () => document.removeEventListener("selectionchange", updateSelectionToolbar);
-  }, [isEditing]);
-
-  const focusEditor = useCallback(() => {
-    setIsEditing(true);
-    window.requestAnimationFrame(() => editorRef.current?.focus());
-  }, []);
+  }, [isFocused]);
 
   const emitChange = useCallback(() => {
     const editor = editorRef.current;
-    if (editor) onChange(editorHtmlToMarkdown(editor));
-  }, [onChange]);
+    if (!editor) return;
+
+    const prose = editorHtmlToMarkdown(editor);
+    onChange(
+      hideChecklistsInEditor
+        ? mergeProseWithChecklistLines(prose, value)
+        : prose
+    );
+  }, [hideChecklistsInEditor, onChange, value]);
 
   const runFormat = useCallback(
     (format: DescriptionFormat) => {
@@ -1393,11 +1140,9 @@ function LinearDescriptionEditor({
     runFormat(format);
   };
 
-  const empty = !value.trim();
-
   return (
-    <div className="group relative flex min-h-full flex-1 flex-col">
-      {isEditing && showSelectionToolbar ? (
+    <div className="group relative flex min-h-[120px] flex-col">
+      {isFocused && showSelectionToolbar ? (
         <div className="absolute left-1/2 top-0 z-30 flex -translate-x-1/2 items-center gap-0.5 rounded-lg border border-border bg-popover p-1 shadow-xl">
           {[
             ["B", "bold", "Bold (⌘B)"],
@@ -1420,7 +1165,7 @@ function LinearDescriptionEditor({
         </div>
       ) : null}
 
-      {isEditing && showSlashMenu ? (
+      {isFocused && showSlashMenu ? (
         <div className="absolute left-0 top-8 z-30 w-60 overflow-hidden rounded-lg border border-border bg-popover p-1 shadow-xl">
           <p className="px-2 py-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
             Format
@@ -1440,71 +1185,35 @@ function LinearDescriptionEditor({
         </div>
       ) : null}
 
-      {isEditing ? (
-        <div
-          ref={editorRef}
-          contentEditable
-          suppressContentEditableWarning
-          role="textbox"
-          aria-multiline="true"
-          aria-label="Task description"
-          onInput={emitChange}
-          onKeyDown={handleKeyDown}
-          onBlur={() => {
-            setShowSlashMenu(false);
-            setShowSelectionToolbar(false);
-            setIsEditing(false);
-            emitChange();
-          }}
-          onClick={(event) => {
-            const checkbox = (event.target as HTMLElement).closest(
-              'input[type="checkbox"]'
-            );
-            if (checkbox) emitChange();
-          }}
-          data-placeholder="Add description..."
-          className="task-description-editor min-h-full flex-1 cursor-text rounded-md px-2 py-1 text-[15px] leading-7 text-foreground outline-none transition-colors focus:bg-muted/[0.08]"
-        />
-      ) : (
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={focusEditor}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault();
-              focusEditor();
-            }
-          }}
-          className="task-description-document min-h-full flex-1 cursor-text rounded-md px-2 py-1 text-[15px] leading-7 text-foreground transition-colors hover:bg-muted/[0.08] focus:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-        >
-          {empty ? (
-            <span className="text-muted-foreground/65">Add description...</span>
-          ) : (
-            <ReactMarkdown
-              remarkPlugins={[remarkGfm]}
-              components={{
-                img: ({ src, alt }) => <ProxiedImage src={src} alt={alt ?? ""} />,
-                a: ({ href, children }) => (
-                  <a
-                    href={href}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      event.preventDefault();
-                      if (href) window.open(href, "_blank");
-                    }}
-                  >
-                    {children}
-                  </a>
-                ),
-              }}
-            >
-              {value}
-            </ReactMarkdown>
-          )}
-        </div>
-      )}
-
+      <div
+        ref={editorRef}
+        contentEditable
+        suppressContentEditableWarning
+        role="textbox"
+        aria-multiline="true"
+        aria-label="Task description"
+        onInput={emitChange}
+        onKeyDown={handleKeyDown}
+        onFocus={() => {
+          isFocusedRef.current = true;
+          setIsFocused(true);
+        }}
+        onBlur={() => {
+          isFocusedRef.current = false;
+          setIsFocused(false);
+          setShowSlashMenu(false);
+          setShowSelectionToolbar(false);
+          emitChange();
+        }}
+        onClick={(event) => {
+          const checkbox = (event.target as HTMLElement).closest(
+            'input[type="checkbox"]'
+          );
+          if (checkbox) emitChange();
+        }}
+        data-placeholder="Add description..."
+        className="task-description-editor min-h-[120px] flex-1 cursor-text rounded-md px-0 py-0 text-sm leading-7 text-foreground outline-none"
+      />
     </div>
   );
 }
@@ -1694,9 +1403,6 @@ function LinearLogoMark() {
   );
 }
 
-const toolbarControlClassName =
-  "group h-7 w-auto rounded-[calc(var(--radius)*0.75)] border-transparent bg-muted/35 px-0 py-0 text-left text-foreground outline-none transition-[background-color,border-color,box-shadow] duration-150 hover:bg-muted/55 focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 data-[state=open]:bg-muted/55 [&>svg:last-child]:hidden";
-
 function getActionButtonToneClassName(
   phase: ActionFeedbackPhase,
   variant: React.ComponentProps<typeof Button>["variant"]
@@ -1784,6 +1490,7 @@ function ActionStatusButton({
   title,
   variant = "outline",
   size = "sm",
+  iconOnly = false,
   ...props
 }: Omit<React.ComponentProps<typeof Button>, "children"> & {
   feedback: ActionFeedback;
@@ -1796,6 +1503,7 @@ function ActionStatusButton({
   };
   shouldReduceMotion: boolean;
   minWidthClassName?: string;
+  iconOnly?: boolean;
 }) {
   const presentation = resolveActionPresentation(feedback, states);
 
@@ -1817,7 +1525,8 @@ function ActionStatusButton({
         {...props}
         variant={variant}
         size={size}
-        title={feedback.detail ?? title}
+        title={feedback.detail ?? title ?? presentation.label}
+        aria-label={props["aria-label"] ?? presentation.label}
         className={cn(
           "transition-[background-color,border-color,color,box-shadow] duration-200",
           className,
@@ -1825,7 +1534,12 @@ function ActionStatusButton({
           getActionButtonToneClassName(feedback.phase, variant)
         )}
       >
-        <span className={cn("relative grid items-center", minWidthClassName)}>
+        <span
+          className={cn(
+            "relative grid items-center",
+            !iconOnly && minWidthClassName
+          )}
+        >
           <AnimatePresence mode="wait" initial={false}>
             <motion.span
               key={`${feedback.phase}-${feedback.label ?? presentation.label}-${feedback.version}`}
@@ -1844,38 +1558,12 @@ function ActionStatusButton({
               transition={MOTION.feedbackTransition}
             >
               {presentation.icon ?? null}
-              <span>{presentation.label}</span>
+              {iconOnly ? null : <span>{presentation.label}</span>}
             </motion.span>
           </AnimatePresence>
         </span>
       </Button>
     </motion.div>
-  );
-}
-
-function ToolbarPropertyValue({
-  icon,
-  value,
-  valueClassName,
-}: {
-  icon: ReactNode;
-  value: string;
-  valueClassName?: string;
-}) {
-  return (
-    <div className="flex min-w-0 items-center gap-1.5 px-1.5 py-1">
-      <span className="flex h-4 w-4 shrink-0 items-center justify-center text-muted-foreground">
-        {icon}
-      </span>
-      <span
-        className={cn(
-          "truncate text-[11px] font-medium text-foreground",
-          valueClassName
-        )}
-      >
-        {value}
-      </span>
-    </div>
   );
 }
 

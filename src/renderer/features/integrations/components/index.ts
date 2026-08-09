@@ -9,6 +9,7 @@ export { IntegrationManageDialog } from "./integration-manage-dialog";
 export { IntegrationSyncButtons } from "./integration-sync-buttons";
 export { IntegrationProviderCard } from "./integration-provider-card";
 export { IntegrationProviderLogo } from "./integration-provider-logo";
+export { LinearBrandIcon } from "./linear-brand-icon";
 export {
   IntegrationSettingsIcon,
   IntegrationSettingsIconButton,

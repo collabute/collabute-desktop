@@ -12,6 +12,7 @@ import {
 import { useState, useCallback, useMemo } from "react";
 import { cn } from "@renderer/lib/utils";
 import { EmptyState } from "@renderer/components/ui/empty-state";
+import { PageScrollLayout } from "@renderer/components/layout/page-container";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { Tabs, type TabItem } from "@renderer/components/ui/tabs";
 import {
@@ -42,17 +43,14 @@ import { trackEvent } from "@renderer/lib/analytics/tracker";
 import type { InboxNotification, InboxNotificationType } from "@shared/types";
 
 /* ─────────────────────────────────────────────────────────
- * INBOX LAYOUT – aligned with Meetings/Tasks design language
+ * INBOX LAYOUT – centered column aligned with Home/Meetings
  *
- * Structure: Header (tabs + actions) | Content (grouped list)
- * Spacing: px-2 py-4 (matches meetings-view-minimal)
+ * Structure: filters + list in one scroll column (space-y-6)
  * Typography: text-label (section headers), text-[12px] (row title), text-[10px] (meta)
  * Row: px-3 py-2.5, space-y-0.5 (matches MeetingCardMinimal)
  * ───────────────────────────────────────────────────────── */
 
 const LAYOUT = {
-  pageX: "px-2",
-  contentY: "py-4",
   rowPadding: "px-3 py-2.5",
   rowGap: "gap-3",
   iconSizeRow: 18,
@@ -430,35 +428,27 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
   }, [notifications]);
 
   return (
-    <div className="flex flex-col h-full bg-background">
-      {/* Header: tabs + actions (matches Tasks view) */}
-      <div
-        className={cn("shrink-0 border-b border-border", LAYOUT.pageX, "py-2")}
-      >
-        <div className="flex items-center justify-between">
-          <Tabs
-            tabs={tabs}
-            activeTab={filter}
-            onChange={setFilter}
-            ariaLabel="Filter notifications"
-          />
-          {filter !== "slack" && filter !== "teams" && unreadCount > 0 && (
-            <button
-              type="button"
-              onClick={handleMarkAllRead}
-              disabled={markAllAsRead.isPending}
-              className="text-sm text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
-            >
-              Mark all as read
-            </button>
-          )}
-        </div>
+    <PageScrollLayout>
+      <div className="flex items-center justify-between gap-3">
+        <Tabs
+          tabs={tabs}
+          activeTab={filter}
+          onChange={setFilter}
+          ariaLabel="Filter notifications"
+        />
+        {filter !== "slack" && filter !== "teams" && unreadCount > 0 && (
+          <button
+            type="button"
+            onClick={handleMarkAllRead}
+            disabled={markAllAsRead.isPending}
+            className="text-sm text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50 shrink-0"
+          >
+            Mark all as read
+          </button>
+        )}
       </div>
 
-      {/* Content (matches meetings-view-minimal) */}
-      <main
-        className={cn("flex-1 overflow-y-auto", LAYOUT.pageX, LAYOUT.contentY)}
-      >
+      <div>
         {filter === "slack" ? (
           isSlackLoading ? (
             <div className="flex flex-col items-center justify-center py-16">
@@ -854,7 +844,7 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
             ))}
           </div>
         )}
-      </main>
-    </div>
+      </div>
+    </PageScrollLayout>
   );
 }

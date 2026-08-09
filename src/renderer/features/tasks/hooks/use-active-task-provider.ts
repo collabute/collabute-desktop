@@ -1,22 +1,42 @@
-import type { TaskProviderType } from "@shared/types";
+import type { TaskDestination, TaskProviderType } from "@shared/types";
 import { useIntegrationsStatus } from "@renderer/features/integrations/hooks/use-integrations-status";
 import { useJiraStatus } from "@renderer/features/integrations/hooks/use-jira-queries";
+import { useOrgSettings } from "@renderer/features/settings/hooks/use-org-settings";
 import { useLinearStatus } from "./use-external-task-queries";
 
+function resolveTaskProvider(
+  taskDestination: TaskDestination,
+  isLinearConnected: boolean,
+  isJiraConnected: boolean
+): TaskProviderType {
+  if (taskDestination === "COLLABUTE") {
+    return "COLLABUTE";
+  }
+
+  if (taskDestination === "LINEAR" && isLinearConnected) {
+    return "LINEAR";
+  }
+
+  if (taskDestination === "JIRA" && isJiraConnected) {
+    return "JIRA";
+  }
+
+  return "COLLABUTE";
+}
+
 /**
- * Returns the user's currently active task provider type.
- * Prefers Linear if both are connected (matches existing behaviour).
- *
- * Connection prefers the integrations snapshot (prefetched + polled) and
- * falls back to dedicated Linear/Jira status queries. "Not connected" is only
- * definitive after status has resolved — errors / in-flight fetches stay in
- * the loading state so a cached false-negative cannot flash Connect.
+ * Returns the org's resolved task provider for listing and approving tasks.
+ * Falls back to native Collabute tasks when no external integration is connected.
  */
 export function useActiveTaskProvider(): {
-  providerType: TaskProviderType | undefined;
+  providerType: TaskProviderType;
+  taskDestination: TaskDestination;
   isConnected: boolean;
+  isNativeTasks: boolean;
+  needsExternalIntegration: boolean;
   isLoading: boolean;
 } {
+  const { data: orgSettings, isPending: orgSettingsPending } = useOrgSettings();
   const {
     data: integrationsStatus,
     isPending: integrationsPending,
@@ -35,14 +55,28 @@ export function useActiveTaskProvider(): {
     isError: jiraError,
   } = useJiraStatus();
 
-  // Snapshot is primary; dedicated status fills gaps when snapshot is missing.
+  const taskDestination: TaskDestination =
+    orgSettings?.defaultTaskDestination ?? "COLLABUTE";
+
   const isLinearConnected =
     integrationsStatus?.linear.connected === true ||
     linearStatus?.connected === true;
   const isJiraConnected =
     integrationsStatus?.jira.connected === true ||
     jiraStatus?.connected === true;
-  const isConnected = isLinearConnected || isJiraConnected;
+
+  const providerType = resolveTaskProvider(
+    taskDestination,
+    isLinearConnected,
+    isJiraConnected
+  );
+  const isNativeTasks = providerType === "COLLABUTE";
+  const isConnected =
+    isNativeTasks || isLinearConnected || isJiraConnected;
+
+  const needsExternalIntegration =
+    (taskDestination === "LINEAR" && !isLinearConnected) ||
+    (taskDestination === "JIRA" && !isJiraConnected);
 
   const dedicatedUnresolved =
     linearPending ||
@@ -56,22 +90,22 @@ export function useActiveTaskProvider(): {
     integrationsPending || (integrationsError && integrationsStatus == null);
 
   const isLoading =
-    !isConnected &&
-    (snapshotUnresolved ||
-      dedicatedUnresolved ||
-      (integrationsStatus == null &&
-        linearStatus == null &&
-        jiraStatus == null));
-
-  const providerType: TaskProviderType | undefined = isLinearConnected
-    ? "LINEAR"
-    : isJiraConnected
-      ? "JIRA"
-      : undefined;
+    orgSettingsPending ||
+    (needsExternalIntegration &&
+      !isLinearConnected &&
+      !isJiraConnected &&
+      (snapshotUnresolved ||
+        dedicatedUnresolved ||
+        (integrationsStatus == null &&
+          linearStatus == null &&
+          jiraStatus == null)));
 
   return {
     providerType,
+    taskDestination,
     isConnected,
+    isNativeTasks,
+    needsExternalIntegration,
     isLoading,
   };
 }

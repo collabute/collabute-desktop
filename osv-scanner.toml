@@ -1,0 +1,10 @@
+# image-size is pulled only by appdmg (@electron-forge/maker-dmg) at macOS
+# packaging time. OSV currently reports no patched npm release for the 2026
+# DoS advisories (GHSA-5p2g-fcmc-qvqq, GHSA-w3rx-r6r6-pgpr) through 2.0.2.
+[[IgnoredVulns]]
+id = "GHSA-5p2g-fcmc-qvqq"
+reason = "Dev-only appdmg dependency; no fixed image-size release on npm yet."
+
+[[IgnoredVulns]]
+id = "GHSA-w3rx-r6r6-pgpr"
+reason = "Dev-only appdmg dependency; no fixed image-size release on npm yet."

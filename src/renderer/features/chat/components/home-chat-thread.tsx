@@ -147,7 +147,7 @@ export function HomeChatThread({
           <MessageScrollerViewport>
             <MessageScrollerContent
               aria-busy={isLoading}
-              className="w-full gap-5 px-[clamp(1.5rem,4vw,4rem)] py-6"
+              className="mx-auto w-full max-w-3xl gap-4 px-4 py-4"
             >
               {visibleMessages.map((message) => (
                 <MessageScrollerItem
@@ -486,7 +486,7 @@ const HomeChatBubble = memo(
                 />
               ) : null}
               <BubbleContent surface="user" className="self-end">
-                <div className="flex flex-col gap-2">
+                <div className="flex flex-col gap-1.5">
                   {fileParts.length > 0 ? (
                     <AttachmentGroup className="flex-wrap">
                       {fileParts.map((part, index) => (
@@ -584,7 +584,7 @@ const HomeChatBubble = memo(
           </MessageHeader>
 
           {message.assistantParts && message.assistantParts.length > 0 ? (
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-1.5">
               {message.isStreaming && !message.content ? (
                 <StreamingStatusMarker message={message} />
               ) : null}
@@ -621,7 +621,7 @@ const HomeChatBubble = memo(
                 }
 
                 return (
-                  <div key={item.id} className="my-4">
+                  <div key={item.id} className="my-2.5">
                     <ArtifactRenderer
                       artifact={item.artifact}
                       {...artifactRendererProps}
@@ -642,7 +642,7 @@ const HomeChatBubble = memo(
               ) : null}
             </div>
           ) : (
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-1.5">
               {message.content ||
               message.isStreaming ||
               connectPromptArtifacts.length > 0 ? (
@@ -669,7 +669,7 @@ const HomeChatBubble = memo(
               ) : null}
               <RetrievalEvidence summary={message.retrievalSummary} />
               {timelineArtifacts.map((artifact) => (
-                <div key={artifact.id} className="my-4">
+                <div key={artifact.id} className="my-2.5">
                   <ArtifactRenderer
                     artifact={artifact}
                     {...artifactRendererProps}

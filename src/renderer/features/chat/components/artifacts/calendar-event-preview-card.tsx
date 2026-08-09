@@ -169,9 +169,10 @@ export function CalendarEventPreviewCard({
       <ConnectPromptCard
         integrationType="outlook_calendar"
         integrationName="Outlook Calendar"
+        hasPrecedingText={false}
         message={
           (data as unknown as { message?: string }).message ??
-          "You don't have Outlook Calendar connected yet."
+          "I can help with that, but Outlook Calendar isn't connected yet. Connect it and I'll continue."
         }
         onConnect={
           onConnectIntegration

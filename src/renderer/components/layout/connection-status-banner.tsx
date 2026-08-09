@@ -32,12 +32,13 @@ export function ConnectionStatusBanner({
     ? "Back online"
     : "You're offline - some features may be unavailable";
 
+  if (!isVisible) {
+    return null;
+  }
+
   return (
     <div
-      className={cn(
-        "fixed top-0 left-0 right-0 z-50 flex justify-center px-4 transition-transform duration-300",
-        isVisible ? "translate-y-0" : "-translate-y-full"
-      )}
+      className="fixed top-0 left-0 right-0 z-50 flex justify-center px-4"
       aria-live="polite"
     >
       <div

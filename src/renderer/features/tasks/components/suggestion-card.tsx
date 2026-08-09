@@ -11,6 +11,7 @@ import {
   RotateClockwiseIcon,
   SparklesIcon,
   SquareArrowUp01Icon,
+  User02Icon,
   Wrench01Icon,
 } from "@hugeicons/core-free-icons";
 import { useEffect, useRef, useState } from "react";
@@ -23,7 +24,14 @@ import type {
 } from "@shared/types";
 import { cn } from "@renderer/lib/utils";
 import { trackTicketAction } from "@renderer/lib/analytics/helpers";
-import { getProviderLogo as getProviderLogoFromType } from "@renderer/features/tasks/lib/task-provider-display";
+import {
+  getProviderLogo as getProviderLogoFromType,
+  getTaskProviderDisplay,
+} from "@renderer/features/tasks/lib/task-provider-display";
+import {
+  Avatar,
+  AvatarFallback,
+} from "@renderer/components/ui/avatar";
 import { Button } from "@renderer/components/ui/button";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { MemoryTraceText } from "@renderer/features/memory/components";
@@ -90,6 +98,16 @@ function getProviderLogo(
   providerType: string | null | undefined
 ): string | null {
   return getProviderLogoFromType(providerType);
+}
+
+function getInitials(name: string): string {
+  return name
+    .split(" ")
+    .map((part) => part[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
 }
 
 function formatRelativeTime(dateStr: string): string {
@@ -207,7 +225,6 @@ export function SuggestionCard({
   const displayAssigneeName = normalizeDisplayText(
     currentSuggestion.suggestedAssigneeName
   );
-  const hasIdentityMeta = Boolean(providerLogo || displayAssigneeName);
   const hasBadgeMeta = Boolean(
     displayLabels.length > 0 ||
     currentSuggestion.suggestedPriority ||
@@ -351,85 +368,57 @@ export function SuggestionCard({
           aria-expanded={hasExpandedContent ? expanded : undefined}
           className={cn("w-full text-left", summaryDisabledClassName)}
         >
-          <h3
-            className={cn(
-              "text-sm font-semibold tracking-tight text-foreground",
-              fieldHighlightClass("title", updatedFieldSet, "px-1 -mx-1")
-            )}
-          >
-            {currentSuggestion.suggestedTitle || currentSuggestion.title}
-          </h3>
+          <div className="flex items-start justify-between gap-3">
+            <h3
+              className={cn(
+                "min-w-0 flex-1 text-sm font-semibold tracking-tight text-foreground",
+                fieldHighlightClass("title", updatedFieldSet, "px-1 -mx-1")
+              )}
+            >
+              {currentSuggestion.suggestedTitle || currentSuggestion.title}
+            </h3>
 
-          <div className="mt-2 flex flex-wrap items-center gap-2.5">
-            {hasIdentityMeta && (
-              <div className="flex min-w-0 items-center gap-1.5">
-                {providerLogo ? (
-                  <img
-                    src={providerLogo}
-                    alt={currentSuggestion.providerType ?? "Provider"}
-                    className="h-3.5 w-3.5 shrink-0 object-contain opacity-70"
-                  />
-                ) : null}
-                {displayAssigneeName ? (
-                  <span
-                    className={cn(
-                      "truncate text-[11px] text-muted-foreground",
-                      fieldHighlightClass(
-                        "assignee",
-                        updatedFieldSet,
-                        "px-1 -mx-1"
-                      )
-                    )}
+            {hasBadgeMeta ? (
+              <div className="flex max-w-[52%] shrink-0 flex-wrap items-center justify-end gap-1.5">
+                {coloredLabels.map((label, index) => (
+                  <SuggestionBadge
+                    key={`${label.value}-${index}`}
+                    tone={getSuggestionLabelTone(label.value)}
                   >
-                    {displayAssigneeName}
-                  </span>
+                    {LABEL_ICONS[label.value?.toLowerCase()]}
+                    {label.value}
+                  </SuggestionBadge>
+                ))}
+                {currentSuggestion.suggestedPriority ? (
+                  <SuggestionBadge
+                    tone={getSuggestionPriorityTone(
+                      currentSuggestion.suggestedPriority
+                    )}
+                    className={fieldHighlightClass("priority", updatedFieldSet)}
+                  >
+                    {currentSuggestion.suggestedPriority}
+                  </SuggestionBadge>
                 ) : null}
+                {currentSuggestion.suggestedAssigneeLinearId ? (
+                  <SuggestionBadge
+                    tone="accent"
+                    className={fieldHighlightClass("assignee", updatedFieldSet)}
+                  >
+                    <HugeiconsIcon icon={SparklesIcon} size={10} weight="fill" />
+                    Auto Assign
+                  </SuggestionBadge>
+                ) : null}
+                {neutralLabels.map((label, index) => (
+                  <SuggestionBadge
+                    key={`${label.value}-${index}`}
+                    tone={getSuggestionLabelTone(label.value)}
+                  >
+                    {LABEL_ICONS[label.value?.toLowerCase()]}
+                    {label.value}
+                  </SuggestionBadge>
+                ))}
               </div>
-            )}
-
-            {hasIdentityMeta && hasBadgeMeta ? (
-              <div className="h-3 w-px bg-border" />
             ) : null}
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              {coloredLabels.map((label, index) => (
-                <SuggestionBadge
-                  key={`${label.value}-${index}`}
-                  tone={getSuggestionLabelTone(label.value)}
-                >
-                  {LABEL_ICONS[label.value?.toLowerCase()]}
-                  {label.value}
-                </SuggestionBadge>
-              ))}
-              {currentSuggestion.suggestedPriority ? (
-                <SuggestionBadge
-                  tone={getSuggestionPriorityTone(
-                    currentSuggestion.suggestedPriority
-                  )}
-                  className={fieldHighlightClass("priority", updatedFieldSet)}
-                >
-                  {currentSuggestion.suggestedPriority}
-                </SuggestionBadge>
-              ) : null}
-              {currentSuggestion.suggestedAssigneeLinearId ? (
-                <SuggestionBadge
-                  tone="accent"
-                  className={fieldHighlightClass("assignee", updatedFieldSet)}
-                >
-                  <HugeiconsIcon icon={SparklesIcon} size={10} weight="fill" />
-                  Auto Assign
-                </SuggestionBadge>
-              ) : null}
-              {neutralLabels.map((label, index) => (
-                <SuggestionBadge
-                  key={`${label.value}-${index}`}
-                  tone={getSuggestionLabelTone(label.value)}
-                >
-                  {LABEL_ICONS[label.value?.toLowerCase()]}
-                  {label.value}
-                </SuggestionBadge>
-              ))}
-            </div>
           </div>
 
           {currentSuggestion.suggestedDescription ? (
@@ -459,6 +448,27 @@ export function SuggestionCard({
               summaryDisabledClassName
             )}
           >
+            {displayAssigneeName ? (
+              <span
+                className={cn(
+                  "flex min-w-0 items-center gap-1.5",
+                  fieldHighlightClass("assignee", updatedFieldSet, "px-1 -mx-1")
+                )}
+              >
+                <Avatar size="xs" className="shrink-0">
+                  <AvatarFallback className="text-[9px]">
+                    {getInitials(displayAssigneeName)}
+                  </AvatarFallback>
+                </Avatar>
+                <span className="truncate">{displayAssigneeName}</span>
+              </span>
+            ) : providerLogo ? (
+              <img
+                src={providerLogo}
+                alt={currentSuggestion.providerType ?? "Provider"}
+                className="h-3.5 w-3.5 shrink-0 object-contain opacity-70"
+              />
+            ) : null}
             {currentSuggestion.suggestedDueDate ? (
               <span
                 className={cn(
@@ -778,7 +788,8 @@ export function SuggestionCard({
           {currentSuggestion.providerType ? (
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <HugeiconsIcon icon={SquareArrowUp01Icon} size={12} />
-              Will create in {currentSuggestion.providerType}
+              Will create in{" "}
+              {getTaskProviderDisplay(currentSuggestion.providerType).name}
             </div>
           ) : null}
         </div>

@@ -25,7 +25,7 @@ import { EmptyState } from "@renderer/components/ui/empty-state";
 import { Tabs } from "@renderer/components/ui/tabs";
 import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
-import { EnhancedChatInput } from "@renderer/features/chat/components/enhanced-input/enhanced-chat-input";
+import { HomeRedirectChatInput } from "@renderer/features/chat/components/home-redirect-chat-input";
 import {
   IntegrationMentionChipGroup,
   type ChatSendOptions,
@@ -41,6 +41,7 @@ import {
   FolderPicker,
 } from "@renderer/features/folders/components";
 import { getStaleReviewTextChunkIds } from "@renderer/features/chat/lib/chat-confirmation";
+import type { RedirectToHomeChatHandler } from "@renderer/features/chat/lib/redirect-home-chat";
 import { buildAssistantTimeline } from "@renderer/features/chat/lib/assistant-timeline";
 import {
   MessageResponse,
@@ -242,6 +243,7 @@ interface MeetingDetailProps {
   onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   /** Opens settings to integrations tab (e.g. for Connect Linear) */
   onConnectIntegration?: () => void;
+  onRedirectToHomeChat: RedirectToHomeChatHandler;
   onDeleted?: () => void;
   shareReadyPayload?: MeetingShareReadyPayload | null;
 }
@@ -276,6 +278,7 @@ export const MeetingDetail = memo(
     onSuggestionModify,
     onSuggestionReject,
     onConnectIntegration,
+    onRedirectToHomeChat,
     onDeleted,
     shareReadyPayload,
   }: MeetingDetailProps) {
@@ -1151,167 +1154,18 @@ export const MeetingDetail = memo(
         attachments?: File[],
         options?: ChatSendOptions
       ) => {
-        if (isChatLoading || !meeting) return;
-
-        openAiTab();
+        if (!onRedirectToHomeChat) return;
 
         const trimmedMessage = message.trim();
         if (!trimmedMessage && (!attachments || attachments.length === 0)) {
           return;
         }
 
-        const textFiles: File[] = [];
-        const binaryFiles: File[] = [];
-
-        if (attachments && attachments.length > 0) {
-          for (const file of attachments) {
-            if (shouldInlineAsText(file)) {
-              textFiles.push(file);
-            } else {
-              binaryFiles.push(file);
-            }
-          }
-        }
-
-        const textFileContents: Array<{ name: string; content: string }> = [];
-        if (textFiles.length > 0) {
-          const readResults = await Promise.allSettled(
-            textFiles.map(async (file) => {
-              const content = await readFileAsText(file);
-              return { name: file.name, content };
-            })
-          );
-
-          for (const result of readResults) {
-            if (result.status === "fulfilled") {
-              textFileContents.push(result.value);
-            } else {
-              console.error(
-                "[MeetingDetail] Failed to read text file:",
-                result.reason
-              );
-            }
-          }
-        }
-
-        const attachmentContext = buildAttachmentContext(textFileContents);
-        const messageForApi = buildAttachmentMessage(
-          trimmedMessage,
-          attachmentContext,
-          2000
-        );
-
-        if (!messageForApi.trim()) {
-          return;
-        }
-
-        const userMessage: ChatMessage = {
-          id: `user-${Date.now()}`,
-          role: "user",
-          content: trimmedMessage,
-          integrationMentions: options?.integrationMentions,
-        };
-
-        const assistantMessage: ChatMessage = {
-          id: `assistant-${Date.now()}`,
-          traceId: crypto.randomUUID(),
-          role: "assistant",
-          content: "",
-          isStreaming: true,
-          assistantParts: [],
-          traceSteps: [],
-        };
-
-        currentAssistantIdRef.current = assistantMessage.id;
-        currentSessionIdRef.current = crypto.randomUUID();
-        currentResumeContextRef.current = {
-          message: trimmedMessage,
-          options,
-        };
-        setChatMessages((prev) => [...prev, userMessage, assistantMessage]);
-        setIsChatLoading(true);
-
-        const sessionId = currentSessionIdRef.current;
-
-        // Re-enable auto-scroll (user sent message, they want to see the response)
-        autoScrollEnabledRef.current = true;
-
-        // Scroll to bottom after tab switch and render
-        setTimeout(() => {
-          const scrollEl = aiChatScrollRef.current ?? contentRef.current;
-          if (scrollEl) {
-            scrollEl.scrollTo({
-              top: scrollEl.scrollHeight,
-              behavior: "smooth",
-            });
-          }
-        }, 150);
-
-        try {
-          const fileParts =
-            binaryFiles.length > 0
-              ? await convertFilesToDataURLs(binaryFiles)
-              : [];
-          const retrievalQuery = trimmedMessage || messageForApi;
-          const request = {
-            question: messageForApi,
-            context: meeting.brief || undefined,
-            providerContext: options?.providerContext,
-            retrieval: buildRetrievalConfig(retrievalQuery, "meeting", {
-              meetingId,
-            }),
-          };
-          const retrievalError = validateRetrievalConfig(request.retrieval);
-          if (retrievalError) {
-            throw new Error(retrievalError);
-          }
-
-          const result =
-            fileParts.length > 0
-              ? await window.collabute.qa.askQuestionWithFiles(
-                  meetingId,
-                  request,
-                  fileParts,
-                  sessionId
-                )
-              : await window.collabute.qa.askQuestion(
-                  meetingId,
-                  request,
-                  sessionId
-                );
-
-          if (!result.success) {
-            const errorMessage = result.error ?? "Failed to get response";
-            setChatMessages((prev) =>
-              prev.map((msg) =>
-                msg.id === assistantMessage.id
-                  ? { ...msg, isStreaming: false, error: errorMessage }
-                  : msg
-              )
-            );
-            setIsChatLoading(false);
-            currentAssistantIdRef.current = null;
-            currentSessionIdRef.current = null;
-          }
-        } catch (err) {
-          const rawErrorMessage =
-            err instanceof Error ? err.message : "Unknown error";
-          const errorMessage = isRetrievalContractErrorMessage(rawErrorMessage)
-            ? `Retrieval contract validation failed: ${rawErrorMessage}`
-            : rawErrorMessage;
-          setChatMessages((prev) =>
-            prev.map((msg) =>
-              msg.id === assistantMessage.id
-                ? { ...msg, isStreaming: false, error: errorMessage }
-                : msg
-            )
-          );
-          setIsChatLoading(false);
-          currentAssistantIdRef.current = null;
-          currentSessionIdRef.current = null;
-        }
+        await onRedirectToHomeChat(message, attachments, options, {
+          meetingId,
+        });
       },
-      [isChatLoading, meeting, meetingId, openAiTab]
+      [meetingId, onRedirectToHomeChat]
     );
 
     // Stable ref so the MeetingChatRow memo comparator keeps skipping
@@ -2586,34 +2440,14 @@ export const MeetingDetail = memo(
 
           {/* Universal input - sticky at bottom */}
           <footer className="shrink-0 min-h-[72px]">
-            <EnhancedChatInput
+            <HomeRedirectChatInput
               className={cn(MEETING_DETAIL_CONTENT_CLASS, "min-h-[72px]")}
-              isLoading={isChatLoading}
-              onSend={handleSend}
-              topContent={
-                <ChatActionTray
-                  action={activeChatAction}
-                  disabled={isChatLoading}
-                  teamMembers={linearTeamMembers}
-                  onSubmit={handleActionSubmit}
-                  onConfirmAction={handleConfirmAction}
-                  onConnectIntegration={handleConnectIntegrationFromChat}
-                  onRetryFailed={(payload) =>
-                    handleSend(serializeBulkRetryPrompt(payload))
-                  }
-                />
-              }
-              contextType="meeting"
-              meetingId={meetingId}
-              showRecording={isLiveRecording}
+              onRedirectToHomeChat={onRedirectToHomeChat}
               recording={isLiveRecording ? recording : undefined}
               onStartRecording={isLiveRecording ? onStartRecording : undefined}
               onStopRecording={isLiveRecording ? onStopRecording : undefined}
-              showAttachments={true}
-              showCommands={true}
-              suppressCommandPalette={Boolean(activeChatAction)}
-              showSuggestions={true}
               placeholder="Ask about this meeting..."
+              redirectContext={{ meetingId }}
             />
           </footer>
         </div>
@@ -2629,6 +2463,7 @@ export const MeetingDetail = memo(
       prevProps.recording === nextProps.recording &&
       prevProps.onStartRecording === nextProps.onStartRecording &&
       prevProps.onStopRecording === nextProps.onStopRecording &&
+      prevProps.onRedirectToHomeChat === nextProps.onRedirectToHomeChat &&
       prevProps.onConnectIntegration === nextProps.onConnectIntegration
     );
   }

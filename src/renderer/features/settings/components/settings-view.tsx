@@ -9,6 +9,8 @@ import { SidekickView } from "@renderer/features/sidekick";
 import { TeamSettings } from "./team-settings";
 import { OrganizationSettings } from "./organization-settings";
 import { AboutSettings } from "./about-settings";
+import { SupportSettings } from "./support-settings";
+import { SupportRequestsSettings } from "./support-requests-settings";
 import { ReferSettings } from "./refer-settings";
 import { BillingSettings } from "./billing-settings";
 import { McpSettings } from "./mcp-settings";
@@ -77,11 +79,7 @@ export function SettingsView({
         id={`settings-panel-${activeTab}`}
         aria-labelledby={`settings-tab-${activeTab}`}
       >
-        <div
-          className={
-            activeTab === "integrations" ? "max-w-4xl p-8" : "max-w-2xl p-6"
-          }
-        >
+        <div className="mx-auto w-full max-w-2xl p-6">
           {activeTab === "profile" && <ProfileSettings user={user} />}
           {activeTab === "ai-behavior" && <AiBehaviorSettings user={user} />}
           {activeTab === "notifications" && <NotificationsSettings />}
@@ -97,6 +95,15 @@ export function SettingsView({
           {activeTab === "mcp" && <McpSettings />}
           {activeTab === "organization" && <OrganizationSettings />}
           {activeTab === "about" && <AboutSettings />}
+          {activeTab === "support" && (
+            <SupportSettings
+              user={user}
+              onViewRequests={() => onTabChange?.("support-requests")}
+            />
+          )}
+          {activeTab === "support-requests" && (
+            <SupportRequestsSettings user={user} />
+          )}
         </div>
       </div>
     </div>

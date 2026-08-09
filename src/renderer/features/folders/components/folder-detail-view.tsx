@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useFolderItems } from "@renderer/features/folders/hooks/use-folder-queries";
 import { cn } from "@renderer/lib/utils";
 import { EmptyState } from "@renderer/components/ui/empty-state";
+import { PageScrollLayout } from "@renderer/components/layout/page-container";
 import { MeetingCardMinimal } from "@renderer/features/meetings/components/meeting-card-minimal";
 import {
   createDefaultMeetingViewerAccess,
@@ -44,47 +45,48 @@ export function FolderDetailView({
 
   if (isLoading) {
     return (
-      <div className="flex flex-col h-full">
+      <PageScrollLayout>
         <FolderFiltersBar
           filter={filter}
           setFilter={setFilter}
           counts={counts}
         />
-        <div className="flex-1 flex items-center justify-center">
-          <HugeiconsIcon icon={LinerIcon} className="w-8 h-8 animate-spin text-muted-foreground" />
-          <p className="mt-3 text-sm text-muted-foreground ml-2">
+        <div className="flex items-center justify-center py-16">
+          <HugeiconsIcon
+            icon={LinerIcon}
+            className="h-8 w-8 animate-spin text-muted-foreground"
+          />
+          <p className="ml-2 mt-3 text-sm text-muted-foreground">
             Loading folder contents...
           </p>
         </div>
-      </div>
+      </PageScrollLayout>
     );
   }
 
   if (error) {
     return (
-      <div className="flex flex-col h-full">
+      <PageScrollLayout>
         <FolderFiltersBar
           filter={filter}
           setFilter={setFilter}
           counts={counts}
         />
-        <div className="flex-1 flex items-center justify-center">
+        <div className="flex items-center justify-center py-16">
           <div className="text-center">
             <p className="text-destructive">Failed to load folder contents</p>
-            <p className="text-sm text-muted-foreground mt-1">
-              {error.message}
-            </p>
+            <p className="mt-1 text-sm text-muted-foreground">{error.message}</p>
           </div>
         </div>
-      </div>
+      </PageScrollLayout>
     );
   }
 
   return (
-    <div className="flex flex-col h-full">
+    <PageScrollLayout>
       <FolderFiltersBar filter={filter} setFilter={setFilter} counts={counts} />
 
-      <div className="flex-1 overflow-y-auto px-2 py-4">
+      <div>
         {filteredItems.length === 0 ? (
           <FolderEmptyState filter={filter} />
         ) : (
@@ -99,7 +101,7 @@ export function FolderDetailView({
           </div>
         )}
       </div>
-    </div>
+    </PageScrollLayout>
   );
 }
 
@@ -113,8 +115,7 @@ function FolderFiltersBar({
   counts: Record<ItemTypeFilter, number>;
 }) {
   return (
-    <div className="border-b border-border px-2 py-3">
-      <div className="flex items-center justify-between gap-4">
+    <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex gap-1">
           <FilterButton
             active={filter === "all"}
@@ -144,10 +145,9 @@ function FolderFiltersBar({
             Events ({counts.event})
           </FilterButton>
         </div>
-        <span className="text-sm text-muted-foreground shrink-0">
+        <span className="shrink-0 text-sm text-muted-foreground">
           {counts.all} {counts.all === 1 ? "item" : "items"}
         </span>
-      </div>
     </div>
   );
 }

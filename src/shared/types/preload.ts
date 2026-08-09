@@ -11,6 +11,7 @@ import type {
   SpeechInputState,
   SpeechInputStartResponse,
   SpeechInputTranscriptEvent,
+  VoiceTranscriptionTokenResponse,
   MeetingModeChangedEvent,
   MeetingStatusChangedEvent,
   MeetingOverviewStartedEvent,
@@ -252,6 +253,7 @@ export interface CollabuteAPI {
     onTranscript: (
       callback: (event: SpeechInputTranscriptEvent) => void
     ) => UnsubscribeFn;
+    getVoiceToken: () => Promise<VoiceTranscriptionTokenResponse>;
   };
 
   audio: {

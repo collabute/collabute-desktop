@@ -140,9 +140,10 @@ export function NotionPagePreviewCard({
       <ConnectPromptCard
         integrationType="notion"
         integrationName="Notion"
+        hasPrecedingText={false}
         message={
           (data as unknown as { message?: string }).message ??
-          "You don't have Notion connected yet."
+          "I can help with that, but Notion isn't connected yet. Connect it and I'll continue."
         }
         onConnect={
           onConnectIntegration

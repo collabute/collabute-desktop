@@ -17,6 +17,7 @@ Canonical rules: [`../collabute-gateway/AGENTS.md`](../collabute-gateway/AGENTS.
 
 ```bash
 bun install
-bun run dev
+bun run dev              # local app → localhost gateway
+bun run dev:develop      # local app → develop gateway (Railway)
 bun run build:mac
 ```

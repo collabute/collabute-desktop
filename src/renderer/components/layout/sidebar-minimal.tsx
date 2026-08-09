@@ -9,6 +9,7 @@ import {
   ArrowRight01Icon,
   ArrowUp01Icon,
   Building01Icon,
+  BubbleChatQuestionIcon,
   Cancel01Icon,
   CheckmarkCircle01Icon,
   ChevronDown,
@@ -63,7 +64,7 @@ import {
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { SETTINGS_EVENTS } from "@renderer/lib/analytics/events";
 import { OrgLogo } from "./org-logo";
-import { PostHogSupportDialog } from "@renderer/features/support/components/posthog-support-dialog";
+import { UserAvatar } from "@renderer/components/user-avatar";
 import { SearchCommandDialog } from "./search-command-dialog";
 import { formatRecordingDuration } from "@renderer/features/recording/lib/recording-format";
 import {
@@ -98,7 +99,9 @@ type SettingsTab =
   | "integrations"
   | "communication-agent"
   | "mcp"
-  | "about";
+  | "about"
+  | "support"
+  | "support-requests";
 
 interface SidebarMinimalProps {
   user: AuthUser | null;
@@ -118,6 +121,8 @@ interface SidebarMinimalProps {
       | "billing"
       | "organization"
       | "about"
+      | "support"
+      | "support-requests"
   ) => void;
   onInviteClick?: () => void;
   onNewChat?: () => void;
@@ -131,6 +136,7 @@ interface SidebarMinimalProps {
   onViewAllResults?: () => void;
   isCompact?: boolean;
   recording?: RecordingState | null;
+  onStartRecording?: () => void;
   onStopRecording?: () => void;
   onPauseRecording?: () => void;
   onResumeRecording?: () => void;
@@ -178,6 +184,7 @@ export function SidebarMinimal({
   onViewAllResults,
   isCompact = false,
   recording,
+  onStartRecording,
   onStopRecording,
   onPauseRecording,
   onResumeRecording,
@@ -193,7 +200,6 @@ export function SidebarMinimal({
     useState(false);
   const [recentChatsOpen, setRecentChatsOpen] = useState(false);
   const [showSearchModal, setShowSearchModal] = useState(false);
-  const [showSupportDialog, setShowSupportDialog] = useState(false);
   const [calendarStatus, setCalendarStatus] = useState<{
     connected: boolean;
   }>({ connected: false });
@@ -377,7 +383,6 @@ export function SidebarMinimal({
     { id: "home", icon: Home01Icon, label: "Home" },
     { id: "meetings", icon: Video02Icon, label: "Meetings" },
     { id: "tasks", icon: TaskDaily02Icon, label: "Tasks" },
-    { id: "inbox", icon: InboxIcon, label: "Inbox", badge: inboxUnreadCount },
     // { id: "insights", icon: LightbulbIcon, label: "Insights" }, // TODO: Re-enable after fixing backend issues
   ];
   const settingsNavItems: Array<{
@@ -407,6 +412,8 @@ export function SidebarMinimal({
           } as const,
         ]
       : []),
+    { id: "support", icon: CustomerSupportIcon, label: "Support" },
+    { id: "support-requests", icon: BubbleChatQuestionIcon, label: "My requests" },
     { id: "about", icon: RotateClockwiseIcon, label: "Update" },
   ];
 
@@ -658,12 +665,18 @@ export function SidebarMinimal({
   }, [recentChatsOpen, refetchHomeChatSessions]);
 
   const sidebarRowClass = cn(
-    "group flex items-center rounded-md font-medium transition-colors",
+    "group sidebar-row-hover flex items-center rounded-md font-medium",
     isCompact ? "justify-center p-2" : "w-full gap-2.5 px-2.5 py-1.5"
   );
 
   const sidebarHoverTextClass =
     "text-muted-foreground transition-colors group-hover:text-foreground";
+
+  const profileImage =
+    user?.image ??
+    teamMembers.find((member) => member.userId === user?.id)?.image ??
+    null;
+  const planLabel = `${getBillingTierLabel(entitlement?.currentTier ?? "starter")} Plan`;
 
   const sidebarItemTextClass = (isActive: boolean) =>
     isActive ? "text-foreground" : sidebarHoverTextClass;
@@ -765,28 +778,60 @@ export function SidebarMinimal({
                 </>
               )}
             </button>
-            {onSelectMeeting && onViewAllResults && (
+            <div className="flex shrink-0 items-center gap-0.5">
               <button
                 type="button"
-                onClick={handleSearchOpen}
+                onClick={() => handleNavClick("inbox")}
                 className={cn(
-                  "group rounded-md transition-colors shrink-0",
-                  isCompact ? "p-2" : "p-1.5"
+                  "group relative rounded-md sidebar-row-hover shrink-0",
+                  isCompact ? "p-2" : "p-1.5",
+                  activeView === "inbox" &&
+                    !selectedFolderId &&
+                    "sidebar-glass-active"
                 )}
-                aria-label="Search"
+                title="Inbox"
+                aria-label={
+                  inboxUnreadCount > 0
+                    ? `Inbox, ${inboxUnreadCount} unread`
+                    : "Inbox"
+                }
               >
-                <MagnifyingGlassIcon
+                <HugeiconsIcon
+                  icon={InboxIcon}
                   size={16}
-                  className={sidebarHoverTextClass}
+                  className={sidebarItemTextClass(
+                    activeView === "inbox" && !selectedFolderId
+                  )}
                 />
+                {inboxUnreadCount > 0 && (
+                  <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-primary" />
+                )}
               </button>
-            )}
+              {onSelectMeeting && onViewAllResults && (
+                <button
+                  type="button"
+                  onClick={handleSearchOpen}
+                  className={cn(
+                    "group rounded-md sidebar-row-hover shrink-0",
+                    isCompact ? "p-2" : "p-1.5"
+                  )}
+                  aria-label="Search"
+                  title="Search"
+                >
+                  <MagnifyingGlassIcon
+                    size={16}
+                    className={sidebarHoverTextClass}
+                  />
+                </button>
+              )}
+            </div>
           </div>
         )}
 
-        {!isSettingsView && showUtilityActions && (
-          <>
-            <div className={cn("space-y-0.5", isCompact ? "px-2" : "px-2")}>
+        {/* Main Navigation */}
+        <nav className={cn("pt-1 space-y-0.5", isCompact ? "px-2" : "px-2")}>
+          {!isSettingsView && showUtilityActions && (
+            <>
               {onNewChat && (
                 <button
                   type="button"
@@ -818,11 +863,11 @@ export function SidebarMinimal({
                     aria-controls={recentChatsPanelId}
                     aria-label="Recent chats"
                     title={isCompact ? "Recent chats" : undefined}
-                    className={cn(sidebarRowClass, !isCompact && "text-[13px]")}
+                    className={sidebarRowClass}
                   >
                     <HugeiconsIcon
                       icon={Chat01Icon}
-                      size={14}
+                      size={16}
                       className={sidebarHoverTextClass}
                     />
                     {!isCompact && (
@@ -856,7 +901,7 @@ export function SidebarMinimal({
                         ? {
                             height: "auto",
                             opacity: 1,
-                            marginTop: 4,
+                            marginTop: 0,
                             visibility: "visible",
                           }
                         : {
@@ -886,13 +931,15 @@ export function SidebarMinimal({
                           ? { duration: 0 }
                           : INTEGRATIONS_DROPDOWN_MOTION.content
                       }
-                      className="space-y-0.5"
+                      className="space-y-0.5 pt-0.5"
                     >
                       {homeChatSessions.length === 0 ? (
                         <p
                           className={cn(
-                            "text-[11px] text-muted-foreground",
-                            isCompact ? "px-2 py-1 text-center" : "px-2.5 py-1"
+                            "text-[13px] text-muted-foreground",
+                            isCompact
+                              ? "px-2 py-1 text-center"
+                              : "py-1 pl-9 pr-2.5"
                           )}
                         >
                           No recent chats
@@ -908,21 +955,22 @@ export function SidebarMinimal({
                               setRecentChatsOpen(false);
                             }}
                             className={cn(
-                              "group flex w-full items-baseline gap-2 rounded-md text-left transition-colors",
-                              isCompact ? "px-2 py-1" : "px-2.5 py-1"
+                              "group sidebar-row-hover flex w-full items-center gap-2 rounded-md text-left",
+                              isCompact ? "justify-center px-2 py-1.5" : "py-1.5 pl-9 pr-2.5"
                             )}
                             title={session.title.trim() || "Untitled chat"}
                           >
                             <span
                               className={cn(
-                                "min-w-0 flex-1 truncate text-[13px] font-light text-foreground/90 transition-colors group-hover:text-foreground",
+                                "min-w-0 flex-1 truncate transition-colors",
+                                sidebarHoverTextClass,
                                 isCompact && "text-[11px]"
                               )}
                             >
                               {session.title.trim() || "Untitled chat"}
                             </span>
                             {!isCompact && (
-                              <span className="shrink-0 text-[11px] text-muted-foreground/60 transition-colors group-hover:text-muted-foreground">
+                              <span className="shrink-0 text-[13px] text-muted-foreground tabular-nums">
                                 {formatRelativeTime(session.updatedAt)}
                               </span>
                             )}
@@ -933,13 +981,8 @@ export function SidebarMinimal({
                   </motion.div>
                 </div>
               )}
-            </div>
-            <div className="mx-2 mb-1 pb-1 border-b border-border/80" />
-          </>
-        )}
-
-        {/* Main Navigation */}
-        <nav className={cn("pt-1 space-y-0.5", isCompact ? "px-2" : "px-2")}>
+            </>
+          )}
           {isSettingsView
             ? settingsNavItems.map(({ id, icon, label }) => {
                 const isActive = activeSettingsTab === id;
@@ -1089,7 +1132,7 @@ export function SidebarMinimal({
                         type="button"
                         onClick={() => onSelectFolder?.(folder)}
                         className={cn(
-                          "group flex items-center rounded-md transition-colors",
+                          "group sidebar-row-hover flex items-center rounded-md",
                           isCompact
                             ? "justify-center p-2 mx-auto"
                             : "w-full gap-2 px-2.5 py-1.5",
@@ -1546,65 +1589,69 @@ export function SidebarMinimal({
         )}
 
         {!isSettingsView && (
-          <div className="shrink-0 space-y-1 px-2 py-2">
-            <button
-              type="button"
-              onClick={() => {
-                trackMouseInteraction("CLICKED", {
-                  feature: "support",
-                  target: "sidebar-support-button",
-                });
-                setShowSupportDialog(true);
-              }}
-              className={sidebarRowClass}
-              title={isCompact ? "Support" : undefined}
-              aria-label="Support"
-            >
-              <HugeiconsIcon
-                icon={CustomerSupportIcon}
-                size={16}
-                className={sidebarHoverTextClass}
-              />
-              {!isCompact && (
-                <span className={cn("flex-1 text-left", sidebarHoverTextClass)}>
-                  Support
-                </span>
+          <div className="shrink-0 px-2 py-2">
+            <div
+              className={cn(
+                "flex items-center",
+                isCompact ? "flex-col gap-1 py-1" : "gap-1 px-0.5"
               )}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                trackMouseInteraction("CLICKED", {
-                  feature: "settings",
-                  target: "sidebar-settings-button",
-                });
-                onSettingsClick();
-              }}
-              className={sidebarRowClass}
-              title={isCompact ? "Settings" : undefined}
-              aria-label="Settings"
             >
-              <HugeiconsIcon
-                icon={Setting07Icon}
-                size={16}
-                className={sidebarHoverTextClass}
-              />
-              {!isCompact && (
-                <span className={cn("flex-1 text-left", sidebarHoverTextClass)}>
-                  Settings
-                </span>
-              )}
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  trackMouseInteraction("CLICKED", {
+                    feature: "billing",
+                    target: "sidebar-profile-billing-button",
+                  });
+                  onSettingsClick("billing");
+                }}
+                className={cn(
+                  "sidebar-row-hover flex min-w-0 items-center rounded-md text-left",
+                  isCompact ? "p-1" : "min-w-0 flex-1 gap-2 py-1"
+                )}
+                title={isCompact ? planLabel : undefined}
+                aria-label={`${user?.name || "User"} · ${planLabel}. Open billing`}
+              >
+                <UserAvatar
+                  name={user?.name}
+                  email={user?.email ?? ""}
+                  image={profileImage}
+                  className={cn("shrink-0", isCompact ? "h-7 w-7" : "h-8 w-8")}
+                  fallbackClassName="bg-gradient-to-br from-primary to-accent text-primary-foreground text-xs"
+                />
+                {!isCompact && (
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13px] font-medium text-foreground">
+                      {user?.name || "User"}
+                    </p>
+                    <p className="truncate text-[11px] text-muted-foreground">
+                      {planLabel}
+                    </p>
+                  </div>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  trackMouseInteraction("CLICKED", {
+                    feature: "settings",
+                    target: "sidebar-settings-button",
+                  });
+                  onSettingsClick();
+                }}
+                className={cn(
+                  "shrink-0 rounded-md p-1.5 text-muted-foreground sidebar-row-hover hover:text-foreground",
+                  isCompact && "p-1"
+                )}
+                title="Settings"
+                aria-label="Settings"
+              >
+                <HugeiconsIcon icon={Setting07Icon} size={16} />
+              </button>
+            </div>
           </div>
         )}
       </motion.aside>
-
-      <PostHogSupportDialog
-        open={showSupportDialog}
-        onOpenChange={setShowSupportDialog}
-        user={user}
-        surface={activeView}
-      />
 
       {onSelectMeeting && onViewAllResults && (
         <SearchCommandDialog

@@ -2,7 +2,7 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   CheckmarkCircle01Icon,
   Copy01Icon,
-  Link01Icon,
+  Link02Icon,
 } from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useState } from "react";
 import { Card, CardContent } from "@renderer/components/ui/card";
@@ -124,7 +124,7 @@ function ReferralLinkSection() {
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
                 <HugeiconsIcon
-                  icon={Link01Icon}
+                  icon={Link02Icon}
                   className="h-4 w-4 text-primary"
                 />
               </div>

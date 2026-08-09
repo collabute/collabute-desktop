@@ -14,7 +14,7 @@ import {
   createSpeechDraftState,
   type SpeechDraftState,
 } from "@renderer/features/chat/components/enhanced-input/speech-dictation-state";
-import { isMacPlatform } from "@renderer/lib/platform";
+import { useComposerVoice } from "@renderer/features/chat/hooks/use-composer-voice";
 
 const ACTIVE_SPEECH_STATUSES = new Set<SpeechInputState["status"]>([
   "requesting-permission",
@@ -23,19 +23,17 @@ const ACTIVE_SPEECH_STATUSES = new Set<SpeechInputState["status"]>([
   "finalizing",
 ]);
 
-const IDLE_SPEECH_STATE: SpeechInputState = {
-  status: "idle",
-  sessionId: null,
-  error: null,
-  audioLevel: 0,
-  startedAt: null,
-};
-
 interface UseSpeechDictationArgs {
   input: string;
   setInput: (value: string) => void;
   textareaRef: RefObject<HTMLTextAreaElement>;
   meetingRecordingActive: boolean;
+}
+
+function audioLevelFromLevels(levels: number[]): number {
+  if (levels.length === 0) return 0;
+  const latest = levels[levels.length - 1] ?? 0;
+  return Math.max(0, Math.min(1, (latest - 0.14) / 0.86));
 }
 
 export function useSpeechDictation({
@@ -44,74 +42,90 @@ export function useSpeechDictation({
   textareaRef,
   meetingRecordingActive,
 }: UseSpeechDictationArgs) {
-  const speechSupported = isMacPlatform();
-  const [speechState, setSpeechState] =
-    useState<SpeechInputState>(IDLE_SPEECH_STATE);
+  const voice = useComposerVoice();
   const [draftState, setDraftState] = useState<SpeechDraftState | null>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
-  const activeSessionIdRef = useRef<string | null>(null);
   const previousStatusRef = useRef<SpeechInputState["status"]>("idle");
-  const finalEventIdsRef = useRef<Set<string>>(new Set());
   const draftStateRef = useRef<SpeechDraftState | null>(null);
+  const draftBeforeVoiceRef = useRef("");
+  const sessionStartedAtRef = useRef<number | null>(null);
 
-  useEffect(() => {
-    let mounted = true;
-
-    void window.collabute.speechInput
-      .getState()
-      .then((state) => {
-        if (mounted) {
-          setSpeechState(state);
-          activeSessionIdRef.current = state.sessionId;
-        }
-      })
-      .catch(() => {
-        if (mounted) {
-          setSpeechState(IDLE_SPEECH_STATE);
-        }
-      });
-
-    const unsubState = window.collabute.speechInput.onStateChanged((state) => {
-      if (!mounted) return;
-      setSpeechState(state);
-      activeSessionIdRef.current = state.sessionId;
-    });
-
-    const unsubTranscript = window.collabute.speechInput.onTranscript(
-      (event) => {
-        const activeSessionId = activeSessionIdRef.current;
-        if (activeSessionId && event.sessionId !== activeSessionId) {
-          return;
-        }
-
-        if (!draftStateRef.current) {
-          return;
-        }
-
-        setDraftState((prev) => {
-          if (!prev) return prev;
-          if (event.isFinal) {
-            if (finalEventIdsRef.current.has(event.id)) {
-              return prev;
-            }
-            finalEventIdsRef.current.add(event.id);
-            return applySpeechFinal(prev, event.text);
-          }
-          return applySpeechInterim(prev, event.text);
-        });
-      }
-    );
-
-    return () => {
-      mounted = false;
-      unsubState();
-      unsubTranscript();
+  const speechState = useMemo<SpeechInputState>(() => {
+    if (voice.error && !voice.isListening && !voice.isStarting && !voice.isFinalizing) {
+      return {
+        status: "error",
+        sessionId: null,
+        error: voice.error,
+        audioLevel: 0,
+        startedAt: sessionStartedAtRef.current,
+      };
+    }
+    if (voice.isStarting) {
+      return {
+        status: "connecting",
+        sessionId: "cloud-voice",
+        error: null,
+        audioLevel: audioLevelFromLevels(voice.levels),
+        startedAt: sessionStartedAtRef.current,
+      };
+    }
+    if (voice.isFinalizing) {
+      return {
+        status: "finalizing",
+        sessionId: "cloud-voice",
+        error: null,
+        audioLevel: audioLevelFromLevels(voice.levels),
+        startedAt: sessionStartedAtRef.current,
+      };
+    }
+    if (voice.isListening) {
+      return {
+        status: "listening",
+        sessionId: "cloud-voice",
+        error: null,
+        audioLevel: audioLevelFromLevels(voice.levels),
+        startedAt: sessionStartedAtRef.current,
+      };
+    }
+    return {
+      status: "idle",
+      sessionId: null,
+      error: null,
+      audioLevel: 0,
+      startedAt: null,
     };
-  }, []);
+  }, [
+    voice.error,
+    voice.isFinalizing,
+    voice.isListening,
+    voice.isStarting,
+    voice.levels,
+  ]);
 
   useEffect(() => {
     draftStateRef.current = draftState;
   }, [draftState]);
+
+  // Paint every streaming transcript update into the draft overlay immediately.
+  useEffect(() => {
+    if (!draftStateRef.current) return;
+    if (!voice.isListening && !voice.isFinalizing && !voice.isStarting) return;
+
+    setDraftState((prev) => {
+      if (!prev) return prev;
+      return applySpeechInterim(prev, voice.transcript);
+    });
+  }, [voice.isFinalizing, voice.isListening, voice.isStarting, voice.transcript]);
+
+  useEffect(() => {
+    if (!meetingRecordingActive) return;
+    if (!ACTIVE_SPEECH_STATUSES.has(speechState.status)) return;
+    voice.cancel();
+    setDraftState(null);
+    draftStateRef.current = null;
+    sessionStartedAtRef.current = null;
+    setInput(draftBeforeVoiceRef.current);
+  }, [meetingRecordingActive, setInput, speechState.status, voice.cancel]);
 
   useEffect(() => {
     const previousStatus = previousStatusRef.current;
@@ -127,8 +141,8 @@ export function useSpeechDictation({
             : draftState.originalValue;
         setInput(fallbackValue);
         setDraftState(null);
-        finalEventIdsRef.current.clear();
       }
+      sessionStartedAtRef.current = null;
     }
 
     if (wasActive && !isActive && currentStatus === "idle" && draftState) {
@@ -138,7 +152,7 @@ export function useSpeechDictation({
           : draftState.originalValue;
       setInput(committedValue);
       setDraftState(null);
-      finalEventIdsRef.current.clear();
+      sessionStartedAtRef.current = null;
 
       requestAnimationFrame(() => {
         const textarea = textareaRef.current;
@@ -150,16 +164,17 @@ export function useSpeechDictation({
     }
 
     previousStatusRef.current = currentStatus;
-  }, [draftState, setInput, speechState, textareaRef]);
+  }, [draftState, setInput, speechState.status, textareaRef]);
 
   const startSpeechInput = useCallback(async () => {
-    if (meetingRecordingActive || speechState.status === "connecting") {
+    if (meetingRecordingActive || voice.isStarting || voice.isListening) {
       return;
     }
-    if (!speechSupported) {
+    if (!voice.isSupported) {
       return;
     }
 
+    voice.clearError();
     const textarea = textareaRef.current;
     const selectionStart = textarea?.selectionStart ?? input.length;
     const selectionEnd = textarea?.selectionEnd ?? selectionStart;
@@ -169,23 +184,53 @@ export function useSpeechDictation({
       selectionEnd
     );
 
+    draftBeforeVoiceRef.current = input;
     setDraftState(nextDraft);
     draftStateRef.current = nextDraft;
-    finalEventIdsRef.current.clear();
+    sessionStartedAtRef.current = Date.now();
 
-    const result = await window.collabute.speechInput.start();
-    if (!result.success) {
+    const started = await voice.start();
+    if (!started) {
       setDraftState(null);
       draftStateRef.current = null;
+      sessionStartedAtRef.current = null;
+    }
+  }, [
+    input,
+    meetingRecordingActive,
+    textareaRef,
+    voice.clearError,
+    voice.isListening,
+    voice.isStarting,
+    voice.isSupported,
+    voice.start,
+  ]);
+
+  const stopSpeechInput = useCallback(async () => {
+    const finalText = await voice.stop();
+    const prev = draftStateRef.current;
+    if (!prev) {
+      sessionStartedAtRef.current = null;
       return;
     }
 
-    activeSessionIdRef.current = result.sessionId ?? null;
-  }, [input, meetingRecordingActive, speechState.status, speechSupported, textareaRef]);
+    const nextDraft = finalText.trim()
+      ? applySpeechFinal({ ...prev, interimText: "" }, finalText)
+      : { ...prev, interimText: prev.interimText };
+    const committedValue = buildSpeechDraftValue(nextDraft);
+    setInput(committedValue);
+    setDraftState(null);
+    draftStateRef.current = null;
+    sessionStartedAtRef.current = null;
 
-  const stopSpeechInput = useCallback(async () => {
-    await window.collabute.speechInput.stop();
-  }, []);
+    requestAnimationFrame(() => {
+      const textarea = textareaRef.current;
+      if (!textarea) return;
+      textarea.focus();
+      const cursor = committedValue.length;
+      textarea.setSelectionRange(cursor, cursor);
+    });
+  }, [setInput, textareaRef, voice.stop]);
 
   const toggleSpeechInput = useCallback(async () => {
     if (ACTIVE_SPEECH_STATUSES.has(speechState.status)) {
@@ -216,9 +261,6 @@ export function useSpeechDictation({
     if (speechState.status === "finalizing") {
       return "Stopping dictation...";
     }
-    if (speechState.status === "requesting-permission") {
-      return "Waiting for microphone permission...";
-    }
     if (meetingRecordingActive) {
       return "Speech input is unavailable while meeting recording is active.";
     }
@@ -232,16 +274,16 @@ export function useSpeechDictation({
   }, [textareaRef]);
 
   return {
-    isSpeechSupported: speechSupported,
+    isSpeechSupported: voice.isSupported,
     speechState,
     displayValue,
     draftState,
     overlayRef,
     readOnly,
     showOverlay,
-    isSpeechDisabled: !speechSupported || meetingRecordingActive,
-    speechDisabledReason: !speechSupported
-      ? "Dictation is currently available on macOS only."
+    isSpeechDisabled: !voice.isSupported || meetingRecordingActive,
+    speechDisabledReason: !voice.isSupported
+      ? "Live AI voice input is not supported in this environment."
       : meetingRecordingActive
         ? "Speech input is unavailable while meeting recording is active."
         : undefined,

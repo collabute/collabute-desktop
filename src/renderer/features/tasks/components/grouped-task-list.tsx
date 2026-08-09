@@ -84,7 +84,7 @@ export function GroupedTaskList({
         const isCollapsed = collapsedGroups.has(status);
 
         return (
-          <div key={status} className="space-y-2">
+          <div key={status} className="space-y-3">
             <button
               type="button"
               onClick={() => onToggleGroup(status)}

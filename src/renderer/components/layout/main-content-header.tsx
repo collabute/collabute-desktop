@@ -1,13 +1,11 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { RecordIcon, StopIcon } from "@hugeicons/core-free-icons";
-import { cn } from "@renderer/lib/utils";
+import { StopIcon } from "@hugeicons/core-free-icons";
 import { BackButton } from "@renderer/components/ui/back-button";
 import { formatRecordingDuration } from "@renderer/features/recording/lib/recording-format";
 import type { RecordingState } from "@shared/types";
 
 interface MainContentHeaderProps {
   recording?: RecordingState | null;
-  onStartRecording?: () => void;
   onStopRecording?: () => void;
   /** Page title shown on the left (sidebar-sized icon + text) */
   pageTitle?: string;
@@ -34,7 +32,6 @@ function LiveWaveform() {
 
 export function MainContentHeader({
   recording,
-  onStartRecording,
   onStopRecording,
   pageTitle,
   pageIcon,
@@ -98,23 +95,6 @@ export function MainContentHeader({
               </span>
             </div>
           </div>
-        )}
-
-        {!isRecording && onStartRecording && (
-          <button
-            type="button"
-            onClick={() => onStartRecording()}
-            data-tour="capture-first-meeting"
-            title="Start a new meeting"
-            aria-label="Start a new meeting"
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors",
-              "bg-white text-gray-900 hover:bg-white/90"
-            )}
-          >
-            <HugeiconsIcon icon={RecordIcon} size={14} className="text-recording" />
-            <span>Record</span>
-          </button>
         )}
       </div>
     </header>

@@ -1112,6 +1112,66 @@ export function registerIpcHandlers(
     }
   );
 
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.VOICE_TRANSCRIPTION_GET_TOKEN,
+    async () => {
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken) {
+        throw new Error("AUTHENTICATION_REQUIRED");
+      }
+
+      const baseUrl = storageService.getResolvedApiUrl().replace(/\/$/, "");
+      const response = await fetch(`${baseUrl}/api/ai/voice-token`, {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+
+      const body = (await response.json().catch(() => null)) as {
+        token?: string;
+        url?: string;
+        model?: string;
+        expiresAt?: number;
+        code?: string;
+        error?: string | { code?: string; message?: string };
+        message?: string;
+      } | null;
+
+      if (
+        !response.ok ||
+        !body?.token ||
+        !body.url ||
+        body.model !== "openai/gpt-realtime-whisper"
+      ) {
+        const nested =
+          body?.error && typeof body.error === "object" ? body.error : null;
+        const code =
+          body?.code ??
+          nested?.code ??
+          (typeof body?.error === "string" ? body.error : undefined) ??
+          nested?.message ??
+          body?.message ??
+          "VOICE_TRANSCRIPTION_UNAVAILABLE";
+        console.error(
+          "[voice-transcription] Token mint failed:",
+          response.status,
+          code,
+          body
+        );
+        throw new Error(String(code));
+      }
+
+      return {
+        token: body.token,
+        url: body.url,
+        model: "openai/gpt-realtime-whisper" as const,
+        expiresAt: body.expiresAt,
+      };
+    }
+  );
+
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.MEETING_GET, async () => {
     return recordingService.getCurrentMeeting();
   });

@@ -28,7 +28,7 @@ describe("integration requirement artifacts", () => {
       notConnected: true,
       integrationType: "google",
       integrationName: "Google Calendar",
-      message: "Connect Google Calendar to continue.",
+      message: "I can help with that, but Google Calendar isn't connected yet. Connect it and I'll continue.",
     });
 
     expect(prompt.integrationType).toBe("google_calendar");
@@ -39,7 +39,7 @@ describe("integration requirement artifacts", () => {
     );
   });
 
-  it("renders generic task-provider setup prompts as direct Linear connect CTAs", () => {
+  it("renders generic task-provider setup prompts as open settings CTAs", () => {
     const prompt = normalizeConnectPromptData({
       type: "connect_prompt",
       notConnected: true,
@@ -47,12 +47,12 @@ describe("integration requirement artifacts", () => {
       integrationName: "Linear or Jira",
       reason: "setup_required",
       requiredAction: "open_settings",
-      message: "Connect Linear or Jira to continue.",
+      message: "I can help with that, but Linear or Jira isn't connected yet. Connect it and I'll continue.",
     });
 
-    expect(prompt.integrationName).toBe("Linear");
-    expect(prompt.requiredAction).toBe("connect");
-    expect(getConnectPromptActionLabel(prompt)).toBe("Connect Linear");
+    expect(prompt.integrationName).toBe("Linear or Jira");
+    expect(prompt.requiredAction).toBe("open_settings");
+    expect(getConnectPromptActionLabel(prompt)).toBe("Open task settings");
   });
 
   it("keeps connect prompt artifacts visible", () => {
@@ -62,7 +62,7 @@ describe("integration requirement artifacts", () => {
         notConnected: true,
         integrationType: "google_calendar",
         integrationName: "Google Calendar",
-        message: "Connect Google Calendar to continue.",
+        message: "I can help with that, but Google Calendar isn't connected yet. Connect it and I'll continue.",
       })
     ).toBe(false);
   });

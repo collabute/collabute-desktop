@@ -12,14 +12,13 @@ import {
   Video01Icon,
 } from "@hugeicons/core-free-icons";
 import { useState, useRef, useEffect } from "react";
-import { Avatar, AvatarFallback } from "@renderer/components/ui/avatar";
+import { UserAvatar } from "@renderer/components/user-avatar";
 import { cn } from "@renderer/lib/utils";
 import { useFolders } from "@renderer/features/folders/hooks/use-folder-queries";
 import { useInboxUnreadCount } from "@renderer/features/inbox/hooks/use-inbox-queries";
 import { useUpdateStatus } from "@renderer/features/settings/hooks/use-update-status";
 import { SearchDropdown } from "./search-dropdown";
 import { SidebarUpdateCard } from "./sidebar-update-card";
-import { PostHogSupportDialog } from "@renderer/features/support/components/posthog-support-dialog";
 import {
   trackMouseInteraction,
   trackSearchAction,
@@ -53,7 +52,9 @@ interface SidebarProps {
     | "integrations"
     | "communication-agent"
     | "mcp"
-    | "about";
+    | "about"
+    | "support"
+    | "support-requests";
   onViewChange: (view: ActiveView) => void;
   onSettingsClick: (
     tab?:
@@ -68,6 +69,8 @@ interface SidebarProps {
       | "billing"
       | "organization"
       | "about"
+      | "support"
+      | "support-requests"
   ) => void;
   onNewChat: () => void;
   onCreateFolder?: () => void;
@@ -108,7 +111,6 @@ export function Sidebar({
 }: SidebarProps) {
   const [foldersExpanded, setFoldersExpanded] = useState(true);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
-  const [showSupportDialog, setShowSupportDialog] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const isSearchOpen = isSearchFocused && searchQuery.trim().length > 0;
@@ -160,7 +162,9 @@ export function Sidebar({
         | "integrations"
         | "communication-agent"
         | "mcp"
-        | "about";
+        | "about"
+        | "support"
+        | "support-requests";
       label: string;
     }> = [
       { id: "profile", label: "Profile" },
@@ -174,6 +178,8 @@ export function Sidebar({
       { id: "billing", label: "Billing" },
       { id: "organization", label: "Organization" },
       { id: "about", label: "Update" },
+      { id: "support", label: "Support" },
+      { id: "support-requests", label: "My requests" },
     ];
 
     return (
@@ -404,13 +410,13 @@ export function Sidebar({
 
         <div className="p-4 border-t border-sidebar-border space-y-3">
           <div className="flex items-center gap-2">
-            <Avatar className="w-8 h-8">
-              {user?.name && (
-                <AvatarFallback className="bg-gradient-to-br from-primary to-accent text-primary-foreground">
-                  {user.name[0]?.toUpperCase() || user.email[0].toUpperCase()}
-                </AvatarFallback>
-              )}
-            </Avatar>
+            <UserAvatar
+              name={user?.name}
+              email={user?.email ?? ""}
+              image={user?.image}
+              className="h-8 w-8"
+              fallbackClassName="bg-gradient-to-br from-primary to-accent text-primary-foreground"
+            />
             <div className="flex-1 min-w-0">
               <p className="text-base font-medium text-sidebar-foreground truncate">
                 {user?.name || "User"}
@@ -423,13 +429,7 @@ export function Sidebar({
 
           <button
             type="button"
-            onClick={() => {
-              trackMouseInteraction("CLICKED", {
-                feature: "support",
-                target: "sidebar-support-button",
-              });
-              setShowSupportDialog(true);
-            }}
+            onClick={() => onSettingsClick("support")}
             className="w-full flex items-center gap-2 px-2 py-1.5 text-base text-muted-foreground hover:text-foreground rounded-lg transition-colors"
           >
             <HugeiconsIcon icon={CustomerSupportIcon} className="w-4 h-4" />
@@ -472,12 +472,6 @@ export function Sidebar({
           </div>
         </div>
       </aside>
-      <PostHogSupportDialog
-        open={showSupportDialog}
-        onOpenChange={setShowSupportDialog}
-        user={user}
-        surface={activeView}
-      />
     </>
   );
 }

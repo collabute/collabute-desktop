@@ -90,11 +90,16 @@ export function getConnectPromptActionLabel(
     return "Continue conversation";
   }
 
-  const normalizedProvider = normalizeIntegrationProvider(data.integrationType);
+  const isGenericTaskProvider =
+    /linear\s+or\s+jira/i.test(data.integrationName) ||
+    /linear\s+or\s+jira/i.test(data.message ?? "");
+  if (isGenericTaskProvider) {
+    return "Open task settings";
+  }
+
   const integrationName =
-    normalizedProvider === "linear" && /linear\s+or\s+jira/i.test(data.integrationName)
-      ? "Linear"
-      : data.integrationName || getIntegrationProviderLabel(data.integrationType);
+    data.integrationName ||
+    getIntegrationProviderLabel(data.integrationType);
   const action = data.requiredAction ?? inferRequiredAction(data);
 
   switch (action) {
@@ -119,8 +124,15 @@ export function getConnectPromptActionLabel(
 }
 
 export function inferRequiredAction(
-  data: Pick<ConnectPromptArtifactData, "requiredAction" | "reason" | "integrationType">
+  data: Pick<ConnectPromptArtifactData, "requiredAction" | "reason" | "integrationType" | "integrationName" | "message">
 ): IntegrationRequirementAction {
+  const isGenericTaskProvider =
+    /linear\s+or\s+jira/i.test(data.integrationName ?? "") ||
+    /linear\s+or\s+jira/i.test(data.message ?? "");
+  if (isGenericTaskProvider) {
+    return "open_settings";
+  }
+
   const normalizedProvider = normalizeIntegrationProvider(data.integrationType);
   if (
     data.requiredAction === "open_settings" &&
@@ -157,12 +169,14 @@ export function inferRequiredAction(
 export function normalizeConnectPromptData(
   value: ConnectPromptArtifactData
 ): ConnectPromptArtifactData {
+  const isGenericTaskProvider =
+    /linear\s+or\s+jira/i.test(value.integrationName) ||
+    /linear\s+or\s+jira/i.test(value.message ?? "");
   const canonical = normalizeIntegrationProvider(value.integrationType);
   const integrationType = (canonical ?? value.integrationType) as IntegrationType;
-  const integrationName =
-    canonical === "linear" && /linear\s+or\s+jira/i.test(value.integrationName)
-      ? "Linear"
-      : value.integrationName || getIntegrationProviderLabel(integrationType);
+  const integrationName = isGenericTaskProvider
+    ? "Linear or Jira"
+    : value.integrationName || getIntegrationProviderLabel(integrationType);
 
   return {
     ...value,
@@ -174,6 +188,7 @@ export function normalizeConnectPromptData(
     requiredAction: inferRequiredAction({
       ...value,
       integrationType,
+      integrationName,
     }),
   };
 }

@@ -15,6 +15,7 @@ import {
   inferRequiredAction,
   normalizeIntegrationProvider,
 } from "@renderer/features/integrations/lib/integration-requirements";
+import { LinearBrandIcon } from "@renderer/features/integrations/components/linear-brand-icon";
 import type { ConnectPromptArtifactData } from "@renderer/features/chat/components/types";
 
 interface ConnectPromptCardProps {
@@ -112,6 +113,43 @@ const INTEGRATION_CONFIG: Record<
   },
 };
 
+function ConnectPromptButtonLogo({
+  integrationType,
+  logoSrc,
+  icon: Icon,
+  color,
+}: {
+  integrationType: IntegrationType;
+  logoSrc?: string;
+  icon: typeof LinkIcon;
+  color: string;
+}) {
+  const normalizedProvider = normalizeIntegrationProvider(integrationType);
+
+  if (normalizedProvider === "linear") {
+    return (
+      <LinearBrandIcon
+        variant="onBrandButton"
+        className="pointer-events-none h-4 w-4 shrink-0"
+      />
+    );
+  }
+
+  if (logoSrc) {
+    return (
+      <img
+        src={logoSrc}
+        alt=""
+        className="pointer-events-none h-4 w-4 shrink-0 object-contain"
+      />
+    );
+  }
+
+  return (
+    <Icon className={cn("pointer-events-none h-4 w-4 shrink-0", color)} />
+  );
+}
+
 export function ConnectPromptCard({
   integrationType,
   integrationName,
@@ -132,6 +170,8 @@ export function ConnectPromptCard({
   const Icon = config.icon;
   const action = inferRequiredAction({
     integrationType,
+    integrationName,
+    message,
     reason,
     requiredAction,
   });
@@ -185,11 +225,12 @@ export function ConnectPromptCard({
           "relative z-[1] h-9 w-fit shrink-0 cursor-pointer gap-2 rounded-xl px-3 text-sm shadow-sm"
         )}
       >
-        {config.logoSrc ? (
-          <img
-            src={config.logoSrc}
-            alt=""
-            className="pointer-events-none h-4 w-4 shrink-0 object-contain"
+        {config.logoSrc || normalizedProvider === "linear" ? (
+          <ConnectPromptButtonLogo
+            integrationType={integrationType}
+            logoSrc={config.logoSrc}
+            icon={Icon}
+            color={config.color}
           />
         ) : (
           <Icon className={cn("pointer-events-none h-4 w-4 shrink-0", config.color)} />
@@ -205,11 +246,12 @@ export function ConnectPromptCard({
         disabled={state === "connecting"}
         className="h-9 w-fit shrink-0 rounded-xl px-3 text-sm"
       >
-        {config.logoSrc ? (
-          <img
-            src={config.logoSrc}
-            alt=""
-            className="pointer-events-none h-4 w-4 shrink-0 object-contain"
+        {config.logoSrc || normalizedProvider === "linear" ? (
+          <ConnectPromptButtonLogo
+            integrationType={integrationType}
+            logoSrc={config.logoSrc}
+            icon={Icon}
+            color={config.color}
           />
         ) : (
           <Icon className={cn("pointer-events-none h-4 w-4 shrink-0", config.color)} />
@@ -228,6 +270,11 @@ export function ConnectPromptCard({
     </span>
   );
 
+  const bodyCopy =
+    !hasPrecedingText && message.trim()
+      ? message.trim()
+      : statusCopy;
+
   const content = (
     <div
       className={cn(
@@ -237,8 +284,8 @@ export function ConnectPromptCard({
           "mt-3 border-t border-border/50 pt-3"
       )}
     >
-      {statusCopy ? (
-        <p className="text-sm leading-5 text-muted-foreground">{statusCopy}</p>
+      {bodyCopy ? (
+        <p className="text-sm leading-5 text-muted-foreground">{bodyCopy}</p>
       ) : null}
       {actionContent}
       {localError ? (

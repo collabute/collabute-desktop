@@ -31,7 +31,7 @@ import {
   getDeviceTimezone,
   getTimezoneOptions,
 } from "@renderer/features/settings/lib/timezone";
-import { OrgPermission, type OrgSettings } from "@shared/types";
+import { OrgPermission, type OrgSettings, type TaskDestination } from "@shared/types";
 import { AutosaveError } from "./autosave-error";
 import { PermissionNotice } from "./permission-notice";
 
@@ -222,6 +222,7 @@ export function OrganizationSettings() {
     setTimezoneMode(mode);
     setDraft({
       ...settings,
+      defaultTaskDestination: settings.defaultTaskDestination ?? "COLLABUTE",
       timezone:
         mode === "automatic"
           ? deviceTimezone
@@ -266,11 +267,15 @@ export function OrganizationSettings() {
   const handlePolicyChange = (
     updates: Pick<
       Partial<OrgSettings>,
-      "allowMemberInvites" | "requireAdminApproval"
+      "allowMemberInvites" | "requireAdminApproval" | "defaultTaskDestination"
     >
   ) => {
     setDraft((current) => (current ? { ...current, ...updates } : current));
     autosave.saveNow(updates);
+  };
+
+  const handleTaskDestinationChange = (defaultTaskDestination: TaskDestination) => {
+    handlePolicyChange({ defaultTaskDestination });
   };
 
   const handleMeetingAccessEnabled = (enabled: boolean) => {
@@ -340,7 +345,6 @@ export function OrganizationSettings() {
       animate={{ opacity: 1, y: 0 }}
       transition={shouldReduceMotion ? { duration: 0 } : SPRING.pageEntrance}
     >
-      <h2 className={sectionHeading}>Organization</h2>
       <AutosaveError message={autosave.error} onRetry={autosave.retry} />
       {/* Org Profile */}
       <div className="flex flex-col gap-3">
@@ -354,10 +358,10 @@ export function OrganizationSettings() {
         </div>
         <Card className="border-border py-0">
           <CardContent className="p-4 space-y-4">
-            <div className="space-y-2">
-              <label className="text-xs font-medium text-muted-foreground">
+            <label className="flex flex-col gap-2.5">
+              <span className="text-xs font-medium text-muted-foreground">
                 Display name
-              </label>
+              </span>
               <Input
                 value={draft.displayName ?? ""}
                 onChange={(event) =>
@@ -367,11 +371,11 @@ export function OrganizationSettings() {
                 placeholder="Organization name"
                 disabled={!canEditOrg}
               />
-            </div>
-            <div className="space-y-2">
-              <label className="text-xs font-medium text-muted-foreground">
+            </label>
+            <label className="flex flex-col gap-2.5">
+              <span className="text-xs font-medium text-muted-foreground">
                 Timezone
-              </label>
+              </span>
               <Select
                 value={
                   timezoneMode === "automatic"
@@ -395,13 +399,46 @@ export function OrganizationSettings() {
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-[11px] text-muted-foreground">
-                {timezoneMode === "automatic"
-                  ? "Detected from this Mac. Choose a timezone to override it."
-                  : "Custom timezone. Select Automatic to follow this Mac."}
-              </p>
-            </div>
+            </label>
             {!canEditOrg && <PermissionNotice />}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Task destination */}
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-2">
+          <HugeiconsIcon
+            icon={CheckmarkCircle01Icon}
+            weight="regular"
+            className="h-4 w-4 text-muted-foreground"
+          />
+          <h3 className={sectionHeading}>Approved Action Items</h3>
+        </div>
+        <Card className="border-border py-0">
+          <CardContent className="p-4 space-y-4">
+            <label className="flex flex-col gap-2.5">
+              <span className="text-xs font-medium text-muted-foreground">
+                Default task destination
+              </span>
+              <Select
+                value={draft.defaultTaskDestination ?? "COLLABUTE"}
+                onValueChange={(value) =>
+                  handleTaskDestinationChange(value as TaskDestination)
+                }
+                disabled={!canEditPolicies}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Select destination" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="COLLABUTE">Collabute (built-in)</SelectItem>
+                  <SelectItem value="LINEAR">Linear</SelectItem>
+                  <SelectItem value="JIRA">Jira</SelectItem>
+                </SelectContent>
+              </Select>
+            </label>
+            {!canEditPolicies && <PermissionNotice />}
           </CardContent>
         </Card>
       </div>
@@ -419,14 +456,12 @@ export function OrganizationSettings() {
         <Card className="border-border py-0">
           <CardContent className="p-4 space-y-4">
             <div className="flex items-center justify-between gap-4">
-              <div>
+              <div className="flex flex-col gap-1">
                 <p className="text-sm font-medium text-foreground">
                   Share meeting context with teammates
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Lets approved teammates ask the agent about meeting summaries,
-                  decisions, action items, and transcripts—even when they did not
-                  attend.
+                  Teammates can ask the agent about meetings they missed.
                 </p>
               </div>
               <Switch
@@ -439,10 +474,10 @@ export function OrganizationSettings() {
 
             {draft.meetingAutoShareMode !== "off" && (
               <div className="space-y-3 border-t border-border pt-4">
-                <div className="space-y-2">
-                  <label className="text-xs font-medium text-muted-foreground">
+                <label className="flex flex-col gap-2.5">
+                  <span className="text-xs font-medium text-muted-foreground">
                     Who gets access
-                  </label>
+                  </span>
                   <Select
                     value={draft.meetingAutoShareMode}
                     onValueChange={(value) =>
@@ -464,7 +499,7 @@ export function OrganizationSettings() {
                       </SelectItem>
                     </SelectContent>
                   </Select>
-                </div>
+                </label>
 
                 {draft.meetingAutoShareMode === "selected" && (
                   <div className="space-y-2">
@@ -525,8 +560,7 @@ export function OrganizationSettings() {
                 )}
 
                 <p className="text-[11px] text-muted-foreground">
-                  This applies immediately to existing and future meetings.
-                  Participants and people with direct shares keep their access.
+                  Applies to existing and future meetings.
                 </p>
               </div>
             )}
@@ -548,14 +582,12 @@ export function OrganizationSettings() {
         <Card className="border-border py-0">
           <CardContent className="p-4 space-y-4">
             <div className="flex items-center justify-between gap-4">
-              <div>
+              <div className="flex flex-col gap-1">
                 <p className="text-sm font-medium text-foreground">
                   Allow members to invite
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  When enabled, team members can send invitations to new people.
-                  Admins and owners can always invite regardless of this
-                  setting.
+                  Let members invite new people.
                 </p>
               </div>
               <Switch
@@ -567,14 +599,12 @@ export function OrganizationSettings() {
               />
             </div>
             <div className="flex items-center justify-between gap-4">
-              <div>
+              <div className="flex flex-col gap-1">
                 <p className="text-sm font-medium text-foreground">
                   Require admin approval
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  When enabled, member invitations become requests that an admin
-                  or owner must approve before the invite is sent. Admin/owner
-                  invites are sent immediately.
+                  Member invites need admin approval before sending.
                 </p>
               </div>
               <Switch

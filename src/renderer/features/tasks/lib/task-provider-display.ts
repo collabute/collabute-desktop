@@ -17,6 +17,13 @@ export interface TaskProviderDisplayInfo {
 }
 
 const PROVIDER_DISPLAY: Record<TaskProviderType, TaskProviderDisplayInfo> = {
+  COLLABUTE: {
+    name: "Collabute",
+    analyticsKey: "collabute",
+    logo: null,
+    createdAction: "CREATED_TASK",
+    issueBaseUrl: null,
+  },
   LINEAR: {
     name: "Linear",
     analyticsKey: "linear",
@@ -74,4 +81,24 @@ export function getProviderLogo(
   providerType: TaskProviderType | string | null | undefined
 ): string | null {
   return getTaskProviderDisplay(providerType).logo;
+}
+
+export function isNativeCollabuteProvider(
+  providerType: TaskProviderType | string | null | undefined
+): boolean {
+  if (!providerType) return false;
+  return providerType.toUpperCase() === "COLLABUTE";
+}
+
+export function getTaskActivityTimestamp(task: {
+  providerType?: TaskProviderType | string | null;
+  externalUpdatedAt?: string | null;
+  updatedAt?: string | null;
+  lastSyncedAt?: string | null;
+}): string | null {
+  if (isNativeCollabuteProvider(task.providerType)) {
+    return task.externalUpdatedAt ?? task.updatedAt ?? null;
+  }
+
+  return task.externalUpdatedAt ?? task.updatedAt ?? task.lastSyncedAt ?? null;
 }

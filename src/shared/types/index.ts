@@ -409,6 +409,13 @@ export interface SpeechInputErrorEvent {
   retryable: boolean;
 }
 
+export interface VoiceTranscriptionTokenResponse {
+  token: string;
+  url: string;
+  model: "openai/gpt-realtime-whisper";
+  expiresAt?: number;
+}
+
 // API Types aligned with backend (uppercase enums to match Prisma schema)
 export type MeetingSource = "MANUAL" | "GOOGLE_MEET" | "ZOOM";
 
@@ -723,6 +730,7 @@ export interface AuthUser {
   id: string;
   email: string;
   name: string | null;
+  image?: string | null;
   organizationId: string | null;
   organizationName: string | null;
   needsOnboarding?: boolean;
@@ -811,9 +819,12 @@ export interface OrgSettings {
   requireAdminApproval: boolean;
   meetingAutoShareMode: "off" | "organization" | "selected";
   meetingAutoShareUserIds: string[];
+  defaultTaskDestination: TaskDestination;
   createdAt: string;
   updatedAt: string;
 }
+
+export type TaskDestination = "COLLABUTE" | "LINEAR" | "JIRA";
 
 export interface IntegrationSettings {
   id: string;
@@ -1289,6 +1300,7 @@ export const IPC_CHANNELS = {
   SPEECH_INPUT_GET_STATE: "speech-input:get-state",
   SPEECH_INPUT_STATE_CHANGED: "speech-input:state-changed",
   SPEECH_INPUT_TRANSCRIPT: "speech-input:transcript",
+  VOICE_TRANSCRIPTION_GET_TOKEN: "voice-transcription:get-token",
 
   // Audio
   AUDIO_LEVEL: "audio:level",
@@ -1918,7 +1930,9 @@ export type SettingsTabId =
   | "refer"
   | "billing"
   | "organization"
-  | "about";
+  | "about"
+  | "support"
+  | "support-requests";
 
 export type TrayNavigationEvent =
   | {
@@ -2148,7 +2162,12 @@ export type NormalizedTaskPriority =
   | "HIGH"
   | "URGENT";
 
-export type TaskProviderType = "LINEAR" | "JIRA" | "ASANA" | "MONDAY";
+export type TaskProviderType =
+  | "LINEAR"
+  | "JIRA"
+  | "ASANA"
+  | "MONDAY"
+  | "COLLABUTE";
 
 export interface TaskSuggestion {
   id: string;
