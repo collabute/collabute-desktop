@@ -9,6 +9,7 @@ import {
   ArrowRight01Icon,
   ArrowUp01Icon,
   Building01Icon,
+  BubbleChatQuestionIcon,
   Cancel01Icon,
   CheckmarkCircle01Icon,
   ChevronDown,
@@ -99,7 +100,8 @@ type SettingsTab =
   | "communication-agent"
   | "mcp"
   | "about"
-  | "support";
+  | "support"
+  | "support-requests";
 
 interface SidebarMinimalProps {
   user: AuthUser | null;
@@ -120,6 +122,7 @@ interface SidebarMinimalProps {
       | "organization"
       | "about"
       | "support"
+      | "support-requests"
   ) => void;
   onInviteClick?: () => void;
   onNewChat?: () => void;
@@ -380,7 +383,6 @@ export function SidebarMinimal({
     { id: "home", icon: Home01Icon, label: "Home" },
     { id: "meetings", icon: Video02Icon, label: "Meetings" },
     { id: "tasks", icon: TaskDaily02Icon, label: "Tasks" },
-    { id: "inbox", icon: InboxIcon, label: "Inbox", badge: inboxUnreadCount },
     // { id: "insights", icon: LightbulbIcon, label: "Insights" }, // TODO: Re-enable after fixing backend issues
   ];
   const settingsNavItems: Array<{
@@ -411,6 +413,7 @@ export function SidebarMinimal({
         ]
       : []),
     { id: "support", icon: CustomerSupportIcon, label: "Support" },
+    { id: "support-requests", icon: BubbleChatQuestionIcon, label: "My requests" },
     { id: "about", icon: RotateClockwiseIcon, label: "Update" },
   ];
 
@@ -775,22 +778,53 @@ export function SidebarMinimal({
                 </>
               )}
             </button>
-            {onSelectMeeting && onViewAllResults && (
+            <div className="flex shrink-0 items-center gap-0.5">
               <button
                 type="button"
-                onClick={handleSearchOpen}
+                onClick={() => handleNavClick("inbox")}
                 className={cn(
-                  "group rounded-md transition-colors shrink-0",
-                  isCompact ? "p-2" : "p-1.5"
+                  "group relative rounded-md sidebar-row-hover shrink-0",
+                  isCompact ? "p-2" : "p-1.5",
+                  activeView === "inbox" &&
+                    !selectedFolderId &&
+                    "sidebar-glass-active"
                 )}
-                aria-label="Search"
+                title="Inbox"
+                aria-label={
+                  inboxUnreadCount > 0
+                    ? `Inbox, ${inboxUnreadCount} unread`
+                    : "Inbox"
+                }
               >
-                <MagnifyingGlassIcon
+                <HugeiconsIcon
+                  icon={InboxIcon}
                   size={16}
-                  className={sidebarHoverTextClass}
+                  className={sidebarItemTextClass(
+                    activeView === "inbox" && !selectedFolderId
+                  )}
                 />
+                {inboxUnreadCount > 0 && (
+                  <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-primary" />
+                )}
               </button>
-            )}
+              {onSelectMeeting && onViewAllResults && (
+                <button
+                  type="button"
+                  onClick={handleSearchOpen}
+                  className={cn(
+                    "group rounded-md sidebar-row-hover shrink-0",
+                    isCompact ? "p-2" : "p-1.5"
+                  )}
+                  aria-label="Search"
+                  title="Search"
+                >
+                  <MagnifyingGlassIcon
+                    size={16}
+                    className={sidebarHoverTextClass}
+                  />
+                </button>
+              )}
+            </div>
           </div>
         )}
 

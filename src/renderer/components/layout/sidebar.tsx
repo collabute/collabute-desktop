@@ -53,7 +53,8 @@ interface SidebarProps {
     | "communication-agent"
     | "mcp"
     | "about"
-    | "support";
+    | "support"
+    | "support-requests";
   onViewChange: (view: ActiveView) => void;
   onSettingsClick: (
     tab?:
@@ -69,6 +70,7 @@ interface SidebarProps {
       | "organization"
       | "about"
       | "support"
+      | "support-requests"
   ) => void;
   onNewChat: () => void;
   onCreateFolder?: () => void;
@@ -161,7 +163,8 @@ export function Sidebar({
         | "communication-agent"
         | "mcp"
         | "about"
-        | "support";
+        | "support"
+        | "support-requests";
       label: string;
     }> = [
       { id: "profile", label: "Profile" },
@@ -176,6 +179,7 @@ export function Sidebar({
       { id: "organization", label: "Organization" },
       { id: "about", label: "Update" },
       { id: "support", label: "Support" },
+      { id: "support-requests", label: "My requests" },
     ];
 
     return (

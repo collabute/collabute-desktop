@@ -10,6 +10,7 @@ import { TeamSettings } from "./team-settings";
 import { OrganizationSettings } from "./organization-settings";
 import { AboutSettings } from "./about-settings";
 import { SupportSettings } from "./support-settings";
+import { SupportRequestsSettings } from "./support-requests-settings";
 import { ReferSettings } from "./refer-settings";
 import { BillingSettings } from "./billing-settings";
 import { McpSettings } from "./mcp-settings";
@@ -94,7 +95,15 @@ export function SettingsView({
           {activeTab === "mcp" && <McpSettings />}
           {activeTab === "organization" && <OrganizationSettings />}
           {activeTab === "about" && <AboutSettings />}
-          {activeTab === "support" && <SupportSettings user={user} />}
+          {activeTab === "support" && (
+            <SupportSettings
+              user={user}
+              onViewRequests={() => onTabChange?.("support-requests")}
+            />
+          )}
+          {activeTab === "support-requests" && (
+            <SupportRequestsSettings user={user} />
+          )}
         </div>
       </div>
     </div>

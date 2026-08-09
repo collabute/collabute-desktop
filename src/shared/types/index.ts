@@ -1931,7 +1931,8 @@ export type SettingsTabId =
   | "billing"
   | "organization"
   | "about"
-  | "support";
+  | "support"
+  | "support-requests";
 
 export type TrayNavigationEvent =
   | {

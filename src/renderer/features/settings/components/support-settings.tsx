@@ -1,22 +1,26 @@
 import type { AuthUser } from "@shared/types";
-import { PostHogSupportPanel } from "@renderer/features/support/components/posthog-support-panel";
+import { SupportRequestForm } from "@renderer/features/support/components/support-request-form";
 
 interface SupportSettingsProps {
   user: AuthUser | null;
+  onViewRequests?: () => void;
 }
 
-export function SupportSettings({ user }: SupportSettingsProps) {
+export function SupportSettings({ user, onViewRequests }: SupportSettingsProps) {
   return (
     <div className="flex flex-col gap-6">
       <div>
         <h3 className="text-label">Support</h3>
         <p className="mt-1 text-xs text-muted-foreground">
-          Send a support request with the context our team needs, or view your
-          conversation history.
+          Send a support request with the context our team needs to help you.
         </p>
       </div>
 
-      <PostHogSupportPanel user={user} surface="settings" />
+      <SupportRequestForm
+        user={user}
+        surface="settings-support"
+        onViewRequests={onViewRequests}
+      />
     </div>
   );
 }

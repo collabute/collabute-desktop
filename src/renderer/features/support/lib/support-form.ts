@@ -8,7 +8,6 @@ import type { AuthUser } from "@shared/types";
 
 export type SupportTopic = "bug" | "question" | "billing" | "feature";
 export type SupportSubmitState = "idle" | "submitting" | "submitted" | "error";
-export type SupportView = "request" | "chat";
 export type SupportChatState = "idle" | "loading" | "ready" | "sending" | "error";
 
 export const SUPPORT_TOPICS: Array<{
