@@ -1,19 +1,30 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 type NetworkStatus = {
   isOnline: boolean;
+  /** Force a fresh read of the main-process NetworkMonitor status. */
+  refresh: () => void;
 };
 
 export function useNetworkStatus(): NetworkStatus {
   const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine);
 
-  useEffect(() => {
-    const updateStatus = (status: boolean) => {
-      setIsOnline((current) => {
-        if (current === status) return current;
-        return status;
-      });
-    };
+  const updateStatus = useCallback((status: boolean) => {
+    setIsOnline((current) => {
+      if (current === status) return current;
+      return status;
+    });
+  }, []);
 
+  const refresh = useCallback(() => {
+    window.collabute.network
+      .getStatus()
+      .then(updateStatus)
+      .catch((error) => {
+        console.warn("[NetworkStatus] Failed to refresh status:", error);
+      });
+  }, [updateStatus]);
+
+  useEffect(() => {
     const handleBrowserOnline = () => updateStatus(true);
     const handleBrowserOffline = () => updateStatus(false);
 
@@ -27,19 +38,14 @@ export function useNetworkStatus(): NetworkStatus {
       console.warn("[NetworkStatus] IPC subscription failed:", error);
     }
 
-    window.collabute.network
-      .getStatus()
-      .then(updateStatus)
-      .catch((error) => {
-        console.warn("[NetworkStatus] Failed to get initial status:", error);
-      });
+    refresh();
 
     return () => {
       window.removeEventListener("online", handleBrowserOnline);
       window.removeEventListener("offline", handleBrowserOffline);
       unsubscribeIpc?.();
     };
-  }, []);
+  }, [updateStatus, refresh]);
 
-  return { isOnline };
+  return { isOnline, refresh };
 }

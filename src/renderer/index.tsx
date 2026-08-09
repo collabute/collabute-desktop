@@ -7,7 +7,7 @@ import { App } from "./App";
 import { RecordingPillOverlay } from "@renderer/features/recording/components/recording-pill-overlay";
 import { MeetingDetectedOverlay } from "@renderer/features/recording/components/meeting-detected-overlay";
 import { MeetingEndedOverlay } from "@renderer/features/recording/components/meeting-ended-overlay";
-import { initPostHog, shutdownPostHog } from "@renderer/lib/posthog";
+import { initPostHog, isAbortError, shutdownPostHog } from "@renderer/lib/posthog";
 import { trackEvent, trackFatalError } from "@renderer/lib/analytics/tracker";
 import { APP_EVENTS } from "@renderer/lib/analytics/events";
 import {
@@ -118,6 +118,11 @@ window.addEventListener("error", (event) => {
 
 // Unhandled promise rejections - also fatal since they indicate unhandled async errors
 window.addEventListener("unhandledrejection", (event) => {
+  // Ignore benign aborted-request rejections (AbortController) — not crashes.
+  if (isAbortError(event.reason)) {
+    return;
+  }
+
   trackFatalError(
     event.reason instanceof Error
       ? event.reason
