@@ -10,6 +10,40 @@ import posthog from "posthog-js/dist/module.full.js";
 
 let isInitialized = false;
 
+/**
+ * Detect benign AbortErrors from aborted in-flight requests (e.g. an
+ * AbortController cancelling a fetch on navigation/unmount, such as the
+ * /healthz connectivity probe or posthog-js's own requests). These are not
+ * real crashes and should be kept out of error tracking to avoid noise.
+ */
+export function isAbortError(error: unknown): boolean {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+
+  return (error as { name?: unknown }).name === "AbortError";
+}
+
+/**
+ * Decide whether a captured `$exception` event is purely benign AbortErrors
+ * and should be dropped before it reaches error tracking.
+ */
+function isAbortExceptionEvent(
+  properties: Record<string, unknown> | undefined
+): boolean {
+  const exceptionList = properties?.["$exception_list"];
+  if (!Array.isArray(exceptionList) || exceptionList.length === 0) {
+    return false;
+  }
+
+  return exceptionList.every(
+    (exception) =>
+      exception !== null &&
+      typeof exception === "object" &&
+      (exception as { type?: unknown }).type === "AbortError"
+  );
+}
+
 type PostHogConversationsApi = {
   show: () => void;
   hide: () => void;
@@ -464,6 +498,94 @@ export async function sendPostHogSupportMessage(
 }
 
 /**
+ * A single captured exception, as posthog-js exposes it on the
+ * `$exception_list` property of `$exception` events.
+ */
+interface CapturedExceptionEntry {
+  $exception_type?: string;
+  $exception_value?: string;
+}
+
+/**
+ * Minimal shape of the capture result handed to `before_send`. We only touch
+ * the fields we need and leave everything else untouched.
+ */
+interface BeforeSendResult {
+  event: string;
+  properties?: Record<string, unknown>;
+}
+
+/**
+ * Exceptions that must never become error-tracking issues. These are benign
+ * browser notifications, not application faults — capturing them only creates
+ * noisy, misleading issues.
+ */
+const SUPPRESSED_EXCEPTION_PATTERNS: RegExp[] = [
+  // Layout notification emitted by the browser under normal resize activity.
+  /ResizeObserver loop/i,
+];
+
+/**
+ * Collapse volatile tokens (ids, numbers, hashes) in an exception message so
+ * that repeated occurrences of the same underlying cause normalize to a single
+ * stable string. Used to build a cause-specific error-tracking fingerprint.
+ */
+function normalizeExceptionMessage(message: string): string {
+  return message
+    .replace(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
+      "<uuid>"
+    )
+    .replace(/req_[a-zA-Z0-9]+/g, "<request-id>")
+    .replace(/\b[0-9a-f]{16,}\b/gi, "<hex>")
+    .replace(/\d+/g, "<n>")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 200);
+}
+
+/**
+ * Normalize exception events before they are sent to PostHog error tracking.
+ *
+ * The desktop app captures a wide range of unrelated failures (recording start,
+ * chat streaming, UI warnings) as generic `Error`s that all resolve to the same
+ * minified bundle frame. Without intervention PostHog groups them into a single
+ * issue by that shared frame, which makes the issue useless for triage.
+ *
+ * This assigns a stable, cause-specific fingerprint derived from the exception
+ * type and its (normalized) message so each distinct failure lands in its own
+ * issue, and drops known-benign browser noise entirely. Returning `null` drops
+ * the event.
+ */
+function processExceptionBeforeSend(
+  event: BeforeSendResult
+): BeforeSendResult | null {
+  const properties = event.properties;
+  if (!properties) return event;
+
+  const exceptionList =
+    (properties["$exception_list"] as CapturedExceptionEntry[] | undefined) ??
+    [];
+  const primary = exceptionList[0];
+  const type = primary?.$exception_type ?? "Error";
+  const message = primary?.$exception_value ?? "";
+
+  if (message && SUPPRESSED_EXCEPTION_PATTERNS.some((re) => re.test(message))) {
+    return null;
+  }
+
+  // Only set a fingerprint when we have a message to key on and one has not
+  // already been provided explicitly at the capture site.
+  if (message && !properties["$exception_fingerprint"]) {
+    properties["$exception_fingerprint"] = `${type}: ${normalizeExceptionMessage(
+      message
+    )}`;
+  }
+
+  return event;
+}
+
+/**
  * Initialize PostHog analytics with session replay
  * Only initializes if API key is present (graceful degradation)
  */
@@ -506,6 +628,17 @@ export function initPostHog(): void {
       capture_exceptions: true,
       // Enable dead clicks tracking (clicks that don't do anything)
       capture_dead_clicks: true,
+      // Drop benign AbortErrors, assign cause-specific fingerprints, and
+      // suppress known browser noise before exceptions reach error tracking.
+      before_send: (event) => {
+        if (!event || event.event !== "$exception") return event;
+        if (isAbortExceptionEvent(event.properties)) {
+          return null;
+        }
+        return processExceptionBeforeSend(
+          event as unknown as BeforeSendResult
+        ) as unknown as typeof event;
+      },
       loaded: (ph) => {
         // Force start replay to avoid silent skips from sampling/linked-flag triggers.
         ph.startSessionRecording({
@@ -768,6 +901,11 @@ export function captureException(
   if (!ph) return;
 
   const errorObj = typeof error === "string" ? new Error(error) : error;
+
+  // Skip benign aborted-request errors so they don't pollute error tracking.
+  if (isAbortError(errorObj)) {
+    return;
+  }
 
   // Use PostHog's native exception API so issues appear in Error Tracking.
   ph.captureException(errorObj, {

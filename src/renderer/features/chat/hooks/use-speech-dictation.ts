@@ -15,6 +15,8 @@ import {
   type SpeechDraftState,
 } from "@renderer/features/chat/components/enhanced-input/speech-dictation-state";
 import { useComposerVoice } from "@renderer/features/chat/hooks/use-composer-voice";
+import { trackEvent } from "@renderer/lib/analytics/tracker";
+import { DICTATION_EVENTS } from "@renderer/lib/analytics/events";
 
 const ACTIVE_SPEECH_STATUSES = new Set<SpeechInputState["status"]>([
   "requesting-permission",
@@ -189,21 +191,33 @@ export function useSpeechDictation({
     draftStateRef.current = nextDraft;
     sessionStartedAtRef.current = Date.now();
 
+    const isRetry = speechState.status === "error";
+    trackEvent(DICTATION_EVENTS.STARTED, { isRetry });
+
     const started = await voice.start();
     if (!started) {
+      trackEvent(DICTATION_EVENTS.START_FAILED, {
+        code: voice.error ?? "UNKNOWN",
+        isRetry,
+      });
       setDraftState(null);
       draftStateRef.current = null;
       sessionStartedAtRef.current = null;
+      return;
     }
+
+    trackEvent(DICTATION_EVENTS.START_SUCCEEDED, { isRetry });
   }, [
     input,
     meetingRecordingActive,
+    speechState.status,
     textareaRef,
     voice.clearError,
     voice.isListening,
     voice.isStarting,
     voice.isSupported,
     voice.start,
+    voice.error,
   ]);
 
   const stopSpeechInput = useCallback(async () => {
@@ -273,6 +287,10 @@ export function useSpeechDictation({
     overlayRef.current.scrollLeft = textareaRef.current.scrollLeft;
   }, [textareaRef]);
 
+  const dismissSpeechError = useCallback(() => {
+    voice.clearError();
+  }, [voice.clearError]);
+
   return {
     isSpeechSupported: voice.isSupported,
     speechState,
@@ -289,6 +307,7 @@ export function useSpeechDictation({
         : undefined,
     speechFeedback,
     onToggleSpeechInput: toggleSpeechInput,
+    onDismissSpeechError: dismissSpeechError,
     onSyncOverlayScroll: syncOverlayScroll,
   };
 }

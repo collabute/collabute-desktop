@@ -130,6 +130,23 @@ function getStreamErrorMessage(error: unknown): string {
   return formatStreamErrorMessage(error);
 }
 
+type ChatBridge = Window["collabute"]["chat"];
+
+// The preload `collabute` bridge is exposed with `contextBridge` in
+// src/preload/index.ts. It can be absent or only partially present when the
+// renderer mounts before the bridge lands, or on a renderer/preload version
+// skew. Reading `window.collabute.chat.*` directly then throws
+// "Cannot read properties of undefined (reading 'chat')" inside React's effect
+// commit. Access the chat bridge through this guard so every caller can degrade
+// gracefully instead of crashing chat at mount.
+function getChatBridge(): ChatBridge | undefined {
+  return (window as { collabute?: { chat?: ChatBridge } }).collabute?.chat;
+}
+
+// Poll interval used to re-check the bridge until the preload exposes it, so
+// the chat stream subscription recovers once the bridge arrives.
+const CHAT_BRIDGE_RETRY_MS = 200;
+
 export function useChat({
   meetingId,
   providerType,
@@ -179,8 +196,13 @@ export function useChat({
   const homeSessionSyncRef = useRef<CoalescedHomeSessionSync | null>(null);
   if (!homeSessionSyncRef.current) {
     homeSessionSyncRef.current = createCoalescedHomeSessionSync(
-      (sessionId, syncMessages) =>
-        window.collabute.chat.syncHomeSession(sessionId, syncMessages)
+      (sessionId, syncMessages) => {
+        const chat = getChatBridge();
+        if (typeof chat?.syncHomeSession !== "function") {
+          return Promise.resolve();
+        }
+        return chat.syncHomeSession(sessionId, syncMessages);
+      }
     );
   }
 
@@ -365,9 +387,15 @@ export function useChat({
       const sessionId = currentSessionIdRef.current;
       if (!sessionId) return;
 
-      void window.collabute.chat.cancel(sessionId).catch((cancelError) => {
-        console.warn("[useChat] Failed to cancel active stream:", cancelError);
-      });
+      const chat = getChatBridge();
+      if (typeof chat?.cancel === "function") {
+        void chat.cancel(sessionId).catch((cancelError) => {
+          console.warn(
+            "[useChat] Failed to cancel active stream:",
+            cancelError
+          );
+        });
+      }
       finalizeActiveStream({
         sessionId,
         state,
@@ -917,10 +945,31 @@ export function useChat({
     ]
   );
 
-  // Subscribe to chat stream events (includes tool_call/tool_result)
+  // Subscribe to chat stream events (includes tool_call/tool_result).
+  // Guard the preload bridge: if the renderer mounts before `collabute.chat`
+  // is exposed, reading it throws inside the effect commit and chat comes up
+  // dead. Instead, retry until the bridge lands so chat recovers on its own.
   useEffect(() => {
-    const unsubscribe = window.collabute.chat.onStream(handleStreamEvent);
-    return () => unsubscribe();
+    let unsubscribe: (() => void) | undefined;
+    let retryTimer: number | null = null;
+
+    const subscribe = () => {
+      const chat = getChatBridge();
+      if (typeof chat?.onStream !== "function") {
+        retryTimer = window.setTimeout(subscribe, CHAT_BRIDGE_RETRY_MS);
+        return;
+      }
+      unsubscribe = chat.onStream(handleStreamEvent);
+    };
+
+    subscribe();
+
+    return () => {
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer);
+      }
+      unsubscribe?.();
+    };
   }, [handleStreamEvent]);
 
   const sendMessage = useCallback(
@@ -1163,18 +1212,21 @@ export function useChat({
           retrieval,
         };
 
+        const chat = getChatBridge();
         let result: { success: boolean; error?: string };
-        if (fileParts.length > 0 || requestParts.length > 0) {
-          result = await window.collabute.chat.sendMessageWithFiles(
+        if (!chat) {
+          result = {
+            success: false,
+            error: "Chat is not ready yet. Please try again in a moment.",
+          };
+        } else if (fileParts.length > 0 || requestParts.length > 0) {
+          result = await chat.sendMessageWithFiles(
             chatRequest,
             fileParts,
             sessionId
           );
         } else {
-          result = await window.collabute.chat.sendMessage(
-            chatRequest,
-            sessionId
-          );
+          result = await chat.sendMessage(chatRequest, sessionId);
         }
 
         if (!result.success) {
@@ -1235,7 +1287,10 @@ export function useChat({
       currentSessionIdRef.current = null;
       currentAssistantIdRef.current = null;
       if (sessionId) {
-        void window.collabute.chat.cancel(sessionId).catch(() => {});
+        const chat = getChatBridge();
+        if (typeof chat?.cancel === "function") {
+          void chat.cancel(sessionId).catch(() => {});
+        }
       }
     };
   }, [clearStreamWatchdog]);
@@ -1287,8 +1342,14 @@ export function useChat({
     async (sessionId: string) => {
       sendGenerationRef.current += 1;
       cancelActiveStream();
-      const result =
-        await window.collabute.chat.getHomeSessionMessages(sessionId);
+      const chat = getChatBridge();
+      if (typeof chat?.getHomeSessionMessages !== "function") {
+        console.warn(
+          "[useChat] Cannot load home session: chat bridge is unavailable"
+        );
+        return;
+      }
+      const result = await chat.getHomeSessionMessages(sessionId);
       const loadedMessages = buildLoadedHomeChatMessages(result.messages);
 
       const contextKey = getConversationContextKey(null);
@@ -1403,12 +1464,20 @@ export function useChat({
           targetPendingId,
           nextConfirmed,
           nextModifications
-        ) =>
-          window.collabute.chat.confirmAction({
+        ) => {
+          const chat = getChatBridge();
+          if (typeof chat?.confirmAction !== "function") {
+            return {
+              success: false,
+              error: "Chat is not ready yet. Please try again in a moment.",
+            };
+          }
+          return chat.confirmAction({
             pendingId: targetPendingId,
             confirmed: nextConfirmed,
             modifications: nextModifications,
-          }),
+          });
+        },
         inFlightConfirmations: inFlightConfirmationsRef.current,
         applyPatch: (patch) => updateArtifactByPendingId(pendingId, patch),
         onContinuation: (continuation) =>
@@ -1490,11 +1559,17 @@ export function useChat({
         retrieval,
       };
       try {
-        const result = await withTimeout(
-          window.collabute.chat.sendMessage(request, selectionSessionId),
-          15000,
-          "Selection timed out. Please try again."
-        );
+        const chat = getChatBridge();
+        const result = chat
+          ? await withTimeout(
+              chat.sendMessage(request, selectionSessionId),
+              15000,
+              "Selection timed out. Please try again."
+            )
+          : {
+              success: false,
+              error: "Chat is not ready yet. Please try again in a moment.",
+            };
 
         if (!result.success) {
           const errorMessage = result.error ?? "Failed to apply selection";
