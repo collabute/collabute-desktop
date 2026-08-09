@@ -132,9 +132,10 @@ export function EmailPreviewCard({
       <ConnectPromptCard
         integrationType="gmail"
         integrationName="Gmail"
+        hasPrecedingText={false}
         message={
           (data as unknown as { message?: string }).message ??
-          "You don't have Gmail connected yet."
+          "I can help with that, but Gmail isn't connected yet. Connect it and I'll continue."
         }
         onConnect={
           onConnectIntegration ? () => onConnectIntegration("gmail") : undefined

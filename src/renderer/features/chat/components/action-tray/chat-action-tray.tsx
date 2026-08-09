@@ -203,6 +203,7 @@ function renderReviewArtifact({
         reason={data.reason}
         requiredAction={data.requiredAction}
         resume={data.resume}
+        hasPrecedingText={false}
         onConnect={
           onConnectIntegration
             ? () => onConnectIntegration(data.integrationType, data)

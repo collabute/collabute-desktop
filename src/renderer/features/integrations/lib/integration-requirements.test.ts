@@ -28,7 +28,7 @@ describe("integration requirement artifacts", () => {
       notConnected: true,
       integrationType: "google",
       integrationName: "Google Calendar",
-      message: "Connect Google Calendar to continue.",
+      message: "I can help with that, but Google Calendar isn't connected yet. Connect it and I'll continue.",
     });
 
     expect(prompt.integrationType).toBe("google_calendar");
@@ -47,7 +47,7 @@ describe("integration requirement artifacts", () => {
       integrationName: "Linear or Jira",
       reason: "setup_required",
       requiredAction: "open_settings",
-      message: "Connect Linear or Jira to continue.",
+      message: "I can help with that, but Linear or Jira isn't connected yet. Connect it and I'll continue.",
     });
 
     expect(prompt.integrationName).toBe("Linear or Jira");
@@ -62,7 +62,7 @@ describe("integration requirement artifacts", () => {
         notConnected: true,
         integrationType: "google_calendar",
         integrationName: "Google Calendar",
-        message: "Connect Google Calendar to continue.",
+        message: "I can help with that, but Google Calendar isn't connected yet. Connect it and I'll continue.",
       })
     ).toBe(false);
   });

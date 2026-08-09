@@ -13,6 +13,7 @@ import type {
   SpeechInputState,
   SpeechInputStartResponse,
   SpeechInputTranscriptEvent,
+  VoiceTranscriptionTokenResponse,
   MeetingModeChangedEvent,
   MeetingStatusChangedEvent,
   MeetingOverviewStartedEvent,
@@ -303,6 +304,9 @@ const collabuteAPI = {
 
     getState: (): Promise<SpeechInputState> =>
       ipcRenderer.invoke(IPC_CHANNELS.SPEECH_INPUT_GET_STATE),
+
+    getVoiceToken: (): Promise<VoiceTranscriptionTokenResponse> =>
+      ipcRenderer.invoke(IPC_CHANNELS.VOICE_TRANSCRIPTION_GET_TOKEN),
 
     onStateChanged: (
       callback: (state: SpeechInputState) => void

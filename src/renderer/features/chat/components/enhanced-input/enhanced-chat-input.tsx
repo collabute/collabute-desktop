@@ -810,11 +810,12 @@ export function EnhancedChatInput({
               )}
             </div>
 
-            {/* Action button — STT when empty, submit when typed */}
+            {/* Action button — mic while dictating; else STT when empty, submit when typed */}
             <InputActionSlot
               showSubmit={
-                Boolean(sendableValue.trim() || pastedTexts.length > 0) ||
-                status !== "idle"
+                !speechReadOnly &&
+                (Boolean(sendableValue.trim() || pastedTexts.length > 0) ||
+                  status !== "idle")
               }
               showSpeech={showSpeechInput && isSpeechSupported}
               submitDisabled={

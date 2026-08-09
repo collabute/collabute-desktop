@@ -68,7 +68,7 @@ export function normalizeConnectPromptResult(
       ? record.message
       : typeof record.error === "string" && record.error.trim()
         ? record.error
-        : `Connect ${integrationName} to continue.`;
+        : `I can help with that, but ${integrationName} isn't connected yet. Connect it and I'll continue.`;
 
   const prompt: ConnectPromptArtifactData = normalizeConnectPromptData({
     ...record,

@@ -270,6 +270,11 @@ export function ConnectPromptCard({
     </span>
   );
 
+  const bodyCopy =
+    !hasPrecedingText && message.trim()
+      ? message.trim()
+      : statusCopy;
+
   const content = (
     <div
       className={cn(
@@ -279,8 +284,8 @@ export function ConnectPromptCard({
           "mt-3 border-t border-border/50 pt-3"
       )}
     >
-      {statusCopy ? (
-        <p className="text-sm leading-5 text-muted-foreground">{statusCopy}</p>
+      {bodyCopy ? (
+        <p className="text-sm leading-5 text-muted-foreground">{bodyCopy}</p>
       ) : null}
       {actionContent}
       {localError ? (

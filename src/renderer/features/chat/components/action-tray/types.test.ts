@@ -18,7 +18,7 @@ describe("chat action tray artifact suppression", () => {
           reason: "not_connected",
           requiredAction: "connect",
           toolName: "getMyTasks",
-          message: "Connect Linear to continue.",
+          message: "I can help with that, but Linear isn't connected yet. Connect it and I'll continue.",
         },
       })
     ).toBe(false);

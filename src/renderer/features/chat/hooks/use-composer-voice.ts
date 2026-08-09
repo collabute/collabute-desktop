@@ -1,0 +1,545 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  canRecoverCompletedVoiceTranscript,
+  prefetchVoiceTranscriptionSdk,
+  VOICE_TRANSCRIPTION_MODEL,
+  VOICE_TRANSCRIPTION_SAMPLE_RATE,
+  type VoiceTranscriptionTokenResponse,
+} from "@renderer/features/chat/voice-transcription";
+
+const LEVEL_COUNT = 46;
+const FINAL_TRANSCRIPT_TIMEOUT_MS = 8_000;
+const EMPTY_LEVELS = Array.from({ length: LEVEL_COUNT }, (_, index) => {
+  return 0.16 + ((index * 7) % 5) * 0.035;
+});
+const PCM_WORKLET_NAME = "collabute-pcm-capture";
+const PCM_WORKLET_SOURCE = `
+class CollabutePcmCaptureProcessor extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.pending = new Float32Array(0);
+    this.position = 0;
+  }
+
+  process(inputs) {
+    const input = inputs[0] && inputs[0][0];
+    if (!input || input.length === 0) return true;
+
+    const merged = new Float32Array(this.pending.length + input.length);
+    merged.set(this.pending);
+    merged.set(input, this.pending.length);
+
+    const ratio = sampleRate / ${VOICE_TRANSCRIPTION_SAMPLE_RATE};
+    const output = [];
+    let position = this.position;
+
+    while (position + ratio <= merged.length) {
+      const start = Math.floor(position);
+      const end = Math.max(start + 1, Math.floor(position + ratio));
+      let sum = 0;
+      let count = 0;
+
+      for (let index = start; index < end && index < merged.length; index += 1) {
+        sum += merged[index];
+        count += 1;
+      }
+
+      const sample = Math.max(-1, Math.min(1, count ? sum / count : 0));
+      output.push(sample < 0 ? sample * 0x8000 : sample * 0x7fff);
+      position += ratio;
+    }
+
+    const consumed = Math.floor(position);
+    this.position = position - consumed;
+    this.pending = merged.slice(consumed);
+
+    if (output.length > 0) {
+      const pcm = Int16Array.from(output);
+      this.port.postMessage(pcm.buffer, [pcm.buffer]);
+    }
+
+    return true;
+  }
+}
+
+registerProcessor("${PCM_WORKLET_NAME}", CollabutePcmCaptureProcessor);
+`;
+
+type AudioContextConstructor = new (
+  contextOptions?: AudioContextOptions
+) => AudioContext;
+
+interface AudioCaptureGraph {
+  analyser: AnalyserNode;
+  context: AudioContext;
+  processor: AudioWorkletNode;
+  silentGain: GainNode;
+  source: MediaStreamAudioSourceNode;
+}
+
+function getAudioContextConstructor(): AudioContextConstructor | undefined {
+  if (typeof window === "undefined") return undefined;
+  return (
+    window.AudioContext ??
+    (
+      window as typeof window & {
+        webkitAudioContext?: AudioContextConstructor;
+      }
+    ).webkitAudioContext
+  );
+}
+
+function getVoiceErrorMessage(error: unknown): string {
+  if (error instanceof DOMException) {
+    if (
+      error.name === "NotAllowedError" ||
+      error.name === "PermissionDeniedError"
+    ) {
+      return "Microphone permission is required for voice input.";
+    }
+    if (error.name === "NotFoundError") {
+      return "No microphone was found.";
+    }
+  }
+
+  if (error instanceof Error) {
+    if (error.name === "AbortError") return "";
+    if (error.message === "AUTHENTICATION_REQUIRED" || error.message === "UNAUTHORIZED") {
+      return "Sign in again to use voice input.";
+    }
+    if (error.message === "AUDIO_WORKLET_CSP_BLOCKED") {
+      return "Voice input was blocked by security settings. Restart the app and try again.";
+    }
+    if (
+      error.message.includes("VOICE_TRANSCRIPTION_UNAVAILABLE") ||
+      error.message.includes("temporarily unavailable")
+    ) {
+      return "AI voice transcription is temporarily unavailable.";
+    }
+    if (
+      error.message.includes("Failed to fetch") ||
+      error.message.includes("NetworkError") ||
+      error.message.includes("LOAD_FAILED")
+    ) {
+      return "Could not reach the voice service. Check your connection and try again.";
+    }
+    // Surface gateway / SDK errors instead of a useless generic.
+    if (error.message && error.message !== "Error") {
+      const trimmed = error.message.trim();
+      if (trimmed.length > 0 && trimmed.length < 180) {
+        return trimmed;
+      }
+    }
+  }
+
+  return "AI voice transcription could not start. Please try again.";
+}
+
+async function fetchTranscriptionToken(
+  signal: AbortSignal
+): Promise<VoiceTranscriptionTokenResponse> {
+  if (signal.aborted) {
+    throw new DOMException("Aborted", "AbortError");
+  }
+
+  const tokenPromise = window.collabute.speechInput.getVoiceToken();
+  const abortPromise = new Promise<never>((_, reject) => {
+    const onAbort = () => reject(new DOMException("Aborted", "AbortError"));
+    if (signal.aborted) {
+      onAbort();
+      return;
+    }
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+
+  return Promise.race([tokenPromise, abortPromise]);
+}
+
+function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number
+): Promise<T | null> {
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(() => resolve(null), timeoutMs);
+    void promise.then((value) => {
+      window.clearTimeout(timer);
+      resolve(value);
+    });
+  });
+}
+
+export function useComposerVoice() {
+  const [isSupported, setIsSupported] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const [isFinalizing, setIsFinalizing] = useState(false);
+  const [transcript, setTranscript] = useState("");
+  const [levels, setLevels] = useState(EMPTY_LEVELS);
+  const [error, setError] = useState<string | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const graphRef = useRef<AudioCaptureGraph | null>(null);
+  const animationFrameRef = useRef<number | null>(null);
+  const audioControllerRef = useRef<ReadableStreamDefaultController<Uint8Array> | null>(
+    null
+  );
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const transcriptionTaskRef = useRef<Promise<string> | null>(null);
+  const transcriptRef = useRef("");
+  const lastLevelFrameRef = useRef(0);
+  const isStartingRef = useRef(false);
+  const completionRequestedRef = useRef(false);
+
+  const stopAudioCapture = useCallback(() => {
+    if (animationFrameRef.current !== null) {
+      window.cancelAnimationFrame(animationFrameRef.current);
+      animationFrameRef.current = null;
+    }
+
+    const graph = graphRef.current;
+    graphRef.current = null;
+    if (graph) {
+      graph.processor.port.onmessage = null;
+      graph.source.disconnect();
+      graph.analyser.disconnect();
+      graph.processor.disconnect();
+      graph.silentGain.disconnect();
+      if (graph.context.state !== "closed") {
+        void graph.context.close();
+      }
+    }
+
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    setLevels(EMPTY_LEVELS);
+  }, []);
+
+  const closeAudioInput = useCallback(() => {
+    const controller = audioControllerRef.current;
+    audioControllerRef.current = null;
+    if (!controller) return;
+    try {
+      controller.close();
+    } catch {
+      // The Gateway may already have cancelled the readable stream.
+    }
+  }, []);
+
+  const abortActiveSession = useCallback(() => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    completionRequestedRef.current = false;
+    closeAudioInput();
+    stopAudioCapture();
+    transcriptionTaskRef.current = null;
+  }, [closeAudioInput, stopAudioCapture]);
+
+  const startLevelMeter = useCallback((analyser: AnalyserNode) => {
+    const samples = new Uint8Array(analyser.fftSize);
+
+    const update = (timestamp: number) => {
+      animationFrameRef.current = window.requestAnimationFrame(update);
+      if (timestamp - lastLevelFrameRef.current < 42) return;
+      lastLevelFrameRef.current = timestamp;
+      analyser.getByteTimeDomainData(samples);
+      let sum = 0;
+      for (const sample of samples) {
+        const normalized = (sample - 128) / 128;
+        sum += normalized * normalized;
+      }
+      const rms = Math.sqrt(sum / samples.length);
+      const nextLevel = Math.min(1, Math.max(0.14, rms * 5.4));
+      setLevels((current) => [...current.slice(1), nextLevel]);
+    };
+
+    animationFrameRef.current = window.requestAnimationFrame(update);
+  }, []);
+
+  const startAudioCapture = useCallback(
+    async (stream: MediaStream) => {
+      const AudioContextClass = getAudioContextConstructor();
+      if (!AudioContextClass || typeof AudioWorkletNode === "undefined") {
+        throw new Error("AUDIO_WORKLET_UNSUPPORTED");
+      }
+
+      const context = new AudioContextClass();
+      const source = context.createMediaStreamSource(stream);
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.78;
+      const moduleUrl = URL.createObjectURL(
+        new Blob([PCM_WORKLET_SOURCE], { type: "text/javascript" })
+      );
+
+      try {
+        await context.audioWorklet.addModule(moduleUrl);
+      } catch (workletError) {
+        throw new Error(
+          workletError instanceof Error &&
+            /Content Security Policy|CSP|violates/i.test(workletError.message)
+            ? "AUDIO_WORKLET_CSP_BLOCKED"
+            : "AUDIO_WORKLET_UNSUPPORTED"
+        );
+      } finally {
+        URL.revokeObjectURL(moduleUrl);
+      }
+
+      const processor = new AudioWorkletNode(context, PCM_WORKLET_NAME, {
+        numberOfInputs: 1,
+        numberOfOutputs: 1,
+        outputChannelCount: [1],
+      });
+      const silentGain = context.createGain();
+      silentGain.gain.value = 0;
+      processor.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
+        const controller = audioControllerRef.current;
+        if (!controller) return;
+        try {
+          controller.enqueue(new Uint8Array(event.data));
+        } catch {
+          // The model has already closed the stream.
+        }
+      };
+
+      source.connect(analyser);
+      analyser.connect(processor);
+      processor.connect(silentGain);
+      silentGain.connect(context.destination);
+      graphRef.current = {
+        analyser,
+        context,
+        processor,
+        silentGain,
+        source,
+      };
+      await context.resume();
+      startLevelMeter(analyser);
+    },
+    [startLevelMeter]
+  );
+
+  const start = useCallback(async () => {
+    if (isStartingRef.current || isListening) return false;
+
+    isStartingRef.current = true;
+    setIsStarting(true);
+    setError(null);
+    if (
+      !navigator.mediaDevices ||
+      !getAudioContextConstructor() ||
+      typeof AudioWorkletNode === "undefined"
+    ) {
+      setError(
+        "Live AI voice input is not supported in this environment."
+      );
+      isStartingRef.current = false;
+      setIsStarting(false);
+      return false;
+    }
+
+    abortActiveSession();
+    transcriptRef.current = "";
+    completionRequestedRef.current = false;
+    setTranscript("");
+    setIsFinalizing(false);
+    const abortController = new AbortController();
+    abortControllerRef.current = abortController;
+
+    try {
+      const [setup, stream, [{ createGateway }, { experimental_streamTranscribe }]] =
+        await Promise.all([
+          fetchTranscriptionToken(abortController.signal),
+          navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+              channelCount: 1,
+            },
+            video: false,
+          }),
+          Promise.all([import("@ai-sdk/gateway"), import("ai")]),
+        ]);
+
+      if (
+        abortController.signal.aborted ||
+        abortControllerRef.current !== abortController
+      ) {
+        stream.getTracks().forEach((track) => track.stop());
+        return false;
+      }
+
+      streamRef.current = stream;
+
+      const audio = new ReadableStream<Uint8Array>({
+        start(controller) {
+          audioControllerRef.current = controller;
+        },
+        cancel() {
+          audioControllerRef.current = null;
+        },
+      });
+      const clientGateway = createGateway({ apiKey: setup.token });
+      const result = experimental_streamTranscribe({
+        model: clientGateway.transcription(VOICE_TRANSCRIPTION_MODEL),
+        audio,
+        inputAudioFormat: {
+          type: "audio/pcm",
+          rate: VOICE_TRANSCRIPTION_SAMPLE_RATE,
+        },
+        abortSignal: abortController.signal,
+      });
+
+      await startAudioCapture(stream);
+      if (
+        abortController.signal.aborted ||
+        abortControllerRef.current !== abortController
+      ) {
+        abortActiveSession();
+        return false;
+      }
+
+      setIsListening(true);
+      const transcriptionTask = (async () => {
+        let liveText = "";
+        try {
+          for await (const part of result.fullStream) {
+            if (part.type === "transcript-delta") {
+              liveText += part.delta;
+            } else if (
+              part.type === "transcript-partial" ||
+              part.type === "transcript-final"
+            ) {
+              liveText = part.text;
+            } else if (part.type === "error") {
+              throw part.error;
+            } else {
+              continue;
+            }
+
+            transcriptRef.current = liveText.trim();
+            setTranscript(liveText.trim());
+          }
+
+          const finalText = (await result.text).trim() || liveText.trim();
+          transcriptRef.current = finalText;
+          setTranscript(finalText);
+          return finalText;
+        } catch (transcriptionError) {
+          const capturedTranscript = transcriptRef.current.trim();
+          if (
+            !abortController.signal.aborted &&
+            abortControllerRef.current === abortController
+          ) {
+            if (
+              canRecoverCompletedVoiceTranscript({
+                completionRequested: completionRequestedRef.current,
+                error: transcriptionError,
+                transcript: capturedTranscript,
+              })
+            ) {
+              setTranscript(capturedTranscript);
+              setError(null);
+            } else {
+              setError(getVoiceErrorMessage(transcriptionError));
+            }
+          }
+          return capturedTranscript;
+        } finally {
+          if (abortControllerRef.current === abortController) {
+            abortControllerRef.current = null;
+            completionRequestedRef.current = false;
+            closeAudioInput();
+            stopAudioCapture();
+            transcriptionTaskRef.current = null;
+            setIsFinalizing(false);
+            setIsListening(false);
+          }
+        }
+      })();
+      transcriptionTaskRef.current = transcriptionTask;
+
+      return true;
+    } catch (voiceError) {
+      console.error("[voice-transcription] start failed:", voiceError);
+      if (abortControllerRef.current === abortController) {
+        abortActiveSession();
+        setIsListening(false);
+        setError(getVoiceErrorMessage(voiceError));
+      }
+      return false;
+    } finally {
+      isStartingRef.current = false;
+      setIsStarting(false);
+    }
+  }, [
+    abortActiveSession,
+    closeAudioInput,
+    isListening,
+    startAudioCapture,
+    stopAudioCapture,
+  ]);
+
+  const stop = useCallback(async () => {
+    if (!isListening) return transcriptRef.current.trim();
+    completionRequestedRef.current = true;
+    setIsFinalizing(true);
+    closeAudioInput();
+    stopAudioCapture();
+
+    const task = transcriptionTaskRef.current;
+    const finalText = task
+      ? await withTimeout(task, FINAL_TRANSCRIPT_TIMEOUT_MS)
+      : transcriptRef.current;
+    if (finalText === null) {
+      abortControllerRef.current?.abort();
+      setError(
+        "The final transcript took too long. Your captured draft was kept."
+      );
+    }
+
+    abortControllerRef.current = null;
+    completionRequestedRef.current = false;
+    transcriptionTaskRef.current = null;
+    setIsFinalizing(false);
+    setIsListening(false);
+    return (finalText ?? transcriptRef.current).trim();
+  }, [closeAudioInput, isListening, stopAudioCapture]);
+
+  const cancel = useCallback(() => {
+    abortActiveSession();
+    transcriptRef.current = "";
+    setTranscript("");
+    setIsFinalizing(false);
+    setIsListening(false);
+  }, [abortActiveSession]);
+
+  const clearError = useCallback(() => {
+    setError(null);
+  }, []);
+
+  useEffect(() => {
+    setIsSupported(
+      Boolean(
+        navigator.mediaDevices &&
+          getAudioContextConstructor() &&
+          typeof AudioWorkletNode !== "undefined"
+      )
+    );
+    prefetchVoiceTranscriptionSdk();
+    return abortActiveSession;
+  }, [abortActiveSession]);
+
+  return {
+    isSupported,
+    isStarting,
+    isListening,
+    isFinalizing,
+    transcript,
+    levels,
+    error,
+    start,
+    stop,
+    cancel,
+    clearError,
+  };
+}
