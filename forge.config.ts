@@ -16,11 +16,16 @@ const protocolScheme = process.env.COLLABUTE_PROTOCOL_SCHEME ?? "collabute";
 const protocolLabel =
   protocolScheme === "collabute" ? "Collabute" : productName;
 
-// Only enable notarization when Apple credentials are available
+// Only enable signing/notarization when Apple credentials and a macOS cert are available.
+const hasMacSigningCertificate = Boolean(
+  process.env.MAC_CSC_LINK &&
+    (process.env.MAC_CSC_KEY_PASSWORD || process.env.MAC_CSC_PASSWORD)
+);
 const hasAppleCredentials = !!(
   process.env.APPLE_ID &&
   process.env.APPLE_PASSWORD &&
-  appleTeamId
+  appleTeamId &&
+  hasMacSigningCertificate
 );
 
 const extraResources = ["./assets"];

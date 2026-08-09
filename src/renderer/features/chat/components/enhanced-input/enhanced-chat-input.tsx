@@ -460,8 +460,13 @@ export function EnhancedChatInput({
         return;
       }
 
-      // Enter to submit (Shift+Enter for new line)
-      if (e.key === "Enter" && !e.shiftKey && !isCommandMode) {
+      if (e.key === "Enter" && e.shiftKey) {
+        e.preventDefault();
+        return;
+      }
+
+      // Enter to submit
+      if (e.key === "Enter" && !isCommandMode) {
         e.preventDefault();
         handleSubmit();
         return;
@@ -601,15 +606,6 @@ export function EnhancedChatInput({
     onSyncOverlayScroll();
   }, [onSyncOverlayScroll]);
 
-  // Auto-resize textarea
-  useEffect(() => {
-    const textarea = textareaRef.current;
-    if (textarea) {
-      textarea.style.height = "auto";
-      textarea.style.height = `${Math.min(textarea.scrollHeight, 200)}px`;
-    }
-  }, [displayValue]);
-
   // Focus input on mount
   useEffect(() => {
     textareaRef.current?.focus();
@@ -661,47 +657,47 @@ export function EnhancedChatInput({
           </div>
         )}
         <div className="flex items-stretch gap-1.5">
-          <motion.div
-            className={cn(
-              "relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-full border border-border bg-card shadow-sm",
-              "transition-[border-color,box-shadow] duration-150",
-              "focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/15",
-              isDragActive && showAttachments && "border-accent/60"
+          <div className="relative min-w-0 flex-1">
+            {showCommands && isCommandMode && !suppressCommandPalette && (
+              <CommandPalette
+                isOpen={isCommandMode}
+                suggestions={suggestions}
+                selectedIndex={selectedIndex}
+                input={displayValue}
+                context={commandContext}
+                onSelect={async (command) => {
+                  try {
+                    const { args } = parseCommand(input);
+                    await executeCommand(command, args);
+                  } catch (error) {
+                    console.error(
+                      "[EnhancedChatInput] Error selecting command:",
+                      error
+                    );
+                    setInput("");
+                  }
+                }}
+                onClose={() => setInput("")}
+                onHover={setSelectedIndex}
+              />
             )}
-            transition={{ duration: 0.15 }}
-          >
-          {/* Command Palette - positioned above input */}
-          {showCommands && isCommandMode && !suppressCommandPalette && (
-            <CommandPalette
-              isOpen={isCommandMode}
-              suggestions={suggestions}
-              selectedIndex={selectedIndex}
-              input={displayValue}
-              context={commandContext}
-              onSelect={async (command) => {
-                try {
-                  const { args } = parseCommand(input);
-                  await executeCommand(command, args);
-                } catch (error) {
-                  console.error(
-                    "[EnhancedChatInput] Error selecting command:",
-                    error
-                  );
-                  setInput("");
-                }
-              }}
-              onClose={() => setInput("")}
-              onHover={setSelectedIndex}
-            />
-          )}
-          {mentionComposer.trigger && !isCommandMode && (
-            <IntegrationMentionPicker
-              options={mentionComposer.filteredOptions}
-              selectedIndex={mentionComposer.selectedIndex}
-              onSelect={mentionComposer.selectMention}
-              onHover={mentionComposer.setSelectedIndex}
-            />
-          )}
+            {mentionComposer.trigger && !isCommandMode && (
+              <IntegrationMentionPicker
+                options={mentionComposer.filteredOptions}
+                selectedIndex={mentionComposer.selectedIndex}
+                onSelect={mentionComposer.selectMention}
+                onHover={mentionComposer.setSelectedIndex}
+              />
+            )}
+            <motion.div
+              className={cn(
+                "relative flex min-w-0 flex-col overflow-hidden rounded-full border border-border bg-card shadow-sm",
+                "transition-[border-color,box-shadow] duration-150",
+                "focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/15",
+                isDragActive && showAttachments && "border-accent/60"
+              )}
+              transition={{ duration: 0.15 }}
+            >
           {pastedTexts.length > 0 && (
             <div
               className="flex flex-wrap gap-2 border-b border-border/70 px-3 py-3"
@@ -760,7 +756,7 @@ export function EnhancedChatInput({
             />
 
             {/* Textarea */}
-            <div className="relative flex-1">
+            <div className="relative min-w-0 flex-1 overflow-hidden">
               <IntegrationMentionInlineOverlay
                 value={displayValue}
                 mentions={mentionComposer.integrationMentions}
@@ -768,15 +764,17 @@ export function EnhancedChatInput({
                 active={inlineMentionOverlayActive}
                 scrollTop={mentionOverlayScroll.top}
                 scrollLeft={mentionOverlayScroll.left}
+                singleLine
                 className="px-0 py-1 text-sm leading-relaxed"
               />
               <textarea
                 ref={textareaRef}
                 value={displayValue}
                 onChange={(e) => {
-                  setInput(e.target.value);
+                  const nextValue = e.target.value.replace(/\r?\n/g, " ");
+                  setInput(nextValue);
                   mentionComposer.updateTrigger(
-                    e.target.value,
+                    nextValue,
                     e.target.selectionStart
                   );
                 }}
@@ -793,7 +791,7 @@ export function EnhancedChatInput({
                   "block w-full resize-none bg-transparent px-0 py-1 text-sm leading-relaxed",
                   "text-foreground placeholder:text-muted-foreground",
                   "focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
-                  "transition-colors min-h-[32px] max-h-[200px]",
+                  "h-8 min-h-8 max-h-8 overflow-x-auto overflow-y-hidden whitespace-nowrap transition-colors",
                   inlineMentionOverlayActive &&
                     "text-transparent placeholder:text-transparent caret-foreground selection:bg-accent/30",
                   showOverlay &&
@@ -833,6 +831,7 @@ export function EnhancedChatInput({
             />
           </div>
         </motion.div>
+          </div>
           {showRecording && onStartRecording && onStopRecording && (
             <ExternalRecordButton
               isRecording={isRecording}
@@ -1161,8 +1160,8 @@ function DictationOverlay({
       ref={overlayRef}
       aria-hidden="true"
       className={cn(
-        "pointer-events-none absolute inset-0 overflow-hidden px-0 py-1 text-sm leading-relaxed",
-        "whitespace-pre-wrap break-words text-foreground"
+        "pointer-events-none absolute inset-0 overflow-x-auto overflow-y-hidden px-0 py-1 text-sm leading-relaxed",
+        "whitespace-nowrap text-foreground"
       )}
     >
       {!hasText ? (

@@ -313,6 +313,7 @@ export function IntegrationMentionInlineOverlay({
   active = mentions.length > 0,
   scrollTop = 0,
   scrollLeft = 0,
+  singleLine = false,
   className,
   chipClassName,
 }: {
@@ -322,6 +323,7 @@ export function IntegrationMentionInlineOverlay({
   active?: boolean;
   scrollTop?: number;
   scrollLeft?: number;
+  singleLine?: boolean;
   className?: string;
   chipClassName?: string;
 }) {
@@ -338,9 +340,14 @@ export function IntegrationMentionInlineOverlay({
       )}
     >
       <div
-        className="min-h-full whitespace-pre-wrap break-words"
+        className={cn(
+          "min-h-full",
+          singleLine ? "whitespace-nowrap" : "whitespace-pre-wrap break-words"
+        )}
         style={{
-          transform: `translate(${-scrollLeft}px, ${-scrollTop}px)`,
+          transform: singleLine
+            ? `translateX(${-scrollLeft}px)`
+            : `translate(${-scrollLeft}px, ${-scrollTop}px)`,
         }}
       >
         {value ? (

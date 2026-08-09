@@ -1930,7 +1930,8 @@ export type SettingsTabId =
   | "refer"
   | "billing"
   | "organization"
-  | "about";
+  | "about"
+  | "support";
 
 export type TrayNavigationEvent =
   | {

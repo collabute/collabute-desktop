@@ -19,7 +19,6 @@ import { useInboxUnreadCount } from "@renderer/features/inbox/hooks/use-inbox-qu
 import { useUpdateStatus } from "@renderer/features/settings/hooks/use-update-status";
 import { SearchDropdown } from "./search-dropdown";
 import { SidebarUpdateCard } from "./sidebar-update-card";
-import { PostHogSupportDialog } from "@renderer/features/support/components/posthog-support-dialog";
 import {
   trackMouseInteraction,
   trackSearchAction,
@@ -53,7 +52,8 @@ interface SidebarProps {
     | "integrations"
     | "communication-agent"
     | "mcp"
-    | "about";
+    | "about"
+    | "support";
   onViewChange: (view: ActiveView) => void;
   onSettingsClick: (
     tab?:
@@ -68,6 +68,7 @@ interface SidebarProps {
       | "billing"
       | "organization"
       | "about"
+      | "support"
   ) => void;
   onNewChat: () => void;
   onCreateFolder?: () => void;
@@ -108,7 +109,6 @@ export function Sidebar({
 }: SidebarProps) {
   const [foldersExpanded, setFoldersExpanded] = useState(true);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
-  const [showSupportDialog, setShowSupportDialog] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const isSearchOpen = isSearchFocused && searchQuery.trim().length > 0;
@@ -160,7 +160,8 @@ export function Sidebar({
         | "integrations"
         | "communication-agent"
         | "mcp"
-        | "about";
+        | "about"
+        | "support";
       label: string;
     }> = [
       { id: "profile", label: "Profile" },
@@ -174,6 +175,7 @@ export function Sidebar({
       { id: "billing", label: "Billing" },
       { id: "organization", label: "Organization" },
       { id: "about", label: "Update" },
+      { id: "support", label: "Support" },
     ];
 
     return (
@@ -423,13 +425,7 @@ export function Sidebar({
 
           <button
             type="button"
-            onClick={() => {
-              trackMouseInteraction("CLICKED", {
-                feature: "support",
-                target: "sidebar-support-button",
-              });
-              setShowSupportDialog(true);
-            }}
+            onClick={() => onSettingsClick("support")}
             className="w-full flex items-center gap-2 px-2 py-1.5 text-base text-muted-foreground hover:text-foreground rounded-lg transition-colors"
           >
             <HugeiconsIcon icon={CustomerSupportIcon} className="w-4 h-4" />
@@ -472,12 +468,6 @@ export function Sidebar({
           </div>
         </div>
       </aside>
-      <PostHogSupportDialog
-        open={showSupportDialog}
-        onOpenChange={setShowSupportDialog}
-        user={user}
-        surface={activeView}
-      />
     </>
   );
 }

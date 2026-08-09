@@ -52,6 +52,7 @@ import {
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { DatePicker } from "@renderer/components/ui/date-picker";
 import { Input } from "@renderer/components/ui/input";
+import { LinearAssigneePicker } from "./linear-assignee-picker";
 import {
   buildMemberImageByUserId,
   resolveTaskAssigneeAvatarUrl,

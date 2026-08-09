@@ -138,7 +138,9 @@ set_version() {
 has_forge_apple_credentials() {
   [ -n "${APPLE_ID:-}" ] &&
     [ -n "${APPLE_PASSWORD:-}" ] &&
-    [ -n "${APPLE_TEAM_ID:-}" ]
+    [ -n "${APPLE_TEAM_ID:-}" ] &&
+    [ -n "${MAC_CSC_LINK:-}" ] &&
+    [ -n "${MAC_CSC_KEY_PASSWORD:-${MAC_CSC_PASSWORD:-}}" ]
 }
 
 # Writes a small per-arch sidecar (out/make/<zip>.metadata.json) describing
@@ -275,6 +277,8 @@ package_macos_with_forge() {
   version="$(bun -e 'console.log(require("./package.json").version)')"
 
   if has_forge_apple_credentials; then
+    echo "Installing macOS signing certificate for Electron Forge..."
+    bash ./scripts/install-macos-signing-cert.sh
     echo "Packaging macOS release artifacts with Electron Forge..."
     bun run make
 

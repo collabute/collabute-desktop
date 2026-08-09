@@ -28,6 +28,26 @@ import {
   HashIcon,
 } from "@renderer/lib/hugeicons";
 
+/* ─────────────────────────────────────────────────────────
+ * COMMAND PALETTE STORYBOARD
+ *
+ *    0ms   mount — opacity 0, y 6, scale 0.98
+ *  140ms   settle — opacity 1, y 0, scale 1
+ * ───────────────────────────────────────────────────────── */
+
+const PALETTE_SPRING = {
+  type: "spring" as const,
+  visualDuration: 0.22,
+  bounce: 0.1,
+};
+
+const PALETTE_MOTION = {
+  initial: { opacity: 0, y: 6, scale: 0.98 },
+  animate: { opacity: 1, y: 0, scale: 1 },
+  exit: { opacity: 0, y: 4, scale: 0.99 },
+  transition: PALETTE_SPRING,
+};
+
 interface CommandPaletteProps {
   isOpen: boolean;
   suggestions: Command[];
@@ -40,7 +60,6 @@ interface CommandPaletteProps {
 }
 
 const COMMAND_ICONS: Record<string, React.ComponentType<IconProps>> = {
-  // Meeting commands
   meetings: CalendarIcon,
   meeting: VideoCameraIcon,
   upcoming: ClockIcon,
@@ -50,75 +69,59 @@ const COMMAND_ICONS: Record<string, React.ComponentType<IconProps>> = {
   share: ShareIcon,
   regenerate: ArrowClockwiseIcon,
   export: DownloadIcon,
-
-  // Task commands
   tasks: CheckSquareIcon,
   task: CheckSquareIcon,
   todo: CheckSquareIcon,
   suggestions: ListBulletsIcon,
-
-  // Decision & Memory commands
   decisions: ChatCircleIcon,
   topics: HashIcon,
   memory: BrainIcon,
-
-  // Organization commands
   folders: FolderIcon,
   folder: FolderIcon,
   search: MagnifyingGlassIcon,
-
-  // Q&A commands
   ask: QuestionIcon,
   keypoints: ListBulletsIcon,
   participants: UsersIcon,
   timeline: ClockIcon,
-
-  // Extract commands (meeting context)
   "decisions-meeting": ChatCircleIcon,
   "tasks-meeting": CheckSquareIcon,
-
-  // Common commands
   help: QuestionIcon,
   clear: XIcon,
 };
+
+function formatCommandArgs(command: Command): string | null {
+  if (!command.args?.length) return null;
+
+  return command.args
+    .map((arg) => (arg.optional ? `[${arg.name}]` : `<${arg.name}>`))
+    .join(" ");
+}
 
 export function CommandPalette({
   isOpen,
   suggestions,
   selectedIndex,
   input: _input,
-  context,
+  context: _context,
   onSelect,
   onClose: _onClose,
   onHover,
 }: CommandPaletteProps) {
   const listRef = useRef<HTMLDivElement>(null);
 
-  // Group commands by category
   const groupedCommands = useMemo(() => {
     return groupCommandsByCategory(suggestions);
   }, [suggestions]);
 
-  // Flatten grouped commands for index tracking
-  const flatCommands = useMemo(() => {
-    return Array.from(groupedCommands.values()).flat();
-  }, [groupedCommands]);
-
-  // Find which command is selected by index
-  const selectedCommand = flatCommands[selectedIndex];
-
   useEffect(() => {
     if (isOpen && listRef.current && selectedIndex >= 0) {
-      // Find the selected element by data-index attribute
       const selectedElement = listRef.current.querySelector(
         `[data-command-index="${selectedIndex}"]`
       ) as HTMLElement;
-      if (selectedElement) {
-        selectedElement.scrollIntoView({
-          behavior: "smooth",
-          block: "nearest",
-        });
-      }
+      selectedElement?.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+      });
     }
   }, [isOpen, selectedIndex]);
 
@@ -126,113 +129,80 @@ export function CommandPalette({
     return null;
   }
 
-  const contextLabel = context.contextType === "meeting" ? "Meeting" : "Home";
   let currentIndex = 0;
 
   return (
     <AnimatePresence>
       {isOpen && (
         <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -10 }}
-          transition={{ duration: 0.15 }}
-          className="absolute bottom-full left-3 right-3 mb-2 z-50"
+          {...PALETTE_MOTION}
+          className="absolute bottom-full left-0 right-0 z-50 mb-2 overflow-hidden rounded-xl border border-border/70 bg-popover/95 shadow-xl backdrop-blur-xl"
         >
-          <div className="rounded-lg border border-border bg-card shadow-lg overflow-hidden">
-            {/* Context indicator */}
-            <div className="px-4 py-2 border-b border-border bg-muted/30">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-foreground">
-                  {contextLabel} Commands
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {suggestions.length} available
-                </span>
-              </div>
-            </div>
+          <div
+            ref={listRef}
+            className="max-h-[min(15rem,38vh)] overflow-y-auto p-1 scrollbar-thin"
+          >
+            {Array.from(groupedCommands.entries()).map(
+              ([category, commands]) => (
+                <div key={category} className="pb-0.5">
+                  <div className="sticky top-0 z-[1] bg-popover/95 px-2 pb-1 pt-1.5 backdrop-blur-xl">
+                    <span className="text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground/55">
+                      {category}
+                    </span>
+                  </div>
 
-            {/* Commands list grouped by category */}
-            <div className="max-h-[300px] overflow-y-auto" ref={listRef}>
-              {Array.from(groupedCommands.entries()).map(
-                ([category, commands]) => (
-                  <div key={category}>
-                    {/* Category header */}
-                    <div className="px-4 py-1.5 bg-muted/20 border-b border-border/50">
-                      <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">
-                        {category}
-                      </span>
-                    </div>
+                  {commands.map((command) => {
+                    const index = currentIndex++;
+                    const Icon = COMMAND_ICONS[command.id] || QuestionIcon;
+                    const isSelected = index === selectedIndex;
+                    const argsLabel = formatCommandArgs(command);
 
-                    {/* Commands in category */}
-                    {commands.map((command) => {
-                      const index = currentIndex++;
-                      const Icon = COMMAND_ICONS[command.id] || QuestionIcon;
-                      const isSelected = index === selectedIndex;
-
-                      return (
-                        <motion.button
-                          key={command.id}
-                          data-command-index={index}
-                          type="button"
-                          onClick={() => onSelect(command)}
-                          onMouseEnter={() => {
-                            if (onHover) {
-                              onHover(index);
-                            }
-                          }}
+                    return (
+                      <button
+                        key={command.id}
+                        data-command-index={index}
+                        type="button"
+                        onClick={() => onSelect(command)}
+                        onMouseEnter={() => onHover?.(index)}
+                        className={cn(
+                          "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors",
+                          isSelected
+                            ? "bg-accent/10 text-foreground"
+                            : "text-muted-foreground hover:bg-muted/45 hover:text-foreground"
+                        )}
+                      >
+                        <span
                           className={cn(
-                            "w-full flex items-start gap-3 px-4 py-2.5 text-left transition-colors",
-                            isSelected
-                              ? "bg-primary/10 text-foreground"
-                              : "hover:bg-muted/50 text-muted-foreground hover:text-foreground"
+                            "flex h-6 w-6 shrink-0 items-center justify-center rounded-md",
+                            isSelected ? "bg-accent/15" : "bg-muted/40"
                           )}
                         >
                           <Icon
-                            size={18}
+                            size={14}
                             weight={isSelected ? "fill" : "regular"}
-                            className="mt-0.5 shrink-0"
+                            className="shrink-0"
                           />
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-sm font-medium">
-                                /{command.name}
-                              </span>
-                              {command.args && command.args.length > 0 && (
-                                <span className="text-xs text-muted-foreground">
-                                  {command.args
-                                    .map((arg) =>
-                                      arg.optional
-                                        ? `[${arg.name}]`
-                                        : `<${arg.name}>`
-                                    )
-                                    .join(" ")}
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-xs text-muted-foreground mt-0.5">
-                              {command.description}
-                            </p>
-                          </div>
-                        </motion.button>
-                      );
-                    })}
-                  </div>
-                )
-              )}
-            </div>
+                        </span>
 
-            {/* Footer */}
-            <div className="border-t border-border px-4 py-2 text-xs text-muted-foreground bg-muted/30">
-              <div className="flex items-center justify-between">
-                <span>↑↓ navigate • Enter select • Esc close</span>
-                {selectedCommand && (
-                  <span className="text-[10px] font-medium">
-                    {selectedCommand.name}
-                  </span>
-                )}
-              </div>
-            </div>
+                        <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                          <span className="shrink-0 text-[13px] font-medium text-foreground">
+                            /{command.name}
+                          </span>
+                          {argsLabel ? (
+                            <span className="shrink-0 font-mono text-[10px] text-muted-foreground/75">
+                              {argsLabel}
+                            </span>
+                          ) : null}
+                          <span className="min-w-0 truncate text-xs text-muted-foreground">
+                            {command.description}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )
+            )}
           </div>
         </motion.div>
       )}
