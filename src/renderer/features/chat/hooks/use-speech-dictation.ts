@@ -15,6 +15,8 @@ import {
   type SpeechDraftState,
 } from "@renderer/features/chat/components/enhanced-input/speech-dictation-state";
 import { isMacPlatform } from "@renderer/lib/platform";
+import { trackEvent } from "@renderer/lib/analytics/tracker";
+import { DICTATION_EVENTS } from "@renderer/lib/analytics/events";
 
 const ACTIVE_SPEECH_STATUSES = new Set<SpeechInputState["status"]>([
   "requesting-permission",
@@ -173,13 +175,21 @@ export function useSpeechDictation({
     draftStateRef.current = nextDraft;
     finalEventIdsRef.current.clear();
 
+    const isRetry = speechState.status === "error";
+    trackEvent(DICTATION_EVENTS.STARTED, { isRetry });
+
     const result = await window.collabute.speechInput.start();
     if (!result.success) {
+      trackEvent(DICTATION_EVENTS.START_FAILED, {
+        code: result.code ?? "UNKNOWN",
+        isRetry,
+      });
       setDraftState(null);
       draftStateRef.current = null;
       return;
     }
 
+    trackEvent(DICTATION_EVENTS.START_SUCCEEDED, { isRetry });
     activeSessionIdRef.current = result.sessionId ?? null;
   }, [input, meetingRecordingActive, speechState.status, speechSupported, textareaRef]);
 
@@ -247,6 +257,7 @@ export function useSpeechDictation({
         : undefined,
     speechFeedback,
     onToggleSpeechInput: toggleSpeechInput,
+    onDismissSpeechError: stopSpeechInput,
     onSyncOverlayScroll: syncOverlayScroll,
   };
 }

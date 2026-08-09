@@ -286,6 +286,13 @@ export const AI_CHAT_EVENTS = {
   CONVERSATION_CLEARED: "AI_Conversation_Cleared",
 } as const;
 
+// Chat dictation (speech-to-text input)
+export const DICTATION_EVENTS = {
+  STARTED: "Dictation_Started",
+  START_SUCCEEDED: "Dictation_Start_Succeeded",
+  START_FAILED: "Dictation_Start_Failed",
+} as const;
+
 export const QUICK_ACTION_EVENTS = {
   MENU_OPENED: "QuickAction_Menu_Opened",
   MENU_CLOSED: "QuickAction_Menu_Closed",
@@ -669,6 +676,7 @@ export type AnalyticsEventName =
   | (typeof SEARCH_EVENTS)[keyof typeof SEARCH_EVENTS]
   | (typeof CHAT_EVENTS)[keyof typeof CHAT_EVENTS]
   | (typeof AI_CHAT_EVENTS)[keyof typeof AI_CHAT_EVENTS]
+  | (typeof DICTATION_EVENTS)[keyof typeof DICTATION_EVENTS]
   | (typeof QUICK_ACTION_EVENTS)[keyof typeof QUICK_ACTION_EVENTS]
   | (typeof DASHBOARD_EVENTS)[keyof typeof DASHBOARD_EVENTS]
   | (typeof MEETING_LIBRARY_EVENTS)[keyof typeof MEETING_LIBRARY_EVENTS]

@@ -214,6 +214,7 @@ export function EnhancedChatInput({
     speechDisabledReason,
     speechFeedback,
     onToggleSpeechInput,
+    onDismissSpeechError,
     onSyncOverlayScroll,
   } = useSpeechDictation({
     input,
@@ -872,18 +873,42 @@ export function EnhancedChatInput({
               </span>
             )}
           </div>
-          <span
-            className={cn(
-              "min-w-0 truncate text-[10px]",
-              speechState.status === "error" && "text-destructive",
-              speechState.status === "listening" && "text-accent"
-            )}
-          >
-            {speechFeedback ||
-              (isCommandMode
-                ? "↑↓ navigate • Enter select • Esc cancel"
-                : "\u00A0")}
-          </span>
+          {speechState.status === "error" ? (
+            <span className="flex min-w-0 items-center gap-2 text-[10px] text-destructive">
+              <span className="min-w-0 truncate">{speechFeedback}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  void onToggleSpeechInput();
+                }}
+                className="shrink-0 font-medium underline decoration-destructive/70 underline-offset-2 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+              >
+                Retry
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void onDismissSpeechError();
+                }}
+                className="shrink-0 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+                aria-label="Dismiss dictation error"
+              >
+                Dismiss
+              </button>
+            </span>
+          ) : (
+            <span
+              className={cn(
+                "min-w-0 truncate text-[10px]",
+                speechState.status === "listening" && "text-accent"
+              )}
+            >
+              {speechFeedback ||
+                (isCommandMode
+                  ? "↑↓ navigate • Enter select • Esc cancel"
+                  : "\u00A0")}
+            </span>
+          )}
         </div>
         ) : null}
       </form>

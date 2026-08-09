@@ -10,9 +10,6 @@ import type { PermissionsService } from "./permissions";
 import type { RecordingService } from "./recording";
 import { AppleSpeechBridge } from "./apple-speech-bridge";
 import { ipcBroadcaster } from "../utils/ipc-broadcaster";
-import { timerRegistry } from "../utils/timer-registry";
-
-const ERROR_RESET_MS = 2600;
 
 function normalizeSpeechStartError(error: unknown): {
   message: string;
@@ -72,7 +69,7 @@ function normalizeSpeechStartError(error: unknown): {
   }
 
   return {
-    message: rawMessage,
+    message: "Could not start dictation. Please try again.",
     code: "START_FAILED",
   };
 }
@@ -87,7 +84,6 @@ export class SpeechInputService {
   };
 
   private bridge: AppleSpeechBridge | null = null;
-  private errorResetTimer: NodeJS.Timeout | null = null;
   private pendingStopPromise: Promise<RecordingControlResponse> | null = null;
   private transcriptSequence = 0;
 
@@ -125,7 +121,7 @@ export class SpeechInputService {
   }
 
   async start(): Promise<SpeechInputStartResponse> {
-    if (this.state.status !== "idle") {
+    if (this.state.status !== "idle" && this.state.status !== "error") {
       return {
         success: false,
         error: "Dictation is already active.",
@@ -155,7 +151,6 @@ export class SpeechInputService {
       };
     }
 
-    this.clearErrorResetTimer();
     this.updateState({
       status: "requesting-permission",
       error: null,
@@ -313,17 +308,6 @@ export class SpeechInputService {
       startedAt: null,
     });
 
-    this.errorResetTimer = timerRegistry.setTimeout(() => {
-      this.updateState({
-        status: "idle",
-        error: null,
-        audioLevel: 0,
-        sessionId: null,
-        startedAt: null,
-      });
-      this.errorResetTimer = null;
-    }, ERROR_RESET_MS);
-
     return { success: false, error, code };
   }
 
@@ -340,17 +324,6 @@ export class SpeechInputService {
       audioLevel: 0,
       startedAt: null,
     });
-
-    this.errorResetTimer = timerRegistry.setTimeout(() => {
-      this.updateState({
-        status: "idle",
-        error: null,
-        audioLevel: 0,
-        sessionId: null,
-        startedAt: null,
-      });
-      this.errorResetTimer = null;
-    }, ERROR_RESET_MS);
   }
 
   private updateState(
@@ -370,22 +343,12 @@ export class SpeechInputService {
     );
   }
 
-  private clearErrorResetTimer(): void {
-    if (!this.errorResetTimer) {
-      return;
-    }
-
-    timerRegistry.clearTimeout(this.errorResetTimer);
-    this.errorResetTimer = null;
-  }
-
   private resetBridge(): void {
     this.bridge?.destroy();
     this.bridge = null;
   }
 
   destroy(): void {
-    this.clearErrorResetTimer();
     if (this.state.status !== "idle") {
       void this.stop("APP_QUIT");
     }
