@@ -8,6 +8,7 @@ import type {
   BulkTaskPreviewArtifactData,
   BulkRetryRequest,
   CalendarEventPreviewArtifactData,
+  SchedulePreviewArtifactData,
   EmailPreviewArtifactData,
   NotionPagePreviewArtifactData,
   ConnectPromptArtifactData,
@@ -33,6 +34,7 @@ import { BulkTaskPreviewCard } from "./bulk-task-preview-card";
 import { TaskSuccessCard } from "./task-success-card";
 import { TaskErrorCard } from "./task-error-card";
 import { CalendarEventPreviewCard } from "./calendar-event-preview-card";
+import { SchedulePreviewCard } from "./schedule-preview-card";
 import { EmailPreviewCard } from "./email-preview-card";
 import { NotionPagePreviewCard } from "./notion-page-preview-card";
 import { ConnectPromptCard } from "./connect-prompt-card";
@@ -56,6 +58,7 @@ interface ArtifactRendererProps {
     meetingId: string,
     transcriptFocus?: TranscriptFocus | null
   ) => void;
+  onViewSchedule?: (scheduleId: string) => void;
   onSuggestionApprove?: (
     id: string,
     modifications?: SuggestionModifications
@@ -68,7 +71,8 @@ interface ArtifactRendererProps {
   teamMembers?: LinearTeamMember[];
   onConnectIntegration?: (
     integrationType: string,
-    data?: ConnectPromptArtifactData
+    data?: ConnectPromptArtifactData,
+    options?: { projectId?: string }
   ) => Promise<void> | void;
   onConfirmAction?: (
     pendingId: string,
@@ -203,6 +207,7 @@ function getExecutedBulkCount(value: unknown, fallback: number): number {
 export function ArtifactRenderer({
   artifact,
   onViewMeeting,
+  onViewSchedule,
   onSuggestionApprove,
   onSuggestionReject,
   onSuggestionModify,
@@ -458,6 +463,19 @@ export function ArtifactRenderer({
         );
       }
 
+      case "schedule_preview": {
+        const scheduleData = artifact.data as SchedulePreviewArtifactData;
+        if (!scheduleData) return null;
+        if (scheduleData.pendingId && !onConfirmAction) return null;
+        return (
+          <SchedulePreviewCard
+            data={scheduleData}
+            onConfirm={onConfirmAction ?? (async () => ({ success: false }))}
+            onViewSchedule={onViewSchedule}
+          />
+        );
+      }
+
       case "email_preview": {
         const emailData = artifact.data as EmailPreviewArtifactData;
         if (!emailData) return null;
@@ -539,14 +557,16 @@ export function ArtifactRenderer({
             reason={connectData.reason}
             requiredAction={connectData.requiredAction}
             resume={connectData.resume}
+            availableProjects={connectData.availableProjects}
             layout={layout}
             hasPrecedingText={hasPrecedingText}
             onConnect={
               onConnectIntegration
-                ? () =>
+                ? (options) =>
                     onConnectIntegration(
                       connectData.integrationType,
-                      connectData
+                      connectData,
+                      options
                     )
                 : undefined
             }

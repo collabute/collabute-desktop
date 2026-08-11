@@ -16,6 +16,8 @@ interface IntegrationConnectActionInput {
   provider: string;
   data?: ConnectPromptArtifactData;
   resume?: () => Promise<void> | void;
+  /** When set, select this PostHog/Jira project instead of opening settings. */
+  projectId?: string;
 }
 
 function getConnectionError(result: unknown, fallback: string): string | null {
@@ -72,8 +74,27 @@ export function useIntegrationConnectAction({
     [queryClient]
   );
 
+  const selectPosthogProject = useCallback(
+    async (projectId: string, resume?: () => Promise<void> | void) => {
+      setConnectingProvider("posthog");
+      try {
+        await window.collabute.posthogMcp.selectProject(projectId);
+        await invalidateIntegrationQueries("posthog");
+        await resume?.();
+      } finally {
+        setConnectingProvider(null);
+      }
+    },
+    [invalidateIntegrationQueries]
+  );
+
   const connect = useCallback(
-    async ({ provider, data, resume }: IntegrationConnectActionInput) => {
+    async ({
+      provider,
+      data,
+      resume,
+      projectId,
+    }: IntegrationConnectActionInput) => {
       const normalizedProvider = normalizeIntegrationProvider(provider);
       const action = data ? inferRequiredAction(data) : "connect";
 
@@ -82,11 +103,52 @@ export function useIntegrationConnectAction({
         action === "ask_admin" ||
         action === "upgrade" ||
         action === "resolve_conflict" ||
-        action === "open_settings" ||
-        action === "select_default_team" ||
-        action === "select_default_project"
+        action === "open_settings"
       ) {
         onOpenSettings?.(normalizedProvider);
+        return;
+      }
+
+      if (
+        action === "select_default_team" ||
+        ((action === "select_default_project" || action === "select_project") &&
+          normalizedProvider !== "posthog")
+      ) {
+        onOpenSettings?.(normalizedProvider);
+        return;
+      }
+
+      if (
+        (action === "select_project" || action === "select_default_project") &&
+        normalizedProvider === "posthog"
+      ) {
+        const explicitProjectId =
+          projectId?.trim() ||
+          (typeof data?.setup?.missingScope === "string" &&
+          /^[0-9]+$/.test(data.setup.missingScope)
+            ? data.setup.missingScope
+            : undefined);
+
+        if (explicitProjectId) {
+          await selectPosthogProject(explicitProjectId, resume);
+          return;
+        }
+
+        const listed =
+          data?.availableProjects && data.availableProjects.length > 0
+            ? data.availableProjects
+            : await window.collabute.posthogMcp.getProjects().catch(() => []);
+
+        if (listed.length === 1) {
+          await selectPosthogProject(listed[0].id, resume);
+          return;
+        }
+
+        // Multiple projects without an explicit pick — caller should show picker.
+        // Fall back to settings only when we cannot list projects at all.
+        if (listed.length === 0) {
+          onOpenSettings?.(normalizedProvider);
+        }
         return;
       }
 
@@ -145,11 +207,12 @@ export function useIntegrationConnectAction({
         setConnectingProvider(null);
       }
     },
-    [invalidateIntegrationQueries, onOpenSettings]
+    [invalidateIntegrationQueries, onOpenSettings, selectPosthogProject]
   );
 
   return {
     connect,
+    selectPosthogProject,
     connectingProvider,
   };
 }

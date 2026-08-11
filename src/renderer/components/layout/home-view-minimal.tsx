@@ -84,6 +84,7 @@ interface HomeViewMinimalProps {
   onStopRecording: () => void;
   lastCompletedMeeting?: RecentMeetingData | null;
   onViewMeeting?: (meetingId: string) => void;
+  onViewSchedule?: (scheduleId: string) => void;
   onViewTask?: (taskId: string) => void;
   onViewProjectTasks?: (projectId: string) => void;
   onViewUpcomingMeeting?: (context: UpcomingMeetingContext) => void;
@@ -238,6 +239,7 @@ export const HomeViewMinimal = memo(
     onSubmitSelection,
     lastCompletedMeeting,
     onViewMeeting,
+    onViewSchedule,
     onViewTask,
     onViewProjectTasks,
     onViewUpcomingMeeting,
@@ -369,14 +371,29 @@ export const HomeViewMinimal = memo(
     });
 
     const handleConnectIntegrationFromChat = useCallback(
-      async (integrationType: string, data?: ConnectPromptArtifactData) => {
+      async (
+        integrationType: string,
+        data?: ConnectPromptArtifactData,
+        options?: { projectId?: string }
+      ) => {
+        const resumeMessage = data?.resume?.message;
         await runIntegrationConnect({
           provider: integrationType,
           data,
-          resume: data?.resume?.message
+          projectId: options?.projectId,
+          resume: resumeMessage
             ? () =>
-                onSendMessage(data.resume!.message, undefined, {
-                  providerContext: data.resume!.providerContext,
+                onSendMessage(resumeMessage, undefined, {
+                  providerContext: {
+                    ...data?.resume?.providerContext,
+                    ...(options?.projectId
+                      ? {
+                          posthog: {
+                            projectId: options.projectId,
+                          },
+                        }
+                      : {}),
+                  },
                 })
             : undefined,
         });
@@ -690,6 +707,7 @@ export const HomeViewMinimal = memo(
             onSuggestionClick={onSendMessage}
             onConfirmAction={onConfirmAction}
             onViewMeeting={onViewMeeting}
+            onViewSchedule={onViewSchedule}
             teamMembers={teamMembers}
             onOpenSettings={onOpenSettings}
             onConnectIntegration={handleConnectIntegrationFromChat}

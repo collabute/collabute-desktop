@@ -1178,14 +1178,29 @@ export const MeetingDetail = memo(
     );
 
     const handleConnectIntegrationFromChat = useCallback(
-      async (integrationType: string, data?: ConnectPromptArtifactData) => {
+      async (
+        integrationType: string,
+        data?: ConnectPromptArtifactData,
+        options?: { projectId?: string }
+      ) => {
+        const resumeMessage = data?.resume?.message;
         await runIntegrationConnect({
           provider: integrationType,
           data,
-          resume: data?.resume?.message
+          projectId: options?.projectId,
+          resume: resumeMessage
             ? () =>
-                handleSend(data.resume!.message, undefined, {
-                  providerContext: data.resume!.providerContext,
+                handleSend(resumeMessage, undefined, {
+                  providerContext: {
+                    ...data?.resume?.providerContext,
+                    ...(options?.projectId
+                      ? {
+                          posthog: {
+                            projectId: options.projectId,
+                          },
+                        }
+                      : {}),
+                  },
                 })
             : undefined,
         });
@@ -1627,23 +1642,8 @@ export const MeetingDetail = memo(
     const handleCopyShareLink = useCallback(
       async (accessMode: "public" | "private") => {
         try {
-          // Fast path: the meeting already carries a cached public link (generated server-side
-          // when it finished processing) — copy it instantly with no API round-trip.
-          const cachedShareUrl = meeting?.shareUrl;
-          if (cachedShareUrl) {
-            await window.collabute.clipboard.writeText(cachedShareUrl);
-            setIsLinkCopied(true);
-            setTimeout(() => setIsLinkCopied(false), 2000);
-            trackEvent("Meeting_Shared", {
-              meetingId,
-              meetingName: meeting?.title,
-              method: "copy_link",
-              accessMode,
-            });
-            return;
-          }
-
-          // Fallback: no cached link yet (e.g. just-processed meeting) — create one on the fly.
+          // Create links only after an authorized user action. Meeting payloads
+          // never provide a cached automatic public URL.
           const result = await createShareLink.mutateAsync({
             meetingId,
             accessMode,
@@ -1667,7 +1667,7 @@ export const MeetingDetail = memo(
             : new Error("Failed to copy share link. Please try again.");
         }
       },
-      [meetingId, meeting?.title, meeting?.shareUrl, createShareLink]
+      [meetingId, meeting?.title, createShareLink]
     );
 
     // Show spinner when: no data and loading, OR we have partial data (no brief) and are fetching full detail
@@ -2030,9 +2030,7 @@ export const MeetingDetail = memo(
                           isInternalShareBusy={
                             isCreatingInternalShares || isRevokingInternalShare
                           }
-                          onCopyShareLink={
-                            meeting.shareUrl ? handleCopyShareLink : undefined
-                          }
+                          onCopyShareLink={handleCopyShareLink}
                           isLinkCopied={isLinkCopied}
                           defaultSlackMessage={prefilledShareMessage}
                           openSlackComposerNonce={openSlackComposerNonce}
@@ -2904,7 +2902,8 @@ function ChatMessagesList({
   }>;
   onConnectIntegration?: (
     integrationType: string,
-    data?: ConnectPromptArtifactData
+    data?: ConnectPromptArtifactData,
+    options?: { projectId?: string }
   ) => Promise<void> | void;
   onRetryFailed?: (payload: BulkRetryRequest) => void;
 }) {
@@ -2965,7 +2964,8 @@ interface MeetingChatRowProps {
   }>;
   onConnectIntegration?: (
     integrationType: string,
-    data?: ConnectPromptArtifactData
+    data?: ConnectPromptArtifactData,
+    options?: { projectId?: string }
   ) => Promise<void> | void;
   onRetryFailed?: (payload: BulkRetryRequest) => void;
 }

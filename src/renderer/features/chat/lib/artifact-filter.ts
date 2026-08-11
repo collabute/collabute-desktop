@@ -28,6 +28,19 @@ export function shouldHideArtifact(
     (typeof resultType === "string" &&
       ALWAYS_VISIBLE_RESULT_TYPES.has(resultType));
 
+  // Connect / disambiguation prompts must always surface — including when a
+  // read-only provider tool (PostHog/GitHub) would otherwise be hidden.
+  if (
+    resultType === "connect_prompt" ||
+    resultType === "disambiguation_prompt" ||
+    resultType === "access_prompt" ||
+    (result &&
+      typeof result === "object" &&
+      (result as { notConnected?: unknown }).notConnected === true)
+  ) {
+    return false;
+  }
+
   // Always show artifacts with errors if they're user-facing actions
   // But hide background tool calls that failed
 

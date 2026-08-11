@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   LinkIcon,
   CalendarIcon,
@@ -25,7 +25,8 @@ interface ConnectPromptCardProps {
   reason?: ConnectPromptArtifactData["reason"];
   requiredAction?: ConnectPromptArtifactData["requiredAction"];
   resume?: ConnectPromptArtifactData["resume"];
-  onConnect?: () => Promise<void> | void;
+  availableProjects?: ConnectPromptArtifactData["availableProjects"];
+  onConnect?: (options?: { projectId?: string }) => Promise<void> | void;
   layout?: "standalone" | "inline";
   hasPrecedingText?: boolean;
 }
@@ -157,12 +158,20 @@ export function ConnectPromptCard({
   reason,
   requiredAction,
   resume,
+  availableProjects,
   onConnect,
   layout = "standalone",
   hasPrecedingText = true,
 }: ConnectPromptCardProps) {
   const [state, setState] = useState<"idle" | "connecting" | "failed">("idle");
   const [localError, setLocalError] = useState<string | null>(null);
+  const [projects, setProjects] = useState<
+    NonNullable<ConnectPromptArtifactData["availableProjects"]>
+  >(availableProjects ?? []);
+  const [selectedProjectId, setSelectedProjectId] = useState(
+    availableProjects?.[0]?.id ?? ""
+  );
+  const [loadingProjects, setLoadingProjects] = useState(false);
   const normalizedProvider = normalizeIntegrationProvider(integrationType);
   const config =
     INTEGRATION_CONFIG[normalizedProvider ?? integrationType] ??
@@ -175,6 +184,9 @@ export function ConnectPromptCard({
     reason,
     requiredAction,
   });
+  const needsPosthogProjectPicker =
+    normalizedProvider === "posthog" &&
+    (action === "select_project" || action === "select_default_project");
   const canConnect = Boolean(onConnect);
   const actionLabel = getConnectPromptActionLabel({
     type: "connect_prompt",
@@ -193,71 +205,170 @@ export function ConnectPromptCard({
         ? "Your current plan does not include this integration."
         : action === "select_default_team"
           ? "Choose a default Linear team before using this workflow."
-          : action === "select_default_project"
-            ? "Choose a default Jira project before using this workflow."
+          : action === "select_default_project" || action === "select_project"
+            ? normalizedProvider === "posthog"
+              ? "Choose a PostHog project to continue."
+              : "Choose a default Jira project before using this workflow."
             : "";
   const statusCopy =
-    action === "connect" || action === "reconnect"
-      ? ""
-      : supportingCopy;
+    action === "connect" || action === "reconnect" ? "" : supportingCopy;
+
+  useEffect(() => {
+    if (!needsPosthogProjectPicker) return;
+    if (availableProjects && availableProjects.length > 0) {
+      setProjects(availableProjects);
+      setSelectedProjectId((current) => current || availableProjects[0]?.id || "");
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingProjects(true);
+    void window.collabute.posthogMcp
+      .getProjects()
+      .then((listed) => {
+        if (cancelled) return;
+        setProjects(listed);
+        setSelectedProjectId((current) => current || listed[0]?.id || "");
+        if (listed.length === 0) {
+          setLocalError(
+            "No PostHog projects were found. Reconnect PostHog or pick a project in Settings."
+          );
+        }
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        setLocalError(
+          error instanceof Error
+            ? error.message
+            : "Failed to load PostHog projects"
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingProjects(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [availableProjects, needsPosthogProjectPicker]);
 
   const handleConnect = async () => {
     if (!onConnect || state === "connecting") return;
+    if (needsPosthogProjectPicker && !selectedProjectId) {
+      setLocalError("Select a PostHog project to continue.");
+      return;
+    }
     setState("connecting");
     setLocalError(null);
     try {
-      await onConnect();
+      await onConnect(
+        needsPosthogProjectPicker ? { projectId: selectedProjectId } : undefined
+      );
       setState("idle");
     } catch (error) {
       setState("failed");
-      setLocalError(error instanceof Error ? error.message : "Connection failed");
+      setLocalError(
+        error instanceof Error ? error.message : "Connection failed"
+      );
     }
   };
 
+  const projectPicker =
+    needsPosthogProjectPicker && projects.length > 0 ? (
+      <select
+        value={selectedProjectId}
+        onChange={(event) => setSelectedProjectId(event.target.value)}
+        disabled={state === "connecting" || loadingProjects}
+        className="h-9 max-w-[220px] rounded-xl border border-border bg-background px-3 text-sm"
+      >
+        {projects.map((project) => (
+          <option key={project.id} value={project.id}>
+            {project.organizationName
+              ? `${project.name} (${project.organizationName})`
+              : project.name}
+          </option>
+        ))}
+      </select>
+    ) : null;
+
+  const buttonLabel =
+    state === "connecting"
+      ? needsPosthogProjectPicker
+        ? "Selecting..."
+        : "Connecting..."
+      : loadingProjects
+        ? "Loading projects..."
+        : actionLabel;
+
+  const actionButton = (
+    <button
+      type="button"
+      onClick={handleConnect}
+      disabled={
+        state === "connecting" ||
+        loadingProjects ||
+        (needsPosthogProjectPicker && !selectedProjectId)
+      }
+      className={cn(
+        buttonVariants({ variant: "default", size: "sm" }),
+        "relative z-[1] h-9 w-fit shrink-0 cursor-pointer gap-2 rounded-xl px-3 text-sm shadow-sm"
+      )}
+    >
+      {config.logoSrc || normalizedProvider === "linear" ? (
+        <ConnectPromptButtonLogo
+          integrationType={integrationType}
+          logoSrc={config.logoSrc}
+          icon={Icon}
+          color={config.color}
+        />
+      ) : (
+        <Icon
+          className={cn("pointer-events-none h-4 w-4 shrink-0", config.color)}
+        />
+      )}
+      {buttonLabel}
+    </button>
+  );
+
   const actionContent = canConnect ? (
     layout === "inline" ? (
-      <button
-        type="button"
-        onClick={handleConnect}
-        disabled={state === "connecting"}
-        className={cn(
-          buttonVariants({ variant: "default", size: "sm" }),
-          "relative z-[1] h-9 w-fit shrink-0 cursor-pointer gap-2 rounded-xl px-3 text-sm shadow-sm"
-        )}
-      >
-        {config.logoSrc || normalizedProvider === "linear" ? (
-          <ConnectPromptButtonLogo
-            integrationType={integrationType}
-            logoSrc={config.logoSrc}
-            icon={Icon}
-            color={config.color}
-          />
-        ) : (
-          <Icon className={cn("pointer-events-none h-4 w-4 shrink-0", config.color)} />
-        )}
-        {state === "connecting" ? "Connecting..." : actionLabel}
-      </button>
+      <div className="relative z-[1] flex flex-wrap items-center gap-2">
+        {projectPicker}
+        {actionButton}
+      </div>
     ) : (
-      <Button
-        variant="default"
-        size="sm"
-        type="button"
-        onClick={handleConnect}
-        disabled={state === "connecting"}
-        className="h-9 w-fit shrink-0 rounded-xl px-3 text-sm"
-      >
-        {config.logoSrc || normalizedProvider === "linear" ? (
-          <ConnectPromptButtonLogo
-            integrationType={integrationType}
-            logoSrc={config.logoSrc}
-            icon={Icon}
-            color={config.color}
-          />
-        ) : (
-          <Icon className={cn("pointer-events-none h-4 w-4 shrink-0", config.color)} />
-        )}
-        {state === "connecting" ? "Connecting..." : actionLabel}
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        {projectPicker}
+        <Button
+          variant="default"
+          size="sm"
+          type="button"
+          onClick={handleConnect}
+          disabled={
+            state === "connecting" ||
+            loadingProjects ||
+            (needsPosthogProjectPicker && !selectedProjectId)
+          }
+          className="h-9 w-fit shrink-0 rounded-xl px-3 text-sm"
+        >
+          {config.logoSrc || normalizedProvider === "linear" ? (
+            <ConnectPromptButtonLogo
+              integrationType={integrationType}
+              logoSrc={config.logoSrc}
+              icon={Icon}
+              color={config.color}
+            />
+          ) : (
+            <Icon
+              className={cn(
+                "pointer-events-none h-4 w-4 shrink-0",
+                config.color
+              )}
+            />
+          )}
+          {buttonLabel}
+        </Button>
+      </div>
     )
   ) : (
     <span
@@ -271,9 +382,7 @@ export function ConnectPromptCard({
   );
 
   const bodyCopy =
-    !hasPrecedingText && message.trim()
-      ? message.trim()
-      : statusCopy;
+    !hasPrecedingText && message.trim() ? message.trim() : statusCopy;
 
   const content = (
     <div

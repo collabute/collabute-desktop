@@ -54,6 +54,7 @@ export type IntegrationRequirementAction =
   | "reconnect"
   | "select_default_team"
   | "select_default_project"
+  | "select_project"
   | "ask_admin"
   | "upgrade"
   | "resolve_conflict"
@@ -73,6 +74,7 @@ export type ArtifactType =
   | "task_preview"
   | "bulk_task_preview"
   | "calendar_event_preview"
+  | "schedule_preview"
   | "email_preview"
   | "notion_page_preview"
   | "company_brain_preview"
@@ -156,6 +158,12 @@ export interface ConnectPromptArtifactData {
   scope?: string | string[];
   toolName?: string;
   resume?: IntegrationRequirementResumeContext;
+  availableProjects?: Array<{
+    id: string;
+    name: string;
+    organizationId?: string | null;
+    organizationName?: string | null;
+  }>;
   setup?: {
     providerConflictWith?: IntegrationMentionProvider;
     missingScope?: string;
@@ -284,6 +292,33 @@ export interface CalendarEventPreviewArtifactData {
   };
   currentValues?: Record<string, unknown>;
   proposedChanges?: Record<string, unknown>;
+  requiresConfirmation: boolean;
+  confirmationState?: ConfirmationState;
+  confirmationResult?: Record<string, unknown>;
+  confirmationError?: string;
+  error?: string;
+}
+
+export interface SchedulePreviewArtifactData {
+  type: "schedule_preview";
+  action?: "create";
+  pendingId: string;
+  schedule?: {
+    kind: "ONE_SHOT" | "RECURRING";
+    name: string;
+    prompt: string;
+    timezone: string;
+    scheduleSpec:
+      | { type: "once"; runAt: string }
+      | { type: "cron"; expression: string }
+      | { type: "rrule"; rrule: string };
+    deadlineSpec?: { type: "absolute" | "offset_hours"; value: string | number } | null;
+    trustMode: "ask_first" | "confirm_preview" | "auto_execute";
+    delivery?: { inbox?: boolean; email?: boolean; slack?: boolean };
+    context?: Record<string, unknown> | null;
+    source?: "chat" | "meeting" | "manual";
+    sourceMeetingId?: string | null;
+  };
   requiresConfirmation: boolean;
   confirmationState?: ConfirmationState;
   confirmationResult?: Record<string, unknown>;
@@ -482,6 +517,7 @@ export interface Artifact {
     | TaskPreviewArtifactData
     | BulkTaskPreviewArtifactData
     | CalendarEventPreviewArtifactData
+    | SchedulePreviewArtifactData
     | EmailPreviewArtifactData
     | ConnectPromptArtifactData
     | VercelProjectSelectionArtifactData

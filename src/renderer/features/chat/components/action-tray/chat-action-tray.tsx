@@ -6,6 +6,7 @@ import type { LinearTeamMember } from "@shared/types";
 import { cn } from "@renderer/lib/utils";
 import { Button } from "@renderer/components/ui/button";
 import { CalendarEventPreviewCard } from "@renderer/features/chat/components/artifacts/calendar-event-preview-card";
+import { SchedulePreviewCard } from "@renderer/features/chat/components/artifacts/schedule-preview-card";
 import { BulkTaskPreviewCard } from "@renderer/features/chat/components/artifacts/bulk-task-preview-card";
 import { ConnectPromptCard } from "@renderer/features/chat/components/artifacts/connect-prompt-card";
 import { EmailPreviewCard } from "@renderer/features/chat/components/artifacts/email-preview-card";
@@ -16,6 +17,7 @@ import type {
   BulkTaskPreviewArtifactData,
   BulkRetryRequest,
   CalendarEventPreviewArtifactData,
+  SchedulePreviewArtifactData,
   ConnectPromptArtifactData,
   EmailPreviewArtifactData,
   NotionPagePreviewArtifactData,
@@ -46,7 +48,8 @@ interface ChatActionTrayProps {
   }>;
   onConnectIntegration?: (
     integrationType: string,
-    data?: ConnectPromptArtifactData
+    data?: ConnectPromptArtifactData,
+    options?: { projectId?: string }
   ) => Promise<void> | void;
   onRetryFailed?: (payload: BulkRetryRequest) => void;
 }
@@ -167,6 +170,18 @@ function renderReviewArtifact({
     );
   }
 
+  if (action.artifact.type === "schedule_preview") {
+    return (
+      <SchedulePreviewCard
+        data={action.artifact.data as SchedulePreviewArtifactData}
+        autoSubmitNonce={autoSubmitNonce}
+        autoCancelNonce={autoCancelNonce}
+        onStateChange={onStateChange}
+        onConfirm={onConfirmAction}
+      />
+    );
+  }
+
   if (action.artifact.type === "email_preview") {
     return (
       <EmailPreviewCard
@@ -203,10 +218,12 @@ function renderReviewArtifact({
         reason={data.reason}
         requiredAction={data.requiredAction}
         resume={data.resume}
+        availableProjects={data.availableProjects}
         hasPrecedingText={false}
         onConnect={
           onConnectIntegration
-            ? () => onConnectIntegration(data.integrationType, data)
+            ? (options) =>
+                onConnectIntegration(data.integrationType, data, options)
             : undefined
         }
       />

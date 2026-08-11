@@ -97,4 +97,75 @@ describe("integration requirement artifacts", () => {
     });
     expect(getConnectPromptActionLabel(result)).toBe("Connect Google Calendar");
   });
+
+  it("normalizes access_prompt into ask_admin connect prompts", () => {
+    const result = normalizeConnectPromptResult(
+      {
+        type: "access_prompt",
+        notConnected: false,
+        integrationType: "posthog",
+        integrationName: "PostHog",
+        reason: "permission_denied",
+        requiredAction: "ask_admin",
+        message: "Ask an admin to enable PostHog.",
+      },
+      { toolName: "posthogAskAnalytics" }
+    );
+
+    expect(result).toMatchObject({
+      type: "connect_prompt",
+      notConnected: true,
+      integrationType: "posthog",
+      reason: "permission_denied",
+      requiredAction: "ask_admin",
+    });
+    expect(getConnectPromptActionLabel(result as never)).toBe("Ask admin");
+  });
+
+  it("normalizes reconnect tool_error into reconnect connect prompts", () => {
+    const result = normalizeConnectPromptResult(
+      {
+        type: "tool_error",
+        integrationType: "posthog",
+        integrationName: "PostHog",
+        message: "Reconnect PostHog to finish setup",
+      },
+      { toolName: "posthogRunQuery" }
+    );
+
+    expect(result).toMatchObject({
+      type: "connect_prompt",
+      reason: "reconnect_required",
+      requiredAction: "reconnect",
+      integrationType: "posthog",
+    });
+    expect(getConnectPromptActionLabel(result as never)).toBe("Reconnect PostHog");
+  });
+
+  it("keeps PostHog provider_result connect prompts visible", () => {
+    expect(
+      shouldHideArtifact("posthogAskAnalytics", {
+        type: "connect_prompt",
+        notConnected: true,
+        integrationType: "posthog",
+        integrationName: "PostHog",
+        message: "Connect PostHog to continue.",
+      })
+    ).toBe(false);
+  });
+
+  it("labels PostHog select_project actions correctly", () => {
+    const prompt = normalizeConnectPromptData({
+      type: "connect_prompt",
+      notConnected: true,
+      integrationType: "posthog",
+      integrationName: "PostHog",
+      reason: "setup_required",
+      requiredAction: "select_project",
+      message: "Pick a PostHog project.",
+    });
+
+    expect(prompt.requiredAction).toBe("select_project");
+    expect(getConnectPromptActionLabel(prompt)).toBe("Select PostHog project");
+  });
 });

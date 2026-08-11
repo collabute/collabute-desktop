@@ -77,11 +77,13 @@ export interface HomeChatThreadProps {
   currentUserName: string;
   onSuggestionClick: (question: string) => void;
   onViewMeeting?: (meetingId: string) => void;
+  onViewSchedule?: (scheduleId: string) => void;
   teamMembers?: LinearTeamMember[];
   onOpenSettings?: () => void;
   onConnectIntegration?: (
     integrationType: string,
-    data?: ConnectPromptArtifactData
+    data?: ConnectPromptArtifactData,
+    options?: { projectId?: string }
   ) => Promise<void> | void;
   onConfirmAction?: (
     pendingId: string,
@@ -104,6 +106,7 @@ export function HomeChatThread({
   currentUserName,
   onSuggestionClick,
   onViewMeeting,
+  onViewSchedule,
   teamMembers,
   onOpenSettings,
   onConnectIntegration,
@@ -159,6 +162,7 @@ export function HomeChatThread({
                     message={message}
                     currentUserName={currentUserName}
                     onViewMeeting={onViewMeeting}
+                    onViewSchedule={onViewSchedule}
                     teamMembers={teamMembers}
                     onConnectIntegration={
                       onConnectIntegration ??
@@ -374,6 +378,7 @@ function StreamingStatusMarker({ message }: { message: ChatMessage }) {
 type ConnectPromptRendererProps = Pick<
   Parameters<typeof ArtifactRenderer>[0],
   | "onViewMeeting"
+  | "onViewSchedule"
   | "teamMembers"
   | "onConnectIntegration"
   | "onConfirmAction"
@@ -411,6 +416,7 @@ const HomeChatBubble = memo(
     message,
     currentUserName,
     onViewMeeting,
+    onViewSchedule,
     teamMembers,
     onConnectIntegration,
     onConfirmAction,
@@ -421,10 +427,12 @@ const HomeChatBubble = memo(
     message: ChatMessage;
     currentUserName: string;
     onViewMeeting?: (meetingId: string) => void;
+    onViewSchedule?: (scheduleId: string) => void;
     teamMembers?: LinearTeamMember[];
     onConnectIntegration?: (
       integrationType: string,
-      data?: ConnectPromptArtifactData
+      data?: ConnectPromptArtifactData,
+      options?: { projectId?: string }
     ) => Promise<void> | void;
     onConfirmAction?: (
       pendingId: string,
@@ -564,6 +572,7 @@ const HomeChatBubble = memo(
 
     const artifactRendererProps = {
       onViewMeeting,
+      onViewSchedule,
       teamMembers,
       onConnectIntegration,
       onConfirmAction,
@@ -698,6 +707,7 @@ const HomeChatBubble = memo(
     prev.currentUserName === next.currentUserName &&
     prev.teamMembers === next.teamMembers &&
     prev.onViewMeeting === next.onViewMeeting &&
+    prev.onViewSchedule === next.onViewSchedule &&
     prev.onConnectIntegration === next.onConnectIntegration &&
     prev.onConfirmAction === next.onConfirmAction &&
     prev.onRetryFailed === next.onRetryFailed &&
