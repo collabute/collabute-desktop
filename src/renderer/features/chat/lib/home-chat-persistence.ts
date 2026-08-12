@@ -46,6 +46,7 @@ const PERSISTABLE_CONFIRMATION_ARTIFACT_TYPES =
     "task_preview",
     "bulk_task_preview",
     "calendar_event_preview",
+    "schedule_preview",
     "email_preview",
     "notion_page_preview",
   ]);

@@ -23,6 +23,7 @@ export const TOOL_LABELS: Record<string, string> = {
   // Calendar
   getCalendarEventsForDate: "Checking your calendar",
   prepareCreateCalendarEvent: "Setting up a calendar event",
+  prepareCreateSchedule: "Preparing an automation",
   // Gmail
   searchEmails: "Searching your emails",
   prepareCreateEmail: "Drafting an email",
@@ -162,6 +163,10 @@ const TOOL_ICONS: Record<string, ToolIconConfig> = {
     icon: CalendarIcon,
     className: "text-blue-400",
   },
+  prepareCreateSchedule: {
+    icon: CalendarIcon,
+    className: "text-amber-400",
+  },
   getRecentMeetings: { icon: VideoIcon, className: "text-sky-400" },
   searchMeetings: { icon: VideoIcon, className: "text-sky-400" },
   getMeetingSummary: { icon: VideoIcon, className: "text-sky-400" },
@@ -273,6 +278,7 @@ export const TOOL_TO_ARTIFACT_TYPE: Record<string, ArtifactType> = {
   getCalendarEventsForDate: "calendar_events",
   prepareCreateCalendarEvent: "calendar_event_preview",
   prepareUpdateCalendarEvent: "calendar_event_preview",
+  prepareCreateSchedule: "schedule_preview",
   // Gmail
   searchEmails: "provider_result",
   prepareCreateEmail: "email_preview",

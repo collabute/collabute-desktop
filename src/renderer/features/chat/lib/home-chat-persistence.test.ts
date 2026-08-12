@@ -321,6 +321,7 @@ describe("home chat display-part persistence", () => {
       "task_preview",
       "bulk_task_preview",
       "calendar_event_preview",
+      "schedule_preview",
       "email_preview",
       "notion_page_preview",
     ] as const;

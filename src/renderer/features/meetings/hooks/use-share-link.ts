@@ -22,7 +22,7 @@ export function useCreateShareLink() {
   return useMutation({
     mutationFn: ({
       meetingId,
-      accessMode = "public",
+      accessMode = "private",
     }: {
       meetingId: string;
       accessMode?: "public" | "private";

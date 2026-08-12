@@ -81,6 +81,12 @@ export const ARTIFACT_TYPE_REGISTRY: Record<ArtifactType, ArtifactTypeMeta> = {
     alwaysVisible: true,
     tools: ["prepareCreateCalendarEvent", "prepareUpdateCalendarEvent"],
   },
+  schedule_preview: {
+    renderable: true,
+    inlineWithTrace: true,
+    alwaysVisible: true,
+    tools: ["prepareCreateSchedule"],
+  },
   email_preview: {
     renderable: true,
     inlineWithTrace: true,

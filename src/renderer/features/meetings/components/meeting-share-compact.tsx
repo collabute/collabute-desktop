@@ -21,6 +21,14 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@renderer/lib/utils";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@renderer/components/ui/dialog";
 import { getSafeAvatarUrl } from "@renderer/lib/avatar-url";
 import type {
   MeetingInternalShareEntry,
@@ -99,6 +107,7 @@ export function MeetingShareCompact({
   const [emailOpen, setEmailOpen] = useState(false);
   const [teamOpen, setTeamOpen] = useState(false);
   const [isCreatingLink, setIsCreatingLink] = useState(false);
+  const [publicWarningOpen, setPublicWarningOpen] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
   const [selectedRecipientEmail, setSelectedRecipientEmail] = useState<
     string | null
@@ -296,10 +305,26 @@ export function MeetingShareCompact({
     setLinkError(null);
     setIsCreatingLink(true);
     try {
-      await onCopyShareLink("public");
+      await onCopyShareLink("private");
     } catch (error) {
       setLinkError(
         error instanceof Error ? error.message : "Failed to copy share link"
+      );
+    } finally {
+      setIsCreatingLink(false);
+    }
+  }, [onCopyShareLink, isCreatingLink]);
+
+  const handleConfirmPublicLink = useCallback(async () => {
+    if (!onCopyShareLink || isCreatingLink) return;
+    setLinkError(null);
+    setIsCreatingLink(true);
+    try {
+      await onCopyShareLink("public");
+      setPublicWarningOpen(false);
+    } catch (error) {
+      setLinkError(
+        error instanceof Error ? error.message : "Failed to copy public link"
       );
     } finally {
       setIsCreatingLink(false);
@@ -329,14 +354,19 @@ export function MeetingShareCompact({
     internalShares.length > 0;
   const showTeamsButton = Boolean(onShareToTeams);
   const buttonCount =
-    (onCopyShareLink ? 1 : 0) +
+    (onCopyShareLink ? 2 : 0) +
     1 +
     1 +
     (showTeamsButton ? 1 : 0) +
     (showTeamShare ? 1 : 0);
   const expandedWidth = 8 + buttonCount * 32 + Math.max(0, buttonCount - 1) * 2;
   const showExpanded =
-    isHovered || slackOpen || teamsOpen || emailOpen || teamOpen;
+    isHovered ||
+    slackOpen ||
+    teamsOpen ||
+    emailOpen ||
+    teamOpen ||
+    publicWarningOpen;
 
   return (
     <div
@@ -381,7 +411,7 @@ export function MeetingShareCompact({
               className="flex items-center h-full overflow-hidden"
             >
               <div className="flex items-center gap-0.5 h-full pl-1 pr-2 border-l border-border/50">
-                {/* Copy public link — click copies, icon morphs to a green check */}
+                {/* Private links are the default. Public links require confirmation. */}
                 {onCopyShareLink && (
                   <motion.button
                     type="button"
@@ -401,7 +431,7 @@ export function MeetingShareCompact({
                       isLinkCopied && "text-emerald-400"
                     )}
                     aria-label={
-                      isLinkCopied ? "Link copied" : "Copy share link"
+                      isLinkCopied ? "Link copied" : "Copy private share link"
                     }
                   >
                     <AnimatePresence mode="wait" initial={false}>
@@ -445,6 +475,29 @@ export function MeetingShareCompact({
                         </motion.span>
                       )}
                     </AnimatePresence>
+                  </motion.button>
+                )}
+
+                {onCopyShareLink && (
+                  <motion.button
+                    type="button"
+                    onClick={() => setPublicWarningOpen(true)}
+                    disabled={isCreatingLink}
+                    initial={{ scale: 0.8, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    transition={{
+                      ...ANIMATION.iconSpring,
+                      delay: ANIMATION.iconStagger,
+                    }}
+                    className={cn(
+                      "flex h-7 shrink-0 items-center justify-center rounded-lg px-2 text-[10px] font-medium",
+                      "text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground",
+                      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
+                      "disabled:cursor-not-allowed"
+                    )}
+                    aria-label="Create a public share link"
+                  >
+                    Public
                   </motion.button>
                 )}
 
@@ -1031,6 +1084,35 @@ export function MeetingShareCompact({
           <InlineNotice tone="error">{linkError}</InlineNotice>
         </div>
       ) : null}
+      <Dialog open={publicWarningOpen} onOpenChange={setPublicWarningOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Create a public meeting link?</DialogTitle>
+            <DialogDescription>
+              Anyone with this link can view the meeting overview without
+              signing in. The link expires in seven days and must not be posted
+              publicly.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="mt-4">
+            <button
+              type="button"
+              onClick={() => setPublicWarningOpen(false)}
+              className="rounded-md border border-border px-3 py-2 text-xs text-muted-foreground hover:bg-muted"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleConfirmPublicLink()}
+              disabled={isCreatingLink}
+              className="rounded-md bg-destructive px-3 py-2 text-xs font-medium text-destructive-foreground disabled:opacity-50"
+            >
+              {isCreatingLink ? "Creating..." : "Create public link"}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

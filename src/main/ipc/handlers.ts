@@ -49,6 +49,12 @@ import type {
   InboxNotification,
   InboxListResponse,
   InboxUnreadCountResponse,
+  Schedule,
+  CreateScheduleInput,
+  UpdateScheduleInput,
+  SchedulesListResponse,
+  ScheduleRunsListResponse,
+  ScheduleRunNowResponse,
   InferredLabel,
   TaskSuggestion,
   MeetingActionsResponse,
@@ -3894,6 +3900,220 @@ export function registerIpcHandlers(
         console.error("[Inbox] Error deleting notification:", error);
         return { success: false };
       }
+    }
+  );
+
+  // ============================================
+  // Schedules / Automations handlers
+  // ============================================
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SCHEDULES_LIST,
+    async (): Promise<SchedulesListResponse> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { schedules: [] };
+      }
+
+      if (isOffline()) {
+        warnOffline("SCHEDULES_LIST");
+        return { schedules: [] };
+      }
+
+      const response = await fetchWithAuthRetry(`${serverUrl}/api/schedules`);
+      if (!response.ok) {
+        const body = await response.text().catch(() => "");
+        throw new Error(body || `Failed to list schedules (${response.status})`);
+      }
+
+      const data = (await response.json()) as SchedulesListResponse;
+      return { schedules: data.schedules ?? [] };
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SCHEDULES_GET,
+    async (_, scheduleId: string): Promise<Schedule> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("SCHEDULES_GET");
+        throw new Error("Offline");
+      }
+
+      const response = await fetchWithAuthRetry(
+        `${serverUrl}/api/schedules/${encodeURIComponent(scheduleId)}`
+      );
+      if (!response.ok) {
+        const body = await response.text().catch(() => "");
+        throw new Error(body || `Failed to get schedule (${response.status})`);
+      }
+
+      return (await response.json()) as Schedule;
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SCHEDULES_CREATE,
+    async (_, input: CreateScheduleInput): Promise<Schedule> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("SCHEDULES_CREATE");
+        throw new Error("Offline");
+      }
+
+      const response = await fetchWithAuthRetry(`${serverUrl}/api/schedules`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      });
+      if (!response.ok) {
+        const body = await response.text().catch(() => "");
+        throw new Error(
+          body || `Failed to create schedule (${response.status})`
+        );
+      }
+
+      return (await response.json()) as Schedule;
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SCHEDULES_UPDATE,
+    async (
+      _,
+      scheduleId: string,
+      input: UpdateScheduleInput
+    ): Promise<Schedule> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("SCHEDULES_UPDATE");
+        throw new Error("Offline");
+      }
+
+      const response = await fetchWithAuthRetry(
+        `${serverUrl}/api/schedules/${encodeURIComponent(scheduleId)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(input),
+        }
+      );
+      if (!response.ok) {
+        const body = await response.text().catch(() => "");
+        throw new Error(
+          body || `Failed to update schedule (${response.status})`
+        );
+      }
+
+      return (await response.json()) as Schedule;
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SCHEDULES_DELETE,
+    async (_, scheduleId: string): Promise<void> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("SCHEDULES_DELETE");
+        throw new Error("Offline");
+      }
+
+      const response = await fetchWithAuthRetry(
+        `${serverUrl}/api/schedules/${encodeURIComponent(scheduleId)}`,
+        { method: "DELETE" }
+      );
+      if (!response.ok && response.status !== 204) {
+        const body = await response.text().catch(() => "");
+        throw new Error(
+          body || `Failed to delete schedule (${response.status})`
+        );
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SCHEDULES_LIST_RUNS,
+    async (_, scheduleId: string): Promise<ScheduleRunsListResponse> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { runs: [] };
+      }
+
+      if (isOffline()) {
+        warnOffline("SCHEDULES_LIST_RUNS");
+        return { runs: [] };
+      }
+
+      const response = await fetchWithAuthRetry(
+        `${serverUrl}/api/schedules/${encodeURIComponent(scheduleId)}/runs`
+      );
+      if (!response.ok) {
+        const body = await response.text().catch(() => "");
+        throw new Error(
+          body || `Failed to list schedule runs (${response.status})`
+        );
+      }
+
+      const data = (await response.json()) as ScheduleRunsListResponse;
+      return { runs: data.runs ?? [] };
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SCHEDULES_RUN_NOW,
+    async (_, scheduleId: string): Promise<ScheduleRunNowResponse> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("SCHEDULES_RUN_NOW");
+        throw new Error("Offline");
+      }
+
+      const response = await fetchWithAuthRetry(
+        `${serverUrl}/api/schedules/${encodeURIComponent(scheduleId)}/run`,
+        { method: "POST" }
+      );
+      if (!response.ok) {
+        const body = await response.text().catch(() => "");
+        throw new Error(
+          body || `Failed to run schedule (${response.status})`
+        );
+      }
+
+      return (await response.json()) as ScheduleRunNowResponse;
     }
   );
 
@@ -9857,7 +10077,7 @@ export function registerIpcHandlers(
     async (
       _,
       meetingId: string,
-      accessMode: "public" | "private" = "public"
+      accessMode: "public" | "private" = "private"
     ): Promise<{
       token: string;
       shareUrl: string;
@@ -9883,7 +10103,10 @@ export function registerIpcHandlers(
               "Content-Type": "application/json",
               Authorization: `Bearer ${tokens.accessToken}`,
             },
-            body: JSON.stringify({ accessMode }),
+            body: JSON.stringify({
+              accessMode,
+              expiresInDays: accessMode === "public" ? 7 : 30,
+            }),
           }
         );
 

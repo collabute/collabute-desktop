@@ -2,6 +2,7 @@ import { HugeiconsIcon, MagnifyingGlassIcon } from "@renderer/lib/hugeicons";
 import {
   ArrowRight01Icon,
   Chat01Icon,
+  CalendarClockIcon,
   CheckmarkCircle01Icon,
   CustomerSupportIcon,
   Folder01Icon,
@@ -34,6 +35,7 @@ type ActiveView =
   | "home"
   | "meetings"
   | "tasks"
+  | "schedules"
   | "inbox"
   | "insights"
   | "settings";
@@ -312,6 +314,21 @@ export function Sidebar({
             <HugeiconsIcon icon={CheckmarkCircle01Icon} className="w-4 h-4" />
             Tasks
             {activeView === "tasks" && (
+              <div className="ml-auto w-1.5 h-1.5 rounded-full bg-primary" />
+            )}
+          </button>
+          <button
+            onClick={() => onViewChange("schedules")}
+            className={cn(
+              "w-full flex items-center gap-3 px-3 py-2 rounded-lg font-medium text-base transition-colors",
+              activeView === "schedules"
+                ? "bg-primary/15 text-primary"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <HugeiconsIcon icon={CalendarClockIcon} className="w-4 h-4" />
+            Automations
+            {activeView === "schedules" && (
               <div className="ml-auto w-1.5 h-1.5 rounded-full bg-primary" />
             )}
           </button>

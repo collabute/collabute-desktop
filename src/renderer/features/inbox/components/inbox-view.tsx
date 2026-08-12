@@ -1,5 +1,6 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
+  CalendarClockIcon,
   Delete02Icon,
   CheckmarkCircle01Icon,
   File01Icon,
@@ -41,6 +42,7 @@ import { trackMouseInteraction } from "@renderer/lib/analytics/helpers";
 import { NOTIFICATION_EVENTS } from "@renderer/lib/analytics/events";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import type { InboxNotification, InboxNotificationType } from "@shared/types";
+import { isScheduleNotification } from "@renderer/features/schedules/lib/schedule-deep-link";
 
 /* ─────────────────────────────────────────────────────────
  * INBOX LAYOUT – centered column aligned with Home/Meetings
@@ -65,8 +67,30 @@ interface InboxViewProps {
   onNotificationAction?: (notification: InboxNotification) => void;
 }
 
-function getNotificationIcon(type: InboxNotificationType) {
+function getNotificationIcon(
+  type: InboxNotificationType,
+  notification?: InboxNotification
+) {
   const size = LAYOUT.iconSizeRow;
+  if (notification && isScheduleNotification(notification)) {
+    const kind =
+      notification.metadata &&
+      typeof notification.metadata === "object" &&
+      typeof notification.metadata.kind === "string"
+        ? notification.metadata.kind
+        : null;
+    return (
+      <HugeiconsIcon
+        icon={CalendarClockIcon}
+        size={size}
+        weight="fill"
+        className={
+          kind === "schedule_run_failed" ? "text-red-500" : "text-amber-500"
+        }
+      />
+    );
+  }
+
   switch (type) {
     case "TRANSCRIPT_READY":
       return (
@@ -255,7 +279,7 @@ function NotificationRow({
           LAYOUT.iconBoxSize
         )}
       >
-        {getNotificationIcon(notification.type)}
+        {getNotificationIcon(notification.type, notification)}
       </div>
       <div className="flex-1 min-w-0">
         <p

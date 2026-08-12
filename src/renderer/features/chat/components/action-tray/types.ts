@@ -2,6 +2,7 @@ import type {
   Artifact,
   BulkTaskPreviewArtifactData,
   CalendarEventPreviewArtifactData,
+  SchedulePreviewArtifactData,
   ConnectPromptArtifactData,
   EmailPreviewArtifactData,
   IntegrationType,
@@ -227,6 +228,27 @@ function toChatAction(artifact: Artifact): ChatAction | null {
     };
   }
 
+  if (artifact.type === "schedule_preview") {
+    const scheduleData = artifact.data as SchedulePreviewArtifactData;
+    if (!scheduleData.pendingId) {
+      return null;
+    }
+
+    return {
+      kind: "review_artifact",
+      pendingId: scheduleData.pendingId,
+      title: "Review automation before creating",
+      description:
+        scheduleData.schedule?.name ??
+        "Check the automation details before continuing.",
+      sourceTool: artifact.toolName,
+      artifact,
+      approveLabel: "Create automation",
+      cancelLabel: "Cancel",
+      reviewLabel: "Review details",
+    };
+  }
+
   if (artifact.type === "email_preview") {
     const emailData = artifact.data as EmailPreviewArtifactData;
     if (!emailData.pendingId) {
@@ -398,6 +420,7 @@ const REVIEW_ARTIFACT_TYPES = new Set<string>([
   "task_preview",
   "bulk_task_preview",
   "calendar_event_preview",
+  "schedule_preview",
   "email_preview",
   "notion_page_preview",
   "company_brain_preview",

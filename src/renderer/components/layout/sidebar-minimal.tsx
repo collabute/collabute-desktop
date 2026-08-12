@@ -34,6 +34,7 @@ import {
   User02Icon,
   Video02Icon,
   TaskDaily02Icon,
+  CalendarClockIcon,
 } from "@hugeicons/core-free-icons";
 import { useState, useEffect, useRef, useMemo, useId } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
@@ -85,6 +86,7 @@ type ActiveView =
   | "home"
   | "meetings"
   | "tasks"
+  | "schedules"
   | "inbox"
   | "insights"
   | "settings";
@@ -317,9 +319,11 @@ export function SidebarMinimal({
           ? "meeting"
           : view === "tasks"
             ? "ticket"
-            : view === "inbox"
-              ? "inbox"
-              : undefined,
+            : view === "schedules"
+              ? "schedule"
+              : view === "inbox"
+                ? "inbox"
+                : undefined,
       target: `sidebar-nav-${view}`,
     });
     onViewChange(view);
@@ -383,6 +387,7 @@ export function SidebarMinimal({
     { id: "home", icon: Home01Icon, label: "Home" },
     { id: "meetings", icon: Video02Icon, label: "Meetings" },
     { id: "tasks", icon: TaskDaily02Icon, label: "Tasks" },
+    { id: "schedules", icon: CalendarClockIcon, label: "Automations" },
     // { id: "insights", icon: LightbulbIcon, label: "Insights" }, // TODO: Re-enable after fixing backend issues
   ];
   const settingsNavItems: Array<{

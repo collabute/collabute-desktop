@@ -1,6 +1,7 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   BeltIcon,
+  CalendarClockIcon,
   CheckmarkCircle01Icon,
   File01Icon,
   NineCircleIcon,
@@ -17,17 +18,20 @@ import {
   useInboxNewNotificationListener,
 } from "@renderer/hooks";
 import type { InboxNotification } from "@shared/types";
+import { isScheduleNotification } from "@renderer/features/schedules/lib/schedule-deep-link";
 
 interface InboxDropdownProps {
   isOpen: boolean;
   onClose: () => void;
   anchorRef: RefObject<HTMLButtonElement>;
+  onNotificationAction?: (notification: InboxNotification) => void;
 }
 
 export function InboxDropdown({
   isOpen,
   onClose,
   anchorRef,
+  onNotificationAction,
 }: InboxDropdownProps) {
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -84,11 +88,8 @@ export function InboxDropdown({
       markAsRead.mutate([notification.id]);
     }
 
-    // Handle navigation based on type
-    if (notification.actionUrl) {
-      // Navigate to the action URL - this could be handled by router
-      console.log("Navigate to:", notification.actionUrl);
-    }
+    onNotificationAction?.(notification);
+    onClose();
   };
 
   return (
@@ -170,6 +171,25 @@ function NotificationItem({
   onClick: () => void;
 }) {
   const getIcon = () => {
+    if (isScheduleNotification(notification)) {
+      const kind =
+        notification.metadata &&
+        typeof notification.metadata === "object" &&
+        typeof notification.metadata.kind === "string"
+          ? notification.metadata.kind
+          : null;
+      return (
+        <HugeiconsIcon
+          icon={CalendarClockIcon}
+          size={16}
+          weight="fill"
+          className={
+            kind === "schedule_run_failed" ? "text-red-400" : "text-amber-400"
+          }
+        />
+      );
+    }
+
     switch (notification.type) {
       case "TRANSCRIPT_READY":
         return (

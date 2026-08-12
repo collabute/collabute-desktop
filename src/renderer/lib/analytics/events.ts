@@ -334,6 +334,17 @@ export const MEETING_LIBRARY_EVENTS = {
   MEETING_SHARED: "MeetingLibrary_Meeting_Shared",
 } as const;
 
+export const SCHEDULE_EVENTS = {
+  VIEWED: "Schedules_Viewed",
+  CREATED: "Schedule_Created",
+  UPDATED: "Schedule_Updated",
+  DELETED: "Schedule_Deleted",
+  PAUSED: "Schedule_Paused",
+  RESUMED: "Schedule_Resumed",
+  RUN_NOW: "Schedule_RunNow",
+  DETAIL_VIEWED: "Schedule_Detail_Viewed",
+} as const;
+
 export const MEETING_DETAIL_EVENTS = {
   NOTES_VIEWED: "MeetingNotes_Viewed",
   NOTES_EDITED: "MeetingNotes_Edited",

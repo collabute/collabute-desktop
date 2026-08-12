@@ -1,6 +1,7 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { LoadingCubes } from "@renderer/components/loading";
 import {
+  CalendarClockIcon,
   Folder01Icon,
   Home01Icon,
   InboxIcon,
@@ -35,6 +36,7 @@ import type {
   TaskSuggestion,
 } from "@shared/types";
 import type { RecentMeetingData } from "@renderer/features/chat/components/recent-meeting-card";
+import { resolveScheduleDeepLink } from "@renderer/features/schedules/lib/schedule-deep-link";
 import type { ChatSendOptions } from "@renderer/features/chat/components/integration-mentions";
 import type {
   PendingHomeChatSend,
@@ -181,6 +183,21 @@ const InboxView = lazy(() =>
     default: module.InboxView,
   }))
 );
+const SchedulesView = lazy(() =>
+  import("@renderer/features/schedules/components").then((module) => ({
+    default: module.SchedulesView,
+  }))
+);
+const ScheduleDetail = lazy(() =>
+  import("@renderer/features/schedules/components").then((module) => ({
+    default: module.ScheduleDetail,
+  }))
+);
+const ScheduleCreateView = lazy(() =>
+  import("@renderer/features/schedules/components").then((module) => ({
+    default: module.ScheduleCreateView,
+  }))
+);
 const InviteModal = lazy(() =>
   import("@renderer/features/settings/components/invite-modal").then(
     (module) => ({
@@ -201,6 +218,7 @@ type ActiveView =
   | "home"
   | "meetings"
   | "tasks"
+  | "schedules"
   | "inbox"
   | "insights"
   | "settings";
@@ -267,6 +285,13 @@ export function App() {
   const [upcomingMeetingContext, setUpcomingMeetingContext] =
     useState<UpcomingMeetingContext | null>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(
+    null
+  );
+  const [highlightScheduleRunId, setHighlightScheduleRunId] = useState<
+    string | null
+  >(null);
+  const [isCreatingSchedule, setIsCreatingSchedule] = useState(false);
   const [tasksProjectFilterId, setTasksProjectFilterId] = useState<
     string | null
   >(null);
@@ -389,6 +414,9 @@ export function App() {
     setSelectedMeetingId(null);
     setUpcomingMeetingContext(null);
     setSelectedTaskId(null);
+    setSelectedScheduleId(null);
+    setHighlightScheduleRunId(null);
+    setIsCreatingSchedule(false);
     setSelectedFolder(null);
     setChatMeetingId(null);
   }, []);
@@ -483,6 +511,27 @@ export function App() {
       }
 
       startTransition(apply);
+    },
+    []
+  );
+
+  const selectSchedule = useCallback(
+    (
+      scheduleId: string,
+      options?: {
+        runId?: string | null;
+        activateSchedules?: boolean;
+        openCreate?: boolean;
+      }
+    ) => {
+      startTransition(() => {
+        setIsCreatingSchedule(Boolean(options?.openCreate));
+        setSelectedScheduleId(scheduleId);
+        setHighlightScheduleRunId(options?.runId ?? null);
+        if (options?.activateSchedules !== false) {
+          setActiveView("schedules");
+        }
+      });
     },
     []
   );
@@ -662,6 +711,11 @@ export function App() {
     }
     if (activeView === "tasks" && selectedTaskId) {
       return `task_detail`;
+    }
+    if (activeView === "schedules") {
+      if (isCreatingSchedule) return `schedule_create`;
+      if (selectedScheduleId) return `schedule_detail`;
+      return `schedules`;
     }
     if (activeView === "settings") {
       return `settings_${settingsTab}`;
@@ -1814,6 +1868,14 @@ export function App() {
             activateMeetings: true,
             upcomingContext: event.upcomingContext ?? null,
           });
+          return;
+        }
+
+        if (event.type === "open-schedule") {
+          selectSchedule(event.scheduleId, {
+            runId: event.runId,
+            activateSchedules: true,
+          });
         }
       }
     );
@@ -1821,7 +1883,7 @@ export function App() {
     return () => {
       unsubNavigate();
     };
-  }, [selectMeeting]);
+  }, [selectMeeting, selectSchedule]);
 
   useEffect(() => {
     if (!selectedMeetingId) {
@@ -2018,6 +2080,9 @@ export function App() {
       setSelectedMeetingId(null);
       setUpcomingMeetingContext(null);
       setSelectedTaskId(null);
+      setSelectedScheduleId(null);
+      setHighlightScheduleRunId(null);
+      setIsCreatingSchedule(false);
       if (view !== "home") {
         setHomeInputPrefill(null);
       }
@@ -2240,6 +2305,11 @@ export function App() {
   const handleGlobalBack = useCallback(() => {
     if (selectedTaskId) {
       setSelectedTaskId(null);
+    } else if (isCreatingSchedule) {
+      setIsCreatingSchedule(false);
+    } else if (selectedScheduleId) {
+      setSelectedScheduleId(null);
+      setHighlightScheduleRunId(null);
     } else if (selectedMeetingId) {
       setSelectedMeetingId(null);
       setUpcomingMeetingContext(null);
@@ -2248,24 +2318,41 @@ export function App() {
     } else if (activeView === "settings") {
       setActiveView("home");
     }
-  }, [selectedTaskId, selectedMeetingId, selectedFolder, activeView]);
+  }, [
+    selectedTaskId,
+    isCreatingSchedule,
+    selectedScheduleId,
+    selectedMeetingId,
+    selectedFolder,
+    activeView,
+  ]);
 
   const handleHeaderBack = useCallback(() => {
     trackMouseInteraction("CLICKED", {
       feature:
         selectedTaskId !== null
           ? "ticket"
-          : selectedMeetingId !== null
-            ? "meeting"
-            : undefined,
+          : selectedScheduleId !== null || isCreatingSchedule
+            ? "schedule"
+            : selectedMeetingId !== null
+              ? "meeting"
+              : undefined,
       target: "header-back-button",
     });
     handleGlobalBack();
-  }, [handleGlobalBack, selectedMeetingId, selectedTaskId]);
+  }, [
+    handleGlobalBack,
+    selectedMeetingId,
+    selectedTaskId,
+    selectedScheduleId,
+    isCreatingSchedule,
+  ]);
 
   // Determine if we can go back
   const canGoBack =
     selectedTaskId !== null ||
+    selectedScheduleId !== null ||
+    isCreatingSchedule ||
     selectedMeetingId !== null ||
     selectedFolder !== null ||
     activeView === "settings";
@@ -2279,6 +2366,32 @@ export function App() {
         icon: (
           <HugeiconsIcon
             icon={TaskDaily02Icon}
+            size={iconSize}
+            weight="regular"
+          />
+        ),
+        onBack: handleHeaderBack,
+      };
+    }
+    if (isCreatingSchedule) {
+      return {
+        title: "New automation",
+        icon: (
+          <HugeiconsIcon
+            icon={CalendarClockIcon}
+            size={iconSize}
+            weight="regular"
+          />
+        ),
+        onBack: handleHeaderBack,
+      };
+    }
+    if (selectedScheduleId) {
+      return {
+        title: "Automation",
+        icon: (
+          <HugeiconsIcon
+            icon={CalendarClockIcon}
             size={iconSize}
             weight="regular"
           />
@@ -2342,6 +2455,18 @@ export function App() {
           ),
           onBack: undefined,
         };
+      case "schedules":
+        return {
+          title: "Automations",
+          icon: (
+            <HugeiconsIcon
+              icon={CalendarClockIcon}
+              size={iconSize}
+              weight="regular"
+            />
+          ),
+          onBack: undefined,
+        };
       case "inbox":
         return {
           title: "Inbox",
@@ -2370,6 +2495,8 @@ export function App() {
     activeView,
     selectedFolder,
     selectedTaskId,
+    selectedScheduleId,
+    isCreatingSchedule,
     selectedMeetingId,
     handleHeaderBack,
   ]);
@@ -2741,6 +2868,11 @@ export function App() {
                         onStopRecording={stopRecordingIntent}
                         lastCompletedMeeting={lastCompletedMeeting}
                         onViewMeeting={handleViewMeeting}
+                        onViewSchedule={(scheduleId) =>
+                          selectSchedule(scheduleId, {
+                            activateSchedules: true,
+                          })
+                        }
                         onViewTask={handleViewTask}
                         onViewProjectTasks={handleViewProjectTasks}
                         onViewUpcomingMeeting={handleViewUpcomingMeeting}
@@ -2859,6 +2991,58 @@ export function App() {
                         )}
                       </Suspense>
                     )}
+                    {activeView === "schedules" && (
+                      <Suspense
+                        fallback={
+                          <LoadingFallback message="Loading automations..." />
+                        }
+                      >
+                        {isCreatingSchedule ? (
+                          <ScheduleCreateView
+                            onCreated={(scheduleId) => {
+                              setIsCreatingSchedule(false);
+                              selectSchedule(scheduleId, {
+                                activateSchedules: true,
+                              });
+                            }}
+                            onCancel={() => setIsCreatingSchedule(false)}
+                          />
+                        ) : selectedScheduleId ? (
+                          <ScheduleDetail
+                            scheduleId={selectedScheduleId}
+                            highlightRunId={highlightScheduleRunId}
+                            onBack={() => {
+                              setSelectedScheduleId(null);
+                              setHighlightScheduleRunId(null);
+                            }}
+                            onDeleted={() => {
+                              setSelectedScheduleId(null);
+                              setHighlightScheduleRunId(null);
+                            }}
+                            onOpenMeeting={(meetingId) =>
+                              selectMeeting(meetingId, {
+                                activateMeetings: true,
+                              })
+                            }
+                          />
+                        ) : (
+                          <SchedulesView
+                            onSelectSchedule={(scheduleId) =>
+                              selectSchedule(scheduleId)
+                            }
+                            onCreateSchedule={() => {
+                              setSelectedScheduleId(null);
+                              setHighlightScheduleRunId(null);
+                              setIsCreatingSchedule(true);
+                            }}
+                            onRedirectToHomeChat={handleRedirectToHomeChat}
+                            recording={recording}
+                            onStartRecording={startRecordingIntent}
+                            onStopRecording={stopRecordingIntent}
+                          />
+                        )}
+                      </Suspense>
+                    )}
                     {activeView === "inbox" && (
                       <Suspense
                         fallback={
@@ -2867,6 +3051,17 @@ export function App() {
                       >
                         <InboxView
                           onNotificationAction={(notification) => {
+                            const scheduleLink = resolveScheduleDeepLink(
+                              notification
+                            );
+                            if (scheduleLink) {
+                              selectSchedule(scheduleLink.scheduleId, {
+                                runId: scheduleLink.runId,
+                                activateSchedules: true,
+                              });
+                              return;
+                            }
+
                             // Navigate to meeting when notification has meeting source
                             if (
                               notification.sourceType === "MEETING" &&

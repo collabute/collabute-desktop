@@ -27,7 +27,8 @@ type FeatureKey =
   | "meeting"
   | "ticket"
   | "inbox"
-  | "support";
+  | "support"
+  | "schedule";
 
 export interface AnalyticsHeuristicAction {
   kind: HeuristicActionKind;

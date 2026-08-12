@@ -59,6 +59,13 @@ import type {
   FolderItemType,
   GetFolderItemsResponse,
   InboxNotification,
+  Schedule,
+  ScheduleRun,
+  CreateScheduleInput,
+  UpdateScheduleInput,
+  SchedulesListResponse,
+  ScheduleRunsListResponse,
+  ScheduleRunNowResponse,
   SuggestionCreatedEvent,
   SuggestionStatus,
   PendingSuggestionCountsByMeeting,
@@ -689,6 +696,16 @@ export interface CollabuteAPI {
     onNewNotification: (
       callback: (notification: InboxNotification) => void
     ) => UnsubscribeFn;
+  };
+
+  schedules: {
+    list: () => Promise<SchedulesListResponse>;
+    get: (scheduleId: string) => Promise<Schedule>;
+    create: (input: CreateScheduleInput) => Promise<Schedule>;
+    update: (scheduleId: string, input: UpdateScheduleInput) => Promise<Schedule>;
+    delete: (scheduleId: string) => Promise<void>;
+    listRuns: (scheduleId: string) => Promise<ScheduleRunsListResponse>;
+    runNow: (scheduleId: string) => Promise<ScheduleRunNowResponse>;
   };
 
   suggestions: {

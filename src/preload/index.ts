@@ -74,6 +74,12 @@ import type {
   OutlookCalendarConnectResult,
   OutlookCalendarCallbackResult,
   InboxNotification,
+  Schedule,
+  CreateScheduleInput,
+  UpdateScheduleInput,
+  SchedulesListResponse,
+  ScheduleRunsListResponse,
+  ScheduleRunNowResponse,
   SuggestionCreatedEvent,
   SuggestionStatus,
   PendingSuggestionCountsByMeeting,
@@ -1269,6 +1275,32 @@ const collabuteAPI = {
     },
   },
 
+  schedules: {
+    list: (): Promise<SchedulesListResponse> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SCHEDULES_LIST),
+
+    get: (scheduleId: string): Promise<Schedule> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SCHEDULES_GET, scheduleId),
+
+    create: (input: CreateScheduleInput): Promise<Schedule> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SCHEDULES_CREATE, input),
+
+    update: (
+      scheduleId: string,
+      input: UpdateScheduleInput
+    ): Promise<Schedule> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SCHEDULES_UPDATE, scheduleId, input),
+
+    delete: (scheduleId: string): Promise<void> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SCHEDULES_DELETE, scheduleId),
+
+    listRuns: (scheduleId: string): Promise<ScheduleRunsListResponse> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SCHEDULES_LIST_RUNS, scheduleId),
+
+    runNow: (scheduleId: string): Promise<ScheduleRunNowResponse> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SCHEDULES_RUN_NOW, scheduleId),
+  },
+
   suggestions: {
     list: (options?: {
       status?: SuggestionStatus;
@@ -2085,7 +2117,7 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_GET_SHARE_LINK, meetingId),
     createShareLink: (
       meetingId: string,
-      accessMode: "public" | "private" = "public"
+      accessMode: "public" | "private" = "private"
     ): Promise<ShareLinkInfo | null> =>
       ipcRenderer.invoke(
         IPC_CHANNELS.MEETING_CREATE_SHARE_LINK,

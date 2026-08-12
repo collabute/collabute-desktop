@@ -56,3 +56,12 @@ export const recommendationsKeys = {
   list: (filters?: { status?: string; priority?: string }) =>
     [...recommendationsKeys.lists(), filters] as const,
 };
+
+export const scheduleKeys = {
+  all: ["schedules"] as const,
+  lists: () => [...scheduleKeys.all, "list"] as const,
+  list: () => [...scheduleKeys.lists()] as const,
+  details: () => [...scheduleKeys.all, "detail"] as const,
+  detail: (id: string) => [...scheduleKeys.details(), id] as const,
+  runs: (id: string) => [...scheduleKeys.all, "runs", id] as const,
+};

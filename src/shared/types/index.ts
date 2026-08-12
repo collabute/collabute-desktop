@@ -1127,6 +1127,7 @@ export type HomeChatAssistantConfirmationArtifactType =
   | "task_preview"
   | "bulk_task_preview"
   | "calendar_event_preview"
+  | "schedule_preview"
   | "email_preview"
   | "notion_page_preview";
 
@@ -1464,6 +1465,15 @@ export const IPC_CHANNELS = {
   INBOX_UNREAD_COUNT: "inbox:unread-count",
   INBOX_DELETE: "inbox:delete",
   INBOX_ON_NEW: "inbox:on-new",
+
+  // Schedules / Automations
+  SCHEDULES_LIST: "schedules:list",
+  SCHEDULES_GET: "schedules:get",
+  SCHEDULES_CREATE: "schedules:create",
+  SCHEDULES_UPDATE: "schedules:update",
+  SCHEDULES_DELETE: "schedules:delete",
+  SCHEDULES_LIST_RUNS: "schedules:list-runs",
+  SCHEDULES_RUN_NOW: "schedules:run-now",
 
   // Task AI Chat (per-task)
   TASK_CHAT_INSIGHT: "task-chat:insight",
@@ -1949,6 +1959,11 @@ export type TrayNavigationEvent =
       meetingUrl: string | null;
       startTime: string;
       endTime: string;
+    }
+  | {
+      type: "open-schedule";
+      scheduleId: string;
+      runId?: string;
     };
 
 // Notification settings
@@ -3411,4 +3426,128 @@ export interface CreditTransaction {
 export interface CreditTransactionsResponse {
   transactions: CreditTransaction[];
   total: number;
+}
+
+// ─── Schedules / Automations ─────────────────────────────────────────
+
+export type ScheduleKind = "ONE_SHOT" | "RECURRING";
+
+export type ScheduleStatus = "active" | "paused" | "completed" | "failed";
+
+export type ScheduleSource = "chat" | "meeting" | "manual";
+
+export type ScheduleTrustMode = "ask_first" | "confirm_preview" | "auto_execute";
+
+export type ScheduleSpec =
+  | { type: "once"; runAt: string }
+  | { type: "cron"; expression: string }
+  | { type: "rrule"; rrule: string };
+
+export type ScheduleDeadlineSpec = {
+  type: "absolute" | "offset_hours";
+  value: string | number;
+};
+
+export type ScheduleDelivery = {
+  inbox?: boolean;
+  email?: boolean;
+  slack?: boolean;
+};
+
+export type ScheduleContext = {
+  teamId?: string | null;
+  projectId?: string | null;
+  meetingId?: string | null;
+  taskIds?: string[];
+  integrationFilters?: string[];
+};
+
+export type ScheduleRunStatus =
+  | "pending"
+  | "running"
+  | "completed"
+  | "failed"
+  | "partial";
+
+export interface Schedule {
+  id: string;
+  organizationId: string;
+  userId: string;
+  kind: ScheduleKind;
+  name: string;
+  prompt: string;
+  status: ScheduleStatus;
+  timezone: string;
+  scheduleSpec: ScheduleSpec;
+  deadlineSpec: ScheduleDeadlineSpec | null;
+  trustMode: ScheduleTrustMode;
+  delivery: ScheduleDelivery;
+  context: ScheduleContext | null;
+  nextRunAt: string | null;
+  lastRunAt: string | null;
+  source: ScheduleSource;
+  sourceMeetingId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ScheduleRunOutput {
+  report?: string;
+  conversationId?: string;
+}
+
+export interface ScheduleRun {
+  id: string;
+  scheduleId: string;
+  organizationId: string;
+  userId: string;
+  scheduledFor: string;
+  status: ScheduleRunStatus;
+  startedAt: string | null;
+  completedAt: string | null;
+  deadlineAt: string | null;
+  output: ScheduleRunOutput | null;
+  steps: unknown[];
+  error: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateScheduleInput {
+  kind: ScheduleKind;
+  name: string;
+  prompt: string;
+  timezone?: string;
+  scheduleSpec: ScheduleSpec;
+  deadlineSpec?: ScheduleDeadlineSpec | null;
+  trustMode?: ScheduleTrustMode;
+  delivery?: ScheduleDelivery;
+  context?: ScheduleContext | null;
+  source?: ScheduleSource;
+  sourceMeetingId?: string | null;
+  status?: ScheduleStatus;
+}
+
+export interface UpdateScheduleInput {
+  name?: string;
+  prompt?: string;
+  timezone?: string;
+  scheduleSpec?: ScheduleSpec;
+  deadlineSpec?: ScheduleDeadlineSpec | null;
+  trustMode?: ScheduleTrustMode;
+  delivery?: ScheduleDelivery;
+  context?: ScheduleContext | null;
+  status?: ScheduleStatus;
+}
+
+export interface SchedulesListResponse {
+  schedules: Schedule[];
+}
+
+export interface ScheduleRunsListResponse {
+  runs: ScheduleRun[];
+}
+
+export interface ScheduleRunNowResponse {
+  run: ScheduleRun;
 }
