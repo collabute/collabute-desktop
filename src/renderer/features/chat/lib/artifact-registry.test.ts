@@ -53,8 +53,6 @@ const EXPECTED_ALWAYS_VISIBLE_RESULT_TYPES = [
 ];
 
 const EXPECTED_INLINE_ARTIFACT_TYPES_WITH_TRACE = [
-  "calendar_events",
-  "meetings",
   "meeting_summary",
   "task_suggestions",
   "task_preview",
@@ -119,10 +117,12 @@ describe("artifact-registry derived sets match pre-refactor membership", () => {
     );
   });
 
-  it("provider_result is the only type hidden as generic background noise", () => {
-    for (const type of Object.keys(ARTIFACT_TYPE_REGISTRY) as ArtifactType[]) {
-      expect(isHiddenAsProviderResult(type)).toBe(type === "provider_result");
-    }
+  it("hides list-dump types as background evidence", () => {
+    expect(isHiddenAsProviderResult("provider_result")).toBe(true);
+    expect(isHiddenAsProviderResult("meetings")).toBe(true);
+    expect(isHiddenAsProviderResult("calendar_events")).toBe(true);
+    expect(isHiddenAsProviderResult("meeting_summary")).toBe(false);
+    expect(isHiddenAsProviderResult("connect_prompt")).toBe(false);
   });
 });
 

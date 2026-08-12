@@ -253,10 +253,11 @@ export function buildFollowUpRunAt(now = new Date()): string {
 
 export function buildTryNowPrompt(routine: RoutineDefinition): string {
   return [
-    `Run the "${routine.name}" routine once now using my recent meetings, tasks, and calendar.`,
-    "Do not create a schedule or routine.",
-    "",
     routine.prompt,
+    "",
+    "Run this once now. Use whatever meetings, tasks, and calendar data you can access.",
+    "If an integration is missing, still write the full answer from available data and mention the gap.",
+    "Do not create a schedule or routine.",
   ].join("\n");
 }
 

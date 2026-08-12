@@ -12,7 +12,8 @@ const TRACE_ONLY_TOOLS = new Set<string>(["fetchWorkspaceContext"]);
 
 /**
  * Determines if an artifact should be hidden from the user based on its result.
- * Hides artifacts that return empty results, errors, or irrelevant connection status.
+ * Hides list dumps, empty results, and background errors so the assistant
+ * text carries the answer. Connect/confirm cards stay visible.
  *
  * @param toolName - The name of the tool that was called
  * @param result - The tool result data
@@ -41,6 +42,13 @@ export function shouldHideArtifact(
     return false;
   }
 
+  // List dumps (meetings, calendar, Slack/Teams reads, …) are evidence for
+  // the model. Showing them as the reply stops the assistant from writing
+  // the answer the user asked for.
+  if (isHiddenAsProviderResult(getArtifactType(toolName))) {
+    return true;
+  }
+
   // Always show artifacts with errors if they're user-facing actions
   // But hide background tool calls that failed
 
@@ -57,63 +65,13 @@ export function shouldHideArtifact(
 
   // Check result type and content
   switch (resultType) {
-    case "meetings": {
-      // Hide if meetings array is empty
-      const meetings = result.meetings;
-      if (Array.isArray(meetings) && meetings.length === 0) {
-        return true;
-      }
-      return false;
-    }
-
-    case "product_insights": {
-      // Hide if insights array is empty
-      const insights = result.insights;
-      if (Array.isArray(insights) && insights.length === 0) {
-        return true;
-      }
-      // Also check if it's an array directly
-      if (Array.isArray(result) && result.length === 0) {
-        return true;
-      }
-      return false;
-    }
-
-    case "build_recommendations": {
-      // Hide if recommendations array is empty
-      const recommendations = result.recommendations;
-      if (Array.isArray(recommendations) && recommendations.length === 0) {
-        return true;
-      }
-      return false;
-    }
-
-    case "feedback_search": {
-      // Hide if results array is empty
-      const results = result.results;
-      if (Array.isArray(results) && results.length === 0) {
-        return true;
-      }
-      return false;
-    }
-
-    case "project_status": {
-      // Hide if not connected (unless user explicitly asked about connection)
-      // For now, hide all notConnected statuses as they're usually background checks
-      if (result.notConnected === true) {
-        return true;
-      }
-      return false;
-    }
-
-    case "calendar_events": {
-      // Hide if events array is empty
-      const events = result.events;
-      if (Array.isArray(events) && events.length === 0) {
-        return true;
-      }
-      return false;
-    }
+    case "meetings":
+    case "calendar_events":
+    case "product_insights":
+    case "build_recommendations":
+    case "feedback_search":
+    case "project_status":
+      return true;
 
     case "task_suggestions": {
       // Always show task suggestions - they're user-facing actions

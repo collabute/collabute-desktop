@@ -51,16 +51,16 @@ export interface ArtifactTypeMeta {
   /** May be adopted by resolveArtifactTypeForResult() from a raw result.type string. */
   renderable?: boolean;
   /**
-   * Tools that map to this artifact type have no dedicated card — their
-   * result should be hidden as background noise unless otherwise
-   * always-visible. Only set on `provider_result`.
+   * Tools that map to this artifact type have no dedicated answer card —
+   * their result is evidence for the model. Set on `provider_result` and
+   * list dumps (meetings, calendar) so the assistant writes the reply.
    */
   hideAsProviderResult?: boolean;
 }
 
 export const ARTIFACT_TYPE_REGISTRY: Record<ArtifactType, ArtifactTypeMeta> = {
-  calendar_events: { renderable: true, inlineWithTrace: true },
-  meetings: { renderable: true, inlineWithTrace: true },
+  calendar_events: { renderable: true, hideAsProviderResult: true },
+  meetings: { renderable: true, hideAsProviderResult: true },
   meeting_summary: { renderable: true, inlineWithTrace: true },
   task_suggestions: { renderable: true, inlineWithTrace: true },
   task_preview: {

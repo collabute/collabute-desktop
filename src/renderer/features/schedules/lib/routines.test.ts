@@ -38,11 +38,13 @@ describe("routines catalog", () => {
     });
   });
 
-  it("builds a try-now prompt that does not create a schedule", () => {
+  it("builds a try-now prompt that leads with the deliverable", () => {
     const routine = getRoutineById("friday-wrap")!;
     const prompt = buildTryNowPrompt(routine);
+    expect(prompt.startsWith(routine.prompt)).toBe(true);
     expect(prompt).toContain("Do not create a schedule or routine");
-    expect(prompt).toContain(routine.prompt);
+    expect(prompt).toContain("still write the full answer from available data");
+    expect(prompt).not.toMatch(/^Run the "Friday wrap" routine once now using my recent meetings/);
   });
 
   it("schedules follow-up three days out at 10:00", () => {

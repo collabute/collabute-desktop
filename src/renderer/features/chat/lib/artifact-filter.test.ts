@@ -32,13 +32,19 @@ describe("shouldHideArtifact", () => {
     ).toBe(true);
   });
 
-  it("still shows empty-state-aware meeting results when non-empty", () => {
+  it("hides meeting and calendar list dumps so the model writes the answer", () => {
     expect(
       shouldHideArtifact("getRecentMeetings", {
         type: "meetings",
         meetings: [{ id: "m1" }],
       })
-    ).toBe(false);
+    ).toBe(true);
+    expect(
+      shouldHideArtifact("getUpcomingCalendarEvents", {
+        type: "calendar_events",
+        events: [{ id: "e1" }],
+      })
+    ).toBe(true);
   });
 
   it("hides empty meeting results", () => {
