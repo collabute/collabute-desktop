@@ -1,5 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { filterCommandsByContext } from "@renderer/utils/command-helpers";
+import { ROUTINES } from "@renderer/features/schedules/lib/routines";
+import { getRoutineCoverSrc } from "@renderer/features/schedules/lib/routine-covers";
 
 export interface CommandContext {
   contextType: "home" | "meeting";
@@ -13,6 +15,8 @@ export interface Command {
   icon?: string;
   category?: string;
   context?: ("home" | "meeting" | "both")[];
+  coverSrc?: string;
+  secondaryAction?: "keep-going";
   args?: Array<{
     name: string;
     description: string;
@@ -243,6 +247,22 @@ export const AVAILABLE_COMMANDS: Command[] = [
     category: "Help",
     context: ["both"],
   },
+  ...ROUTINES.map((routine) => ({
+    id: `routine-${routine.id}`,
+    name: routine.slash,
+    description: routine.description,
+    category: "Routines",
+    context: ["both"] as const,
+    coverSrc: getRoutineCoverSrc(routine.id),
+    secondaryAction: "keep-going" as const,
+    args: [
+      {
+        name: "keep",
+        description: "Start as a routine",
+        optional: true,
+      },
+    ],
+  })),
 ];
 
 export interface UseCommandPaletteResult {

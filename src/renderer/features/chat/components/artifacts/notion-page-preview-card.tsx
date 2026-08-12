@@ -18,6 +18,7 @@ interface NotionPagePreviewCardProps {
   data: NotionPagePreviewArtifactData;
   autoSubmitNonce?: number;
   autoCancelNonce?: number;
+  embeddedInTray?: boolean;
   onStateChange?: (
     state: "pending" | "executing" | "done" | "cancelled" | "failed"
   ) => void;
@@ -65,6 +66,7 @@ export function NotionPagePreviewCard({
   data,
   autoSubmitNonce = 0,
   autoCancelNonce = 0,
+  embeddedInTray = false,
   onStateChange,
   onConfirm,
   onConnectIntegration,
@@ -235,14 +237,16 @@ export function NotionPagePreviewCard({
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
       <Card className="border-border py-0 overflow-hidden">
         <CardContent className="p-4 space-y-3">
-          <div>
-            <p className="text-xs font-semibold">{actionHeading(data)}</p>
-            {target ? (
-              <p className="text-[11px] text-muted-foreground mt-0.5">
-                {target}
-              </p>
-            ) : null}
-          </div>
+          {!embeddedInTray ? (
+            <div>
+              <p className="text-xs font-semibold">{actionHeading(data)}</p>
+              {target ? (
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  {target}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
 
           {page?.title && data.action === "create" ? (
             <div>
@@ -292,7 +296,8 @@ export function NotionPagePreviewCard({
 
           {error && <p className="text-xs text-destructive">{error}</p>}
 
-          <div className="flex gap-2 pt-1">
+          {!embeddedInTray ? (
+            <div className="flex gap-2 pt-1">
             <Button
               variant="default"
               size="sm"
@@ -314,6 +319,7 @@ export function NotionPagePreviewCard({
               Cancel
             </Button>
           </div>
+          ) : null}
         </CardContent>
       </Card>
     </motion.div>

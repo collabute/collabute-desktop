@@ -1,75 +1,149 @@
-import { useEffect, useMemo, useState } from "react";
-import { HugeiconsIcon, SpinnerGapIcon } from "@renderer/lib/hugeicons";
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
+  ArrowDown01Icon,
+  ArrowUp01Icon,
+  Cancel01Icon,
+  CheckmarkCircle01Icon,
   Delete02Icon,
+  LinerIcon,
   PauseIcon,
   PlayIcon,
-  Video02Icon,
+  RotateClockwiseIcon,
 } from "@hugeicons/core-free-icons";
-import type { ScheduleTrustMode } from "@shared/types";
-import { Button } from "@renderer/components/ui/button";
-import { Input } from "@renderer/components/ui/input";
-import { Textarea } from "@renderer/components/ui/textarea";
-import { Switch } from "@renderer/components/ui/switch";
-import { InlineNotice } from "@renderer/components/ui/inline-notice";
+import { useMemo, useState } from "react";
+import type { RecordingState, ScheduleRun } from "@shared/types";
+import type { RedirectToHomeChatHandler } from "@renderer/features/chat/lib/redirect-home-chat";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@renderer/components/ui/select";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@renderer/components/ui/breadcrumb";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@renderer/components/ui/dialog";
-import { cn } from "@renderer/lib/utils";
-import { trackEvent } from "@renderer/lib/analytics/tracker";
-import { SCHEDULE_EVENTS } from "@renderer/lib/analytics/events";
-import {
-  useDeleteSchedule,
-  useRunScheduleNow,
   useSchedule,
   useScheduleRuns,
   useUpdateSchedule,
-} from "../hooks/use-schedule-queries";
+} from "@renderer/features/schedules/hooks/use-schedule-queries";
+import { resolveScheduleCoverId } from "@renderer/features/schedules/lib/routines";
+import { getRoutineCoverSrc } from "@renderer/features/schedules/lib/routine-covers";
 import {
-  formatAbsoluteTime,
+  extractRunReport,
+  extractRunReportPreview,
   formatRelativeTime,
+  formatScheduleDelivery,
+  formatScheduleSource,
   formatScheduleSpec,
-} from "../lib/schedule-spec-format";
+  formatShortDateTime,
+  formatTrustMode,
+  getRunStatusToneClass,
+  getScheduleKindLabel,
+  getScheduleStatusLabel,
+  getScheduleStatusToneClass,
+} from "@renderer/features/schedules/lib/schedule-display";
+import { cn } from "@renderer/lib/utils";
+import { Badge } from "@renderer/components/ui/badge";
+import { Button } from "@renderer/components/ui/button";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import {
-  scheduleSourceLabel,
-  scheduleStatusLabel,
-} from "../lib/schedules-listing";
-import { ScheduleRunHistory } from "./schedule-run-history";
+  TaskDetailAccentBlock,
+  TaskDetailPageContent,
+  TaskDetailPropertiesList,
+  TaskDetailPropertyRow,
+  TaskDetailSection,
+  TaskDetailToolbar,
+} from "@renderer/features/tasks/components/task-detail-layout";
+import { DeleteScheduleDialog } from "./delete-schedule-dialog";
+import { ScheduleDetailAiBar } from "./schedule-detail-ai-bar";
 
 interface ScheduleDetailProps {
   scheduleId: string;
   highlightRunId?: string | null;
   onBack: () => void;
-  onDeleted: () => void;
+  onDeleted?: () => void;
   onOpenMeeting?: (meetingId: string) => void;
+  onRedirectToHomeChat: RedirectToHomeChatHandler;
+  recording?: RecordingState | null;
+  onStartRecording?: () => void;
+  onStopRecording?: () => void;
 }
 
-const STATUS_PILL: Record<string, string> = {
-  active: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
-  paused: "bg-muted text-muted-foreground",
-  completed: "bg-sky-500/15 text-sky-600 dark:text-sky-400",
-  failed: "bg-red-500/15 text-red-600 dark:text-red-400",
-};
+function groupRunsByDate(runs: ScheduleRun[]): Array<{ label: string; runs: ScheduleRun[] }> {
+  const groups = new Map<string, ScheduleRun[]>();
+  for (const run of runs) {
+    const key = formatShortDateTime(run.scheduledFor).split(",")[0] ?? "Unknown";
+    const bucket = groups.get(key) ?? [];
+    bucket.push(run);
+    groups.set(key, bucket);
+  }
+  return Array.from(groups.entries()).map(([label, bucket]) => ({
+    label,
+    runs: bucket,
+  }));
+}
+
+function RunHistoryRow({
+  run,
+  highlighted = false,
+}: {
+  run: ScheduleRun;
+  highlighted?: boolean;
+}) {
+  const preview = extractRunReportPreview(run.output);
+  const isFailed = run.status === "failed" || run.status === "error";
+  const isCompleted = run.status === "completed" || run.status === "success";
+
+  return (
+    <div
+      className={cn(
+        "rounded-lg border px-3 py-3",
+        highlighted && "ring-2 ring-primary/40",
+        isFailed ? "border-red-500/20 bg-red-500/5" : "border-border/60 bg-muted/10"
+      )}
+    >
+      <div className="flex items-start gap-3">
+        <div className="mt-0.5 shrink-0">
+          {isCompleted ? (
+            <HugeiconsIcon
+              icon={CheckmarkCircle01Icon}
+              size={16}
+              className="text-emerald-400"
+            />
+          ) : isFailed ? (
+            <HugeiconsIcon
+              icon={Cancel01Icon}
+              size={16}
+              className="text-red-400"
+            />
+          ) : (
+            <HugeiconsIcon
+              icon={RotateClockwiseIcon}
+              size={16}
+              className="text-sky-400"
+            />
+          )}
+        </div>
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p
+              className={cn(
+                "text-[12px] font-medium capitalize",
+                getRunStatusToneClass(run.status)
+              )}
+            >
+              {run.status}
+            </p>
+            <span className="text-[10px] text-muted-foreground">
+              {formatShortDateTime(run.completedAt ?? run.scheduledFor)}
+              {run.completedAt ? ` · ${formatRelativeTime(run.completedAt)}` : ""}
+            </span>
+          </div>
+          {preview ? (
+            <p className="line-clamp-3 whitespace-pre-wrap text-[11px] leading-relaxed text-muted-foreground">
+              {preview}
+            </p>
+          ) : null}
+          {run.error ? (
+            <p className="text-[11px] text-red-400">{run.error}</p>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function ScheduleDetail({
   scheduleId,
@@ -77,366 +151,315 @@ export function ScheduleDetail({
   onBack,
   onDeleted,
   onOpenMeeting,
+  onRedirectToHomeChat,
+  recording,
+  onStartRecording,
+  onStopRecording,
 }: ScheduleDetailProps) {
-  const { data: schedule, isLoading, isError, error } = useSchedule(scheduleId);
-  const { data: runs = [], isLoading: runsLoading } =
-    useScheduleRuns(scheduleId);
-  const update = useUpdateSchedule();
-  const runNow = useRunScheduleNow();
-  const remove = useDeleteSchedule();
-
-  const [name, setName] = useState("");
-  const [prompt, setPrompt] = useState("");
-  const [trustMode, setTrustMode] =
-    useState<ScheduleTrustMode>("auto_execute");
-  const [deliverInbox, setDeliverInbox] = useState(true);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [actionInfo, setActionInfo] = useState<string | null>(null);
+  const { data: schedule, isLoading, isError, refetch } = useSchedule(scheduleId);
+  const { data: runs = [], isLoading: runsLoading } = useScheduleRuns(scheduleId);
+  const updateSchedule = useUpdateSchedule();
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [configOpen, setConfigOpen] = useState(false);
 
-  useEffect(() => {
-    trackEvent(SCHEDULE_EVENTS.DETAIL_VIEWED, { scheduleId });
-  }, [scheduleId]);
-
-  useEffect(() => {
-    if (!schedule) return;
-    setName(schedule.name);
-    setPrompt(schedule.prompt);
-    setTrustMode(schedule.trustMode);
-    setDeliverInbox(schedule.delivery?.inbox !== false);
-  }, [schedule]);
-
-  const meetingId = useMemo(() => {
-    if (!schedule) return null;
-    return (
-      schedule.sourceMeetingId ??
-      schedule.context?.meetingId ??
-      null
+  const groupedRuns = useMemo(() => groupRunsByDate(runs), [runs]);
+  const latestBrief = useMemo(() => {
+    const completed = runs.filter(
+      (run) => run.status === "completed" || run.status === "success"
     );
-  }, [schedule]);
+    const newest = [...completed].sort((a, b) => {
+      const aTime = new Date(a.completedAt ?? a.scheduledFor).getTime();
+      const bTime = new Date(b.completedAt ?? b.scheduledFor).getTime();
+      return bTime - aTime;
+    })[0];
+    if (!newest) return null;
+    const report = extractRunReport(newest.output);
+    return { run: newest, report };
+  }, [runs]);
 
-  const canRunNow =
-    schedule?.status === "active" || schedule?.status === "failed";
-
-  const saveField = async (
-    input: Parameters<typeof update.mutateAsync>[0]["input"]
-  ) => {
-    setActionError(null);
-    try {
-      await update.mutateAsync({ scheduleId, input });
-      trackEvent(SCHEDULE_EVENTS.UPDATED, { scheduleId });
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Update failed");
-    }
-  };
-
-  const handleNameBlur = () => {
-    if (!schedule || name.trim() === schedule.name) return;
-    if (!name.trim()) {
-      setName(schedule.name);
-      return;
-    }
-    void saveField({ name: name.trim() });
-  };
-
-  const handlePromptBlur = () => {
-    if (!schedule || prompt.trim() === schedule.prompt) return;
-    if (!prompt.trim()) {
-      setPrompt(schedule.prompt);
-      return;
-    }
-    void saveField({ prompt: prompt.trim() });
-  };
-
-  const handlePauseResume = async () => {
+  const handleTogglePause = () => {
     if (!schedule) return;
-    setActionError(null);
-    const next = schedule.status === "paused" ? "active" : "paused";
-    try {
-      await update.mutateAsync({ scheduleId, input: { status: next } });
-      trackEvent(
-        next === "paused" ? SCHEDULE_EVENTS.PAUSED : SCHEDULE_EVENTS.RESUMED,
-        { scheduleId }
-      );
-    } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : "Failed to update status"
-      );
-    }
-  };
-
-  const handleRunNow = async () => {
-    setActionError(null);
-    setActionInfo(null);
-    try {
-      await runNow.mutateAsync(scheduleId);
-      setActionInfo("Run queued. Results will appear in history shortly.");
-      trackEvent(SCHEDULE_EVENTS.RUN_NOW, { scheduleId });
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Failed to run now");
-    }
-  };
-
-  const handleDelete = async () => {
-    setActionError(null);
-    try {
-      await remove.mutateAsync(scheduleId);
-      trackEvent(SCHEDULE_EVENTS.DELETED, { scheduleId });
-      setDeleteOpen(false);
-      onDeleted();
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Failed to delete");
-    }
+    updateSchedule.mutate({
+      scheduleId: schedule.id,
+      input: {
+        status: schedule.status === "paused" ? "active" : "paused",
+      },
+    });
   };
 
   if (isLoading) {
     return (
-      <div className="flex h-full items-center justify-center">
-        <SpinnerGapIcon size={24} className="animate-spin text-muted-foreground" />
+      <div className="flex h-full flex-col items-center justify-center">
+        <HugeiconsIcon
+          icon={LinerIcon}
+          size={24}
+          className="animate-spin text-muted-foreground"
+        />
+        <p className="mt-3 text-sm text-muted-foreground">Loading routine…</p>
       </div>
     );
   }
 
   if (isError || !schedule) {
     return (
-      <div className="mx-auto w-full max-w-3xl px-6 pt-8">
+      <div className="mx-auto w-full max-w-3xl px-6 py-8">
         <InlineNotice tone="error">
-          {(error as Error)?.message || "Automation not found"}
+          <p className="font-medium">Could not load this routine</p>
+          <div className="mt-2 flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => void refetch()}>
+              Try again
+            </Button>
+            <Button size="sm" variant="ghost" onClick={onBack}>
+              Back to routines
+            </Button>
+          </div>
         </InlineNotice>
-        <Button variant="ghost" className="mt-4" onClick={onBack}>
-          Back to Automations
-        </Button>
       </div>
     );
   }
 
+  const isPaused = schedule.status === "paused";
+  const cover = getRoutineCoverSrc(resolveScheduleCoverId(schedule));
+  const showConfigByDefault = runs.length === 0;
+  const configExpanded = showConfigByDefault || configOpen;
+
   return (
-    <div className="flex h-full flex-col bg-background">
-      <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-3xl space-y-8 px-6 pb-10 pt-8">
-          <div className="space-y-6 border-b border-border/60 pb-8">
-            <Breadcrumb>
-              <BreadcrumbList>
-                <BreadcrumbItem>
-                  <BreadcrumbLink onClick={onBack}>Automations</BreadcrumbLink>
-                </BreadcrumbItem>
-                <BreadcrumbSeparator />
-                <BreadcrumbItem>
-                  <BreadcrumbPage className="max-w-[240px] truncate">
-                    {schedule.name}
-                  </BreadcrumbPage>
-                </BreadcrumbItem>
-              </BreadcrumbList>
-            </Breadcrumb>
+    <div className="relative flex h-full min-h-0 flex-col bg-background">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <TaskDetailPageContent withAiBar>
+        <div className="space-y-4 border-b border-border/60 pb-8">
+          <button
+            type="button"
+            onClick={onBack}
+            className="text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+          >
+            ← Routines
+          </button>
 
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0 space-y-2">
-                <Input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  onBlur={handleNameBlur}
-                  className="h-auto border-transparent bg-transparent px-0 text-xl font-semibold shadow-none focus-visible:ring-0"
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex min-w-0 items-start gap-3">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted/80">
+                <img
+                  src={cover}
+                  alt=""
+                  className="h-full w-full object-cover"
                 />
-                <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground">
-                  <span
-                    className={cn(
-                      "rounded-full px-1.5 py-0.5 text-[10px] font-medium",
-                      STATUS_PILL[schedule.status]
-                    )}
-                  >
-                    {scheduleStatusLabel(schedule.status)}
-                  </span>
-                  <span>
-                    {formatScheduleSpec(
-                      schedule.scheduleSpec,
-                      schedule.timezone
-                    )}
-                  </span>
-                  <span>·</span>
-                  <span>{scheduleSourceLabel(schedule.source)}</span>
-                </div>
               </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  size="sm"
-                  onClick={() => void handleRunNow()}
-                  disabled={!canRunNow || runNow.isPending}
-                >
-                  {runNow.isPending ? (
-                    <SpinnerGapIcon size={14} className="mr-1.5 animate-spin" />
-                  ) : (
-                    <HugeiconsIcon icon={PlayIcon} size={14} className="mr-1.5" />
-                  )}
-                  Run now
-                </Button>
-                {(schedule.status === "active" ||
-                  schedule.status === "paused") && (
-                  <Button
-                    size="sm"
+              <div className="min-w-0 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-lg font-semibold text-foreground">
+                    {schedule.name}
+                  </h1>
+                  <Badge
                     variant="outline"
-                    onClick={() => void handlePauseResume()}
-                    disabled={update.isPending}
+                    className={getScheduleStatusToneClass(schedule.status)}
                   >
-                    <HugeiconsIcon
-                      icon={
-                        schedule.status === "paused" ? PlayIcon : PauseIcon
-                      }
-                      size={14}
-                      className="mr-1.5"
-                    />
-                    {schedule.status === "paused" ? "Resume" : "Pause"}
-                  </Button>
-                )}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setDeleteOpen(true)}
-                  className="text-destructive hover:text-destructive"
-                >
-                  <HugeiconsIcon icon={Delete02Icon} size={14} />
-                </Button>
+                    {getScheduleStatusLabel(schedule.status)}
+                  </Badge>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {formatScheduleSpec(schedule.scheduleSpec, schedule.timezone)}
+                </p>
               </div>
             </div>
 
-            {actionError && (
-              <InlineNotice tone="error">{actionError}</InlineNotice>
-            )}
-            {actionInfo && (
-              <InlineNotice tone="success">{actionInfo}</InlineNotice>
-            )}
+            <TaskDetailToolbar>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={updateSchedule.isPending}
+                onClick={handleTogglePause}
+              >
+                <HugeiconsIcon
+                  icon={isPaused ? PlayIcon : PauseIcon}
+                  size={14}
+                  className="mr-1.5"
+                />
+                {isPaused ? "Resume" : "Pause"}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-destructive hover:text-destructive"
+                onClick={() => setDeleteOpen(true)}
+              >
+                <HugeiconsIcon icon={Delete02Icon} size={14} className="mr-1.5" />
+                Delete
+              </Button>
+            </TaskDetailToolbar>
           </div>
+        </div>
+
+        <div className="space-y-10 pt-8">
+          <TaskDetailSection title="Latest brief">
+            {runsLoading ? (
+              <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+                <HugeiconsIcon icon={LinerIcon} size={16} className="animate-spin" />
+                Loading briefs…
+              </div>
+            ) : latestBrief?.report ? (
+              <TaskDetailAccentBlock>
+                <p className="mb-2 text-[11px] text-muted-foreground">
+                  {formatShortDateTime(
+                    latestBrief.run.completedAt ?? latestBrief.run.scheduledFor,
+                    schedule.timezone
+                  )}
+                  {latestBrief.run.completedAt
+                    ? ` · ${formatRelativeTime(latestBrief.run.completedAt)}`
+                    : ""}
+                </p>
+                <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">
+                  {latestBrief.report}
+                </p>
+              </TaskDetailAccentBlock>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                No briefs yet. The first one will appear here after this routine
+                runs.
+              </p>
+            )}
+          </TaskDetailSection>
+
+          <TaskDetailSection title="History">
+            {runsLoading ? (
+              <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+                <HugeiconsIcon icon={LinerIcon} size={16} className="animate-spin" />
+                Loading runs…
+              </div>
+            ) : runs.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Run history will show here.
+              </p>
+            ) : (
+              <div className="space-y-4">
+                {groupedRuns.map((group) => (
+                  <div key={group.label} className="space-y-2">
+                    <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                      {group.label}
+                    </p>
+                    <div className="space-y-2">
+                      {group.runs.map((run) => (
+                        <RunHistoryRow
+                          key={run.id}
+                          run={run}
+                          highlighted={run.id === highlightRunId}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </TaskDetailSection>
 
           <section className="space-y-3">
-            <h2 className="text-sm font-medium text-foreground">Instructions</h2>
-            <Textarea
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              onBlur={handlePromptBlur}
-              className="min-h-[140px] font-mono text-sm"
-            />
-          </section>
-
-          <section className="space-y-4">
-            <h2 className="text-sm font-medium text-foreground">Properties</h2>
-            <div className="space-y-4">
-              <PropertyRow label="Next run">
-                {schedule.status === "paused"
-                  ? "Paused"
-                  : formatAbsoluteTime(schedule.nextRunAt, schedule.timezone)}
-                {schedule.nextRunAt && schedule.status === "active" && (
-                  <span className="text-muted-foreground">
-                    {" "}
-                    ({formatRelativeTime(schedule.nextRunAt)})
-                  </span>
-                )}
-              </PropertyRow>
-              <PropertyRow label="Last run">
-                {formatAbsoluteTime(schedule.lastRunAt, schedule.timezone)}
-              </PropertyRow>
-              <PropertyRow label="Timezone">{schedule.timezone}</PropertyRow>
-              <PropertyRow label="Trust mode">
-                <Select
-                  value={trustMode}
-                  onValueChange={(v) => {
-                    const next = v as ScheduleTrustMode;
-                    setTrustMode(next);
-                    void saveField({ trustMode: next });
-                  }}
-                >
-                  <SelectTrigger className="h-8 w-[180px]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="auto_execute">Auto execute</SelectItem>
-                    <SelectItem value="confirm_preview">
-                      Confirm preview
-                    </SelectItem>
-                    <SelectItem value="ask_first">Ask first</SelectItem>
-                  </SelectContent>
-                </Select>
-              </PropertyRow>
-              <PropertyRow label="Inbox">
-                <div className="flex items-center gap-2">
-                  <Switch
-                    checked={deliverInbox}
-                    onCheckedChange={(checked) => {
-                      setDeliverInbox(checked);
-                      void saveField({ delivery: { inbox: checked } });
-                    }}
-                  />
-                  <span className="text-sm text-muted-foreground">
-                    {deliverInbox ? "On" : "Off"}
-                  </span>
+            <button
+              type="button"
+              onClick={() => setConfigOpen((current) => !current)}
+              className="flex w-full items-center justify-between text-left"
+            >
+              <h2 className="text-sm font-medium text-foreground">Configuration</h2>
+              <HugeiconsIcon
+                icon={configExpanded ? ArrowUp01Icon : ArrowDown01Icon}
+                size={14}
+                className="text-muted-foreground"
+              />
+            </button>
+            {configExpanded ? (
+              <div className="space-y-6">
+                <TaskDetailPropertiesList>
+                  <TaskDetailPropertyRow label="Kind">
+                    <span className="text-sm text-foreground">
+                      {getScheduleKindLabel(schedule.kind)}
+                    </span>
+                  </TaskDetailPropertyRow>
+                  <TaskDetailPropertyRow label="Next run">
+                    <span className="text-sm text-foreground">
+                      {schedule.nextRunAt
+                        ? formatShortDateTime(schedule.nextRunAt, schedule.timezone)
+                        : "—"}
+                    </span>
+                  </TaskDetailPropertyRow>
+                  <TaskDetailPropertyRow label="Last run">
+                    <span className="text-sm text-foreground">
+                      {schedule.lastRunAt
+                        ? `${formatShortDateTime(schedule.lastRunAt, schedule.timezone)} (${formatRelativeTime(schedule.lastRunAt)})`
+                        : "—"}
+                    </span>
+                  </TaskDetailPropertyRow>
+                  <TaskDetailPropertyRow label="Timezone">
+                    <span className="text-sm text-foreground">
+                      {schedule.timezone}
+                    </span>
+                  </TaskDetailPropertyRow>
+                  <TaskDetailPropertyRow label="Trust">
+                    <span className="text-sm text-foreground">
+                      {formatTrustMode(String(schedule.trustMode))}
+                    </span>
+                  </TaskDetailPropertyRow>
+                  <TaskDetailPropertyRow label="Delivery">
+                    <span className="text-sm text-foreground">
+                      {formatScheduleDelivery(schedule.delivery)}
+                    </span>
+                  </TaskDetailPropertyRow>
+                  <TaskDetailPropertyRow label="Source">
+                    {schedule.sourceMeetingId && onOpenMeeting ? (
+                      <button
+                        type="button"
+                        className="text-sm text-foreground underline-offset-2 hover:underline"
+                        onClick={() => onOpenMeeting(schedule.sourceMeetingId!)}
+                      >
+                        {formatScheduleSource(
+                          schedule.source,
+                          schedule.sourceMeetingId
+                        )}
+                      </button>
+                    ) : (
+                      <span className="text-sm text-foreground">
+                        {formatScheduleSource(
+                          schedule.source,
+                          schedule.sourceMeetingId
+                        )}
+                      </span>
+                    )}
+                  </TaskDetailPropertyRow>
+                </TaskDetailPropertiesList>
+                <div className="space-y-2">
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                    Agent prompt
+                  </p>
+                  <TaskDetailAccentBlock>
+                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">
+                      {schedule.prompt}
+                    </p>
+                  </TaskDetailAccentBlock>
                 </div>
-              </PropertyRow>
-              {meetingId && (
-                <PropertyRow label="Source meeting">
-                  <button
-                    type="button"
-                    className="inline-flex items-center gap-1.5 text-sm text-amber-500 hover:underline"
-                    onClick={() => onOpenMeeting?.(meetingId)}
-                  >
-                    <HugeiconsIcon icon={Video02Icon} size={14} />
-                    Open meeting
-                  </button>
-                </PropertyRow>
-              )}
-              <PropertyRow label="Created">
-                {formatAbsoluteTime(schedule.createdAt, schedule.timezone)}
-              </PropertyRow>
-            </div>
-          </section>
-
-          <section className="space-y-3">
-            <h2 className="text-sm font-medium text-foreground">Run history</h2>
-            <ScheduleRunHistory
-              runs={runs}
-              timezone={schedule.timezone}
-              highlightRunId={highlightRunId}
-              isLoading={runsLoading}
-            />
+              </div>
+            ) : null}
           </section>
         </div>
+        </TaskDetailPageContent>
       </div>
 
-      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete automation?</DialogTitle>
-            <DialogDescription>
-              This permanently deletes “{schedule.name}” and its run history.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setDeleteOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => void handleDelete()}
-              disabled={remove.isPending}
-            >
-              {remove.isPending ? "Deleting…" : "Delete"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
-  );
-}
+      <ScheduleDetailAiBar
+        scheduleId={schedule.id}
+        scheduleName={schedule.name}
+        onRedirectToHomeChat={onRedirectToHomeChat}
+        recording={recording}
+        onStartRecording={onStartRecording}
+        onStopRecording={onStopRecording}
+      />
 
-function PropertyRow({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-x-4 gap-y-2">
-      <span className="text-sm text-muted-foreground">{label}</span>
-      <div className="min-w-0 text-sm text-foreground">{children}</div>
+      <DeleteScheduleDialog
+        scheduleId={schedule.id}
+        scheduleName={schedule.name}
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        onDeleted={() => {
+          onDeleted?.();
+          onBack();
+        }}
+      />
     </div>
   );
 }

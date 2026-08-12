@@ -90,21 +90,6 @@ function buildOptionMeta(option: ChatActionOption): string | null {
   return summary.length > 0 ? summary.join(" • ") : null;
 }
 
-function getReviewStateLabel(state: ReviewState): string {
-  switch (state) {
-    case "executing":
-      return "Working";
-    case "done":
-      return "Completed";
-    case "cancelled":
-      return "Cancelled";
-    case "failed":
-      return "Needs attention";
-    default:
-      return "Needs review";
-  }
-}
-
 function renderReviewArtifact({
   action,
   autoSubmitNonce,
@@ -114,6 +99,7 @@ function renderReviewArtifact({
   onConnectIntegration,
   onRetryFailed,
   onStateChange,
+  embeddedInTray = false,
 }: {
   action: ChatReviewArtifactAction;
   autoSubmitNonce: number;
@@ -123,6 +109,7 @@ function renderReviewArtifact({
   onConnectIntegration?: ChatActionTrayProps["onConnectIntegration"];
   onRetryFailed?: ChatActionTrayProps["onRetryFailed"];
   onStateChange: (state: ReviewState) => void;
+  embeddedInTray?: boolean;
 }) {
   if (!onConfirmAction) {
     return null;
@@ -135,6 +122,7 @@ function renderReviewArtifact({
         teamMembers={teamMembers}
         autoSubmitNonce={autoSubmitNonce}
         autoCancelNonce={autoCancelNonce}
+        embeddedInTray={embeddedInTray}
         onStateChange={onStateChange}
         onConfirm={onConfirmAction}
         onConnectIntegration={onConnectIntegration}
@@ -149,6 +137,7 @@ function renderReviewArtifact({
         teamMembers={teamMembers}
         autoSubmitNonce={autoSubmitNonce}
         autoCancelNonce={autoCancelNonce}
+        embeddedInTray={embeddedInTray}
         onStateChange={onStateChange}
         onConfirm={onConfirmAction}
         onConnectIntegration={onConnectIntegration}
@@ -163,6 +152,7 @@ function renderReviewArtifact({
         data={action.artifact.data as CalendarEventPreviewArtifactData}
         autoSubmitNonce={autoSubmitNonce}
         autoCancelNonce={autoCancelNonce}
+        embeddedInTray={embeddedInTray}
         onStateChange={onStateChange}
         onConfirm={onConfirmAction}
         onConnectIntegration={onConnectIntegration}
@@ -174,6 +164,7 @@ function renderReviewArtifact({
     return (
       <SchedulePreviewCard
         data={action.artifact.data as SchedulePreviewArtifactData}
+        embeddedInTray={embeddedInTray}
         autoSubmitNonce={autoSubmitNonce}
         autoCancelNonce={autoCancelNonce}
         onStateChange={onStateChange}
@@ -188,6 +179,7 @@ function renderReviewArtifact({
         data={action.artifact.data as EmailPreviewArtifactData}
         autoSubmitNonce={autoSubmitNonce}
         autoCancelNonce={autoCancelNonce}
+        embeddedInTray={embeddedInTray}
         onStateChange={onStateChange}
         onConfirm={onConfirmAction}
         onConnectIntegration={onConnectIntegration}
@@ -201,6 +193,7 @@ function renderReviewArtifact({
         data={action.artifact.data as NotionPagePreviewArtifactData}
         autoSubmitNonce={autoSubmitNonce}
         autoCancelNonce={autoCancelNonce}
+        embeddedInTray={embeddedInTray}
         onStateChange={onStateChange}
         onConfirm={onConfirmAction}
         onConnectIntegration={onConnectIntegration}
@@ -470,15 +463,116 @@ export function ChatActionTray({
         ? action.required
           ? "Choose one option to continue."
           : "Choose an option or keep chatting."
-          : action.kind === "review_artifact"
-            ? reviewResolved
-              ? "This action is complete. Dismiss it when you're ready."
-              : reviewOpen
-                ? "Review the details, then approve or cancel from the panel below."
-                : "Approve now or review the full details before continuing."
-            : action.kind === "connect"
-              ? ""
-          : "Review the action and respond.";
+        : action.kind === "connect"
+          ? ""
+          : action.kind === "confirm"
+            ? ""
+            : "";
+
+  if (action.kind === "review_artifact") {
+    return (
+      <AnimatePresence initial={false}>
+        <motion.div
+          key={action.pendingId}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 6 }}
+          transition={{ duration: 0.18, ease: "easeOut" }}
+          className="mb-3 overflow-hidden rounded-xl border border-border/70 bg-card"
+        >
+          <div className="px-4 pt-4">
+            {action.badge ? (
+              <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                {action.badge}
+              </p>
+            ) : null}
+            <h3 className="text-[15px] font-semibold leading-snug text-foreground">
+              {action.title}
+            </h3>
+            {action.description ? (
+              <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
+                {action.description}
+              </p>
+            ) : null}
+          </div>
+
+          {reviewOpen ? (
+            <div className="mt-3 max-h-[50vh] overflow-y-auto overscroll-contain border-t border-border/60 px-3 py-3">
+              {renderReviewArtifact({
+                action,
+                autoSubmitNonce,
+                autoCancelNonce,
+                teamMembers,
+                onConfirmAction,
+                onConnectIntegration,
+                onRetryFailed,
+                onStateChange: setReviewState,
+                embeddedInTray: true,
+              })}
+            </div>
+          ) : null}
+
+          {expired ? (
+            <p className="px-4 pt-2 text-[12px] text-amber-300">
+              This request expired. Ask the assistant again.
+            </p>
+          ) : submitError ? (
+            <p className="px-4 pt-2 text-[12px] text-red-400">{submitError}</p>
+          ) : null}
+
+          {reviewResolved ? (
+            <div className="flex justify-end px-4 pb-4 pt-3">
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-9 rounded-lg px-3"
+                onClick={() => setResolvedPendingId(action.pendingId)}
+              >
+                Done
+              </Button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-3 gap-2 px-4 pb-4 pt-3">
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-9 w-full rounded-lg px-2 text-xs sm:text-sm"
+                disabled={busy}
+                onClick={() => {
+                  setReviewOpen(true);
+                  setAutoCancelNonce((value) => value + 1);
+                }}
+              >
+                {action.cancelLabel ?? "Cancel"}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-9 w-full rounded-lg px-2 text-xs sm:text-sm"
+                disabled={busy}
+                onClick={() => setReviewOpen((open) => !open)}
+              >
+                {reviewOpen
+                  ? "Hide details"
+                  : (action.reviewLabel ?? "Review details")}
+              </Button>
+              <Button
+                size="sm"
+                className="h-9 w-full rounded-lg px-2 text-xs sm:text-sm"
+                disabled={busy}
+                onClick={() => {
+                  setReviewOpen(true);
+                  setAutoSubmitNonce((value) => value + 1);
+                }}
+              >
+                {action.approveLabel ?? "Approve"}
+              </Button>
+            </div>
+          )}
+        </motion.div>
+      </AnimatePresence>
+    );
+  }
 
   return (
     <AnimatePresence initial={false}>
@@ -508,21 +602,14 @@ export function ChatActionTray({
                   <span
                     className={cn(
                       "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium",
-                      action.kind === "review_artifact" && reviewState === "done"
-                        ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300"
-                        : "border-border/70 bg-background/70 text-foreground/80"
+                      "border-border/70 bg-background/70 text-foreground/80"
                     )}
                   >
-                    {action.kind === "review_artifact" && reviewState === "done" ? (
-                      <HugeiconsIcon icon={CheckmarkCircle01Icon} className="h-3 w-3" />
-                    ) : null}
                     {action.kind === "single_select"
                       ? `${action.options.length} option${action.options.length === 1 ? "" : "s"}`
-                      : action.kind === "review_artifact"
-                        ? getReviewStateLabel(reviewState)
-                        : action.kind === "connect"
-                          ? "Connection"
-                          : "Confirmation"}
+                      : action.kind === "connect"
+                        ? "Connection"
+                        : "Confirmation"}
                   </span>
                   {action.required ? (
                     <span className="inline-flex items-center rounded-full border border-accent/30 bg-accent/10 px-2 py-0.5 text-[10px] font-medium text-accent">
@@ -542,16 +629,6 @@ export function ChatActionTray({
                   <HugeiconsIcon icon={NineCircleIcon} className="h-3.5 w-3.5" />
                   Expired
                 </span>
-              ) : null}
-              {reviewResolved ? (
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  className="rounded-full px-2.5"
-                  onClick={() => setResolvedPendingId(action.pendingId)}
-                >
-                  Done
-                </Button>
               ) : null}
             </div>
           </div>
@@ -632,33 +709,6 @@ export function ChatActionTray({
             </div>
           ) : null}
 
-          {action.kind === "review_artifact" && reviewOpen ? (
-            <div className="max-h-[50vh] overflow-y-auto overscroll-contain rounded-xl border border-border/70 bg-muted/20 p-2">
-              {renderReviewArtifact({
-                action,
-                autoSubmitNonce,
-                autoCancelNonce,
-                teamMembers,
-                onConfirmAction,
-                onConnectIntegration,
-                onRetryFailed,
-                onStateChange: setReviewState,
-              })}
-            </div>
-          ) : null}
-
-          {action.kind === "review_artifact" && !reviewOpen ? (
-            <div className="rounded-xl border border-border/80 bg-background/70 px-3 py-3 text-[13px] leading-5 text-muted-foreground">
-              Use the quick action to approve immediately, or open review
-              details to inspect and edit before continuing.
-            </div>
-          ) : null}
-
-          {action.kind === "confirm" ? (
-            <div className="rounded-xl border border-border/80 bg-background/70 px-3 py-3 text-[13px] leading-5 text-muted-foreground">
-              Confirm to let the assistant continue with this action.
-            </div>
-          ) : null}
 
           <div className="flex flex-col gap-3 border-t border-border/60 pt-3 sm:flex-row sm:items-center sm:justify-between">
             {statusText ? (
@@ -731,59 +781,6 @@ export function ChatActionTray({
                 {submittingIntent === "primary"
                   ? "Opening..."
                   : (action.actionLabel ?? `Connect ${action.integrationName}`)}
-              </Button>
-            ) : null}
-
-            {action.kind === "review_artifact" &&
-            !reviewOpen &&
-            !reviewResolved ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-9 rounded-xl px-3 text-sm"
-                  disabled={busy}
-                  onClick={() => {
-                    setReviewOpen(true);
-                    setAutoCancelNonce((value) => value + 1);
-                  }}
-                >
-                  {action.cancelLabel ?? "Cancel"}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-9 rounded-xl px-3 text-sm"
-                  disabled={busy}
-                  onClick={() => setReviewOpen(true)}
-                >
-                  {action.reviewLabel ?? "Review details"}
-                </Button>
-                <Button
-                  size="sm"
-                  className="h-9 rounded-xl px-3 text-sm"
-                  disabled={busy}
-                  onClick={() => {
-                    setReviewOpen(true);
-                    setAutoSubmitNonce((value) => value + 1);
-                  }}
-                >
-                  {action.approveLabel ?? "Approve"}
-                </Button>
-              </div>
-            ) : null}
-
-            {action.kind === "review_artifact" &&
-            reviewOpen &&
-            !reviewResolved ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-9 rounded-xl px-3 text-sm"
-                disabled={busy}
-                onClick={() => setReviewOpen(false)}
-              >
-                Hide details
               </Button>
             ) : null}
           </div>

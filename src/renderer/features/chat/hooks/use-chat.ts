@@ -92,6 +92,7 @@ const HOME_CHAT_STREAM_TIMEOUT_MESSAGE =
 
 interface UseChatOptions {
   meetingId: string | null;
+  scheduleId?: string | null;
   providerType?: TaskProviderType | null;
 }
 
@@ -149,6 +150,7 @@ const CHAT_BRIDGE_RETRY_MS = 200;
 
 export function useChat({
   meetingId,
+  scheduleId = null,
   providerType,
 }: UseChatOptions): UseChatReturn {
   const STREAM_CHUNK_BATCH_MS = 32;
@@ -178,7 +180,7 @@ export function useChat({
     failedAt: number;
   } | null>(null);
   const currentContextKeyRef = useRef<string>(
-    getConversationContextKey(meetingId)
+    getConversationContextKey(meetingId, scheduleId)
   );
   const activeConversationContextRef = useRef<string | null>(null);
   const hasTrackedStreamingRef = useRef<Set<string>>(new Set());
@@ -584,16 +586,15 @@ export function useChat({
     []
   );
 
-  // Sync conversation context when meetingId changes
+  // Sync conversation context when meeting or schedule context changes
   useEffect(() => {
-    const contextKey = getConversationContextKey(meetingId);
+    const contextKey = getConversationContextKey(meetingId, scheduleId);
     currentContextKeyRef.current = contextKey;
     conversationIdRef.current = getConversationIdForContext(
       conversationIdByContextRef.current,
       contextKey
     );
-    // Only log on actual meetingId changes, not every render
-  }, [flushPendingAssistantText, meetingId]);
+  }, [flushPendingAssistantText, meetingId, scheduleId]);
 
   useEffect(() => {
     return () => {
@@ -1103,7 +1104,7 @@ export function useChat({
 
       armStreamWatchdog(sessionId);
       const visibleMessages = messagesRef.current;
-      const contextKey = getConversationContextKey(meetingId);
+      const contextKey = getConversationContextKey(meetingId, scheduleId);
       const contextConversationId = getConversationIdForContext(
         conversationIdByContextRef.current,
         contextKey
@@ -1124,6 +1125,7 @@ export function useChat({
       // Track message sent
       trackEvent(CHAT_EVENTS.MESSAGE_SENT, {
         meetingId: meetingId ?? undefined,
+        scheduleId: scheduleId ?? undefined,
         contextType: meetingId ? "meeting" : "home",
         hasAttachments: (attachments?.length ?? 0) > 0,
         attachmentCount: attachments?.length ?? 0,
@@ -1132,6 +1134,7 @@ export function useChat({
       });
       trackEvent(AI_CHAT_EVENTS.QUERY_ASKED, {
         meetingId: meetingId ?? undefined,
+        scheduleId: scheduleId ?? undefined,
         contextType: meetingId ? "meeting" : "home",
         queryLength: trimmedQuestion.length,
         mentionedIntegrations:
@@ -1206,6 +1209,7 @@ export function useChat({
           ...structuredRequestContent,
           conversationId: conversationIdRef.current ?? undefined,
           meetingId: meetingId ?? undefined,
+          scheduleId: meetingId ? undefined : (scheduleId ?? undefined),
           providerType: providerType ?? undefined,
           providerContext: options?.providerContext,
           history: buildChatRequestHistory(visibleMessages),
@@ -1270,6 +1274,7 @@ export function useChat({
       getCachedLinearMemberDirectoryContext,
       getLinearMemberDirectoryContext,
       meetingId,
+      scheduleId,
       providerType,
     ]
   );
@@ -1298,7 +1303,7 @@ export function useChat({
   const clearMessages = useCallback(() => {
     sendGenerationRef.current += 1;
     cancelActiveStream();
-    const contextKey = getConversationContextKey(meetingId);
+    const contextKey = getConversationContextKey(meetingId, scheduleId);
     conversationIdByContextRef.current = clearConversationContext(
       conversationIdByContextRef.current,
       contextKey
@@ -1315,7 +1320,7 @@ export function useChat({
     if (!meetingId) {
       homeActiveSessionIdRef.current = null;
     }
-  }, [cancelActiveStream, meetingId]);
+  }, [cancelActiveStream, meetingId, scheduleId]);
 
   const clearError = useCallback(() => {
     setError(null);
@@ -1335,8 +1340,11 @@ export function useChat({
     lastConversationIdRef.current = null;
     activeConversationContextRef.current = null;
     conversationIdByContextRef.current = resetConversationContext();
-    currentContextKeyRef.current = getConversationContextKey(meetingId);
-  }, [cancelActiveStream, flushPendingAssistantText, meetingId]);
+    currentContextKeyRef.current = getConversationContextKey(
+      meetingId,
+      scheduleId
+    );
+  }, [cancelActiveStream, flushPendingAssistantText, meetingId, scheduleId]);
 
   const loadHomeSession = useCallback(
     async (sessionId: string) => {
@@ -1527,7 +1535,7 @@ export function useChat({
       armStreamWatchdog(selectionSessionId);
 
       const visibleMessages = messagesRef.current;
-      const contextKey = getConversationContextKey(meetingId);
+      const contextKey = getConversationContextKey(meetingId, scheduleId);
       const contextConversationId = getConversationIdForContext(
         conversationIdByContextRef.current,
         contextKey
@@ -1554,6 +1562,7 @@ export function useChat({
         message: `Selected option: ${optionLabel?.trim() || optionId}`,
         conversationId: conversationIdRef.current ?? undefined,
         meetingId: meetingId ?? undefined,
+        scheduleId: meetingId ? undefined : (scheduleId ?? undefined),
         history: buildChatRequestHistory(visibleMessages),
         selection: { pendingId, optionId },
         retrieval,

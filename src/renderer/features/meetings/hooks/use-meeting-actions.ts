@@ -5,6 +5,9 @@ import type {
   DetectedActionDispatchResponse,
   MeetingActionsResponse,
 } from "@shared/types";
+import { trackEvent } from "@renderer/lib/analytics/tracker";
+import { ADVANCED_FEATURE_EVENTS } from "@renderer/lib/analytics/events";
+import { scheduleKeys } from "@renderer/features/schedules/hooks/use-schedule-queries";
 
 // Query keys
 export const meetingActionKeys = {
@@ -113,6 +116,32 @@ export function useDispatchMeetingAction(meetingId: string | null) {
     onSuccess: (result, action) => {
       if (!result.success) {
         patchActionStatus(queryClient, meetingId, action.id, "PENDING");
+        if (
+          action.proposal.kind === "CREATE_SCHEDULE" ||
+          action.proposal.kind === "CREATE_CALENDAR_EVENT"
+        ) {
+          trackEvent(ADVANCED_FEATURE_EVENTS.AUTOMATION_FAILED, {
+            source: "meeting_smart_action",
+            kind: action.proposal.kind,
+            error: result.error ?? "unknown",
+          });
+        }
+        return;
+      }
+
+      if (
+        action.proposal.kind === "CREATE_SCHEDULE" ||
+        action.proposal.kind === "CREATE_CALENDAR_EVENT"
+      ) {
+        trackEvent(ADVANCED_FEATURE_EVENTS.AUTOMATION_CREATED, {
+          source: "meeting_smart_action",
+          kind: action.proposal.kind,
+          scheduleId: result.scheduleId,
+          calendarEventId: result.calendarEventId,
+        });
+      }
+      if (action.proposal.kind === "CREATE_SCHEDULE") {
+        void queryClient.invalidateQueries({ queryKey: scheduleKeys.all });
       }
     },
   });

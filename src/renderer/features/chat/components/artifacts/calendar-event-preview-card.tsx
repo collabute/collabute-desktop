@@ -35,6 +35,7 @@ interface CalendarEventPreviewCardProps {
   data: CalendarEventPreviewArtifactData;
   autoSubmitNonce?: number;
   autoCancelNonce?: number;
+  embeddedInTray?: boolean;
   onStateChange?: (
     state: "pending" | "executing" | "done" | "cancelled" | "failed"
   ) => void;
@@ -54,6 +55,7 @@ export function CalendarEventPreviewCard({
   data,
   autoSubmitNonce = 0,
   autoCancelNonce = 0,
+  embeddedInTray = false,
   onStateChange,
   onConfirm,
   onConnectIntegration,
@@ -305,7 +307,8 @@ export function CalendarEventPreviewCard({
 
           {error && <p className="text-xs text-destructive">{error}</p>}
 
-          <div className="flex gap-2 pt-1">
+          {!embeddedInTray ? (
+            <div className="flex gap-2 pt-1">
             <Button
               variant="default"
               size="sm"
@@ -332,6 +335,7 @@ export function CalendarEventPreviewCard({
               Cancel
             </Button>
           </div>
+          ) : null}
         </CardContent>
       </Card>
     </motion.div>

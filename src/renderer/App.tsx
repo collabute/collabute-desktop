@@ -1,12 +1,12 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { LoadingCubes } from "@renderer/components/loading";
 import {
-  CalendarClockIcon,
   Folder01Icon,
   Home01Icon,
   InboxIcon,
   TaskDaily02Icon,
   Video02Icon,
+  RotateClockwiseIcon,
 } from "@hugeicons/core-free-icons";
 import {
   useEffect,
@@ -307,6 +307,7 @@ export function App() {
   const [lastCompletedMeeting, setLastCompletedMeeting] =
     useState<RecentMeetingData | null>(null);
   const [chatMeetingId, setChatMeetingId] = useState<string | null>(null);
+  const [chatScheduleId, setChatScheduleId] = useState<string | null>(null);
   const [globalSearchQuery, setGlobalSearchQuery] = useState("");
   const deferredSearchQuery = useDeferredValue(globalSearchQuery); // Defer search query for non-critical updates
   // Latest meeting share-ready payload for prefilled Slack share UX.
@@ -419,6 +420,7 @@ export function App() {
     setIsCreatingSchedule(false);
     setSelectedFolder(null);
     setChatMeetingId(null);
+    setChatScheduleId(null);
   }, []);
 
   const persistProductTourState = useCallback(
@@ -640,6 +642,7 @@ export function App() {
     finalizeHomeChatSession,
   } = useChat({
     meetingId: meetingIdForChat,
+    scheduleId: chatScheduleId,
     providerType: activeProviderType ?? null,
   });
   const resetSessionStateRef = useRef(resetSessionState);
@@ -672,8 +675,12 @@ export function App() {
     setSelectedMeetingId(null);
     setUpcomingMeetingContext(null);
     setSelectedTaskId(null);
+    setSelectedScheduleId(null);
+    setHighlightScheduleRunId(null);
+    setIsCreatingSchedule(false);
     setSelectedFolder(null);
     setChatMeetingId(null);
+    setChatScheduleId(null);
     setLastCompletedMeeting(null);
     setSharePayload(null);
     setGlobalSearchQuery("");
@@ -2004,7 +2011,9 @@ export function App() {
     setSelectedMeetingId(null);
     setUpcomingMeetingContext(null);
     setSelectedTaskId(null);
+    setSelectedScheduleId(null);
     setChatMeetingId(null);
+    setChatScheduleId(null);
     clearMessages();
     invalidateHomeChatSessions();
     setPendingHomeChatSend(null);
@@ -2029,7 +2038,9 @@ export function App() {
       setSelectedMeetingId(null);
       setUpcomingMeetingContext(null);
       setSelectedTaskId(null);
+      setSelectedScheduleId(null);
       setChatMeetingId(context?.meetingId ?? null);
+      setChatScheduleId(context?.scheduleId ?? null);
       setHomeInputPrefill(null);
       invalidateHomeChatSessions();
       setPendingHomeChatSend({ message, attachments, options });
@@ -2045,7 +2056,9 @@ export function App() {
       setSelectedMeetingId(null);
       setUpcomingMeetingContext(null);
       setSelectedTaskId(null);
+      setSelectedScheduleId(null);
       setChatMeetingId(null);
+      setChatScheduleId(null);
       await loadHomeSession(sessionId);
     },
     [finalizeHomeChatSession, loadHomeSession]
@@ -2189,8 +2202,10 @@ export function App() {
         setSelectedMeetingId(null);
         setUpcomingMeetingContext(null);
         setSelectedTaskId(null);
+        setSelectedScheduleId(null);
         setSelectedFolder(null);
         setChatMeetingId(null);
+        setChatScheduleId(null);
       });
 
       void refreshPostOnboardingState();
@@ -2209,7 +2224,9 @@ export function App() {
     setSelectedMeetingId(null);
     setUpcomingMeetingContext(null);
     setSelectedTaskId(null);
+    setSelectedScheduleId(null);
     setChatMeetingId(null);
+    setChatScheduleId(null);
     setHomeInputPrefill(
       "Create my first task in Linear from my most recent meeting and assign it to me."
     );
@@ -2278,6 +2295,7 @@ export function App() {
     setTasksProjectFilterId(null);
     setSelectedTaskId(taskId);
     setSelectedMeetingId(null);
+    setSelectedScheduleId(null);
     setUpcomingMeetingContext(null);
     setSelectedFolder(null);
     setActiveView("tasks");
@@ -2287,6 +2305,7 @@ export function App() {
     setTasksProjectFilterId(projectId);
     setSelectedTaskId(null);
     setSelectedMeetingId(null);
+    setSelectedScheduleId(null);
     setUpcomingMeetingContext(null);
     setSelectedFolder(null);
     setActiveView("tasks");
@@ -2375,10 +2394,10 @@ export function App() {
     }
     if (isCreatingSchedule) {
       return {
-        title: "New automation",
+        title: "New routine",
         icon: (
           <HugeiconsIcon
-            icon={CalendarClockIcon}
+            icon={RotateClockwiseIcon}
             size={iconSize}
             weight="regular"
           />
@@ -2388,10 +2407,10 @@ export function App() {
     }
     if (selectedScheduleId) {
       return {
-        title: "Automation",
+        title: "Routine",
         icon: (
           <HugeiconsIcon
-            icon={CalendarClockIcon}
+            icon={RotateClockwiseIcon}
             size={iconSize}
             weight="regular"
           />
@@ -2457,10 +2476,10 @@ export function App() {
         };
       case "schedules":
         return {
-          title: "Automations",
+          title: "Routines",
           icon: (
             <HugeiconsIcon
-              icon={CalendarClockIcon}
+              icon={RotateClockwiseIcon}
               size={iconSize}
               weight="regular"
             />
@@ -2994,7 +3013,7 @@ export function App() {
                     {activeView === "schedules" && (
                       <Suspense
                         fallback={
-                          <LoadingFallback message="Loading automations..." />
+                          <LoadingFallback message="Loading routines..." />
                         }
                       >
                         {isCreatingSchedule ? (
@@ -3024,6 +3043,10 @@ export function App() {
                                 activateMeetings: true,
                               })
                             }
+                            onRedirectToHomeChat={handleRedirectToHomeChat}
+                            recording={recording}
+                            onStartRecording={startRecordingIntent}
+                            onStopRecording={stopRecordingIntent}
                           />
                         ) : (
                           <SchedulesView
@@ -3035,10 +3058,14 @@ export function App() {
                               setHighlightScheduleRunId(null);
                               setIsCreatingSchedule(true);
                             }}
+                            onAskInChat={(prompt) => {
+                              void handleRedirectToHomeChat(prompt);
+                            }}
                             onRedirectToHomeChat={handleRedirectToHomeChat}
                             recording={recording}
                             onStartRecording={startRecordingIntent}
                             onStopRecording={stopRecordingIntent}
+                            searchQuery={deferredSearchQuery}
                           />
                         )}
                       </Suspense>
@@ -3062,7 +3089,6 @@ export function App() {
                               return;
                             }
 
-                            // Navigate to meeting when notification has meeting source
                             if (
                               notification.sourceType === "MEETING" &&
                               notification.sourceId

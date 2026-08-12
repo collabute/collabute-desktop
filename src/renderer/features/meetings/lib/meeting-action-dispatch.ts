@@ -10,6 +10,8 @@ const SUCCESS_LABEL: Partial<
   SEND_MESSAGE: "Message sent",
   LOG_DECISION: "Decision logged",
   SAVE_NOTE: "Note saved",
+  CREATE_SCHEDULE: "Routine started",
+  CREATE_CALENDAR_EVENT: "Event scheduled",
 };
 
 export type MeetingActionFeedback = {

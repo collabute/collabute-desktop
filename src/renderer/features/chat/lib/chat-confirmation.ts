@@ -549,6 +549,9 @@ function getLegacySuccessMessage(result?: Record<string, unknown>): string {
   if (result.type === "calendar_executed") {
     return "Calendar action completed.";
   }
+  if (result.type === "schedule_executed") {
+    return "Routine created.";
+  }
   if (result.type === "notion_executed") {
     return "Notion action completed.";
   }
@@ -567,7 +570,8 @@ export function getNextConfirmationState(
 
   return !confirmed ||
     resultType === "task_cancelled" ||
-    resultType === "calendar_cancelled"
+    resultType === "calendar_cancelled" ||
+    resultType === "schedule_cancelled"
     ? "cancelled"
     : "done";
 }

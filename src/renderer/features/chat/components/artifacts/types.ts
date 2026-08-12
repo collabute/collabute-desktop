@@ -23,7 +23,7 @@ export const TOOL_LABELS: Record<string, string> = {
   // Calendar
   getCalendarEventsForDate: "Checking your calendar",
   prepareCreateCalendarEvent: "Setting up a calendar event",
-  prepareCreateSchedule: "Preparing an automation",
+  prepareCreateSchedule: "Setting up a routine",
   // Gmail
   searchEmails: "Searching your emails",
   prepareCreateEmail: "Drafting an email",
@@ -165,7 +165,7 @@ const TOOL_ICONS: Record<string, ToolIconConfig> = {
   },
   prepareCreateSchedule: {
     icon: CalendarIcon,
-    className: "text-amber-400",
+    className: "text-cyan-400",
   },
   getRecentMeetings: { icon: VideoIcon, className: "text-sky-400" },
   searchMeetings: { icon: VideoIcon, className: "text-sky-400" },

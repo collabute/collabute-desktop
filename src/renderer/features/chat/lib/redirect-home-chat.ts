@@ -2,6 +2,7 @@ import type { ChatSendOptions } from "@renderer/features/chat/components/integra
 
 export interface RedirectHomeChatContext {
   meetingId?: string | null;
+  scheduleId?: string | null;
 }
 
 export type RedirectToHomeChatHandler = (

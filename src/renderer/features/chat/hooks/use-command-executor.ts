@@ -1,5 +1,10 @@
 import { useCallback } from "react";
 import type { Command, CommandContext } from "@renderer/hooks/use-command-palette";
+import {
+  buildSubscribeChatPrompt,
+  buildTryNowPrompt,
+  getRoutineById,
+} from "@renderer/features/schedules/lib/routines";
 
 export type CommandExecutionType = "chat" | "action" | "navigation" | "api";
 
@@ -281,7 +286,18 @@ export function useCommandExecutor(
           }
 
           default: {
-            // Fallback: send command as message to chat
+            if (command.id.startsWith("routine-")) {
+              const routine = getRoutineById(command.id.slice("routine-".length));
+              if (routine) {
+                const keep = args[0]?.toLowerCase() === "keep";
+                callbacks.onSendMessage?.(
+                  keep
+                    ? buildSubscribeChatPrompt(routine)
+                    : buildTryNowPrompt(routine)
+                );
+                break;
+              }
+            }
             const message = `/${command.name}${args.length > 0 ? ` ${args.join(" ")}` : ""}`;
             callbacks.onSendMessage?.(message);
           }

@@ -34,7 +34,6 @@ import {
   User02Icon,
   Video02Icon,
   TaskDaily02Icon,
-  CalendarClockIcon,
 } from "@hugeicons/core-free-icons";
 import { useState, useEffect, useRef, useMemo, useId } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
@@ -387,7 +386,7 @@ export function SidebarMinimal({
     { id: "home", icon: Home01Icon, label: "Home" },
     { id: "meetings", icon: Video02Icon, label: "Meetings" },
     { id: "tasks", icon: TaskDaily02Icon, label: "Tasks" },
-    { id: "schedules", icon: CalendarClockIcon, label: "Automations" },
+    { id: "schedules", icon: RotateClockwiseIcon, label: "Routines" },
     // { id: "insights", icon: LightbulbIcon, label: "Insights" }, // TODO: Re-enable after fixing backend issues
   ];
   const settingsNavItems: Array<{

@@ -2,13 +2,13 @@ import { HugeiconsIcon, MagnifyingGlassIcon } from "@renderer/lib/hugeicons";
 import {
   ArrowRight01Icon,
   Chat01Icon,
-  CalendarClockIcon,
   CheckmarkCircle01Icon,
   CustomerSupportIcon,
   Folder01Icon,
   GearsIcon,
   Home01Icon,
   Plug01Icon,
+  RotateClockwiseIcon,
   TramIcon,
   Video01Icon,
 } from "@hugeicons/core-free-icons";
@@ -326,8 +326,8 @@ export function Sidebar({
                 : "text-muted-foreground hover:text-foreground"
             )}
           >
-            <HugeiconsIcon icon={CalendarClockIcon} className="w-4 h-4" />
-            Automations
+            <HugeiconsIcon icon={RotateClockwiseIcon} className="w-4 h-4" />
+            Routines
             {activeView === "schedules" && (
               <div className="ml-auto w-1.5 h-1.5 rounded-full bg-primary" />
             )}

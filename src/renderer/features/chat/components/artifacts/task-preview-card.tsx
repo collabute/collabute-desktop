@@ -119,6 +119,7 @@ interface TaskPreviewCardProps {
   teamMembers?: LinearTeamMember[];
   autoSubmitNonce?: number;
   autoCancelNonce?: number;
+  embeddedInTray?: boolean;
   onStateChange?: (
     state: "pending" | "executing" | "done" | "cancelled" | "failed"
   ) => void;
@@ -141,6 +142,7 @@ export function TaskPreviewCard({
   teamMembers = EMPTY_TEAM_MEMBERS,
   autoSubmitNonce = 0,
   autoCancelNonce = 0,
+  embeddedInTray = false,
   onStateChange,
   onConfirm,
   onConnectIntegration,
@@ -466,22 +468,24 @@ export function TaskPreviewCard({
   return (
     <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
       <LinearReviewCard>
-        <LinearReviewHeader
-          eyebrow={`Linear ${subtitle}`}
-          title={
-            data.action === "create"
-              ? "Review task before creating"
-              : data.action === "assign"
-                ? "Review assignment"
-                : "Review task changes"
-          }
-          description={
-            data.action === "create"
-              ? "Compact summary first, with the editable fields tucked below."
-              : "Check the proposed changes and adjust the draft before approving."
-          }
-          trailing={<LinearMetaChip tone="accent">Linear</LinearMetaChip>}
-        />
+        {!embeddedInTray ? (
+          <LinearReviewHeader
+            eyebrow={`Linear ${subtitle}`}
+            title={
+              data.action === "create"
+                ? "Review task before creating"
+                : data.action === "assign"
+                  ? "Review assignment"
+                  : "Review task changes"
+            }
+            description={
+              data.action === "create"
+                ? "Compact summary first, with the editable fields tucked below."
+                : "Check the proposed changes and adjust the draft before approving."
+            }
+            trailing={<LinearMetaChip tone="accent">Linear</LinearMetaChip>}
+          />
+        ) : null}
 
         <div className="space-y-3 px-4 py-3.5">
           {parsedError ? (
@@ -686,38 +690,40 @@ export function TaskPreviewCard({
           ) : null}
         </div>
 
-        <div className="flex items-center justify-between gap-3 border-t border-border/60 bg-background/70 px-4 py-3">
-          <div className="text-[11px] text-muted-foreground">
-            {data.action === "create"
-              ? "Create only after the draft looks right."
-              : "Edits here override the original proposed change."}
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleCancel}
-              disabled={state !== "pending"}
-              className="rounded-full"
-            >
-              <HugeiconsIcon icon={Cancel01Icon} />
-              Cancel
-            </Button>
-            <Button
-              size="sm"
-              onClick={handleConfirm}
-              disabled={state !== "pending" || Boolean(validationMessage)}
-              className="rounded-full"
-            >
-              <HugeiconsIcon icon={CheckmarkCircle01Icon} />
+        {!embeddedInTray ? (
+          <div className="flex items-center justify-between gap-3 border-t border-border/60 bg-background/70 px-4 py-3">
+            <div className="text-[11px] text-muted-foreground">
               {data.action === "create"
-                ? "Create task"
-                : data.action === "assign"
-                  ? "Approve assignment"
-                  : "Approve changes"}
-            </Button>
+                ? "Create only after the draft looks right."
+                : "Edits here override the original proposed change."}
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleCancel}
+                disabled={state !== "pending"}
+                className="rounded-full"
+              >
+                <HugeiconsIcon icon={Cancel01Icon} />
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={handleConfirm}
+                disabled={state !== "pending" || Boolean(validationMessage)}
+                className="rounded-full"
+              >
+                <HugeiconsIcon icon={CheckmarkCircle01Icon} />
+                {data.action === "create"
+                  ? "Create task"
+                  : data.action === "assign"
+                    ? "Approve assignment"
+                    : "Approve changes"}
+              </Button>
+            </div>
           </div>
-        </div>
+        ) : null}
       </LinearReviewCard>
     </motion.div>
   );

@@ -1,25 +1,38 @@
-import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import {
-  CalendarClockIcon,
-  Cancel01Icon,
-  CheckmarkCircle01Icon,
-} from "@hugeicons/core-free-icons";
 import { useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
-import type { SchedulePreviewArtifactData } from "@renderer/features/chat/components/types";
+import { useQueryClient } from "@tanstack/react-query";
+import type {
+  SchedulePreviewArtifactData,
+} from "@renderer/features/chat/components/types";
+import type { ScheduleSpec, ScheduleTrustMode } from "@shared/types";
+import {
+  formatScheduleDelivery,
+  formatScheduleSpec,
+  formatTrustMode,
+  humanizeCron,
+} from "@renderer/features/schedules/lib/schedule-display";
+import { scheduleKeys } from "@renderer/features/schedules/hooks/use-schedule-queries";
 import { cn } from "@renderer/lib/utils";
-import { TaskExecutionProgress } from "./task-execution-progress";
 import { useConfirmationHotkeys } from "./use-confirmation-hotkeys";
+import { TaskExecutionProgress } from "./task-execution-progress";
+import { ScheduleSuccessCard } from "./schedule-success-card";
+import { ScheduleErrorCard } from "./schedule-error-card";
+import { ScheduleCancelledCard } from "./schedule-cancelled-card";
 import { Card, CardContent } from "@renderer/components/ui/card";
-import { Button } from "@renderer/components/ui/button";
 import { Input } from "@renderer/components/ui/input";
 import { Textarea } from "@renderer/components/ui/textarea";
-import { formatScheduleSpec } from "@renderer/features/schedules/lib/schedule-spec-format";
-import { useQueryClient } from "@tanstack/react-query";
-import { scheduleKeys } from "@renderer/hooks/query-keys";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@renderer/components/ui/select";
+import { trackEvent } from "@renderer/lib/analytics/tracker";
+import { ADVANCED_FEATURE_EVENTS } from "@renderer/lib/analytics/events";
 
 interface SchedulePreviewCardProps {
   data: SchedulePreviewArtifactData;
+  embeddedInTray?: boolean;
   autoSubmitNonce?: number;
   autoCancelNonce?: number;
   onStateChange?: (
@@ -37,8 +50,46 @@ interface SchedulePreviewCardProps {
   onViewSchedule?: (scheduleId: string) => void;
 }
 
+const TRUST_OPTIONS: ScheduleTrustMode[] = [
+  "confirm_preview",
+  "ask_first",
+  "auto_execute",
+];
+
+const CADENCE_PRESETS = [
+  { id: "weekdays-8", spec: { type: "cron", expression: "0 8 * * 1-5" } as const },
+  { id: "monday-9", spec: { type: "cron", expression: "0 9 * * 1" } as const },
+  { id: "friday-16", spec: { type: "cron", expression: "0 16 * * 5" } as const },
+  { id: "weekdays-18", spec: { type: "cron", expression: "0 18 * * 1-5" } as const },
+  { id: "tue-thu-10", spec: { type: "cron", expression: "0 10 * * 2,4" } as const },
+] as const;
+
+function toDatetimeLocalValue(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  const hour = String(date.getHours()).padStart(2, "0");
+  const minute = String(date.getMinutes()).padStart(2, "0");
+  return `${year}-${month}-${day}T${hour}:${minute}`;
+}
+
+function fromDatetimeLocalToISO(value: string): string {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString();
+}
+
+function cadencePresetId(spec: ScheduleSpec | undefined): string {
+  if (!spec || spec.type !== "cron") return "custom";
+  return CADENCE_PRESETS.find((preset) => preset.spec.expression === spec.expression)?.id
+    ?? "custom";
+}
+
 export function SchedulePreviewCard({
   data,
+  embeddedInTray = false,
   autoSubmitNonce = 0,
   autoCancelNonce = 0,
   onStateChange,
@@ -46,57 +97,86 @@ export function SchedulePreviewCard({
   onViewSchedule,
 }: SchedulePreviewCardProps) {
   const queryClient = useQueryClient();
-  const schedule = data.schedule;
   const [localError, setLocalError] = useState<string | null>(null);
+  const schedule = data.schedule;
+  const state = data.confirmationState ?? "pending";
+  const error =
+    (typeof data.confirmationError === "string" ? data.confirmationError : null) ??
+    localError;
+
   const [editName, setEditName] = useState(schedule?.name ?? "");
   const [editPrompt, setEditPrompt] = useState(schedule?.prompt ?? "");
-  const state = data.confirmationState ?? "pending";
-  const result = data.confirmationResult ?? null;
-  const error =
-    (typeof data.confirmationError === "string"
-      ? data.confirmationError
-      : null) ?? localError;
+  const [editTrust, setEditTrust] = useState<ScheduleTrustMode>(
+    schedule?.trustMode ?? "confirm_preview"
+  );
+  const [editCadenceId, setEditCadenceId] = useState(
+    cadencePresetId(schedule?.scheduleSpec)
+  );
+  const [editRunAt, setEditRunAt] = useState(
+    schedule?.scheduleSpec?.type === "once"
+      ? toDatetimeLocalValue(schedule.scheduleSpec.runAt)
+      : ""
+  );
 
-  const handleConfirm = async () => {
+  const handleConfirm = async (confirmed: boolean) => {
     if (!data.pendingId) return;
     setLocalError(null);
+    onStateChange?.(confirmed ? "executing" : "cancelled");
     try {
-      const modifications: Record<string, unknown> = {};
-      if (editName.trim() && editName.trim() !== schedule?.name) {
-        modifications.name = editName.trim();
-      }
-      if (editPrompt.trim() && editPrompt.trim() !== schedule?.prompt) {
-        modifications.prompt = editPrompt.trim();
+      let modifications: Record<string, unknown> | undefined;
+      if (confirmed) {
+        const nextSpec = resolveEditedSpec(
+          schedule?.scheduleSpec,
+          editCadenceId,
+          editRunAt
+        );
+        const originalSpec = JSON.stringify(schedule?.scheduleSpec ?? null);
+        const nextSpecJson = JSON.stringify(nextSpec ?? null);
+        const hasEdits =
+          editName !== (schedule?.name ?? "") ||
+          editPrompt !== (schedule?.prompt ?? "") ||
+          editTrust !== (schedule?.trustMode ?? "confirm_preview") ||
+          nextSpecJson !== originalSpec;
+
+        if (hasEdits) {
+          modifications = {
+            name: editName.trim() || schedule?.name,
+            prompt: editPrompt,
+            trustMode: editTrust,
+            scheduleSpec: nextSpec,
+          };
+        }
       }
 
-      const res = await onConfirm(
-        data.pendingId,
-        true,
-        Object.keys(modifications).length > 0 ? modifications : undefined
-      );
+      const res = await onConfirm(data.pendingId, confirmed, modifications);
+      if (!confirmed) {
+        onStateChange?.("cancelled");
+        return;
+      }
       if (!res.success) {
-        setLocalError(res.error ?? "Failed to create automation");
-      } else {
-        void queryClient.invalidateQueries({ queryKey: scheduleKeys.all });
+        setLocalError(res.error ?? "Failed to start routine");
+        onStateChange?.("failed");
+        trackEvent(ADVANCED_FEATURE_EVENTS.AUTOMATION_FAILED, {
+          source: "chat_preview",
+          error: res.error ?? "unknown",
+        });
+        return;
       }
+      void queryClient.invalidateQueries({ queryKey: scheduleKeys.all });
+      onStateChange?.("done");
+      trackEvent(ADVANCED_FEATURE_EVENTS.AUTOMATION_CREATED, {
+        source: "chat_preview",
+        kind: schedule?.kind,
+        trustMode: editTrust,
+      });
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : "Unknown error");
-    }
-  };
-
-  const handleCancel = async () => {
-    if (!data.pendingId) return;
-    try {
-      await onConfirm(data.pendingId, false);
-    } catch {
-      setLocalError("Failed to cancel");
+      setLocalError(err instanceof Error ? err.message : "Failed to start routine");
+      onStateChange?.("failed");
     }
   };
 
   const handleConfirmRef = useRef(handleConfirm);
-  const handleCancelRef = useRef(handleCancel);
   handleConfirmRef.current = handleConfirm;
-  handleCancelRef.current = handleCancel;
 
   useEffect(() => {
     onStateChange?.(state);
@@ -104,181 +184,188 @@ export function SchedulePreviewCard({
 
   useEffect(() => {
     if (!autoSubmitNonce || state !== "pending") return;
-    void handleConfirmRef.current();
+    void handleConfirmRef.current(true);
   }, [autoSubmitNonce, state]);
 
   useEffect(() => {
     if (!autoCancelNonce || state !== "pending") return;
-    void handleCancelRef.current();
+    void handleConfirmRef.current(false);
   }, [autoCancelNonce, state]);
 
   useConfirmationHotkeys(
-    state === "pending",
-    () => {
-      if (!editName.trim() || !editPrompt.trim()) return;
-      handleConfirmRef.current();
-    },
-    () => handleCancelRef.current()
+    !embeddedInTray && state === "pending" && Boolean(data.pendingId),
+    () => void handleConfirm(true),
+    () => void handleConfirm(false)
   );
 
   if (data.error) {
-    return (
-      <Card className="border-destructive/30 py-0">
-        <CardContent className="p-4 text-sm text-destructive">
-          {data.error}
-        </CardContent>
-      </Card>
-    );
+    return <ScheduleErrorCard message={data.error} />;
   }
 
   if (state === "executing") {
-    return <TaskExecutionProgress message="Creating automation…" />;
+    return <TaskExecutionProgress message="Starting routine…" />;
   }
 
-  if (state === "done" && result) {
-    const created = result.schedule as
-      | { id?: string; name?: string }
-      | null
-      | undefined;
-    const scheduleId =
-      created && typeof created === "object" && typeof created.id === "string"
-        ? created.id
+  if (state === "done") {
+    const createdScheduleId =
+      typeof data.confirmationResult?.scheduleId === "string"
+        ? data.confirmationResult.scheduleId
         : null;
-    const name =
-      (created && typeof created.name === "string" && created.name) ||
-      editName ||
-      "Automation";
-
     return (
-      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-        <Card className="border-border py-0 overflow-hidden">
-          <CardContent className="p-4 space-y-3">
-            <div className="flex items-start gap-3">
-              <div className="flex h-8 w-8 items-center justify-center rounded-md bg-emerald-500/15">
-                <HugeiconsIcon
-                  icon={CheckmarkCircle01Icon}
-                  size={18}
-                  className="text-emerald-500"
-                />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium text-foreground">
-                  Automation created
-                </div>
-                <div className="text-xs text-muted-foreground truncate">
-                  {name}
-                </div>
-              </div>
-            </div>
-            {scheduleId && onViewSchedule && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => onViewSchedule(scheduleId)}
-              >
-                View automation
-              </Button>
-            )}
-            {typeof result.error === "string" && result.error ? (
-              <p className="text-xs text-destructive">{result.error}</p>
-            ) : null}
-          </CardContent>
-        </Card>
-      </motion.div>
+      <ScheduleSuccessCard
+        name={editName || schedule?.name}
+        onView={
+          createdScheduleId && onViewSchedule
+            ? () => onViewSchedule(createdScheduleId)
+            : undefined
+        }
+      />
     );
   }
 
   if (state === "cancelled") {
-    return (
-      <Card className="border-border py-0">
-        <CardContent className="p-4 text-sm text-muted-foreground">
-          Automation creation cancelled.
-        </CardContent>
-      </Card>
-    );
+    return <ScheduleCancelledCard />;
   }
 
-  if (state === "failed" || error) {
-    return (
-      <Card className="border-destructive/30 py-0">
-        <CardContent className="p-4 text-sm text-destructive">
-          {error ?? "Failed to create automation"}
-        </CardContent>
-      </Card>
-    );
+  if (state === "failed") {
+    return <ScheduleErrorCard message={error ?? undefined} />;
   }
 
-  const cadence =
-    schedule?.scheduleSpec &&
-    formatScheduleSpec(schedule.scheduleSpec, schedule.timezone ?? "UTC");
+  const isOnce = schedule?.kind === "ONE_SHOT" || schedule?.scheduleSpec?.type === "once";
 
   return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-      <Card className="border-border py-0 overflow-hidden">
-        <CardContent className="p-4 space-y-3">
-          <div className="flex items-center gap-2">
-            <HugeiconsIcon
-              icon={CalendarClockIcon}
-              size={16}
-              className="text-muted-foreground"
-            />
-            <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-              Automation preview
-            </span>
-            {cadence && (
-              <span className="text-xs text-muted-foreground truncate">
-                {cadence}
-              </span>
-            )}
-          </div>
+    <Card
+      className={cn(
+        embeddedInTray ? "border-0 bg-transparent shadow-none" : "border-border/80 bg-card/80",
+        error && "border-destructive/40"
+      )}
+    >
+      <CardContent className={cn("space-y-3", embeddedInTray ? "p-0" : "p-4")}>
+        {!embeddedInTray ? (
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">
+            {schedule?.kind === "RECURRING" ? "Recurring routine" : "One-shot routine"}
+          </p>
+        ) : null}
 
+        <div>
+          <label className="mb-1 block text-xs font-medium text-muted-foreground">
+            Name
+          </label>
+          <Input
+            value={editName}
+            onChange={(event) => setEditName(event.target.value)}
+            placeholder="Routine name"
+            className="h-7"
+          />
+        </div>
+
+        {isOnce ? (
           <div>
             <label className="mb-1 block text-xs font-medium text-muted-foreground">
-              Name
+              When
             </label>
             <Input
-              value={editName}
-              onChange={(e) => setEditName(e.target.value)}
-              placeholder="Automation name"
-              className="h-7"
+              type="datetime-local"
+              value={editRunAt}
+              onChange={(event) => setEditRunAt(event.target.value)}
+              className="h-7 text-xs"
             />
           </div>
-
+        ) : (
           <div>
             <label className="mb-1 block text-xs font-medium text-muted-foreground">
-              Instructions
+              Cadence
             </label>
-            <Textarea
-              value={editPrompt}
-              onChange={(e) => setEditPrompt(e.target.value)}
-              className={cn("min-h-[88px] font-mono text-xs")}
-            />
+            <Select
+              value={editCadenceId}
+              onValueChange={(value) => {
+                if (typeof value === "string") setEditCadenceId(value);
+              }}
+            >
+              <SelectTrigger className="h-7 text-xs">
+                <SelectValue>
+                  {editCadenceId === "custom"
+                    ? formatScheduleSpec(schedule?.scheduleSpec, schedule?.timezone)
+                    : humanizeCron(
+                        CADENCE_PRESETS.find((preset) => preset.id === editCadenceId)
+                          ?.spec.expression ?? ""
+                      )}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {CADENCE_PRESETS.map((preset) => (
+                  <SelectItem key={preset.id} value={preset.id}>
+                    {humanizeCron(preset.spec.expression)}
+                  </SelectItem>
+                ))}
+                <SelectItem value="custom">
+                  {formatScheduleSpec(schedule?.scheduleSpec, schedule?.timezone)}
+                </SelectItem>
+              </SelectContent>
+            </Select>
           </div>
+        )}
 
-          <div className="flex items-center justify-end gap-2 pt-1">
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => void handleCancel()}
-            >
-              <HugeiconsIcon icon={Cancel01Icon} size={14} className="mr-1" />
-              Cancel
-            </Button>
-            <Button
-              size="sm"
-              onClick={() => void handleConfirm()}
-              disabled={!editName.trim() || !editPrompt.trim()}
-            >
-              <HugeiconsIcon
-                icon={CheckmarkCircle01Icon}
-                size={14}
-                className="mr-1"
-              />
-              Create automation
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-    </motion.div>
+        <div>
+          <label className="mb-1 block text-xs font-medium text-muted-foreground">
+            Prompt
+          </label>
+          <Textarea
+            value={editPrompt}
+            onChange={(event) => setEditPrompt(event.target.value)}
+            className="min-h-24 text-xs"
+          />
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-medium text-muted-foreground">
+            Trust
+          </label>
+          <Select
+            value={editTrust}
+            onValueChange={(value) => {
+              if (
+                value === "ask_first" ||
+                value === "confirm_preview" ||
+                value === "auto_execute"
+              ) {
+                setEditTrust(value);
+              }
+            }}
+          >
+            <SelectTrigger className="h-7 text-xs">
+              <SelectValue>{formatTrustMode(editTrust)}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {TRUST_OPTIONS.map((option) => (
+                <SelectItem key={option} value={option}>
+                  {formatTrustMode(option)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <p className="text-xs text-muted-foreground">
+          Delivery: {formatScheduleDelivery(schedule?.delivery)}
+        </p>
+        {error ? <p className="text-xs text-destructive">{error}</p> : null}
+      </CardContent>
+    </Card>
   );
+}
+
+function resolveEditedSpec(
+  original: ScheduleSpec | undefined,
+  cadenceId: string,
+  runAtLocal: string
+): ScheduleSpec | undefined {
+  if (original?.type === "once" || runAtLocal) {
+    const iso = fromDatetimeLocalToISO(runAtLocal);
+    if (iso) return { type: "once", runAt: iso };
+    return original;
+  }
+  const preset = CADENCE_PRESETS.find((item) => item.id === cadenceId);
+  if (preset) return preset.spec;
+  return original;
 }

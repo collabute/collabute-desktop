@@ -60,7 +60,6 @@ import type {
   GetFolderItemsResponse,
   InboxNotification,
   Schedule,
-  ScheduleRun,
   CreateScheduleInput,
   UpdateScheduleInput,
   SchedulesListResponse,

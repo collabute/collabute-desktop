@@ -7,6 +7,8 @@ import type {
 } from "@shared/types";
 import { scheduleKeys } from "@renderer/hooks/query-keys";
 
+export { scheduleKeys };
+
 export function useSchedules() {
   return useQuery({
     queryKey: scheduleKeys.list(),

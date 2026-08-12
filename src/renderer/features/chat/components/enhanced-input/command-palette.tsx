@@ -55,6 +55,7 @@ interface CommandPaletteProps {
   input: string;
   context: CommandContext;
   onSelect: (command: Command) => void;
+  onKeepGoing?: (command: Command) => void;
   onClose: () => void;
   onHover?: (index: number) => void;
 }
@@ -104,6 +105,7 @@ export function CommandPalette({
   input: _input,
   context: _context,
   onSelect,
+  onKeepGoing,
   onClose: _onClose,
   onHover,
 }: CommandPaletteProps) {
@@ -158,46 +160,67 @@ export function CommandPalette({
                     const argsLabel = formatCommandArgs(command);
 
                     return (
-                      <button
+                      <div
                         key={command.id}
                         data-command-index={index}
-                        type="button"
-                        onClick={() => onSelect(command)}
                         onMouseEnter={() => onHover?.(index)}
                         className={cn(
-                          "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors",
+                          "flex w-full items-center gap-2 rounded-lg px-2 py-1.5",
                           isSelected
                             ? "bg-accent/10 text-foreground"
                             : "text-muted-foreground hover:bg-muted/45 hover:text-foreground"
                         )}
                       >
-                        <span
-                          className={cn(
-                            "flex h-6 w-6 shrink-0 items-center justify-center rounded-md",
-                            isSelected ? "bg-accent/15" : "bg-muted/40"
-                          )}
+                        <button
+                          type="button"
+                          onClick={() => onSelect(command)}
+                          className="flex min-w-0 flex-1 items-center gap-2 text-left"
                         >
-                          <Icon
-                            size={14}
-                            weight={isSelected ? "fill" : "regular"}
-                            className="shrink-0"
-                          />
-                        </span>
+                          <span
+                            className={cn(
+                              "flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-md",
+                              isSelected ? "bg-accent/15" : "bg-muted/40"
+                            )}
+                          >
+                            {command.coverSrc ? (
+                              <img
+                                src={command.coverSrc}
+                                alt=""
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <Icon
+                                size={14}
+                                weight={isSelected ? "fill" : "regular"}
+                                className="shrink-0"
+                              />
+                            )}
+                          </span>
 
-                        <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                          <span className="shrink-0 text-[13px] font-medium text-foreground">
-                            /{command.name}
-                          </span>
-                          {argsLabel ? (
-                            <span className="shrink-0 font-mono text-[10px] text-muted-foreground/75">
-                              {argsLabel}
+                          <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                            <span className="shrink-0 text-[13px] font-medium text-foreground">
+                              /{command.name}
                             </span>
-                          ) : null}
-                          <span className="min-w-0 truncate text-xs text-muted-foreground">
-                            {command.description}
+                            {argsLabel ? (
+                              <span className="shrink-0 font-mono text-[10px] text-muted-foreground/75">
+                                {argsLabel}
+                              </span>
+                            ) : null}
+                            <span className="min-w-0 truncate text-xs text-muted-foreground">
+                              {command.description}
+                            </span>
                           </span>
-                        </span>
-                      </button>
+                        </button>
+                        {command.secondaryAction === "keep-going" && onKeepGoing ? (
+                          <button
+                            type="button"
+                            onClick={() => onKeepGoing(command)}
+                            className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-muted hover:text-foreground"
+                          >
+                            Keep going
+                          </button>
+                        ) : null}
+                      </div>
                     );
                   })}
                 </div>

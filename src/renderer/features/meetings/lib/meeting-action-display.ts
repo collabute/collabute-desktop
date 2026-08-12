@@ -5,6 +5,8 @@ import {
   SentIcon,
   NoteIcon,
   CheckmarkCircle01Icon,
+  Calendar01Icon,
+  Clock01Icon,
 } from "@hugeicons/core-free-icons";
 import type {
   DetectedActionIntent,
@@ -56,6 +58,12 @@ export const INTENT_TONE: Record<DetectedActionIntent, ActionTone> = {
     text: "text-slate-400",
     chipBg: "bg-slate-500/10 text-slate-400",
   },
+  SCHEDULE: {
+    dot: "bg-cyan-400",
+    border: "border-cyan-500/40",
+    text: "text-cyan-400",
+    chipBg: "bg-cyan-500/10 text-cyan-400",
+  },
 };
 
 export interface KindDisplay {
@@ -74,6 +82,7 @@ export const INTENT_LABEL: Record<DetectedActionIntent, string> = {
   OPEN_QUESTION: "Open question",
   FOLLOW_UP: "Follow-up",
   REFERENCE: "Reference",
+  SCHEDULE: "Routine",
 };
 
 export const INTENT_ICON: Record<DetectedActionIntent, IconType> = {
@@ -82,6 +91,7 @@ export const INTENT_ICON: Record<DetectedActionIntent, IconType> = {
   OPEN_QUESTION: BubbleChatQuestionIcon,
   FOLLOW_UP: SentIcon,
   REFERENCE: NoteIcon,
+  SCHEDULE: Calendar01Icon,
 };
 
 export const KIND_DISPLAY: Record<DetectedActionKind, KindDisplay> = {
@@ -119,5 +129,19 @@ export const KIND_DISPLAY: Record<DetectedActionKind, KindDisplay> = {
     buttonClass:
       "border-emerald-500/30 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20",
     verb: "Save",
+  },
+  CREATE_CALENDAR_EVENT: {
+    label: "Create calendar event",
+    icon: Calendar01Icon,
+    buttonClass:
+      "border-cyan-500/30 bg-cyan-500/10 text-cyan-400 hover:bg-cyan-500/20",
+    verb: "Schedule",
+  },
+  CREATE_SCHEDULE: {
+    label: "Start routine",
+    icon: Clock01Icon,
+    buttonClass:
+      "border-cyan-500/30 bg-cyan-500/10 text-cyan-400 hover:bg-cyan-500/20",
+    verb: "Start",
   },
 };

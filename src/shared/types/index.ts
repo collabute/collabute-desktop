@@ -1098,6 +1098,7 @@ export interface ChatRequest {
   message?: string;
   conversationId?: string;
   meetingId?: string;
+  scheduleId?: string;
   providerType?: TaskProviderType;
   providerContext?: ChatProviderContext;
   history?: ChatHistoryMessage[];
@@ -2257,7 +2258,8 @@ export type DetectedActionIntent =
   | "DECISION" // a firm call -> log decision
   | "OPEN_QUESTION" // unresolved / blocker -> ask AI or flag
   | "FOLLOW_UP" // loop someone in -> message
-  | "REFERENCE"; // fact worth keeping -> note
+  | "REFERENCE" // fact worth keeping -> note
+  | "SCHEDULE"; // timed calendar or recurring automation
 
 /**
  * DIRECT  = high-confidence common intent, dispatched straight to an
@@ -2273,7 +2275,9 @@ export type DetectedActionKind =
   | "LOG_DECISION"
   | "SAVE_NOTE"
   | "SEND_MESSAGE"
-  | "ASK_AI";
+  | "ASK_AI"
+  | "CREATE_CALENDAR_EVENT"
+  | "CREATE_SCHEDULE";
 
 export type DetectedActionStatus =
   | "PENDING"
@@ -2303,6 +2307,12 @@ export interface DetectedActionProposal {
   // Message prefill (Slack/Teams)
   channel?: string | null;
   recipientName?: string | null;
+  // Schedule / calendar prefill
+  runAt?: string | null;
+  endTime?: string | null;
+  rrule?: string | null;
+  scheduleKind?: "ONE_SHOT" | "RECURRING" | null;
+  attendees?: string[] | null;
 }
 
 export interface DetectedAction {
@@ -2353,6 +2363,10 @@ export interface DetectedActionDispatchResponse {
   noteId?: string;
   /** For CHAT-routed actions: a pre-seeded chat prompt the UI should open. */
   chatPrompt?: string;
+  /** Set when a schedule was created (CREATE_SCHEDULE). */
+  scheduleId?: string;
+  /** Set when a calendar event was created (CREATE_CALENDAR_EVENT). */
+  calendarEventId?: string;
   error?: string;
 }
 
@@ -3428,14 +3442,11 @@ export interface CreditTransactionsResponse {
   total: number;
 }
 
-// ─── Schedules / Automations ─────────────────────────────────────────
+// ─── Schedules / Routines ────────────────────────────────────────────
 
 export type ScheduleKind = "ONE_SHOT" | "RECURRING";
-
 export type ScheduleStatus = "active" | "paused" | "completed" | "failed";
-
 export type ScheduleSource = "chat" | "meeting" | "manual";
-
 export type ScheduleTrustMode = "ask_first" | "confirm_preview" | "auto_execute";
 
 export type ScheduleSpec =
@@ -3443,24 +3454,26 @@ export type ScheduleSpec =
   | { type: "cron"; expression: string }
   | { type: "rrule"; rrule: string };
 
-export type ScheduleDeadlineSpec = {
+export interface ScheduleDeadlineSpec {
   type: "absolute" | "offset_hours";
   value: string | number;
-};
+}
 
-export type ScheduleDelivery = {
+export interface ScheduleDelivery {
   inbox?: boolean;
   email?: boolean;
   slack?: boolean;
-};
+  imessage?: boolean;
+}
 
-export type ScheduleContext = {
+export interface ScheduleContext {
   teamId?: string | null;
   projectId?: string | null;
   meetingId?: string | null;
   taskIds?: string[];
   integrationFilters?: string[];
-};
+  routineId?: string | null;
+}
 
 export type ScheduleRunStatus =
   | "pending"
@@ -3476,6 +3489,7 @@ export interface Schedule {
   kind: ScheduleKind;
   name: string;
   prompt: string;
+  iconUrl?: string | null;
   status: ScheduleStatus;
   timezone: string;
   scheduleSpec: ScheduleSpec;
@@ -3502,7 +3516,7 @@ export interface ScheduleRun {
   organizationId: string;
   userId: string;
   scheduledFor: string;
-  status: ScheduleRunStatus;
+  status: ScheduleRunStatus | string;
   startedAt: string | null;
   completedAt: string | null;
   deadlineAt: string | null;
@@ -3528,6 +3542,8 @@ export interface CreateScheduleInput {
   status?: ScheduleStatus;
 }
 
+export type CreateScheduleRequest = CreateScheduleInput;
+
 export interface UpdateScheduleInput {
   name?: string;
   prompt?: string;
@@ -3539,6 +3555,8 @@ export interface UpdateScheduleInput {
   context?: ScheduleContext | null;
   status?: ScheduleStatus;
 }
+
+export type UpdateScheduleRequest = UpdateScheduleInput;
 
 export interface SchedulesListResponse {
   schedules: Schedule[];

@@ -1,7 +1,13 @@
 export type ConversationContextMap = Record<string, string | null>;
 
-export const getConversationContextKey = (meetingId: string | null): string =>
-  meetingId ? `meeting:${meetingId}` : "home";
+export const getConversationContextKey = (
+  meetingId: string | null,
+  scheduleId: string | null = null
+): string => {
+  if (meetingId) return `meeting:${meetingId}`;
+  if (scheduleId) return `schedule:${scheduleId}`;
+  return "home";
+};
 
 export const getConversationIdForContext = (
   map: ConversationContextMap,

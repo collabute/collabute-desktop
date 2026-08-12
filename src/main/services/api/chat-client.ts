@@ -115,6 +115,7 @@ export class ChatClient {
       parts,
       conversationId: request.conversationId,
       meetingId: request.meetingId,
+      scheduleId: request.scheduleId,
       providerType: request.providerType,
       providerContext: request.providerContext,
       history: request.history,

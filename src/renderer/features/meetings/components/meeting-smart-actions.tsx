@@ -23,6 +23,7 @@ import {
 } from "@renderer/features/meetings/lib/meeting-action-display";
 import { notifyDispatchResult } from "@renderer/features/meetings/lib/meeting-action-dispatch";
 import type { MeetingActionFeedback } from "@renderer/features/meetings/lib/meeting-action-dispatch";
+import { matchRoutineForMeetingAction } from "@renderer/features/schedules/lib/routines";
 
 interface MeetingSmartActionsProps {
   meetingId: string;
@@ -45,6 +46,15 @@ function subtitleFor(action: DetectedAction): string {
     parts.push("attach to meeting");
   } else if (p.kind === "SAVE_NOTE") {
     parts.push("in meeting");
+  } else if (p.kind === "CREATE_SCHEDULE") {
+    const matched = matchRoutineForMeetingAction({
+      kind: p.kind,
+      intent: action.intent,
+      scheduleKind: p.scheduleKind,
+    });
+    if (matched) parts.push(matched.name);
+    if (p.runAt) parts.push("one-shot");
+    if (p.rrule) parts.push("recurring");
   }
   return parts.filter(Boolean).join(" · ");
 }

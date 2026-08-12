@@ -18,6 +18,7 @@ interface EmailPreviewCardProps {
   data: EmailPreviewArtifactData;
   autoSubmitNonce?: number;
   autoCancelNonce?: number;
+  embeddedInTray?: boolean;
   onStateChange?: (
     state: "pending" | "executing" | "done" | "cancelled" | "failed"
   ) => void;
@@ -37,6 +38,7 @@ export function EmailPreviewCard({
   data,
   autoSubmitNonce = 0,
   autoCancelNonce = 0,
+  embeddedInTray = false,
   onStateChange,
   onConfirm,
   onConnectIntegration,
@@ -232,7 +234,8 @@ export function EmailPreviewCard({
 
           {error && <p className="text-xs text-destructive">{error}</p>}
 
-          <div className="flex gap-2 pt-1">
+          {!embeddedInTray ? (
+            <div className="flex gap-2 pt-1">
             <Button
               variant="default"
               size="sm"
@@ -259,6 +262,7 @@ export function EmailPreviewCard({
               Cancel
             </Button>
           </div>
+          ) : null}
         </CardContent>
       </Card>
     </motion.div>
