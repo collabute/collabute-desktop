@@ -10,9 +10,15 @@ const CATEGORY_ORDER: RoutineCategory[] = ["meetings", "rhythm", "personal"];
 
 interface RoutineGalleryProps {
   onSelectRoutine: (routine: RoutineDefinition) => void;
+  onTryNow: (routine: RoutineDefinition) => void;
+  onStarted?: (scheduleId: string) => void;
 }
 
-export function RoutineGallery({ onSelectRoutine }: RoutineGalleryProps) {
+export function RoutineGallery({
+  onSelectRoutine,
+  onTryNow,
+  onStarted,
+}: RoutineGalleryProps) {
   return (
     <div className="space-y-8">
       {CATEGORY_ORDER.map((category) => {
@@ -32,6 +38,8 @@ export function RoutineGallery({ onSelectRoutine }: RoutineGalleryProps) {
                   key={routine.id}
                   routine={routine}
                   onSelect={onSelectRoutine}
+                  onTryNow={onTryNow}
+                  onStarted={onStarted}
                 />
               ))}
             </div>

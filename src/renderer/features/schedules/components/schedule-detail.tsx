@@ -19,7 +19,7 @@ import {
   useUpdateSchedule,
 } from "@renderer/features/schedules/hooks/use-schedule-queries";
 import { resolveScheduleCoverId } from "@renderer/features/schedules/lib/routines";
-import { getRoutineCoverSrc } from "@renderer/features/schedules/lib/routine-covers";
+import { getRoutineThumbSrc } from "@renderer/features/schedules/lib/routine-covers";
 import {
   extractRunReport,
   extractRunReportPreview,
@@ -219,7 +219,7 @@ export function ScheduleDetail({
   }
 
   const isPaused = schedule.status === "paused";
-  const cover = getRoutineCoverSrc(resolveScheduleCoverId(schedule));
+  const cover = getRoutineThumbSrc(resolveScheduleCoverId(schedule));
   const showConfigByDefault = runs.length === 0;
   const configExpanded = showConfigByDefault || configOpen;
 

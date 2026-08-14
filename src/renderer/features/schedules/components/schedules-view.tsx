@@ -227,7 +227,11 @@ export function SchedulesView({
             Custom
           </Button>
         </div>
-        <RoutineGallery onSelectRoutine={handleSelectRoutine} />
+        <RoutineGallery
+          onSelectRoutine={handleSelectRoutine}
+          onTryNow={handleTryNow}
+          onStarted={onSelectSchedule}
+        />
         {sheet}
       </PageScrollLayout>
     );
@@ -263,7 +267,11 @@ export function SchedulesView({
       </div>
 
       {browseOpen ? (
-        <RoutineGallery onSelectRoutine={handleSelectRoutine} />
+        <RoutineGallery
+          onSelectRoutine={handleSelectRoutine}
+          onTryNow={handleTryNow}
+          onStarted={onSelectSchedule}
+        />
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-3">

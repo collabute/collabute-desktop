@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { filterCommandsByContext } from "@renderer/utils/command-helpers";
 import { ROUTINES } from "@renderer/features/schedules/lib/routines";
-import { getRoutineCoverSrc } from "@renderer/features/schedules/lib/routine-covers";
+import { getRoutineThumbSrc } from "@renderer/features/schedules/lib/routine-covers";
 
 export interface CommandContext {
   contextType: "home" | "meeting";
@@ -253,7 +253,7 @@ export const AVAILABLE_COMMANDS: Command[] = [
     description: routine.description,
     category: "Routines",
     context: ["both"] as const,
-    coverSrc: getRoutineCoverSrc(routine.id),
+    coverSrc: getRoutineThumbSrc(routine.id),
     secondaryAction: "keep-going" as const,
     args: [
       {

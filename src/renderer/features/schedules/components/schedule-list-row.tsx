@@ -4,7 +4,7 @@ import { cn } from "@renderer/lib/utils";
 import { Badge } from "@renderer/components/ui/badge";
 import type { Schedule } from "@shared/types";
 import { resolveScheduleCoverId } from "@renderer/features/schedules/lib/routines";
-import { getRoutineCoverSrc } from "@renderer/features/schedules/lib/routine-covers";
+import { getRoutineThumbSrc } from "@renderer/features/schedules/lib/routine-covers";
 import {
   formatNextRunLabel,
   formatRelativeTime,
@@ -27,7 +27,7 @@ export function ScheduleListRow({ schedule, onClick }: ScheduleListRowProps) {
     metaParts.push(`Last ${formatRelativeTime(schedule.lastRunAt)}`);
   }
   const meta = metaParts.filter(Boolean).join(" · ");
-  const iconUrl = getRoutineCoverSrc(resolveScheduleCoverId(schedule));
+  const iconUrl = getRoutineThumbSrc(resolveScheduleCoverId(schedule));
 
   return (
     <div
@@ -46,7 +46,7 @@ export function ScheduleListRow({ schedule, onClick }: ScheduleListRowProps) {
         "hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       )}
     >
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted/80">
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted/80">
         <img
           src={iconUrl}
           alt=""

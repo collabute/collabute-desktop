@@ -1,27 +1,19 @@
 import { useState } from "react";
 import type { RoutineDefinition } from "@renderer/features/schedules/lib/routines";
-import {
-  ROUTINE_SOURCE_LABEL,
-  buildCreateScheduleRequest,
-} from "@renderer/features/schedules/lib/routines";
+import { ROUTINE_SOURCE_LABEL } from "@renderer/features/schedules/lib/routines";
 import { getRoutineCoverSrc } from "@renderer/features/schedules/lib/routine-covers";
 import {
   formatScheduleSpec,
   formatTrustMode,
 } from "@renderer/features/schedules/lib/schedule-display";
-import { useCreateSchedule } from "@renderer/features/schedules/hooks/use-schedule-queries";
-import { Button } from "@renderer/components/ui/button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@renderer/components/ui/dialog";
-import { InlineNotice } from "@renderer/components/ui/inline-notice";
-import { trackEvent } from "@renderer/lib/analytics/tracker";
-import { ADVANCED_FEATURE_EVENTS } from "@renderer/lib/analytics/events";
+import { RoutineCtas } from "./routine-ctas";
 
 interface RoutineSheetProps {
   routine: RoutineDefinition | null;
@@ -38,8 +30,7 @@ export function RoutineSheet({
   onTryNow,
   onStarted,
 }: RoutineSheetProps) {
-  const createSchedule = useCreateSchedule();
-  const [error, setError] = useState<string | null>(null);
+  const [isStarting, setIsStarting] = useState(false);
 
   if (!routine) return null;
 
@@ -48,38 +39,11 @@ export function RoutineSheet({
     .map((source) => ROUTINE_SOURCE_LABEL[source])
     .join(" · ");
 
-  const handleStart = async () => {
-    setError(null);
-    try {
-      const schedule = await createSchedule.mutateAsync(
-        buildCreateScheduleRequest(routine)
-      );
-      trackEvent(ADVANCED_FEATURE_EVENTS.AUTOMATION_CREATED, {
-        source: "routine_catalog",
-        routineId: routine.id,
-        kind: routine.kind,
-        trustMode: routine.trustMode,
-      });
-      onOpenChange(false);
-      onStarted?.(schedule.id);
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Couldn't start this routine";
-      setError(message);
-      trackEvent(ADVANCED_FEATURE_EVENTS.AUTOMATION_FAILED, {
-        source: "routine_catalog",
-        routineId: routine.id,
-        error: message,
-      });
-    }
-  };
-
   return (
     <Dialog
       open={open}
       onOpenChange={(nextOpen) => {
-        if (createSchedule.isPending && !nextOpen) return;
-        if (!nextOpen) setError(null);
+        if (isStarting && !nextOpen) return;
         onOpenChange(nextOpen);
       }}
     >
@@ -112,26 +76,13 @@ export function RoutineSheet({
             </p>
           </div>
 
-          {error ? <InlineNotice tone="error">{error}</InlineNotice> : null}
-
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onTryNow(routine)}
-              disabled={createSchedule.isPending}
-            >
-              Try with my data
-            </Button>
-            <Button
-              type="button"
-              onClick={() => void handleStart()}
-              disabled={createSchedule.isPending}
-              aria-busy={createSchedule.isPending}
-            >
-              {createSchedule.isPending ? "Starting…" : "Start routine"}
-            </Button>
-          </DialogFooter>
+          <RoutineCtas
+            routine={routine}
+            onTryNow={onTryNow}
+            onStarted={onStarted}
+            onStartSuccess={() => onOpenChange(false)}
+            onBusyChange={setIsStarting}
+          />
         </div>
       </DialogContent>
     </Dialog>
