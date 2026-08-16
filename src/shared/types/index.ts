@@ -3499,6 +3499,7 @@ export interface Schedule {
   context: ScheduleContext | null;
   nextRunAt: string | null;
   lastRunAt: string | null;
+  lastRun?: ScheduleRun | null;
   source: ScheduleSource;
   sourceMeetingId: string | null;
   createdAt: string;

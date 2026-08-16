@@ -293,7 +293,9 @@ export function useCommandExecutor(
                 callbacks.onSendMessage?.(
                   keep
                     ? buildSubscribeChatPrompt(routine)
-                    : buildTryNowPrompt(routine)
+                    : buildTryNowPrompt(routine, {
+                        meetingId: context.meetingId ?? undefined,
+                      })
                 );
                 break;
               }

@@ -1,45 +1,50 @@
 import {
-  ROUTINE_CATEGORY_LABEL,
-  ROUTINES,
-  type RoutineCategory,
+  getFeaturedRoutines,
+  getRoutinesByMoment,
+  ROUTINE_MOMENT_LABEL,
+  ROUTINE_MOMENT_ORDER,
   type RoutineDefinition,
 } from "@renderer/features/schedules/lib/routines";
 import { RoutineCard } from "./routine-card";
 
-const CATEGORY_ORDER: RoutineCategory[] = ["meetings", "rhythm", "personal"];
-
 interface RoutineGalleryProps {
   onSelectRoutine: (routine: RoutineDefinition) => void;
-  onTryNow: (routine: RoutineDefinition) => void;
-  onStarted?: (scheduleId: string) => void;
 }
 
-export function RoutineGallery({
-  onSelectRoutine,
-  onTryNow,
-  onStarted,
-}: RoutineGalleryProps) {
+export function RoutineGallery({ onSelectRoutine }: RoutineGalleryProps) {
+  const featured = getFeaturedRoutines();
+
   return (
     <div className="space-y-8">
-      {CATEGORY_ORDER.map((category) => {
-        const routines = ROUTINES.filter(
-          (routine) => routine.category === category
-        );
+      {featured.length > 0 ? (
+        <section className="space-y-3">
+          <h2 className="text-label px-1">Start here</h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {featured.map((routine) => (
+              <RoutineCard
+                key={routine.id}
+                routine={routine}
+                featured
+                onSelect={onSelectRoutine}
+              />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {ROUTINE_MOMENT_ORDER.map((moment) => {
+        const routines = getRoutinesByMoment(moment, { excludeFeatured: true });
         if (routines.length === 0) return null;
 
         return (
-          <section key={category} className="space-y-3">
-            <h2 className="text-label px-1">
-              {ROUTINE_CATEGORY_LABEL[category]}
-            </h2>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <section key={moment} className="space-y-3">
+            <h2 className="text-label px-1">{ROUTINE_MOMENT_LABEL[moment]}</h2>
+            <div className="grid grid-cols-1 gap-2">
               {routines.map((routine) => (
                 <RoutineCard
                   key={routine.id}
                   routine={routine}
                   onSelect={onSelectRoutine}
-                  onTryNow={onTryNow}
-                  onStarted={onStarted}
                 />
               ))}
             </div>

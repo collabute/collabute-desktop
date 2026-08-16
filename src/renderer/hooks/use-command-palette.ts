@@ -1,6 +1,9 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { filterCommandsByContext } from "@renderer/utils/command-helpers";
-import { ROUTINES } from "@renderer/features/schedules/lib/routines";
+import {
+  commandContextForRoutine,
+  ROUTINES,
+} from "@renderer/features/schedules/lib/routines";
 import { getRoutineThumbSrc } from "@renderer/features/schedules/lib/routine-covers";
 
 export interface CommandContext {
@@ -250,15 +253,15 @@ export const AVAILABLE_COMMANDS: Command[] = [
   ...ROUTINES.map((routine) => ({
     id: `routine-${routine.id}`,
     name: routine.slash,
-    description: routine.description,
+    description: routine.job,
     category: "Routines",
-    context: ["both"] as const,
+    context: commandContextForRoutine(routine),
     coverSrc: getRoutineThumbSrc(routine.id),
     secondaryAction: "keep-going" as const,
     args: [
       {
         name: "keep",
-        description: "Start as a routine",
+        description: "Keep this running",
         optional: true,
       },
     ],

@@ -1,7 +1,11 @@
 import { useState } from "react";
 import type { RoutineDefinition } from "@renderer/features/schedules/lib/routines";
 import { buildCreateScheduleRequest } from "@renderer/features/schedules/lib/routines";
-import { useCreateSchedule } from "@renderer/features/schedules/hooks/use-schedule-queries";
+import {
+  useCreateSchedule,
+  useRunScheduleNow,
+} from "@renderer/features/schedules/hooks/use-schedule-queries";
+import { formatScheduleSpec } from "@renderer/features/schedules/lib/schedule-display";
 import { Button } from "@renderer/components/ui/button";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { cn } from "@renderer/lib/utils";
@@ -10,35 +14,37 @@ import { ADVANCED_FEATURE_EVENTS } from "@renderer/lib/analytics/events";
 
 interface RoutineCtasProps {
   routine: RoutineDefinition;
-  onTryNow: (routine: RoutineDefinition) => void;
   onStarted?: (scheduleId: string) => void;
   onStartSuccess?: () => void;
   onBusyChange?: (busy: boolean) => void;
-  size?: "default" | "sm";
-  fill?: boolean;
   className?: string;
 }
 
 export function RoutineCtas({
   routine,
-  onTryNow,
   onStarted,
   onStartSuccess,
   onBusyChange,
-  size = "default",
-  fill = false,
   className,
 }: RoutineCtasProps) {
   const createSchedule = useCreateSchedule();
+  const runNow = useRunScheduleNow();
   const [error, setError] = useState<string | null>(null);
+  const cadence = formatScheduleSpec(routine.buildSpec());
+  const busy = createSchedule.isPending || runNow.isPending;
 
-  const handleStart = async () => {
+  const handleKeepRunning = async () => {
     setError(null);
     onBusyChange?.(true);
     try {
       const schedule = await createSchedule.mutateAsync(
         buildCreateScheduleRequest(routine)
       );
+      try {
+        await runNow.mutateAsync(schedule.id);
+      } catch {
+        // Cron will still pick it up if run-now is unavailable.
+      }
       trackEvent(ADVANCED_FEATURE_EVENTS.AUTOMATION_CREATED, {
         source: "routine_catalog",
         routineId: routine.id,
@@ -49,7 +55,7 @@ export function RoutineCtas({
       onStarted?.(schedule.id);
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : "Couldn't start this routine";
+        err instanceof Error ? err.message : "Couldn't keep this running";
       setError(message);
       trackEvent(ADVANCED_FEATURE_EVENTS.AUTOMATION_FAILED, {
         source: "routine_catalog",
@@ -64,28 +70,17 @@ export function RoutineCtas({
   return (
     <div className={cn("space-y-2", className)}>
       {error ? <InlineNotice tone="error">{error}</InlineNotice> : null}
-      <div className={cn("flex gap-2", fill ? undefined : "justify-end")}>
-        <Button
-          type="button"
-          variant="outline"
-          size={size}
-          className={fill ? "min-w-0 flex-1" : undefined}
-          onClick={() => onTryNow(routine)}
-          disabled={createSchedule.isPending}
-        >
-          Try with my data
-        </Button>
-        <Button
-          type="button"
-          size={size}
-          className={fill ? "min-w-0 flex-1" : undefined}
-          onClick={() => void handleStart()}
-          disabled={createSchedule.isPending}
-          aria-busy={createSchedule.isPending}
-        >
-          {createSchedule.isPending ? "Starting…" : "Start routine"}
-        </Button>
-      </div>
+      <p className="text-[11px] text-muted-foreground">
+        {cadence} · Inbox
+      </p>
+      <Button
+        type="button"
+        onClick={() => void handleKeepRunning()}
+        disabled={busy}
+        aria-busy={busy}
+      >
+        {busy ? "Saving…" : "Keep running"}
+      </Button>
     </div>
   );
 }

@@ -24,7 +24,7 @@ export const SchedulesAiBar = memo(function SchedulesAiBar({
           recording={recording}
           onStartRecording={onStartRecording}
           onStopRecording={onStopRecording}
-          placeholder="Describe a routine, e.g. every Monday summarize my open tasks…"
+          placeholder="Describe a routine, e.g. every Monday brief me on open work…"
         />
       </div>
     </div>

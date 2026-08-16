@@ -14,6 +14,7 @@ import { useMemo, useState } from "react";
 import type { RecordingState, ScheduleRun } from "@shared/types";
 import type { RedirectToHomeChatHandler } from "@renderer/features/chat/lib/redirect-home-chat";
 import {
+  useRunScheduleNow,
   useSchedule,
   useScheduleRuns,
   useUpdateSchedule,
@@ -47,6 +48,7 @@ import {
   TaskDetailToolbar,
 } from "@renderer/features/tasks/components/task-detail-layout";
 import { DeleteScheduleDialog } from "./delete-schedule-dialog";
+import { RoutineBrief } from "./routine-brief";
 import { ScheduleDetailAiBar } from "./schedule-detail-ai-bar";
 
 interface ScheduleDetailProps {
@@ -159,6 +161,7 @@ export function ScheduleDetail({
   const { data: schedule, isLoading, isError, refetch } = useSchedule(scheduleId);
   const { data: runs = [], isLoading: runsLoading } = useScheduleRuns(scheduleId);
   const updateSchedule = useUpdateSchedule();
+  const runNow = useRunScheduleNow();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
 
@@ -267,6 +270,14 @@ export function ScheduleDetail({
               <Button
                 size="sm"
                 variant="outline"
+                disabled={runNow.isPending}
+                onClick={() => runNow.mutate(schedule.id)}
+              >
+                Run now
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
                 disabled={updateSchedule.isPending}
                 onClick={handleTogglePause}
               >
@@ -292,6 +303,13 @@ export function ScheduleDetail({
 
         <div className="space-y-10 pt-8">
           <TaskDetailSection title="Latest brief">
+            {runNow.isError ? (
+              <InlineNotice tone="error" className="mb-3">
+                {runNow.error instanceof Error
+                  ? runNow.error.message
+                  : "Couldn't run this routine"}
+              </InlineNotice>
+            ) : null}
             {runsLoading ? (
               <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
                 <HugeiconsIcon icon={LinerIcon} size={16} className="animate-spin" />
@@ -308,14 +326,18 @@ export function ScheduleDetail({
                     ? ` · ${formatRelativeTime(latestBrief.run.completedAt)}`
                     : ""}
                 </p>
-                <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">
-                  {latestBrief.report}
-                </p>
+                <RoutineBrief text={latestBrief.report} />
               </TaskDetailAccentBlock>
+            ) : runNow.isPending ||
+              runs.some(
+                (run) => run.status === "pending" || run.status === "running"
+              ) ? (
+              <p className="text-sm text-muted-foreground">
+                Running this brief…
+              </p>
             ) : (
               <p className="text-sm text-muted-foreground">
-                No briefs yet. The first one will appear here after this routine
-                runs.
+                No briefs yet. Run now to generate one from your week.
               </p>
             )}
           </TaskDetailSection>

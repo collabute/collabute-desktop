@@ -155,13 +155,28 @@ export function useRunScheduleNow() {
   return useMutation({
     mutationFn: (scheduleId: string) =>
       window.collabute.schedules.runNow(scheduleId),
-    onSuccess: (_result, scheduleId) => {
+    onSuccess: (result, scheduleId) => {
+      if (result?.run) {
+        queryClient.setQueryData<Schedule>(
+          scheduleKeys.detail(scheduleId),
+          (current) =>
+            current ? { ...current, lastRun: result.run } : current
+        );
+        queryClient.setQueryData<Schedule[]>(scheduleKeys.list(), (current) =>
+          current?.map((schedule) =>
+            schedule.id === scheduleId
+              ? { ...schedule, lastRun: result.run }
+              : schedule
+          )
+        );
+      }
       void queryClient.invalidateQueries({
         queryKey: scheduleKeys.runs(scheduleId),
       });
       void queryClient.invalidateQueries({
         queryKey: scheduleKeys.detail(scheduleId),
       });
+      void queryClient.invalidateQueries({ queryKey: scheduleKeys.lists() });
     },
   });
 }

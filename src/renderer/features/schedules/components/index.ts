@@ -6,3 +6,4 @@ export { ScheduleRow } from "./schedule-row";
 export { ScheduleListRow } from "./schedule-list-row";
 export { ScheduleRunHistory } from "./schedule-run-history";
 export { RoutineGallery } from "./routine-gallery";
+export { RoutineBrief } from "./routine-brief";

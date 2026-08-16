@@ -23,6 +23,7 @@ import {
 } from "@renderer/features/meetings/lib/transcript-focus";
 import { EmptyState } from "@renderer/components/ui/empty-state";
 import { Tabs } from "@renderer/components/ui/tabs";
+import { MeetingRoutineOffer } from "@renderer/features/meetings/components/meeting-routine-offer";
 import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
 import { HomeRedirectChatInput } from "@renderer/features/chat/components/home-redirect-chat-input";
@@ -2187,12 +2188,30 @@ export const MeetingDetail = memo(
                             onViewTranscriptFocus={handleViewActionInTranscript}
                             onAskAI={(prompt) => void handleSend(prompt)}
                           />
+                          {hasTranscriptOrProcessing ? (
+                            <div className="pt-4">
+                              <MeetingRoutineOffer
+                                meetingId={meetingId}
+                                meetingTitle={meeting.title}
+                                kind="follow-up"
+                              />
+                            </div>
+                          ) : null}
                         </div>
                       </div>
                     )}
 
                     {activeTab === "notes" && (
                       <div className={MEETING_DETAIL_CONTENT_CLASS}>
+                        {isUpcomingMeeting ? (
+                          <div className="mb-4">
+                            <MeetingRoutineOffer
+                              meetingId={meetingId}
+                              meetingTitle={meeting.title}
+                              kind="prep"
+                            />
+                          </div>
+                        ) : null}
                         <MeetingNotesPanel
                           meetingId={meetingId}
                           className={panelHeightClass}

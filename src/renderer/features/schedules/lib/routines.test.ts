@@ -3,6 +3,8 @@ import {
   buildCreateScheduleRequest,
   buildFollowUpRunAt,
   buildTryNowPrompt,
+  commandContextForRoutine,
+  getFeaturedRoutines,
   getRoutineById,
   getRoutineBySlash,
   matchRoutineForMeetingAction,
@@ -45,6 +47,34 @@ describe("routines catalog", () => {
     expect(prompt).toContain("Do not create a schedule or routine");
     expect(prompt).toContain("still write the full answer from available data");
     expect(prompt).not.toMatch(/^Run the "Friday wrap" routine once now using my recent meetings/);
+  });
+
+  it("scopes a try-now prompt to an open meeting", () => {
+    const routine = getRoutineById("pre-meeting-brief")!;
+    const prompt = buildTryNowPrompt(routine, {
+      meetingTitle: "Design sync",
+      meetingId: "mtg_1",
+    });
+    expect(prompt).toContain("Focus on this meeting: Design sync.");
+  });
+
+  it("tags every routine with a job, scope, and moment", () => {
+    for (const routine of ROUTINES) {
+      expect(routine.job.length).toBeGreaterThan(0);
+      expect(["meeting", "week"]).toContain(routine.scope);
+      expect(["before", "after", "week"]).toContain(routine.moment);
+    }
+    expect(getFeaturedRoutines().map((routine) => routine.id)).toEqual([
+      "pre-meeting-brief",
+      "follow-up-reminder",
+      "monday-team-brief",
+    ]);
+    expect(commandContextForRoutine(getRoutineById("monday-team-brief")!)).toEqual([
+      "home",
+    ]);
+    expect(commandContextForRoutine(getRoutineById("follow-up-reminder")!)).toEqual([
+      "both",
+    ]);
   });
 
   it("schedules follow-up three days out at 10:00", () => {

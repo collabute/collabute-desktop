@@ -10,14 +10,20 @@ import { formatScheduleSpec } from "./schedule-display";
 
 export type RoutineCategory = "meetings" | "rhythm" | "personal";
 export type RoutineSource = "meetings" | "tasks" | "calendar";
+export type RoutineScope = "meeting" | "week";
+export type RoutineMoment = "before" | "after" | "week";
 
 export interface RoutineDefinition {
   id: string;
   slash: string;
   name: string;
   description: string;
+  job: string;
   category: RoutineCategory;
   sources: RoutineSource[];
+  scope: RoutineScope;
+  moment: RoutineMoment;
+  featured?: boolean;
   sampleBrief: string;
   kind: ScheduleKind;
   trustMode: ScheduleTrustMode;
@@ -37,6 +43,23 @@ export const ROUTINE_SOURCE_LABEL: Record<RoutineSource, string> = {
   calendar: "Calendar",
 };
 
+export const ROUTINE_SCOPE_LABEL: Record<RoutineScope, string> = {
+  meeting: "This meeting",
+  week: "This week",
+};
+
+export const ROUTINE_MOMENT_LABEL: Record<RoutineMoment, string> = {
+  before: "Before a meeting",
+  after: "After a meeting",
+  week: "The week",
+};
+
+export const ROUTINE_MOMENT_ORDER: readonly RoutineMoment[] = [
+  "before",
+  "after",
+  "week",
+];
+
 export const CUSTOM_ROUTINE_PROMPT =
   "Help me create a new routine. Ask what I want automated, how often it should run, and where to deliver the results. Then prepare a schedule I can confirm.";
 
@@ -48,8 +71,12 @@ export const ROUTINES: readonly RoutineDefinition[] = [
     slash: "pre-meeting",
     name: "Pre-meeting brief",
     description: "Morning of: last notes, attendees, and open tasks with those people.",
+    job: "Walk in knowing what was left open",
     category: "meetings",
     sources: ["meetings", "calendar", "tasks"],
+    scope: "meeting",
+    moment: "before",
+    featured: true,
     kind: "RECURRING",
     trustMode: DEFAULT_TRUST,
     buildSpec: () => ({ type: "cron", expression: "0 8 * * 1-5" }),
@@ -71,8 +98,11 @@ Do not create tasks, events, or routines unless I ask.`,
     slash: "one-on-one",
     name: "1:1 prep",
     description: "Prep for upcoming 1:1s from the last conversation and open work.",
+    job: "Walk into 1:1s with last time and open work",
     category: "meetings",
     sources: ["meetings", "calendar", "tasks"],
+    scope: "meeting",
+    moment: "before",
     kind: "RECURRING",
     trustMode: DEFAULT_TRUST,
     buildSpec: () => ({ type: "cron", expression: "0 8 * * 1-5" }),
@@ -93,8 +123,11 @@ If I have no 1:1s coming up, say so. Do not create tasks or routines unless I as
     slash: "weekly-digest",
     name: "Weekly meeting digest",
     description: "Friday: decisions, open questions, and stale commitments from the week.",
+    job: "Friday: decisions, open questions, stale commitments",
     category: "meetings",
     sources: ["meetings", "tasks"],
+    scope: "week",
+    moment: "week",
     kind: "RECURRING",
     trustMode: DEFAULT_TRUST,
     buildSpec: () => ({ type: "cron", expression: "0 16 * * 5" }),
@@ -115,8 +148,12 @@ Use meeting notes and tasks. Be concrete (who, what, when). Do not create tasks 
     slash: "follow-up",
     name: "Follow-up reminder",
     description: "A one-shot nudge to follow up on something from a meeting or chat.",
+    job: "Draft the follow-up before you forget",
     category: "meetings",
     sources: ["meetings", "tasks"],
+    scope: "meeting",
+    moment: "after",
+    featured: true,
     kind: "ONE_SHOT",
     trustMode: DEFAULT_TRUST,
     buildSpec: (now = new Date()) => ({
@@ -136,8 +173,12 @@ Keep it short. Include a suggested message I could send. Do not send anything or
     slash: "monday-brief",
     name: "Monday team brief",
     description: "Open tasks, blockers, and this week’s meetings.",
+    job: "Start the week knowing what’s at risk",
     category: "rhythm",
     sources: ["tasks", "calendar", "meetings"],
+    scope: "week",
+    moment: "week",
+    featured: true,
     kind: "RECURRING",
     trustMode: DEFAULT_TRUST,
     buildSpec: () => ({ type: "cron", expression: "0 9 * * 1" }),
@@ -157,8 +198,11 @@ Use my tasks, calendar, and recent meetings. Keep it scannable. Do not create ta
     slash: "friday-wrap",
     name: "Friday wrap",
     description: "What moved this week, what’s stuck, and what next week needs.",
+    job: "Close the week: what moved, what’s stuck",
     category: "rhythm",
     sources: ["tasks", "meetings"],
+    scope: "week",
+    moment: "week",
     kind: "RECURRING",
     trustMode: DEFAULT_TRUST,
     buildSpec: () => ({ type: "cron", expression: "0 16 * * 5" }),
@@ -178,8 +222,11 @@ Use tasks and meetings from this week. Be honest and specific. Do not create tas
     slash: "stale",
     name: "Stale commitments",
     description: "Meeting promises that still aren’t done.",
+    job: "Meeting promises that still aren’t done",
     category: "rhythm",
     sources: ["meetings", "tasks"],
+    scope: "week",
+    moment: "week",
     kind: "RECURRING",
     trustMode: DEFAULT_TRUST,
     buildSpec: () => ({ type: "cron", expression: "0 10 * * 1" }),
@@ -194,8 +241,11 @@ List each with who, what, which meeting, and how old it is. Flag anything older 
     slash: "tomorrow",
     name: "Tomorrow’s rundown",
     description: "Evening: tomorrow’s meetings and due tasks.",
+    job: "Tonight: tomorrow’s meetings and due work",
     category: "personal",
     sources: ["calendar", "tasks", "meetings"],
+    scope: "week",
+    moment: "week",
     kind: "RECURRING",
     trustMode: DEFAULT_TRUST,
     buildSpec: () => ({ type: "cron", expression: "0 18 * * 1-5" }),
@@ -215,8 +265,11 @@ If tomorrow is light, say so. Do not create tasks or routines unless I ask.`,
     slash: "waiting-on",
     name: "Waiting on",
     description: "Twice a week: things you asked others for.",
+    job: "What you asked others for, and since when",
     category: "personal",
     sources: ["meetings", "tasks"],
+    scope: "week",
+    moment: "week",
     kind: "RECURRING",
     trustMode: DEFAULT_TRUST,
     buildSpec: () => ({ type: "cron", expression: "0 10 * * 2,4" }),
@@ -251,14 +304,47 @@ export function buildFollowUpRunAt(now = new Date()): string {
   return run.toISOString();
 }
 
-export function buildTryNowPrompt(routine: RoutineDefinition): string {
+export function getFeaturedRoutines(): RoutineDefinition[] {
+  return ROUTINES.filter((routine) => routine.featured);
+}
+
+export function getRoutinesByMoment(
+  moment: RoutineMoment,
+  options?: { excludeFeatured?: boolean }
+): RoutineDefinition[] {
+  return ROUTINES.filter((routine) => {
+    if (routine.moment !== moment) return false;
+    if (options?.excludeFeatured && routine.featured) return false;
+    return true;
+  });
+}
+
+export function commandContextForRoutine(
+  routine: RoutineDefinition
+): Array<"home" | "meeting" | "both"> {
+  return routine.scope === "week" ? ["home"] : ["both"];
+}
+
+export function buildTryNowPrompt(
+  routine: RoutineDefinition,
+  options?: { meetingTitle?: string; meetingId?: string }
+): string {
+  const focus = options?.meetingTitle
+    ? `Focus on this meeting: ${options.meetingTitle}.`
+    : options?.meetingId
+      ? "Focus on the meeting I have open."
+      : null;
+
   return [
     routine.prompt,
+    focus,
     "",
     "Run this once now. Use whatever meetings, tasks, and calendar data you can access.",
     "If an integration is missing, still write the full answer from available data and mention the gap.",
     "Do not create a schedule or routine.",
-  ].join("\n");
+  ]
+    .filter((line): line is string => line !== null)
+    .join("\n");
 }
 
 export function buildSubscribeChatPrompt(routine: RoutineDefinition): string {
