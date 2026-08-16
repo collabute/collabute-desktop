@@ -341,10 +341,9 @@ async function waitForConversations(
   timeoutMs = 4000
 ): Promise<PostHogConversationsApi | null> {
   const startedAt = Date.now();
-  let conversations = getConversationsApi();
 
   while (Date.now() - startedAt < timeoutMs) {
-    conversations = getConversationsApi();
+    const conversations = getConversationsApi();
     if (conversations?.isAvailable()) {
       return conversations;
     }

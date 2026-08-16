@@ -20,10 +20,7 @@ import { useInboxUnreadCount } from "@renderer/features/inbox/hooks/use-inbox-qu
 import { useUpdateStatus } from "@renderer/features/settings/hooks/use-update-status";
 import { SearchDropdown } from "./search-dropdown";
 import { SidebarUpdateCard } from "./sidebar-update-card";
-import {
-  trackMouseInteraction,
-  trackSearchAction,
-} from "@renderer/lib/analytics/helpers";
+import { trackSearchAction } from "@renderer/lib/analytics/helpers";
 import type {
   AuthUser,
   Folder,

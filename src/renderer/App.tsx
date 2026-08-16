@@ -2427,7 +2427,7 @@ export function App() {
         onBack: handleHeaderBack,
       };
     }
-    if (selectedFolder && !selectedMeetingId) {
+    if (selectedFolder) {
       return {
         title: selectedFolder.name,
         icon: (

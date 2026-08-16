@@ -11,7 +11,6 @@ import {
   RotateClockwiseIcon,
   SparklesIcon,
   SquareArrowUp01Icon,
-  User02Icon,
   Wrench01Icon,
 } from "@hugeicons/core-free-icons";
 import { useEffect, useRef, useState } from "react";

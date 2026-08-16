@@ -135,15 +135,14 @@ export function CommandPalette({
 
   return (
     <AnimatePresence>
-      {isOpen && (
-        <motion.div
-          {...PALETTE_MOTION}
-          className="absolute bottom-full left-0 right-0 z-50 mb-2 overflow-hidden rounded-xl border border-border/70 bg-popover/95 shadow-xl backdrop-blur-xl"
+      <motion.div
+        {...PALETTE_MOTION}
+        className="absolute bottom-full left-0 right-0 z-50 mb-2 overflow-hidden rounded-xl border border-border/70 bg-popover/95 shadow-xl backdrop-blur-xl"
+      >
+        <div
+          ref={listRef}
+          className="max-h-[min(15rem,38vh)] overflow-y-auto p-1 scrollbar-thin"
         >
-          <div
-            ref={listRef}
-            className="max-h-[min(15rem,38vh)] overflow-y-auto p-1 scrollbar-thin"
-          >
             {Array.from(groupedCommands.entries()).map(
               ([category, commands]) => (
                 <div key={category} className="pb-0.5">
@@ -226,9 +225,8 @@ export function CommandPalette({
                 </div>
               )
             )}
-          </div>
-        </motion.div>
-      )}
+        </div>
+      </motion.div>
     </AnimatePresence>
   );
 }

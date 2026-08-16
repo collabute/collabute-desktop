@@ -197,11 +197,9 @@ export class TaskChatClient {
     console.log("[TaskChatClient] Starting stream processing...");
 
     try {
-      let done = false;
-      while (!done) {
+      while (true) {
         const result = await reader.read();
-        done = result.done;
-        if (done) {
+        if (result.done) {
           console.log(
             "[TaskChatClient] Stream done, total chunks:",
             chunkCount

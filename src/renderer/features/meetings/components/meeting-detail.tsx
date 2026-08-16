@@ -31,10 +31,7 @@ import {
   type ChatSendOptions,
 } from "@renderer/features/chat/components/integration-mentions";
 import {
-  ChatActionTray,
-  getLatestPendingChatAction,
   shouldSuppressInlineChatActionArtifact,
-  type ChatActionSubmission,
 } from "@renderer/features/chat/components/action-tray";
 import {
   CreateFolderModal,
@@ -113,20 +110,6 @@ import {
   MEETING_DETAIL_EVENTS,
 } from "@renderer/lib/analytics/events";
 import {
-  convertFilesToDataURLs,
-  readFileAsText,
-  shouldInlineAsText,
-} from "@renderer/lib/file-utils";
-import {
-  buildAttachmentContext,
-  buildAttachmentMessage,
-} from "@renderer/features/chat/lib/chat-attachments";
-import {
-  buildRetrievalConfig,
-  isRetrievalContractErrorMessage,
-  validateRetrievalConfig,
-} from "@shared/retrieval-contract";
-import {
   LiveTranscriptContent,
   TranscriptContent,
   formatTranscriptTimestamp,
@@ -144,7 +127,6 @@ import {
   buildSlackShareParticipantCandidates,
 } from "./slack-share-participants";
 import {
-  confirmChatActionOrThrow,
   patchArtifactsByPendingId,
   runChatConfirmation,
   type ChatConfirmActionResponse,
@@ -1206,155 +1188,6 @@ export const MeetingDetail = memo(
         });
       },
       [handleSend, runIntegrationConnect]
-    );
-
-    const withTimeout = useCallback(
-      async <T,>(
-        promise: Promise<T>,
-        ms: number,
-        errorMessage: string
-      ): Promise<T> => {
-        let timeoutId: ReturnType<typeof setTimeout> | null = null;
-        const timeoutPromise = new Promise<never>((_, reject) => {
-          timeoutId = setTimeout(() => reject(new Error(errorMessage)), ms);
-        });
-        try {
-          return await Promise.race([promise, timeoutPromise]);
-        } finally {
-          if (timeoutId) clearTimeout(timeoutId);
-        }
-      },
-      []
-    );
-    const activeChatAction = useMemo(
-      () => getLatestPendingChatAction(chatMessages),
-      [chatMessages]
-    );
-
-    const handleSubmitSelection = useCallback(
-      async (pendingId: string, optionId: string, optionLabel?: string) => {
-        if (isChatLoading || !meeting) {
-          throw new Error("Chat is currently busy. Please retry in a moment.");
-        }
-
-        openAiTab();
-
-        const userMessage: ChatMessage = {
-          id: `user-selection-${Date.now()}`,
-          role: "user",
-          content: `Selected: ${optionLabel?.trim() || optionId}`,
-        };
-
-        const assistantMessage: ChatMessage = {
-          id: `assistant-selection-${Date.now()}`,
-          traceId: crypto.randomUUID(),
-          role: "assistant",
-          content: "",
-          isStreaming: true,
-          assistantParts: [],
-          traceSteps: [],
-        };
-
-        currentAssistantIdRef.current = assistantMessage.id;
-        currentSessionIdRef.current = crypto.randomUUID();
-        setChatMessages((prev) => [...prev, userMessage, assistantMessage]);
-        setIsChatLoading(true);
-
-        const sessionId = currentSessionIdRef.current;
-        const selectionRequest = {
-          question: `Selected option: ${optionLabel?.trim() || optionId}`,
-          context: meeting.brief || undefined,
-          selection: { pendingId, optionId },
-          retrieval: buildRetrievalConfig(
-            "continue with selection",
-            "meeting",
-            {
-              meetingId,
-            }
-          ),
-        };
-
-        try {
-          const result = await withTimeout(
-            window.collabute.qa.askQuestion(
-              meetingId,
-              selectionRequest,
-              sessionId
-            ),
-            15000,
-            "Selection timed out. Please retry."
-          );
-
-          if (!result.success) {
-            const errorMessage = result.error ?? "Failed to apply selection";
-            setChatMessages((prev) =>
-              prev.map((msg) =>
-                msg.id === assistantMessage.id
-                  ? { ...msg, isStreaming: false, error: errorMessage }
-                  : msg
-              )
-            );
-            setIsChatLoading(false);
-            currentAssistantIdRef.current = null;
-            currentSessionIdRef.current = null;
-            throw new Error(errorMessage);
-          }
-        } catch (error) {
-          const errorMessage =
-            error instanceof Error
-              ? error.message
-              : "Failed to apply selection";
-          setChatMessages((prev) =>
-            prev.map((msg) =>
-              msg.id === assistantMessage.id
-                ? { ...msg, isStreaming: false, error: errorMessage }
-                : msg
-            )
-          );
-          setIsChatLoading(false);
-          currentAssistantIdRef.current = null;
-          currentSessionIdRef.current = null;
-          throw new Error(errorMessage);
-        }
-      },
-      [isChatLoading, meeting, meetingId, openAiTab, withTimeout]
-    );
-
-    const handleActionSubmit = useCallback(
-      async (submission: ChatActionSubmission) => {
-        if (submission.kind === "single_select") {
-          await handleSubmitSelection(
-            submission.pendingId,
-            submission.optionId,
-            submission.optionLabel
-          );
-          return;
-        }
-
-        if (submission.kind === "confirm") {
-          await confirmChatActionOrThrow(
-            handleConfirmAction,
-            submission.pendingId,
-            submission.confirmed
-          );
-          return;
-        }
-
-        if (submission.kind === "connect") {
-          await handleConnectIntegrationFromChat(
-            submission.integrationType,
-            submission.data
-          );
-          return;
-        }
-
-        throw new Error("This interaction is not available.");
-      },
-      [
-        handleConfirmAction,
-        handleConnectIntegrationFromChat,
-        handleSubmitSelection,
-      ]
     );
 
     const handleAiChatScroll = useCallback(() => {
