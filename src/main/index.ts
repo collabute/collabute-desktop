@@ -2705,9 +2705,11 @@ class CollabuteApp {
 
     powerMonitor.on("suspend", () => {
       this.meetingDetector.notifySystemSleeping();
+      this.authService.handleSystemSuspend();
     });
     powerMonitor.on("resume", () => {
       this.meetingDetector.notifySystemAwake();
+      void this.authService.handleSystemResume();
     });
   }
 

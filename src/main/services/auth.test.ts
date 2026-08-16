@@ -66,6 +66,14 @@ class FakeStorageService {
     this.tokens = null;
     this.user = null;
   }
+
+  clearUser(): void {
+    this.user = null;
+  }
+
+  isAuthenticated(): boolean {
+    return this.tokens !== null && this.tokens.accessToken.length > 0;
+  }
 }
 
 describe("AuthService fresh access tokens", () => {
@@ -246,5 +254,107 @@ describe("AuthService fresh access tokens", () => {
     );
     expect(storage.tokens).toBeNull();
     expect(openExternalMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("AuthService session persistence", () => {
+  const originalFetch = globalThis.fetch;
+  const user = { id: "user-1", email: "user@example.com", name: "User One" };
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  function mockAuthFetch(options?: { refreshTokenFromStorage?: string }) {
+    return mock(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/api/auth/token/refresh")) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          refreshToken?: string;
+        };
+        expect(body.refreshToken).toBe(
+          options?.refreshTokenFromStorage ?? "stored-refresh-token"
+        );
+        return new Response(
+          JSON.stringify({
+            token: createJwt(Date.now() + 10 * 60 * 1000),
+            refreshToken: "rotated-refresh-token",
+            user,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+
+      if (url.endsWith("/api/auth/session")) {
+        return new Response(JSON.stringify({ user }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+
+      return new Response(null, { status: 404 });
+    }) as typeof fetch;
+  }
+
+  function expiredTokens(refreshToken = "stored-refresh-token"): AuthTokens {
+    return {
+      accessToken: createJwt(Date.now() - 60 * 1000),
+      refreshToken,
+      expiresIn: 0,
+      expiresAt: Date.now() - 60 * 1000,
+    };
+  }
+
+  it("refreshes an expired access token on launch before validating the session", async () => {
+    const storage = new FakeStorageService(expiredTokens());
+    const auth = new AuthService(
+      storage as unknown as ConstructorParameters<typeof AuthService>[0]
+    );
+    const fetchMock = mockAuthFetch();
+    globalThis.fetch = fetchMock;
+
+    await auth.initialize();
+
+    const urls = fetchMock.mock.calls.map((call) => String(call[0]));
+    expect(urls[0]).toBe("http://localhost:8080/api/auth/token/refresh");
+    expect(storage.tokens?.refreshToken).toBe("rotated-refresh-token");
+    expect(auth.isAuthenticated()).toBe(true);
+    auth.destroy();
+  });
+
+  it("refreshes from the stored token after the machine wakes", async () => {
+    const storage = new FakeStorageService(expiredTokens());
+    const auth = new AuthService(
+      storage as unknown as ConstructorParameters<typeof AuthService>[0]
+    );
+    globalThis.fetch = mockAuthFetch();
+
+    auth.handleSystemSuspend();
+    await auth.handleSystemResume();
+
+    expect(storage.tokens?.refreshToken).toBe("rotated-refresh-token");
+    auth.destroy();
+  });
+
+  it("ignores a stale caller refresh token and uses the token on disk", async () => {
+    const storage = new FakeStorageService(
+      expiredTokens("stale-caller-refresh-token")
+    );
+    storage.tokens = {
+      ...storage.tokens!,
+      refreshToken: "stored-refresh-token",
+    };
+    const auth = new AuthService(
+      storage as unknown as ConstructorParameters<typeof AuthService>[0]
+    );
+    globalThis.fetch = mockAuthFetch({
+      refreshTokenFromStorage: "stored-refresh-token",
+    });
+
+    const token = await auth.getFreshAccessToken({ forceRefresh: true });
+
+    expect(token).toBe(storage.tokens?.accessToken);
+    expect(storage.tokens?.refreshToken).toBe("rotated-refresh-token");
+    auth.destroy();
   });
 });

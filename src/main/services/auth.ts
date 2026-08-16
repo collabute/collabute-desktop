@@ -532,6 +532,11 @@ export class AuthService extends EventEmitter<AuthEvents> {
   ): Promise<boolean> {
     this.isRefreshing = true;
     const apiUrl = this.storageService.getResolvedApiUrl();
+    // Always send the token currently on disk. A caller may have captured a
+    // pre-rotation value; replaying that after WorkOS's 30s grace revokes the
+    // whole session family and forces sign-in.
+    const latestRefreshToken =
+      this.storageService.getTokens()?.refreshToken ?? refreshToken;
 
     try {
       const response = await fetch(`${apiUrl}/api/auth/token/refresh`, {
@@ -542,7 +547,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
           // before it extends trusted capture provenance.
           Authorization: `Bearer ${this.storageService.getTokens()?.accessToken ?? ""}`,
         },
-        body: JSON.stringify({ refreshToken }),
+        body: JSON.stringify({ refreshToken: latestRefreshToken }),
       });
 
       if (!response.ok) {
@@ -573,7 +578,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
       const expiresAt = parseJwtExpiry(data.token);
       const newTokens: AuthTokens = {
         accessToken: data.token,
-        refreshToken: data.refreshToken ?? refreshToken,
+        refreshToken: data.refreshToken ?? latestRefreshToken,
         expiresIn: expiresAt
           ? Math.floor((expiresAt - Date.now()) / 1000)
           : 7 * 24 * 60 * 60,
@@ -756,8 +761,9 @@ export class AuthService extends EventEmitter<AuthEvents> {
 
     const expiresSoon =
       tokens.expiresAt != null && tokens.expiresAt - Date.now() < 2 * 60 * 1000;
-    if (tokens.refreshToken && (options.forceRefresh || expiresSoon)) {
-      await this.refreshWithToken(tokens.refreshToken);
+    const refreshToken = this.storageService.getTokens()?.refreshToken;
+    if (refreshToken && (options.forceRefresh || expiresSoon)) {
+      await this.refreshWithToken(refreshToken);
     }
 
     const freshTokens = this.storageService.getTokens();
@@ -771,10 +777,36 @@ export class AuthService extends EventEmitter<AuthEvents> {
   async initialize(): Promise<void> {
     console.log("[Auth] initialize: entered");
     if (this.isAuthenticated()) {
+      const tokens = this.storageService.getTokens();
+      if (tokens?.refreshToken && isTokenExpired(tokens.expiresAt)) {
+        console.log("[Auth] initialize: access token expired, refreshing first");
+        const refreshed = await this.refreshWithToken(tokens.refreshToken);
+        if (refreshed) {
+          this.startRefreshTimer();
+        }
+      }
       console.log("[Auth] initialize: validating existing session");
       await this.validateSession();
     }
     console.log("[Auth] initialize: completed");
+  }
+
+  handleSystemSuspend(): void {
+    console.log("[Auth] System suspend — pausing refresh timer");
+    this.stopRefreshTimer();
+  }
+
+  async handleSystemResume(): Promise<void> {
+    const tokens = this.storageService.getTokens();
+    if (!tokens?.refreshToken) {
+      return;
+    }
+
+    console.log("[Auth] System resume — refreshing from stored refresh token");
+    const refreshed = await this.refreshWithToken(tokens.refreshToken);
+    if (refreshed || !isTokenExpired(this.storageService.getTokens()?.expiresAt)) {
+      this.startRefreshTimer();
+    }
   }
 
   private handleSessionExpired(reason: string, definitive = false): void {
