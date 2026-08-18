@@ -28,13 +28,20 @@ export type WatchedPresence =
 export const ABSENCE_MISS_THRESHOLD = 4;
 /** Leave titles/URLs must hold across this many polls — never fire on a single glance. */
 export const LEAVE_SIGNAL_CONFIRMATIONS = 3;
-/** No auto-end right after watch starts (join interstitial / title churn). */
-export const WATCH_END_GRACE_MS = 90_000;
+/** Never auto-end in the first 5 minutes of a watched meeting. */
+export const WATCH_END_GRACE_MS = 5 * 60_000;
 /**
- * Recent mic/system speech blocks auto-end (Granola-style: call audio still flowing).
+ * After grace, both desktop and mic must stay quiet this long before the
+ * end popup. Either channel with speech blocks it.
+ */
+export const DUAL_SILENCE_MS = 90_000;
+/**
+ * Recent mic/system speech blocks window-based end paths.
  * Screen Recording permission already powers this via system-audio capture.
  */
 export const AUDIO_END_VETO_MS = 45_000;
+/** After the user cancels the end popup, do not re-prompt immediately. */
+export const END_REPROMPT_COOLDOWN_MS = 2 * 60_000;
 export const SOFT_CANCEL_MS = 8000;
 
 const LEAVE_TITLE_PATTERNS = [
@@ -125,13 +132,13 @@ export function isLiveMeetingUrl(url: string | null): boolean {
   return MEETING_URL_PATTERNS.some((pattern) => pattern.test(value));
 }
 
-export function extractMeetingCode(title: string): string | null {
-  const value = title.trim().toLowerCase();
-  if (!value) return null;
+export function extractMeetingCode(value: string): string | null {
+  const normalized = value.trim().toLowerCase();
+  if (!normalized) return null;
 
   return (
-    value.match(/\b([a-z]{3}-[a-z]{4}-[a-z]{3})\b/)?.[1] ??
-    value.match(/\b([a-z]{3}-[a-z]{3}-[a-z]{4})\b/)?.[1] ??
+    normalized.match(/\b([a-z]{3}-[a-z]{4}-[a-z]{3})\b/)?.[1] ??
+    normalized.match(/\b([a-z]{3}-[a-z]{3}-[a-z]{4})\b/)?.[1] ??
     null
   );
 }
@@ -166,10 +173,13 @@ export function isRelatedToWatched(
 
   const watchedCode =
     extractMeetingCode(watched.title) ??
+    extractMeetingCode(watched.meetingUrl ?? "") ??
     (watched.id.includes("::")
       ? watched.id.split("::")[1] ?? null
       : extractMeetingCode(watched.id));
-  const contextCode = extractMeetingCode(context.windowTitle);
+  const contextCode =
+    extractMeetingCode(context.windowTitle) ??
+    extractMeetingCode(context.meetingUrl ?? "");
   if (watchedCode && contextCode && watchedCode === contextCode) {
     return true;
   }
@@ -187,6 +197,19 @@ export function isRelatedToWatched(
 
   if (watchedUrl && watched.id === watchedUrl) {
     return Boolean(contextUrl && contextUrl === watchedUrl);
+  }
+
+  // Browser watch: AppleScript often drops the tab URL. A live Meet/Zoom title
+  // in the same app is still the watched call unless a different code is shown.
+  if (
+    watchedUrl &&
+    !contextCode &&
+    (isLiveMeetingTitle(context.windowTitle) ||
+      isLikelyMeetingCode(context.windowTitle) ||
+      isLiveMeetingUrl(context.meetingUrl) ||
+      isMeetingLeaveTitle(context.windowTitle))
+  ) {
+    return true;
   }
 
   // Title/fingerprint watch: any meeting-like or leave-like window in that app.
