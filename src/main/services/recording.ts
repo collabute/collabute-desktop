@@ -108,6 +108,14 @@ export class RecordingService {
     return this.audioActivity.getLastSpeechAt();
   }
 
+  getLastMicSpeechAt(): number | null {
+    return this.audioActivity.getLastMicSpeechAt();
+  }
+
+  getLastSystemSpeechAt(): number | null {
+    return this.audioActivity.getLastSystemSpeechAt();
+  }
+
   hasHeardCallAudio(): boolean {
     return this.audioActivity.hasHeardSpeech();
   }
@@ -602,7 +610,11 @@ export class RecordingService {
   private handleAudioChunk(chunkWithData: AudioChunkWithData): void {
     const rmsLevel = this.calculateRmsLevel(chunkWithData.data);
     this.updateAudioLevel(rmsLevel);
-    this.audioActivity.ingest(rmsLevel, chunkWithData.chunk.timestamp);
+    this.audioActivity.ingest(
+      rmsLevel,
+      Date.now(),
+      chunkWithData.chunk.source
+    );
     this.feedModeDetector(chunkWithData, rmsLevel);
 
     const sequenceNum = this.streamClient?.getSequenceNumber() ?? 0;
