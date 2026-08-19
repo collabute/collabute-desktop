@@ -58,6 +58,11 @@ import {
   resolveTaskAssigneeAvatarUrl,
 } from "@renderer/features/tasks/lib/resolve-task-assignee-avatar";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@renderer/components/ui/select";
+import {
+  TaskDetailImplementSlot,
+  TaskDetailImplementToolbarButton,
+  useTaskDetailImplementation,
+} from "@renderer/features/implementations/components/task-detail-implement";
 import { TaskDetailAiBar } from "./task-detail-ai-bar";
 import {
   TaskDetailChecklistCard,
@@ -224,6 +229,7 @@ export function TaskDetail({
   const isLinear = task?.providerType?.toUpperCase() === "LINEAR";
   const isJira = task?.providerType?.toUpperCase() === "JIRA";
   const isNativeTask = task?.providerType?.toUpperCase() === "COLLABUTE";
+  const implementPanel = useTaskDetailImplementation(task);
   const { data: linearMembers = [], error: linearMembersError } =
     useLinearTeamMembers(isLinear);
   const { data: jiraMembers = [] } = useJiraTeamMembers(isJira);
@@ -712,6 +718,10 @@ export function TaskDetail({
                       title={isLinearTask ? "Open in Linear" : "Open task"}
                     />
                   ) : null}
+                  <TaskDetailImplementToolbarButton
+                    panel={implementPanel}
+                    visible={isLinear || isJira}
+                  />
                 </TaskDetailToolbar>
               </div>
 
@@ -753,7 +763,8 @@ export function TaskDetail({
                 />
               </motion.div>
 
-              <TaskDetailPropertiesList>
+              <div className="space-y-3">
+                <TaskDetailPropertiesList>
                 <TaskDetailPropertyRow label="Status">
                   <Select
                     value={draft.status}
@@ -875,6 +886,13 @@ export function TaskDetail({
                   </Select>
                 </TaskDetailPropertyRow>
               </TaskDetailPropertiesList>
+
+                <TaskDetailImplementSlot
+                  panel={implementPanel}
+                  visible={isLinear || isJira}
+                  onOpenSettings={onOpenSettings}
+                />
+              </div>
 
               {autosave.error && autosave.error !== "Title is required" ? (
                 <InlineNotice tone="error" className="max-w-xl">

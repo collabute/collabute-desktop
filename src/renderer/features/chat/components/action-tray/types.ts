@@ -341,6 +341,10 @@ function toChatAction(artifact: Artifact): ChatAction | null {
     return null;
   }
 
+  if (artifact.type === "implementation_preview") {
+    return null;
+  }
+
   return null;
 }
 

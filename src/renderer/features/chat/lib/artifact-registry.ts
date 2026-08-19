@@ -109,6 +109,12 @@ export const ARTIFACT_TYPE_REGISTRY: Record<ArtifactType, ArtifactTypeMeta> = {
       "prepareCompanyBrainRemoval",
     ],
   },
+  implementation_preview: {
+    renderable: true,
+    inlineWithTrace: true,
+    alwaysVisible: true,
+    tools: ["prepareImplementTask"],
+  },
   connect_prompt: {
     renderable: true,
     inlineWithTrace: true,

@@ -97,8 +97,14 @@ import type {
   JiraProject,
   JiraTeamMember,
   VercelIntegrationStatus,
-  McpProviderConnectInput,
   McpProviderIntegrationStatus,
+  CodingAgentProvider,
+  CodingAgentConnectInput,
+  CodingAgentConnectionStatus,
+  CreateImplementationInput,
+  GithubRepoSummary,
+  ImplementationListResult,
+  ImplementationProposal,
   PosthogMcpStatus,
   PosthogProjectOption,
   NotionIntegrationStatus,
@@ -810,10 +816,24 @@ export interface CollabuteAPI {
 
   githubMcp: {
     getStatus: () => Promise<McpProviderIntegrationStatus>;
-    connect: (
-      input: McpProviderConnectInput
-    ) => Promise<McpProviderIntegrationStatus>;
+    connect: () => Promise<{ success: boolean; error?: string }>;
     disconnect: () => Promise<{ success: boolean }>;
+    listRepos: () => Promise<GithubRepoSummary[]>;
+  };
+
+  implementations: {
+    list: (taskId: string) => Promise<ImplementationListResult>;
+    create: (input: CreateImplementationInput) => Promise<ImplementationProposal>;
+    approve: (proposalId: string) => Promise<{ id: string; status: string }>;
+  };
+
+  codingAgents: {
+    getStatus: (provider: CodingAgentProvider) => Promise<CodingAgentConnectionStatus>;
+    connect: (
+      provider: CodingAgentProvider,
+      input: CodingAgentConnectInput
+    ) => Promise<CodingAgentConnectionStatus>;
+    disconnect: (provider: CodingAgentProvider) => Promise<{ success: boolean }>;
   };
 
   posthogMcp: {

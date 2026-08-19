@@ -106,8 +106,14 @@ import type {
   JiraProject,
   JiraTeamMember,
   VercelIntegrationStatus,
-  McpProviderConnectInput,
   McpProviderIntegrationStatus,
+  CodingAgentProvider,
+  CodingAgentConnectInput,
+  CodingAgentConnectionStatus,
+  CreateImplementationInput,
+  GithubRepoSummary,
+  ImplementationListResult,
+  ImplementationProposal,
   PosthogMcpStatus,
   PosthogProjectOption,
   NotionIntegrationStatus,
@@ -1502,13 +1508,47 @@ const collabuteAPI = {
     getStatus: (): Promise<McpProviderIntegrationStatus> =>
       ipcRenderer.invoke(IPC_CHANNELS.GITHUB_MCP_STATUS),
 
-    connect: (
-      input: McpProviderConnectInput
-    ): Promise<McpProviderIntegrationStatus> =>
-      ipcRenderer.invoke(IPC_CHANNELS.GITHUB_MCP_CONNECT, input),
+    connect: (): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.GITHUB_MCP_CONNECT),
 
     disconnect: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.GITHUB_MCP_DISCONNECT),
+
+    listRepos: (): Promise<GithubRepoSummary[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.GITHUB_MCP_REPOS),
+  },
+
+  implementations: {
+    list: (taskId: string): Promise<ImplementationListResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMPLEMENTATIONS_LIST, taskId),
+
+    create: (
+      input: CreateImplementationInput
+    ): Promise<ImplementationProposal> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMPLEMENTATIONS_CREATE, input),
+
+    approve: (
+      proposalId: string
+    ): Promise<{ id: string; status: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AGENT_PROPOSALS_APPROVE, proposalId),
+  },
+
+  codingAgents: {
+    getStatus: (
+      provider: CodingAgentProvider
+    ): Promise<CodingAgentConnectionStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CODING_AGENT_STATUS, provider),
+
+    connect: (
+      provider: CodingAgentProvider,
+      input: CodingAgentConnectInput
+    ): Promise<CodingAgentConnectionStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CODING_AGENT_CONNECT, provider, input),
+
+    disconnect: (
+      provider: CodingAgentProvider
+    ): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CODING_AGENT_DISCONNECT, provider),
   },
 
   posthogMcp: {

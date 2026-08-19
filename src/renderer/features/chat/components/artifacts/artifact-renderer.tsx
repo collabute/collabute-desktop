@@ -18,6 +18,7 @@ import type {
   VercelRuntimeIncidentSummaryArtifactData,
   VercelBillingSummaryArtifactData,
   DisambiguationPromptArtifactData,
+  ImplementationPreviewArtifactData,
 } from "@renderer/features/chat/components/types";
 import type {
   SuggestionModifications,
@@ -46,6 +47,7 @@ import {
   VercelRuntimeIncidentSummaryCard,
 } from "./vercel-artifact-cards";
 import { DisambiguationPromptCard } from "./disambiguation-prompt-card";
+import { ImplementationPreview } from "./implementation-preview";
 import { CompanyBrainResultCard } from "./company-brain-result-card";
 import { getToolLabel } from "./types";
 import { normalizeConnectPromptData } from "@renderer/features/integrations/lib/integration-requirements";
@@ -222,6 +224,36 @@ export function ArtifactRenderer({
   // Loading renders no chrome — the inline chat status line carries that state.
   if (artifact.status === "loading") {
     return null;
+  }
+
+  // Implement HITL is a quiet strip, not the tinted tool-error card.
+  if (artifact.type === "implementation_preview") {
+    const record =
+      artifact.data &&
+      typeof artifact.data === "object" &&
+      !Array.isArray(artifact.data)
+        ? (artifact.data as Record<string, unknown>)
+        : undefined;
+    const confirmationError =
+      record?.confirmationState === "cancelled" &&
+      typeof record.confirmationError === "string" &&
+      record.confirmationError.trim().length > 0
+        ? record.confirmationError.trim()
+        : undefined;
+
+    return (
+      <ImplementationPreview
+        data={record as ImplementationPreviewArtifactData | undefined}
+        artifactError={
+          artifact.status === "error" ? artifact.error : confirmationError
+        }
+        onOpenSettings={
+          onConnectIntegration
+            ? (target) => onConnectIntegration(target)
+            : undefined
+        }
+      />
+    );
   }
 
   // Errors must stay visible after the turn completes, otherwise a failed

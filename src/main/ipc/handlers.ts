@@ -85,8 +85,14 @@ import type {
   ImessageAgentSetupResult,
   PendingImessageSetup,
   UpdateImessageAgentSettingsInput,
-  McpProviderConnectInput,
   McpProviderIntegrationStatus,
+  CodingAgentProvider,
+  CodingAgentConnectInput,
+  CodingAgentConnectionStatus,
+  CreateImplementationInput,
+  GithubRepoSummary,
+  ImplementationListResult,
+  ImplementationProposal,
   PosthogMcpStatus,
   PosthogProjectOption,
   JiraIntegrationStatus,
@@ -143,6 +149,14 @@ import {
   normalizeBillingStatus,
   normalizeTeamBillingError,
 } from "../../shared/lib/billing";
+import {
+  assertCreateImplementationInput,
+  isCodingAgentProvider,
+  parseCodingAgentConnectionStatus,
+  parseGithubRepoSummaries,
+  parseImplementationListResult,
+  parseImplementationProposal,
+} from "../../shared/lib/implementation";
 import {
   applyOrganizationOnboardingResult,
   applyPersonalOnboardingResult,
@@ -5441,7 +5455,7 @@ export function registerIpcHandlers(
           fetch(`${serverUrl}/api/imessage/status`, { headers }),
           fetch(`${serverUrl}/api/vercel/status`, { headers }),
           fetch(`${serverUrl}/api/posthog/status`, { headers }),
-          getMcpProviderStatus("github"),
+          fetch(`${serverUrl}/api/github/status`, { headers }),
           fetch(`${serverUrl}/api/notion/status`, { headers }),
         ]);
 
@@ -5582,8 +5596,19 @@ export function registerIpcHandlers(
           );
         }
 
-        if (githubResult.status === "fulfilled") {
-          Object.assign(github, githubResult.value);
+        if (githubResult.status === "fulfilled" && githubResult.value.ok) {
+          const githubData =
+            (await githubResult.value.json()) as McpProviderIntegrationStatus & {
+              isConnected?: boolean;
+              accountLogin?: string | null;
+            };
+          Object.assign(github, {
+            ...githubData,
+            connected:
+              githubData.connected === true || githubData.isConnected === true,
+            displayName:
+              githubData.displayName ?? githubData.accountLogin ?? null,
+          });
         }
 
         if (notionResult.status === "fulfilled" && notionResult.value.ok) {
@@ -5991,72 +6016,110 @@ export function registerIpcHandlers(
     }
 
     try {
-      const response = await fetch(
-        `${serverUrl}/api/mcp/provider-integrations/${provider}/status`,
-        {
-          headers: { Authorization: `Bearer ${tokens.accessToken}` },
-        }
-      );
+      const response = await fetch(`${serverUrl}/api/github/status`, {
+        headers: { Authorization: `Bearer ${tokens.accessToken}` },
+      });
       if (!response.ok) return disconnectedMcpProviderStatus(provider);
-      return (await response.json()) as McpProviderIntegrationStatus;
+      const data = (await response.json()) as McpProviderIntegrationStatus & {
+        isConnected?: boolean;
+        accountLogin?: string | null;
+      };
+      return {
+        ...disconnectedMcpProviderStatus(provider),
+        ...data,
+        connected: data.connected === true || data.isConnected === true,
+        displayName: data.displayName ?? data.accountLogin ?? null,
+      };
     } catch (error) {
       console.error(`[${provider}] Error fetching MCP status:`, error);
       return disconnectedMcpProviderStatus(provider);
     }
   };
 
-  const connectMcpProvider = async (
-    provider: "github",
-    input: McpProviderConnectInput
-  ): Promise<McpProviderIntegrationStatus> => {
+  const getCodingAgentStatus = async (
+    provider: CodingAgentProvider
+  ): Promise<CodingAgentConnectionStatus> => {
+    if (!isCodingAgentProvider(provider)) {
+      throw new Error("Invalid coding agent");
+    }
     const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
-    if (!tokens?.accessToken) throw new Error("Not authenticated");
     if (isOffline()) {
-      warnOffline(`${provider.toUpperCase()}_MCP_CONNECT`);
+      warnOffline(`${provider.toUpperCase()}_STATUS`);
       throw new Error("Offline");
     }
 
-    const response = await fetch(
-      `${serverUrl}/api/mcp/provider-integrations/${provider}/connect`,
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/coding-agents/${provider}/status`
+    );
+    if (!response.ok) {
+      throw new Error(`${provider} status fetch failed: ${response.status}`);
+    }
+    return parseCodingAgentConnectionStatus(await response.json(), provider);
+  };
+
+  const connectCodingAgent = async (
+    provider: CodingAgentProvider,
+    input: CodingAgentConnectInput
+  ): Promise<CodingAgentConnectionStatus> => {
+    if (!isCodingAgentProvider(provider)) {
+      throw new Error("Invalid coding agent");
+    }
+    const apiKey = typeof input.apiKey === "string" ? input.apiKey.trim() : "";
+    if (!apiKey) {
+      throw new Error("API key is required");
+    }
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline(`${provider.toUpperCase()}_CONNECT`);
+      throw new Error("Offline");
+    }
+
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/coding-agents/${provider}/connect`,
       {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(input),
+        body: JSON.stringify({
+          apiKey,
+          ...(typeof input.displayName === "string"
+            ? { displayName: input.displayName }
+            : {}),
+          ...(typeof input.isDefault === "boolean"
+            ? { isDefault: input.isDefault }
+            : {}),
+        }),
       }
     );
     if (!response.ok) {
-      const text = await response.text().catch(() => "");
-      throw new Error(text || `Failed to connect ${provider}`);
+      throw new Error(await parseApiError(response));
     }
-    return (await response.json()) as McpProviderIntegrationStatus;
+    return (await response.json()) as CodingAgentConnectionStatus;
   };
 
-  const disconnectMcpProvider = async (
-    provider: "github"
+  const disconnectCodingAgent = async (
+    provider: CodingAgentProvider
   ): Promise<{ success: boolean }> => {
+    if (!isCodingAgentProvider(provider)) {
+      return { success: false };
+    }
     const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
-    if (!tokens?.accessToken) return { success: false };
     if (isOffline()) {
-      warnOffline(`${provider.toUpperCase()}_MCP_DISCONNECT`);
+      warnOffline(`${provider.toUpperCase()}_DISCONNECT`);
       return { success: false };
     }
 
     try {
-      const response = await fetch(
-        `${serverUrl}/api/mcp/provider-integrations/${provider}`,
+      const response = await fetchWithAuthRetry(
+        `${serverUrl}/api/coding-agents/${provider}/disconnect`,
         {
-          method: "DELETE",
-          headers: { Authorization: `Bearer ${tokens.accessToken}` },
+          method: "POST",
         }
       );
       return { success: response.ok };
     } catch (error) {
-      console.error(`[${provider}] Error disconnecting MCP provider:`, error);
+      console.error(`[${provider}] Error disconnecting coding agent:`, error);
       return { success: false };
     }
   };
@@ -6198,11 +6261,218 @@ export function registerIpcHandlers(
   );
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.GITHUB_MCP_CONNECT,
-    (_event, input: McpProviderConnectInput) =>
-      connectMcpProvider("github", input)
+    async (): Promise<{ success: boolean; error?: string }> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("GITHUB_MCP_CONNECT");
+        throw new Error("Offline");
+      }
+
+      try {
+        const oauthController = new AbortController();
+        const oauthTimeoutId = setTimeout(() => oauthController.abort(), 30_000);
+        const response = await fetch(`${serverUrl}/api/github/oauth/url`, {
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+          signal: oauthController.signal,
+        }).finally(() => clearTimeout(oauthTimeoutId));
+
+        if (!response.ok) {
+          const text = await response.text();
+          console.error("[GitHub] OAuth URL error:", text);
+          return { success: false, error: `Error: ${response.status}` };
+        }
+
+        const data = (await response.json()) as { url?: string };
+        if (!data.url) {
+          return { success: false, error: "No OAuth URL received" };
+        }
+
+        if (!(await safeOpenExternal(data.url))) {
+          return { success: false, error: "Blocked unsafe OAuth URL" };
+        }
+
+        const status = await pollIntegrationStatus({
+          maxDurationMs: 2 * 60 * 1000,
+          fetchStatus: createJsonStatusFetcher<{
+            isConnected?: boolean;
+            connected?: boolean;
+          }>(`${serverUrl}/api/github/status`, tokens.accessToken),
+          isConnected: (s) => !!s.isConnected || !!s.connected,
+        });
+
+        if (status) {
+          await authService.refreshSession();
+          return { success: true };
+        }
+
+        return {
+          success: false,
+          error:
+            "Connection timed out. Complete the GitHub App install in your browser, then try Connect again.",
+        };
+      } catch (error) {
+        console.error("[GitHub] Error connecting:", error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
+      }
+    }
   );
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.GITHUB_MCP_DISCONNECT, () =>
-    disconnectMcpProvider("github")
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.GITHUB_MCP_DISCONNECT,
+    async (): Promise<{ success: boolean }> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        return { success: false };
+      }
+
+      if (isOffline()) {
+        warnOffline("GITHUB_MCP_DISCONNECT");
+        return { success: false };
+      }
+
+      try {
+        const response = await fetch(`${serverUrl}/api/github/disconnect`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+        });
+        return { success: response.ok };
+      } catch (error) {
+        console.error("[GitHub] Error disconnecting:", error);
+        return { success: false };
+      }
+    }
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.CODING_AGENT_STATUS,
+    (_event, provider: CodingAgentProvider) => getCodingAgentStatus(provider)
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.CODING_AGENT_CONNECT,
+    (_event, provider: CodingAgentProvider, input: CodingAgentConnectInput) =>
+      connectCodingAgent(provider, input)
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.CODING_AGENT_DISCONNECT,
+    (_event, provider: CodingAgentProvider) => disconnectCodingAgent(provider)
+  );
+
+  const listGithubRepos = async (): Promise<GithubRepoSummary[]> => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline("GITHUB_REPOS");
+      throw new Error("Offline");
+    }
+
+    const response = await fetchWithAuthRetry(`${serverUrl}/api/github/repos`);
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    return parseGithubRepoSummaries(await response.json());
+  };
+
+  const listImplementations = async (
+    taskId: string
+  ): Promise<ImplementationListResult> => {
+    const trimmedTaskId = typeof taskId === "string" ? taskId.trim() : "";
+    if (!trimmedTaskId) throw new Error("taskId is required");
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline("IMPLEMENTATIONS_LIST");
+      throw new Error("Offline");
+    }
+
+    const params = new URLSearchParams({ taskId: trimmedTaskId });
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/implementations?${params.toString()}`
+    );
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    return parseImplementationListResult(await response.json(), trimmedTaskId);
+  };
+
+  const createImplementation = async (
+    input: CreateImplementationInput
+  ): Promise<ImplementationProposal> => {
+    const body = assertCreateImplementationInput(input);
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline("IMPLEMENTATIONS_CREATE");
+      throw new Error("Offline");
+    }
+
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/implementations`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      }
+    );
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    return parseImplementationProposal(await response.json());
+  };
+
+  const approveAgentProposal = async (
+    proposalId: string
+  ): Promise<{ id: string; status: string }> => {
+    const trimmedProposalId =
+      typeof proposalId === "string" ? proposalId.trim() : "";
+    if (!trimmedProposalId) throw new Error("proposalId is required");
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline("AGENT_PROPOSALS_APPROVE");
+      throw new Error("Offline");
+    }
+
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/agent-proposals/${encodeURIComponent(trimmedProposalId)}/approve`,
+      {
+        method: "POST",
+      }
+    );
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    const data = (await response.json()) as { id?: unknown; status?: unknown };
+    return {
+      id: typeof data.id === "string" ? data.id : trimmedProposalId,
+      status: typeof data.status === "string" ? data.status : "approved",
+    };
+  };
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.GITHUB_MCP_REPOS, () =>
+    listGithubRepos()
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.IMPLEMENTATIONS_LIST,
+    (_event, taskId: string) => listImplementations(taskId)
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.IMPLEMENTATIONS_CREATE,
+    (_event, input: CreateImplementationInput) => createImplementation(input)
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.AGENT_PROPOSALS_APPROVE,
+    (_event, proposalId: string) => approveAgentProposal(proposalId)
   );
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.POSTHOG_MCP_STATUS, () =>
     getPosthogMcpStatus()

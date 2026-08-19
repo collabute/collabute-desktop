@@ -1524,6 +1524,13 @@ export const IPC_CHANNELS = {
   GITHUB_MCP_STATUS: "github-mcp:status",
   GITHUB_MCP_CONNECT: "github-mcp:connect",
   GITHUB_MCP_DISCONNECT: "github-mcp:disconnect",
+  GITHUB_MCP_REPOS: "github-mcp:repos",
+  CODING_AGENT_STATUS: "coding-agent:status",
+  CODING_AGENT_CONNECT: "coding-agent:connect",
+  CODING_AGENT_DISCONNECT: "coding-agent:disconnect",
+  IMPLEMENTATIONS_LIST: "implementations:list",
+  IMPLEMENTATIONS_CREATE: "implementations:create",
+  AGENT_PROPOSALS_APPROVE: "agent-proposals:approve",
   POSTHOG_MCP_STATUS: "posthog-mcp:status",
   POSTHOG_MCP_CONNECT: "posthog-mcp:connect",
   POSTHOG_MCP_PROJECTS: "posthog-mcp:projects",
@@ -2595,7 +2602,7 @@ export interface McpProviderIntegrationStatus {
 }
 
 export interface McpProviderConnectInput {
-  accessToken: string;
+  accessToken?: string;
   host?: string;
   projectId?: string;
   organizationId?: string;
@@ -2603,6 +2610,85 @@ export interface McpProviderConnectInput {
   allowedRepositories?: string[];
   allowedOwners?: string[];
   allowedProjects?: string[];
+}
+
+export type CodingAgentProvider = "cursor" | "tembo";
+
+export interface CodingAgentConnectionStatus {
+  connected: boolean;
+  provider: CodingAgentProvider;
+  displayName: string | null;
+  validatedAt: string | null;
+  lastError: string | null;
+  isDefault: boolean;
+}
+
+export interface CodingAgentConnectInput {
+  apiKey: string;
+  displayName?: string;
+  isDefault?: boolean;
+}
+
+export interface GithubRepoSummary {
+  id: string;
+  name: string;
+  fullName: string;
+  private: boolean;
+  htmlUrl: string;
+  defaultBranch: string | null;
+  updatedAt: string | null;
+}
+
+export const IMPLEMENTATION_RUN_STATUSES = [
+  "queued",
+  "running",
+  "awaiting_pr",
+  "pr_ready",
+  "failed",
+  "cancelled",
+] as const;
+
+export type ImplementationRunStatus =
+  (typeof IMPLEMENTATION_RUN_STATUSES)[number];
+
+export interface ImplementationRun {
+  id: string;
+  taskId: string;
+  proposalId: string;
+  provider: CodingAgentProvider;
+  status: ImplementationRunStatus;
+  repoFullName: string;
+  branch: string | null;
+  prUrl: string | null;
+  externalRunId: string | null;
+  error: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ImplementationProposal {
+  proposalId: string;
+  status: string;
+  autoApproved: boolean;
+  actionType: "launch_implementation";
+  provider: CodingAgentProvider;
+  repoFullName: string;
+  branch: string;
+  taskId: string;
+}
+
+export interface ImplementationListResult {
+  items: ImplementationRun[];
+  pendingProposal: ImplementationProposal | null;
+}
+
+export interface CreateImplementationInput {
+  taskId: string;
+  provider?: CodingAgentProvider;
+  repo?: string;
+  branch?: string;
+  followUp?: boolean;
+  runId?: string;
 }
 
 export interface PosthogProjectOption {

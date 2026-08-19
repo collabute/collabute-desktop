@@ -36,6 +36,7 @@ const EXPECTED_ALWAYS_VISIBLE_TOOLS = [
   "prepareCompanyBrainIngestion",
   "prepareCompanyBrainCorrection",
   "prepareCompanyBrainRemoval",
+  "prepareImplementTask",
   "requestDisambiguation",
   "resolveDisambiguationSelection",
 ];
@@ -48,6 +49,7 @@ const EXPECTED_ALWAYS_VISIBLE_RESULT_TYPES = [
   "email_preview",
   "notion_page_preview",
   "company_brain_preview",
+  "implementation_preview",
   "disambiguation_prompt",
   "connect_prompt",
 ];
@@ -62,6 +64,7 @@ const EXPECTED_INLINE_ARTIFACT_TYPES_WITH_TRACE = [
   "email_preview",
   "notion_page_preview",
   "company_brain_preview",
+  "implementation_preview",
   "connect_prompt",
   "disambiguation_prompt",
   "vercel_deployment_status",
@@ -82,6 +85,7 @@ const EXPECTED_RENDERABLE_ARTIFACT_TYPES = [
   "email_preview",
   "notion_page_preview",
   "company_brain_preview",
+  "implementation_preview",
   "connect_prompt",
   "vercel_project_selection",
   "vercel_deployment_status",

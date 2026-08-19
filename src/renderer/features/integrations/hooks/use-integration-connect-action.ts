@@ -185,8 +185,8 @@ export function useIntegrationConnectAction({
             result = await window.collabute.notion.connect();
             break;
           case "github":
-            onOpenSettings?.(normalizedProvider);
-            return;
+            result = await window.collabute.githubMcp.connect();
+            break;
         }
 
         const error = getConnectionError(

@@ -78,6 +78,7 @@ export type ArtifactType =
   | "email_preview"
   | "notion_page_preview"
   | "company_brain_preview"
+  | "implementation_preview"
   | "connect_prompt"
   | "vercel_project_selection"
   | "vercel_deployment_status"
@@ -489,6 +490,18 @@ export interface VercelBillingSummaryArtifactData {
   error?: string;
 }
 
+export interface ImplementationPreviewArtifactData {
+  type: "implementation_preview";
+  taskId: string;
+  taskKey?: string;
+  title?: string;
+  suggestedRepo?: string | null;
+  suggestedProvider?: "cursor" | "tembo" | null;
+  suggestedBranch?: string | null;
+  requiresConfirmation: boolean;
+  error?: string;
+}
+
 export interface DisambiguationPromptArtifactData {
   type: "disambiguation_prompt";
   pendingId: string;
@@ -530,6 +543,7 @@ export interface Artifact {
     | VercelBuildLogSummaryArtifactData
     | VercelRuntimeIncidentSummaryArtifactData
     | VercelBillingSummaryArtifactData
+    | ImplementationPreviewArtifactData
     | DisambiguationPromptArtifactData
     | unknown;
   error?: string;

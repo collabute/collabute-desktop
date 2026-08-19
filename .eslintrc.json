@@ -13,7 +13,6 @@
     "plugin:import/typescript"
   ],
   "parser": "@typescript-eslint/parser",
-  "ignorePatterns": ["native/whisper-cpp/build/**"],
   "settings": {
     "import/resolver": {
       "typescript": {

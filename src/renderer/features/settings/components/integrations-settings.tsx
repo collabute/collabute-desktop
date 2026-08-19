@@ -15,7 +15,6 @@ import type { IntegrationTileStatus } from "@renderer/features/integrations/comp
 import { Button } from "@renderer/components/ui/button";
 import { Input } from "@renderer/components/ui/input";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
-import { Textarea } from "@renderer/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -68,6 +67,7 @@ import {
 } from "@renderer/features/integrations/hooks/use-teams-queries";
 import {
   useConnectGithubMcp,
+  useDisconnectGithubMcp,
   useConnectPosthogMcp,
   useDisconnectPosthogMcp,
   usePosthogMcpProjects,
@@ -78,6 +78,11 @@ import {
   useIntegrationSettings,
   useUpdateIntegrationSettings,
 } from "@renderer/features/settings/hooks/use-org-settings";
+import {
+  useConnectCodingAgent,
+  useDisconnectCodingAgent,
+  useCodingAgentStatus,
+} from "@renderer/features/integrations/hooks/use-coding-agent-queries";
 import {
   useIntegrationsStatus,
   integrationsStatusKeys,
@@ -95,10 +100,8 @@ import {
   TEAMS_EVENTS,
 } from "@renderer/lib/analytics/events";
 import { getBillingTierLabel, getDefaultPaidTier } from "@shared/lib/billing";
-import type { McpProviderConnectInput } from "@shared/types";
-
 const ORG_ROLES = ["member", "pm", "admin", "owner"] as const;
-const SHOW_GITHUB_INTEGRATION = false;
+const SHOW_GITHUB_INTEGRATION = true;
 
 function formatRelativeTimestamp(timestamp: string | null): string | null {
   if (!timestamp) return null;
@@ -139,7 +142,9 @@ function IntegrationAccessControl({
     | "microsoft_teams"
     | "vercel"
     | "github"
-    | "posthog";
+    | "posthog"
+    | "cursor"
+    | "tembo";
   isConnected: boolean;
   canConfigure: boolean;
 }) {
@@ -207,93 +212,78 @@ function pendingTileStatus(
   };
 }
 
-function ProviderConnectDialog({
+function CodingAgentConnectDialog({
   open,
+  provider,
   onOpenChange,
   onSubmit,
   isPending,
 }: {
   open: boolean;
+  provider: "cursor" | "tembo" | null;
   onOpenChange: (open: boolean) => void;
-  onSubmit: (input: {
-    accessToken: string;
-    host?: string;
-    allowedRepositories?: string[];
-    allowedOwners?: string[];
-  }) => void;
+  onSubmit: (input: { apiKey: string; displayName?: string; isDefault?: boolean }) => void;
   isPending: boolean;
 }) {
-  const [accessToken, setAccessToken] = useState("");
-  const [host, setHost] = useState("");
-  const [allowedRepositories, setAllowedRepositories] = useState("");
-  const [allowedOwners, setAllowedOwners] = useState("");
-
-  const parseLines = (value: string) =>
-    value
-      .split(/[\n,]/)
-      .map((entry) => entry.trim())
-      .filter(Boolean);
+  const [apiKey, setApiKey] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [isDefault, setIsDefault] = useState(false);
+  const label = provider === "tembo" ? "Tembo" : "Cursor";
 
   const handleSubmit = () => {
     onSubmit({
-      accessToken,
-      host: host.trim() || undefined,
-      allowedRepositories: parseLines(allowedRepositories),
-      allowedOwners: parseLines(allowedOwners),
+      apiKey,
+      displayName: displayName.trim() || undefined,
+      isDefault,
     });
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) {
+          setApiKey("");
+          setDisplayName("");
+          setIsDefault(false);
+        }
+        onOpenChange(next);
+      }}
+    >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Connect GitHub</DialogTitle>
+          <DialogTitle>Connect {label}</DialogTitle>
           <DialogDescription>
-            Connect this integration for your organization.
+            {provider === "tembo"
+              ? "Paste a Tembo API key. Tembo holds GitHub write access; Collabute only launches tasks."
+              : "Paste a Cursor service-account API key. Cursor holds GitHub write access; Collabute only launches agents."}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 py-2">
           <label className="block space-y-1.5">
             <span className="text-xs font-medium text-muted-foreground">
-              Access token
+              API key
             </span>
             <Input
               type="password"
-              value={accessToken}
-              onChange={(event) => setAccessToken(event.target.value)}
-              placeholder="github_pat_..."
+              value={apiKey}
+              onChange={(event) => setApiKey(event.target.value)}
+              placeholder={provider === "tembo" ? "tembo_..." : "key_..."}
             />
           </label>
           <label className="block space-y-1.5">
             <span className="text-xs font-medium text-muted-foreground">
-              API host
+              Display name
             </span>
             <Input
-              value={host}
-              onChange={(event) => setHost(event.target.value)}
-              placeholder="https://api.github.com"
+              value={displayName}
+              onChange={(event) => setDisplayName(event.target.value)}
+              placeholder={label}
             />
           </label>
-          <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-muted-foreground">
-              Allowed repositories
-            </span>
-            <Textarea
-              value={allowedRepositories}
-              onChange={(event) => setAllowedRepositories(event.target.value)}
-              placeholder={"owner/repo\nowner/another-repo"}
-              className="min-h-20 text-xs"
-            />
-          </label>
-          <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-muted-foreground">
-              Allowed owners
-            </span>
-            <Input
-              value={allowedOwners}
-              onChange={(event) => setAllowedOwners(event.target.value)}
-              placeholder="org-name, user-name"
-            />
+          <label className="flex items-center gap-2 text-xs">
+            <Switch checked={isDefault} onCheckedChange={setIsDefault} />
+            <span>Default coding agent</span>
           </label>
         </div>
         <DialogFooter>
@@ -308,7 +298,7 @@ function ProviderConnectDialog({
           <Button
             size="sm"
             onClick={handleSubmit}
-            disabled={isPending || !accessToken.trim()}
+            disabled={isPending || !apiKey.trim()}
           >
             {isPending ? "Connecting" : "Connect"}
           </Button>
@@ -335,7 +325,9 @@ export function IntegrationsSettings({
     | "teams"
     | "github"
     | "posthog"
-    | "notion";
+    | "notion"
+    | "cursor"
+    | "tembo";
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const linearOAuthErrorRef = useRef<string | null>(null);
@@ -344,7 +336,9 @@ export function IntegrationsSettings({
     tone: "success" | "error";
     message: string;
   } | null>(null);
-  const [providerDialog, setProviderDialog] = useState<"github" | null>(null);
+  const [providerDialog, setProviderDialog] = useState<"cursor" | "tembo" | null>(
+    null
+  );
   const [manageDialog, setManageDialog] = useState<IntegrationType | null>(
     null
   );
@@ -539,6 +533,30 @@ export function IntegrationsSettings({
         workspaceName: null,
       }
     : notionStatusFromApi;
+  const githubStatus = optimisticallyDisconnected.github
+    ? {
+        ...githubStatusFromApi,
+        connected: false,
+        status: "disconnected" as const,
+        displayName: null,
+      }
+    : githubStatusFromApi;
+  const cursorStatus = cursorStatusQuery.data ?? {
+    connected: false,
+    provider: "cursor" as const,
+    displayName: null,
+    validatedAt: null,
+    lastError: null,
+    isDefault: false,
+  };
+  const temboStatus = temboStatusQuery.data ?? {
+    connected: false,
+    provider: "tembo" as const,
+    displayName: null,
+    validatedAt: null,
+    lastError: null,
+    isDefault: false,
+  };
   const linearConnected = linearStatus.connected;
   const jiraConnected = jiraStatus.connected;
 
@@ -616,6 +634,14 @@ export function IntegrationsSettings({
   const [isConnectingTeams, setIsConnectingTeams] = useState(false);
 
   const connectGithubMcp = useConnectGithubMcp();
+  const disconnectGithubMcp = useDisconnectGithubMcp();
+  const [isConnectingGithub, setIsConnectingGithub] = useState(false);
+  const cursorStatusQuery = useCodingAgentStatus("cursor");
+  const temboStatusQuery = useCodingAgentStatus("tembo");
+  const connectCursor = useConnectCodingAgent("cursor");
+  const connectTembo = useConnectCodingAgent("tembo");
+  const disconnectCursor = useDisconnectCodingAgent("cursor");
+  const disconnectTembo = useDisconnectCodingAgent("tembo");
   const connectPosthogMcp = useConnectPosthogMcp();
   const disconnectPosthogMcp = useDisconnectPosthogMcp();
 
@@ -995,16 +1021,53 @@ export function IntegrationsSettings({
     }
   };
 
-  const handleConnectMcpProvider = (
-    provider: "github",
-    input: McpProviderConnectInput
-  ) => {
-    clearOptimisticDisconnect(provider);
+  const handleConnectGithub = () => {
+    clearOptimisticDisconnect("github");
     setErrorMessage(null);
-    connectGithubMcp.mutate(input, {
+    trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
+      integrationType: "github",
+    });
+    setIsConnectingGithub(true);
+    connectGithubMcp.mutate(undefined, {
+      onSuccess: (result) => {
+        if (result.success) {
+          void invalidateIntegrationsStatus();
+        } else {
+          handleIntegrationError(
+            result.error,
+            "Failed to connect GitHub",
+            "github-connect"
+          );
+        }
+      },
+      onError: (err) =>
+        handleIntegrationError(err, "Failed to connect GitHub", "github-connect"),
+      onSettled: () => setIsConnectingGithub(false),
+    });
+  };
+
+  const handleDisconnectGithub = () => {
+    startOptimisticDisconnect("github");
+    disconnectGithubMcp.mutate(undefined, {
+      onSuccess: () => {
+        setManageDialog(null);
+        void invalidateIntegrationsStatus();
+      },
+      onError: () => {
+        clearOptimisticDisconnect("github");
+      },
+    });
+  };
+
+  const handleConnectCodingAgent = (
+    provider: "cursor" | "tembo",
+    input: { apiKey: string; displayName?: string; isDefault?: boolean }
+  ) => {
+    const mutation = provider === "cursor" ? connectCursor : connectTembo;
+    setErrorMessage(null);
+    mutation.mutate(input, {
       onSuccess: () => {
         setProviderDialog(null);
-        void invalidateIntegrationsStatus();
       },
       onError: (error) =>
         handleIntegrationError(error, `Failed to connect ${provider}`),
@@ -1391,6 +1454,40 @@ export function IntegrationsSettings({
     return { kind: "disconnected" };
   };
 
+  const githubTileStatus = (): IntegrationTileStatus => {
+    if (isConnectingGithub || disconnectGithubMcp.isPending) {
+      return pendingTileStatus(
+        isConnectingGithub,
+        disconnectGithubMcp.isPending && Boolean(optimisticallyDisconnected.github)
+      );
+    }
+    if (githubStatus.connected) return { kind: "connected" };
+    if (!canConnectOrgIntegrations) {
+      return { kind: "disabled", reason: "Ask your admin to connect" };
+    }
+    return { kind: "disconnected" };
+  };
+
+  const codingAgentTileStatus = (
+    provider: "cursor" | "tembo"
+  ): IntegrationTileStatus => {
+    const status = provider === "cursor" ? cursorStatus : temboStatus;
+    const connecting =
+      provider === "cursor" ? connectCursor.isPending : connectTembo.isPending;
+    const disconnecting =
+      provider === "cursor"
+        ? disconnectCursor.isPending
+        : disconnectTembo.isPending;
+    if (connecting || disconnecting) {
+      return pendingTileStatus(connecting, disconnecting);
+    }
+    if (status.connected) return { kind: "connected" };
+    if (!canConnectOrgIntegrations) {
+      return { kind: "disabled", reason: "Ask your admin to connect" };
+    }
+    return { kind: "disconnected" };
+  };
+
   const slackTileStatus = (): IntegrationTileStatus => {
     if (isConnectingSlack || disconnectSlack.isPending) {
       return pendingTileStatus(
@@ -1552,6 +1649,58 @@ export function IntegrationsSettings({
           status: vercelTileStatus(),
           onConnect: handleConnectVercel,
           onManage: () => setManageDialog("vercel"),
+        },
+        ...(SHOW_GITHUB_INTEGRATION
+          ? [
+              {
+                id: "github",
+                name: "GitHub",
+                description: "Read repos, issues, PRs, and Actions from the Collabute GitHub App",
+                subtitle: githubStatus.displayName ?? undefined,
+                logo: (
+                  <IntegrationProviderLogo
+                    src="/github-invertocat-black.png"
+                    alt="GitHub"
+                  />
+                ),
+                status: githubTileStatus(),
+                onConnect: handleConnectGithub,
+                onManage: () => setManageDialog("github"),
+              },
+            ]
+          : []),
+      ],
+    },
+    {
+      id: "coding-agents",
+      title: "Coding agents",
+      providers: [
+        {
+          id: "cursor",
+          name: "Cursor",
+          description: "Launch Cloud Agents with a BYO API key. Billed on your Cursor account.",
+          subtitle: cursorStatus.displayName ?? (cursorStatus.isDefault ? "Default" : undefined),
+          logo: (
+            <IntegrationProviderLogo
+              src="/mcp-agents/cursor.png"
+              alt="Cursor"
+            />
+          ),
+          status: codingAgentTileStatus("cursor"),
+          onConnect: () => setProviderDialog("cursor"),
+          onManage: () => setManageDialog("cursor"),
+        },
+        {
+          id: "tembo",
+          name: "Tembo",
+          description: "Launch Tembo tasks with a BYO API key. Billed on your Tembo account.",
+          subtitle: temboStatus.displayName ?? (temboStatus.isDefault ? "Default" : undefined),
+          logo: (
+            <IntegrationProviderLogo src="/tembo-logo.svg" alt="Tembo" />
+          ),
+          status: codingAgentTileStatus("tembo"),
+          onConnect: () => setProviderDialog("tembo"),
+          onManage: () => setManageDialog("tembo"),
         },
       ],
     },
@@ -2074,6 +2223,98 @@ export function IntegrationsSettings({
           </IntegrationManageDialog>
         );
 
+      case "github":
+        return (
+          <IntegrationManageDialog
+            open
+            feedback={feedback}
+            onOpenChange={(open) => !open && setManageDialog(null)}
+            title="GitHub"
+            logo={
+              <IntegrationProviderLogo
+                src="/github-invertocat-black.png"
+                alt="GitHub"
+                className="mb-0 mt-0 h-8 w-8"
+              />
+            }
+          >
+            <div className="space-y-4">
+              {githubStatus.displayName ? (
+                <p className="text-xs text-muted-foreground">
+                  Installed on {githubStatus.displayName}
+                </p>
+              ) : null}
+              <p className="text-xs text-muted-foreground">
+                The AI assistant can read repositories, issues, pull requests,
+                files, and Actions. Pull request writes stay with Cursor or Tembo.
+              </p>
+              <IntegrationAccessControl
+                integrationType="github"
+                isConnected={githubStatus.connected}
+                canConfigure={canConfigureOrgIntegrations}
+              />
+              {disconnectSection(
+                handleDisconnectGithub,
+                disconnectGithubMcp.isPending,
+                !canConnectOrgIntegrations
+              )}
+            </div>
+          </IntegrationManageDialog>
+        );
+
+      case "cursor":
+      case "tembo": {
+        const isCursor = manageDialog === "cursor";
+        const status = isCursor ? cursorStatus : temboStatus;
+        const disconnect = isCursor ? disconnectCursor : disconnectTembo;
+        return (
+          <IntegrationManageDialog
+            open
+            feedback={feedback}
+            onOpenChange={(open) => !open && setManageDialog(null)}
+            title={isCursor ? "Cursor" : "Tembo"}
+            logo={
+              <IntegrationProviderLogo
+                src={isCursor ? "/mcp-agents/cursor.png" : "/tembo-logo.svg"}
+                alt={isCursor ? "Cursor" : "Tembo"}
+                className="mb-0 mt-0 h-8 w-8"
+              />
+            }
+          >
+            <div className="space-y-4">
+              {status.displayName ? (
+                <p className="text-xs text-muted-foreground">
+                  {status.displayName}
+                  {status.isDefault ? " · default harness" : ""}
+                </p>
+              ) : null}
+              {status.lastError ? (
+                <InlineNotice tone="error">{status.lastError}</InlineNotice>
+              ) : null}
+              <p className="text-xs text-muted-foreground">
+                {isCursor
+                  ? "Usage is billed on your Cursor account. Link GitHub in Cursor before launching agents."
+                  : "Usage is billed on your Tembo account. Install Tembo’s GitHub App before launching tasks."}
+              </p>
+              <IntegrationAccessControl
+                integrationType={isCursor ? "cursor" : "tembo"}
+                isConnected={status.connected}
+                canConfigure={canConfigureOrgIntegrations}
+              />
+              {disconnectSection(
+                () => {
+                  disconnect.mutate(undefined, {
+                    onSuccess: () => setManageDialog(null),
+                  });
+                },
+                disconnect.isPending,
+                !canConnectOrgIntegrations
+              )}
+            </div>
+          </IntegrationManageDialog>
+        );
+      }
+
       case "slack":
         return (
           <IntegrationManageDialog
@@ -2321,14 +2562,18 @@ export function IntegrationsSettings({
       categories={integrationCategories}
       manageDialog={renderManageDialog()}
       providerDialog={
-        SHOW_GITHUB_INTEGRATION ? (
-          <ProviderConnectDialog
-            open={providerDialog === "github"}
-            onOpenChange={(open) => setProviderDialog(open ? "github" : null)}
-            onSubmit={(input) => handleConnectMcpProvider("github", input)}
-            isPending={connectGithubMcp.isPending}
-          />
-        ) : null
+        <CodingAgentConnectDialog
+          open={providerDialog !== null}
+          provider={providerDialog}
+          onOpenChange={(open) => {
+            if (!open) setProviderDialog(null);
+          }}
+          onSubmit={(input) => {
+            if (!providerDialog) return;
+            handleConnectCodingAgent(providerDialog, input);
+          }}
+          isPending={connectCursor.isPending || connectTembo.isPending}
+        />
       }
     />
   );

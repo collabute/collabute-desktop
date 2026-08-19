@@ -21,6 +21,6 @@
   <key>LSUIElement</key>
   <true/>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Collabute needs microphone access for local dictation.</string>
+  <string>Collabute needs microphone access for meeting capture.</string>
 </dict>
 </plist>

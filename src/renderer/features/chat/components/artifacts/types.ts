@@ -39,6 +39,7 @@ export const TOOL_LABELS: Record<string, string> = {
   prepareBulkUpdateTasks: "Updating your tasks",
   prepareUpdateTask: "Updating the task",
   prepareAssignTask: "Assigning the task",
+  prepareImplementTask: "Preparing implementation",
   confirmAction: "Waiting for your confirmation",
   // Slack
   getSlackConversations: "Fetching Slack messages",
@@ -184,6 +185,7 @@ const TOOL_ICONS: Record<string, ToolIconConfig> = {
   prepareBulkUpdateTasks: { icon: ListChecksIcon, className: "text-accent" },
   prepareUpdateTask: { icon: ListChecksIcon, className: "text-accent" },
   prepareAssignTask: { icon: ListChecksIcon, className: "text-accent" },
+  prepareImplementTask: { icon: ListChecksIcon, className: "text-accent" },
   confirmAction: { icon: ListChecksIcon, className: "text-accent" },
   getSlackConversations: { icon: ChatIcon, className: "text-green-400" },
   searchSlackMessages: { icon: ChatIcon, className: "text-green-400" },
@@ -293,6 +295,7 @@ export const TOOL_TO_ARTIFACT_TYPE: Record<string, ArtifactType> = {
   prepareBulkUpdateTasks: "bulk_task_preview",
   prepareUpdateTask: "task_preview",
   prepareAssignTask: "task_preview",
+  prepareImplementTask: "implementation_preview",
   confirmAction: "provider_result",
   // Slack
   getSlackConversations: "provider_result",

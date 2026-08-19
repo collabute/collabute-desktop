@@ -190,7 +190,6 @@ final class AudioCaptureManager {
 @available(macOS 13.0, *)
 final class NativeManager {
     private let audioCaptureManager = AudioCaptureManager()
-    private lazy var whisperTranscriptionManager = WhisperTranscriptionManager()
 
     func handleCommand(_ line: String) async {
         guard let data = line.data(using: .utf8),
@@ -219,13 +218,29 @@ final class NativeManager {
                 audioCaptureManager.listDevices()
 
             case "speech-warmup":
-                whisperTranscriptionManager.warmup()
+                sendJson(SpeechStatusResponse(
+                    type: "speech-status",
+                    status: "model-loaded",
+                    error: nil,
+                    code: nil
+                ))
 
             case "speech-start":
-                try await whisperTranscriptionManager.start(config: command.speech)
+                Logger.error("Local Whisper dictation was removed")
+                sendJson(SpeechStatusResponse(
+                    type: "speech-status",
+                    status: "error",
+                    error: "Local Whisper dictation was removed",
+                    code: "UNSUPPORTED"
+                ))
 
             case "speech-stop":
-                whisperTranscriptionManager.stop()
+                sendJson(SpeechStatusResponse(
+                    type: "speech-status",
+                    status: "stopped",
+                    error: nil,
+                    code: nil
+                ))
 
             case "ping":
                 FileHandle.standardOutput.write("JSON:{\"type\":\"pong\"}\n".data(using: .utf8)!)
@@ -233,15 +248,6 @@ final class NativeManager {
             default:
                 Logger.error("Unknown command: \(command.action)")
             }
-        } catch let error as WhisperTranscriptionError {
-            Logger.error("Whisper speech command failed: \(error.localizedDescription)")
-            let response = SpeechStatusResponse(
-                type: "speech-status",
-                status: "error",
-                error: error.localizedDescription,
-                code: error.code
-            )
-            sendJson(response)
         } catch {
             Logger.error("Command failed: \(error.localizedDescription)")
         }

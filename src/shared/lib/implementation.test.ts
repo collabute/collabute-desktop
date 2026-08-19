@@ -1,0 +1,109 @@
+import { describe, expect, it } from "bun:test";
+import {
+  assertCreateImplementationInput,
+  parseCodingAgentConnectionStatus,
+  parseImplementationListResult,
+  parseImplementationProposal,
+} from "./implementation";
+
+const pendingProposal = {
+  proposalId: "prop_1",
+  status: "pending",
+  autoApproved: false,
+  actionType: "launch_implementation",
+  provider: "cursor",
+  repoFullName: "acme/api",
+  branch: "main",
+  taskId: "task_1",
+} as const;
+
+describe("implementation parsers", () => {
+  it("requires owner/name and a coding-agent provider on create", () => {
+    expect(() =>
+      assertCreateImplementationInput({
+        taskId: "task_1",
+        repo: "acme/api",
+        provider: "cursor",
+      })
+    ).not.toThrow();
+    expect(() =>
+      assertCreateImplementationInput({
+        taskId: "task_1",
+        repo: "api",
+        provider: "cursor",
+      })
+    ).toThrow("Use owner/name.");
+  });
+
+  it("treats autoApproved as true only when the field is strictly true", () => {
+    expect(
+      parseImplementationProposal({
+        ...pendingProposal,
+        autoApproved: true,
+      }).autoApproved
+    ).toBe(true);
+    expect(
+      parseImplementationProposal({
+        ...pendingProposal,
+        autoApproved: "true",
+      }).autoApproved
+    ).toBe(false);
+    expect(parseImplementationProposal(pendingProposal).autoApproved).toBe(
+      false
+    );
+  });
+
+  it("reads pendingProposal from GET /api/implementations?taskId=", () => {
+    const result = parseImplementationListResult(
+      { items: [], pendingProposal },
+      "task_1"
+    );
+    expect(result.pendingProposal).toEqual({
+      ...pendingProposal,
+      autoApproved: false,
+    });
+  });
+
+  it("keeps pendingProposal null when the gateway returns none", () => {
+    expect(
+      parseImplementationListResult(
+        { items: [], pendingProposal: null },
+        "task_1"
+      ).pendingProposal
+    ).toBeNull();
+  });
+
+  it("does not invent a pending proposal from leftover or incomplete payloads", () => {
+    expect(
+      parseImplementationListResult(
+        {
+          items: [],
+          pendingProposal: { ...pendingProposal, repoFullName: "api" },
+        },
+        "task_1"
+      ).pendingProposal
+    ).toBeNull();
+    expect(
+      parseImplementationListResult(
+        { items: [], pendingProposal: { ...pendingProposal, taskId: "other" } },
+        "task_1"
+      ).pendingProposal
+    ).toBeNull();
+  });
+
+  it("does not map a validated coding-agent connection to disconnected", () => {
+    const status = parseCodingAgentConnectionStatus(
+      {
+        connected: false,
+        displayName: "Cursor",
+        validatedAt: "2026-08-20T00:00:00.000Z",
+        lastError: "token retry leftover",
+        isDefault: true,
+      },
+      "cursor"
+    );
+    expect(status.connected).toBe(true);
+    expect(status.lastError).toBeNull();
+    expect(status.isDefault).toBe(true);
+  });
+});
