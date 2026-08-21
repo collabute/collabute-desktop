@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { disconnectedCodingAgentStatus } from "@shared/lib/implementation";
 import type {
   CodingAgentConnectInput,
   CodingAgentProvider,
@@ -15,6 +16,7 @@ export function useCodingAgentStatus(provider: CodingAgentProvider) {
   return useQuery({
     queryKey: codingAgentKeys.status(provider),
     queryFn: () => window.collabute.codingAgents.getStatus(provider),
+    placeholderData: disconnectedCodingAgentStatus(provider),
     staleTime: 60 * 1000,
     gcTime: 15 * 60 * 1000,
     refetchOnWindowFocus: true,
@@ -42,4 +44,24 @@ export function useDisconnectCodingAgent(provider: CodingAgentProvider) {
       queryClient.invalidateQueries({ queryKey: integrationsStatusKeys.snapshot() });
     },
   });
+}
+
+export function useCodingAgentConnections() {
+  const cursorStatusQuery = useCodingAgentStatus("cursor");
+  const temboStatusQuery = useCodingAgentStatus("tembo");
+  const connectCursor = useConnectCodingAgent("cursor");
+  const connectTembo = useConnectCodingAgent("tembo");
+  const disconnectCursor = useDisconnectCodingAgent("cursor");
+  const disconnectTembo = useDisconnectCodingAgent("tembo");
+
+  return {
+    cursorStatus:
+      cursorStatusQuery.data ?? disconnectedCodingAgentStatus("cursor"),
+    temboStatus:
+      temboStatusQuery.data ?? disconnectedCodingAgentStatus("tembo"),
+    connectCursor,
+    connectTembo,
+    disconnectCursor,
+    disconnectTembo,
+  };
 }

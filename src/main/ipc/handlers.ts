@@ -6277,7 +6277,7 @@ export function registerIpcHandlers(
       try {
         const oauthController = new AbortController();
         const oauthTimeoutId = setTimeout(() => oauthController.abort(), 30_000);
-        const response = await fetch(`${serverUrl}/api/github/oauth/url`, {
+        const response = await fetch(`${serverUrl}/api/github/oauth/url?returnTo=desktop`, {
           headers: {
             Authorization: `Bearer ${tokens.accessToken}`,
           },

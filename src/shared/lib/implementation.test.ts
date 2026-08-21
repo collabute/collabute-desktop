@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   assertCreateImplementationInput,
+  disconnectedCodingAgentStatus,
   parseCodingAgentConnectionStatus,
   parseImplementationListResult,
   parseImplementationProposal,
@@ -89,6 +90,17 @@ describe("implementation parsers", () => {
         "task_1"
       ).pendingProposal
     ).toBeNull();
+  });
+
+  it("returns a disconnected coding-agent status without a payload", () => {
+    expect(disconnectedCodingAgentStatus("tembo")).toEqual({
+      connected: false,
+      provider: "tembo",
+      displayName: null,
+      validatedAt: null,
+      lastError: null,
+      isDefault: false,
+    });
   });
 
   it("does not map a validated coding-agent connection to disconnected", () => {

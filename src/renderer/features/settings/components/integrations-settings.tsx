@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "@renderer/lib/utils";
 import { Badge } from "@renderer/components/ui/badge";
 import {
+  CodingAgentConnectDialog,
   IntegrationManageDialog,
   IntegrationProviderLogo,
   IntegrationsBentoView,
@@ -13,16 +14,7 @@ import {
 } from "@renderer/features/integrations/components";
 import type { IntegrationTileStatus } from "@renderer/features/integrations/components/types";
 import { Button } from "@renderer/components/ui/button";
-import { Input } from "@renderer/components/ui/input";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@renderer/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -78,11 +70,7 @@ import {
   useIntegrationSettings,
   useUpdateIntegrationSettings,
 } from "@renderer/features/settings/hooks/use-org-settings";
-import {
-  useConnectCodingAgent,
-  useDisconnectCodingAgent,
-  useCodingAgentStatus,
-} from "@renderer/features/integrations/hooks/use-coding-agent-queries";
+import { useCodingAgentConnections } from "@renderer/features/integrations/hooks/use-coding-agent-queries";
 import {
   useIntegrationsStatus,
   integrationsStatusKeys,
@@ -212,102 +200,6 @@ function pendingTileStatus(
   };
 }
 
-function CodingAgentConnectDialog({
-  open,
-  provider,
-  onOpenChange,
-  onSubmit,
-  isPending,
-}: {
-  open: boolean;
-  provider: "cursor" | "tembo" | null;
-  onOpenChange: (open: boolean) => void;
-  onSubmit: (input: { apiKey: string; displayName?: string; isDefault?: boolean }) => void;
-  isPending: boolean;
-}) {
-  const [apiKey, setApiKey] = useState("");
-  const [displayName, setDisplayName] = useState("");
-  const [isDefault, setIsDefault] = useState(false);
-  const label = provider === "tembo" ? "Tembo" : "Cursor";
-
-  const handleSubmit = () => {
-    onSubmit({
-      apiKey,
-      displayName: displayName.trim() || undefined,
-      isDefault,
-    });
-  };
-
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) {
-          setApiKey("");
-          setDisplayName("");
-          setIsDefault(false);
-        }
-        onOpenChange(next);
-      }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Connect {label}</DialogTitle>
-          <DialogDescription>
-            {provider === "tembo"
-              ? "Paste a Tembo API key. Tembo holds GitHub write access; Collabute only launches tasks."
-              : "Paste a Cursor service-account API key. Cursor holds GitHub write access; Collabute only launches agents."}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-3 py-2">
-          <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-muted-foreground">
-              API key
-            </span>
-            <Input
-              type="password"
-              value={apiKey}
-              onChange={(event) => setApiKey(event.target.value)}
-              placeholder={provider === "tembo" ? "tembo_..." : "key_..."}
-            />
-          </label>
-          <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-muted-foreground">
-              Display name
-            </span>
-            <Input
-              value={displayName}
-              onChange={(event) => setDisplayName(event.target.value)}
-              placeholder={label}
-            />
-          </label>
-          <label className="flex items-center gap-2 text-xs">
-            <Switch checked={isDefault} onCheckedChange={setIsDefault} />
-            <span>Default coding agent</span>
-          </label>
-        </div>
-        <DialogFooter>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => onOpenChange(false)}
-            disabled={isPending}
-          >
-            Cancel
-          </Button>
-          <Button
-            size="sm"
-            onClick={handleSubmit}
-            disabled={isPending || !apiKey.trim()}
-          >
-            {isPending ? "Connecting" : "Connect"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 interface IntegrationsSettingsProps {
   onOpenBilling?: () => void;
 }
@@ -387,6 +279,14 @@ export function IntegrationsSettings({
 
   const { data: integrationsStatus, isLoading: integrationsLoading } =
     useIntegrationsStatus();
+  const {
+    cursorStatus: cursorStatusFromApi,
+    temboStatus: temboStatusFromApi,
+    connectCursor,
+    connectTembo,
+    disconnectCursor,
+    disconnectTembo,
+  } = useCodingAgentConnections();
 
   /** Invalidate the snapshot cache — React Query refetchOnWindowFocus handles the rest */
   const invalidateIntegrationsStatus = useCallback(() => {
@@ -541,22 +441,22 @@ export function IntegrationsSettings({
         displayName: null,
       }
     : githubStatusFromApi;
-  const cursorStatus = cursorStatusQuery.data ?? {
-    connected: false,
-    provider: "cursor" as const,
-    displayName: null,
-    validatedAt: null,
-    lastError: null,
-    isDefault: false,
-  };
-  const temboStatus = temboStatusQuery.data ?? {
-    connected: false,
-    provider: "tembo" as const,
-    displayName: null,
-    validatedAt: null,
-    lastError: null,
-    isDefault: false,
-  };
+  const cursorStatus = optimisticallyDisconnected.cursor
+    ? {
+        ...cursorStatusFromApi,
+        connected: false,
+        displayName: null,
+        isDefault: false,
+      }
+    : cursorStatusFromApi;
+  const temboStatus = optimisticallyDisconnected.tembo
+    ? {
+        ...temboStatusFromApi,
+        connected: false,
+        displayName: null,
+        isDefault: false,
+      }
+    : temboStatusFromApi;
   const linearConnected = linearStatus.connected;
   const jiraConnected = jiraStatus.connected;
 
@@ -636,12 +536,6 @@ export function IntegrationsSettings({
   const connectGithubMcp = useConnectGithubMcp();
   const disconnectGithubMcp = useDisconnectGithubMcp();
   const [isConnectingGithub, setIsConnectingGithub] = useState(false);
-  const cursorStatusQuery = useCodingAgentStatus("cursor");
-  const temboStatusQuery = useCodingAgentStatus("tembo");
-  const connectCursor = useConnectCodingAgent("cursor");
-  const connectTembo = useConnectCodingAgent("tembo");
-  const disconnectCursor = useDisconnectCodingAgent("cursor");
-  const disconnectTembo = useDisconnectCodingAgent("tembo");
   const connectPosthogMcp = useConnectPosthogMcp();
   const disconnectPosthogMcp = useDisconnectPosthogMcp();
 
@@ -735,6 +629,8 @@ export function IntegrationsSettings({
     if (!githubStatusFromApi.connected) clearOptimisticDisconnect("github");
     if (!posthogStatusFromApi.connected) clearOptimisticDisconnect("posthog");
     if (!notionStatusFromApi.connected) clearOptimisticDisconnect("notion");
+    if (!cursorStatusFromApi.connected) clearOptimisticDisconnect("cursor");
+    if (!temboStatusFromApi.connected) clearOptimisticDisconnect("tembo");
   }, [
     clearOptimisticDisconnect,
     googleStatusFromApi.connected,
@@ -747,6 +643,8 @@ export function IntegrationsSettings({
     slackStatusFromApi.connected,
     teamsStatusFromApi.connected,
     vercelStatusFromApi.connected,
+    cursorStatusFromApi.connected,
+    temboStatusFromApi.connected,
   ]);
 
   useEffect(() => {
@@ -1059,18 +957,23 @@ export function IntegrationsSettings({
     });
   };
 
-  const handleConnectCodingAgent = (
+  const handleConnectCodingAgent = async (
     provider: "cursor" | "tembo",
     input: { apiKey: string; displayName?: string; isDefault?: boolean }
   ) => {
     const mutation = provider === "cursor" ? connectCursor : connectTembo;
+    clearOptimisticDisconnect(provider);
     setErrorMessage(null);
-    mutation.mutate(input, {
-      onSuccess: () => {
-        setProviderDialog(null);
-      },
-      onError: (error) =>
-        handleIntegrationError(error, `Failed to connect ${provider}`),
+    await mutation.mutateAsync(input);
+    setProviderDialog(null);
+  };
+
+  const handleDisconnectCodingAgent = (provider: "cursor" | "tembo") => {
+    const disconnect = provider === "cursor" ? disconnectCursor : disconnectTembo;
+    startOptimisticDisconnect(provider);
+    disconnect.mutate(undefined, {
+      onSuccess: () => setManageDialog(null),
+      onError: () => clearOptimisticDisconnect(provider),
     });
   };
 
@@ -2302,11 +2205,7 @@ export function IntegrationsSettings({
                 canConfigure={canConfigureOrgIntegrations}
               />
               {disconnectSection(
-                () => {
-                  disconnect.mutate(undefined, {
-                    onSuccess: () => setManageDialog(null),
-                  });
-                },
+                () => handleDisconnectCodingAgent(isCursor ? "cursor" : "tembo"),
                 disconnect.isPending,
                 !canConnectOrgIntegrations
               )}
@@ -2565,12 +2464,13 @@ export function IntegrationsSettings({
         <CodingAgentConnectDialog
           open={providerDialog !== null}
           provider={providerDialog}
+          hasAnyCodingAgent={cursorStatus.connected || temboStatus.connected}
           onOpenChange={(open) => {
             if (!open) setProviderDialog(null);
           }}
           onSubmit={(input) => {
             if (!providerDialog) return;
-            handleConnectCodingAgent(providerDialog, input);
+            return handleConnectCodingAgent(providerDialog, input);
           }}
           isPending={connectCursor.isPending || connectTembo.isPending}
         />

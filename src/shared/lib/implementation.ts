@@ -201,6 +201,19 @@ export function parseImplementationListResult(
   };
 }
 
+export function disconnectedCodingAgentStatus(
+  provider: CodingAgentProvider
+): CodingAgentConnectionStatus {
+  return {
+    connected: false,
+    provider,
+    displayName: null,
+    validatedAt: null,
+    lastError: null,
+    isDefault: false,
+  };
+}
+
 export function parseCodingAgentConnectionStatus(
   data: unknown,
   provider: CodingAgentProvider
@@ -210,8 +223,8 @@ export function parseCodingAgentConnectionStatus(
   const connected = record.connected === true || Boolean(validatedAt);
 
   return {
+    ...disconnectedCodingAgentStatus(provider),
     connected,
-    provider,
     displayName: asTrimmedString(record.displayName),
     validatedAt,
     lastError: connected ? null : asTrimmedString(record.lastError),
