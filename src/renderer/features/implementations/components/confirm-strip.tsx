@@ -12,6 +12,7 @@ export type ConfirmStripMissing = "github" | "coding_agent" | "repos" | null;
 
 export type ConfirmStripProps = {
   title: string;
+  summary?: string;
   consequence?: string;
   repo: string | null;
   repoOptions: { value: string; label: string }[];
@@ -75,6 +76,7 @@ function providerLabel(
 
 export function ConfirmStrip({
   title,
+  summary,
   consequence,
   repo,
   repoOptions,
@@ -114,7 +116,8 @@ export function ConfirmStrip({
     !busy &&
     !blocked &&
     Boolean(provider) &&
-    (!repoRequired || isValidRepo(repo));
+    (!repoRequired || isValidRepo(repo)) &&
+    (!onChangeBranch || Boolean(branch?.trim()));
 
   useConfirmationHotkeys(
     !busy && !blocked,
@@ -124,10 +127,19 @@ export function ConfirmStrip({
     () => onCancel?.()
   );
 
-  const showConsequence =
-    Boolean(consequence) &&
-    consequence.trim() !== title.trim() &&
-    !consequence.trim().toLowerCase().startsWith(title.trim().toLowerCase());
+  const workSummary = summary?.trim();
+  const showSummary = Boolean(
+    workSummary &&
+      workSummary !== title.trim() &&
+      !title.trim().toLowerCase().includes(workSummary.toLowerCase())
+  );
+  const consequenceText = consequence?.trim() ?? "";
+  const showConsequence = Boolean(
+    consequenceText &&
+      consequenceText !== title.trim() &&
+      consequenceText !== workSummary &&
+      !consequenceText.toLowerCase().startsWith(title.trim().toLowerCase())
+  );
 
   const lockedProvider = providerLabel(provider, providerOptions);
   const showBranch = Boolean(onChangeBranch) && branch !== undefined;
@@ -138,18 +150,30 @@ export function ConfirmStrip({
   };
 
   return (
-    <div className="flex flex-col gap-2" aria-busy={busy || undefined}>
-      <p className="text-pretty text-[13px] font-medium leading-5 text-foreground">
+    <section
+      aria-busy={busy || undefined}
+      aria-labelledby={errorId + "-title"}
+      className="w-full rounded-2xl border border-border bg-card px-4 py-3.5 shadow-[inset_0_1px_0_0_oklch(1_0_0/0.08)]"
+    >
+      <h2
+        id={errorId + "-title"}
+        className="text-pretty text-[15px] font-semibold leading-5 text-foreground"
+      >
         {title}
-      </p>
+      </h2>
+      {showSummary ? (
+        <p className="mt-1.5 text-pretty text-[13px] leading-5 text-foreground/80">
+          {workSummary}
+        </p>
+      ) : null}
       {showConsequence ? (
-        <p className="text-[12px] leading-4 text-muted-foreground">
-          {consequence}
+        <p className="mt-1 text-[12px] leading-4 text-muted-foreground">
+          {consequenceText}
         </p>
       ) : null}
 
       {blocked ? (
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
           <p className="text-[12px] leading-4 text-muted-foreground">
             {blocked.message}
           </p>
@@ -166,7 +190,7 @@ export function ConfirmStrip({
           ) : null}
         </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border/70 pt-3">
           <QuietFieldRow>
             {typedRepo ? (
               <QuietInput
@@ -251,11 +275,11 @@ export function ConfirmStrip({
         <p
           id={errorId}
           role="alert"
-          className="text-[11px] leading-4 text-destructive"
+          className="mt-2 text-[11px] leading-4 text-destructive"
         >
           {error ?? "Enter owner/name."}
         </p>
       ) : null}
-    </div>
+    </section>
   );
 }

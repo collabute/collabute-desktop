@@ -119,10 +119,13 @@ export function ImplementationPreview({
     return (
       <ConfirmStrip
         title={panel.title}
+        summary={data?.title}
         consequence={panel.consequence}
         repo={panel.repo}
         repoOptions={panel.repoOptions}
         repoRequired
+        branch={panel.branch}
+        onChangeBranch={panel.setBranch}
         provider={panel.provider}
         providerOptions={panel.providerOptions}
         primaryLabel={panel.primaryLabel}

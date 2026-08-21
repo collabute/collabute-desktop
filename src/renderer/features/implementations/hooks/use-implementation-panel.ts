@@ -7,6 +7,8 @@ import type {
 } from "@shared/types";
 import { useCodingAgentStatus } from "@renderer/features/integrations/hooks/use-coding-agent-queries";
 import { useGithubMcpStatus } from "@renderer/features/integrations/hooks/use-mcp-provider-queries";
+import { resolveImplementationBranch } from "@shared/lib/implementation";
+import { cleanIpcErrorMessage } from "@renderer/lib/ipc-error";
 import type { ConfirmStripMissing } from "../components/confirm-strip";
 import { useCanUseCodingAgent } from "./use-coding-agent-access";
 import {
@@ -92,6 +94,16 @@ export function useImplementationPanel(options: {
     () => repoOptionsFromList(reposQuery.data),
     [reposQuery.data]
   );
+  const repoDefaultBranches = useMemo(() => {
+    const branches = new Map<string, string>();
+    for (const listed of reposQuery.data ?? []) {
+      const defaultBranch = listed.defaultBranch?.trim();
+      if (defaultBranch) {
+        branches.set(listed.fullName, defaultBranch);
+      }
+    }
+    return branches;
+  }, [reposQuery.data]);
 
   const suggestedRepo = options.suggestedRepo?.trim() ?? "";
   const defaultRepo = isRepoFullName(suggestedRepo) ? suggestedRepo : null;
@@ -122,17 +134,21 @@ export function useImplementationPanel(options: {
     options.initiallyOpen ? "confirming" : "idle"
   );
   const [repo, setRepo] = useState<string | null>(defaultRepo);
+  const [branch, setBranch] = useState(suggestedBranch ?? "");
   const [provider, setProvider] = useState<CodingAgentProvider | null>(
     defaultProvider
   );
   const [error, setError] = useState<string | null>(null);
+  const branchRepoRef = useRef<string | null>(defaultRepo);
 
   useEffect(() => {
     dismissedProposalIdRef.current = null;
     setPhase(options.initiallyOpen ? "confirming" : "idle");
     setError(null);
     setRepo(defaultRepo);
+    setBranch(suggestedBranch ?? "");
     setProvider(defaultProvider);
+    branchRepoRef.current = defaultRepo;
     // Defaults are snapshotted at task switch; late connection/repo
     // suggestions are applied by the fill-in effects below.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- task identity only
@@ -158,6 +174,8 @@ export function useImplementationPanel(options: {
     if (dismissedProposalIdRef.current === proposal.proposalId) return;
     setRepo(proposal.repoFullName);
     setProvider(proposal.provider);
+    setBranch(proposal.branch);
+    branchRepoRef.current = proposal.repoFullName;
     setPhase("approving");
   }, [options.taskId, proposal]);
 
@@ -165,6 +183,32 @@ export function useImplementationPanel(options: {
     serverRun,
     optimisticQuery.data ?? null
   );
+  const repoDefaultBranch = repo
+    ? (repoDefaultBranches.get(repo) ?? null)
+    : null;
+
+  useEffect(() => {
+    if (!repo) return;
+    const repoChanged = branchRepoRef.current !== repo;
+    branchRepoRef.current = repo;
+    setBranch((current) => {
+      if (!repoChanged && current.trim()) return current;
+      return (
+        resolveImplementationBranch({
+          suggested: repo === defaultRepo ? suggestedBranch : null,
+          repoDefault: repoDefaultBranch,
+          lastRun: latestRun?.repoFullName === repo ? latestRun.branch : null,
+        }) ?? (repoChanged ? "" : current)
+      );
+    });
+  }, [
+    defaultRepo,
+    latestRun?.branch,
+    latestRun?.repoFullName,
+    repo,
+    repoDefaultBranch,
+    suggestedBranch,
+  ]);
 
   useEffect(() => {
     const optimistic = optimisticQuery.data;
@@ -290,12 +334,18 @@ export function useImplementationPanel(options: {
     if (hasPendingApproval && proposal) {
       setRepo(proposal.repoFullName);
       setProvider(proposal.provider);
+      setBranch(proposal.branch);
+      branchRepoRef.current = proposal.repoFullName;
       setPhase("approving");
       return;
     }
     if (latestRun) {
       setRepo(latestRun.repoFullName);
       setProvider(latestRun.provider);
+      if (latestRun.branch) {
+        setBranch(latestRun.branch);
+        branchRepoRef.current = latestRun.repoFullName;
+      }
     }
     setPhase("confirming");
   }, [hasPendingApproval, latestRun, proposal]);
@@ -318,7 +368,19 @@ export function useImplementationPanel(options: {
     if (hasPendingApproval && proposal) {
       setRepo(proposal.repoFullName);
       setProvider(proposal.provider);
+      setBranch(proposal.branch);
+      branchRepoRef.current = proposal.repoFullName;
       setPhase("approving");
+      return;
+    }
+    const resolvedBranch = resolveImplementationBranch({
+      requested: branch,
+      suggested: suggestedBranch,
+      repoDefault: repoDefaultBranch,
+      lastRun: latestRun?.branch,
+    });
+    if (!resolvedBranch) {
+      setError("Choose a branch.");
       return;
     }
     const launchedFor = options.taskId;
@@ -331,7 +393,7 @@ export function useImplementationPanel(options: {
         taskId: launchedFor,
         provider,
         repo,
-        branch: suggestedBranch,
+        branch: resolvedBranch,
       });
       if (taskIdRef.current !== launchedFor) return;
       if (created.autoApproved === true) {
@@ -341,7 +403,12 @@ export function useImplementationPanel(options: {
       setPhase("approving");
     } catch (cause) {
       if (taskIdRef.current !== launchedFor) return;
-      setError(cause instanceof Error ? cause.message : "Could not implement.");
+      const message = cleanIpcErrorMessage(cause);
+      setError(
+        message.includes("No base branch specified")
+          ? "Choose a branch."
+          : message
+      );
     } finally {
       inFlightRef.current = false;
     }
@@ -349,13 +416,16 @@ export function useImplementationPanel(options: {
     access.canUse,
     access.isLoading,
     beginLaunch,
+    branch,
     createMutation,
     hasPendingApproval,
+    latestRun?.branch,
     options.taskId,
     proposal,
     suggestedBranch,
     provider,
     repo,
+    repoDefaultBranch,
     serverRun?.id,
   ]);
 
@@ -383,7 +453,7 @@ export function useImplementationPanel(options: {
       beginLaunch(proposal, previousRunId);
     } catch (cause) {
       if (taskIdRef.current !== launchedFor) return;
-      setError(cause instanceof Error ? cause.message : "Could not approve.");
+      setError(cleanIpcErrorMessage(cause));
     } finally {
       inFlightRef.current = false;
     }
@@ -402,6 +472,10 @@ export function useImplementationPanel(options: {
     if (latestRun) {
       setRepo(latestRun.repoFullName);
       setProvider(latestRun.provider);
+      if (latestRun.branch) {
+        setBranch(latestRun.branch);
+        branchRepoRef.current = latestRun.repoFullName;
+      }
     }
     if (options.taskId) {
       queryClient.setQueryData(
@@ -431,6 +505,8 @@ export function useImplementationPanel(options: {
     repo,
     setRepo,
     repoOptions,
+    branch,
+    setBranch,
     provider,
     setProvider,
     providerOptions,

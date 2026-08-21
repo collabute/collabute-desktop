@@ -5,6 +5,7 @@ import {
   parseCodingAgentConnectionStatus,
   parseImplementationListResult,
   parseImplementationProposal,
+  resolveImplementationBranch,
 } from "./implementation";
 
 const pendingProposal = {
@@ -18,8 +19,52 @@ const pendingProposal = {
   taskId: "task_1",
 } as const;
 
+describe("resolveImplementationBranch", () => {
+  it("prefers the requested branch over repo default", () => {
+    expect(
+      resolveImplementationBranch({
+        requested: "feature/typecheck",
+        repoDefault: "main",
+        lastRun: "develop",
+      })
+    ).toBe("feature/typecheck");
+  });
+
+  it("uses the GitHub default branch when nothing else is set", () => {
+    expect(
+      resolveImplementationBranch({
+        repoDefault: "develop",
+      })
+    ).toBe("develop");
+  });
+
+  it("does not invent main", () => {
+    expect(resolveImplementationBranch({})).toBeNull();
+    expect(
+      resolveImplementationBranch({
+        requested: "  ",
+        suggested: "",
+        repoDefault: null,
+      })
+    ).toBeNull();
+  });
+});
+
 describe("implementation parsers", () => {
   it("requires owner/name and a coding-agent provider on create", () => {
+    expect(
+      assertCreateImplementationInput({
+        taskId: "task_1",
+        repo: "acme/api",
+        provider: "cursor",
+        branch: "develop",
+      })
+    ).toEqual({
+      taskId: "task_1",
+      repo: "acme/api",
+      provider: "cursor",
+      branch: "develop",
+    });
     expect(() =>
       assertCreateImplementationInput({
         taskId: "task_1",

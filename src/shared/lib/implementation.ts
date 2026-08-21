@@ -22,6 +22,25 @@ export function isCodingAgentProvider(
   return value === "cursor" || value === "tembo";
 }
 
+/** First non-empty branch. Never invents `main`. */
+export function resolveImplementationBranch(input: {
+  requested?: string | null;
+  suggested?: string | null;
+  repoDefault?: string | null;
+  lastRun?: string | null;
+}): string | null {
+  for (const value of [
+    input.requested,
+    input.suggested,
+    input.repoDefault,
+    input.lastRun,
+  ]) {
+    const trimmed = value?.trim();
+    if (trimmed) return trimmed;
+  }
+  return null;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

@@ -13,7 +13,7 @@ import type {
 import type { PastedTextContext } from "./pasted-text";
 import {
   getConfirmationReceiptMetadata,
-  getStaleReviewTextChunkIds,
+  getHiddenAssistantTextChunkIds,
 } from "./chat-confirmation";
 
 export function buildPastedTextDisplayParts(
@@ -228,8 +228,8 @@ export function buildPersistableHomeChatMessages(
         return message;
       }
 
-      const staleTextChunkIds = getStaleReviewTextChunkIds(message);
-      if (staleTextChunkIds.size === 0) {
+      const hiddenTextChunkIds = getHiddenAssistantTextChunkIds(message);
+      if (hiddenTextChunkIds.size === 0) {
         return message;
       }
 
@@ -240,7 +240,7 @@ export function buildPersistableHomeChatMessages(
           ): part is Extract<
             NonNullable<ChatMessage["assistantParts"]>[number],
             { type: "text_chunk" }
-          > => part.type === "text_chunk" && !staleTextChunkIds.has(part.id)
+          > => part.type === "text_chunk" && !hiddenTextChunkIds.has(part.id)
         )
         .map((part) => part.text)
         .join("");

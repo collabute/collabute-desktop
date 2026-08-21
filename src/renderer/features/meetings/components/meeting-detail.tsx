@@ -38,7 +38,7 @@ import {
   CreateFolderModal,
   FolderPicker,
 } from "@renderer/features/folders/components";
-import { getStaleReviewTextChunkIds } from "@renderer/features/chat/lib/chat-confirmation";
+import { getHiddenAssistantTextChunkIds } from "@renderer/features/chat/lib/chat-confirmation";
 import type { RedirectToHomeChatHandler } from "@renderer/features/chat/lib/redirect-home-chat";
 import { buildAssistantTimeline } from "@renderer/features/chat/lib/assistant-timeline";
 import {
@@ -2875,11 +2875,11 @@ const MeetingChatRow = memo(
     const timelineArtifacts = visibleArtifacts.filter(
       (artifact) => artifact.type !== "connect_prompt"
     );
-    const staleReviewTextChunkIds = getStaleReviewTextChunkIds(msg);
+    const hiddenTextChunkIds = getHiddenAssistantTextChunkIds(msg);
     const timelineItems = buildAssistantTimeline(
       msg.assistantParts ?? [],
       timelineArtifacts,
-      staleReviewTextChunkIds
+      hiddenTextChunkIds
     );
     return (
       <div key={msg.id}>

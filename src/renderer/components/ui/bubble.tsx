@@ -43,6 +43,8 @@ export const bubbleContentVariants = cva(
         user: "rounded-2xl rounded-br-md bg-accent px-3 py-2 text-[13px] leading-5 text-accent-foreground shadow-sm",
         assistant:
           "w-full overflow-visible rounded-2xl rounded-bl-md border border-border/45 bg-muted/40 px-3.5 py-2.5 text-[13px] leading-relaxed text-foreground [&_.chat-markdown]:min-w-0",
+        caption:
+          "w-full overflow-visible px-0.5 pt-1 text-[13px] leading-relaxed text-muted-foreground [&_.chat-markdown]:min-w-0",
         status:
           "rounded-xl border border-border/40 bg-muted/70 px-3 py-2 text-[11px] leading-none text-muted-foreground",
       },

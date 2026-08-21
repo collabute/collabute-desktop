@@ -30,7 +30,7 @@ import {
 } from "@renderer/features/chat/components/action-tray";
 import {
   getConfirmationReceiptMetadata,
-  getStaleReviewTextChunkIds,
+  getHiddenAssistantTextChunkIds,
 } from "@renderer/features/chat/lib/chat-confirmation";
 import {
   buildAssistantTimeline,
@@ -561,12 +561,12 @@ const HomeChatBubble = memo(
     // resolved card renders inline for the first time at its original,
     // pre-confirmation position — ahead of this now-stale question, which
     // reads as a duplicate confirmation prompt. Hide it once resolved.
-    const staleReviewTextChunkIds = getStaleReviewTextChunkIds(message);
+    const hiddenTextChunkIds = getHiddenAssistantTextChunkIds(message);
 
     const timelineItems = buildAssistantTimeline(
       message.assistantParts ?? [],
       timelineArtifacts,
-      staleReviewTextChunkIds
+      hiddenTextChunkIds
     );
     const lastTextId = lastTextItemId(timelineItems);
 
@@ -597,11 +597,17 @@ const HomeChatBubble = memo(
               {message.isStreaming && !message.content ? (
                 <StreamingStatusMarker message={message} />
               ) : null}
-              {timelineItems.map((item) => {
+              {timelineItems.map((item, index) => {
                 if (item.kind === "text") {
+                  const previous = timelineItems[index - 1];
+                  const afterImplement =
+                    previous?.kind === "artifact" &&
+                    previous.artifact.type === "implementation_preview";
                   return (
                     <Bubble key={item.id} align="start" width="full">
-                      <BubbleContent surface="assistant">
+                      <BubbleContent
+                        surface={afterImplement ? "caption" : "assistant"}
+                      >
                         <MessageResponse
                           className={CHAT_MARKDOWN_CLASS}
                           isStreaming={message.isStreaming}

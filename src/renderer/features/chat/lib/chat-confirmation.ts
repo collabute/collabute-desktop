@@ -667,3 +667,58 @@ export function getStaleReviewTextChunkIds(message: {
 
   return staleIds;
 }
+
+/**
+ * The implement strip already carries the review. Model follow-up
+ * ("Implementation ready…") is a duplicate card in the same turn.
+ */
+export function getImplementationFollowUpTextChunkIds(message: {
+  assistantParts?: AssistantMessagePart[];
+  artifacts?: Artifact[];
+}): Set<string> {
+  const hidden = new Set<string>();
+  const parts = message.assistantParts;
+  if (!parts?.length || !message.artifacts?.length) {
+    return hidden;
+  }
+
+  const implementToolCallIds = new Set(
+    message.artifacts
+      .filter((artifact) => artifact.type === "implementation_preview")
+      .map((artifact) => artifact.id)
+  );
+  if (implementToolCallIds.size === 0) {
+    return hidden;
+  }
+
+  for (let i = 0; i < parts.length; i += 1) {
+    const part = parts[i];
+    if (
+      part.type !== "tool_result" ||
+      !implementToolCallIds.has(part.toolCallId)
+    ) {
+      continue;
+    }
+
+    for (let j = i + 1; j < parts.length; j += 1) {
+      const next = parts[j];
+      if (next.type === "tool_call") break;
+      if (next.type === "text_chunk") {
+        hidden.add(next.id);
+      }
+    }
+  }
+
+  return hidden;
+}
+
+export function getHiddenAssistantTextChunkIds(message: {
+  assistantParts?: AssistantMessagePart[];
+  artifacts?: Artifact[];
+}): Set<string> {
+  const hidden = getStaleReviewTextChunkIds(message);
+  for (const id of getImplementationFollowUpTextChunkIds(message)) {
+    hidden.add(id);
+  }
+  return hidden;
+}
