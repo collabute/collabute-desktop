@@ -1,9 +1,9 @@
 /* ─────────────────────────────────────────────────────────
  * ANIMATION STORYBOARD
  *
- *  Idle    single Share button (icon + text)
- *  Hover   expand to reveal Link + Gmail + Slack + Teams logo buttons
- *          Link slides in (stagger 0ms)
+ *  Idle    Share + copy-link icon (always visible)
+ *  Hover   expand to reveal Public + Gmail + Slack + Teams + team
+ *          Public slides in (stagger 0ms)
  *          Gmail slides in (stagger 40ms)
  *          Slack slides in (stagger 80ms)
  *          Teams slides in (stagger 120ms)
@@ -354,7 +354,7 @@ export function MeetingShareCompact({
     internalShares.length > 0;
   const showTeamsButton = Boolean(onShareToTeams);
   const buttonCount =
-    (onCopyShareLink ? 2 : 0) +
+    (onCopyShareLink ? 1 : 0) +
     1 +
     1 +
     (showTeamsButton ? 1 : 0) +
@@ -384,23 +384,106 @@ export function MeetingShareCompact({
           "transition-colors focus-within:ring-2 focus-within:ring-accent/50 focus-within:ring-offset-2 focus-within:ring-offset-background"
         )}
       >
-        {/* Share label + icon — always visible, fixed height */}
-        <span
-          className={cn(
-            "inline-flex items-center gap-1.5 h-full px-3 text-sm font-medium shrink-0",
-            "text-muted-foreground hover:text-foreground"
-          )}
-        >
-          <HugeiconsIcon
-            icon={Share01Icon}
-            weight="bold"
-            className="w-4 h-4 shrink-0"
-            aria-hidden
-          />
-          Share
-        </span>
+        {onCopyShareLink ? (
+          <button
+            type="button"
+            onClick={() => void handleCopyLink()}
+            disabled={isCreatingLink}
+            className={cn(
+              "inline-flex items-center gap-1.5 h-full px-3 text-sm font-medium shrink-0",
+              "text-muted-foreground hover:text-foreground",
+              "focus-visible:outline-none"
+            )}
+            aria-label={isLinkCopied ? "Link copied" : "Copy share link"}
+          >
+            <HugeiconsIcon
+              icon={Share01Icon}
+              weight="bold"
+              className="w-4 h-4 shrink-0"
+              aria-hidden
+            />
+            Share
+          </button>
+        ) : (
+          <span
+            className={cn(
+              "inline-flex items-center gap-1.5 h-full px-3 text-sm font-medium shrink-0",
+              "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <HugeiconsIcon
+              icon={Share01Icon}
+              weight="bold"
+              className="w-4 h-4 shrink-0"
+              aria-hidden
+            />
+            Share
+          </span>
+        )}
 
-        {/* Expanded: Link + Gmail + Slack logo buttons */}
+        {onCopyShareLink && (
+          <div className="flex items-center h-full border-l border-border/50 pl-0.5 pr-0.5">
+            <button
+              type="button"
+              onClick={() => void handleCopyLink()}
+              disabled={isCreatingLink}
+              className={cn(
+                "flex items-center justify-center size-7 shrink-0 rounded-lg",
+                "hover:bg-muted/80 transition-colors",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
+                "disabled:cursor-not-allowed",
+                isLinkCopied && "text-emerald-400"
+              )}
+              aria-label={
+                isLinkCopied ? "Link copied" : "Copy private share link"
+              }
+            >
+              <AnimatePresence mode="wait" initial={false}>
+                {isLinkCopied ? (
+                  <motion.span
+                    key="copied"
+                    initial={{ scale: 0.4, opacity: 0, rotate: -25 }}
+                    animate={{ scale: 1, opacity: 1, rotate: 0 }}
+                    exit={{ scale: 0.4, opacity: 0, rotate: 25 }}
+                    transition={{
+                      type: "spring",
+                      stiffness: 500,
+                      damping: 22,
+                    }}
+                    className="flex items-center justify-center"
+                  >
+                    <HugeiconsIcon
+                      icon={CheckmarkCircle01Icon}
+                      weight="bold"
+                      className="w-4 h-4"
+                    />
+                  </motion.span>
+                ) : (
+                  <motion.span
+                    key="link"
+                    initial={{ scale: 0.4, opacity: 0, rotate: 25 }}
+                    animate={{ scale: 1, opacity: 1, rotate: 0 }}
+                    exit={{ scale: 0.4, opacity: 0, rotate: -25 }}
+                    transition={{
+                      type: "spring",
+                      stiffness: 500,
+                      damping: 22,
+                    }}
+                    className="flex items-center justify-center"
+                  >
+                    <HugeiconsIcon
+                      icon={Link02Icon}
+                      weight="bold"
+                      className="w-4 h-4"
+                    />
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </button>
+          </div>
+        )}
+
+        {/* Expanded: Public + Gmail + Slack + Teams + team */}
         <AnimatePresence initial={false}>
           {showExpanded && (
             <motion.div
@@ -410,74 +493,14 @@ export function MeetingShareCompact({
               transition={ANIMATION.expandSpring}
               className="flex items-center h-full overflow-hidden"
             >
-              <div className="flex items-center gap-0.5 h-full pl-1 pr-2 border-l border-border/50">
-                {/* Private links are the default. Public links require confirmation. */}
-                {onCopyShareLink && (
-                  <motion.button
-                    type="button"
-                    onClick={handleCopyLink}
-                    disabled={isCreatingLink}
-                    initial={{ scale: 0.8, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    transition={{
-                      ...ANIMATION.iconSpring,
-                      delay: ANIMATION.iconStagger * 0,
-                    }}
-                    className={cn(
-                      "flex items-center justify-center size-7 shrink-0 rounded-lg",
-                      "hover:bg-muted/80 transition-colors",
-                      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
-                      "disabled:cursor-not-allowed",
-                      isLinkCopied && "text-emerald-400"
-                    )}
-                    aria-label={
-                      isLinkCopied ? "Link copied" : "Copy private share link"
-                    }
-                  >
-                    <AnimatePresence mode="wait" initial={false}>
-                      {isLinkCopied ? (
-                        <motion.span
-                          key="copied"
-                          initial={{ scale: 0.4, opacity: 0, rotate: -25 }}
-                          animate={{ scale: 1, opacity: 1, rotate: 0 }}
-                          exit={{ scale: 0.4, opacity: 0, rotate: 25 }}
-                          transition={{
-                            type: "spring",
-                            stiffness: 500,
-                            damping: 22,
-                          }}
-                          className="flex items-center justify-center"
-                        >
-                          <HugeiconsIcon
-                            icon={CheckmarkCircle01Icon}
-                            weight="bold"
-                            className="w-4 h-4"
-                          />
-                        </motion.span>
-                      ) : (
-                        <motion.span
-                          key="link"
-                          initial={{ scale: 0.4, opacity: 0, rotate: 25 }}
-                          animate={{ scale: 1, opacity: 1, rotate: 0 }}
-                          exit={{ scale: 0.4, opacity: 0, rotate: -25 }}
-                          transition={{
-                            type: "spring",
-                            stiffness: 500,
-                            damping: 22,
-                          }}
-                          className="flex items-center justify-center"
-                        >
-                          <HugeiconsIcon
-                            icon={Link02Icon}
-                            weight="bold"
-                            className="w-4 h-4"
-                          />
-                        </motion.span>
-                      )}
-                    </AnimatePresence>
-                  </motion.button>
+              <div
+                className={cn(
+                  "flex items-center gap-0.5 h-full pr-2",
+                  onCopyShareLink
+                    ? "pl-0.5"
+                    : "pl-1 border-l border-border/50"
                 )}
-
+              >
                 {onCopyShareLink && (
                   <motion.button
                     type="button"

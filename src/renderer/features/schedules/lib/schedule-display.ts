@@ -1,6 +1,7 @@
 import type {
   Schedule,
   ScheduleKind,
+  ScheduleRun,
   ScheduleSpec,
   ScheduleStatus,
 } from "@shared/types";
@@ -164,6 +165,28 @@ export function formatRelativeTime(iso: string | null | undefined): string {
   if (hours < 24) return `${hours}h ago`;
   if (days < 7) return `${days}d ago`;
   return formatShortDateTime(iso);
+}
+
+const PENDING_RUN_STALE_MS = 20 * 60 * 1000;
+const RUNNING_RUN_STALE_MS = 2 * 60 * 60 * 1000;
+
+export function isScheduleRunInFlight(
+  run: Pick<
+    ScheduleRun,
+    "status" | "startedAt" | "completedAt" | "updatedAt" | "createdAt"
+  > | null | undefined,
+  now = Date.now()
+): boolean {
+  if (!run || run.completedAt) return false;
+  if (run.status !== "pending" && run.status !== "running") return false;
+
+  const stamp = run.startedAt ?? run.updatedAt ?? run.createdAt;
+  const ts = Date.parse(stamp);
+  if (Number.isNaN(ts)) return false;
+
+  const maxAgeMs =
+    run.status === "running" ? RUNNING_RUN_STALE_MS : PENDING_RUN_STALE_MS;
+  return now - ts < maxAgeMs;
 }
 
 export function formatNextRunLabel(

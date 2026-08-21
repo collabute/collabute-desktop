@@ -3,6 +3,7 @@ import {
   extractRunReport,
   formatTrustMode,
   humanizeCron,
+  isScheduleRunInFlight,
 } from "./schedule-display";
 
 describe("humanizeCron", () => {
@@ -29,6 +30,55 @@ describe("formatTrustMode", () => {
     expect(formatTrustMode("confirm_preview")).toBe("I'll draft, you approve");
     expect(formatTrustMode("ask_first")).toBe("I'll ask first");
     expect(formatTrustMode("auto_execute")).toBe("Runs automatically");
+  });
+});
+
+describe("isScheduleRunInFlight", () => {
+  const now = Date.parse("2026-08-17T11:49:00.000Z");
+
+  it("treats a recent pending run as in flight", () => {
+    expect(
+      isScheduleRunInFlight(
+        {
+          status: "pending",
+          startedAt: null,
+          completedAt: null,
+          createdAt: "2026-08-17T11:40:00.000Z",
+          updatedAt: "2026-08-17T11:40:00.000Z",
+        },
+        now
+      )
+    ).toBe(true);
+  });
+
+  it("does not treat a days-old pending run as in flight", () => {
+    expect(
+      isScheduleRunInFlight(
+        {
+          status: "pending",
+          startedAt: null,
+          completedAt: null,
+          createdAt: "2026-08-13T14:00:00.000Z",
+          updatedAt: "2026-08-13T14:00:00.000Z",
+        },
+        now
+      )
+    ).toBe(false);
+  });
+
+  it("ignores finished runs", () => {
+    expect(
+      isScheduleRunInFlight(
+        {
+          status: "completed",
+          startedAt: "2026-08-17T11:40:00.000Z",
+          completedAt: "2026-08-17T11:41:00.000Z",
+          createdAt: "2026-08-17T11:40:00.000Z",
+          updatedAt: "2026-08-17T11:41:00.000Z",
+        },
+        now
+      )
+    ).toBe(false);
   });
 });
 

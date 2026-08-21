@@ -47,7 +47,7 @@ import {
 } from "@renderer/features/chat/components/message";
 import { ChatStatusLine } from "@renderer/features/chat/components/chat-status-line";
 import { LlmFeedback } from "@renderer/features/chat/components/llm-feedback";
-import { motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ConnectionPill } from "@renderer/features/memory/components";
 import { MeetingShareCompact } from "./meeting-share-compact";
 import { ParticipantAvatarStack } from "./participant-avatar-stack";
@@ -460,6 +460,8 @@ export const MeetingDetail = memo(
     const [activeTranscriptFocus, setActiveTranscriptFocus] =
       useState<TranscriptFocus | null>(null);
     const [splitNotesTranscript, setSplitNotesTranscript] = useState(false);
+    const shouldReduceMotion = useReducedMotion();
+    const sectionKey = splitNotesTranscript ? "split" : activeTab;
     const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
     const [isChatLoading, setIsChatLoading] = useState(false);
     const [isRegenerating, setIsRegenerating] = useState(false);
@@ -2060,6 +2062,7 @@ export const MeetingDetail = memo(
                       }}
                       ariaLabel="Meeting sections"
                       className="w-max"
+                      showTrack={false}
                     />
                   </div>
 
@@ -2083,7 +2086,16 @@ export const MeetingDetail = memo(
               </div>
 
               {/* Main content - Tab panels */}
-              <main className="space-y-5" role="tabpanel">
+              <AnimatePresence mode="wait" initial={false}>
+              <motion.main
+                key={sectionKey}
+                role="tabpanel"
+                className="space-y-5"
+                initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={shouldReduceMotion ? undefined : { opacity: 0, y: -6 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              >
                 {splitNotesTranscript ? (
                   <div className={MEETING_DETAIL_SHELL_CLASS}>
                     <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(22rem,1fr)] 2xl:grid-cols-[minmax(0,1.5fr)_minmax(24rem,1fr)]">
@@ -2284,7 +2296,8 @@ export const MeetingDetail = memo(
                     )}
                   </>
                 )}
-              </main>
+              </motion.main>
+              </AnimatePresence>
             </div>
           </div>
 
