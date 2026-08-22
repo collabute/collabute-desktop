@@ -1,7 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import type {
   ChatMessage,
-  Artifact,
   MessagePart,
   AssistantMessagePart,
   ConfirmationState,
@@ -13,7 +12,6 @@ import type {
   TaskProviderType,
 } from "@shared/types";
 import type { ChatSendOptions } from "@renderer/features/chat/components/integration-mentions";
-import { getArtifactType } from "@renderer/features/chat/components/artifacts";
 import {
   convertFilesToDataURLs,
   shouldInlineAsText,
@@ -24,9 +22,14 @@ import {
   buildAttachmentMessage,
 } from "@renderer/features/chat/lib/chat-attachments";
 import {
-  shouldCreateArtifactForTool,
-  shouldHideArtifact,
-} from "@renderer/features/chat/lib/artifact-filter";
+  applyChatStreamEvent,
+  toApplyResume,
+} from "@renderer/features/chat/lib/chat-stream-apply";
+import {
+  appendToolResultPart,
+  toToolCallPart,
+} from "@renderer/features/chat/lib/chat-tool-parts";
+import { applyFollowUpSuggestions } from "@renderer/features/chat/lib/follow-up-suggestions";
 import {
   applyMeetingDateRetrievalOverrides,
   getMeetingQueryEnhancements,
@@ -54,7 +57,6 @@ import {
   type ChatConfirmActionResponse,
   type ChatConfirmationContinuation,
 } from "@renderer/features/chat/lib/chat-confirmation";
-import { normalizeConnectPromptResult } from "@renderer/features/chat/lib/connect-prompt-artifacts";
 import {
   buildLinearMemberDirectoryContext,
   shouldAttachLinearMemberContext,
@@ -76,7 +78,6 @@ import {
 import { useLinearStatus } from "@renderer/features/tasks/hooks/use-external-task-queries";
 import { useJiraStatus } from "@renderer/features/integrations/hooks/use-jira-queries";
 import { useInvalidateHomeChatSessions } from "./use-home-chat-sessions";
-import { mergeCompletedToolResultArtifact } from "./use-chat-artifacts";
 import { OPENMOJI_RESPONSE_STYLE_HINT } from "@renderer/features/chat/lib/openmoji";
 import { buildRequestWithPastedText } from "@renderer/features/chat/lib/pasted-text";
 import {
@@ -748,144 +749,36 @@ export function useChat({
 
         case "tool_call":
           flushPendingAssistantText(assistantId);
-          // Add loading artifact to current assistant message
           if (event.toolCall) {
             const toolCall = event.toolCall;
-            if (shouldCreateArtifactForTool(toolCall.name)) {
-              const newArtifact: Artifact = {
-                id: toolCall.id,
-                type: getArtifactType(toolCall.name),
-                status: "loading",
-                toolName: toolCall.name,
-              };
-
-              setMessages((prev) =>
-                prev.map((msg) => {
-                  if (msg.id !== assistantId) return msg;
-                  // A replayed tool_call event must not duplicate the artifact.
-                  if (msg.artifacts?.some((a) => a.id === toolCall.id)) {
-                    return msg;
-                  }
-                  return {
-                    ...msg,
-                    artifacts: [...(msg.artifacts || []), newArtifact],
-                  };
-                })
-              );
-            }
+            setMessages((prev) =>
+              applyChatStreamEvent(prev, assistantId, event, {
+                resume: toApplyResume(currentResumeContextRef.current),
+              })
+            );
             appendAssistantPart(assistantId, (existing) => {
               const hasToolCall = existing.some(
                 (part) =>
                   part.type === "tool_call" && part.toolCallId === toolCall.id
               );
               if (hasToolCall) return existing;
-              return [
-                ...existing,
-                {
-                  id: `part-tool-call-${toolCall.id}`,
-                  type: "tool_call",
-                  toolCallId: toolCall.id,
-                  toolName: toolCall.name,
-                },
-              ];
+              return [...existing, toToolCallPart(toolCall)];
             });
           }
           break;
 
         case "tool_result":
           flushPendingAssistantText(assistantId);
-          // Update artifact with result data
           if (event.toolResult) {
             const toolResult = event.toolResult;
-            setMessages((prev) => {
-              // Find existing artifact to get toolName for filtering
-              const assistantMessage = prev.find((m) => m.id === assistantId);
-              const existingArtifact = assistantMessage?.artifacts?.find(
-                (a) => a.id === toolResult.id
-              );
-
-              if (!existingArtifact) {
-                // Artifact not found, skip
-                return prev;
-              }
-
-              const result = toolResult.result;
-              const normalizedResult = normalizeConnectPromptResult(result, {
-                toolName: existingArtifact.toolName,
-                resume: currentResumeContextRef.current
-                  ? {
-                      message: currentResumeContextRef.current.message,
-                      providerContext:
-                        currentResumeContextRef.current.options
-                          ?.providerContext,
-                    }
-                  : undefined,
-              });
-              const defaultExpanded =
-                typeof normalizedResult === "object" &&
-                normalizedResult !== null &&
-                "openByDefault" in normalizedResult &&
-                (normalizedResult as { openByDefault?: boolean })
-                  .openByDefault === true;
-              const shouldHide = shouldHideArtifact(
-                existingArtifact.toolName,
-                normalizedResult
-              );
-
-              if (shouldHide) {
-                // Remove artifact instead of updating it
-                return prev.map((msg) =>
-                  msg.id === assistantId
-                    ? {
-                        ...msg,
-                        artifacts: msg.artifacts?.filter(
-                          (a) => a.id !== event.toolResult!.id
-                        ),
-                      }
-                    : msg
-                );
-              }
-
-              return prev.map((msg) =>
-                msg.id === assistantId
-                  ? {
-                      ...msg,
-                      artifacts: mergeCompletedToolResultArtifact({
-                        artifacts: msg.artifacts,
-                        toolResultId: toolResult.id,
-                        normalizedResult,
-                        defaultExpanded,
-                      }),
-                    }
-                  : msg
-              );
-            });
-            appendAssistantPart(assistantId, (existing) => {
-              const matchingCall = existing.find(
-                (
-                  part
-                ): part is Extract<
-                  AssistantMessagePart,
-                  { type: "tool_call" }
-                > =>
-                  part.type === "tool_call" && part.toolCallId === toolResult.id
-              );
-              const hasToolResult = existing.some(
-                (part) =>
-                  part.type === "tool_result" &&
-                  part.toolCallId === toolResult.id
-              );
-              if (hasToolResult) return existing;
-              return [
-                ...existing,
-                {
-                  id: `part-tool-result-${toolResult.id}`,
-                  type: "tool_result",
-                  toolCallId: toolResult.id,
-                  toolName: matchingCall?.toolName ?? "unknown",
-                },
-              ];
-            });
+            setMessages((prev) =>
+              applyChatStreamEvent(prev, assistantId, event, {
+                resume: toApplyResume(currentResumeContextRef.current),
+              })
+            );
+            appendAssistantPart(assistantId, (existing) =>
+              appendToolResultPart(existing, toolResult)
+            );
           }
           break;
 
@@ -905,6 +798,15 @@ export function useChat({
             schedulePendingAssistantTextFlush();
           } else if (event.content != null) {
             console.warn("[useChat] Ignoring non-string chunk content:", event);
+          }
+          break;
+
+        case "follow_up_suggestions":
+          flushPendingAssistantText(assistantId);
+          if (event.suggestions?.length) {
+            setMessages((prev) =>
+              applyFollowUpSuggestions(prev, assistantId, event.suggestions ?? [])
+            );
           }
           break;
 

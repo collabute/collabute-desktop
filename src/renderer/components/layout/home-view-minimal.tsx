@@ -40,6 +40,8 @@ import {
 } from "@renderer/features/home/lib/briefing-meeting";
 import { useMeeting } from "@renderer/features/meetings/hooks/use-meeting-queries";
 import { EnhancedChatInput } from "@renderer/features/chat/components/enhanced-input/enhanced-chat-input";
+import { FollowUpChips } from "@renderer/features/chat/components/follow-up-chips";
+import { selectVisibleFollowUpSuggestions } from "@renderer/features/chat/lib/follow-up-suggestions";
 import type { ChatSendOptions } from "@renderer/features/chat/components/integration-mentions";
 import {
   buildUpcomingParticipantPreviews,
@@ -405,6 +407,15 @@ export const HomeViewMinimal = memo(
       () => getLatestPendingChatAction(messages),
       [messages]
     );
+    const followUpSuggestions = useMemo(
+      () =>
+        selectVisibleFollowUpSuggestions({
+          messages,
+          isLoading,
+          hasPendingAction: Boolean(activeChatAction),
+        }),
+      [activeChatAction, isLoading, messages]
+    );
 
     const handleStartRecording = useCallback(
       (
@@ -739,7 +750,12 @@ export const HomeViewMinimal = memo(
                   onConnectIntegration={handleConnectIntegrationFromChat}
                   onRetryFailed={handleRetryFailed}
                 />
-              ) : null
+              ) : (
+                <FollowUpChips
+                  suggestions={followUpSuggestions}
+                  onSelect={(text) => onSendMessage(text)}
+                />
+              )
             }
             suppressCommandPalette={Boolean(activeChatAction)}
             onNavigate={(path, params) => {

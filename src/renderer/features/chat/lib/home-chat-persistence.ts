@@ -3,6 +3,7 @@ import type {
   HomeChatAssistantConfirmationDisplayPart,
   HomeChatAssistantConfirmationReceiptDisplayPart,
   HomeChatDisplayPart,
+  HomeChatFollowUpSuggestionsDisplayPart,
   HomeChatMessage,
   HomeChatSyncMessage,
 } from "@shared/types";
@@ -36,7 +37,9 @@ function cloneDisplayParts(
   return displayParts.map((part) =>
     part.type === "assistant_confirmation"
       ? { ...part, preview: { ...part.preview } }
-      : { ...part }
+      : part.type === "follow_up_suggestions"
+        ? { ...part, suggestions: [...part.suggestions] }
+        : { ...part }
   );
 }
 
@@ -202,6 +205,7 @@ function restorePendingConfirmationArtifact(
   };
 }
 
+/** Persist text, receipts, and follow-up chips. Tool parts stay session-only. */
 export function buildPersistableHomeChatMessages(
   messages: ChatMessage[],
   pendingAssistantText: Record<string, string>,
@@ -260,17 +264,29 @@ export function buildPersistableHomeChatMessages(
         confirmationReceipt
           ? [{ type: "assistant_confirmation_receipt", ...confirmationReceipt }]
           : [];
+      const followUpDisplayParts: HomeChatFollowUpSuggestionsDisplayPart[] =
+        message.role === "assistant" && message.followUpSuggestions?.length
+          ? [
+              {
+                type: "follow_up_suggestions",
+                suggestions: message.followUpSuggestions,
+              },
+            ]
+          : [];
       const displayParts =
         message.role === "user"
           ? cloneDisplayParts(message.displayParts)
-          : receiptDisplayParts.length > 0
-            ? receiptDisplayParts
-            : buildPendingConfirmationDisplayParts(message);
+          : [
+              ...(receiptDisplayParts.length > 0
+                ? receiptDisplayParts
+                : (buildPendingConfirmationDisplayParts(message) ?? [])),
+              ...followUpDisplayParts,
+            ];
 
       return {
         role: message.role,
         content,
-        ...(displayParts ? { displayParts } : {}),
+        ...(displayParts?.length ? { displayParts } : {}),
       };
     })
     .filter(
@@ -291,6 +307,13 @@ export function buildLoadedHomeChatMessages(
             (part): part is HomeChatAssistantConfirmationReceiptDisplayPart =>
               part.type === "assistant_confirmation_receipt"
           )
+        : undefined;
+    const followUpSuggestions =
+      message.role === "assistant"
+        ? displayParts?.find(
+            (part): part is HomeChatFollowUpSuggestionsDisplayPart =>
+              part.type === "follow_up_suggestions"
+          )?.suggestions
         : undefined;
     const pendingArtifacts =
       message.role === "assistant"
@@ -333,6 +356,7 @@ export function buildLoadedHomeChatMessages(
         : {}),
       ...(displayParts?.length ? { displayParts } : {}),
       ...(pendingArtifacts.length ? { artifacts: pendingArtifacts } : {}),
+      ...(followUpSuggestions?.length ? { followUpSuggestions } : {}),
       timestamp: new Date(message.createdAt).getTime(),
     };
   });

@@ -55,7 +55,7 @@ describe("integration requirement artifacts", () => {
     expect(getConnectPromptActionLabel(prompt)).toBe("Open task settings");
   });
 
-  it("keeps connect prompt artifacts visible", () => {
+  it("hides connect prompts from background calendar reads", () => {
     expect(
       shouldHideArtifact("getUpcomingCalendarEvents", {
         type: "connect_prompt",
@@ -63,6 +63,18 @@ describe("integration requirement artifacts", () => {
         integrationType: "google_calendar",
         integrationName: "Google Calendar",
         message: "I can help with that, but Google Calendar isn't connected yet. Connect it and I'll continue.",
+      })
+    ).toBe(true);
+  });
+
+  it("keeps connect prompts when creating a calendar event", () => {
+    expect(
+      shouldHideArtifact("prepareCreateCalendarEvent", {
+        type: "connect_prompt",
+        notConnected: true,
+        integrationType: "google_calendar",
+        integrationName: "Google Calendar",
+        message: "Connect Google Calendar to create this event.",
       })
     ).toBe(false);
   });
@@ -142,7 +154,7 @@ describe("integration requirement artifacts", () => {
     expect(getConnectPromptActionLabel(result as never)).toBe("Reconnect PostHog");
   });
 
-  it("keeps PostHog provider_result connect prompts visible", () => {
+  it("hides PostHog connect prompts from analytics reads", () => {
     expect(
       shouldHideArtifact("posthogAskAnalytics", {
         type: "connect_prompt",
@@ -151,7 +163,7 @@ describe("integration requirement artifacts", () => {
         integrationName: "PostHog",
         message: "Connect PostHog to continue.",
       })
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it("labels PostHog select_project actions correctly", () => {

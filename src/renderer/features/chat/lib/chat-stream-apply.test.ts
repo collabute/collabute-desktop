@@ -1,0 +1,168 @@
+import { describe, expect, it } from "bun:test";
+import type { ChatMessage } from "@renderer/features/chat/components/types";
+import { applyChatStreamEvent } from "./chat-stream-apply";
+
+function assistant(artifacts: ChatMessage["artifacts"] = []): ChatMessage {
+  return {
+    id: "assistant-1",
+    role: "assistant",
+    content: "",
+    timestamp: 1,
+    artifacts,
+  };
+}
+
+describe("applyChatStreamEvent", () => {
+  it("adds parts-only evidence: tool_call creates no artifact", () => {
+    const next = applyChatStreamEvent(
+      [assistant()],
+      "assistant-1",
+      {
+        type: "tool_call",
+        toolCall: { id: "c1", name: "getRecentMeetings" },
+      },
+      {}
+    );
+
+    expect(next[0]?.artifacts ?? []).toEqual([]);
+  });
+
+  it("creates a loading artifact for hitl tools", () => {
+    const next = applyChatStreamEvent(
+      [assistant()],
+      "assistant-1",
+      {
+        type: "tool_call",
+        toolCall: { id: "c1", name: "prepareCreateTask" },
+      },
+      {}
+    );
+
+    expect(next[0]?.artifacts).toEqual([
+      {
+        id: "c1",
+        type: "task_preview",
+        status: "loading",
+        toolName: "prepareCreateTask",
+      },
+    ]);
+  });
+
+  it("does not duplicate a replayed tool_call artifact", () => {
+    const existing = assistant([
+      {
+        id: "c1",
+        type: "task_preview",
+        status: "loading",
+        toolName: "prepareCreateTask",
+      },
+    ]);
+    const next = applyChatStreamEvent(
+      [existing],
+      "assistant-1",
+      {
+        type: "tool_call",
+        toolCall: { id: "c1", name: "prepareCreateTask" },
+      },
+      {}
+    );
+
+    expect(next[0]?.artifacts).toHaveLength(1);
+  });
+
+  it("drops a connect prompt stamped by a calendar read", () => {
+    const withLoading = applyChatStreamEvent(
+      [assistant()],
+      "assistant-1",
+      {
+        type: "tool_call",
+        toolCall: { id: "c1", name: "getUpcomingCalendarEvents" },
+      },
+      {}
+    );
+    expect(withLoading[0]?.artifacts ?? []).toEqual([]);
+
+    const seeded = assistant([
+      {
+        id: "c1",
+        type: "provider_result",
+        status: "loading",
+        toolName: "getUpcomingCalendarEvents",
+      },
+    ]);
+    const next = applyChatStreamEvent(
+      [seeded],
+      "assistant-1",
+      {
+        type: "tool_result",
+        toolResult: {
+          id: "c1",
+          result: {
+            type: "connect_prompt",
+            notConnected: true,
+            integrationType: "outlook_calendar",
+          },
+        },
+      },
+      {}
+    );
+
+    expect(next[0]?.artifacts ?? []).toEqual([]);
+  });
+
+  it("keeps a connect prompt from a hitl prepare tool", () => {
+    const seeded = assistant([
+      {
+        id: "c1",
+        type: "calendar_event_preview",
+        status: "loading",
+        toolName: "prepareCreateCalendarEvent",
+      },
+    ]);
+    const next = applyChatStreamEvent(
+      [seeded],
+      "assistant-1",
+      {
+        type: "tool_result",
+        toolResult: {
+          id: "c1",
+          result: {
+            type: "connect_prompt",
+            notConnected: true,
+            integrationType: "outlook_calendar",
+          },
+        },
+      },
+      {}
+    );
+
+    expect(next[0]?.artifacts?.[0]?.type).toBe("connect_prompt");
+    expect(next[0]?.artifacts?.[0]?.status).toBe("complete");
+  });
+
+  it("keeps task_preview when the result type is task_executed", () => {
+    const seeded = assistant([
+      {
+        id: "c1",
+        type: "task_preview",
+        status: "loading",
+        toolName: "prepareCreateTask",
+      },
+    ]);
+    const next = applyChatStreamEvent(
+      [seeded],
+      "assistant-1",
+      {
+        type: "tool_result",
+        toolResult: {
+          id: "c1",
+          result: { type: "task_executed", pendingId: "p1" },
+        },
+      },
+      {}
+    );
+
+    expect(next[0]?.artifacts?.[0]?.type).toBe("task_preview");
+    expect(next[0]?.artifacts?.[0]?.status).toBe("complete");
+  });
+});

@@ -1,7 +1,5 @@
 import type {
   Artifact,
-  CalendarEventArtifactData,
-  MeetingArtifactData,
   MeetingSummaryArtifactData,
   TaskSuggestionArtifactData,
   TaskPreviewArtifactData,
@@ -26,8 +24,6 @@ import type {
   SuggestionModifyResponse,
   LinearTeamMember,
 } from "@shared/types";
-import { CalendarEventsCard } from "./calendar-events-card";
-import { MeetingsCard } from "./meetings-card";
 import { MeetingSummaryCard } from "./meeting-summary-card";
 import { TaskSuggestionsCard } from "./task-suggestions-card";
 import { TaskPreviewCard } from "./task-preview-card";
@@ -50,6 +46,7 @@ import { DisambiguationPromptCard } from "./disambiguation-prompt-card";
 import { ImplementationPreview } from "./implementation-preview";
 import { CompanyBrainResultCard } from "./company-brain-result-card";
 import { getToolLabel } from "./types";
+import { ALWAYS_VISIBLE_TOOLS } from "@renderer/features/chat/lib/artifact-registry";
 import { normalizeConnectPromptData } from "@renderer/features/integrations/lib/integration-requirements";
 import { parseTaskError } from "@renderer/features/tasks/lib/task-error-parse";
 import type { TranscriptFocus } from "@renderer/features/meetings/lib/transcript-focus";
@@ -221,7 +218,7 @@ export function ArtifactRenderer({
   layout = "standalone",
   hasPrecedingText = true,
 }: ArtifactRendererProps) {
-  // Loading renders no chrome — the inline chat status line carries that state.
+  // Loading renders no chrome — the collapsed tool work row owns in-flight state.
   if (artifact.status === "loading") {
     return null;
   }
@@ -302,46 +299,9 @@ export function ArtifactRenderer({
     }
 
     switch (artifact.type) {
-      case "calendar_events": {
-        // Extract events from the result data
-        const resultData = artifact.data as
-          | {
-              type?: string;
-              events?: CalendarEventArtifactData[];
-              error?: string;
-              message?: string;
-            }
-          | CalendarEventArtifactData[];
-        const events = Array.isArray(resultData)
-          ? resultData
-          : resultData?.events || [];
-        return (
-          <CalendarEventsCard
-            events={events}
-            error={Array.isArray(resultData) ? undefined : resultData?.error}
-            message={
-              Array.isArray(resultData) ? undefined : resultData?.message
-            }
-          />
-        );
-      }
-
-      case "meetings": {
-        // Extract meetings from the result data
-        const resultData = artifact.data as
-          | { type?: string; meetings?: MeetingArtifactData[] }
-          | MeetingArtifactData[];
-        const meetings = Array.isArray(resultData)
-          ? resultData
-          : resultData?.meetings || [];
-        return (
-          <MeetingsCard
-            meetings={meetings}
-            toolName={artifact.toolName}
-            onViewMeeting={onViewMeeting}
-          />
-        );
-      }
+      case "calendar_events":
+      case "meetings":
+        return null;
 
       case "meeting_summary": {
         // Extract meeting data from the result
@@ -557,6 +517,12 @@ export function ArtifactRenderer({
       }
 
       case "connect_prompt": {
+        // Background reads (calendar/org catch-up) must not paint a branded
+        // connect chip inside the reply. Prepare/confirm tools still may.
+        if (!ALWAYS_VISIBLE_TOOLS.has(artifact.toolName)) {
+          return null;
+        }
+
         // Check if artifact.data has the connect prompt structure
         const resultData = artifact.data as
           | ConnectPromptArtifactData

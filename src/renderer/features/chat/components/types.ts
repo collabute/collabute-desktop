@@ -551,8 +551,21 @@ export interface Artifact {
 
 export type AssistantMessagePart =
   | { id: string; type: "text_chunk"; text: string }
-  | { id: string; type: "tool_call"; toolCallId: string; toolName: string }
-  | { id: string; type: "tool_result"; toolCallId: string; toolName: string }
+  | {
+      id: string;
+      type: "tool_call";
+      toolCallId: string;
+      toolName: string;
+      args?: Record<string, unknown>;
+    }
+  | {
+      id: string;
+      type: "tool_result";
+      toolCallId: string;
+      toolName: string;
+      resultPreview?: string;
+      error?: string;
+    }
   | { id: string; type: "retrieval_summary" };
 
 export interface ChatMessage {
@@ -575,6 +588,7 @@ export interface ChatMessage {
   traceSteps?: StreamStepInfo[];
   traces?: MemoryTrace[];
   retrievalSummary?: RetrievalSummaryPayload;
+  followUpSuggestions?: string[];
 }
 
 export interface ChatState {

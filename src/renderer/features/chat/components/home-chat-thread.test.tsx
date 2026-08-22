@@ -8,6 +8,7 @@ import {
   buildLoadedHomeChatMessages,
   buildPersistableHomeChatMessages,
 } from "../lib/home-chat-persistence";
+import { ThemeProvider } from "@renderer/lib/theme/theme-provider";
 
 const PREAMBLE = "Let me pull up the latest from your Teams channels.";
 const ANSWER = "Latest activity from your Collabute Teams channel.";
@@ -93,6 +94,9 @@ describe("HomeChatThread Teams turn rendering", () => {
     expect(html).not.toContain("No meetings found.");
     expect(html).toContain(PREAMBLE);
     expect(html).toContain(ANSWER);
+    expect(html).toContain("Looked up Teams channels");
+    expect(html).toContain("fetched Teams messages");
+    expect(html).toContain('data-slot="tool-work-row"');
     // Preamble and answer merged into one markdown block — the preamble is
     // immediately followed by the answer as a sibling paragraph, not a
     // separate bubble (no second assistant bubble in between).
@@ -237,7 +241,7 @@ describe("HomeChatThread confirmation receipts", () => {
     expect(html.split("Saved to company brain").length - 1).toBe(1);
     expect(html).not.toContain(completion);
     expect(html).toContain("Planning transcript");
-    expect(html.split(">Collabute<").length - 1).toBe(1);
+    expect(html.split('data-chat-role="assistant"').length - 1).toBe(1);
     expect(html.split('aria-label="Mark response as helpful"').length - 1).toBe(
       1
     );
@@ -328,7 +332,7 @@ describe("HomeChatThread confirmation receipts", () => {
     );
 
     expect(html).toContain(failure);
-    expect(html.split(">Collabute<").length - 1).toBe(2);
+    expect(html.split('data-chat-role="assistant"').length - 1).toBe(2);
     expect(html.split('aria-label="Mark response as helpful"').length - 1).toBe(
       1
     );
@@ -378,7 +382,7 @@ describe("HomeChatThread confirmation receipts", () => {
     );
 
     expect(html).toContain(progress);
-    expect(html.split(">Collabute<").length - 1).toBe(2);
+    expect(html.split('data-chat-role="assistant"').length - 1).toBe(2);
     expect(html.split('aria-label="Mark response as helpful"').length - 1).toBe(
       1
     );
@@ -406,7 +410,195 @@ describe("HomeChatThread confirmation receipts", () => {
       />
     );
 
-    expect(html).not.toContain(">Collabute<");
+    expect(html).not.toContain('data-chat-role="assistant"');
     expect(html).not.toContain('data-slot="bubble-content"');
+  });
+});
+
+describe("HomeChatThread catch-up meeting evidence", () => {
+  it("does not render the recent-meetings list used as context", () => {
+    const html = renderToStaticMarkup(
+      <ThemeProvider>
+        <HomeChatThread
+        messages={[
+          {
+            id: "user-1",
+            role: "user",
+            content: "Catch me up with the latest things in my projects.",
+            timestamp: 0,
+          },
+          {
+            id: "assistant-1",
+            role: "assistant",
+            content: "Here is what moved recently.",
+            timestamp: 1,
+            isStreaming: false,
+            assistantParts: [
+              {
+                id: "part-tool-call-meetings",
+                type: "tool_call",
+                toolCallId: "meetings-1",
+                toolName: "getRecentMeetings",
+              },
+              {
+                id: "part-tool-result-meetings",
+                type: "tool_result",
+                toolCallId: "meetings-1",
+                toolName: "getRecentMeetings",
+              },
+              {
+                id: "part-tool-call-summary",
+                type: "tool_call",
+                toolCallId: "summary-1",
+                toolName: "getMeetingSummary",
+              },
+              {
+                id: "part-tool-result-summary",
+                type: "tool_result",
+                toolCallId: "summary-1",
+                toolName: "getMeetingSummary",
+              },
+              {
+                id: "t1",
+                type: "text_chunk",
+                text: "Here is what moved recently.",
+              },
+            ],
+            artifacts: [
+              {
+                id: "meetings-1",
+                type: "meetings",
+                status: "complete",
+                toolName: "getRecentMeetings",
+                data: {
+                  type: "meetings",
+                  meetings: [
+                    {
+                      id: "m1",
+                      title: "Google Meet",
+                      status: "SCHEDULED",
+                      actualStart: null,
+                      scheduledStart: "2026-08-21T16:00:00.000Z",
+                      createdAt: "2026-08-21T16:00:00.000Z",
+                      participantCount: 2,
+                      hasTranscription: false,
+                    },
+                    {
+                      id: "m2",
+                      title: "Subscription Plan V1 Finalization",
+                      status: "COMPLETED",
+                      actualStart: "2026-08-18T12:21:00.000Z",
+                      scheduledStart: null,
+                      createdAt: "2026-08-18T12:21:00.000Z",
+                      participantCount: 1,
+                      hasTranscription: true,
+                    },
+                  ],
+                },
+              },
+              {
+                id: "summary-1",
+                type: "meeting_summary",
+                status: "complete",
+                toolName: "getMeetingSummary",
+                data: {
+                  type: "meeting_summary",
+                  meeting: {
+                    id: "m2",
+                    title: "Subscription Plan V1 Finalization",
+                    status: "COMPLETED",
+                    actualStart: "2026-08-18T12:21:00.000Z",
+                    scheduledStart: null,
+                    createdAt: "2026-08-18T12:21:00.000Z",
+                    participantCount: 1,
+                    hasTranscription: true,
+                    brief: "Locked the v1 plan.",
+                  },
+                },
+              },
+            ],
+          },
+        ]}
+        isLoading={false}
+        currentUserName="Behrooz Evans"
+        onSuggestionClick={() => {}}
+        />
+      </ThemeProvider>
+    );
+
+    expect(html).not.toContain("Recent meetings");
+    expect(html).not.toContain("matches");
+    expect(html).not.toContain("Google Meet");
+    expect(html).toContain("Found your meetings");
+    expect(html).toContain("Meeting Summary");
+    expect(html).toContain("Subscription Plan V1 Finalization");
+  });
+
+  it("does not stamp a calendar connect chip onto an org catch-up reply", () => {
+    const html = renderToStaticMarkup(
+      <ThemeProvider>
+        <HomeChatThread
+          messages={[
+            {
+              id: "user-1",
+              role: "user",
+              content: "Catch me up with the latest things in my projects.",
+              timestamp: 0,
+            },
+            {
+              id: "assistant-1",
+              role: "assistant",
+              content:
+                "I found recent scheduled meetings, but Outlook Calendar is not currently connected.",
+              timestamp: 1,
+              isStreaming: false,
+              assistantParts: [
+                {
+                  id: "part-tool-call-cal",
+                  type: "tool_call",
+                  toolCallId: "cal-1",
+                  toolName: "getUpcomingCalendarEvents",
+                },
+                {
+                  id: "part-tool-result-cal",
+                  type: "tool_result",
+                  toolCallId: "cal-1",
+                  toolName: "getUpcomingCalendarEvents",
+                },
+                {
+                  id: "t1",
+                  type: "text_chunk",
+                  text: "I found recent scheduled meetings, but Outlook Calendar is not currently connected.",
+                },
+              ],
+              artifacts: [
+                {
+                  id: "cal-1",
+                  type: "connect_prompt",
+                  status: "complete",
+                  toolName: "getUpcomingCalendarEvents",
+                  data: {
+                    type: "connect_prompt",
+                    notConnected: true,
+                    integrationType: "outlook_calendar",
+                    integrationName: "Outlook Calendar",
+                    message:
+                      "Outlook Calendar is not connected, so I could not verify upcoming meetings.",
+                  },
+                },
+              ],
+            },
+          ]}
+          isLoading={false}
+          currentUserName="Behrooz Evans"
+          onSuggestionClick={() => {}}
+        />
+      </ThemeProvider>
+    );
+
+    expect(html).not.toContain("Connect Outlook Calendar");
+    expect(html).toContain(
+      "Outlook Calendar is not currently connected"
+    );
   });
 });

@@ -1039,7 +1039,8 @@ export type ChatStreamEventType =
   | "tool_result"
   | "step"
   | "retrieval_summary"
-  | "conversation_id";
+  | "conversation_id"
+  | "follow_up_suggestions";
 
 export interface ToolCallInfo {
   id: string;
@@ -1068,6 +1069,7 @@ export interface ChatStreamEvent {
   toolResult?: ToolResultInfo;
   step?: StreamStepInfo;
   retrievalSummary?: RetrievalSummaryPayload;
+  suggestions?: string[];
 }
 
 export type IntegrationMentionProvider =
@@ -1163,6 +1165,11 @@ export interface HomeChatAssistantConfirmationReceiptDisplayPart {
   retryable: boolean;
 }
 
+export interface HomeChatFollowUpSuggestionsDisplayPart {
+  type: "follow_up_suggestions";
+  suggestions: string[];
+}
+
 /**
  * Presentation-only message metadata. These parts are deliberately separate
  * from `content` so large pasted context is not replayed into model history.
@@ -1170,7 +1177,8 @@ export interface HomeChatAssistantConfirmationReceiptDisplayPart {
 export type HomeChatDisplayPart =
   | HomeChatPastedTextDisplayPart
   | HomeChatAssistantConfirmationDisplayPart
-  | HomeChatAssistantConfirmationReceiptDisplayPart;
+  | HomeChatAssistantConfirmationReceiptDisplayPart
+  | HomeChatFollowUpSuggestionsDisplayPart;
 
 export interface HomeChatMessage {
   id: string;

@@ -2,26 +2,26 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type {
   ChatMessage,
-  Artifact,
   AssistantMessagePart,
 } from "@renderer/features/chat/components/types";
 import type { TaskChatStreamEvent, TaskProviderType } from "@shared/types";
-import { getArtifactType } from "@renderer/features/chat/components/artifacts";
 import {
-  shouldCreateArtifactForTool,
-  shouldHideArtifact,
-} from "@renderer/features/chat/lib/artifact-filter";
+  applyChatStreamEvent,
+  toApplyResume,
+} from "@renderer/features/chat/lib/chat-stream-apply";
+import {
+  appendToolResultPart,
+  toToolCallPart,
+} from "@renderer/features/chat/lib/chat-tool-parts";
 import {
   buildRetrievalConfig,
   validateRetrievalConfig,
 } from "@shared/retrieval-contract";
 import type { ChatSendOptions } from "@renderer/features/chat/components/integration-mentions";
-import { normalizeConnectPromptResult } from "@renderer/features/chat/lib/connect-prompt-artifacts";
 import {
   patchArtifactsByPendingId,
   runChatConfirmation,
 } from "@renderer/features/chat/lib/chat-confirmation";
-import { resolveArtifactTypeForResult } from "@renderer/features/chat/lib/artifact-type-resolver";
 import { externalTaskKeys } from "./use-external-task-queries";
 
 interface UseTaskChatOptions {
@@ -240,30 +240,12 @@ export function useTaskChat({
         case "tool_call":
           flushPendingAssistantText(assistantId);
           if (event.toolCall) {
-            if (shouldCreateArtifactForTool(event.toolCall.name)) {
-              const newArtifact: Artifact = {
-                id: event.toolCall.id,
-                type: getArtifactType(event.toolCall.name),
-                status: "loading",
-                toolName: event.toolCall.name,
-              };
-              setMessages((prev) =>
-                prev.map((msg) =>
-                  msg.id === assistantId
-                    ? {
-                        ...msg,
-                        artifacts: [...(msg.artifacts || []), newArtifact],
-                      }
-                    : msg
-                )
-              );
-            }
-            appendAssistantPart(assistantId, {
-              id: `part-tool-call-${event.toolCall.id}`,
-              type: "tool_call",
-              toolCallId: event.toolCall.id,
-              toolName: event.toolCall.name,
-            });
+            setMessages((prev) =>
+              applyChatStreamEvent(prev, assistantId, event, {
+                resume: toApplyResume(currentResumeContextRef.current),
+              })
+            );
+            appendAssistantPart(assistantId, toToolCallPart(event.toolCall));
           }
           break;
 
@@ -271,92 +253,14 @@ export function useTaskChat({
           flushPendingAssistantText(assistantId);
           if (event.toolResult) {
             const toolResult = event.toolResult;
-            setMessages((prev) => {
-              const assistantMsg = prev.find((m) => m.id === assistantId);
-              const existing = assistantMsg?.artifacts?.find(
-                (a) => a.id === toolResult.id
-              );
-              if (!existing) return prev;
-
-              const result = toolResult.result;
-              const normalizedResult = normalizeConnectPromptResult(result, {
-                toolName: existing.toolName,
-                resume: currentResumeContextRef.current
-                  ? {
-                      message: currentResumeContextRef.current.message,
-                      providerContext:
-                        currentResumeContextRef.current.options
-                          ?.providerContext,
-                    }
-                  : undefined,
-              });
-              const defaultExpanded =
-                typeof normalizedResult === "object" &&
-                normalizedResult !== null &&
-                "openByDefault" in normalizedResult &&
-                (normalizedResult as { openByDefault?: boolean })
-                  .openByDefault === true;
-
-              if (shouldHideArtifact(existing.toolName, normalizedResult)) {
-                return prev.map((msg) =>
-                  msg.id === assistantId
-                    ? {
-                        ...msg,
-                        artifacts: msg.artifacts?.filter(
-                          (a) => a.id !== toolResult.id
-                        ),
-                      }
-                    : msg
-                );
-              }
-
-              return prev.map((msg) =>
-                msg.id === assistantId
-                  ? {
-                      ...msg,
-                      artifacts: msg.artifacts?.map((a) =>
-                        a.id === toolResult.id
-                          ? {
-                              ...a,
-                              status: "complete" as const,
-                              data: normalizedResult,
-                              defaultExpanded,
-                              type: resolveArtifactTypeForResult(
-                                a.type,
-                                normalizedResult
-                              ),
-                            }
-                          : a
-                      ),
-                    }
-                  : msg
-              );
-            });
-            appendAssistantPart(assistantId, (existing) => {
-              const matchingCall = existing.find(
-                (
-                  p
-                ): p is Extract<AssistantMessagePart, { type: "tool_call" }> =>
-                  p.type === "tool_call" && p.toolCallId === toolResult.id
-              );
-              if (
-                existing.some(
-                  (p) =>
-                    p.type === "tool_result" && p.toolCallId === toolResult.id
-                )
-              ) {
-                return existing;
-              }
-              return [
-                ...existing,
-                {
-                  id: `part-tool-result-${toolResult.id}`,
-                  type: "tool_result",
-                  toolCallId: toolResult.id,
-                  toolName: matchingCall?.toolName ?? "unknown",
-                },
-              ];
-            });
+            setMessages((prev) =>
+              applyChatStreamEvent(prev, assistantId, event, {
+                resume: toApplyResume(currentResumeContextRef.current),
+              })
+            );
+            appendAssistantPart(assistantId, (existing) =>
+              appendToolResultPart(existing, toolResult)
+            );
           }
           break;
 
