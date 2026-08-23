@@ -34,6 +34,9 @@ export interface ChatSendOptions {
   providerContext?: ChatProviderContext;
   assistantHint?: string;
   pastedTexts?: PastedTextContext[];
+  /** Resume/skip from a connect card — stream without a user bubble. */
+  hidden?: boolean;
+  dismissConnectPromptId?: string;
 }
 
 interface UseIntegrationMentionComposerOptions {

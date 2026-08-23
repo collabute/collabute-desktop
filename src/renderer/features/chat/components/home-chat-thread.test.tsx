@@ -597,8 +597,186 @@ describe("HomeChatThread catch-up meeting evidence", () => {
     );
 
     expect(html).not.toContain("Connect Outlook Calendar");
+    expect(html).not.toContain('data-slot="connect-prompt-card"');
+    expect(html).not.toContain(">Skip<");
     expect(html).toContain(
       "Outlook Calendar is not currently connected"
     );
+  });
+});
+
+describe("HomeChatThread connect Skip/Connect card", () => {
+  const teamsConnectArtifact: Artifact = {
+    id: "teams-1",
+    type: "connect_prompt",
+    status: "complete",
+    toolName: "getTeamsConversations",
+    data: {
+      type: "connect_prompt",
+      notConnected: true,
+      integrationType: "microsoft_teams",
+      integrationName: "Microsoft Teams",
+      message:
+        "I can help with that, but Microsoft Teams isn't connected yet. Connect it and I'll continue.",
+    },
+  };
+
+  it("shows Skip and Connect when Teams is not connected", () => {
+    const html = renderToStaticMarkup(
+      <ThemeProvider>
+        <HomeChatThread
+          messages={[
+            {
+              id: "user-1",
+              role: "user",
+              content: "any updates on Microsoft teams?",
+              timestamp: 0,
+            },
+            {
+              id: "assistant-1",
+              role: "assistant",
+              content:
+                "I can help with that, but Microsoft Teams isn't connected yet. Connect it and I'll continue.",
+              timestamp: 1,
+              isStreaming: false,
+              assistantParts: [
+                {
+                  id: "part-tool-call-c1",
+                  type: "tool_call",
+                  toolCallId: "teams-1",
+                  toolName: "getTeamsConversations",
+                },
+                {
+                  id: "part-tool-result-c1",
+                  type: "tool_result",
+                  toolCallId: "teams-1",
+                  toolName: "getTeamsConversations",
+                },
+                {
+                  id: "t1",
+                  type: "text_chunk",
+                  text: "I can help with that, but Microsoft Teams isn't connected yet. Connect it and I'll continue.",
+                },
+              ],
+              artifacts: [teamsConnectArtifact],
+            },
+          ]}
+          isLoading={false}
+          currentUserName="Sadi"
+          onSuggestionClick={() => {}}
+          onConnectIntegration={() => {}}
+          onSkipConnect={() => {}}
+        />
+      </ThemeProvider>
+    );
+
+    expect(html).toContain('data-slot="connect-prompt-card"');
+    expect(html).toContain("Microsoft Teams");
+    expect(html).toContain("Skip");
+    expect(html).toContain("Connect");
+    expect(html).not.toContain("go connect");
+    expect(html).not.toContain("Connect it and I'll continue");
+  });
+
+  it("hides the card after skip", () => {
+    const html = renderToStaticMarkup(
+      <ThemeProvider>
+        <HomeChatThread
+          messages={[
+            {
+              id: "user-1",
+              role: "user",
+              content: "any updates on Microsoft teams?",
+              timestamp: 0,
+            },
+            {
+              id: "assistant-1",
+              role: "assistant",
+              content: "Latest from Slack instead.",
+              timestamp: 1,
+              isStreaming: false,
+              artifacts: [
+                {
+                  ...teamsConnectArtifact,
+                  data: {
+                    type: "connect_prompt",
+                    notConnected: true,
+                    integrationType: "microsoft_teams",
+                    integrationName: "Microsoft Teams",
+                    message:
+                      "I can help with that, but Microsoft Teams isn't connected yet. Connect it and I'll continue.",
+                    skipped: true,
+                  },
+                },
+              ],
+            },
+          ]}
+          isLoading={false}
+          currentUserName="Sadi"
+          onSuggestionClick={() => {}}
+          onConnectIntegration={() => {}}
+          onSkipConnect={() => {}}
+        />
+      </ThemeProvider>
+    );
+
+    expect(html).not.toContain('data-slot="connect-prompt-card"');
+    expect(html).not.toContain(">Skip<");
+  });
+
+  it("shows a mentioned Outlook connect card", () => {
+    const html = renderToStaticMarkup(
+      <ThemeProvider>
+        <HomeChatThread
+          messages={[
+            {
+              id: "user-1",
+              role: "user",
+              content: "What's on my Outlook calendar?",
+              timestamp: 0,
+            },
+            {
+              id: "assistant-1",
+              role: "assistant",
+              content: "Outlook isn't connected yet.",
+              timestamp: 1,
+              isStreaming: false,
+              artifacts: [
+                {
+                  id: "cal-mentioned",
+                  type: "connect_prompt",
+                  status: "complete",
+                  toolName: "getUpcomingCalendarEvents",
+                  data: {
+                    type: "connect_prompt",
+                    notConnected: true,
+                    integrationType: "outlook_calendar",
+                    integrationName: "Outlook Calendar",
+                    message:
+                      "I can help with that, but Outlook Calendar isn't connected yet. Connect it and I'll continue.",
+                    resume: {
+                      message: "What's on my Outlook calendar?",
+                      providerContext: {
+                        mentionedIntegrations: ["outlook_calendar"],
+                      },
+                    },
+                  },
+                },
+              ],
+            },
+          ]}
+          isLoading={false}
+          currentUserName="Sadi"
+          onSuggestionClick={() => {}}
+          onConnectIntegration={() => {}}
+          onSkipConnect={() => {}}
+        />
+      </ThemeProvider>
+    );
+
+    expect(html).toContain('data-slot="connect-prompt-card"');
+    expect(html).toContain("Outlook Calendar");
+    expect(html).toContain("Skip");
+    expect(html).toContain("Connect");
   });
 });

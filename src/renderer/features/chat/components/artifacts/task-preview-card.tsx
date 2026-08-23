@@ -7,7 +7,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import type { LinearTeamMember, NormalizedTaskStatus } from "@shared/types";
-import type { TaskPreviewArtifactData } from "@renderer/features/chat/components/types";
+import type { TaskPreviewArtifactData, ConnectPromptArtifactData } from "@renderer/features/chat/components/types";
 import { cn } from "@renderer/lib/utils";
 import {
   getChangedFieldLabels,
@@ -132,7 +132,11 @@ interface TaskPreviewCardProps {
     result?: Record<string, unknown>;
     error?: string;
   }>;
-  onConnectIntegration?: (integrationType: string) => Promise<void> | void;
+  onConnectIntegration?: (
+    integrationType: string,
+    data?: ConnectPromptArtifactData,
+    options?: { projectId?: string }
+  ) => Promise<void> | void;
 }
 
 const EMPTY_TEAM_MEMBERS: LinearTeamMember[] = [];
@@ -369,7 +373,15 @@ export function TaskPreviewCard({
         kind="not_connected"
         onConnectLinear={
           onConnectIntegration
-            ? () => onConnectIntegration("linear")
+            ? () =>
+                onConnectIntegration("linear", {
+                  type: "connect_prompt",
+                  notConnected: true,
+                  integrationType: "linear",
+                  integrationName: "Linear",
+                  message:
+                    "I can help with that, but Linear isn't connected yet. Connect it and I'll continue.",
+                })
             : undefined
         }
       />
@@ -496,7 +508,15 @@ export function TaskPreviewCard({
               userEmail={parsedError.userEmail}
               onConnectLinear={
                 onConnectIntegration
-                  ? () => onConnectIntegration("linear")
+                  ? () =>
+                      onConnectIntegration("linear", {
+                        type: "connect_prompt",
+                        notConnected: true,
+                        integrationType: "linear",
+                        integrationName: "Linear",
+                        message:
+                          "I can help with that, but Linear isn't connected yet. Connect it and I'll continue.",
+                      })
                   : undefined
               }
             />

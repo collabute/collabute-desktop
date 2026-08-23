@@ -11,8 +11,20 @@ import {
   INLINE_ARTIFACT_TYPES_WITH_TRACE,
   isEvidenceArtifactType,
 } from "@renderer/features/chat/lib/artifact-registry";
+import {
+  isSkippedConnectResult,
+  mentionedProviderForConnect,
+  skippedProviderInContext,
+} from "@renderer/features/chat/lib/connect-prompt-continue";
 
-function isConnectOrAccessResult(result: ToolResultInfo["result"]): boolean {
+const INCIDENTAL_CONNECT_TOOLS = new Set([
+  "getUpcomingCalendarEvents",
+  "getRecentMeetings",
+  "getCalendarEventsForDate",
+  "getUpcomingEvents",
+]);
+
+export function isConnectOrAccessResult(result: ToolResultInfo["result"]): boolean {
   const resultType = result?.type;
   return (
     resultType === "connect_prompt" ||
@@ -32,7 +44,12 @@ export function shouldHideArtifact(
   result: ToolResultInfo["result"]
 ): boolean {
   if (isConnectOrAccessResult(result)) {
-    return !ALWAYS_VISIBLE_TOOLS.has(toolName);
+    if (isSkippedConnectResult(result) || skippedProviderInContext(result)) {
+      return true;
+    }
+    if (ALWAYS_VISIBLE_TOOLS.has(toolName)) return false;
+    if (mentionedProviderForConnect(result)) return false;
+    return INCIDENTAL_CONNECT_TOOLS.has(toolName);
   }
 
   const resultType = result?.type;

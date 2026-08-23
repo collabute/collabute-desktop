@@ -51,6 +51,10 @@ interface ChatActionTrayProps {
     data?: ConnectPromptArtifactData,
     options?: { projectId?: string }
   ) => Promise<void> | void;
+  onSkipConnect?: (
+    data: ConnectPromptArtifactData,
+    artifactId: string
+  ) => Promise<void> | void;
   onRetryFailed?: (payload: BulkRetryRequest) => void;
 }
 
@@ -97,6 +101,7 @@ function renderReviewArtifact({
   teamMembers,
   onConfirmAction,
   onConnectIntegration,
+  onSkipConnect,
   onRetryFailed,
   onStateChange,
   embeddedInTray = false,
@@ -107,6 +112,7 @@ function renderReviewArtifact({
   teamMembers?: LinearTeamMember[];
   onConfirmAction?: ChatActionTrayProps["onConfirmAction"];
   onConnectIntegration?: ChatActionTrayProps["onConnectIntegration"];
+  onSkipConnect?: ChatActionTrayProps["onSkipConnect"];
   onRetryFailed?: ChatActionTrayProps["onRetryFailed"];
   onStateChange: (state: ReviewState) => void;
   embeddedInTray?: boolean;
@@ -219,6 +225,13 @@ function renderReviewArtifact({
                 onConnectIntegration(data.integrationType, data, options)
             : undefined
         }
+        onSkip={
+          onSkipConnect
+            ? () => onSkipConnect(data, action.artifact.id)
+            : undefined
+        }
+        toolName={action.artifact.toolName}
+        scope={data.scope}
       />
     );
   }
@@ -231,12 +244,14 @@ function DismissedActionBar({
   teamMembers,
   onConfirmAction,
   onConnectIntegration,
+  onSkipConnect,
   onRetryFailed,
 }: {
   action: ChatAction;
   teamMembers?: LinearTeamMember[];
   onConfirmAction?: ChatActionTrayProps["onConfirmAction"];
   onConnectIntegration?: ChatActionTrayProps["onConnectIntegration"];
+  onSkipConnect?: ChatActionTrayProps["onSkipConnect"];
   onRetryFailed?: ChatActionTrayProps["onRetryFailed"];
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -291,6 +306,7 @@ function DismissedActionBar({
                 teamMembers,
                 onConfirmAction,
                 onConnectIntegration,
+                onSkipConnect,
                 onRetryFailed,
                 onStateChange: () => {},
               })}
@@ -309,6 +325,7 @@ export function ChatActionTray({
   onSubmit,
   onConfirmAction,
   onConnectIntegration,
+  onSkipConnect,
   onRetryFailed,
 }: ChatActionTrayProps) {
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(
@@ -351,6 +368,7 @@ export function ChatActionTray({
         teamMembers={teamMembers}
         onConfirmAction={onConfirmAction}
         onConnectIntegration={onConnectIntegration}
+        onSkipConnect={onSkipConnect}
         onRetryFailed={onRetryFailed}
       />
     );
@@ -505,6 +523,7 @@ export function ChatActionTray({
                 teamMembers,
                 onConfirmAction,
                 onConnectIntegration,
+                onSkipConnect,
                 onRetryFailed,
                 onStateChange: setReviewState,
                 embeddedInTray: true,

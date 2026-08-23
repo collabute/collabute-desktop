@@ -5,6 +5,7 @@ import type {
 } from "@renderer/features/chat/components/types";
 import { getArtifactType } from "@renderer/features/chat/components/artifacts/types";
 import {
+  isConnectOrAccessResult,
   shouldCreateArtifactForTool,
   shouldHideArtifact,
 } from "@renderer/features/chat/lib/artifact-filter";
@@ -19,7 +20,7 @@ export interface ChatStreamApplyMessage {
 export interface ChatStreamApplyEvent {
   type: string;
   toolCall?: Pick<ToolCallInfo, "id" | "name">;
-  toolResult?: Pick<ToolResultInfo, "id" | "result">;
+  toolResult?: Pick<ToolResultInfo, "id" | "name" | "result">;
 }
 
 export function toApplyResume(
@@ -97,10 +98,9 @@ function applyToolResult<T extends ChatStreamApplyMessage>(
   const existingArtifact = assistantMessage?.artifacts?.find(
     (artifact) => artifact.id === toolResult.id
   );
-  if (!existingArtifact) return messages;
-
+  const toolName = existingArtifact?.toolName ?? toolResult.name;
   const normalizedResult = normalizeConnectPromptResult(toolResult.result, {
-    toolName: existingArtifact.toolName,
+    toolName,
     resume,
   });
   const defaultExpanded =
@@ -108,6 +108,32 @@ function applyToolResult<T extends ChatStreamApplyMessage>(
     normalizedResult !== null &&
     "openByDefault" in normalizedResult &&
     (normalizedResult as { openByDefault?: boolean }).openByDefault === true;
+
+  if (!existingArtifact) {
+    if (
+      !toolName ||
+      !isConnectOrAccessResult(normalizedResult) ||
+      shouldHideArtifact(toolName, normalizedResult)
+    ) {
+      return messages;
+    }
+
+    const connectArtifact: Artifact = {
+      id: toolResult.id,
+      type: "connect_prompt",
+      status: "complete",
+      toolName,
+      data: normalizedResult as Artifact["data"],
+    };
+
+    return messages.map((msg) => {
+      if (msg.id !== assistantId) return msg;
+      return {
+        ...msg,
+        artifacts: [...(msg.artifacts || []), connectArtifact],
+      };
+    });
+  }
 
   if (shouldHideArtifact(existingArtifact.toolName, normalizedResult)) {
     return messages.map((msg) =>

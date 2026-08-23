@@ -8,7 +8,6 @@ import {
   CloudIcon,
 } from "@renderer/lib/hugeicons";
 import type { IntegrationType } from "@renderer/features/chat/components/types";
-import { Button, buttonVariants } from "@renderer/components/ui/button";
 import { cn } from "@renderer/lib/utils";
 import {
   getConnectPromptActionLabel,
@@ -17,6 +16,10 @@ import {
 } from "@renderer/features/integrations/lib/integration-requirements";
 import { LinearBrandIcon } from "@renderer/features/integrations/components/linear-brand-icon";
 import type { ConnectPromptArtifactData } from "@renderer/features/chat/components/types";
+import {
+  connectPromptSubtitle,
+  connectPromptTitle,
+} from "@renderer/features/chat/lib/connect-prompt-continue";
 
 interface ConnectPromptCardProps {
   integrationType: IntegrationType;
@@ -26,7 +29,10 @@ interface ConnectPromptCardProps {
   requiredAction?: ConnectPromptArtifactData["requiredAction"];
   resume?: ConnectPromptArtifactData["resume"];
   availableProjects?: ConnectPromptArtifactData["availableProjects"];
+  scope?: ConnectPromptArtifactData["scope"];
+  toolName?: string;
   onConnect?: (options?: { projectId?: string }) => Promise<void> | void;
+  onSkip?: () => Promise<void> | void;
   layout?: "standalone" | "inline";
   hasPrecedingText?: boolean;
 }
@@ -114,7 +120,7 @@ const INTEGRATION_CONFIG: Record<
   },
 };
 
-function ConnectPromptButtonLogo({
+function ConnectPromptLogo({
   integrationType,
   logoSrc,
   icon: Icon,
@@ -131,7 +137,7 @@ function ConnectPromptButtonLogo({
     return (
       <LinearBrandIcon
         variant="onBrandButton"
-        className="pointer-events-none h-4 w-4 shrink-0"
+        className="pointer-events-none h-5 w-5 shrink-0"
       />
     );
   }
@@ -141,14 +147,12 @@ function ConnectPromptButtonLogo({
       <img
         src={logoSrc}
         alt=""
-        className="pointer-events-none h-4 w-4 shrink-0 object-contain"
+        className="pointer-events-none h-5 w-5 shrink-0 object-contain"
       />
     );
   }
 
-  return (
-    <Icon className={cn("pointer-events-none h-4 w-4 shrink-0", color)} />
-  );
+  return <Icon className={cn("pointer-events-none h-5 w-5 shrink-0", color)} />;
 }
 
 export function ConnectPromptCard({
@@ -159,11 +163,15 @@ export function ConnectPromptCard({
   requiredAction,
   resume,
   availableProjects,
+  scope,
+  toolName,
   onConnect,
+  onSkip,
   layout = "standalone",
-  hasPrecedingText = true,
 }: ConnectPromptCardProps) {
-  const [state, setState] = useState<"idle" | "connecting" | "failed">("idle");
+  const [state, setState] = useState<"idle" | "connecting" | "failed" | "skipped">(
+    "idle"
+  );
   const [localError, setLocalError] = useState<string | null>(null);
   const [projects, setProjects] = useState<
     NonNullable<ConnectPromptArtifactData["availableProjects"]>
@@ -210,8 +218,19 @@ export function ConnectPromptCard({
               ? "Choose a PostHog project to continue."
               : "Choose a default Jira project before using this workflow."
             : "";
-  const statusCopy =
-    action === "connect" || action === "reconnect" ? "" : supportingCopy;
+  const busy = state === "connecting" || loadingProjects;
+  const primaryLabel =
+    state === "connecting"
+      ? needsPosthogProjectPicker
+        ? "Selecting…"
+        : "Connecting…"
+      : loadingProjects
+        ? "Loading…"
+        : action === "connect" || action === "reconnect"
+          ? action === "reconnect"
+            ? "Reconnect"
+            : "Connect"
+          : actionLabel;
 
   useEffect(() => {
     if (!needsPosthogProjectPicker) return;
@@ -253,7 +272,7 @@ export function ConnectPromptCard({
   }, [availableProjects, needsPosthogProjectPicker]);
 
   const handleConnect = async () => {
-    if (!onConnect || state === "connecting") return;
+    if (!onConnect || busy) return;
     if (needsPosthogProjectPicker && !selectedProjectId) {
       setLocalError("Select a PostHog project to continue.");
       return;
@@ -273,13 +292,29 @@ export function ConnectPromptCard({
     }
   };
 
+  const handleSkip = async () => {
+    if (!onSkip || busy) return;
+    setState("skipped");
+    setLocalError(null);
+    try {
+      await onSkip();
+    } catch (error) {
+      setState("failed");
+      setLocalError(
+        error instanceof Error ? error.message : "Could not continue"
+      );
+    }
+  };
+
+  if (state === "skipped") return null;
+
   const projectPicker =
     needsPosthogProjectPicker && projects.length > 0 ? (
       <select
         value={selectedProjectId}
         onChange={(event) => setSelectedProjectId(event.target.value)}
-        disabled={state === "connecting" || loadingProjects}
-        className="h-9 max-w-[220px] rounded-xl border border-border bg-background px-3 text-sm"
+        disabled={busy}
+        className="mt-1.5 h-8 max-w-[220px] rounded-lg border border-border bg-background px-2 text-[12px]"
       >
         {projects.map((project) => (
           <option key={project.id} value={project.id}>
@@ -291,115 +326,66 @@ export function ConnectPromptCard({
       </select>
     ) : null;
 
-  const buttonLabel =
-    state === "connecting"
-      ? needsPosthogProjectPicker
-        ? "Selecting..."
-        : "Connecting..."
-      : loadingProjects
-        ? "Loading projects..."
-        : actionLabel;
-
-  const actionButton = (
-    <button
-      type="button"
-      onClick={handleConnect}
-      disabled={
-        state === "connecting" ||
-        loadingProjects ||
-        (needsPosthogProjectPicker && !selectedProjectId)
-      }
-      className={cn(
-        buttonVariants({ variant: "default", size: "sm" }),
-        "relative z-[1] h-9 w-fit shrink-0 cursor-pointer gap-2 rounded-xl px-3 text-sm shadow-sm"
-      )}
+  const content = (
+    <div
+      className="flex w-full min-w-0 items-center gap-3 rounded-2xl border border-border bg-card px-3 py-3"
+      data-slot="connect-prompt-card"
     >
-      {config.logoSrc || normalizedProvider === "linear" ? (
-        <ConnectPromptButtonLogo
+      <span
+        className={cn(
+          "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border/70",
+          config.bgColor
+        )}
+      >
+        <ConnectPromptLogo
           integrationType={integrationType}
           logoSrc={config.logoSrc}
           icon={Icon}
           color={config.color}
         />
-      ) : (
-        <Icon
-          className={cn("pointer-events-none h-4 w-4 shrink-0", config.color)}
-        />
-      )}
-      {buttonLabel}
-    </button>
-  );
-
-  const actionContent = canConnect ? (
-    layout === "inline" ? (
-      <div className="relative z-[1] flex flex-wrap items-center gap-2">
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[14px] font-medium leading-5 tracking-[-0.25px] text-foreground">
+          {connectPromptTitle(integrationName, scope)}
+        </p>
+        <p className="mt-0.5 truncate text-[12px] leading-4 text-muted-foreground">
+          {connectPromptSubtitle(toolName, supportingCopy)}
+        </p>
         {projectPicker}
-        {actionButton}
+        {localError ? (
+          <p className="mt-1 text-[12px] leading-4 text-destructive">
+            {localError}
+          </p>
+        ) : null}
       </div>
-    ) : (
-      <div className="flex flex-wrap items-center gap-2">
-        {projectPicker}
-        <Button
-          variant="default"
-          size="sm"
-          type="button"
-          onClick={handleConnect}
-          disabled={
-            state === "connecting" ||
-            loadingProjects ||
-            (needsPosthogProjectPicker && !selectedProjectId)
-          }
-          className="h-9 w-fit shrink-0 rounded-xl px-3 text-sm"
-        >
-          {config.logoSrc || normalizedProvider === "linear" ? (
-            <ConnectPromptButtonLogo
-              integrationType={integrationType}
-              logoSrc={config.logoSrc}
-              icon={Icon}
-              color={config.color}
-            />
-          ) : (
-            <Icon
-              className={cn(
-                "pointer-events-none h-4 w-4 shrink-0",
-                config.color
-              )}
-            />
-          )}
-          {buttonLabel}
-        </Button>
+      <div className="flex shrink-0 items-center gap-1">
+        {onSkip ? (
+          <button
+            type="button"
+            onClick={() => void handleSkip()}
+            disabled={busy}
+            className="h-9 cursor-pointer rounded-xl px-3 text-[13px] text-muted-foreground transition-colors hover:text-foreground disabled:cursor-wait disabled:opacity-50"
+          >
+            Skip
+          </button>
+        ) : null}
+        {canConnect ? (
+          <button
+            type="button"
+            onClick={() => void handleConnect()}
+            disabled={
+              busy || (needsPosthogProjectPicker && !selectedProjectId)
+            }
+            className="h-9 cursor-pointer rounded-xl border border-border bg-primary px-3.5 text-[13px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-wait disabled:opacity-50"
+          >
+            {primaryLabel}
+          </button>
+        ) : (
+          <span className="inline-flex h-9 items-center rounded-xl border border-border px-3 text-[13px] font-medium text-foreground">
+            {primaryLabel}
+          </span>
+        )}
       </div>
-    )
-  ) : (
-    <span
-      className={cn(
-        "inline-flex h-9 w-fit shrink-0 items-center gap-2 rounded-xl border border-border bg-background px-3 text-sm font-medium text-foreground"
-      )}
-    >
-      <Icon className={cn("h-4 w-4", config.color)} />
-      {actionLabel}
-    </span>
-  );
-
-  const bodyCopy =
-    !hasPrecedingText && message.trim() ? message.trim() : statusCopy;
-
-  const content = (
-    <div
-      className={cn(
-        "relative z-[1] inline-flex max-w-full flex-col gap-2",
-        layout === "inline" &&
-          hasPrecedingText &&
-          "mt-3 border-t border-border/50 pt-3"
-      )}
-    >
-      {bodyCopy ? (
-        <p className="text-sm leading-5 text-muted-foreground">{bodyCopy}</p>
-      ) : null}
-      {actionContent}
-      {localError ? (
-        <p className="text-xs text-destructive">{localError}</p>
-      ) : null}
     </div>
   );
 

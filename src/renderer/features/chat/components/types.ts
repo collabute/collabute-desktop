@@ -165,6 +165,7 @@ export interface ConnectPromptArtifactData {
     organizationId?: string | null;
     organizationName?: string | null;
   }>;
+  skipped?: boolean;
   setup?: {
     providerConflictWith?: IntegrationMentionProvider;
     missingScope?: string;

@@ -135,6 +135,13 @@ import type {
 } from "@renderer/features/chat/components/types";
 import { useIntegrationConnectAction } from "@renderer/features/integrations/hooks/use-integration-connect-action";
 import {
+  buildConnectContinueMessage,
+  buildSkipContinueMessage,
+  dismissConnectPromptArtifacts,
+  lastUserMessageContent,
+  mergeSkippedIntegrations,
+} from "@renderer/features/chat/lib/connect-prompt-continue";
+import {
   buildMeetingHeaderParticipants,
   shouldShowUpcomingJoinAction,
   type UpcomingMeetingContext,
@@ -1069,29 +1076,60 @@ export const MeetingDetail = memo(
         data?: ConnectPromptArtifactData,
         options?: { projectId?: string }
       ) => {
-        const resumeMessage = data?.resume?.message;
+        const connectData =
+          data ??
+          ({
+            type: "connect_prompt",
+            notConnected: true,
+            integrationType,
+            integrationName: integrationType,
+            message: "",
+          } as ConnectPromptArtifactData);
+        const resumeMessage = buildConnectContinueMessage(
+          connectData,
+          lastUserMessageContent(chatMessages)
+        );
         await runIntegrationConnect({
           provider: integrationType,
-          data,
+          data: connectData,
           projectId: options?.projectId,
-          resume: resumeMessage
-            ? () =>
-                handleSend(resumeMessage, undefined, {
-                  providerContext: {
-                    ...data?.resume?.providerContext,
-                    ...(options?.projectId
-                      ? {
-                          posthog: {
-                            projectId: options.projectId,
-                          },
-                        }
-                      : {}),
-                  },
-                })
-            : undefined,
+          resume: () =>
+            handleSend(resumeMessage, undefined, {
+              hidden: true,
+              providerContext: {
+                ...connectData.resume?.providerContext,
+                ...(options?.projectId
+                  ? {
+                      posthog: {
+                        projectId: options.projectId,
+                      },
+                    }
+                  : {}),
+              },
+            }),
         });
       },
-      [handleSend, runIntegrationConnect]
+      [chatMessages, handleSend, runIntegrationConnect]
+    );
+
+    const handleSkipConnectFromChat = useCallback(
+      async (data: ConnectPromptArtifactData, artifactId: string) => {
+        setChatMessages((prev) =>
+          dismissConnectPromptArtifacts(prev, artifactId)
+        );
+        await handleSend(buildSkipContinueMessage(data.integrationName), undefined, {
+          hidden: true,
+          dismissConnectPromptId: artifactId,
+          providerContext: {
+            ...data.resume?.providerContext,
+            skippedIntegrations: mergeSkippedIntegrations(
+              data.resume?.providerContext?.skippedIntegrations,
+              data.integrationType
+            ),
+          },
+        });
+      },
+      [handleSend]
     );
 
     const handleAiChatScroll = useCallback(() => {
@@ -2160,6 +2198,7 @@ export const MeetingDetail = memo(
                                 onConnectIntegration={
                                   handleConnectIntegrationFromChat
                                 }
+                                onSkipConnect={handleSkipConnectFromChat}
                                 onRetryFailed={handleRetryFailed}
                               />
                             ) : (
@@ -2639,6 +2678,7 @@ function ChatMessagesList({
   onViewMeeting,
   onConfirmAction,
   onConnectIntegration,
+  onSkipConnect,
   onRetryFailed,
 }: {
   messages: ChatMessage[];
@@ -2671,6 +2711,10 @@ function ChatMessagesList({
     data?: ConnectPromptArtifactData,
     options?: { projectId?: string }
   ) => Promise<void> | void;
+  onSkipConnect?: (
+    data: ConnectPromptArtifactData,
+    artifactId: string
+  ) => Promise<void> | void;
   onRetryFailed?: (payload: BulkRetryRequest) => void;
 }) {
   const shouldReduceMotion = useReducedMotion();
@@ -2692,6 +2736,7 @@ function ChatMessagesList({
           onViewMeeting={onViewMeeting}
           onConfirmAction={onConfirmAction}
           onConnectIntegration={onConnectIntegration}
+          onSkipConnect={onSkipConnect}
           onRetryFailed={onRetryFailed}
         />
       ))}
@@ -2733,6 +2778,10 @@ interface MeetingChatRowProps {
     data?: ConnectPromptArtifactData,
     options?: { projectId?: string }
   ) => Promise<void> | void;
+  onSkipConnect?: (
+    data: ConnectPromptArtifactData,
+    artifactId: string
+  ) => Promise<void> | void;
   onRetryFailed?: (payload: BulkRetryRequest) => void;
 }
 
@@ -2753,6 +2802,7 @@ const MeetingChatRow = memo(
     onViewMeeting,
     onConfirmAction,
     onConnectIntegration,
+    onSkipConnect,
     onRetryFailed,
   }: MeetingChatRowProps) {
     const isAssistant = msg.role === "assistant";
@@ -2820,6 +2870,7 @@ const MeetingChatRow = memo(
                     teamMembers,
                     onConfirmAction,
                     onConnectIntegration,
+                    onSkipConnect,
                     onRetryFailed,
                   }}
                   footer={
@@ -2858,6 +2909,7 @@ const MeetingChatRow = memo(
     prev.onViewMeeting === next.onViewMeeting &&
     prev.onConfirmAction === next.onConfirmAction &&
     prev.onConnectIntegration === next.onConnectIntegration &&
+    prev.onSkipConnect === next.onSkipConnect &&
     prev.onRetryFailed === next.onRetryFailed
 );
 

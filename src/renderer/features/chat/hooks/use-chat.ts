@@ -25,6 +25,7 @@ import {
   applyChatStreamEvent,
   toApplyResume,
 } from "@renderer/features/chat/lib/chat-stream-apply";
+import { appendOutgoingTurn } from "@renderer/features/chat/lib/connect-prompt-continue";
 import {
   appendToolResultPart,
   toToolCallPart,
@@ -998,10 +999,18 @@ export function useChat({
       currentAssistantIdRef.current = assistantMessage.id;
       currentSessionIdRef.current = sessionId;
       currentResumeContextRef.current = {
-        message: trimmedQuestion,
-        options,
+        message: options?.hidden
+          ? (currentResumeContextRef.current?.message ?? trimmedQuestion)
+          : trimmedQuestion,
+        options: {
+          ...options,
+          hidden: undefined,
+          dismissConnectPromptId: undefined,
+        },
       };
-      setMessages((prev) => [...prev, userMessage, assistantMessage]);
+      setMessages((prev) =>
+        appendOutgoingTurn(prev, userMessage, assistantMessage, options)
+      );
       setIsLoading(true);
 
       armStreamWatchdog(sessionId);

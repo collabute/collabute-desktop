@@ -66,10 +66,53 @@ describe("shouldHideArtifact", () => {
         integrationType: "outlook_calendar",
       })
     ).toBe(true);
+  });
+
+  it("shows connect prompts for user-facing Teams reads", () => {
     expect(
       shouldHideArtifact("getTeamsConversations", {
         type: "connect_prompt",
         notConnected: true,
+        integrationType: "microsoft_teams",
+      })
+    ).toBe(false);
+  });
+
+  it("shows incidental calendar connect prompts when that provider was mentioned", () => {
+    expect(
+      shouldHideArtifact("getUpcomingCalendarEvents", {
+        type: "connect_prompt",
+        notConnected: true,
+        integrationType: "outlook_calendar",
+        resume: {
+          message: "What's on my Outlook calendar?",
+          providerContext: { mentionedIntegrations: ["outlook_calendar"] },
+        },
+      })
+    ).toBe(false);
+  });
+
+  it("hides skipped connect prompts", () => {
+    expect(
+      shouldHideArtifact("getTeamsConversations", {
+        type: "connect_prompt",
+        notConnected: true,
+        integrationType: "microsoft_teams",
+        skipped: true,
+      })
+    ).toBe(true);
+  });
+
+  it("hides connect prompts already skipped in resume context", () => {
+    expect(
+      shouldHideArtifact("getTeamsConversations", {
+        type: "connect_prompt",
+        notConnected: true,
+        integrationType: "microsoft_teams",
+        resume: {
+          message: "any updates on Teams?",
+          providerContext: { skippedIntegrations: ["microsoft_teams"] },
+        },
       })
     ).toBe(true);
   });
@@ -157,5 +200,26 @@ describe("filterVisibleArtifacts", () => {
     ];
 
     expect(filterVisibleArtifacts(artifacts).map((a) => a.id)).toEqual(["s1"]);
+  });
+
+  it("keeps user-facing Teams connect prompts", () => {
+    const artifacts: Artifact[] = [
+      {
+        id: "t1",
+        type: "connect_prompt",
+        status: "complete",
+        toolName: "getTeamsConversations",
+        data: {
+          type: "connect_prompt",
+          notConnected: true,
+          integrationType: "microsoft_teams",
+          integrationName: "Microsoft Teams",
+          message:
+            "I can help with that, but Microsoft Teams isn't connected yet. Connect it and I'll continue.",
+        },
+      },
+    ];
+
+    expect(filterVisibleArtifacts(artifacts).map((a) => a.id)).toEqual(["t1"]);
   });
 });

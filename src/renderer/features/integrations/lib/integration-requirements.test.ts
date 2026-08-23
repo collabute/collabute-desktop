@@ -154,7 +154,7 @@ describe("integration requirement artifacts", () => {
     expect(getConnectPromptActionLabel(result as never)).toBe("Reconnect PostHog");
   });
 
-  it("hides PostHog connect prompts from analytics reads", () => {
+  it("shows PostHog connect prompts from analytics reads", () => {
     expect(
       shouldHideArtifact("posthogAskAnalytics", {
         type: "connect_prompt",
@@ -163,7 +163,7 @@ describe("integration requirement artifacts", () => {
         integrationName: "PostHog",
         message: "Connect PostHog to continue.",
       })
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it("labels PostHog select_project actions correctly", () => {

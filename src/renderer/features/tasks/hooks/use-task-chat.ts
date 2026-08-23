@@ -9,6 +9,7 @@ import {
   applyChatStreamEvent,
   toApplyResume,
 } from "@renderer/features/chat/lib/chat-stream-apply";
+import { appendOutgoingTurn } from "@renderer/features/chat/lib/connect-prompt-continue";
 import {
   appendToolResultPart,
   toToolCallPart,
@@ -395,8 +396,15 @@ export function useTaskChat({
 
       currentAssistantIdRef.current = assistantMessage.id;
       currentSessionIdRef.current = crypto.randomUUID();
-      currentResumeContextRef.current = { message: trimmed, options };
-      setMessages((prev) => [...prev, userMessage, assistantMessage]);
+      currentResumeContextRef.current = {
+        message: options?.hidden
+          ? (currentResumeContextRef.current?.message ?? trimmed)
+          : trimmed,
+        options,
+      };
+      setMessages((prev) =>
+        appendOutgoingTurn(prev, userMessage, assistantMessage, options)
+      );
       setIsLoading(true);
 
       const sessionId = currentSessionIdRef.current;

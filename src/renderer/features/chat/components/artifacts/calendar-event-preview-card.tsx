@@ -2,7 +2,8 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { Cancel01Icon, CheckmarkCircle01Icon } from "@hugeicons/core-free-icons";
 import { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
-import type { CalendarEventPreviewArtifactData } from "@renderer/features/chat/components/types";
+import type { CalendarEventPreviewArtifactData, ConnectPromptArtifactData } from "@renderer/features/chat/components/types";
+import { connectPromptFromProvider } from "@renderer/features/chat/lib/connect-prompt-continue";
 import { cn } from "@renderer/lib/utils";
 import { TaskExecutionProgress } from "./task-execution-progress";
 import { CalendarEventSuccessCard } from "./calendar-event-success-card";
@@ -48,7 +49,12 @@ interface CalendarEventPreviewCardProps {
     result?: Record<string, unknown>;
     error?: string;
   }>;
-  onConnectIntegration?: (integrationType: string) => Promise<void> | void;
+  onConnectIntegration?: (
+    integrationType: string,
+    data?: ConnectPromptArtifactData,
+    options?: { projectId?: string }
+  ) => Promise<void> | void;
+  onSkipConnect?: (data: ConnectPromptArtifactData) => Promise<void> | void;
 }
 
 export function CalendarEventPreviewCard({
@@ -59,6 +65,7 @@ export function CalendarEventPreviewCard({
   onStateChange,
   onConfirm,
   onConnectIntegration,
+  onSkipConnect,
 }: CalendarEventPreviewCardProps) {
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -167,20 +174,28 @@ export function CalendarEventPreviewCard({
   }
 
   if (data.notConnected) {
+    const integrationType =
+      data.provider === "google" ? "google_calendar" : "outlook_calendar";
+    const connectData = connectPromptFromProvider(
+      integrationType,
+      providerLabel,
+      (data as unknown as { message?: string }).message ??
+        `I can help with that, but ${providerLabel} isn't connected yet. Connect it and I'll continue.`
+    );
     return (
       <ConnectPromptCard
-        integrationType="outlook_calendar"
-        integrationName="Outlook Calendar"
+        integrationType={integrationType}
+        integrationName={providerLabel}
+        toolName="prepareCreateCalendarEvent"
         hasPrecedingText={false}
-        message={
-          (data as unknown as { message?: string }).message ??
-          "I can help with that, but Outlook Calendar isn't connected yet. Connect it and I'll continue."
-        }
+        message={connectData.message}
         onConnect={
           onConnectIntegration
-            ? () => onConnectIntegration("outlook_calendar")
+            ? (options) =>
+                onConnectIntegration(integrationType, connectData, options)
             : undefined
         }
+        onSkip={onSkipConnect ? () => onSkipConnect(connectData) : undefined}
       />
     );
   }

@@ -254,9 +254,20 @@ describe("ArtifactRenderer incidental connect prompts", () => {
       },
     };
 
-    const html = renderToStaticMarkup(<ArtifactRenderer artifact={artifact} />);
+    const html = renderToStaticMarkup(
+      <ArtifactRenderer
+        artifact={artifact}
+        onConnectIntegration={() => {}}
+        onSkipConnect={() => {}}
+      />
+    );
 
-    expect(html).toContain("Connect Outlook Calendar");
+    expect(html).toContain('data-slot="connect-prompt-card"');
+    expect(html).toContain("Outlook Calendar");
+    expect(html).toContain("Connect");
+    expect(html).toContain("Skip");
+    expect(html).not.toContain("Connect Outlook Calendar");
+    expect(html).not.toContain("go connect");
   });
 });
 

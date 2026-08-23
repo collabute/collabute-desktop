@@ -48,6 +48,12 @@ import {
   type UpcomingMeetingContext,
 } from "@renderer/features/meetings/lib/upcoming-meeting";
 import { useIntegrationConnectAction } from "@renderer/features/integrations/hooks/use-integration-connect-action";
+import {
+  buildConnectContinueMessage,
+  buildSkipContinueMessage,
+  lastUserMessageContent,
+  mergeSkippedIntegrations,
+} from "@renderer/features/chat/lib/connect-prompt-continue";
 interface HomeViewMinimalProps {
   user: AuthUser | null;
   recording: RecordingState | null;
@@ -378,29 +384,57 @@ export const HomeViewMinimal = memo(
         data?: ConnectPromptArtifactData,
         options?: { projectId?: string }
       ) => {
-        const resumeMessage = data?.resume?.message;
+        const connectData =
+          data ??
+          ({
+            type: "connect_prompt",
+            notConnected: true,
+            integrationType,
+            integrationName: integrationType,
+            message: "",
+          } as ConnectPromptArtifactData);
+        const resumeMessage = buildConnectContinueMessage(
+          connectData,
+          lastUserMessageContent(messages)
+        );
         await runIntegrationConnect({
           provider: integrationType,
-          data,
+          data: connectData,
           projectId: options?.projectId,
-          resume: resumeMessage
-            ? () =>
-                onSendMessage(resumeMessage, undefined, {
-                  providerContext: {
-                    ...data?.resume?.providerContext,
-                    ...(options?.projectId
-                      ? {
-                          posthog: {
-                            projectId: options.projectId,
-                          },
-                        }
-                      : {}),
-                  },
-                })
-            : undefined,
+          resume: () =>
+            onSendMessage(resumeMessage, undefined, {
+              hidden: true,
+              providerContext: {
+                ...connectData.resume?.providerContext,
+                ...(options?.projectId
+                  ? {
+                      posthog: {
+                        projectId: options.projectId,
+                      },
+                    }
+                  : {}),
+              },
+            }),
         });
       },
-      [onSendMessage, runIntegrationConnect]
+      [messages, onSendMessage, runIntegrationConnect]
+    );
+
+    const handleSkipConnectFromChat = useCallback(
+      async (data: ConnectPromptArtifactData, artifactId: string) => {
+        await onSendMessage(buildSkipContinueMessage(data.integrationName), undefined, {
+          hidden: true,
+          dismissConnectPromptId: artifactId,
+          providerContext: {
+            ...data.resume?.providerContext,
+            skippedIntegrations: mergeSkippedIntegrations(
+              data.resume?.providerContext?.skippedIntegrations,
+              data.integrationType
+            ),
+          },
+        });
+      },
+      [onSendMessage]
     );
 
     const activeChatAction = useMemo(
@@ -722,6 +756,7 @@ export const HomeViewMinimal = memo(
             teamMembers={teamMembers}
             onOpenSettings={onOpenSettings}
             onConnectIntegration={handleConnectIntegrationFromChat}
+            onSkipConnect={handleSkipConnectFromChat}
           />
           <EnhancedChatInput
             recording={recording}
@@ -748,6 +783,7 @@ export const HomeViewMinimal = memo(
                   onSubmit={handleActionSubmit}
                   onConfirmAction={handleConfirmChatAction}
                   onConnectIntegration={handleConnectIntegrationFromChat}
+                  onSkipConnect={handleSkipConnectFromChat}
                   onRetryFailed={handleRetryFailed}
                 />
               ) : (
@@ -826,6 +862,7 @@ export const HomeViewMinimal = memo(
                 onSubmit={handleActionSubmit}
                 onConfirmAction={handleConfirmChatAction}
                 onConnectIntegration={handleConnectIntegrationFromChat}
+                onSkipConnect={handleSkipConnectFromChat}
                 onRetryFailed={handleRetryFailed}
               />
             ) : null

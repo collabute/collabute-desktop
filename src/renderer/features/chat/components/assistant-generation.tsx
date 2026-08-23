@@ -16,6 +16,7 @@ import {
   type AssistantTimelineItem,
 } from "@renderer/features/chat/lib/assistant-timeline";
 import { buildToolWorkGroup } from "@renderer/features/chat/lib/tool-work-group";
+import { isDefaultConnectAssistantCopy } from "@renderer/features/chat/lib/connect-prompt-continue";
 import { ArtifactRenderer } from "./artifacts";
 import { MessageResponse } from "./message";
 import { ToolWorkRow } from "./tool-work-row";
@@ -30,6 +31,7 @@ type ArtifactRendererProps = Pick<
   | "onViewSchedule"
   | "teamMembers"
   | "onConnectIntegration"
+  | "onSkipConnect"
   | "onConfirmAction"
   | "onRetryFailed"
   | "onDisambiguationSelect"
@@ -174,42 +176,76 @@ export function AssistantGeneration({
     []
   );
 
-  const { timelineItems, connectPromptArtifacts, toolGroup, fallbackText } =
+  const { timelineItems, toolGroup, fallbackText, hasConnectCard } =
     useMemo(() => {
       const visibleArtifacts = filterVisibleArtifacts(message.artifacts);
-      const connectPromptArtifacts = visibleArtifacts.filter(
-        (artifact) => artifact.type === "connect_prompt"
-      );
-      const timelineArtifacts = visibleArtifacts.filter(
-        (artifact) => artifact.type !== "connect_prompt"
-      );
       const parts: AssistantMessagePart[] = message.assistantParts ?? [];
       const hasParts = parts.length > 0;
-      const timelineItems = hasParts
+      const rawItems = hasParts
         ? buildAssistantTimeline(
             parts,
-            timelineArtifacts,
+            visibleArtifacts,
             getHiddenAssistantTextChunkIds(message)
           )
-        : buildFallbackItems(message, timelineArtifacts);
+        : buildFallbackItems(message, visibleArtifacts);
+      const connectPromptData = visibleArtifacts
+        .filter((artifact) => artifact.type === "connect_prompt")
+        .map((artifact) => artifact.data)
+        .filter(
+          (
+            data
+          ): data is NonNullable<Artifact["data"]> & {
+            message?: string;
+          } => Boolean(data && typeof data === "object")
+        );
+      const timelineItems =
+        connectPromptData.length > 0
+          ? rawItems.filter(
+              (item) =>
+                item.kind !== "text" ||
+                !isDefaultConnectAssistantCopy(
+                  item.text,
+                  connectPromptData.map((data) => ({
+                    message:
+                      typeof data.message === "string" ? data.message : "",
+                  }))
+                )
+            )
+          : rawItems;
 
       return {
         timelineItems,
-        connectPromptArtifacts,
         toolGroup: buildToolWorkGroup(
           parts,
-          timelineArtifacts,
+          visibleArtifacts,
           message.artifacts ?? [],
           `group-${message.id}`
         ),
-        fallbackText: hasParts ? undefined : message.content,
+        fallbackText:
+          hasParts ||
+          (connectPromptData.length > 0 &&
+            isDefaultConnectAssistantCopy(
+              message.content,
+              connectPromptData.map((data) => ({
+                message: typeof data.message === "string" ? data.message : "",
+              }))
+            ))
+            ? undefined
+            : message.content,
+        hasConnectCard: visibleArtifacts.some(
+          (artifact) => artifact.type === "connect_prompt"
+        ),
       };
     }, [message]);
 
   const hasText = timelineItems.some((item) => item.kind === "text");
   const visibleText = collectVisibleText(timelineItems, fallbackText);
   const showThinking =
-    Boolean(message.isStreaming) && !hasText && !fallbackText && !toolGroup;
+    Boolean(message.isStreaming) &&
+    !hasText &&
+    !fallbackText &&
+    !toolGroup &&
+    !hasConnectCard;
   const showActions =
     !message.isStreaming && !message.error && Boolean(visibleText);
 
@@ -314,16 +350,6 @@ export function AssistantGeneration({
           </div>
         ) : null}
       </div>
-
-      {connectPromptArtifacts.map((artifact) => (
-        <ArtifactRenderer
-          key={artifact.id}
-          artifact={artifact}
-          layout="inline"
-          hasPrecedingText={hasText || Boolean(fallbackText)}
-          {...artifactRendererProps}
-        />
-      ))}
 
       {toolGroup ? (
         <div className="space-y-1">

@@ -110,6 +110,58 @@ describe("applyChatStreamEvent", () => {
     expect(next[0]?.artifacts ?? []).toEqual([]);
   });
 
+  it("creates a Teams connect prompt even without a loading artifact", () => {
+    const next = applyChatStreamEvent(
+      [assistant()],
+      "assistant-1",
+      {
+        type: "tool_result",
+        toolResult: {
+          id: "c1",
+          name: "getTeamsConversations",
+          result: {
+            type: "connect_prompt",
+            notConnected: true,
+            integrationType: "microsoft_teams",
+            integrationName: "Microsoft Teams",
+          },
+        },
+      },
+      {}
+    );
+
+    expect(next[0]?.artifacts).toEqual([
+      expect.objectContaining({
+        id: "c1",
+        type: "connect_prompt",
+        status: "complete",
+        toolName: "getTeamsConversations",
+      }),
+    ]);
+  });
+
+  it("does not create an incidental Outlook connect prompt without a loading artifact", () => {
+    const next = applyChatStreamEvent(
+      [assistant()],
+      "assistant-1",
+      {
+        type: "tool_result",
+        toolResult: {
+          id: "c1",
+          name: "getUpcomingCalendarEvents",
+          result: {
+            type: "connect_prompt",
+            notConnected: true,
+            integrationType: "outlook_calendar",
+          },
+        },
+      },
+      {}
+    );
+
+    expect(next[0]?.artifacts ?? []).toEqual([]);
+  });
+
   it("keeps a connect prompt from a hitl prepare tool", () => {
     const seeded = assistant([
       {

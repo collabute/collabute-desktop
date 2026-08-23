@@ -7,7 +7,8 @@ import {
 } from "@hugeicons/core-free-icons";
 import { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
-import type { NotionPagePreviewArtifactData } from "@renderer/features/chat/components/types";
+import type { NotionPagePreviewArtifactData, ConnectPromptArtifactData } from "@renderer/features/chat/components/types";
+import { connectPromptFromProvider } from "@renderer/features/chat/lib/connect-prompt-continue";
 import { TaskExecutionProgress } from "./task-execution-progress";
 import { ConnectPromptCard } from "./connect-prompt-card";
 import { useConfirmationHotkeys } from "./use-confirmation-hotkeys";
@@ -31,7 +32,12 @@ interface NotionPagePreviewCardProps {
     result?: Record<string, unknown>;
     error?: string;
   }>;
-  onConnectIntegration?: (integrationType: string) => Promise<void> | void;
+  onConnectIntegration?: (
+    integrationType: string,
+    data?: ConnectPromptArtifactData,
+    options?: { projectId?: string }
+  ) => Promise<void> | void;
+  onSkipConnect?: (data: ConnectPromptArtifactData) => Promise<void> | void;
 }
 
 const MARKDOWN_SNIPPET_LIMIT = 800;
@@ -70,6 +76,7 @@ export function NotionPagePreviewCard({
   onStateChange,
   onConfirm,
   onConnectIntegration,
+  onSkipConnect,
 }: NotionPagePreviewCardProps) {
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -138,20 +145,25 @@ export function NotionPagePreviewCard({
   }
 
   if (data.notConnected) {
+    const connectData = connectPromptFromProvider(
+      "notion",
+      "Notion",
+      (data as unknown as { message?: string }).message ??
+        "I can help with that, but Notion isn't connected yet. Connect it and I'll continue."
+    );
     return (
       <ConnectPromptCard
         integrationType="notion"
         integrationName="Notion"
+        toolName="prepareCreateNotionPage"
         hasPrecedingText={false}
-        message={
-          (data as unknown as { message?: string }).message ??
-          "I can help with that, but Notion isn't connected yet. Connect it and I'll continue."
-        }
+        message={connectData.message}
         onConnect={
           onConnectIntegration
-            ? () => onConnectIntegration("notion")
+            ? (options) => onConnectIntegration("notion", connectData, options)
             : undefined
         }
+        onSkip={onSkipConnect ? () => onSkipConnect(connectData) : undefined}
       />
     );
   }

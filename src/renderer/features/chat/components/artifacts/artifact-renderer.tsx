@@ -46,7 +46,7 @@ import { DisambiguationPromptCard } from "./disambiguation-prompt-card";
 import { ImplementationPreview } from "./implementation-preview";
 import { CompanyBrainResultCard } from "./company-brain-result-card";
 import { getToolLabel } from "./types";
-import { ALWAYS_VISIBLE_TOOLS } from "@renderer/features/chat/lib/artifact-registry";
+import { shouldHideArtifact } from "@renderer/features/chat/lib/artifact-filter";
 import { normalizeConnectPromptData } from "@renderer/features/integrations/lib/integration-requirements";
 import { parseTaskError } from "@renderer/features/tasks/lib/task-error-parse";
 import type { TranscriptFocus } from "@renderer/features/meetings/lib/transcript-focus";
@@ -72,6 +72,10 @@ interface ArtifactRendererProps {
     integrationType: string,
     data?: ConnectPromptArtifactData,
     options?: { projectId?: string }
+  ) => Promise<void> | void;
+  onSkipConnect?: (
+    data: ConnectPromptArtifactData,
+    artifactId: string
   ) => Promise<void> | void;
   onConfirmAction?: (
     pendingId: string,
@@ -145,7 +149,15 @@ function renderTaskExecutionError(
       userEmail={parsed.userEmail}
       onConnectLinear={
         parsed.kind === "not_connected" && onConnectIntegration
-          ? () => onConnectIntegration("linear")
+          ? () =>
+              onConnectIntegration("linear", {
+                type: "connect_prompt",
+                notConnected: true,
+                integrationType: "linear",
+                integrationName: "Linear",
+                message:
+                  "I can help with that, but Linear isn't connected yet. Connect it and I'll continue.",
+              })
           : undefined
       }
     />
@@ -212,6 +224,7 @@ export function ArtifactRenderer({
   onSuggestionModify,
   teamMembers,
   onConnectIntegration,
+  onSkipConnect,
   onConfirmAction,
   onRetryFailed,
   onDisambiguationSelect,
@@ -451,6 +464,11 @@ export function ArtifactRenderer({
             data={calendarData}
             onConfirm={onConfirmAction ?? (async () => ({ success: false }))}
             onConnectIntegration={onConnectIntegration}
+            onSkipConnect={
+              onSkipConnect
+                ? (data) => onSkipConnect(data, artifact.id)
+                : undefined
+            }
           />
         );
       }
@@ -477,6 +495,11 @@ export function ArtifactRenderer({
             data={emailData}
             onConfirm={onConfirmAction ?? (async () => ({ success: false }))}
             onConnectIntegration={onConnectIntegration}
+            onSkipConnect={
+              onSkipConnect
+                ? (data) => onSkipConnect(data, artifact.id)
+                : undefined
+            }
           />
         );
       }
@@ -490,6 +513,11 @@ export function ArtifactRenderer({
             data={notionData}
             onConfirm={onConfirmAction ?? (async () => ({ success: false }))}
             onConnectIntegration={onConnectIntegration}
+            onSkipConnect={
+              onSkipConnect
+                ? (data) => onSkipConnect(data, artifact.id)
+                : undefined
+            }
           />
         );
       }
@@ -517,13 +545,6 @@ export function ArtifactRenderer({
       }
 
       case "connect_prompt": {
-        // Background reads (calendar/org catch-up) must not paint a branded
-        // connect chip inside the reply. Prepare/confirm tools still may.
-        if (!ALWAYS_VISIBLE_TOOLS.has(artifact.toolName)) {
-          return null;
-        }
-
-        // Check if artifact.data has the connect prompt structure
         const resultData = artifact.data as
           | ConnectPromptArtifactData
           | {
@@ -542,7 +563,15 @@ export function ArtifactRenderer({
           return null;
         }
 
-        // Handle both old and new formats
+        if (
+          shouldHideArtifact(
+            artifact.toolName,
+            resultData as { type: string; [key: string]: unknown }
+          )
+        ) {
+          return null;
+        }
+
         const connectData = normalizeConnectPromptData(
           resultData as ConnectPromptArtifactData
         );
@@ -556,6 +585,8 @@ export function ArtifactRenderer({
             requiredAction={connectData.requiredAction}
             resume={connectData.resume}
             availableProjects={connectData.availableProjects}
+            scope={connectData.scope}
+            toolName={artifact.toolName}
             layout={layout}
             hasPrecedingText={hasPrecedingText}
             onConnect={
@@ -566,6 +597,11 @@ export function ArtifactRenderer({
                       connectData,
                       options
                     )
+                : undefined
+            }
+            onSkip={
+              onSkipConnect
+                ? () => onSkipConnect(connectData, artifact.id)
                 : undefined
             }
           />

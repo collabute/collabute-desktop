@@ -40,6 +40,69 @@ function isPendingConnection(result: unknown): boolean {
   );
 }
 
+function waitForPendingConnection(
+  provider: CanonicalIntegrationProvider
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timeout = window.setTimeout(() => {
+      cleanup();
+      reject(
+        new Error("Connection timed out. Finish connecting, then try again.")
+      );
+    }, 120_000);
+
+    const unsubs: Array<() => void> = [];
+    let settled = false;
+    const cleanup = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeout);
+      for (const unsub of unsubs) unsub();
+    };
+    const succeed = () => {
+      if (settled) return;
+      cleanup();
+      resolve();
+    };
+    const fail = (message: string) => {
+      if (settled) return;
+      cleanup();
+      reject(new Error(message));
+    };
+
+    if (provider === "outlook_calendar") {
+      unsubs.push(
+        window.collabute.outlookCalendar.onCallback((result) => {
+          if (result.success) succeed();
+          else fail(result.error ?? "Outlook connection failed");
+        })
+      );
+    }
+
+    unsubs.push(
+      window.collabute.integrations.onCallback((data) => {
+        if (normalizeIntegrationProvider(data.provider) !== provider) return;
+        if (data.success) succeed();
+        else fail(data.error ?? "Connection failed");
+      })
+    );
+
+    const poll = window.setInterval(() => {
+      void (async () => {
+        try {
+          if (provider === "outlook_calendar") {
+            const status = await window.collabute.outlookCalendar.getStatus();
+            if (status.connected) succeed();
+          }
+        } catch {
+          // keep waiting for the callback
+        }
+      })();
+    }, 2000);
+    unsubs.push(() => window.clearInterval(poll));
+  });
+}
+
 export function useIntegrationConnectAction({
   onOpenSettings,
 }: IntegrationConnectActionOptions = {}) {
@@ -198,7 +261,7 @@ export function useIntegrationConnectAction({
         }
 
         if (isPendingConnection(result)) {
-          return;
+          await waitForPendingConnection(normalizedProvider);
         }
 
         await invalidateIntegrationQueries(normalizedProvider);

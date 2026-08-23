@@ -13,10 +13,18 @@ import {
   useState,
 } from "react";
 import type { ExternalTask, TaskProviderType } from "@shared/types";
+import type { ConnectPromptArtifactData } from "@renderer/features/chat/components/types";
 import { useTaskInsight } from "@renderer/features/tasks/hooks/use-task-insight";
 import { useTaskChat } from "@renderer/features/tasks/hooks/use-task-chat";
 import { cn } from "@renderer/lib/utils";
 import { AssistantGeneration } from "@renderer/features/chat/components/assistant-generation";
+import { useIntegrationConnectAction } from "@renderer/features/integrations/hooks/use-integration-connect-action";
+import {
+  buildConnectContinueMessage,
+  buildSkipContinueMessage,
+  lastUserMessageContent,
+  mergeSkippedIntegrations,
+} from "@renderer/features/chat/lib/connect-prompt-continue";
 import {
   IntegrationMentionChipGroup,
   IntegrationMentionInlineOverlay,
@@ -69,6 +77,64 @@ export const TaskAIStrip = memo(function TaskAIStrip({
     stopGenerating,
     confirmAction,
   } = useTaskChat({ taskId, providerType });
+
+  const { connect: runIntegrationConnect } = useIntegrationConnectAction();
+
+  const handleConnectIntegration = useCallback(
+    async (
+      integrationType: string,
+      data?: ConnectPromptArtifactData,
+      options?: { projectId?: string }
+    ) => {
+      const connectData =
+        data ??
+        ({
+          type: "connect_prompt",
+          notConnected: true,
+          integrationType,
+          integrationName: integrationType,
+          message: "",
+        } as ConnectPromptArtifactData);
+      const resumeMessage = buildConnectContinueMessage(
+        connectData,
+        lastUserMessageContent(messages)
+      );
+      await runIntegrationConnect({
+        provider: integrationType,
+        data: connectData,
+        projectId: options?.projectId,
+        resume: () =>
+          sendMessage(resumeMessage, {
+            hidden: true,
+            providerContext: {
+              ...connectData.resume?.providerContext,
+              ...(options?.projectId
+                ? { posthog: { projectId: options.projectId } }
+                : {}),
+            },
+          }),
+      });
+      await onConnectIntegration?.(integrationType);
+    },
+    [messages, onConnectIntegration, runIntegrationConnect, sendMessage]
+  );
+
+  const handleSkipConnect = useCallback(
+    async (data: ConnectPromptArtifactData, artifactId: string) => {
+      await sendMessage(buildSkipContinueMessage(data.integrationName), {
+        hidden: true,
+        dismissConnectPromptId: artifactId,
+        providerContext: {
+          ...data.resume?.providerContext,
+          skippedIntegrations: mergeSkippedIntegrations(
+            data.resume?.providerContext?.skippedIntegrations,
+            data.integrationType
+          ),
+        },
+      });
+    },
+    [sendMessage]
+  );
 
   const handleSend = useCallback(
     (text: string, options?: ChatSendOptions) => {
@@ -174,7 +240,8 @@ export const TaskAIStrip = memo(function TaskAIStrip({
                     message={msg}
                     artifactRendererProps={{
                       onConfirmAction: confirmAction,
-                      onConnectIntegration,
+                      onConnectIntegration: handleConnectIntegration,
+                      onSkipConnect: handleSkipConnect,
                     }}
                   />
                 </motion.div>

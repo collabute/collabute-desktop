@@ -1086,6 +1086,7 @@ export type IntegrationMentionProvider =
 
 export interface ChatProviderContext {
   mentionedIntegrations?: IntegrationMentionProvider[];
+  skippedIntegrations?: string[];
   posthog?: {
     projectId?: string;
   };

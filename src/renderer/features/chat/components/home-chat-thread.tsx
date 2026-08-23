@@ -61,6 +61,10 @@ export interface HomeChatThreadProps {
     data?: ConnectPromptArtifactData,
     options?: { projectId?: string }
   ) => Promise<void> | void;
+  onSkipConnect?: (
+    data: ConnectPromptArtifactData,
+    artifactId: string
+  ) => Promise<void> | void;
   onConfirmAction?: (
     pendingId: string,
     confirmed: boolean,
@@ -86,6 +90,7 @@ export function HomeChatThread({
   teamMembers,
   onOpenSettings,
   onConnectIntegration,
+  onSkipConnect,
   onConfirmAction,
   onDisambiguationSelect,
 }: HomeChatThreadProps) {
@@ -144,6 +149,7 @@ export function HomeChatThread({
                       onConnectIntegration ??
                       (onOpenSettings ? fallbackConnectIntegration : undefined)
                     }
+                    onSkipConnect={onSkipConnect}
                     onConfirmAction={onConfirmAction}
                     onRetryFailed={handleRetryFailed}
                     onDisambiguationSelect={onDisambiguationSelect}
@@ -346,6 +352,7 @@ const HomeChatBubble = memo(
     onViewSchedule,
     teamMembers,
     onConnectIntegration,
+    onSkipConnect,
     onConfirmAction,
     onRetryFailed,
     onDisambiguationSelect,
@@ -360,6 +367,10 @@ const HomeChatBubble = memo(
       integrationType: string,
       data?: ConnectPromptArtifactData,
       options?: { projectId?: string }
+    ) => Promise<void> | void;
+    onSkipConnect?: (
+      data: ConnectPromptArtifactData,
+      artifactId: string
     ) => Promise<void> | void;
     onConfirmAction?: (
       pendingId: string,
@@ -456,6 +467,7 @@ const HomeChatBubble = memo(
       onViewSchedule,
       teamMembers,
       onConnectIntegration,
+      onSkipConnect,
       onConfirmAction,
       onRetryFailed,
       onDisambiguationSelect,
@@ -490,6 +502,7 @@ const HomeChatBubble = memo(
     prev.onViewMeeting === next.onViewMeeting &&
     prev.onViewSchedule === next.onViewSchedule &&
     prev.onConnectIntegration === next.onConnectIntegration &&
+    prev.onSkipConnect === next.onSkipConnect &&
     prev.onConfirmAction === next.onConfirmAction &&
     prev.onRetryFailed === next.onRetryFailed &&
     prev.onDisambiguationSelect === next.onDisambiguationSelect &&

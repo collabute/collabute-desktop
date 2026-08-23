@@ -14,6 +14,7 @@ import type {
   BulkTaskExecutionResult,
   BulkTaskPreviewArtifactData,
   BulkTaskPreviewRow,
+  ConnectPromptArtifactData,
 } from "@renderer/features/chat/components/types";
 import { cn } from "@renderer/lib/utils";
 import {
@@ -368,7 +369,11 @@ interface BulkTaskPreviewCardProps {
     result?: Record<string, unknown>;
     error?: string;
   }>;
-  onConnectIntegration?: (integrationType: string) => Promise<void> | void;
+  onConnectIntegration?: (
+    integrationType: string,
+    data?: ConnectPromptArtifactData,
+    options?: { projectId?: string }
+  ) => Promise<void> | void;
   onRetryFailed?: (payload: BulkRetryRequest) => void;
 }
 
@@ -680,7 +685,15 @@ export function BulkTaskPreviewCard({
         kind="not_connected"
         onConnectLinear={
           onConnectIntegration
-            ? () => onConnectIntegration("linear")
+            ? () =>
+                onConnectIntegration("linear", {
+                  type: "connect_prompt",
+                  notConnected: true,
+                  integrationType: "linear",
+                  integrationName: "Linear",
+                  message:
+                    "I can help with that, but Linear isn't connected yet. Connect it and I'll continue.",
+                })
             : undefined
         }
       />
@@ -703,7 +716,15 @@ export function BulkTaskPreviewCard({
               userEmail={parsedError.userEmail}
               onConnectLinear={
                 onConnectIntegration
-                  ? () => onConnectIntegration("linear")
+                  ? () =>
+                      onConnectIntegration("linear", {
+                        type: "connect_prompt",
+                        notConnected: true,
+                        integrationType: "linear",
+                        integrationName: "Linear",
+                        message:
+                          "I can help with that, but Linear isn't connected yet. Connect it and I'll continue.",
+                      })
                   : undefined
               }
             />
