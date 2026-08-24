@@ -25,6 +25,7 @@ import { IntegrationMentionChipGroup } from "./integration-mentions";
 import type {
   BulkRetryRequest,
   ChatMessage,
+  ConnectIntegrationOptions,
   ConnectPromptArtifactData,
   MessagePart,
 } from "./types";
@@ -59,7 +60,7 @@ export interface HomeChatThreadProps {
   onConnectIntegration?: (
     integrationType: string,
     data?: ConnectPromptArtifactData,
-    options?: { projectId?: string }
+    options?: ConnectIntegrationOptions
   ) => Promise<void> | void;
   onSkipConnect?: (
     data: ConnectPromptArtifactData,
@@ -153,7 +154,6 @@ export function HomeChatThread({
                     onConfirmAction={onConfirmAction}
                     onRetryFailed={handleRetryFailed}
                     onDisambiguationSelect={onDisambiguationSelect}
-                    onSuggestionSelect={onSuggestionClick}
                   />
                 </MessageScrollerItem>
               ))}
@@ -356,7 +356,6 @@ const HomeChatBubble = memo(
     onConfirmAction,
     onRetryFailed,
     onDisambiguationSelect,
-    onSuggestionSelect,
   }: {
     message: ChatMessage;
     currentUserName: string;
@@ -366,7 +365,7 @@ const HomeChatBubble = memo(
     onConnectIntegration?: (
       integrationType: string,
       data?: ConnectPromptArtifactData,
-      options?: { projectId?: string }
+      options?: ConnectIntegrationOptions
     ) => Promise<void> | void;
     onSkipConnect?: (
       data: ConnectPromptArtifactData,
@@ -386,7 +385,6 @@ const HomeChatBubble = memo(
       pendingId: string,
       optionId: string
     ) => Promise<void>;
-    onSuggestionSelect?: (text: string) => void;
   }) {
     const fileParts = useMemo(
       () =>
@@ -484,7 +482,6 @@ const HomeChatBubble = memo(
           <AssistantGeneration
             message={message}
             artifactRendererProps={artifactRendererProps}
-            onSuggestionSelect={onSuggestionSelect}
             footer={
               getConfirmationReceiptMetadata(message) ? null : (
                 <LlmFeedback traceId={message.traceId ?? message.id} />
@@ -505,8 +502,7 @@ const HomeChatBubble = memo(
     prev.onSkipConnect === next.onSkipConnect &&
     prev.onConfirmAction === next.onConfirmAction &&
     prev.onRetryFailed === next.onRetryFailed &&
-    prev.onDisambiguationSelect === next.onDisambiguationSelect &&
-    prev.onSuggestionSelect === next.onSuggestionSelect
+    prev.onDisambiguationSelect === next.onDisambiguationSelect
 );
 
 HomeChatBubble.displayName = "HomeChatBubble";

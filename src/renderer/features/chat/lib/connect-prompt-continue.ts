@@ -4,10 +4,20 @@ import type {
   ConnectPromptArtifactData,
   IntegrationType,
 } from "@renderer/features/chat/components/types";
+import type { ChatProviderContext } from "@shared/types";
 import { getToolLabel } from "@renderer/features/chat/components/artifacts/types";
-import { normalizeIntegrationProvider } from "@renderer/features/integrations/lib/integration-requirements";
+import {
+  getIntegrationProviderLabel,
+  normalizeIntegrationProvider,
+} from "@renderer/features/integrations/lib/integration-requirements";
 
-export function buildSkipContinueMessage(integrationName: string): string {
+export function buildSkipContinueMessage(
+  integrationName: string,
+  integrationType?: string
+): string {
+  if (isCalendarConnectProvider(integrationType)) {
+    return "Continue without a calendar. Do not ask me to connect Google Calendar or Outlook Calendar. Answer with the other context you have.";
+  }
   return `Continue without ${integrationName}. Do not ask me to connect it. Answer with the other context you have.`;
 }
 
@@ -35,10 +45,53 @@ export function resolveConnectResumeMessage(
 }
 
 export function buildConnectContinueMessage(
-  data: Pick<ConnectPromptArtifactData, "resume" | "integrationName">,
+  data: Pick<
+    ConnectPromptArtifactData,
+    "resume" | "integrationName" | "integrationType"
+  >,
   fallbackMessage?: string
 ): string {
-  return resolveConnectResumeMessage(data, fallbackMessage);
+  const original = resolveConnectResumeMessage(data, fallbackMessage);
+  if (!isCalendarConnectProvider(data.integrationType)) return original;
+  const ask = original.replace(/[.!?]+$/, "").trim();
+  return `${data.integrationName} is now connected. ${ask}. Use ${data.integrationName}. Do not ask me to connect a different calendar.`;
+}
+
+export function providerContextAfterConnect(
+  data: Pick<ConnectPromptArtifactData, "integrationType" | "resume">,
+  projectId?: string
+): ChatProviderContext {
+  const existing = data.resume?.providerContext;
+  const connected = data.integrationType;
+  const mentioned: string[] = (existing?.mentionedIntegrations ?? []).filter(
+    (id) => !isCalendarConnectProvider(id) || id === connected
+  );
+  if (!mentioned.includes(connected)) mentioned.unshift(connected);
+  const skipped = (existing?.skippedIntegrations ?? []).filter(
+    (id) => id !== connected
+  );
+  if (isCalendarConnectProvider(connected)) {
+    for (const id of CALENDAR_CONNECT_PROVIDERS) {
+      if (id !== connected && !skipped.includes(id)) skipped.push(id);
+    }
+  }
+  return {
+    ...existing,
+    mentionedIntegrations: mentioned as ChatProviderContext["mentionedIntegrations"],
+    skippedIntegrations: skipped.length > 0 ? skipped : undefined,
+    ...(projectId ? { posthog: { projectId } } : {}),
+  };
+}
+
+export function connectResumeSendOptions(
+  data: ConnectPromptArtifactData,
+  options?: { projectId?: string; artifactId?: string }
+) {
+  return {
+    hidden: true as const,
+    dismissConnectPromptId: options?.artifactId,
+    providerContext: providerContextAfterConnect(data, options?.projectId),
+  };
 }
 
 export function appendOutgoingTurn<T extends Pick<ChatMessage, "artifacts">>(
@@ -54,12 +107,42 @@ export function appendOutgoingTurn<T extends Pick<ChatMessage, "artifacts">>(
   return [...dismissed, userMessage, assistantMessage];
 }
 
+export const CALENDAR_CONNECT_PROVIDERS = [
+  "google_calendar",
+  "outlook_calendar",
+] as const;
+
+export function isCalendarConnectProvider(
+  integrationType?: string | null
+): boolean {
+  const provider = normalizeIntegrationProvider(integrationType);
+  return (
+    provider === "google_calendar" || provider === "outlook_calendar"
+  );
+}
+
+export function calendarProvidersToOffer(status?: {
+  google?: boolean;
+  outlook?: boolean;
+} | null): Array<(typeof CALENDAR_CONNECT_PROVIDERS)[number]> {
+  if (!status) return [...CALENDAR_CONNECT_PROVIDERS];
+  const available: Array<(typeof CALENDAR_CONNECT_PROVIDERS)[number]> = [];
+  if (!status.google) available.push("google_calendar");
+  if (!status.outlook) available.push("outlook_calendar");
+  return available.length > 0 ? available : [...CALENDAR_CONNECT_PROVIDERS];
+}
+
 export function mergeSkippedIntegrations(
   existing: string[] | undefined,
   integrationType: string
 ): string[] {
   const next = [...(existing ?? [])];
-  if (!next.includes(integrationType)) next.push(integrationType);
+  const extras = isCalendarConnectProvider(integrationType)
+    ? [...CALENDAR_CONNECT_PROVIDERS]
+    : [integrationType];
+  for (const id of extras) {
+    if (!next.includes(id)) next.push(id);
+  }
   return next;
 }
 
@@ -72,15 +155,68 @@ export function connectPromptSubtitle(
   return "Connect to continue";
 }
 
+function isDisplayableConnectTarget(target: string): boolean {
+  const trimmed = target.trim();
+  if (!trimmed) return false;
+  if (/[./:]/.test(trimmed)) return false;
+  return true;
+}
+
+export function withChosenConnectProvider(
+  data: ConnectPromptArtifactData,
+  provider?: IntegrationType
+): ConnectPromptArtifactData {
+  if (!provider) return data;
+  return {
+    ...data,
+    integrationType: provider,
+    integrationName: getIntegrationProviderLabel(
+      provider,
+      data.integrationName
+    ),
+  };
+}
+
 export function connectPromptTitle(
   integrationName: string,
   scope?: string | string[]
 ): string {
   const target = Array.isArray(scope) ? scope[0] : scope;
-  if (typeof target === "string" && target.trim()) {
-    return `${integrationName} — ${target.trim()}`;
+  if (typeof target === "string" && isDisplayableConnectTarget(target)) {
+    return `${integrationName}: ${target.trim()}`;
   }
   return integrationName;
+}
+
+const CALENDAR_ASK_RE =
+  /\b(calendars?|outlook|google calendar|gcal|agenda|upcoming events?|what'?s on|my schedule|my day)\b/i;
+
+export function askedForCalendarInResume(result: unknown): boolean {
+  if (!result || typeof result !== "object") return false;
+  const message = (result as { resume?: { message?: unknown } }).resume
+    ?.message;
+  return typeof message === "string" && CALENDAR_ASK_RE.test(message);
+}
+
+function withoutMarkdownHeadings(text: string): string {
+  return text.replace(/^#{1,6}\s+[^\n]+$/gm, "").trim();
+}
+
+function isConnectNudgeBody(body: string): boolean {
+  return (
+    /isn['’]t connected yet\. Connect it and I'll continue\.?$/i.test(body) ||
+    /needs to be reconnected\. Reconnect it and I'll continue\.?$/i.test(
+      body
+    ) ||
+    /Ask an admin to enable it for this workspace\.?$/i.test(body) ||
+    /Pick one and I'll continue\.?$/i.test(body) ||
+    (/\bisn['’]t connected\b/i.test(body) && /\bconnect it\b/i.test(body)) ||
+    (/\bisn['’]t connected\b/i.test(body) && /\bso i can['’]t\b/i.test(body)) ||
+    (/\bisn['’]t connected\b/i.test(body) &&
+      /\bafter it['’]?s connected\b/i.test(body)) ||
+    (/\bis not (currently )?connected\b/i.test(body) &&
+      /\bconnect it\b/i.test(body))
+  );
 }
 
 export function isDefaultConnectAssistantCopy(
@@ -92,14 +228,28 @@ export function isDefaultConnectAssistantCopy(
   if (prompts.some((prompt) => prompt.message.trim() === trimmed)) {
     return true;
   }
-  return (
-    /isn't connected yet\. Connect it and I'll continue\.?$/i.test(trimmed) ||
-    /needs to be reconnected\. Reconnect it and I'll continue\.?$/i.test(
-      trimmed
-    ) ||
-    /Ask an admin to enable it for this workspace\.?$/i.test(trimmed) ||
-    /Pick one and I'll continue\.?$/i.test(trimmed)
-  );
+  const body = withoutMarkdownHeadings(trimmed);
+  if (!body) return false;
+  if (prompts.some((prompt) => prompt.message.trim() === body)) {
+    return true;
+  }
+  return isConnectNudgeBody(body);
+}
+
+export function stripConnectNudgeCopy(
+  text: string,
+  prompts: Array<Pick<ConnectPromptArtifactData, "message">>
+): string {
+  const headings = text.match(/^#{1,6}\s+[^\n]+$/gm) ?? [];
+  if (isDefaultConnectAssistantCopy(text, prompts)) {
+    return headings.join("\n\n").trim();
+  }
+
+  return text
+    .split(/\n{2,}/)
+    .filter((block) => !isDefaultConnectAssistantCopy(block, prompts))
+    .join("\n\n")
+    .trim();
 }
 
 export function dismissConnectPromptArtifacts<

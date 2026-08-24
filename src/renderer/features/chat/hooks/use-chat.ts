@@ -165,6 +165,7 @@ export function useChat({
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const messagesRef = useRef<ChatMessage[]>([]);
+  const pendingFollowUpSuggestionsRef = useRef<Record<string, string[]>>({});
   const currentAssistantIdRef = useRef<string | null>(null);
   const currentSessionIdRef = useRef<string | null>(null);
   const conversationIdRef = useRef<string | null>(null);
@@ -370,6 +371,9 @@ export function useChat({
           })
         );
         hasTrackedStreamingRef.current.delete(assistantId);
+        if (state !== "done") {
+          delete pendingFollowUpSuggestionsRef.current[assistantId];
+        }
       }
 
       setIsLoading(false);
@@ -436,12 +440,25 @@ export function useChat({
       const pendingAssistantTextSnapshot = {
         ...pendingAssistantTextRef.current,
       };
+      const pendingFollowUps = activeAssistantId
+        ? pendingFollowUpSuggestionsRef.current[activeAssistantId]
+        : undefined;
       flushPendingAssistantText(activeAssistantId);
+      const messagesWithFollowUps = pendingFollowUps && activeAssistantId
+        ? applyFollowUpSuggestions(
+            messagesRef.current,
+            activeAssistantId,
+            pendingFollowUps
+          )
+        : messagesRef.current;
       const persistableMessages = buildPersistableHomeChatMessages(
-        messagesRef.current,
+        messagesWithFollowUps,
         pendingAssistantTextSnapshot,
         activeAssistantId
       );
+      if (activeAssistantId) {
+        delete pendingFollowUpSuggestionsRef.current[activeAssistantId];
+      }
 
       if (persistableMessages.length === 0) {
         return;
@@ -713,6 +730,8 @@ export function useChat({
           } else {
             invalidateHomeChatSessions();
           }
+        } else if (assistantId) {
+          delete pendingFollowUpSuggestionsRef.current[assistantId];
         }
         return;
       }
@@ -805,6 +824,8 @@ export function useChat({
         case "follow_up_suggestions":
           flushPendingAssistantText(assistantId);
           if (event.suggestions?.length) {
+            pendingFollowUpSuggestionsRef.current[assistantId] =
+              event.suggestions;
             setMessages((prev) =>
               applyFollowUpSuggestions(prev, assistantId, event.suggestions ?? [])
             );
@@ -1220,6 +1241,7 @@ export function useChat({
       contextKey
     );
     messagesRef.current = [];
+    pendingFollowUpSuggestionsRef.current = {};
     setMessages([]);
     setError(null);
     setIsLoading(false);
@@ -1241,6 +1263,7 @@ export function useChat({
     sendGenerationRef.current += 1;
     cancelActiveStream();
     messagesRef.current = [];
+    pendingFollowUpSuggestionsRef.current = {};
     setMessages([]);
     setError(null);
     setIsLoading(false);
@@ -1285,6 +1308,7 @@ export function useChat({
       flushPendingAssistantText();
       currentAssistantIdRef.current = null;
       currentSessionIdRef.current = null;
+      pendingFollowUpSuggestionsRef.current = {};
       messagesRef.current = loadedMessages;
       setMessages(loadedMessages);
       setError(null);

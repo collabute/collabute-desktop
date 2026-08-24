@@ -263,10 +263,14 @@ describe("ArtifactRenderer incidental connect prompts", () => {
     );
 
     expect(html).toContain('data-slot="connect-prompt-card"');
+    expect(html).toContain("Connect a calendar");
+    expect(html).toContain("Google Calendar");
     expect(html).toContain("Outlook Calendar");
     expect(html).toContain("Connect");
     expect(html).toContain("Skip");
-    expect(html).not.toContain("Connect Outlook Calendar");
+    expect(html).toContain('aria-label="Connect Google Calendar"');
+    expect(html).toContain('aria-label="Connect Outlook Calendar"');
+    expect(html).not.toContain("Connect Outlook Calendar</button>");
     expect(html).not.toContain("go connect");
   });
 });

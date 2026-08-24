@@ -79,6 +79,15 @@ function waitForPendingConnection(
       );
     }
 
+    if (provider === "google_calendar") {
+      unsubs.push(
+        window.collabute.googleCalendar.onCallback((result) => {
+          if (result.success) succeed();
+          else fail(result.error ?? "Google Calendar connection failed");
+        })
+      );
+    }
+
     unsubs.push(
       window.collabute.integrations.onCallback((data) => {
         if (normalizeIntegrationProvider(data.provider) !== provider) return;
@@ -92,6 +101,10 @@ function waitForPendingConnection(
         try {
           if (provider === "outlook_calendar") {
             const status = await window.collabute.outlookCalendar.getStatus();
+            if (status.connected) succeed();
+          }
+          if (provider === "google_calendar") {
+            const status = await window.collabute.googleCalendar.getStatus();
             if (status.connected) succeed();
           }
         } catch {

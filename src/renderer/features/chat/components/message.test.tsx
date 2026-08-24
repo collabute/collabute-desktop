@@ -13,29 +13,16 @@ If you want, I can next:
 2. search Teams for a specific topic or person,
 3. summarize the recent conversation thread if you want more detail.`;
 
-describe("MessageResponse follow-up chips", () => {
-  it("skips in-message SuggestedActions when structured follow-ups exist", () => {
-    const withStructured = renderToStaticMarkup(
+describe("MessageResponse suggestions", () => {
+  it("keeps assistant action lists as markdown instead of full-width buttons", () => {
+    const html = renderToStaticMarkup(
       <ThemeProvider>
-        <MessageResponse
-          onSuggestionSelect={() => {}}
-          hasStructuredFollowUps
-        >
-          {TEAMS_EXAMPLE}
-        </MessageResponse>
-      </ThemeProvider>
-    );
-    const withoutStructured = renderToStaticMarkup(
-      <ThemeProvider>
-        <MessageResponse onSuggestionSelect={() => {}}>
-          {TEAMS_EXAMPLE}
-        </MessageResponse>
+        <MessageResponse>{TEAMS_EXAMPLE}</MessageResponse>
       </ThemeProvider>
     );
 
-    expect(withoutStructured).toContain("not-prose");
-    expect(withoutStructured).toContain("If you want, I can next:");
-    expect(withStructured).not.toContain("not-prose");
-    expect(withStructured).toContain("very quiet right now");
+    expect(html).toContain("If you want, I can next:");
+    expect(html).toContain("very quiet right now");
+    expect(html).not.toContain("<button");
   });
 });

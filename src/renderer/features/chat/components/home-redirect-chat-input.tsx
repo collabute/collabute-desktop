@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, type ReactNode } from "react";
 import type { RecordingState } from "@shared/types";
 import { cn } from "@renderer/lib/utils";
 import { EnhancedChatInput } from "@renderer/features/chat/components/enhanced-input/enhanced-chat-input";
@@ -16,6 +16,7 @@ interface HomeRedirectChatInputProps {
   placeholder?: string;
   className?: string;
   redirectContext?: RedirectHomeChatContext;
+  topContent?: ReactNode;
 }
 
 export function HomeRedirectChatInput({
@@ -26,6 +27,7 @@ export function HomeRedirectChatInput({
   placeholder = "Ask anything",
   className,
   redirectContext,
+  topContent,
 }: HomeRedirectChatInputProps) {
   const handleSend = useCallback(
     (message: string, attachments?: File[], options?: ChatSendOptions) => {
@@ -52,6 +54,7 @@ export function HomeRedirectChatInput({
       showFooterHints={false}
       placeholder={placeholder}
       className={cn("bg-transparent p-0", className)}
+      topContent={topContent}
     />
   );
 }

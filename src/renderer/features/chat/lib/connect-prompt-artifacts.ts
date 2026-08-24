@@ -24,7 +24,7 @@ function inferProviderFromResume(
 
 function inferProviderFromTool(toolName?: string): string | null {
   if (!toolName) return null;
-  if (/calendar/i.test(toolName)) return "outlook_calendar";
+  if (/calendar/i.test(toolName)) return "google_calendar";
   if (/teams/i.test(toolName)) return "microsoft_teams";
   if (/slack/i.test(toolName)) return "slack";
   if (/vercel/i.test(toolName)) return "vercel";

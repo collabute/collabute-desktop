@@ -162,6 +162,30 @@ describe("applyChatStreamEvent", () => {
     expect(next[0]?.artifacts ?? []).toEqual([]);
   });
 
+  it("creates an Outlook connect prompt when the user asked about calendar", () => {
+    const next = applyChatStreamEvent(
+      [assistant()],
+      "assistant-1",
+      {
+        type: "tool_result",
+        toolResult: {
+          id: "c1",
+          name: "getUpcomingCalendarEvents",
+          result: {
+            type: "connect_prompt",
+            notConnected: true,
+            integrationType: "outlook_calendar",
+            integrationName: "Outlook Calendar",
+          },
+        },
+      },
+      { resume: { message: "hey catch me up with my calendar" } }
+    );
+
+    expect(next[0]?.artifacts?.[0]?.type).toBe("connect_prompt");
+    expect(next[0]?.artifacts?.[0]?.status).toBe("complete");
+  });
+
   it("keeps a connect prompt from a hitl prepare tool", () => {
     const seeded = assistant([
       {

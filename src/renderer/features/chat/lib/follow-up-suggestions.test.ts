@@ -77,4 +77,33 @@ describe("selectVisibleFollowUpSuggestions", () => {
       })
     ).toEqual([]);
   });
+
+  it("hides chips while an integration connect prompt is visible", () => {
+    expect(
+      selectVisibleFollowUpSuggestions({
+        messages: [
+          ...withChips,
+          message("assistant-2", "assistant", {
+            artifacts: [
+              {
+                id: "connect-1",
+                type: "connect_prompt",
+                status: "complete",
+                toolName: "getUpcomingCalendarEvents",
+                data: {
+                  type: "connect_prompt",
+                  notConnected: true,
+                  integrationType: "google_calendar",
+                  integrationName: "Google Calendar",
+                  message: "Connect a calendar",
+                },
+              },
+            ],
+          }),
+        ],
+        isLoading: false,
+        hasPendingAction: false,
+      })
+    ).toEqual([]);
+  });
 });

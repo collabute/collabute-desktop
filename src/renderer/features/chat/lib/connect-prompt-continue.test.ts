@@ -1,13 +1,21 @@
 import { describe, expect, it } from "bun:test";
 import type { ChatMessage } from "@renderer/features/chat/components/types";
 import {
+  askedForCalendarInResume,
   appendOutgoingTurn,
+  buildConnectContinueMessage,
   buildSkipContinueMessage,
+  calendarProvidersToOffer,
+  connectPromptTitle,
+  connectResumeSendOptions,
   dismissConnectPromptArtifacts,
   isDefaultConnectAssistantCopy,
   lastUserMessageContent,
   mergeSkippedIntegrations,
+  providerContextAfterConnect,
   resolveConnectResumeMessage,
+  stripConnectNudgeCopy,
+  withChosenConnectProvider,
 } from "./connect-prompt-continue";
 
 function user(id: string, content: string): ChatMessage {
@@ -32,6 +40,11 @@ describe("connect-prompt-continue", () => {
     expect(buildSkipContinueMessage("Microsoft Teams")).toBe(
       "Continue without Microsoft Teams. Do not ask me to connect it. Answer with the other context you have."
     );
+    expect(
+      buildSkipContinueMessage("Outlook Calendar", "outlook_calendar")
+    ).toBe(
+      "Continue without a calendar. Do not ask me to connect Google Calendar or Outlook Calendar. Answer with the other context you have."
+    );
   });
 
   it("resumes the original ask, then last user message, then a connected fallback", () => {
@@ -49,6 +62,20 @@ describe("connect-prompt-continue", () => {
     ).toBe("what are my open issues?");
     expect(resolveConnectResumeMessage({ integrationName: "Linear" })).toBe(
       "Continue now that Linear is connected."
+    );
+  });
+
+  it("tells the model which calendar just connected", () => {
+    expect(
+      buildConnectContinueMessage(
+        {
+          integrationName: "Google Calendar",
+          integrationType: "google_calendar",
+          resume: { message: "hey catch me up with my calendar" },
+        }
+      )
+    ).toBe(
+      "Google Calendar is now connected. hey catch me up with my calendar. Use Google Calendar. Do not ask me to connect a different calendar."
     );
   });
 
@@ -140,6 +167,10 @@ describe("connect-prompt-continue", () => {
     expect(
       mergeSkippedIntegrations(["microsoft_teams"], "microsoft_teams")
     ).toEqual(["microsoft_teams"]);
+    expect(mergeSkippedIntegrations([], "outlook_calendar")).toEqual([
+      "google_calendar",
+      "outlook_calendar",
+    ]);
   });
 
   it("hides the default connect assistant sentence", () => {
@@ -154,6 +185,40 @@ describe("connect-prompt-continue", () => {
         { message: "Connect Microsoft Teams." },
       ])
     ).toBe(false);
+    expect(
+      isDefaultConnectAssistantCopy(
+        "# Calendar catch-up\n\nOutlook Calendar isn't connected, so I can't see today's or upcoming events yet. Connect it, and I'll summarize your schedule.",
+        [{ message: "unused" }]
+      )
+    ).toBe(true);
+  });
+
+  it("keeps a real heading when stripping connect-nudge copy", () => {
+    expect(
+      stripConnectNudgeCopy(
+        "# Calendar catch-up\n\nOutlook Calendar isn't connected, so I can't see today's or upcoming events yet. Connect it, and I'll summarize your schedule.",
+        [{ message: "unused" }]
+      )
+    ).toBe("# Calendar catch-up");
+    expect(
+      stripConnectNudgeCopy(
+        "# Calendar catch-up\n\nOutlook Calendar isn't connected, so I can't identify your conflicts or back-to-back blocks yet.\n\nAfter it's connected, I'll review the next 48 hours.",
+        [{ message: "unused" }]
+      )
+    ).toBe("# Calendar catch-up");
+  });
+
+  it("treats a calendar ask in resume as user-facing", () => {
+    expect(
+      askedForCalendarInResume({
+        resume: { message: "hey catch me up with my calendar" },
+      })
+    ).toBe(true);
+    expect(
+      askedForCalendarInResume({
+        resume: { message: "Catch me up with the latest things in my projects." },
+      })
+    ).toBe(false);
   });
 
   it("reads the last visible user ask", () => {
@@ -164,5 +229,67 @@ describe("connect-prompt-continue", () => {
         user("user-2", "second"),
       ])
     ).toBe("second");
+  });
+
+  it("does not put OAuth scopes in the connect title", () => {
+    expect(connectPromptTitle("Outlook Calendar", "calendar.read")).toBe(
+      "Outlook Calendar"
+    );
+    expect(connectPromptTitle("Outlook Calendar", "Engineering standup")).toBe(
+      "Outlook Calendar: Engineering standup"
+    );
+  });
+
+  it("offers both calendars until one is already connected", () => {
+    expect(calendarProvidersToOffer(null)).toEqual([
+      "google_calendar",
+      "outlook_calendar",
+    ]);
+    expect(calendarProvidersToOffer({ google: true, outlook: false })).toEqual([
+      "outlook_calendar",
+    ]);
+  });
+
+  it("renames the connect prompt when the user picks a calendar", () => {
+    expect(
+      withChosenConnectProvider(
+        {
+          type: "connect_prompt",
+          notConnected: true,
+          integrationType: "outlook_calendar",
+          integrationName: "Outlook Calendar",
+          message: "Connect a calendar",
+        },
+        "google_calendar"
+      )
+    ).toMatchObject({
+      integrationType: "google_calendar",
+      integrationName: "Google Calendar",
+    });
+  });
+
+  it("dismisses the card and prefers the connected calendar on resume", () => {
+    const data = withChosenConnectProvider(
+      {
+        type: "connect_prompt",
+        notConnected: true,
+        integrationType: "outlook_calendar",
+        integrationName: "Outlook Calendar",
+        message: "Connect a calendar",
+        resume: {
+          message: "hey catch me up with my calendar",
+          providerContext: { mentionedIntegrations: ["outlook_calendar"] },
+        },
+      },
+      "google_calendar"
+    );
+    expect(providerContextAfterConnect(data)).toMatchObject({
+      mentionedIntegrations: ["google_calendar"],
+      skippedIntegrations: ["outlook_calendar"],
+    });
+    expect(connectResumeSendOptions(data, { artifactId: "cal-1" })).toMatchObject({
+      hidden: true,
+      dismissConnectPromptId: "cal-1",
+    });
   });
 });

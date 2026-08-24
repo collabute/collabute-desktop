@@ -11,12 +11,13 @@ import {
 import type { RetrievalSummaryPayload } from "@shared/types";
 import { filterVisibleArtifacts } from "@renderer/features/chat/lib/artifact-filter";
 import { getHiddenAssistantTextChunkIds } from "@renderer/features/chat/lib/chat-confirmation";
+import { cn } from "@renderer/lib/utils";
 import {
   buildAssistantTimeline,
   type AssistantTimelineItem,
 } from "@renderer/features/chat/lib/assistant-timeline";
 import { buildToolWorkGroup } from "@renderer/features/chat/lib/tool-work-group";
-import { isDefaultConnectAssistantCopy } from "@renderer/features/chat/lib/connect-prompt-continue";
+import { stripConnectNudgeCopy } from "@renderer/features/chat/lib/connect-prompt-continue";
 import { ArtifactRenderer } from "./artifacts";
 import { MessageResponse } from "./message";
 import { ToolWorkRow } from "./tool-work-row";
@@ -156,12 +157,10 @@ function buildFallbackItems(
 export function AssistantGeneration({
   message,
   artifactRendererProps,
-  onSuggestionSelect,
   footer,
 }: {
   message: AssistantGenerationMessage;
   artifactRendererProps: ArtifactRendererProps;
-  onSuggestionSelect?: (text: string) => void;
   footer?: ReactNode;
 }) {
   const [copied, setCopied] = useState(false);
@@ -198,19 +197,16 @@ export function AssistantGeneration({
             message?: string;
           } => Boolean(data && typeof data === "object")
         );
+      const connectCopyPrompts = connectPromptData.map((data) => ({
+        message: typeof data.message === "string" ? data.message : "",
+      }));
       const timelineItems =
         connectPromptData.length > 0
-          ? rawItems.filter(
-              (item) =>
-                item.kind !== "text" ||
-                !isDefaultConnectAssistantCopy(
-                  item.text,
-                  connectPromptData.map((data) => ({
-                    message:
-                      typeof data.message === "string" ? data.message : "",
-                  }))
-                )
-            )
+          ? rawItems.flatMap((item) => {
+              if (item.kind !== "text") return [item];
+              const text = stripConnectNudgeCopy(item.text, connectCopyPrompts);
+              return text ? [{ ...item, text }] : [];
+            })
           : rawItems;
 
       return {
@@ -221,16 +217,11 @@ export function AssistantGeneration({
           message.artifacts ?? [],
           `group-${message.id}`
         ),
-        fallbackText:
-          hasParts ||
-          (connectPromptData.length > 0 &&
-            isDefaultConnectAssistantCopy(
-              message.content,
-              connectPromptData.map((data) => ({
-                message: typeof data.message === "string" ? data.message : "",
-              }))
-            ))
-            ? undefined
+        fallbackText: hasParts
+          ? undefined
+          : connectPromptData.length > 0
+            ? stripConnectNudgeCopy(message.content, connectCopyPrompts) ||
+              undefined
             : message.content,
         hasConnectCard: visibleArtifacts.some(
           (artifact) => artifact.type === "connect_prompt"
@@ -267,10 +258,15 @@ export function AssistantGeneration({
   }, [visibleText]);
 
   return (
-    <div className="min-w-0 w-full space-y-2">
+    <div className={cn("min-w-0 w-full", hasConnectCard ? "space-y-6" : "space-y-2")}>
       {showThinking ? <ThinkingShimmer>Thinking</ThinkingShimmer> : null}
 
-      <div className="group/agentMessage relative space-y-1.5">
+      <div
+        className={cn(
+          "group/agentMessage relative",
+          hasConnectCard ? "space-y-6" : "space-y-1.5"
+        )}
+      >
         {timelineItems.map((item) => {
           if (item.kind === "text") {
             return (
@@ -282,10 +278,6 @@ export function AssistantGeneration({
                   className={CHAT_MARKDOWN_CLASS}
                   isStreaming={message.isStreaming}
                   showCaret={false}
-                  onSuggestionSelect={onSuggestionSelect}
-                  hasStructuredFollowUps={Boolean(
-                    message.followUpSuggestions?.length
-                  )}
                 >
                   {item.text}
                 </MessageResponse>
@@ -303,7 +295,12 @@ export function AssistantGeneration({
           }
 
           return (
-            <div key={item.id} className="my-1">
+            <div
+              key={item.id}
+              className={
+                item.artifact.type === "connect_prompt" ? undefined : "my-1"
+              }
+            >
               <ArtifactRenderer
                 artifact={item.artifact}
                 {...artifactRendererProps}
@@ -318,10 +315,6 @@ export function AssistantGeneration({
               className={CHAT_MARKDOWN_CLASS}
               isStreaming={message.isStreaming}
               showCaret={false}
-              onSuggestionSelect={onSuggestionSelect}
-              hasStructuredFollowUps={Boolean(
-                message.followUpSuggestions?.length
-              )}
             >
               {fallbackText}
             </MessageResponse>

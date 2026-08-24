@@ -51,6 +51,7 @@ import { useIntegrationConnectAction } from "@renderer/features/integrations/hoo
 import {
   buildConnectContinueMessage,
   buildSkipContinueMessage,
+  connectResumeSendOptions,
   lastUserMessageContent,
   mergeSkippedIntegrations,
 } from "@renderer/features/chat/lib/connect-prompt-continue";
@@ -382,7 +383,7 @@ export const HomeViewMinimal = memo(
       async (
         integrationType: string,
         data?: ConnectPromptArtifactData,
-        options?: { projectId?: string }
+        options?: { projectId?: string; artifactId?: string }
       ) => {
         const connectData =
           data ??
@@ -402,19 +403,11 @@ export const HomeViewMinimal = memo(
           data: connectData,
           projectId: options?.projectId,
           resume: () =>
-            onSendMessage(resumeMessage, undefined, {
-              hidden: true,
-              providerContext: {
-                ...connectData.resume?.providerContext,
-                ...(options?.projectId
-                  ? {
-                      posthog: {
-                        projectId: options.projectId,
-                      },
-                    }
-                  : {}),
-              },
-            }),
+            onSendMessage(
+              resumeMessage,
+              undefined,
+              connectResumeSendOptions(connectData, options)
+            ),
         });
       },
       [messages, onSendMessage, runIntegrationConnect]
@@ -422,7 +415,7 @@ export const HomeViewMinimal = memo(
 
     const handleSkipConnectFromChat = useCallback(
       async (data: ConnectPromptArtifactData, artifactId: string) => {
-        await onSendMessage(buildSkipContinueMessage(data.integrationName), undefined, {
+        await onSendMessage(buildSkipContinueMessage(data.integrationName, data.integrationType), undefined, {
           hidden: true,
           dismissConnectPromptId: artifactId,
           providerContext: {

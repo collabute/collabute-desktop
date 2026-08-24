@@ -20,8 +20,6 @@ import { ChatStatusLine } from "./chat-status-line";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { AI_CHAT_EVENTS } from "@renderer/lib/analytics/events";
 import { IntegrationMentionChipGroup } from "./integration-mentions";
-import { parseSuggestedActions } from "./parse-suggested-actions";
-import { SuggestedActions } from "./suggested-actions";
 import { STREAMDOWN_LINK_SAFETY } from "@renderer/lib/streamdown-link-safety";
 import {
   OPENMOJI_REHYPE_PLUGINS,
@@ -115,13 +113,6 @@ interface MessageResponseProps {
   children: string;
   className?: string;
   isStreaming?: boolean;
-  /**
-   * When provided and the message is not streaming, a trailing suggestion list
-   * is rendered as clickable chips that call this with the chosen action text.
-   * Skipped when structured follow-ups already exist on the message.
-   */
-  onSuggestionSelect?: (text: string) => void;
-  hasStructuredFollowUps?: boolean;
   /** Cloudflare-style answers have no caret. Default keeps other surfaces. */
   showCaret?: boolean;
 }
@@ -131,19 +122,9 @@ export const MessageResponse = memo(
     children,
     className,
     isStreaming,
-    onSuggestionSelect,
-    hasStructuredFollowUps = false,
     showCaret = true,
   }: MessageResponseProps) => {
     const shouldReduceMotion = useReducedMotion();
-
-    // Only convert completed messages — never parse a partial stream.
-    // Structured chips above the composer replace in-message lists.
-    const suggestions =
-      !isStreaming && onSuggestionSelect && !hasStructuredFollowUps
-        ? parseSuggestedActions(children)
-        : null;
-    const markdown = suggestions ? suggestions.preText : children;
 
     return (
       <div
@@ -152,7 +133,7 @@ export const MessageResponse = memo(
           className
         )}
       >
-        {markdown ? (
+        {children ? (
           <Streamdown
             animated={
               shouldReduceMotion || isStreaming
@@ -168,15 +149,8 @@ export const MessageResponse = memo(
             controls={STREAMDOWN_CONTROLS}
             linkSafety={STREAMDOWN_LINK_SAFETY}
           >
-            {markdown}
+            {children}
           </Streamdown>
-        ) : null}
-        {suggestions && onSuggestionSelect ? (
-          <SuggestedActions
-            leadIn={suggestions.leadIn}
-            actions={suggestions.actions}
-            onSelect={onSuggestionSelect}
-          />
         ) : null}
       </div>
     );
@@ -185,8 +159,6 @@ export const MessageResponse = memo(
     prevProps.children === nextProps.children &&
     prevProps.className === nextProps.className &&
     prevProps.isStreaming === nextProps.isStreaming &&
-    prevProps.onSuggestionSelect === nextProps.onSuggestionSelect &&
-    prevProps.hasStructuredFollowUps === nextProps.hasStructuredFollowUps &&
     prevProps.showCaret === nextProps.showCaret
 );
 

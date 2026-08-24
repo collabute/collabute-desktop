@@ -110,6 +110,23 @@ describe("integration requirement artifacts", () => {
     expect(getConnectPromptActionLabel(result)).toBe("Connect Google Calendar");
   });
 
+  it("does not assume Outlook when a calendar tool has no provider", () => {
+    const result = normalizeConnectPromptResult(
+      {
+        type: "calendar_events",
+        events: [],
+        notConnected: true,
+        error: "Calendar is not connected.",
+      },
+      { toolName: "getUpcomingCalendarEvents" }
+    );
+
+    expect(result).toMatchObject({
+      type: "connect_prompt",
+      integrationType: "google_calendar",
+    });
+  });
+
   it("normalizes access_prompt into ask_admin connect prompts", () => {
     const result = normalizeConnectPromptResult(
       {

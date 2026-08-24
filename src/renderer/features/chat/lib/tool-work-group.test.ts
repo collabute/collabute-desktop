@@ -45,6 +45,18 @@ describe("buildToolWorkGroup", () => {
     expect(group?.hasError).toBe(false);
   });
 
+  it("does not repeat the same calendar label twice", () => {
+    const group = buildToolWorkGroup([
+      toolCall("c1", "getUpcomingCalendarEvents"),
+      toolResult("c1", "getUpcomingCalendarEvents"),
+      toolCall("c2", "getCalendarEventsForDate"),
+      toolResult("c2", "getCalendarEventsForDate"),
+    ]);
+
+    expect(group?.label).toBe("Checked your calendar");
+    expect(group?.label).not.toContain("checked your calendar");
+  });
+
   it("keeps a present-tense label while a call is in flight", () => {
     const group = buildToolWorkGroup([toolCall("c1", "getRecentMeetings")]);
 

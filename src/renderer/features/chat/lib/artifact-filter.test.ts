@@ -92,6 +92,17 @@ describe("shouldHideArtifact", () => {
     ).toBe(false);
   });
 
+  it("shows calendar connect prompts when the user asked about calendar", () => {
+    expect(
+      shouldHideArtifact("getUpcomingCalendarEvents", {
+        type: "connect_prompt",
+        notConnected: true,
+        integrationType: "outlook_calendar",
+        resume: { message: "hey catch me up with my calendar" },
+      })
+    ).toBe(false);
+  });
+
   it("hides skipped connect prompts", () => {
     expect(
       shouldHideArtifact("getTeamsConversations", {

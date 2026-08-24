@@ -14,8 +14,12 @@ export function FollowUpChips({
   if (suggestions.length === 0) return null;
 
   return (
-    <div className={cn("mb-2 flex flex-wrap items-center gap-1.5", className)}>
-      {suggestions.map((text) => (
+    <div
+      role="group"
+      aria-label="Suggested replies"
+      className={cn("mb-2 flex flex-wrap items-center gap-1.5", className)}
+    >
+      {suggestions.slice(0, 3).map((text) => (
         <button
           key={text}
           type="button"

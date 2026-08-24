@@ -173,6 +173,12 @@ export interface ConnectPromptArtifactData {
   };
 }
 
+export interface ConnectIntegrationOptions {
+  projectId?: string;
+  provider?: IntegrationType;
+  artifactId?: string;
+}
+
 export interface TaskPreviewArtifactData {
   type: "task_preview";
   action: "create" | "update" | "assign";

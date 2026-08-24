@@ -81,29 +81,33 @@ function labelStateForCalls(calls: ToolWorkCall[]): "active" | "complete" | "err
   return "complete";
 }
 
+function uniqueWorkLabels(
+  calls: ToolWorkCall[],
+  state: "active" | "complete" | "error"
+): string[] {
+  const labels: string[] = [];
+  const seen = new Set<string>();
+  for (const call of calls) {
+    const label = getToolLabel(call.toolName, state);
+    const key = label.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    labels.push(label);
+  }
+  return labels;
+}
+
 function buildGroupLabel(calls: ToolWorkCall[]): string {
   const state = labelStateForCalls(calls);
-  const names = Array.from(new Set(calls.map((call) => call.toolName)));
+  const labels = uniqueWorkLabels(calls, state);
 
-  if (calls.length === 1) {
-    return getToolLabel(calls[0].toolName, state);
+  if (labels.length === 1) {
+    return labels[0];
   }
 
-  if (names.length === 1) {
-    const label = getToolLabel(names[0], state);
-    return `${label} (${calls.length})`;
-  }
-
-  if (names.length <= 3) {
-    return names
-      .map((name, index) => {
-        const count = calls.filter((call) => call.toolName === name).length;
-        const label =
-          count > 1
-            ? `${getToolLabel(name, state)} (${count})`
-            : getToolLabel(name, state);
-        return index === 0 ? label : lowerFirst(label);
-      })
+  if (labels.length <= 3) {
+    return labels
+      .map((label, index) => (index === 0 ? label : lowerFirst(label)))
       .join(", ");
   }
 

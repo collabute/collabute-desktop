@@ -12,6 +12,7 @@ import {
   isEvidenceArtifactType,
 } from "@renderer/features/chat/lib/artifact-registry";
 import {
+  askedForCalendarInResume,
   isSkippedConnectResult,
   mentionedProviderForConnect,
   skippedProviderInContext,
@@ -48,7 +49,12 @@ export function shouldHideArtifact(
       return true;
     }
     if (ALWAYS_VISIBLE_TOOLS.has(toolName)) return false;
-    if (mentionedProviderForConnect(result)) return false;
+    if (
+      mentionedProviderForConnect(result) ||
+      askedForCalendarInResume(result)
+    ) {
+      return false;
+    }
     return INCIDENTAL_CONNECT_TOOLS.has(toolName);
   }
 
@@ -78,10 +84,19 @@ export function shouldRenderInlineArtifactWithTrace(
   return INLINE_ARTIFACT_TYPES_WITH_TRACE.has(artifact.type);
 }
 
+function connectPromptProvider(artifact: Artifact): string | null {
+  const data = artifact.data;
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  const integrationType = (data as { integrationType?: unknown })
+    .integrationType;
+  return typeof integrationType === "string" ? integrationType : null;
+}
+
 /** Defense for persisted/replayed messages. Apply already drops evidence. */
 export function filterVisibleArtifacts(
   artifacts: Artifact[] | undefined
 ): Artifact[] {
+  const seenConnectProviders = new Set<string>();
   return (
     artifacts?.filter((artifact) => {
       if (!shouldRenderInlineArtifactWithTrace(artifact)) {
@@ -100,11 +115,24 @@ export function filterVisibleArtifacts(
       }
 
       if (artifact.status === "complete" && artifact.data) {
-        return !shouldHideArtifact(
-          artifact.toolName,
-          artifact.data as { type: string; [key: string]: unknown }
-        );
+        if (
+          shouldHideArtifact(
+            artifact.toolName,
+            artifact.data as { type: string; [key: string]: unknown }
+          )
+        ) {
+          return false;
+        }
       }
+
+      if (artifact.type === "connect_prompt") {
+        const provider = connectPromptProvider(artifact);
+        if (provider) {
+          if (seenConnectProviders.has(provider)) return false;
+          seenConnectProviders.add(provider);
+        }
+      }
+
       return true;
     }) ?? []
   );

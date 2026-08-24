@@ -9,6 +9,7 @@ import { CalendarEventPreviewCard } from "@renderer/features/chat/components/art
 import { SchedulePreviewCard } from "@renderer/features/chat/components/artifacts/schedule-preview-card";
 import { BulkTaskPreviewCard } from "@renderer/features/chat/components/artifacts/bulk-task-preview-card";
 import { ConnectPromptCard } from "@renderer/features/chat/components/artifacts/connect-prompt-card";
+import { withChosenConnectProvider } from "@renderer/features/chat/lib/connect-prompt-continue";
 import { EmailPreviewCard } from "@renderer/features/chat/components/artifacts/email-preview-card";
 import { NotionPagePreviewCard } from "@renderer/features/chat/components/artifacts/notion-page-preview-card";
 import { TaskPreviewCard } from "@renderer/features/chat/components/artifacts/task-preview-card";
@@ -18,6 +19,7 @@ import type {
   BulkRetryRequest,
   CalendarEventPreviewArtifactData,
   SchedulePreviewArtifactData,
+  ConnectIntegrationOptions,
   ConnectPromptArtifactData,
   EmailPreviewArtifactData,
   NotionPagePreviewArtifactData,
@@ -49,7 +51,7 @@ interface ChatActionTrayProps {
   onConnectIntegration?: (
     integrationType: string,
     data?: ConnectPromptArtifactData,
-    options?: { projectId?: string }
+    options?: ConnectIntegrationOptions
   ) => Promise<void> | void;
   onSkipConnect?: (
     data: ConnectPromptArtifactData,
@@ -222,7 +224,11 @@ function renderReviewArtifact({
         onConnect={
           onConnectIntegration
             ? (options) =>
-                onConnectIntegration(data.integrationType, data, options)
+                onConnectIntegration(
+                  options?.provider ?? data.integrationType,
+                  withChosenConnectProvider(data, options?.provider),
+                  { ...options, artifactId: action.artifact.id }
+                )
             : undefined
         }
         onSkip={

@@ -27,6 +27,9 @@ import { MeetingRoutineOffer } from "@renderer/features/meetings/components/meet
 import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
 import { HomeRedirectChatInput } from "@renderer/features/chat/components/home-redirect-chat-input";
+import { FollowUpChips } from "@renderer/features/chat/components/follow-up-chips";
+import { getLatestPendingChatAction } from "@renderer/features/chat/components/action-tray";
+import { selectVisibleFollowUpSuggestions } from "@renderer/features/chat/lib/follow-up-suggestions";
 import {
   IntegrationMentionChipGroup,
   type ChatSendOptions,
@@ -130,6 +133,7 @@ import type {
   Artifact,
   AssistantMessagePart,
   BulkRetryRequest,
+  ConnectIntegrationOptions,
   ConnectPromptArtifactData,
   IntegrationMention,
 } from "@renderer/features/chat/components/types";
@@ -137,6 +141,7 @@ import { useIntegrationConnectAction } from "@renderer/features/integrations/hoo
 import {
   buildConnectContinueMessage,
   buildSkipContinueMessage,
+  connectResumeSendOptions,
   dismissConnectPromptArtifacts,
   lastUserMessageContent,
   mergeSkippedIntegrations,
@@ -239,6 +244,7 @@ interface ChatMessage {
   error?: string;
   artifacts?: Artifact[];
   retrievalSummary?: QAStreamEvent["retrievalSummary"];
+  followUpSuggestions?: string[];
   assistantParts?: AssistantMessagePart[];
   traceSteps?: Array<NonNullable<QAStreamEvent["step"]>>;
 }
@@ -1006,6 +1012,21 @@ export const MeetingDetail = memo(
                 });
               }
               break;
+            case "follow_up_suggestions":
+              flushPendingAssistantText(assistantId);
+              if (event.suggestions?.length) {
+                setChatMessages((prev) =>
+                  prev.map((message) =>
+                    message.id === assistantId
+                      ? {
+                          ...message,
+                          followUpSuggestions: event.suggestions,
+                        }
+                      : message
+                  )
+                );
+              }
+              break;
             case "done":
               flushPendingAssistantText(assistantId);
               setChatMessages((prev) =>
@@ -1074,7 +1095,7 @@ export const MeetingDetail = memo(
       async (
         integrationType: string,
         data?: ConnectPromptArtifactData,
-        options?: { projectId?: string }
+        options?: { projectId?: string; artifactId?: string }
       ) => {
         const connectData =
           data ??
@@ -1094,19 +1115,11 @@ export const MeetingDetail = memo(
           data: connectData,
           projectId: options?.projectId,
           resume: () =>
-            handleSend(resumeMessage, undefined, {
-              hidden: true,
-              providerContext: {
-                ...connectData.resume?.providerContext,
-                ...(options?.projectId
-                  ? {
-                      posthog: {
-                        projectId: options.projectId,
-                      },
-                    }
-                  : {}),
-              },
-            }),
+            handleSend(
+              resumeMessage,
+              undefined,
+              connectResumeSendOptions(connectData, options)
+            ),
         });
       },
       [chatMessages, handleSend, runIntegrationConnect]
@@ -1117,7 +1130,7 @@ export const MeetingDetail = memo(
         setChatMessages((prev) =>
           dismissConnectPromptArtifacts(prev, artifactId)
         );
-        await handleSend(buildSkipContinueMessage(data.integrationName), undefined, {
+        await handleSend(buildSkipContinueMessage(data.integrationName, data.integrationType), undefined, {
           hidden: true,
           dismissConnectPromptId: artifactId,
           providerContext: {
@@ -1130,6 +1143,30 @@ export const MeetingDetail = memo(
         });
       },
       [handleSend]
+    );
+    const activeMeetingChatAction = useMemo(
+      () => getLatestPendingChatAction(chatMessages),
+      [chatMessages]
+    );
+    const meetingFollowUpSuggestions = useMemo(
+      () =>
+        selectVisibleFollowUpSuggestions({
+          messages: chatMessages,
+          isLoading: isChatLoading,
+          hasPendingAction: Boolean(activeMeetingChatAction),
+        }),
+      [activeMeetingChatAction, chatMessages, isChatLoading]
+    );
+    const handleMeetingFollowUp = useCallback(
+      (text: string) => {
+        void onRedirectToHomeChat(
+          text,
+          undefined,
+          undefined,
+          { meetingId }
+        );
+      },
+      [meetingId, onRedirectToHomeChat]
     );
 
     const handleAiChatScroll = useCallback(() => {
@@ -2251,6 +2288,14 @@ export const MeetingDetail = memo(
               onStopRecording={isLiveRecording ? onStopRecording : undefined}
               placeholder="Ask about this meeting..."
               redirectContext={{ meetingId }}
+              topContent={
+                activeTab === "ai" ? (
+                  <FollowUpChips
+                    suggestions={meetingFollowUpSuggestions}
+                    onSelect={handleMeetingFollowUp}
+                  />
+                ) : null
+              }
             />
           </footer>
         </div>
@@ -2709,7 +2754,7 @@ function ChatMessagesList({
   onConnectIntegration?: (
     integrationType: string,
     data?: ConnectPromptArtifactData,
-    options?: { projectId?: string }
+    options?: ConnectIntegrationOptions
   ) => Promise<void> | void;
   onSkipConnect?: (
     data: ConnectPromptArtifactData,
@@ -2776,7 +2821,7 @@ interface MeetingChatRowProps {
   onConnectIntegration?: (
     integrationType: string,
     data?: ConnectPromptArtifactData,
-    options?: { projectId?: string }
+    options?: ConnectIntegrationOptions
   ) => Promise<void> | void;
   onSkipConnect?: (
     data: ConnectPromptArtifactData,

@@ -18,11 +18,29 @@ export function selectVisibleFollowUpSuggestions({
   isLoading,
   hasPendingAction,
 }: {
-  messages: ChatMessage[];
+  messages: Array<
+    Pick<
+      ChatMessage,
+      "role" | "isStreaming" | "followUpSuggestions" | "artifacts"
+    >
+  >;
   isLoading: boolean;
   hasPendingAction: boolean;
 }): string[] {
-  if (isLoading || hasPendingAction) {
+  const hasConnectPrompt = messages.some((message) =>
+    message.artifacts?.some(
+      (artifact) =>
+        artifact.type === "connect_prompt" &&
+        artifact.status === "complete" &&
+        !(
+          artifact.data &&
+          typeof artifact.data === "object" &&
+          !Array.isArray(artifact.data) &&
+          (artifact.data as { skipped?: unknown }).skipped === true
+        )
+    )
+  );
+  if (isLoading || hasPendingAction || hasConnectPrompt) {
     return [];
   }
 

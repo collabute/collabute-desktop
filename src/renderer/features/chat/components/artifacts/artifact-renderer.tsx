@@ -10,6 +10,7 @@ import type {
   EmailPreviewArtifactData,
   NotionPagePreviewArtifactData,
   ConnectPromptArtifactData,
+  ConnectIntegrationOptions,
   VercelProjectSelectionArtifactData,
   VercelDeploymentStatusArtifactData,
   VercelBuildLogSummaryArtifactData,
@@ -48,6 +49,7 @@ import { CompanyBrainResultCard } from "./company-brain-result-card";
 import { getToolLabel } from "./types";
 import { shouldHideArtifact } from "@renderer/features/chat/lib/artifact-filter";
 import { normalizeConnectPromptData } from "@renderer/features/integrations/lib/integration-requirements";
+import { withChosenConnectProvider } from "@renderer/features/chat/lib/connect-prompt-continue";
 import { parseTaskError } from "@renderer/features/tasks/lib/task-error-parse";
 import type { TranscriptFocus } from "@renderer/features/meetings/lib/transcript-focus";
 
@@ -71,7 +73,7 @@ interface ArtifactRendererProps {
   onConnectIntegration?: (
     integrationType: string,
     data?: ConnectPromptArtifactData,
-    options?: { projectId?: string }
+    options?: ConnectIntegrationOptions
   ) => Promise<void> | void;
   onSkipConnect?: (
     data: ConnectPromptArtifactData,
@@ -593,9 +595,12 @@ export function ArtifactRenderer({
               onConnectIntegration
                 ? (options) =>
                     onConnectIntegration(
-                      connectData.integrationType,
-                      connectData,
-                      options
+                      options?.provider ?? connectData.integrationType,
+                      withChosenConnectProvider(
+                        connectData,
+                        options?.provider
+                      ),
+                      { ...options, artifactId: artifact.id }
                     )
                 : undefined
             }

@@ -14,6 +14,7 @@ describe("FollowUpChips", () => {
     expect(html).toContain("Draft a ticket");
     expect(html).toContain("Check Vercel");
     expect(html).toContain("rounded-full");
+    expect(html).toContain('aria-label="Suggested replies"');
   });
 
   it("renders nothing without suggestions", () => {

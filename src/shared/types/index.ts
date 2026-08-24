@@ -1003,7 +1003,8 @@ export type QAStreamEventType =
   | "tool_call"
   | "tool_result"
   | "step"
-  | "retrieval_summary";
+  | "retrieval_summary"
+  | "follow_up_suggestions";
 
 export type StreamStepStatus = "started" | "complete" | "error";
 
@@ -1028,6 +1029,7 @@ export interface QAStreamEvent {
   toolResult?: ToolResultInfo;
   step?: StreamStepInfo;
   retrievalSummary?: RetrievalSummaryPayload;
+  suggestions?: string[];
 }
 
 // General chat types (context-aware AI chat without meeting)

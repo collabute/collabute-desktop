@@ -20,10 +20,32 @@ describe("ConnectPromptCard", () => {
     expect(html).toContain("Fetching Teams messages");
     expect(html).toContain("Skip");
     expect(html).toContain("Connect");
-    expect(html).not.toContain("Connect Microsoft Teams");
+    expect(html).not.toContain("Connect Microsoft Teams</button>");
     expect(html).not.toContain("go connect");
     expect(html).not.toContain("come back");
     expect(html).not.toContain("Connect it and I'll continue");
+  });
+
+  it("lets the user pick Google or Outlook for a calendar connect", () => {
+    const html = renderToStaticMarkup(
+      <ConnectPromptCard
+        integrationType="outlook_calendar"
+        integrationName="Outlook Calendar"
+        message="Connect Outlook Calendar, and I'll summarize today's schedule."
+        scope="calendar.read"
+        toolName="getUpcomingCalendarEvents"
+        onConnect={() => {}}
+        onSkip={() => {}}
+      />
+    );
+
+    expect(html).toContain("Connect a calendar");
+    expect(html).toContain("Google Calendar");
+    expect(html).toContain("Outlook Calendar");
+    expect(html).toContain("Skip");
+    expect(html).not.toContain("calendar.read");
+    expect(html).toContain('aria-label="Connect Google Calendar"');
+    expect(html).toContain('aria-label="Connect Outlook Calendar"');
   });
 
   it("keeps admin action labels and still offers Skip", () => {

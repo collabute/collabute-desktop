@@ -18,6 +18,7 @@ import {
   buildRetrievalConfig,
   validateRetrievalConfig,
 } from "@shared/retrieval-contract";
+import { applyFollowUpSuggestions } from "@renderer/features/chat/lib/follow-up-suggestions";
 import type { ChatSendOptions } from "@renderer/features/chat/components/integration-mentions";
 import {
   patchArtifactsByPendingId,
@@ -295,6 +296,19 @@ export function useTaskChat({
                 },
               ];
             });
+          }
+          break;
+
+        case "follow_up_suggestions":
+          flushPendingAssistantText(assistantId);
+          if (event.suggestions?.length) {
+            setMessages((prev) =>
+              applyFollowUpSuggestions(
+                prev,
+                assistantId,
+                event.suggestions ?? []
+              )
+            );
           }
           break;
       }

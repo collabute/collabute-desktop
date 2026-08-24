@@ -779,4 +779,79 @@ describe("HomeChatThread connect Skip/Connect card", () => {
     expect(html).toContain("Skip");
     expect(html).toContain("Connect");
   });
+
+  it("shows Skip and Connect when the user asked to catch up with their calendar", () => {
+    const html = renderToStaticMarkup(
+      <ThemeProvider>
+        <HomeChatThread
+          messages={[
+            {
+              id: "user-1",
+              role: "user",
+              content: "hey catch me up with my calendar",
+              timestamp: 0,
+            },
+            {
+              id: "assistant-1",
+              role: "assistant",
+              content:
+                "# Calendar catch-up\n\nOutlook Calendar isn't connected, so I can't see today's or upcoming events yet. Connect it, and I'll summarize your schedule, key meetings, and any conflicts.",
+              timestamp: 1,
+              isStreaming: false,
+              assistantParts: [
+                {
+                  id: "part-tool-call-cal",
+                  type: "tool_call",
+                  toolCallId: "cal-1",
+                  toolName: "getUpcomingCalendarEvents",
+                },
+                {
+                  id: "part-tool-result-cal",
+                  type: "tool_result",
+                  toolCallId: "cal-1",
+                  toolName: "getUpcomingCalendarEvents",
+                },
+                {
+                  id: "t1",
+                  type: "text_chunk",
+                  text: "# Calendar catch-up\n\nOutlook Calendar isn't connected, so I can't see today's or upcoming events yet. Connect it, and I'll summarize your schedule, key meetings, and any conflicts.",
+                },
+              ],
+              artifacts: [
+                {
+                  id: "cal-1",
+                  type: "connect_prompt",
+                  status: "complete",
+                  toolName: "getUpcomingCalendarEvents",
+                  data: {
+                    type: "connect_prompt",
+                    notConnected: true,
+                    integrationType: "outlook_calendar",
+                    integrationName: "Outlook Calendar",
+                    message:
+                      "Outlook Calendar isn't connected, so I can't see today's or upcoming events yet. Connect it, and I'll summarize your schedule, key meetings, and any conflicts.",
+                    resume: { message: "hey catch me up with my calendar" },
+                  },
+                },
+              ],
+            },
+          ]}
+          isLoading={false}
+          currentUserName="Sadi"
+          onSuggestionClick={() => {}}
+          onConnectIntegration={() => {}}
+          onSkipConnect={() => {}}
+        />
+      </ThemeProvider>
+    );
+
+    expect(html).toContain('data-slot="connect-prompt-card"');
+    expect(html).toContain("Connect a calendar");
+    expect(html).toContain("Google Calendar");
+    expect(html).toContain("Outlook Calendar");
+    expect(html).toContain("Skip");
+    expect(html).toContain("Connect");
+    expect(html).toContain("Calendar catch-up");
+    expect(html).not.toContain("Connect it, and I'll summarize");
+  });
 });

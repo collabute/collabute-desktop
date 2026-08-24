@@ -9,6 +9,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -18,10 +19,14 @@ import { useTaskInsight } from "@renderer/features/tasks/hooks/use-task-insight"
 import { useTaskChat } from "@renderer/features/tasks/hooks/use-task-chat";
 import { cn } from "@renderer/lib/utils";
 import { AssistantGeneration } from "@renderer/features/chat/components/assistant-generation";
+import { FollowUpChips } from "@renderer/features/chat/components/follow-up-chips";
+import { getLatestPendingChatAction } from "@renderer/features/chat/components/action-tray";
+import { selectVisibleFollowUpSuggestions } from "@renderer/features/chat/lib/follow-up-suggestions";
 import { useIntegrationConnectAction } from "@renderer/features/integrations/hooks/use-integration-connect-action";
 import {
   buildConnectContinueMessage,
   buildSkipContinueMessage,
+  connectResumeSendOptions,
   lastUserMessageContent,
   mergeSkippedIntegrations,
 } from "@renderer/features/chat/lib/connect-prompt-continue";
@@ -84,7 +89,7 @@ export const TaskAIStrip = memo(function TaskAIStrip({
     async (
       integrationType: string,
       data?: ConnectPromptArtifactData,
-      options?: { projectId?: string }
+      options?: { projectId?: string; artifactId?: string }
     ) => {
       const connectData =
         data ??
@@ -104,15 +109,10 @@ export const TaskAIStrip = memo(function TaskAIStrip({
         data: connectData,
         projectId: options?.projectId,
         resume: () =>
-          sendMessage(resumeMessage, {
-            hidden: true,
-            providerContext: {
-              ...connectData.resume?.providerContext,
-              ...(options?.projectId
-                ? { posthog: { projectId: options.projectId } }
-                : {}),
-            },
-          }),
+          sendMessage(
+            resumeMessage,
+            connectResumeSendOptions(connectData, options)
+          ),
       });
       await onConnectIntegration?.(integrationType);
     },
@@ -121,7 +121,7 @@ export const TaskAIStrip = memo(function TaskAIStrip({
 
   const handleSkipConnect = useCallback(
     async (data: ConnectPromptArtifactData, artifactId: string) => {
-      await sendMessage(buildSkipContinueMessage(data.integrationName), {
+      await sendMessage(buildSkipContinueMessage(data.integrationName, data.integrationType), {
         hidden: true,
         dismissConnectPromptId: artifactId,
         providerContext: {
@@ -141,6 +141,19 @@ export const TaskAIStrip = memo(function TaskAIStrip({
       if (text.trim()) void sendMessage(text, options);
     },
     [sendMessage]
+  );
+  const activeChatAction = useMemo(
+    () => getLatestPendingChatAction(messages),
+    [messages]
+  );
+  const followUpSuggestions = useMemo(
+    () =>
+      selectVisibleFollowUpSuggestions({
+        messages,
+        isLoading: chatLoading,
+        hasPendingAction: Boolean(activeChatAction),
+      }),
+    [activeChatAction, chatLoading, messages]
   );
 
   // Auto-scroll on new messages
@@ -266,8 +279,12 @@ export const TaskAIStrip = memo(function TaskAIStrip({
 
       {/* ── Floating input island ──────────────────────────── */}
       <div className="shrink-0 p-3">
-        {/* Suggestion chips — directly above the input */}
-        {hasSuggestions && !hasChat && (
+        {hasChat ? (
+          <FollowUpChips
+            suggestions={followUpSuggestions}
+            onSelect={handleSend}
+          />
+        ) : hasSuggestions ? (
           <div className="flex flex-wrap gap-1.5 pb-2">
             {insight.suggestions.map((suggestion, i) => (
               <motion.button
@@ -293,7 +310,7 @@ export const TaskAIStrip = memo(function TaskAIStrip({
               </motion.button>
             ))}
           </div>
-        )}
+        ) : null}
 
         <TaskChatInput
           onSubmit={handleSend}
