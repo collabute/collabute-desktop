@@ -334,10 +334,14 @@ export function buildTryNowPrompt(
     : options?.meetingId
       ? "Focus on the meeting I have open."
       : null;
+  const meetingIdLine = options?.meetingId
+    ? `Meeting ID: ${options.meetingId}.`
+    : null;
 
   return [
     routine.prompt,
     focus,
+    meetingIdLine,
     "",
     "Run this once now. Use whatever meetings, tasks, and calendar data you can access.",
     "If an integration is missing, still write the full answer from available data and mention the gap.",

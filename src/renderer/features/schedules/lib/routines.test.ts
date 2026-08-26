@@ -56,6 +56,7 @@ describe("routines catalog", () => {
       meetingId: "mtg_1",
     });
     expect(prompt).toContain("Focus on this meeting: Design sync.");
+    expect(prompt).toContain("Meeting ID: mtg_1.");
   });
 
   it("tags every routine with a job, scope, and moment", () => {
