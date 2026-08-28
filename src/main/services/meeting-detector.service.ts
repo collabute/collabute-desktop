@@ -8,6 +8,7 @@ import {
   isLikelyMeetingCode,
   isLiveMeetingUrl,
   ABSENCE_MISS_THRESHOLD,
+  END_REPROMPT_COOLDOWN_MS,
   LEAVE_SIGNAL_CONFIRMATIONS,
   MeetingEndMissTracker,
   type MeetingEndedReason,
@@ -123,6 +124,8 @@ type ScriptProbeResult = { ok: true; value: string } | { ok: false };
 
 export interface MeetingDetectorAudioSnapshot {
   lastSpeechAt: number | null;
+  lastMicSpeechAt: number | null;
+  lastSystemSpeechAt: number | null;
   hasHeardSpeech: boolean;
 }
 
@@ -146,6 +149,7 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
   private endEmitInFlight = false;
   private started = false;
   private watchStartedAt = 0;
+  private endCanceledUntil = 0;
   private powerState: GranolaPowerState = "awake";
   private readonly getCallAudioSnapshot:
     | (() => MeetingDetectorAudioSnapshot)
@@ -187,11 +191,20 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
     this.leaveTracker = new MeetingEndMissTracker(LEAVE_SIGNAL_CONFIRMATIONS);
     this.endEmitInFlight = false;
     this.watchStartedAt = Date.now();
+    this.endCanceledUntil = 0;
     this.powerState = "awake";
 
     if (DEBUG_MEETING_DETECTOR) {
       console.log("[MeetingDetector] Watching meeting:", this.watchedMeeting);
     }
+  }
+
+  /** Patch watched metadata without resetting grace or end-in-flight. */
+  updateWatchedMeeting(patch: Partial<WatchedMeeting>): void {
+    if (!this.watchedMeeting) {
+      return;
+    }
+    this.watchedMeeting = { ...this.watchedMeeting, ...patch };
   }
 
   clearWatch(): void {
@@ -200,14 +213,16 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
     this.leaveTracker = new MeetingEndMissTracker(LEAVE_SIGNAL_CONFIRMATIONS);
     this.endEmitInFlight = false;
     this.watchStartedAt = 0;
+    this.endCanceledUntil = 0;
     this.powerState = "awake";
   }
 
-  /** Keep watching after soft-cancel; reset absence streak so we don't re-fire immediately. */
+  /** Keep watching after soft-cancel; cooldown so the popup cannot loop. */
   acknowledgeEndCanceled(): void {
     this.missTracker.reset();
     this.leaveTracker.reset();
     this.endEmitInFlight = false;
+    this.endCanceledUntil = Date.now() + END_REPROMPT_COOLDOWN_MS;
   }
 
   /** Granola: computer sleep ends transcription. */
@@ -303,6 +318,18 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
 
   private async pollWatchedMeeting(watched: WatchedMeeting): Promise<void> {
     const probe = await this.probeSourceAppContexts(watched.appName);
+            if (probe.ok && probe.contexts.length === 0 && this.isSupportedBrowser(watched.appName)) {
+      // Chrome/Safari reporting zero tabs is a probe miss, not "left the call".
+      if (DEBUG_MEETING_DETECTOR) {
+        console.log(
+          "[MeetingDetector] Treating empty browser tab dump as failed probe"
+        );
+      }
+      this.evaluateAndMaybeEnd(watched, { kind: "present" }, {
+        skipTrackerUpdate: true,
+      });
+      return;
+    }
     if (!probe.ok) {
       // Script timeout/failure is not evidence the meeting ended.
       if (DEBUG_MEETING_DETECTOR) {
@@ -354,16 +381,18 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
       }
     }
 
+    if (this.endCanceledUntil > 0 && Date.now() < this.endCanceledUntil) {
+      return;
+    }
+
     const audio = this.readCallAudioSnapshot();
     const decision = evaluateGranolaEnd({
       presence,
       now: Date.now(),
       watchStartedAt: this.watchStartedAt,
-      leaveConfirmations: this.leaveTracker.getMissCount(),
-      absenceMisses: this.missTracker.getMissCount(),
       lastSpeechAt: audio.lastSpeechAt,
-      hasHeardSpeech: audio.hasHeardSpeech,
-      scheduledEndIso: watched.scheduledEnd ?? null,
+      lastMicSpeechAt: audio.lastMicSpeechAt,
+      lastSystemSpeechAt: audio.lastSystemSpeechAt,
       powerState: this.powerState,
     });
 
@@ -381,6 +410,8 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
       return (
         this.getCallAudioSnapshot?.() ?? {
           lastSpeechAt: null,
+          lastMicSpeechAt: null,
+          lastSystemSpeechAt: null,
           hasHeardSpeech: false,
         }
       );
@@ -391,7 +422,12 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
           error instanceof Error ? error.message : error
         );
       }
-      return { lastSpeechAt: null, hasHeardSpeech: false };
+      return {
+        lastSpeechAt: null,
+        lastMicSpeechAt: null,
+        lastSystemSpeechAt: null,
+        hasHeardSpeech: false,
+      };
     }
   }
 

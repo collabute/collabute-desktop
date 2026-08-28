@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   ABSENCE_MISS_THRESHOLD,
   AUDIO_END_VETO_MS,
+  DUAL_SILENCE_MS,
   evaluateWatchedPresence,
   extractMeetingCode,
   isMeetingLeaveTitle,
@@ -79,17 +80,30 @@ describe("meeting-end-detection helpers", () => {
 
   it("keeps pre-#115 absence timing and Granola-style end gates", () => {
     expect(ABSENCE_MISS_THRESHOLD).toBe(4);
-    expect(WATCH_END_GRACE_MS).toBeGreaterThanOrEqual(60_000);
+    expect(WATCH_END_GRACE_MS).toBe(5 * 60_000);
+    expect(DUAL_SILENCE_MS).toBeGreaterThanOrEqual(60_000);
     expect(AUDIO_END_VETO_MS).toBeGreaterThanOrEqual(30_000);
     expect(LEAVE_SIGNAL_CONFIRMATIONS).toBeGreaterThanOrEqual(2);
   });
 
   it("extracts Meet-style codes", () => {
     expect(extractMeetingCode("abc-defg-hij - Google Meet")).toBe("abc-defg-hij");
+    expect(extractMeetingCode("https://meet.google.com/abc-defg-hij")).toBe(
+      "abc-defg-hij"
+    );
   });
 });
 
 describe("evaluateWatchedPresence", () => {
+  it("treats a Meet tab with a missing URL as related to the watched call", () => {
+    const presence = evaluateWatchedPresence(
+      [{ windowTitle: "Meet", meetingUrl: null }],
+      watchedMeet,
+      NATIVE_APPS
+    );
+    expect(presence).toEqual({ kind: "present" });
+  });
+
   it("returns present when the watched Meet tab is still live", () => {
     const presence = evaluateWatchedPresence(
       [

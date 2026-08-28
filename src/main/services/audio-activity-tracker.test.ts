@@ -23,5 +23,16 @@ describe("AudioActivityTracker", () => {
     tracker.reset();
     expect(tracker.hasHeardSpeech()).toBe(false);
     expect(tracker.getLastSpeechAt()).toBeNull();
+    expect(tracker.getLastMicSpeechAt()).toBeNull();
+    expect(tracker.getLastSystemSpeechAt()).toBeNull();
+  });
+
+  it("tracks mic and desktop speech separately", () => {
+    const tracker = new AudioActivityTracker(0.02);
+    tracker.ingest(0.05, 1_000, "microphone");
+    tracker.ingest(0.08, 2_000, "system");
+    expect(tracker.getLastMicSpeechAt()).toBe(1_000);
+    expect(tracker.getLastSystemSpeechAt()).toBe(2_000);
+    expect(tracker.getLastSpeechAt()).toBe(2_000);
   });
 });

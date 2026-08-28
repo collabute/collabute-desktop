@@ -163,6 +163,8 @@ class CollabuteApp {
     this.meetingDetector = new MeetingDetectorService({
       getCallAudioSnapshot: () => ({
         lastSpeechAt: this.recordingService.getLastSpeechAt(),
+        lastMicSpeechAt: this.recordingService.getLastMicSpeechAt(),
+        lastSystemSpeechAt: this.recordingService.getLastSystemSpeechAt(),
         hasHeardSpeech: this.recordingService.hasHeardCallAudio(),
       }),
     });
@@ -1643,7 +1645,7 @@ class CollabuteApp {
       return;
     }
 
-    this.meetingDetector.watchMeeting({
+    this.meetingDetector.updateWatchedMeeting({
       id: input.detectionId,
       title: input.title,
       meetingUrl: input.meetingUrl,

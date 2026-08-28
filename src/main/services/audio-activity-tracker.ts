@@ -1,19 +1,32 @@
+import type { AudioSource } from "./audio/types";
+
 /**
- * Tracks recent call audio (mic + system) so meeting-end can veto while the
- * call is still producing sound — same idea as Granola's silence-based end.
+ * Tracks recent call audio (mic + system) so meeting-end can require both
+ * channels to be quiet before showing the stop popup.
  */
 export class AudioActivityTracker {
   private lastSpeechAt: number | null = null;
+  private lastMicSpeechAt: number | null = null;
+  private lastSystemSpeechAt: number | null = null;
   private heardSpeech = false;
 
   constructor(private readonly speechThreshold: number = 0.02) {}
 
-  ingest(rms: number, now: number = Date.now()): void {
+  ingest(
+    rms: number,
+    now: number = Date.now(),
+    source?: AudioSource
+  ): void {
     if (rms < this.speechThreshold) {
       return;
     }
     this.lastSpeechAt = now;
     this.heardSpeech = true;
+    if (source === "microphone") {
+      this.lastMicSpeechAt = now;
+    } else if (source === "system") {
+      this.lastSystemSpeechAt = now;
+    }
   }
 
   /** True when speech was observed within the veto window. */
@@ -32,8 +45,18 @@ export class AudioActivityTracker {
     return this.lastSpeechAt;
   }
 
+  getLastMicSpeechAt(): number | null {
+    return this.lastMicSpeechAt;
+  }
+
+  getLastSystemSpeechAt(): number | null {
+    return this.lastSystemSpeechAt;
+  }
+
   reset(): void {
     this.lastSpeechAt = null;
+    this.lastMicSpeechAt = null;
+    this.lastSystemSpeechAt = null;
     this.heardSpeech = false;
   }
 }
