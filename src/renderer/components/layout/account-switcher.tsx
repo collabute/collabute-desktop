@@ -118,8 +118,8 @@ export function AccountSwitcher({
                 onClose();
               }}
               className={cn(
-                "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors",
-                isActive ? "bg-muted" : "hover:bg-muted",
+                "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left sidebar-row-hover",
+                isActive && "sidebar-glass-active",
                 !isActive && switchDisabled && "cursor-not-allowed opacity-50"
               )}
             >
@@ -214,10 +214,10 @@ function MenuItem({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[13px] transition-colors",
+        "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[13px] sidebar-row-hover",
         variant === "danger"
           ? "text-red-400 hover:bg-red-500/10"
-          : "text-muted-foreground hover:bg-muted",
+          : "text-muted-foreground hover:text-foreground",
         disabled && "cursor-not-allowed opacity-50"
       )}
     >

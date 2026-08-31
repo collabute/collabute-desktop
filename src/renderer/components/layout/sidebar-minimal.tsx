@@ -27,7 +27,6 @@ import {
   PlusSignIcon,
   RotateClockwiseIcon,
   Chat01Icon,
-  Setting07Icon,
   SparklesIcon,
   SquareArrowUp01Icon,
   StopIcon,
@@ -1599,7 +1598,7 @@ export function SidebarMinimal({
         )}
 
         {!isSettingsView && (
-          <div className="shrink-0 px-2 py-2">
+          <div className="relative z-20 shrink-0 px-2 py-2">
             <div
               className={cn(
                 "flex items-center",
@@ -1662,18 +1661,18 @@ export function SidebarMinimal({
                 onClick={() => {
                   trackMouseInteraction("CLICKED", {
                     feature: "settings",
-                    target: "sidebar-settings-button",
+                    target: "sidebar-support-button",
                   });
-                  onSettingsClick();
+                  onSettingsClick("support");
                 }}
                 className={cn(
                   "shrink-0 rounded-md p-1.5 text-muted-foreground sidebar-row-hover hover:text-foreground",
                   isCompact && "p-1"
                 )}
-                title="Settings"
-                aria-label="Settings"
+                title="Support"
+                aria-label="Support"
               >
-                <HugeiconsIcon icon={Setting07Icon} size={16} />
+                <HugeiconsIcon icon={CustomerSupportIcon} size={16} />
               </button>
             </div>
           </div>
