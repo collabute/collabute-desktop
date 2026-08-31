@@ -392,6 +392,23 @@ class CollabuteApp {
       }
     });
 
+    this.authService.on("accountSwitched", (data) => {
+      void this.userNotificationClient.disconnect().then(() => {
+        const tokens = this.authService.getTokens();
+        if (tokens?.accessToken) {
+          void this.connectUserNotifications(data.user.id, tokens.accessToken);
+        }
+      });
+      this.trayCalendarEvents = [];
+      this.scheduleTrayCalendarRefresh();
+      const tokens = this.authService.getTokens();
+      if (tokens?.accessToken) {
+        this.recordingService.updateAuthToken(tokens.accessToken);
+      }
+      this.syncTrayTitle();
+      this.rebuildTrayMenu();
+    });
+
     this.authService.on("sessionRefreshed", ({ tokens }) => {
       this.userNotificationClient.updateToken(tokens.accessToken);
       this.recordingService.updateAuthToken(tokens.accessToken);

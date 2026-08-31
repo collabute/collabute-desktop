@@ -1,6 +1,7 @@
 export { Sidebar } from "./sidebar";
 export { SidebarMinimal } from "./sidebar-minimal";
 export { ProfileDropdown } from "./profile-dropdown";
+export { AccountSwitcher } from "./account-switcher";
 export { HomeView } from "./home-view";
 export { HomeViewMinimal } from "./home-view-minimal";
 export { MainContentHeader } from "./main-content-header";

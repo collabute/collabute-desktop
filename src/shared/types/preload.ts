@@ -4,6 +4,8 @@ import type {
   PermissionStatus,
   AuthTokens,
   AuthUser,
+  StoredAccountSnapshot,
+  AccountSwitchError,
   RecordingState,
   RecordingStartOptions,
   RecordingStartResponse,
@@ -193,6 +195,11 @@ export interface CollabuteAPI {
   auth: {
     login: () => Promise<{ success: boolean }>;
     logout: () => Promise<{ success: boolean }>;
+    addAccount: () => Promise<{ success: boolean; error?: AccountSwitchError }>;
+    listAccounts: () => Promise<StoredAccountSnapshot[]>;
+    switchAccount: (
+      userId: string
+    ) => Promise<{ success: boolean; error?: AccountSwitchError }>;
     getToken: () => Promise<AuthTokens | null>;
     getUser: () => Promise<AuthUser | null>;
     isAuthenticated: () => Promise<boolean>;
@@ -202,6 +209,9 @@ export interface CollabuteAPI {
       callback: (data: { user: AuthUser; tokens: AuthTokens }) => void
     ) => UnsubscribeFn;
     onUserUpdated: (
+      callback: (data: { user: AuthUser }) => void
+    ) => UnsubscribeFn;
+    onAccountSwitched: (
       callback: (data: { user: AuthUser }) => void
     ) => UnsubscribeFn;
     onLogout: (callback: () => void) => UnsubscribeFn;

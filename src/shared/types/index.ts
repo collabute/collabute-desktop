@@ -747,6 +747,25 @@ export interface AuthUser {
   permissions?: string[];
 }
 
+/** Public account row for the device account switcher. Tokens stay in main. */
+export interface StoredAccountSnapshot {
+  id: string;
+  email: string;
+  name: string | null;
+  image?: string | null;
+  organizationId: string | null;
+  organizationName: string | null;
+}
+
+export type LoginMode = "replace" | "add";
+
+export type AccountSwitchError =
+  | "recording_active"
+  | "unknown_account"
+  | "not_authenticated"
+  | "account_limit"
+  | "login_in_progress";
+
 // Organization permissions (mirrored from gateway)
 export const OrgPermission = {
   // Organization profile management
@@ -1385,6 +1404,10 @@ export const IPC_CHANNELS = {
   AUTH_VALIDATE_SESSION: "auth:validate-session",
   AUTH_REFRESH_SESSION: "auth:refresh-session",
   AUTH_ERROR: "auth:error",
+  AUTH_LIST_ACCOUNTS: "auth:list-accounts",
+  AUTH_ADD_ACCOUNT: "auth:add-account",
+  AUTH_SWITCH_ACCOUNT: "auth:switch-account",
+  AUTH_ACCOUNT_SWITCHED: "auth:account-switched",
 
   // Window
   WINDOW_SHOW: "window:show",

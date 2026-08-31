@@ -180,6 +180,15 @@ import {
   mergeMeetingNotesByUpdatedAt,
 } from "../services/meeting-notes-store";
 
+function isRecordingBlockingAccountSwitch(status: string): boolean {
+  return (
+    status === "starting" ||
+    status === "recording" ||
+    status === "paused" ||
+    status === "stopping"
+  );
+}
+
 export function registerIpcHandlers(
   permissionsService: PermissionsService,
   storageService: StorageService,
@@ -677,6 +686,31 @@ export function registerIpcHandlers(
     async () => {
       await authService.login();
       return { success: true };
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.AUTH_ADD_ACCOUNT,
+    async () => {
+      if (isRecordingBlockingAccountSwitch(recordingService.getState().status)) {
+        return { success: false, error: "recording_active" as const };
+      }
+      await authService.addAccount();
+      return { success: true };
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.AUTH_LIST_ACCOUNTS, () => {
+    return authService.listAccounts();
+  });
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.AUTH_SWITCH_ACCOUNT,
+    (_, userId: string) => {
+      if (isRecordingBlockingAccountSwitch(recordingService.getState().status)) {
+        return { success: false, error: "recording_active" as const };
+      }
+      return authService.switchAccount(userId);
     }
   );
 

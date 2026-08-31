@@ -25,6 +25,7 @@ import type {
   RecordingStartResponse,
   RecordingStartOptions,
   AuthUser,
+  StoredAccountSnapshot,
   Folder,
   MeetingShareReadyPayload,
   BillingEntitlement,
@@ -267,6 +268,7 @@ export function App() {
   const [recording, setRecording] = useState<RecordingState | null>(null);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [accounts, setAccounts] = useState<StoredAccountSnapshot[]>([]);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [needsPermissions, setNeedsPermissions] = useState(false);
@@ -658,7 +660,9 @@ export function App() {
     retry: retryConnectivity,
   } = useConnectivity();
 
-  const resetRendererSessionState = useCallback(async () => {
+  const resetRendererSessionState = useCallback(async (options?: {
+    preserveAuth?: boolean;
+  }) => {
     try {
       await queryClient.cancelQueries();
     } catch (error) {
@@ -689,16 +693,57 @@ export function App() {
     setRecordingConflictNotice(null);
     setRecordingError(null);
 
-    setUser(null);
-    setIsAuthenticated(false);
-    setEntitlement(null);
-    setShowOnboardingChecklist(false);
-    setProductOnboardingTourState(null);
-    setProductOnboardingTourStepIndex(0);
-    setNeedsOnboarding(false);
-    setNeedsPersonalOnboarding(false);
-    setNeedsPermissions(false);
+    if (!options?.preserveAuth) {
+      setUser(null);
+      setIsAuthenticated(false);
+      setEntitlement(null);
+      setShowOnboardingChecklist(false);
+      setProductOnboardingTourState(null);
+      setProductOnboardingTourStepIndex(0);
+      setNeedsOnboarding(false);
+      setNeedsPersonalOnboarding(false);
+      setNeedsPermissions(false);
+    }
   }, [queryClient]);
+
+  const refreshAccounts = useCallback(async () => {
+    try {
+      const next = await window.collabute.auth.listAccounts();
+      setAccounts(next);
+    } catch (error) {
+      console.warn("[App] Failed to list saved accounts:", error);
+    }
+  }, []);
+
+  const applyAuthenticatedUser = useCallback(
+    async (authUser: AuthUser) => {
+      setUser(authUser);
+      setIsAuthenticated(true);
+      setNeedsOnboarding(authUser?.needsOnboarding ?? false);
+      setNeedsPersonalOnboarding(authUser?.needsPersonalOnboarding ?? false);
+      if (authUser?.needsOnboarding || authUser?.needsPersonalOnboarding) {
+        markOnboardingChecklistEligible(authUser.id);
+      }
+      setShowOnboardingChecklist(isOnboardingChecklistEligible(authUser.id));
+      const persistedProductTourState = readProductOnboardingTourState(
+        localStorage,
+        authUser.id
+      );
+      setProductOnboardingTourState(persistedProductTourState);
+      setProductOnboardingTourStepIndex(
+        getFirstIncompleteProductTourStepIndex(persistedProductTourState)
+      );
+      setAuthError(null);
+
+      if (!authUser?.needsOnboarding && !authUser?.needsPersonalOnboarding) {
+        setNeedsPermissions(false);
+        await checkSubscriptionRequired();
+      }
+
+      await refreshAccounts();
+    },
+    [checkSubscriptionRequired, markOnboardingChecklistEligible, refreshAccounts]
+  );
 
   // Keep meeting cache in sync with recording/transcript events
   useMeetingInvalidation();
@@ -950,6 +995,7 @@ export function App() {
               organizationId: freshUser.organizationId ?? undefined,
               timestamp: Date.now(),
             });
+            void refreshAccounts();
           } else {
             // Session validated but no user data - clear auth state
             setIsAuthenticated(false);
@@ -984,6 +1030,7 @@ export function App() {
               getFirstIncompleteProductTourStepIndex(persistedProductTourState)
             );
             setNeedsPermissions(false);
+            void refreshAccounts();
           } else {
             // No stored session remains - clear auth state
             setIsAuthenticated(false);
@@ -1416,28 +1463,7 @@ export function App() {
 
     const unsubLogin = window.collabute.auth.onLogin(
       async ({ user: authUser }) => {
-        setUser(authUser);
-        setIsAuthenticated(true);
-        setNeedsOnboarding(authUser?.needsOnboarding ?? false);
-        setNeedsPersonalOnboarding(authUser?.needsPersonalOnboarding ?? false);
-        if (authUser?.needsOnboarding || authUser?.needsPersonalOnboarding) {
-          markOnboardingChecklistEligible(authUser.id);
-        }
-        setShowOnboardingChecklist(isOnboardingChecklistEligible(authUser.id));
-        const persistedProductTourState = readProductOnboardingTourState(
-          localStorage,
-          authUser.id
-        );
-        setProductOnboardingTourState(persistedProductTourState);
-        setProductOnboardingTourStepIndex(
-          getFirstIncompleteProductTourStepIndex(persistedProductTourState)
-        );
-        setAuthError(null);
-
-        if (!authUser?.needsOnboarding && !authUser?.needsPersonalOnboarding) {
-          setNeedsPermissions(false);
-          await checkSubscriptionRequired();
-        }
+        await applyAuthenticatedUser(authUser);
 
         // Track login event
         trackEvent(AUTH_EVENTS.LOGGED_IN, {
@@ -1465,12 +1491,24 @@ export function App() {
       // Use ref to get current user ID (avoids stale closure and dependency issues)
       const userId = userRef.current?.id;
       void resetRendererSessionState();
+      setAccounts([]);
       // Track logout event
       trackEvent(AUTH_EVENTS.LOGGED_OUT, {
         userId,
         timestamp: Date.now(),
       });
     });
+
+    const unsubAccountSwitched = window.collabute.auth.onAccountSwitched(
+      ({ user: authUser }) => {
+        void (async () => {
+          resetUser();
+          hasRecordedHeuristicSessionRef.current = false;
+          await resetRendererSessionState({ preserveAuth: true });
+          await applyAuthenticatedUser(authUser);
+        })();
+      }
+    );
 
     const unsubAuthError = window.collabute.auth.onError((error) => {
       setAuthError(error.message);
@@ -1499,6 +1537,7 @@ export function App() {
       unsubLogin();
       unsubUserUpdated();
       unsubLogout();
+      unsubAccountSwitched();
       unsubAuthError();
       unsubPermissions();
       window.collabute.permissions.stopMonitoring();
@@ -1511,6 +1550,8 @@ export function App() {
     markOnboardingChecklistEligible,
     queryClient,
     resetRendererSessionState,
+    applyAuthenticatedUser,
+    refreshAccounts,
   ]); // Run only on mount lifecycle; stable callback dependency
 
   useEffect(() => {
@@ -2018,6 +2059,24 @@ export function App() {
     invalidateHomeChatSessions();
     setPendingHomeChatSend(null);
   }, [clearMessages, finalizeHomeChatSession, invalidateHomeChatSessions]);
+
+  const handleSwitchAccount = useCallback(async (userId: string) => {
+    const result = await window.collabute.auth.switchAccount(userId);
+    if (!result.success && result.error === "recording_active") {
+      setRecordingError("Finish recording before switching accounts.");
+    }
+  }, []);
+
+  const handleAddAccount = useCallback(async () => {
+    const result = await window.collabute.auth.addAccount();
+    if (!result.success && result.error === "recording_active") {
+      setRecordingError("Finish recording before adding another account.");
+    }
+  }, []);
+
+  const handleSignOutAccount = useCallback(async () => {
+    await window.collabute.auth.logout();
+  }, []);
 
   const handleRedirectToHomeChat = useCallback(
     async (
@@ -2744,6 +2803,10 @@ export function App() {
         <div className="flex flex-1 overflow-hidden">
           <SidebarComponent
             user={user}
+            accounts={accounts}
+            onSwitchAccount={handleSwitchAccount}
+            onAddAccount={handleAddAccount}
+            onLogout={handleSignOutAccount}
             activeView={activeView}
             activeSettingsTab={settingsTab}
             onViewChange={handleViewChange}

@@ -6,6 +6,8 @@ import type {
   PermissionStatus,
   AuthTokens,
   AuthUser,
+  StoredAccountSnapshot,
+  AccountSwitchError,
   RecordingState,
   RecordingStartOptions,
   RecordingStartResponse,
@@ -214,6 +216,17 @@ const collabuteAPI = {
     logout: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.AUTH_LOGOUT),
 
+    addAccount: (): Promise<{ success: boolean; error?: AccountSwitchError }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AUTH_ADD_ACCOUNT),
+
+    listAccounts: (): Promise<StoredAccountSnapshot[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AUTH_LIST_ACCOUNTS),
+
+    switchAccount: (
+      userId: string
+    ): Promise<{ success: boolean; error?: AccountSwitchError }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AUTH_SWITCH_ACCOUNT, userId),
+
     getToken: (): Promise<AuthTokens | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.AUTH_GET_TOKEN),
 
@@ -248,6 +261,18 @@ const collabuteAPI = {
       ipcRenderer.on(IPC_CHANNELS.AUTH_USER_UPDATED, handler);
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.AUTH_USER_UPDATED, handler);
+    },
+
+    onAccountSwitched: (
+      callback: (data: { user: AuthUser }) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        data: { user: AuthUser }
+      ) => callback(data);
+      ipcRenderer.on(IPC_CHANNELS.AUTH_ACCOUNT_SWITCHED, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.AUTH_ACCOUNT_SWITCHED, handler);
     },
 
     onLogout: (callback: () => void): UnsubscribeFn => {

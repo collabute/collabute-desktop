@@ -39,6 +39,10 @@ type ActiveView =
 
 interface SidebarProps {
   user: AuthUser | null;
+  accounts?: unknown;
+  onSwitchAccount?: (userId: string) => void;
+  onAddAccount?: () => void;
+  onLogout?: () => void;
   activeView: ActiveView;
   activeSettingsTab?:
     | "profile"
